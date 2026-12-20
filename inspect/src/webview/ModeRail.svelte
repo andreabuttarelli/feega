@@ -17,6 +17,7 @@
   const ICONS: Record<RailIcon, Component> = {
     [RailIcon.Design]: PenTool,
     [RailIcon.Flows]: Workflow,
+    [RailIcon.Data]: Database,
     [RailIcon.Cms]: Database,
     [RailIcon.DesignSystem]: Palette,
     [RailIcon.Changes]: FileDiff

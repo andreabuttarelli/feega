@@ -32,7 +32,8 @@ describe('the mode rail', () => {
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual([
       SwitchMode.Design,
       SwitchMode.Flows,
-      SwitchMode.DesignSystem
+      SwitchMode.DesignSystem,
+      SwitchMode.Data
     ]);
   });
 
@@ -55,6 +56,18 @@ describe('the mode rail', () => {
     (document.querySelector('[data-testid="design-system-mode"]') as HTMLButtonElement).click();
 
     expect(onmode).toHaveBeenCalledWith(SwitchMode.DesignSystem);
+  });
+
+  it('opens Data from its database icon', () => {
+    const onmode = vi.fn();
+    rail(SwitchMode.Design, onmode);
+
+    const button = document.querySelector('[data-testid="data-mode"]') as HTMLButtonElement;
+    button.click();
+
+    expect(button.getAttribute('aria-label')).toBe('Data');
+    expect(button.querySelector('svg.lucide-database')).not.toBeNull();
+    expect(onmode).toHaveBeenCalledWith(SwitchMode.Data);
   });
 
   it('shows a tooltip with the name and shortcut on hover', async () => {

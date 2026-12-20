@@ -69,6 +69,12 @@
   import { sendBlock } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
+  import DataBar from './DataBar.svelte';
+  import DataHome from './DataHome.svelte';
+  import DashboardView from './DashboardView.svelte';
+  import { DataKind, keptSelection, type DataLists, type DataSelection } from './data-mode';
+  import type { DashboardResult } from '../host/data/dashboard-run';
+  import type { DashboardRow } from '../host/data/dashboard-store';
   import { highlightSelector } from './data-view';
   import { changeKey, type Change as DataChange, type Outcomes as DataOutcomes } from './data-edit';
   import { ROW_PAGE, type Cell, type DataResult, type DataSummary, type Row as DataRow } from '../host/data/data-model';
@@ -981,11 +987,14 @@ import { canvasSurface } from './canvas-surface';
   const active = $derived(switchOf(editorMode));
   const row = $derived(MODES[active]);
   const cms = $derived(active === SwitchMode.Cms);
+  const dataMode = $derived(active === SwitchMode.Data);
+  const listed = $derived(cms || dataMode);
   const bottom = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null ? PAGE_VIEW_ITEMS : bottomItemsOf(editorMode));
   const inBottom = (item: BottomItem) => bottom.includes(item);
   let changesPanel = $state(false);
   const LEFT_COLUMN: Record<LeftPanel, () => number> = {
     [LeftPanel.Collections]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
+    [LeftPanel.Tables]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
     [LeftPanel.Editor]: () => (bare && !beside ? 0 : leftPx),
     [LeftPanel.Changes]: () => (bare && !beside ? 0 : leftPx),
     [LeftPanel.None]: () => 0
@@ -1124,6 +1133,9 @@ import { canvasSurface } from './canvas-surface';
   const entries = $derived(changes.map((row) => ({ id: row.id, time: row.time, text: humanChange(row, { pageOf: (file) => { const found = pageOfFile(file); return found ? pageTitle(found.route, localeCodes) : null; }, tagAt: (at) => tagAt.get(at) ?? null, here: pageTitle(route, localeCodes) }) })));
   let cmsAt = $state<CmsSelection>({ kind: CollectionKind.Pages, route: '/' });
   let collectionSets = $state<CollectionView[]>([]);
+  let dashboards = $state<DashboardRow[]>([]);
+  let dashboardResults = $state<Record<string, DashboardResult>>({});
+  let dataAt = $state<DataSelection | null>(null);
   let collectionsListed = $state(false);
   const mdEntries = entriesPort({ send: (message) => toHost(message), encode: (file) => readAsBase64(file), refusal: (file) => imageRefusal(file.name, file.size) });
   const openSet = $derived(cmsAt.kind === CollectionKind.Entries ? collectionSets.find((set) => set.id === cmsAt.id) : undefined);
@@ -2707,6 +2719,7 @@ import { canvasSurface } from './canvas-surface';
     }
     tab = DEFAULT_TAB;
     editorMode === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }));
+    editorMode === EditorMode.Data && loadData();
     componentProps.load(prefs.components);
     componentFoldersClosed = prefs.componentFoldersClosed ?? componentFoldersClosed;
     reopen(lastSessionOf(prefs.session));
@@ -2869,7 +2882,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
-    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen })), m.files.some(touchesEntries) && editorMode === EditorMode.Cms && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
+    [ToView.FilesChanged]: (m) => (m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && toHost({ kind: ToHost.DashboardRun, id: dataAt.id }))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
     [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm), void pictures.poke()),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
@@ -2933,6 +2946,8 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Collections]: (m) => ((collectionSets = m.collections), (collectionsListed = true), mdEntries.listed(m.collections)),
     [ToView.EntryReply]: (m) => mdEntries.answered(m.id, m),
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
+    [ToView.DashboardList]: (m) => (dashboards = m.dashboards),
+    [ToView.DashboardResult]: (m) => (dashboardResults = { ...dashboardResults, [m.result.id]: m.result }),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
     [ToView.InvitePrepared]: () => undefined,
     [ToView.InviteAccountState]: () => undefined,
@@ -3039,8 +3054,33 @@ import { canvasSurface } from './canvas-surface';
     editorMode = next;
     tab = DEFAULT_TAB;
     next === EditorMode.Cms && (toHost({ kind: ToHost.Content }), toHost({ kind: ToHost.Data }), toHost({ kind: ToHost.CollectionsList }), toHost({ kind: ToHost.FormMessages }), pickPageIfOpen());
+    next === EditorMode.Data && loadData();
     savePrefs();
   }
+
+  function loadData() {
+    toHost({ kind: ToHost.Data });
+    toHost({ kind: ToHost.Dashboards });
+    toHost({ kind: ToHost.CollectionsList });
+  }
+
+  const dataLists = $derived<DataLists>({
+    tables: collectionSets.map((set) => ({ id: set.id, title: set.name })),
+    views: [...dashboards.map((d) => ({ kind: DataKind.Dashboard as const, id: d.id, title: d.title })), ...dataViews.map((v) => ({ kind: DataKind.View as const, id: v.id, title: v.title }))]
+  });
+  const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
+
+  function pickData(next: DataSelection) {
+    dataAt = next;
+    next.kind === DataKind.Dashboard && toHost({ kind: ToHost.DashboardRun, id: next.id });
+    next.kind === DataKind.View && ((dataOpen = next.id), (dataOutcomes = {}), (dataBusy = true), toHost({ kind: ToHost.DataRun, id: next.id }));
+  }
+
+  $effect(() => {
+    const next = dataMode ? keptSelection(untrack(() => dataAt), dataLists) : null;
+    const current = untrack(() => dataAt);
+    next && (next.kind !== current?.kind || next.id !== current.id) && untrack(() => pickData(next));
+  });
 
   const touchesViews = (file: string) => file.includes('.feega/views/') || file.endsWith('.env') || file.includes('.env.');
 
@@ -4175,7 +4215,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   $effect(() => {
-    const facts = { [WhereField.Page]: shownRoute, [WhereField.Collection]: cmsAt.kind === CollectionKind.Entries ? cmsAt.id : cmsAt.kind, ...viewFacts.all };
+    const facts = { [WhereField.Page]: shownRoute, [WhereField.Collection]: dataMode ? (dataAt?.id ?? null) : cmsAt.kind === CollectionKind.Entries ? cmsAt.id : cmsAt.kind, ...viewFacts.all };
     toHost({ kind: ToHost.Where, where: viewContext(active, facts) });
   });
 
@@ -4536,7 +4576,7 @@ import { canvasSurface } from './canvas-surface';
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
-    <SideToggle side={Side.Left} on={cms ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((cms ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
+    <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
     {#if !hides(Part.TopBar)}
     {/if}
     </div>
@@ -4582,8 +4622,10 @@ import { canvasSurface } from './canvas-surface';
     {#if row.right !== RightPanel.None}<SideToggle side={Side.Right} on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} testid="bar-toggle" onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} />{/if}
     </div>
   </header>
-  <aside class="left" class:closed={cms ? cmsLeftClosed : leftClosed}>
-    {#if row.left === LeftPanel.Collections}
+  <aside class="left" class:closed={listed ? cmsLeftClosed : leftClosed}>
+    {#if row.left === LeftPanel.Tables}
+      <DataBar lists={dataLists} selection={dataAt} onpick={pickData} />
+    {:else if row.left === LeftPanel.Collections}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
     {:else if row.left === LeftPanel.Editor}
     <Tabs.Root class="left-root" bind:value={leftTab} onValueChange={(value) => (savePrefs(), listTab(value))}>
@@ -4618,7 +4660,7 @@ import { canvasSurface } from './canvas-surface';
     </Tabs.Root>
     {/if}
     {#if notices || devStop}<NoticesStack whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} {devStop} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
-    {#if !leftClosed && !cms}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
+    {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
@@ -4956,6 +4998,30 @@ import { canvasSurface } from './canvas-surface';
       {/if}
       {#if showPreview}<span class="preview-edge" role="separator" aria-orientation="vertical" aria-label="Resize preview" title="Drag to resize" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (previewSizing = { x: e.clientX, width: previewPx }))} onpointermove={(e) => previewSizing && (previewWidth = previewSizing.width - (e.clientX - previewSizing.x))} onpointerup={() => (previewSizing = null)}></span>{/if}
     </div>
+  {:else if row.centre === Centre.Data}
+    <div class="agents-main" data-testid="data-main">
+      {#if dataAt?.kind === DataKind.Dashboard}
+        {#if dashboardResults[dataAt.id]}
+          <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && toHost({ kind: ToHost.DashboardRun, id: dataAt.id })} />
+        {:else}
+          <p class="data-hint" data-testid="data-pick">Loading…</p>
+        {/if}
+      {:else if dataAt?.kind === DataKind.View}
+        {#if dataResults[dataAt.id]}
+          <DataPanel result={dataResults[dataAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={null} />
+        {:else}
+          <p class="data-hint" data-testid="data-pick">Loading…</p>
+        {/if}
+      {:else if dataAt?.kind === DataKind.Table}
+        {#if dataSet}
+          <CollectionsView port={mdEntries.port} collection={dataSet} previewBase={url} onopen={(title) => viewFacts.set(WhereField.Entry, title)} />
+        {:else}
+          <CollectionSkeleton shape={SkeletonShape.Rows} />
+        {/if}
+      {:else}
+        <DataHome />
+      {/if}
+    </div>
   {:else if row.centre === Centre.DesignSystem}
     <div class="agents-main" data-testid="design-system-main"><DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
   {/if}
@@ -5124,7 +5190,8 @@ import { canvasSurface } from './canvas-surface';
     grid-row: 2;
   }
 
-  main[data-left='collections'] > .left {
+  main[data-left='collections'] > .left,
+  main[data-left='tables'] > .left {
     grid-column: 1;
     grid-row: 2;
   }

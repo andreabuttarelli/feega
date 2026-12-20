@@ -11,7 +11,7 @@ export const FAMILIES: Family[] = [
     actions: {
       context: { tool: 'feega_context', hint: 'the composer block: selected elements with source, selector, component, and the view (page, width, breakpoint, theme, state); answers with nothing selected' },
       selection: { tool: 'feega_selection', hint: 'the selected element: source file, line, selector, component, view; same text as Copy for agent' },
-      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
+      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, data, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
     }
   },
   {
@@ -53,6 +53,17 @@ export const FAMILIES: Family[] = [
       proposal_create: { tool: 'feega_proposal_create', hint: 'offer a finished variant in the Feega Proposals inbox, nothing applies until the user accepts; needs variant, agent, line (what changed and why)' },
       proposal_list: { tool: 'feega_proposal_list', hint: 'proposals and their state' },
       signals_pending: { tool: 'feega_signals_pending', hint: 'signals no agent picked up yet (new commit, route missing from Flows, idle session, stale DESIGN.md) with fingerprint' }
+    }
+  },
+  {
+    name: 'feega_view',
+    summary: 'Views: dashboards of numbers, charts, tables, lists and notes that the user sees in the Data mode of Feega, drawn from the collections and the json or csv files of the project. They are files in .feega/views, so no editor is needed, and they show live. Never put code or a secret in a view. A bad spec is rejected with the reason.',
+    actions: {
+      list: { tool: 'feega_view_list', hint: 'the views of the project, with the number of blocks and any problem' },
+      get: { tool: 'feega_view_get', hint: 'the spec of one view; needs id' },
+      create: { tool: 'feega_view_create', hint: 'make a view; needs id and view with title and blocks of kind metric, chart, table, list or markdown' },
+      update: { tool: 'feega_view_update', hint: 'replace the spec of a view; needs id and the full view' },
+      delete: { tool: 'feega_view_delete', hint: 'delete a view; needs id' }
     }
   },
   {
