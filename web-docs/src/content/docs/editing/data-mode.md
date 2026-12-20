@@ -120,6 +120,10 @@ Actions are off for every view until you turn them on, once per view, from the d
 
 When Data mode has no views, or a view has no rows, **Ask your agent** opens the agent chat with a prompt in the box, not sent. Read it, change it and send it yourself. The prompt asks the agent to inspect the data layer and create views and a functions file, read-only first.
 
+## What the data agent notices
+
+The optional data agent reads facts from the last run of each view, kept in `.feega/cache/view-runs.json`: rows read, time taken and the error of each block. It proposes a fix for a view that has no rows, fails or takes 5 seconds or more, and a view for a data file nobody shows. A folder under `content/` with `*.md` or `*.mdx` files that have frontmatter gets a proposal for a table over its `markdown` source. It follows rules and spends no tokens.
+
 ## Markdown files
 
 A `markdown` source reads the files of one folder as rows. The glob is a folder and a pattern, such as `content/posts/*.md` or `docs/*.mdx`. Sub folders, `**`, `..` and absolute paths are refused.

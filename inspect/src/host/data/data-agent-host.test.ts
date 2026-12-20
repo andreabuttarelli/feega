@@ -42,4 +42,20 @@ describe('what the data agent reads from the project', () => {
     expect(health.find((h) => h.id === 'bad')?.problem).toBeTruthy();
     expect(health.find((h) => h.id === 'team')?.ageMs).toBeGreaterThanOrEqual(STALE_MS);
   });
+
+  it('offers a folder of markdown with frontmatter, never one without, and not one a view already shows', async () => {
+    const root = project();
+    mkdirSync(join(root, 'content/posts'), { recursive: true });
+    mkdirSync(join(root, 'content/notes'), { recursive: true });
+    mkdirSync(join(root, 'content/docs'), { recursive: true });
+    writeFileSync(join(root, 'content/posts/a.md'), '---\ntitle: A\n---\nBody');
+    writeFileSync(join(root, 'content/notes/n.mdx'), '---\ntitle: N\n---\nBody');
+    writeFileSync(join(root, 'content/docs/plain.md'), '# No frontmatter');
+    writeFileSync(join(root, '.feega/views/docs.json'), JSON.stringify({ title: 'Docs', blocks: [{ kind: 'table', source: { kind: 'markdown', glob: 'content/notes/*.mdx' } }] }));
+
+    const facts = dataFacts(root);
+
+    expect((await facts.candidates()).map((c) => c.path).sort()).toEqual(['content/notes/*.mdx', 'content/posts/*.md']);
+    expect([...(await facts.shown())]).toEqual(['content/notes/*.mdx']);
+  });
 });

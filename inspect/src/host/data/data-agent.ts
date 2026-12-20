@@ -20,7 +20,7 @@ const MOST_NEW_VIEWS = 3;
 
 export type ViewHealth = { id: string; title: string; problem?: string; error?: string; rows: number | null; ms: number; ageMs: number | null };
 
-export type Candidate = { path: string; format: 'json' | 'csv' };
+export type Candidate = { path: string; format: 'json' | 'csv' | 'markdown' };
 
 type Found = { finding: Finding; view: string; line: string; files: ProposedFile[] };
 
@@ -32,9 +32,18 @@ const VIEW_RULES: Record<Exclude<Finding, Finding.NoView>, (h: ViewHealth) => st
   [Finding.Slow]: (h) => (h.ms >= SLOW_MS ? `${h.title} takes ${Math.round(h.ms / 1000)} s to load` : null)
 };
 
-const idOf = (path: string): string => (path.split('/').pop() ?? path).replace(/\.\w+$/, '').replace(NOT_ID, '-').toLowerCase();
+const slug = (name: string): string => name.replace(/\.\w+$/, '').replace(NOT_ID, '-').toLowerCase();
 
-const specOf = ({ path, format }: Candidate, title: string): string => `${JSON.stringify({ title, blocks: [{ kind: 'table', title, source: { kind: 'file', path, format } }] }, null, 2)}\n`;
+type Shape = { id: (path: string) => string; source: (path: string, format: Candidate['format']) => object };
+
+const SHAPES: Record<'file' | 'markdown', Shape> = {
+  file: { id: (path) => slug(path.split('/').pop() ?? path), source: (path, format) => ({ kind: 'file', path, format }) },
+  markdown: { id: (glob) => slug(glob.split('/').slice(-2, -1)[0] ?? glob), source: (glob) => ({ kind: 'markdown', glob }) }
+};
+
+const shapeOf = ({ format }: Candidate): Shape => (format === 'markdown' ? SHAPES.markdown : SHAPES.file);
+
+const specOf = (candidate: Candidate, title: string): string => `${JSON.stringify({ title, blocks: [{ kind: 'table', title, source: shapeOf(candidate).source(candidate.path, candidate.format) }] }, null, 2)}\n`;
 
 export function findingsOf(health: ViewHealth[], candidates: Candidate[], shown: Set<string>): Found[] {
   const found: Found[] = [];
@@ -47,7 +56,7 @@ export function findingsOf(health: ViewHealth[], candidates: Candidate[], shown:
   }
 
   for (const candidate of candidates.filter((c) => !shown.has(c.path)).slice(0, MOST_NEW_VIEWS)) {
-    const id = idOf(candidate.path);
+    const id = shapeOf(candidate).id(candidate.path);
     found.push({ finding: Finding.NoView, view: id, line: `${candidate.path} has no view yet`, files: [{ path: `${VIEWS}/${id}.json`, content: specOf(candidate, id) }] });
   }
 

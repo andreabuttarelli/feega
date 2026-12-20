@@ -42,7 +42,9 @@ type Body =
 
 export type TableWrites = { key: string[]; columns: string[]; ops: FnOp[]; types: Record<string, ColumnType> };
 
-export type BlockResult = Body & { span: number; section?: string };
+export type BlockRun = { rows: number | null; ms: number; error?: string };
+
+export type BlockResult = Body & { span: number; section?: string; ran: BlockRun };
 
 export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; functions?: FnView };
 
@@ -50,7 +52,7 @@ export type FnView = { file: string; names: string[]; reads: string[]; key: stri
 
 export type RunDeps = { read: (source: BlockSource) => Promise<Row[]>; readText: (path: string) => Promise<string>; now: () => number };
 
-type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText'] };
+type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText']; clock: () => number };
 
 const DAY_MS = 86_400_000;
 const PERCENT = 100;
@@ -221,13 +223,18 @@ function reader(read: RunDeps['read']) {
 
 async function runBlock(block: Block, read: (source: BlockSource) => Promise<Row[]>, ctx: Context): Promise<BlockResult> {
   const layout = { span: block.span ?? SPAN[block.kind], ...(block.section && { section: block.section }) };
+  const started = ctx.clock();
+  let rowCount: number | null = null;
   try {
     const rows = 'source' in block ? await read(block.source) : [];
+    rowCount = 'source' in block ? rows.length : null;
     const body = await (BLOCKS[block.kind] as (b: Block, r: Row[], c: Context) => Body | Promise<Body>)(block, rows, ctx);
 
-    return { ...body, ...layout };
+    return { ...body, ...layout, ran: { rows: rowCount, ms: ctx.clock() - started } };
   } catch (error) {
-    return { kind: ResultKind.Error, title: block.title ?? '', problem: (error as Error).message, ...layout };
+    const problem = (error as Error).message;
+
+    return { kind: ResultKind.Error, title: block.title ?? '', problem, ...layout, ran: { rows: rowCount, ms: ctx.clock() - started, error: problem } };
   }
 }
 
@@ -236,7 +243,7 @@ const optionsOf = (fields: string[], rows: Row[]): Record<string, string[]> => O
 export async function runDashboard(id: string, dashboard: Dashboard, deps: RunDeps, asked?: ControlState): Promise<DashboardResult> {
   const state = asked ?? initialControls(dashboard.controls);
   const now = deps.now();
-  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText };
+  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText, clock: deps.now };
   const source = reader(deps.read);
   const blocks = await Promise.all(dashboard.blocks.map((block) => runBlock(block, source.read, ctx)));
   const options = optionsOf(dashboard.controls?.filters ?? [], await source.loaded());

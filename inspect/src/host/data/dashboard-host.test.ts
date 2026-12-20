@@ -6,6 +6,7 @@ import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../messag
 import { Decision } from '../content/publish-policy';
 import { dataHost } from './data-host';
 import { ResultKind } from './dashboard-run';
+import { viewRuns } from './view-runs';
 import type { PgPort } from './pg-port';
 import type { HttpPort } from './source-http';
 
@@ -93,5 +94,14 @@ describe('dataHost dashboards', () => {
     await send({ kind: ToHost.DashboardRun, id: 'gone' });
 
     expect(last(posted, ToView.DashboardResult).result).toMatchObject({ id: 'gone', blocks: [{ kind: ResultKind.Error, problem: 'No view named "gone"' }] });
+  });
+
+  it('keeps the rows and time of a run where the data agent reads them', async () => {
+    const root = await project(files);
+    const { send } = rig(root);
+
+    await send({ kind: ToHost.DashboardRun, id: 'blog' });
+
+    expect((await viewRuns(root).read()).blog).toMatchObject({ rows: 4 });
   });
 });

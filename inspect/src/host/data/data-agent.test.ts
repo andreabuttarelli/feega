@@ -37,6 +37,15 @@ describe('what the data agent notices', () => {
     expect(parseDashboard(found.files[0].content).ok).toBe(true);
   });
 
+  it('proposes a markdown view for a folder of content files, and a spec the store accepts', () => {
+    const [found] = findingsOf([healthy], [{ path: 'content/posts/*.md', format: 'markdown' }], new Set());
+    const parsed = parseDashboard(found.files[0].content);
+
+    expect(found).toMatchObject({ finding: Finding.NoView, view: 'posts', line: 'content/posts/*.md has no view yet' });
+    expect(found.files.map((f) => f.path)).toEqual(['.feega/views/posts.json']);
+    expect(parsed.ok && parsed.dashboard.blocks[0]).toMatchObject({ kind: 'table', source: { kind: 'markdown', glob: 'content/posts/*.md' } });
+  });
+
   it('does not propose a view for a file a view already shows', () => {
     expect(findingsOf([healthy], [{ path: 'content/team.json', format: 'json' }], new Set(['content/team.json']))).toEqual([]);
   });

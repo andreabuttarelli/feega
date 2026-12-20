@@ -6,6 +6,7 @@ import { problemWith, typeOfCell } from './column-types';
 import { OWNER_ACTOR, actionHost, type ActionsGate } from './action-host';
 import { analyticsPort } from './analytics-port';
 import { initialControls, type ControlState } from './dashboard-controls';
+import { viewRuns } from './view-runs';
 import { runDashboard, ResultKind, type DashboardResult } from './dashboard-run';
 import { BlockKind, BlockSourceKind, type BlockSource, type Dashboard } from './dashboard-spec';
 import { VIEWS_DIR, dashboardStore } from './dashboard-store';
@@ -197,6 +198,7 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     const result = await runDashboard(id, loaded.dashboard, { read: (source) => readBlockSource(source, context, id, loaded.dashboard.functions), readText: (path) => readMarkdownFile(path, context), now: Date.now }, asked);
     const shown = usesFunctions(loaded.dashboard) ? { ...result, functions: await fns.view(id, loaded.dashboard.functions) } : result;
     lastResult.set(id, shown);
+    await viewRuns(root()).record(id, shown.blocks).catch(() => undefined);
 
     return shown;
   }
