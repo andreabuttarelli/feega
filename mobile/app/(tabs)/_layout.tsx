@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
+import { Link, Tabs } from 'expo-router';
 import { color } from '../../src/theme';
 
 export default function TabsLayout() {
@@ -8,6 +8,11 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: color.panel }, headerShadowVisible: false,
         headerTintColor: color.text,
+        headerRight: () => (
+          <Link href="/settings" style={{ marginRight: 16 }} accessibilityLabel="Settings">
+            <Ionicons name="settings-outline" size={22} color={color.text} />
+          </Link>
+        ),
         tabBarStyle: { backgroundColor: color.panel, borderTopColor: color.divider },
         tabBarActiveTintColor: color.accent,
         tabBarInactiveTintColor: color.text3,
