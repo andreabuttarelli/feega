@@ -18,7 +18,7 @@ export type Scalar = string | number | boolean;
 
 export type PropValue = Scalar | null | PropValue[] | { [key: string]: PropValue };
 
-export type Extras = { multiline?: boolean; min?: number; max?: number; step?: number; unit?: string };
+export type Extras = { multiline?: boolean; min?: number; max?: number; step?: number; unit?: string; label?: string; hidden?: boolean };
 
 export type PropControl = { name: string; kind: PropKind; required: boolean; options?: Scalar[]; default?: PropValue; item?: PropControl; fields?: PropControl[] } & Extras;
 

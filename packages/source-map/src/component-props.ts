@@ -1,5 +1,6 @@
 import { builtinResolvers, makeFsImporter, parse, type Documentation } from 'react-docgen';
 import { parse as parseTs, parseExpression } from '@babel/parser';
+import { withHints } from './jsdoc-hints.ts';
 import { declarationsOf, literalOf as nodeLiteralOf, typeOf as declaredTypeOf, type TsNode } from './ts-controls.ts';
 import { TypeTag, controlOf, tagOfFallback, type PropControl, type PropMember, type PropType, type PropValue, type Scalar } from './prop-model.ts';
 
@@ -143,13 +144,15 @@ export function controlsOf(code: string, filename: string, name: string): PropCo
 
 export const DEFAULT_ENTRY = 'default';
 
+const hintedControls = (doc: Documentation, declared: Declared, code: string): PropControl[] => withHints(controlsOfDoc(doc, declared), code) ?? [];
+
 export function controlsByName(code: string, filename: string): Record<string, PropControl[]> | null {
   const docs = documentsOf(code, filename);
   if (!docs?.length) {
     return null;
   }
   const declared = declaredIn(code);
-  const named = docs.flatMap((doc) => (doc.displayName ? [[doc.displayName, controlsOfDoc(doc, declared)] as const] : []));
+  const named = docs.flatMap((doc) => (doc.displayName ? [[doc.displayName, hintedControls(doc, declared, code)] as const] : []));
   const fallback = docs.find(isDefaultExport) ?? (docs.length === 1 ? docs[0] : undefined);
-  return Object.fromEntries([...named, ...(fallback ? [[DEFAULT_ENTRY, controlsOfDoc(fallback, declared)] as const] : [])]);
+  return Object.fromEntries([...named, ...(fallback ? [[DEFAULT_ENTRY, hintedControls(fallback, declared, code)] as const] : [])]);
 }
