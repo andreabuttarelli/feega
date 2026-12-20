@@ -75,9 +75,9 @@
 <style>
   .panel {
     position: absolute;
-    border-radius: 20px;
-    background: color-mix(in srgb, var(--ui-panel) 16%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 5%, transparent);
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--ui-panel) 50%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, transparent);
     pointer-events: none;
   }
 
@@ -87,9 +87,9 @@
     align-items: center;
     gap: 0.6em;
     margin: 0;
-    color: var(--ui-text-2);
-    font-size: max(var(--label), 26px);
-    font-weight: 500;
+    color: var(--ui-text);
+    font-size: max(calc(var(--label) * 1.15), 30px);
+    font-weight: 600;
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
@@ -97,8 +97,8 @@
   .pid {
     padding: 0.2em 0.5em;
     border-radius: 0.35em;
-    background: var(--ui-input);
-    color: var(--ui-text-2);
+    background: var(--ui-text);
+    color: var(--ui-panel);
     font-family: var(--ui-mono, ui-monospace, 'SF Mono', Menlo, monospace);
     font-size: 0.75em;
   }
