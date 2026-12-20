@@ -66,6 +66,7 @@
   @media (max-width: 899px) {
     .cell {
       grid-template-rows: auto auto;
+      background: #1a1a1a;
     }
 
     .visual {
