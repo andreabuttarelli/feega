@@ -1,14 +1,8 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
+import { isWebUrl, openStep } from '../../inspect/src/host/open-command';
 import { INSTALL_COMMAND } from './global-command';
 import type { Command, Exit } from './relaunch';
-
-const OPENERS: Partial<Record<NodeJS.Platform, (url: string) => [string, string[]]>> = {
-  darwin: (url) => ['open', [url]],
-  win32: (url) => ['cmd', ['/c', 'start', '', url]]
-};
-
-const FALLBACK_OPENER = (url: string): [string, string[]] => ['xdg-open', [url]];
 
 export const interactive = (): boolean => Boolean(process.stdin.isTTY) && Boolean(process.stdout.isTTY) && !process.env.CI;
 
@@ -21,7 +15,11 @@ export async function askLine(question: string): Promise<string> {
 }
 
 export function openUrl(url: string): void {
-  const [command, args] = (OPENERS[process.platform] ?? FALLBACK_OPENER)(url);
+  if (!isWebUrl(url)) {
+    return;
+  }
+
+  const [command, args] = openStep(process.platform, url);
   spawn(command, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
 }
 
