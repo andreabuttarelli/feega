@@ -5,7 +5,7 @@ services:
       dockerfile: relay/Dockerfile
     restart: unless-stopped
     environment:
-      - RELAY_SIGNING_SECRET=${RELAY_SIGNING_SECRET:?set RELAY_SIGNING_SECRET}
+      - RELAY_SIGNING_SECRET=${FEEGA_RELAY_SIGNING_KEY:?run npx feega relay key and set FEEGA_RELAY_SIGNING_KEY}
       - VISITOR_BASE=${VISITOR_BASE:-${RELAY_DOMAIN:?set RELAY_DOMAIN}}
       - WEB_ORIGIN=${WEB_ORIGIN:-https://${RELAY_DOMAIN}}
       - RELAY_SIGNING_KID

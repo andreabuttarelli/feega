@@ -60,3 +60,11 @@ export function withCors(request: Request, response: Response, extra: readonly s
 export function extraOrigins(raw: string | undefined): string[] {
   return (raw ?? '').split(',').map((origin) => origin.trim()).filter(Boolean);
 }
+
+const DEFAULT_MOBILE_WEB_ORIGINS: readonly string[] = ['http://localhost:8099', 'http://localhost:8081'];
+
+export function mobileWebOrigins(raw: string | undefined): string[] {
+  const named = extraOrigins(raw);
+
+  return named.length ? named : [...DEFAULT_MOBILE_WEB_ORIGINS];
+}

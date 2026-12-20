@@ -1,9 +1,16 @@
 import { HostAction, proofHeader } from '../../../packages/share-protocol/src/host-proof';
+import { baseOf, relayHostUrl } from '../../../packages/share-protocol/src/operator';
+import { newSid } from '../../../packages/share-protocol/src/sid';
 import { HostCommand } from '../args';
 import { Reply, type HostApi } from './api';
 import type { HostConfig, HostFiles } from './files';
 import { LinkEnd } from './link';
 import { serviceOf, type ServiceJob } from './service';
+
+export enum HostMode {
+  Account = 'account',
+  Operator = 'operator'
+}
 
 export type HostOptions = { roots: string[]; name?: string; relay?: string; web?: string };
 
@@ -11,6 +18,7 @@ export type Opening = { config: HostConfig; privateKey: string };
 
 export type HostCommandDeps = {
   command: HostCommand;
+  mode: HostMode;
   options: HostOptions;
   files: HostFiles;
   api: HostApi;
@@ -46,7 +54,21 @@ async function signedIn(deps: HostCommandDeps): Promise<string | null> {
   return deps.bearer();
 }
 
+async function operated(deps: HostCommandDeps): Promise<HostConfig | null> {
+  const { files, options } = deps;
+  const kept = await files.read();
+  const relay = relayHostUrl(options.relay ?? kept?.relay ?? deps.relay);
+  const config: HostConfig = { id: kept?.id ?? newSid(), name: options.name ?? kept?.name ?? deps.hostname, web: baseOf(relay), relay, roots: options.roots.length ? options.roots : (kept?.roots ?? []), caps: kept?.caps ?? DEFAULT_CAPS, selfHosted: true };
+  await files.write(config);
+
+  return config;
+}
+
 async function paired(deps: HostCommandDeps): Promise<HostConfig | null> {
+  if (deps.mode === HostMode.Operator) {
+    return operated(deps);
+  }
+
   const { files, options, say } = deps;
   const kept = await files.read();
   if (kept) {
@@ -114,6 +136,14 @@ async function revoke(deps: HostCommandDeps): Promise<number> {
     return OK;
   }
 
+  if (deps.mode === HostMode.Operator) {
+    await deps.service.uninstall(serviceOf({ roots: config.roots }, process.env)).catch(() => undefined);
+    await deps.files.forget();
+    deps.say('feega host: removed from this computer. To close it on the relay for good, change the relay signing key.');
+
+    return OK;
+  }
+
   const bearer = await signedIn(deps);
   if (!bearer || !(await deps.api.revoke(bearer, config.id))) {
     deps.say('feega host: could not revoke it in your account. Nothing was deleted here. Revoke it on the Hosts page, or sign in and try again.');
@@ -143,6 +173,12 @@ async function status(deps: HostCommandDeps): Promise<number> {
     deps.say('feega host: this computer is not a host.');
 
     return FAILED;
+  }
+
+  if (deps.mode === HostMode.Operator) {
+    deps.say(`feega host: ${config.name} (${config.id}) on ${config.relay}, signed with your own relay key`);
+
+    return OK;
   }
 
   const keys = await deps.files.key();

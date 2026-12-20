@@ -201,7 +201,6 @@
 
   .col .head {
     margin-bottom: 6px;
-    font-family: 'DM Mono', monospace;
     font-size: 13px;
     line-height: 16px;
     color: rgb(255 255 255 / 0.45);

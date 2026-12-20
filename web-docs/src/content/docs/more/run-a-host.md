@@ -57,3 +57,17 @@ Revokes the host in your account, disconnects everyone at once, removes the serv
 ## Use your own relay
 
 `--relay wss://my.relay:8443/host` connects to a relay you run yourself instead of the Feega one.
+
+With your own relay no account is needed. The relay trusts tokens signed with one key:
+
+```bash
+npx feega relay key
+```
+
+prints `FEEGA_RELAY_SIGNING_KEY=...` for your relay and keeps the key in `~/.feega/relay-key`. With that key present, `npx feega host --relay wss://my.relay:8443 --root web` skips sign-in and pairing and keeps its own token fresh. To let a person in, mint a link and send it to them:
+
+```bash
+npx feega relay token --client --sid <host id> --relay wss://my.relay:8443 --role viewer --name Ada --ttl 86400
+```
+
+`npx feega relay token --host` prints a host token and a new host id. `npx feega host revoke` on a self-hosted host only removes it from this computer. To close it on the relay for good, change the relay's signing key.

@@ -1,0 +1,1307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumen: Plan your week in one place</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background: #faf8f4;
+    color: #151412;
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .nav {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 64px;
+    border-bottom: 1px solid rgba(21, 20, 18, 0.06);
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+  }
+
+  .brand-mark {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: #151412;
+    color: #faf8f4;
+  }
+
+  .nav-links {
+    display: flex;
+    gap: 32px;
+    font-size: 15px;
+    font-weight: 500;
+    color: #6b655c;
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .nav-login {
+    color: #6b655c;
+  }
+
+  .nav-dl {
+    padding: 9px 16px;
+    border: 1px solid rgba(21, 20, 18, 0.14);
+    border-radius: 999px;
+    background: #fff;
+    color: #151412;
+  }
+
+  .hero {
+    display: grid;
+    flex: none;
+    grid-template-columns: 0.9fr 1.1fr;
+    gap: 48px;
+    align-items: center;
+    padding: 44px 64px 36px;
+    min-height: 620px;
+  }
+
+  .copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px 5px 6px;
+    border: 1px solid rgba(21, 20, 18, 0.09);
+    border-radius: 999px;
+    background: #fff;
+    font-size: 13px;
+    font-weight: 500;
+    color: #5b554c;
+    box-shadow: 0 2px 8px rgba(21, 20, 18, 0.04);
+  }
+
+  .pill-tag {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #ffefe6;
+    color: #d9480f;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+
+  h1 {
+    margin-top: 20px;
+    font-size: 70px;
+    font-weight: 700;
+    line-height: 0.96;
+    letter-spacing: -0.048em;
+    color: #151412;
+  }
+
+  .lead {
+    margin-top: 18px;
+    max-width: 34ch;
+    font-size: 19px;
+    line-height: 1.46;
+    letter-spacing: -0.015em;
+    color: #6b655c;
+  }
+
+  .cta-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-top: 28px;
+  }
+
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+    border-bottom: 1px solid #dcd6ca;
+    color: #aba496;
+    font-size: 16px;
+    font-weight: 500;
+    text-decoration: none;
+    transition: all 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .cta-arrow {
+    font-size: 15px;
+  }
+
+  html[data-fixed] .cta {
+    padding: 15px 28px;
+    border: 0;
+    border-radius: 999px;
+    background: #2f6bff;
+    color: #fff;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    box-shadow: 0 14px 34px rgba(47, 107, 255, 0.36);
+  }
+
+  .sec-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border: 1px solid rgba(21, 20, 18, 0.12);
+    border-radius: 999px;
+    background: #fff;
+    color: #3a3630;
+    font-size: 15px;
+    font-weight: 500;
+  }
+
+  .play-dot {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #f3efe8;
+    color: #151412;
+    font-size: 9px;
+  }
+
+  .proof {
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 1px solid rgba(21, 20, 18, 0.08);
+    width: 100%;
+    display: grid;
+    gap: 12px;
+  }
+
+  .proof-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13.5px;
+    color: #6b655c;
+  }
+
+  .avatars {
+    display: flex;
+  }
+
+  .av {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 2px solid #faf8f4;
+    border-radius: 50%;
+    font-size: 10px;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .av + .av {
+    margin-left: -8px;
+  }
+
+  .av1 { background: #2f6bff; }
+  .av2 { background: #ff5100; }
+  .av3 { background: #0f766e; }
+  .av4 { background: #151412; }
+
+  .proof-top strong {
+    color: #151412;
+    font-weight: 600;
+  }
+
+  .marks {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #a69f93;
+  }
+
+  .stage {
+    position: relative;
+    padding: 18px;
+    border-radius: 26px;
+    background: linear-gradient(150deg, #f3e4d1 0%, #e7d1b6 55%, #f0dfd0 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+
+  .app {
+    overflow: hidden;
+    border: 1px solid rgba(21, 20, 18, 0.09);
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 28px 64px rgba(34, 24, 12, 0.16);
+  }
+
+  .app-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid #f0ece4;
+    background: #fcfbf9;
+  }
+
+  .app-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .dots {
+    display: flex;
+    gap: 5px;
+  }
+
+  .dots i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #e2ddd3;
+  }
+
+  .app-date {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: #151412;
+  }
+
+  .app-date span {
+    margin-left: 6px;
+    font-weight: 500;
+    color: #8f887d;
+  }
+
+  .seg {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 8px;
+    background: #f2eee7;
+    font-size: 11px;
+    font-weight: 600;
+    color: #7c756b;
+  }
+
+  .seg span {
+    padding: 4px 10px;
+    border-radius: 6px;
+  }
+
+  .seg .on {
+    background: #fff;
+    color: #151412;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+
+  .new-btn {
+    padding: 6px 11px;
+    border-radius: 8px;
+    background: #151412;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .app-body {
+    display: grid;
+    grid-template-columns: 186px 1fr;
+    min-height: 440px;
+  }
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border-right: 1px solid #f0ece4;
+    background: #faf9f6;
+  }
+
+  .rail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #8c8579;
+  }
+
+  .progress {
+    height: 5px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #ebe6dc;
+  }
+
+  .progress i {
+    display: block;
+    width: 68%;
+    height: 100%;
+    border-radius: inherit;
+    background: #2f6bff;
+  }
+
+  .tasks {
+    display: grid;
+    gap: 7px;
+  }
+
+  .task {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 9px;
+    border: 1px solid #ede8df;
+    border-radius: 9px;
+    background: #fff;
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: #26231e;
+  }
+
+  .task.done {
+    color: #9e978c;
+    text-decoration: line-through;
+    background: transparent;
+  }
+
+  .chk {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 1px;
+    border: 1.5px solid #cfc9be;
+    border-radius: 4px;
+    display: grid;
+    place-items: center;
+    font-size: 9px;
+    color: #fff;
+  }
+
+  .task.done .chk {
+    border-color: #16a34a;
+    background: #16a34a;
+  }
+
+  .task-meta {
+    display: block;
+    margin-top: 3px;
+    font-size: 10px;
+    color: #9a9387;
+  }
+
+  .timer {
+    margin-top: auto;
+    padding: 12px;
+    border-radius: 12px;
+    background: #151412;
+    color: #faf8f4;
+    display: grid;
+    gap: 5px;
+  }
+
+  .timer-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #a69f93;
+  }
+
+  .pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff5100;
+  }
+
+  .timer-val {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .timer-sub {
+    font-size: 11px;
+    color: #b7b0a4;
+  }
+
+  .cal {
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px;
+    background: #fff;
+  }
+
+  .days {
+    display: grid;
+    grid-template-columns: 38px repeat(3, 1fr);
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #f0ece4;
+    font-size: 11px;
+    font-weight: 600;
+    color: #8c8579;
+  }
+
+  .day {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .day b {
+    font-size: 12px;
+    color: #151412;
+  }
+
+  .day.today b {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #2f6bff;
+    color: #fff;
+  }
+
+  .grid {
+    position: relative;
+    flex: 1;
+    display: grid;
+    grid-template-columns: 38px repeat(3, 1fr);
+    gap: 10px;
+    padding-top: 12px;
+  }
+
+  .times {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding-bottom: 14px;
+    font-size: 10px;
+    color: #aba498;
+  }
+
+  .col {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-left: 8px;
+    border-left: 1px solid #f4f1ea;
+  }
+
+  .ev {
+    padding: 10px;
+    border-radius: 10px;
+    border-left: 3px solid transparent;
+    display: grid;
+    gap: 4px;
+  }
+
+  .ev strong {
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  .ev span {
+    font-size: 9.5px;
+    opacity: 0.72;
+  }
+
+  .ev.tall {
+    min-height: 112px;
+    align-content: space-between;
+  }
+
+  .ev.med {
+    min-height: 78px;
+    align-content: space-between;
+  }
+
+  .ev.indigo {
+    background: #eef3ff;
+    border-left-color: #2f6bff;
+    color: #1d3a8a;
+  }
+
+  .ev.amber {
+    background: #fff4e8;
+    border-left-color: #ff6b2c;
+    color: #8c340b;
+  }
+
+  .ev.slate {
+    background: #f5f3ee;
+    border-left-color: #7c756b;
+    color: #36322c;
+  }
+
+  .ev.solid {
+    background: #2f6bff;
+    border-left-color: #1a47b8;
+    color: #fff;
+    box-shadow: 0 10px 24px rgba(47, 107, 255, 0.28);
+  }
+
+  .ev.emerald {
+    background: #ecfdf5;
+    border-left-color: #10b981;
+    color: #065f46;
+  }
+
+  .now-line {
+    position: relative;
+    height: 2px;
+    margin: 2px -4px;
+    background: #ff5100;
+  }
+
+  .now-line::before {
+    content: '';
+    position: absolute;
+    left: -4px;
+    top: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ff5100;
+  }
+
+  .ev-tag {
+    display: inline-block;
+    width: max-content;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    font-size: 9px;
+    font-weight: 600;
+  }
+
+  .highlights {
+    display: grid;
+    flex: none;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+    padding: 18px 64px 28px;
+    border-top: 1px solid rgba(21, 20, 18, 0.06);
+    background: #f4f0e8;
+  }
+
+  .hl {
+    display: grid;
+    gap: 8px;
+    padding: 18px 20px;
+    border: 1px solid rgba(21, 20, 18, 0.07);
+    border-radius: 16px;
+    background: #fff;
+  }
+
+  .hl-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .hl-top strong {
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    color: #151412;
+  }
+
+  .hl-badge {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #f4f0e8;
+    font-size: 11px;
+    font-weight: 600;
+    color: #5b554c;
+  }
+
+  .hl-badge.blue {
+    background: #eef3ff;
+    color: #2f6bff;
+  }
+
+  .hl-badge.orange {
+    background: #fff2ea;
+    color: #d9480f;
+  }
+
+  .hl p {
+    font-size: 13.5px;
+    line-height: 1.42;
+    color: #6b655c;
+  }
+
+  .mobile-agenda,
+  .mobile-dock {
+    display: none;
+  }
+
+  @media (max-width: 700px) {
+    .nav {
+      padding: 16px 20px;
+    }
+
+    .nav-links,
+    .nav-dl,
+    .sec-cta,
+    .marks,
+    .stage,
+    .highlights {
+      display: none;
+    }
+
+    .brand {
+      font-size: 17px;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+    }
+
+    .hero {
+      grid-template-columns: 1fr;
+      align-content: space-between;
+      gap: 18px;
+      padding: 18px 20px 14px;
+    }
+
+    .pill {
+      font-size: 11px;
+      padding: 4px 10px 4px 5px;
+    }
+
+    h1 {
+      margin-top: 12px;
+      font-size: 38px;
+    }
+
+    .lead {
+      margin-top: 10px;
+      font-size: 15px;
+    }
+
+    .cta-row {
+      margin-top: 18px;
+    }
+
+    .cta {
+      font-size: 14px;
+    }
+
+    html[data-fixed] .cta {
+      padding: 13px 24px;
+      font-size: 15px;
+    }
+
+    .proof {
+      margin-top: 16px;
+      padding-top: 12px;
+    }
+
+    .proof-top {
+      font-size: 12px;
+    }
+
+    .mobile-agenda {
+      display: grid;
+      gap: 9px;
+      padding: 14px;
+      border: 1px solid rgba(21, 20, 18, 0.08);
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: 0 14px 36px rgba(21, 20, 18, 0.08);
+    }
+
+    .ma-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: #151412;
+    }
+
+    .ma-head span {
+      font-size: 11px;
+      font-weight: 600;
+      color: #2f6bff;
+    }
+
+    .ma-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .ma-row small {
+        font-size: 10.5px;
+      font-weight: 500;
+      opacity: 0.72;
+    }
+
+    .ma-row.solid {
+      background: #2f6bff;
+      color: #fff;
+    }
+
+    .ma-row.amber {
+      background: #fff4e8;
+      color: #8c340b;
+    }
+
+    .ma-row.indigo {
+      background: #eef3ff;
+      color: #1d3a8a;
+    }
+
+    .ma-row.slate {
+      background: #f5f3ee;
+      color: #36322c;
+    }
+
+    .ma-focus {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 12px;
+      border-radius: 10px;
+      background: #151412;
+      color: #faf8f4;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .ma-focus span {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .ma-focus b {
+        font-size: 13px;
+    }
+
+    .mobile-dock {
+      display: grid;
+      flex: none;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 10px 16px 14px;
+      border-top: 1px solid rgba(21, 20, 18, 0.08);
+      background: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      color: #8c8579;
+      text-align: center;
+    }
+
+    .mobile-dock .active {
+      color: #2f6bff;
+    }
+
+    .metrics {
+      grid-template-columns: 1fr;
+      padding: 20px;
+      gap: 12px;
+    }
+
+    .pricing {
+      padding: 28px 20px;
+    }
+
+    .price-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .site-footer {
+      padding: 28px 20px 36px;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 16px;
+    }
+  }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    padding: 36px 64px;
+    border-top: 1px solid rgba(21, 20, 18, 0.06);
+    background: #f5f2ec;
+  }
+
+  .metric {
+    padding: 22px 24px;
+    border-radius: 16px;
+    background: #fff;
+    border: 1px solid rgba(21, 20, 18, 0.06);
+  }
+
+  .metric strong {
+    display: block;
+    font-size: 34px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    color: #151412;
+  }
+
+  .metric span {
+    display: block;
+    margin-top: 6px;
+    font-size: 14px;
+    color: #6b655c;
+  }
+
+  .pricing {
+    padding: 56px 64px;
+    border-top: 1px solid rgba(21, 20, 18, 0.06);
+    background: #faf8f4;
+  }
+
+  .pricing-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 28px;
+  }
+
+  .pricing-head h2 {
+    font-size: 36px;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+  }
+
+  .pricing-head span {
+    font-size: 15px;
+    color: #6b655c;
+  }
+
+  .price-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+
+  .tier {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 28px;
+    border-radius: 18px;
+    background: #fff;
+    border: 1px solid rgba(21, 20, 18, 0.08);
+  }
+
+  .tier.featured {
+    background: #151412;
+    color: #faf8f4;
+    border-color: #151412;
+  }
+
+  .tier-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: #6b655c;
+  }
+
+  .tier.featured .tier-name {
+    color: #ff8a57;
+  }
+
+  .tier-price {
+    font-size: 38px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+  }
+
+  .tier-price small {
+    font-size: 14px;
+    font-weight: 500;
+    opacity: 0.6;
+  }
+
+  .tier-list {
+    display: grid;
+    gap: 8px;
+    font-size: 14px;
+    color: #5b554c;
+  }
+
+  .tier.featured .tier-list {
+    color: rgba(250, 248, 244, 0.78);
+  }
+
+  .tier-btn {
+    margin-top: auto;
+    padding: 12px 18px;
+    border-radius: 999px;
+    background: #f3efe8;
+    color: #151412;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .tier.featured .tier-btn {
+    background: #2f6bff;
+    color: #fff;
+  }
+
+  .site-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 40px 64px 52px;
+    background: #151412;
+    color: #faf8f4;
+  }
+
+  .sf-copy h3 {
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+
+  .sf-copy p {
+    margin-top: 6px;
+    font-size: 14px;
+    color: rgba(250, 248, 244, 0.62);
+  }
+
+  .sf-links {
+    display: flex;
+    gap: 24px;
+    font-size: 13.5px;
+    color: rgba(250, 248, 244, 0.65);
+  }
+</style>
+</head>
+<body>
+  <header class="nav">
+    <span class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <circle cx="8" cy="8" r="3.2" fill="currentColor" />
+          <path d="M8 1.5v2.2M8 12.3v2.2M1.5 8h2.2M12.3 8h2.2M3.4 3.4l1.6 1.6M11 11l1.6 1.6M12.6 3.4L11 5M5 11l-1.6 1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </svg>
+      </span>
+      Lumen
+    </span>
+    <nav class="nav-links" aria-label="Primary">
+      <span>Product</span>
+      <span>Calendar</span>
+      <span>Changelog</span>
+      <span>Pricing</span>
+      <span>Docs</span>
+    </nav>
+    <div class="nav-actions">
+      <span class="nav-login">Log in</span>
+      <span class="nav-dl">Download app</span>
+    </div>
+  </header>
+
+  <main class="hero">
+    <section class="copy">
+      <span class="pill"><span class="pill-tag">NEW</span> Lumen 2.4: Focus blocks &amp; triage</span>
+      <h1>Plan your week in one place.</h1>
+      <p class="lead">Tasks, calendar, and meeting notes unified in one calm workspace built for deep work.</p>
+
+      <div class="cta-row">
+        <a class="cta" data-feega-id="cta">Start free <span class="cta-arrow" aria-hidden="true">→</span></a>
+        <span class="sec-cta"><span class="play-dot" aria-hidden="true">▶</span>Watch 90s demo</span>
+      </div>
+
+      <div class="proof">
+        <div class="proof-top">
+          <span class="avatars" aria-hidden="true">
+            <span class="av av1">A</span>
+            <span class="av av2">S</span>
+            <span class="av av3">M</span>
+            <span class="av av4">K</span>
+          </span>
+          <span><strong>4.9/5</strong> from 14,200+ product teams</span>
+        </div>
+        <div class="marks" aria-hidden="true">
+          <span>KOVA</span>
+          <span>NORDIC</span>
+          <span>FOLIO</span>
+          <span>VECTR</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="stage" aria-label="Lumen workspace preview">
+      <div class="app">
+        <div class="app-bar">
+          <div class="app-left">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="app-date">Oct 2026 <span>Week 42</span></span>
+          </div>
+          <div class="seg" aria-hidden="true">
+            <span>Day</span>
+            <span class="on">Week</span>
+            <span>Tasks</span>
+          </div>
+          <span class="new-btn">+ New block</span>
+        </div>
+
+        <div class="app-body">
+          <aside class="rail">
+            <div class="rail-head"><span>TODAY</span><span>4 / 6</span></div>
+            <div class="progress"><i></i></div>
+
+            <div class="tasks">
+              <div class="task done">
+                <span class="chk">✓</span>
+                <div>Audit hero contrast</div>
+              </div>
+              <div class="task done">
+                <span class="chk">✓</span>
+                <div>Ship onboarding v2</div>
+              </div>
+              <div class="task">
+                <span class="chk"></span>
+                <div>Review Q4 roadmap<span class="task-meta">11:00 · 45m</span></div>
+              </div>
+              <div class="task">
+                <span class="chk"></span>
+                <div>Finalize pricing copy<span class="task-meta">14:30 · 30m</span></div>
+              </div>
+            </div>
+
+            <div class="timer">
+              <div class="timer-top"><i class="pulse"></i> DEEP WORK</div>
+              <div class="timer-val">24:18</div>
+              <div class="timer-sub">Design Systems · 1h block</div>
+            </div>
+          </aside>
+
+          <div class="cal">
+            <div class="days">
+              <span></span>
+              <span class="day">Mon <b>19</b></span>
+              <span class="day today">Tue <b>20</b></span>
+              <span class="day">Wed <b>21</b></span>
+            </div>
+
+            <div class="grid">
+              <div class="times">
+                <span>09:00</span>
+                <span>11:00</span>
+                <span>13:00</span>
+                <span>15:00</span>
+              </div>
+
+              <div class="col">
+                <div class="ev indigo med">
+                  <strong>Design Crit</strong>
+                  <span>09:30 – 10:30</span>
+                </div>
+                <div class="ev amber tall">
+                  <strong>Deep Work: Editor Canvas</strong>
+                  <span>11:30 – 14:00</span>
+                </div>
+                <div class="ev slate">
+                  <strong>1:1 w/ Sofia</strong>
+                  <span>15:00</span>
+                </div>
+              </div>
+
+              <div class="col">
+                <div class="ev amber">
+                  <strong>UX Flow Audit</strong>
+                  <span>09:00 – 10:15</span>
+                </div>
+                <div class="now-line"></div>
+                <div class="ev solid tall">
+                  <div>
+                    <span class="ev-tag">LIVE NOW</span>
+                    <strong style="display:block;margin-top:6px">Ship v2.4 Release</strong>
+                  </div>
+                  <span>11:00 – 13:30</span>
+                </div>
+                <div class="ev emerald med">
+                  <strong>Customer Call #12</strong>
+                  <span>14:30 – 15:30</span>
+                </div>
+              </div>
+
+              <div class="col">
+                <div class="ev slate med">
+                  <strong>Sprint Planning</strong>
+                  <span>10:00 – 11:00</span>
+                </div>
+                <div class="ev indigo tall">
+                  <strong>Mobile Polish &amp; QA</strong>
+                  <span>13:00 – 15:30</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mobile-agenda" aria-label="Today's schedule">
+      <div class="ma-head">Tue, Oct 20 <span>4 / 6 done</span></div>
+      <div class="ma-row amber">UX Flow Audit <small>09:00</small></div>
+      <div class="ma-row solid">Ship v2.4 Release <small>11:00 · Live</small></div>
+      <div class="ma-row indigo">Design Crit <small>13:00</small></div>
+      <div class="ma-row slate">Customer Call #12 <small>14:30</small></div>
+      <div class="ma-focus">
+        <span><i class="pulse"></i> Deep Work</span>
+        <b>24:18</b>
+      </div>
+    </section>
+  </main>
+
+  <section class="highlights" aria-label="Core capabilities">
+    <article class="hl">
+      <div class="hl-top">
+        <strong>Instant keyboard capture</strong>
+        <span class="hl-badge">⌘K · 12ms</span>
+      </div>
+      <p>Turn Slack threads, Linear issues, or notes into scheduled blocks without touching the mouse.</p>
+    </article>
+
+    <article class="hl">
+      <div class="hl-top">
+        <strong>Deep work protection</strong>
+        <span class="hl-badge orange">Auto-hold</span>
+      </div>
+      <p>Reserves uninterrupted maker windows automatically and proposes cleaner slots for syncs.</p>
+    </article>
+
+    <article class="hl">
+      <div class="hl-top">
+        <strong>Real-time two-way sync</strong>
+        <span class="hl-badge blue">GCal · Linear</span>
+      </div>
+      <p>Every sprint ticket, PR review, and meeting stays synchronized across desktop and mobile.</p>
+    </article>
+  </section>
+
+  <section class="metrics" aria-label="Team impact">
+    <div class="metric">
+      <strong>3.4 hrs</strong>
+      <span>Uninterrupted maker time protected per person daily</span>
+    </div>
+    <div class="metric">
+      <strong>-42%</strong>
+      <span>Fewer recurring status meetings after week one</span>
+    </div>
+    <div class="metric">
+      <strong>12 ms</strong>
+      <span>Keyboard command palette across tasks and calendar</span>
+    </div>
+  </section>
+
+  <section class="pricing" aria-label="Pricing">
+    <div class="pricing-head">
+      <h2>Simple plans for calm teams.</h2>
+      <span>Start free, upgrade when your whole team moves in.</span>
+    </div>
+    <div class="price-grid">
+      <div class="tier">
+        <span class="tier-name">Personal</span>
+        <div class="tier-price">$0 <small>/ month</small></div>
+        <div class="tier-list">
+          <span>Unlimited tasks &amp; focus blocks</span>
+          <span>Google &amp; Apple Calendar sync</span>
+          <span>macOS, Windows, iOS apps</span>
+        </div>
+        <span class="tier-btn">Get started</span>
+      </div>
+      <div class="tier featured">
+        <span class="tier-name">Pro</span>
+        <div class="tier-price">$12 <small>/ seat</small></div>
+        <div class="tier-list">
+          <span>Auto-hold deep work windows</span>
+          <span>Two-way Linear, GitHub, Slack sync</span>
+          <span>Weekly triage &amp; analytics</span>
+        </div>
+        <span class="tier-btn">Start 14-day trial</span>
+      </div>
+      <div class="tier">
+        <span class="tier-name">Team</span>
+        <div class="tier-price">$24 <small>/ seat</small></div>
+        <div class="tier-list">
+          <span>Shared team rituals &amp; timelines</span>
+          <span>SAML SSO &amp; audit logs</span>
+          <span>Dedicated onboarding</span>
+        </div>
+        <span class="tier-btn">Talk to sales</span>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <div class="sf-copy">
+      <h3>Protect your week.</h3>
+      <p>Lumen Inc. · Built for teams who ship.</p>
+    </div>
+    <div class="sf-links">
+      <span>Product</span>
+      <span>Security</span>
+      <span>Changelog</span>
+      <span>Privacy</span>
+    </div>
+  </footer>
+
+  <footer class="mobile-dock" aria-hidden="true">
+    <span class="active">Today</span>
+    <span>Calendar</span>
+    <span>Inbox</span>
+    <span>Focus</span>
+  </footer>
+</body>
+</html>

@@ -5,9 +5,9 @@ import SiteFooter from './SiteFooter.svelte';
 describe('the site footer', () => {
   const { body } = render(SiteFooter);
 
-  it('draws the night city behind the whole footer, once', () => {
-    expect(body.match(/<canvas/g)).toHaveLength(1);
-    expect(body.indexOf('<canvas')).toBeLessThan(body.indexOf('<footer'));
+  it('renders a plain black footer without a city canvas', () => {
+    expect(body).not.toContain('<canvas');
+    expect(body).toContain('<footer');
   });
 
   it('keeps the wordmark and the links', () => {

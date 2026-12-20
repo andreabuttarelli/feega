@@ -9,6 +9,7 @@ export type HostConfig = {
   relay: string;
   roots: string[];
   caps: { agents: boolean; terminal: boolean };
+  selfHosted?: true;
 };
 
 const DIR = '.feega';

@@ -18,7 +18,7 @@
   .line {
     --hero-gutters: 40px;
     --line-ems: 11.6;
-    --desktop-scale: 0.75em;
+    --desktop-scale: 0.62em;
     display: block;
     font-weight: 500;
     font-size: min(var(--desktop-scale), calc((100vw - var(--hero-gutters)) / var(--line-ems)));
@@ -27,7 +27,7 @@
 
   @media (max-width: 640px) {
     .line {
-      font-size: clamp(48px, 14vw, 56px);
+      font-size: clamp(40px, 11.5vw, 47px);
       white-space: normal;
     }
   }

@@ -7,10 +7,10 @@
   import PixelField from './PixelField.svelte';
   import WorksWith from './WorksWith.svelte';
 
-  import { HeadlineSize } from './headline-size';
+  import { HeadlineSize, StackRows } from './headline-size';
   import type { Snippet } from 'svelte';
 
-  let { headline = HERO_HEADLINE, size = HeadlineSize.Display, lead, art, title }: { headline?: string; size?: HeadlineSize; lead?: Snippet; art?: Snippet; title?: Snippet } = $props();
+  let { headline = HERO_HEADLINE, size = HeadlineSize.Display, lead, art, title, stack = StackRows.Show }: { headline?: string; size?: HeadlineSize; lead?: Snippet; art?: Snippet; title?: Snippet; stack?: StackRows } = $props();
 </script>
 
 <svelte:head>
@@ -41,7 +41,9 @@
     <div class="bleed"><PixelField /><div class="inset"><UseCases /></div></div>
   {/if}
 
-  <WorksWith />
+  {#if stack === StackRows.Show}
+    <WorksWith />
+  {/if}
 </section>
 
 <style>

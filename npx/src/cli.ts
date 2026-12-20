@@ -58,7 +58,9 @@ import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } 
 import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
 import { hostApi } from './host/api';
-import { runHostCommand } from './host/command';
+import { HostMode, runHostCommand } from './host/command';
+import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
+import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
 import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
@@ -254,12 +256,17 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
   const abort = new AbortController();
   process.once('SIGINT', () => abort.abort());
   process.once('SIGTERM', () => abort.abort());
+  const files = hostFiles(homedir());
+  const key = await operatorKeyOf(process.env, keyStore(homedir()));
+  const operated = key !== null && (args.relay !== undefined || (await files.read())?.selfHosted === true);
+  const apiOf = (address: string, base: string) => (operated && key ? operatorApi({ key, relay: relayHostUrl(address) }) : hostApi(base, fetch));
 
   return runHostCommand({
     command: args.command,
+    mode: operated ? HostMode.Operator : HostMode.Account,
     options: { roots: args.roots, name: args.name, relay: args.relay, web: args.web },
-    files: hostFiles(homedir()),
-    api: hostApi(web, fetch),
+    files,
+    api: apiOf(args.relay ?? relayUrlOf(process.env), web),
     web,
     relay: relayUrlOf(process.env),
     hostname: hostname(),
@@ -286,7 +293,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         platform: process.platform,
         heartbeatMs: HEARTBEAT_MS,
         signal: abort.signal,
-        api: hostApi(config.web, fetch),
+        api: apiOf(config.relay, config.web),
         say,
         now: Date.now,
         sleep: pause,
@@ -376,6 +383,9 @@ async function main(): Promise<number> {
   }
   if (args.run === Run.Host) {
     return hostMain(args);
+  }
+  if (args.run === Run.Relay) {
+    return runRelayCommand({ args, env: process.env, store: keyStore(homedir()), say });
   }
   if (args.run === Run.SignIn) {
     await offerCommand();
