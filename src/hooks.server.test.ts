@@ -87,7 +87,7 @@ const statusEvent = () => ({
 	url: new URL('http://localhost/status'),
 	route: { id: '/status' },
 	params: {},
-	cookies: { getAll: () => [], get: () => undefined, set: vi.fn() },
+	cookies: { getAll: () => [], get: () => undefined, set: vi.fn(), delete: vi.fn() },
 	locals: {}
 });
 
@@ -128,7 +128,8 @@ describe('server session recovery', () => {
 				cookies: {
 					getAll: () => [{ name: 'sb-localhost-auth-token', value: 'base64-*' }],
 					get: () => undefined,
-					set: vi.fn()
+					set: vi.fn(),
+					delete: vi.fn()
 				},
 				locals: {}
 			},

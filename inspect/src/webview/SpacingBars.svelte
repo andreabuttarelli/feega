@@ -186,7 +186,7 @@
   }
 
   .bar.gap {
-    background: #8b5cf6;
+    background: #3b82f6;
   }
 
   .bar.on,

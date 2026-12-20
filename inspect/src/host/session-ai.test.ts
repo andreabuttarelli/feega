@@ -8,6 +8,7 @@ import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
 import type { Platform } from './platform';
 import { inspectSession } from './session';
+import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
 import { AgentEventKind, type Launch, type OpenAgent } from './ai/agent-session';
@@ -226,6 +227,7 @@ const turn = async (t: ReturnType<typeof setup>, prompt: string) => {
   await t.send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
   await t.send({ kind: ToHost.AiSend, text: prompt, context: null, images: [] });
   await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Done));
+  await quiet(t.sent);
 };
 
 describe('files an agent changes without asking us', () => {
