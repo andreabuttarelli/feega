@@ -3,6 +3,11 @@
 
   export type Span = 'two' | 'three' | 'four' | 'full';
 
+  const PHONE_VISUAL_WIDTH = 560;
+  const PHONE_VISUAL_HEIGHT = 360;
+
+  let visualWidth = $state(PHONE_VISUAL_WIDTH);
+
   let { title, copy, span = 'three', children }: { title: string; copy: string; span?: Span; children: Snippet } = $props();
 </script>
 
@@ -11,7 +16,9 @@
     <h3>{title}</h3>
     <p>{copy}</p>
   </header>
-  <div class="visual">{@render children()}</div>
+  <div class="visual" bind:clientWidth={visualWidth} style:--phone-scale={visualWidth / PHONE_VISUAL_WIDTH}>
+    <div class="scaler">{@render children()}</div>
+  </div>
 </article>
 
 <style>
@@ -57,7 +64,27 @@
     overflow: hidden;
   }
 
+  @media (max-width: 899px) {
+    .visual {
+      display: block;
+      aspect-ratio: 560 / 360;
+    }
+
+    .scaler {
+      display: grid;
+      align-items: stretch;
+      width: 560px;
+      height: 360px;
+      transform: scale(var(--phone-scale));
+      transform-origin: top left;
+    }
+  }
+
   @media (min-width: 900px) {
+    .scaler {
+      display: contents;
+    }
+
     .cell {
       grid-template-rows: auto minmax(248px, 1fr);
       gap: 20px;
