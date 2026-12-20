@@ -11,6 +11,7 @@
   import Type from '@lucide/svelte/icons/type';
   import PersonaAvatar from '../../../../../inspect/src/webview/PersonaAvatar.svelte';
   import { Idle } from '../../../../../inspect/src/webview/avatar-motion';
+  import { EDITOR_CLASS, EDITOR_CSS } from './hero/editor-theme';
 
   type ViewId = 'teams' | 'funnel' | 'billing';
 
@@ -111,6 +112,8 @@
   });
 </script>
 
+<svelte:head>{@html `<style data-feega-editor-css>${EDITOR_CSS}</style>`}</svelte:head>
+
 <article class="views-box">
   <header class="head">
     <h3>a self-improving harness</h3>
@@ -118,7 +121,7 @@
   </header>
 
   <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight} style:--scale={fitScale}>
-    <div class="window">
+    <div class="window {EDITOR_CLASS}">
       <div class="titlebar" aria-hidden="true">
         <i class="r"></i><i class="y"></i><i class="g"></i>
         <span class="win-title">feega / data views</span>
@@ -336,7 +339,7 @@
     transform: scale(var(--scale));
     transform-origin: top left;
     border-radius: 10px 0 0 0;
-    background: #181818;
+    background: var(--ui-panel);
   }
 
   .titlebar {
@@ -346,7 +349,7 @@
     gap: 6px;
     padding: 0 11px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    background: #222222;
+    background: var(--ui-menu);
   }
 
   .titlebar i {
@@ -378,7 +381,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 12px;
-    background: #141414;
+    background: var(--ui-bg);
   }
 
   .sb-group {
@@ -417,7 +420,7 @@
   }
 
   .sb-item.on {
-    background: #242424;
+    background: var(--ui-input);
     color: var(--site-ink);
     font-weight: 500;
   }
@@ -534,7 +537,7 @@
   .count {
     padding: 3px 7px;
     border-radius: 6px;
-    background: #222222;
+    background: var(--ui-input);
     color: rgba(240, 238, 233, 0.72);
   }
 
@@ -556,7 +559,7 @@
     gap: 3px;
     padding: 10px 11px;
     border-radius: 9px;
-    background: #1f1f1f;
+    background: var(--ui-input);
   }
 
   .kpi span {
@@ -578,7 +581,7 @@
   .table-wrap {
     overflow-x: auto;
     border-radius: 9px;
-    background: #1c1c1c;
+    background: var(--ui-bg);
   }
 
   table {
@@ -686,7 +689,7 @@
     gap: 14px;
     padding: 14px;
     border-radius: 9px;
-    background: #1c1c1c;
+    background: var(--ui-bg);
   }
 
   .funnel-head {

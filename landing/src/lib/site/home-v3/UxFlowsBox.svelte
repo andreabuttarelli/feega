@@ -56,7 +56,7 @@
 <div class="flows-box" aria-label="Feega Flows editor preview">
   <div class="pixel-bg" aria-hidden="true"><Backdrop scene={Scene.Windows} /></div>
 
-  <div class="window">
+  <div class="window {EDITOR_CLASS}">
     <div class="titlebar" aria-hidden="true">
       <i class="r"></i><i class="y"></i><i class="g"></i>
       <span class="win-title">feega / flows</span>
@@ -288,7 +288,7 @@
     min-height: 0;
     overflow: hidden;
     border-radius: 12px 0 0 0;
-    background: #181818;
+    background: var(--ui-panel);
     box-shadow: 0 28px 72px rgba(0, 0, 0, 0.68);
   }
 
@@ -299,7 +299,7 @@
     gap: 6px;
     padding: 0 11px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    background: #222;
+    background: var(--ui-menu);
   }
 
   .titlebar i {
