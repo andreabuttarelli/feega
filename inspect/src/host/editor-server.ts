@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
+import { rejectsRequest } from './local-guard';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { SOCKET_PATH, type HostMessage, type ViewMessage } from '../messages';
 import type { Transport } from './platform';
@@ -47,6 +48,9 @@ const ORIGINS: Record<SocketOrigin, (port: number) => (string | undefined)[]> = 
   [SocketOrigin.Tunneled]: (port) => [...ownOrigins(port), undefined]
 };
 
+const HOST_CHECKED = new Set([SocketOrigin.Own]);
+const HTTP_FORBIDDEN = 403;
+
 const allowedFrom = (origins: (string | undefined)[]) => (request: IncomingMessage) => origins.includes(request.headers.origin);
 
 const parsed = (text: string): HostMessage | null => {
@@ -65,6 +69,10 @@ export async function editorServer(webview: string, port: number, origin = Socke
   const phone = phoneRoutes(phoneServer({ pairing: new Pairing(), adopt: (socket) => adopt(socket, undefined), address: lanAddress }), PHONE_PATH);
 
   const server = createServer(async (request, response) => {
+    if (HOST_CHECKED.has(origin) && rejectsRequest({ method: request.method, upgrade: false, headers: request.headers }, bound)) {
+      response.writeHead(HTTP_FORBIDDEN, feegaHeaders(FeegaServer.Editor)).end();
+      return;
+    }
     if (landing && (await serveLanding(landing, webview, request, response, { origins: ownOrigins(bound), hosts: [`${HOST}:${bound}`, `localhost:${bound}`] }))) {
       return;
     }

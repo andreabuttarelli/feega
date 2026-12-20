@@ -1,5 +1,6 @@
 import { access, readFile, readdir, stat } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
+import { rejectsRequest } from './local-guard';
 import { extname, join, normalize, sep } from 'node:path';
 
 export const STATIC_FOLDERS = ['', 'public', 'src', 'docs', 'www', 'site', 'dist', 'build', 'out'];
@@ -113,6 +114,9 @@ async function bodyOf(dir: string, file: string, stamp: PageStamp): Promise<Buff
 export async function serveStatic(dir: string, stamp: PageStamp = unstamped): Promise<Served> {
   const entry = (await entryOf(dir)) ?? INDEX;
   const server: Server = createServer(async (request, reply) => {
+    if (rejectsRequest({ method: request.method, upgrade: false, headers: request.headers }, (server.address() as { port: number }).port)) {
+      return void reply.writeHead(FORBIDDEN).end();
+    }
     const file = await fileOf(dir, request.url ?? '/', entry).catch(() => null);
     if (file === 'forbidden') {
       return void reply.writeHead(FORBIDDEN).end();

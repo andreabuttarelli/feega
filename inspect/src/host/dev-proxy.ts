@@ -13,12 +13,14 @@ import type { OriginCookies } from './origin-cookies';
 import { OPEN_EXTERNAL } from '../messages';
 import { landedOnLogin } from '../login-page';
 import { oauthReady, readOauthCookies, type CarriedCookie } from './oauth-return';
+import { rejectsRequest } from './local-guard';
 import { visitorPolicy } from './visitor-policy';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
 
 export const BRIDGE_PATH = '/__feega/';
 
 const HOST = '127.0.0.1';
+const HTTP_FORBIDDEN = 403;
 const HTML = /text\/html|application\/xhtml\+xml/;
 const BRIDGE_FILES = new Set<string>(bridgeFiles);
 const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
@@ -644,7 +646,12 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   const gate: ReturnGate = { path: '', next: null, hostname: null, before: null, closed: false, browsers: new Map() };
   const logins: LoginListener[] = [];
   const origins: Origins = { app: target, preview: '' };
+  const ownPort = () => Number(new URL(origins.preview).port);
   const server = createServer(async (req, res) => {
+    if (rejectsRequest({ method: req.method, upgrade: false, headers: req.headers }, ownPort())) {
+      res.writeHead(HTTP_FORBIDDEN, feegaHeaders(FeegaServer.Proxy)).end();
+      return;
+    }
     const bridgeFile = bridgeFileOf(req.url);
     if (bridgeFile) {
       serveBridge(bridgeDir, bridgeFile, res);
@@ -672,6 +679,10 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   });
 
   server.on('upgrade', (req, socket, head) => {
+    if (rejectsRequest({ method: req.method, upgrade: true, headers: req.headers }, ownPort())) {
+      socket.end(`HTTP/1.1 ${HTTP_FORBIDDEN} Forbidden\r\nconnection: close\r\n\r\n`);
+      return;
+    }
     const upstream = dial(target, () => {
       const remote = remoteVisitor(req.headers);
       const headers = withoutLane(req.headers);
