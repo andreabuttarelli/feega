@@ -9,7 +9,7 @@ export enum Reach {
   ServerError = 'server-error'
 }
 
-export type Account = { name: string; email: string; org: string; role: string };
+export type Account = { name: string; email: string; org: string; orgId: string; role: string };
 
 export type AccountReach = { reach: Reach.Ok; account: Account } | { reach: Exclude<Reach, Reach.Ok> };
 
@@ -19,7 +19,7 @@ const HTTP_NOT_FOUND = 404;
 export const accountOf = (body: any): Account => {
   const { shell } = body.data;
 
-  return { name: shell.profile.name ?? shell.profile.email, email: shell.profile.email, org: shell.org.name, role: shell.org.role };
+  return { name: shell.profile.name ?? shell.profile.email, email: shell.profile.email, org: shell.org.name, orgId: shell.org.id, role: shell.org.role };
 };
 
 export const deviceOnline = (): boolean => globalThis.navigator?.onLine !== false;

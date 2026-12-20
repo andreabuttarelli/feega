@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
+import { useBilling } from '../src/purchases/billing';
 import { brand, face, radius, space } from '../src/theme';
 import { Recovery } from '../src/transport/reconnect';
 import { Button, ButtonLook } from '../src/ui/Button';
@@ -24,6 +25,7 @@ const OFFLINE_NOTE: Record<Recovery, string> = {
 function Settings() {
   const { session, account, linked, demo, drop, signOut } = useApp();
   const router = useRouter();
+  const { entitlement } = useBilling();
   const known = account?.reach === Reach.Ok ? account.account : null;
 
   return (
@@ -39,6 +41,12 @@ function Settings() {
           <Text style={styles.key}>workspace</Text>
           <Text style={styles.value}>{known.org}</Text>
           <Text style={styles.key}>{known.role}</Text>
+        </View>
+      ) : null}
+      {known ? (
+        <View style={styles.block}>
+          <Text style={styles.key}>plan</Text>
+          <Text style={styles.value}>{entitlement?.pro ? 'pro' : 'free'}</Text>
         </View>
       ) : null}
       <View style={styles.block}>
@@ -57,6 +65,8 @@ function Settings() {
           </View>
         ))}
       </View>
+      {known && !entitlement?.pro ? <Button label="upgrade" look={ButtonLook.Orange} onPress={() => router.push('/paywall')} /> : null}
+      {known && entitlement?.pro ? <Button label="manage your plan" look={ButtonLook.Outline} onPress={() => router.push('/paywall')} /> : null}
       <Button label="connect a computer" look={ButtonLook.Orange} onPress={() => router.push('/connect')} />
       <Button label="paste a pairing link" look={ButtonLook.Outline} onPress={() => router.push({ pathname: '/connect', params: { paste: '1' } })} />
       <Button label={demo ? 'leave the demo' : 'sign out'} look={ButtonLook.Outline} onPress={() => void signOut()} />

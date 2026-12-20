@@ -28,7 +28,7 @@ const api = (status: number, body: unknown) => {
 
 describe('accountOf', () => {
   it('reads the person and the workspace from the bootstrap shape', () => {
-    expect(accountOf(BOOTSTRAP)).toEqual({ name: 'Test Account', email: 'test@dazero.co', org: 'Dazero', role: 'owner' });
+    expect(accountOf(BOOTSTRAP)).toEqual({ name: 'Test Account', email: 'test@dazero.co', org: 'Dazero', orgId: 'o1', role: 'owner' });
   });
 
   it('falls back to the email when the profile has no name', () => {
@@ -44,7 +44,7 @@ describe('fetchAccount', () => {
     const result = await fetchAccount(ready);
 
     expect(calls).toEqual([{ url: 'https://oh.feega.app/api/v1/me/bootstrap', auth: 'Bearer jwt' }]);
-    expect(result).toEqual({ reach: Reach.Ok, account: { name: 'Test Account', email: 'test@dazero.co', org: 'Dazero', role: 'owner' } });
+    expect(result).toEqual({ reach: Reach.Ok, account: { name: 'Test Account', email: 'test@dazero.co', org: 'Dazero', orgId: 'o1', role: 'owner' } });
   });
 
   it('says so when the account has no workspace yet', async () => {

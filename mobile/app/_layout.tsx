@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
+import { BillingProvider } from '../src/purchases/billing';
 import { brand, color } from '../src/theme';
 
 function Routes() {
@@ -26,6 +27,7 @@ function Routes() {
       <Stack.Protected guard={signedIn || demo}>
         <Stack.Screen name="connect" options={{ headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: 'settings', headerTitleStyle: { fontFamily: 'BdoGrotesk-Semibold' } }} />
+        <Stack.Screen name="paywall" options={{ title: '', presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -52,8 +54,10 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.backdrop }}>
       <AppStateProvider>
-        <StatusBar style="light" />
-        <Routes />
+        <BillingProvider>
+          <StatusBar style="light" />
+          <Routes />
+        </BillingProvider>
       </AppStateProvider>
     </GestureHandlerRootView>
   );
