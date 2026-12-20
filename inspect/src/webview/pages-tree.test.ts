@@ -14,6 +14,18 @@ describe('buildPagesTree', () => {
     expect(shape(tree)).toEqual(['/', 'about', { integrations: ['[slug=editor]'], page: true }]);
   });
 
+  it('orders siblings by the navigation manifest, then alphabetically', () => {
+    const tree = buildPagesTree([page('/about'), page('/blog'), page('/pricing'), page('/zeta')], '', ['/pricing', '/zeta']);
+
+    expect(shape(tree)).toEqual(['pricing', 'zeta', 'about', 'blog']);
+  });
+
+  it('orders a folder by its own page, or the first listed page under it', () => {
+    const tree = buildPagesTree([page('/about'), page('/docs/intro'), page('/docs/setup')], '', ['/docs/setup', '/about']);
+
+    expect(shape(tree)).toEqual([{ docs: ['setup', 'intro'], page: false }, 'about']);
+  });
+
   it('makes a segment that is not a page a plain folder', () => {
     const tree = buildPagesTree([page('/alternatives/[slug]'), page('/alternatives/all')], '');
 

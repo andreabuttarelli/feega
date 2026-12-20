@@ -11,7 +11,7 @@ export const FAMILIES: Family[] = [
     actions: {
       context: { tool: 'feega_context', hint: 'the composer block: selected elements with source, selector, component, and the view (page, width, breakpoint, theme, state); answers with nothing selected' },
       selection: { tool: 'feega_selection', hint: 'the selected element: source file, line, selector, component, view; same text as Copy for agent' },
-      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
+      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, data, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
     }
   },
   {
@@ -32,6 +32,9 @@ export const FAMILIES: Family[] = [
       switch: { tool: 'feega_git_switch', hint: 'switch to an existing branch; needs name' },
       commits: { tool: 'feega_git_commits', hint: 'last 20 commits of the branch' },
       checkout_commit: { tool: 'feega_git_checkout_commit', hint: 'detached checkout; needs sha from commits' },
+      sync: { tool: 'feega_git_sync', hint: 'commits behind and ahead of the remote, from the quiet background fetch' },
+      update: { tool: 'feega_git_update', hint: 'fast-forward or rebase onto the remote; a conflict aborts and fails with the reason; never pushes' },
+      pr: { tool: 'feega_git_pr', hint: 'conflicts of the branch pull request with its base: state and conflicting files' },
       worktrees: { tool: 'feega_git_worktrees', hint: 'worktrees: path, branch, which one the editor is in' },
       worktree_open: { tool: 'feega_git_worktree_open', hint: 'open a worktree in Feega; needs path from worktrees' }
     }
@@ -50,6 +53,30 @@ export const FAMILIES: Family[] = [
       proposal_create: { tool: 'feega_proposal_create', hint: 'offer a finished variant in the Feega Proposals inbox, nothing applies until the user accepts; needs variant, agent, line (what changed and why)' },
       proposal_list: { tool: 'feega_proposal_list', hint: 'proposals and their state' },
       signals_pending: { tool: 'feega_signals_pending', hint: 'signals no agent picked up yet (new commit, route missing from Flows, idle session, stale DESIGN.md) with fingerprint' }
+    }
+  },
+  {
+    name: 'feega_view',
+    summary: 'Views: dashboards of numbers, charts, tables, lists and notes that the user sees in the Data mode of Feega, drawn from the collections and the json or csv files of the project. They are files in .feega/views, so no editor is needed, and they show live. Never put code or a secret in a view. A bad spec is rejected with the reason.',
+    actions: {
+      list: { tool: 'feega_view_list', hint: 'the views of the project, with the number of blocks and any problem' },
+      get: { tool: 'feega_view_get', hint: 'the spec of one view; needs id' },
+      create: { tool: 'feega_view_create', hint: 'make a view; needs id and view with title and blocks of kind metric, chart, table, list or markdown' },
+      update: { tool: 'feega_view_update', hint: 'replace the spec of a view; needs id and the full view' },
+      delete: { tool: 'feega_view_delete', hint: 'delete a view; needs id' }
+    }
+  },
+  {
+    name: 'feega_nav',
+    summary: 'The navigation of the Feega editor, one file .feega/nav.json: pin views, tables and pages to the sidebar rail, order the views of the Data mode, order and group the pages. Changes show live and the user can undo them by hand. A bad change is rejected with the reason.',
+    actions: {
+      get: { tool: 'feega_nav_get', hint: 'the manifest, with the entries ignored and why; read before you change it' },
+      pin: { tool: 'feega_nav_pin', hint: 'pin a view, table or page to the rail; needs kind, id, label and icon from a fixed set' },
+      unpin: { tool: 'feega_nav_unpin', hint: 'remove a pin; needs kind and id' },
+      move_pin: { tool: 'feega_nav_move_pin', hint: 'move a pin to a place in the rail; needs kind, id, position' },
+      reorder_views: { tool: 'feega_nav_reorder_views', hint: 'order of the Data mode views; needs ids' },
+      reorder_pages: { tool: 'feega_nav_reorder_pages', hint: 'order of the pages; needs routes' },
+      group_pages: { tool: 'feega_nav_group_pages', hint: 'group pages under titles; needs groups of title and routes' }
     }
   },
   {

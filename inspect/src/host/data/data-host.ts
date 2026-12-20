@@ -3,25 +3,30 @@ import { basename, join } from 'node:path';
 import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../messages';
 import { Decision } from '../content/publish-policy';
 import { problemWith, typeOfCell } from './column-types';
-import { Audience, ColumnType, ROW_MAX, ROW_PAGE, Shape, SourceKind, ViewMode, type DataResult, type DataSummary, type ViewSpec } from './data-model';
+import { initialControls, type ControlState } from './dashboard-controls';
+import { runDashboard, ResultKind, type DashboardResult } from './dashboard-run';
+import { BlockSourceKind, type BlockSource } from './dashboard-spec';
+import { VIEWS_DIR, dashboardStore } from './dashboard-store';
+import { Audience, ColumnType, FileFormat, ROW_MAX, ROW_PAGE, Shape, SourceKind, ViewMode, type DataResult, type DataSummary, type Row, type ViewSpec } from './data-model';
 import { envOf } from './env-file';
 import type { PgPort } from './pg-port';
 import type { HttpPort } from './source-http';
+import { isAdapterSource, readAdapter, type AnalyticsPort } from './source-adapters';
 import { readSource, writeSource, type SourceDeps } from './sources';
 import { parseView } from './view-spec';
 
-type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite }>;
-type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision> };
+type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite | ToHost.Dashboards | ToHost.DashboardRun }>;
+type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision>; collections: () => Promise<{ id: string; dir: string }[]>; analytics?: AnalyticsPort };
 type Loaded = { ok: true; spec: ViewSpec } | { ok: false; problem: string };
 
-export const VIEWS_DIR = '.feega/views';
+export { VIEWS_DIR };
 const VIEW_FILE = '.json';
 const SAFE_ID = /^[A-Za-z0-9][\w.-]*$/;
 const NEEDS_APPROVAL = 'Your agency has to approve data changes. Ask them to make this one';
 
 const isScalar = (value: unknown) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
-export function dataHost({ root, fence, appUrl, post, pg, http, writes }: Deps) {
+export function dataHost({ root, fence, appUrl, post, pg, http, writes, collections, analytics }: Deps) {
   async function ids(): Promise<string[]> {
     const names = await readdir(join(root(), VIEWS_DIR)).catch(() => [] as string[]);
 
@@ -87,7 +92,8 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes }: Deps) 
   }
 
   async function list(asking: Audience) {
-    const names = await ids();
+    const dashboards = new Set((await dashboardStore(root()).list()).map((d) => d.id));
+    const names = (await ids()).filter((id) => !dashboards.has(id));
     const loaded = await Promise.all(names.map(async (id) => ({ id, loaded: await load(id) })));
     const summaries = loaded.filter((l) => visibleTo(asking, l.loaded)).map((l) => summaryOf(l.id, l.loaded));
     post({ kind: ToView.DataList, views: summaries });
@@ -128,10 +134,43 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes }: Deps) 
     await run(m.id, asking);
   }
 
+  async function readBlockSource(source: BlockSource, context: Awaited<ReturnType<typeof deps>>): Promise<Row[]> {
+    if (isAdapterSource(source)) {
+      return readAdapter(source, { root: root(), analytics });
+    }
+    if (source.kind === BlockSourceKind.File) {
+      return readSource({ kind: SourceKind.Files, path: source.path, format: source.format, at: source.at }, context);
+    }
+    const found = (await collections()).find((c) => c.id === source.id);
+    if (!found) {
+      throw new Error(`No collection named "${source.id}"`);
+    }
+
+    return readSource({ kind: SourceKind.Files, path: found.dir, format: FileFormat.Markdown }, context);
+  }
+
+  async function readMarkdownFile(path: string, context: Awaited<ReturnType<typeof deps>>): Promise<string> {
+    const [row] = await readSource({ kind: SourceKind.Files, path, format: FileFormat.Markdown }, context);
+
+    return String(row?.body ?? '');
+  }
+
+  async function dashboard(id: string, asked?: ControlState): Promise<DashboardResult> {
+    const loaded = await dashboardStore(root()).read(id);
+    if (!loaded.ok) {
+      return { id, title: id, description: '', controls: null, state: initialControls(null), options: {}, blocks: [{ kind: ResultKind.Error, title: '', problem: loaded.problem, span: 12 }], at: Date.now() };
+    }
+    const context = await deps();
+
+    return runDashboard(id, loaded.dashboard, { read: (source) => readBlockSource(source, context), readText: (path) => readMarkdownFile(path, context), now: Date.now }, asked);
+  }
+
   const handlers = {
     [ToHost.Data]: (_m: never, asking: Audience) => list(asking),
     [ToHost.DataRun]: (m: Extract<DataMessage, { kind: ToHost.DataRun }>, asking: Audience) => run(m.id, asking, m.limit),
-    [ToHost.DataWrite]: write
+    [ToHost.DataWrite]: write,
+    [ToHost.Dashboards]: async () => post({ kind: ToView.DashboardList, dashboards: await dashboardStore(root()).list() }),
+    [ToHost.DashboardRun]: async (m: Extract<DataMessage, { kind: ToHost.DashboardRun }>) => post({ kind: ToView.DashboardResult, result: await dashboard(m.id, m.controls) })
   } as Record<DataMessage['kind'], (m: never, asking: Audience) => Promise<unknown>>;
 
   return { handle: (m: DataMessage, asking = Audience.Agency) => handlers[m.kind](m as never, asking) };

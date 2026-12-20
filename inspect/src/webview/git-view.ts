@@ -1,9 +1,9 @@
-import { GitAfter, GitFix, GitScope, GitState, type GitView } from '../messages';
+import { GitAfter, GitFix, GitScope, GitState, PrState, type GitView, type PrView } from '../messages';
 
 export type GitNotice = { text: string; fix: GitFix };
 
 export enum SyncKind {
-  Pull = 'pull',
+  Update = 'update',
   Push = 'push'
 }
 
@@ -88,8 +88,8 @@ export function syncOf(view: GitView): SyncNotice | null {
   if (view.state !== GitState.Ready || !view.branch || !view.upstream) {
     return null;
   }
-  if (view.behind && !view.ahead) {
-    return { text: `${view.branch} is ${plural(view.behind, 'commit')} behind ${view.upstream}`, kind: SyncKind.Pull };
+  if (view.behind) {
+    return { text: `${view.branch} is ${plural(view.behind, 'commit')} behind ${view.upstream}`, kind: SyncKind.Update };
   }
   if (view.ahead && !view.behind) {
     return { text: `${view.branch} is ${plural(view.ahead, 'commit')} ahead of ${view.upstream}`, kind: SyncKind.Push };
@@ -124,4 +124,14 @@ export function gitUi(view: GitView, scope: GitScope, message: string, changes: 
     canCommit: files.length > 0 && message.trim().length > 0,
     canPush
   };
+}
+
+export type PrNotice = { text: string; files: string[]; url: string };
+
+export function prNoticeOf(pr: PrView): PrNotice | null {
+  if (pr.state !== PrState.Conflicts || !pr.url) {
+    return null;
+  }
+
+  return { text: `Pull request #${pr.number} conflicts with ${pr.base}`, files: pr.files, url: pr.url };
 }

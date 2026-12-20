@@ -24,7 +24,7 @@ describe('githubMenuOf', () => {
 function setup(over: { signedIn?: boolean; api?: Partial<GithubApi> } = {}) {
   const shown: GithubMenu[] = [];
   const opened: string[] = [];
-  const api: GithubApi = { githubUrl: githubSettingsUrl(BASE), github: async () => githubMenuOf({ state: 'connected', login: 'ada' }, BASE), ...over.api };
+  const api: GithubApi = { githubUrl: githubSettingsUrl(BASE), pull: async () => null, github: async () => githubMenuOf({ state: 'connected', login: 'ada' }, BASE), ...over.api };
   const host = githubHost({ api, signedIn: async () => over.signedIn ?? true, shown: (menu) => void shown.push(menu), openExternal: (url) => void opened.push(url) });
 
   return { host, shown, opened };

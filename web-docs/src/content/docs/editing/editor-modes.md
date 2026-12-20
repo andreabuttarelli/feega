@@ -19,6 +19,10 @@ Press P, or the Play button above a device, to run it across the whole window, f
 
 CMS is for the words, images and data of your project. It takes the whole editor. Collections sit on the left: your Pages, then the views of your data. Pick a page to edit its texts, images and links as a form, with a live preview of that page on the right. Pick a view to see your database, an API or files full size and edit rows in a sheet. A client can use CMS too, without access to the rest of the editor. Read [CMS](/editing/content/) and [Data views](/editing/data-views/).
 
+## Data
+
+Data is the database icon in the rail. It takes the whole editor, with no page preview and no list of pages. Your content collections sit on the left as Tables, and the dashboards your agent makes as Views. Read [Data mode](/editing/data-mode/).
+
 ## Which one
 
 | You want to | Mode |
@@ -27,3 +31,4 @@ CMS is for the words, images and data of your project. It takes the whole editor
 | Change a headline or a photo | CMS |
 | Let a client edit the site safely | CMS |
 | See how many people signed up | CMS |
+| See a dashboard your agent made of your data | Data |

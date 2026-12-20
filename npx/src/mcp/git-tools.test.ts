@@ -13,10 +13,10 @@ function rig(answer: Record<string, unknown>) {
 const DIRTY = { outcome: 'dirty', text: 'Commit your 2 changes first, then switch branch.' };
 
 describe('the git tools', () => {
-  it('declares eight feega_git tools and none that deletes, forces or discards', () => {
+  it('declares eleven feega_git tools and none that deletes, forces or discards', () => {
     const names = Object.keys(gitTools(async () => ({})));
 
-    expect(names.sort()).toEqual(['feega_git_branch_create', 'feega_git_branches', 'feega_git_checkout_commit', 'feega_git_commits', 'feega_git_status', 'feega_git_switch', 'feega_git_worktree_open', 'feega_git_worktrees']);
+    expect(names.sort()).toEqual(['feega_git_branch_create', 'feega_git_branches', 'feega_git_checkout_commit', 'feega_git_commits', 'feega_git_pr', 'feega_git_status', 'feega_git_switch', 'feega_git_sync', 'feega_git_update', 'feega_git_worktree_open', 'feega_git_worktrees']);
     expect(names.filter((name) => /delete|remove|force|reset|stash|discard/.test(name))).toEqual([]);
   });
 
@@ -24,7 +24,9 @@ describe('the git tools', () => {
     ['feega_git_status', '/git/status'],
     ['feega_git_branches', '/git/branches'],
     ['feega_git_worktrees', '/git/worktrees'],
-    ['feega_git_commits', '/git/commits']
+    ['feega_git_commits', '/git/commits'],
+    ['feega_git_sync', '/git/sync'],
+    ['feega_git_pr', '/git/pr']
   ])('%s reads %s from the editor of the project', async (name, path) => {
     const { tools, calls } = rig({ ok: 1 });
 
@@ -71,5 +73,22 @@ describe('the git tools', () => {
     for (const name of ['feega_git_switch', 'feega_git_checkout_commit']) {
       expect(tools[name].description).toMatch(/uncommitted/i);
     }
+  });
+
+  it('updates the branch from the remote by asking the editor, with no body', async () => {
+    const { tools, calls } = rig({ outcome: 'done', text: 'Updated from the remote.' });
+
+    expect(await tools.feega_git_update.run({ project: '/work/app' })).toEqual({ outcome: 'done', text: 'Updated from the remote.' });
+    expect(calls).toEqual([{ path: '/git/update', project: '/work/app', body: {} }]);
+  });
+
+  it('throws when the update conflicts, after the editor has aborted it', async () => {
+    const { tools } = rig({ outcome: 'failed', text: 'Your branch and the remote have diverged.' });
+
+    await expect(tools.feega_git_update.run({})).rejects.toThrow('diverged');
+  });
+
+  it('says the update never forces, stashes or discards and aborts on a conflict', () => {
+    expect(gitTools(async () => ({})).feega_git_update.description).toMatch(/abort/i);
   });
 });

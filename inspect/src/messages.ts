@@ -32,6 +32,10 @@ import type { HandoffFacts } from './host/handoff-facts';
 import type { AppOffer } from './host/app-offers';
 import type { Layout, Project } from './host/workspace-model';
 import type { Audience, Cell, DataResult, DataSummary } from './host/data/data-model';
+import type { DashboardResult } from './host/data/dashboard-run';
+import type { DashboardRow } from './host/data/dashboard-store';
+import type { ControlState } from './host/data/dashboard-controls';
+import type { Ignored as NavIgnored, Nav } from './host/nav/nav-spec';
 import type { ExternalShot } from './host/external-shot';
 import type { MediaAttribute, Placement, Probe } from './host/content/agency-types';
 import type { LocaleAsk, LocaleInfo } from './host/content/translations';
@@ -514,6 +518,10 @@ export enum ToHost {
   ContentPolicy = 'content-policy',
   Data = 'data',
   DataRun = 'data-run',
+  Dashboards = 'dashboards',
+  Nav = 'nav',
+  NavWrite = 'nav-write',
+  DashboardRun = 'dashboard-run',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
   LocaleList = 'locale-list',
@@ -616,6 +624,9 @@ export enum ToHost {
   GitPush = 'git-push',
   GitPull = 'git-pull',
   GitPullPush = 'git-pull-push',
+  GitUpdate = 'git-update',
+  GitPr = 'git-pr',
+  GitResolvePr = 'git-resolve-pr',
   GitIdentity = 'git-identity',
   GitFix = 'git-fix',
   GitOpen = 'git-open',
@@ -680,6 +691,14 @@ export enum GitFix {
   CopyInit = 'copy-init',
   CopyRemote = 'copy-remote'
 }
+
+export enum PrState {
+  None = 'none',
+  Clean = 'clean',
+  Conflicts = 'conflicts'
+}
+
+export type PrView = { state: PrState; number: number | null; url: string | null; base: string | null; files: string[] };
 
 export type GitView = { state: GitState; branch: string | null; upstream: string | null; remote: string | null; ahead: number; behind: number; feega: string[]; others: string[]; message: string; open: boolean; host: GitHost };
 
@@ -927,6 +946,7 @@ export enum ToView {
   GitResult = 'git-result',
   GitBranches = 'git-branches',
   GitBranchResult = 'git-branch-result',
+  GitPr = 'git-pr',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
   InvitePrepared = 'invite-prepared',
@@ -936,6 +956,9 @@ export enum ToView {
   HandoffFacts = 'handoff-facts',
   DataList = 'data-list',
   DataResult = 'data-result',
+  DashboardList = 'dashboard-list',
+  NavState = 'nav-state',
+  DashboardResult = 'dashboard-result',
   DataWritten = 'data-written',
   ContentProbed = 'content-probed',
   Locales = 'locales',
@@ -1155,6 +1178,10 @@ export type HostMessage =
   | { kind: ToHost.ContentPolicy; policy?: Partial<PublishPolicy>; deploy?: string }
   | { kind: ToHost.Data }
   | { kind: ToHost.DataRun; id: string; limit?: number }
+  | { kind: ToHost.Dashboards }
+  | { kind: ToHost.Nav }
+  | { kind: ToHost.NavWrite; nav: Nav }
+  | { kind: ToHost.DashboardRun; id: string; controls?: ControlState }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
   | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
@@ -1250,6 +1277,9 @@ export type HostMessage =
   | { kind: ToHost.CloudAction; action: CloudAction }
   | { kind: ToHost.GitPull }
   | { kind: ToHost.GitPullPush }
+  | { kind: ToHost.GitUpdate }
+  | { kind: ToHost.GitPr }
+  | { kind: ToHost.GitResolvePr; agent: AcpId }
   | { kind: ToHost.GitIdentity; name: string; email: string }
   | { kind: ToHost.GitFix; agent: AcpId }
   | { kind: ToHost.GitOpen; open: boolean }
@@ -1337,6 +1367,9 @@ export type ViewMessage =
   | { kind: ToView.ContentSaved; id: string; ok: boolean; reason?: string; note?: string }
   | { kind: ToView.DataList; views: DataSummary[] }
   | { kind: ToView.DataResult; result: DataResult }
+  | { kind: ToView.DashboardList; dashboards: DashboardRow[] }
+  | { kind: ToView.NavState; nav: Nav; ignored: NavIgnored[]; problem?: string }
+  | { kind: ToView.DashboardResult; result: DashboardResult }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
   | { kind: ToView.ContentProbed; id: number; probe: Probe }
   | { kind: ToView.ExternalShot; id: number; shot: ExternalShot }
@@ -1412,6 +1445,7 @@ export type ViewMessage =
   | { kind: ToView.GitResult; action: GitAction; ok: boolean; text: string; fix: GitFix }
   | { kind: ToView.GitBranches; view: BranchView }
   | { kind: ToView.GitBranchResult; outcome: BranchOutcome; text: string }
+  | { kind: ToView.GitPr; view: PrView }
   | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null };
 
 export const INSPECT = 'feega:inspect';

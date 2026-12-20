@@ -1,8 +1,15 @@
-import { GitAction, GitAfter, GitFix, GitHost, GitScope, GitState, ToView, type GitView, type ViewMessage } from '../messages';
+import { BranchOutcome, GitAction, GitAfter, GitFix, GitHost, GitScope, GitState, ToView, type GitView, type ViewMessage } from '../messages';
+import type { Outcome } from './branches/git-branches';
 import { GitFailure, commitMessage, failureOf, fixFor, fixPrompt, hostOf, parseStatus, splitFiles, type EditedRow, type GitFailed, type GitStatus } from './git-status';
 
 export const GIT_MISSING = -1;
 export const GIT_DISABLED = -2;
+
+export enum FetchOutcome {
+  Fetched = 'fetched',
+  Skipped = 'skipped',
+  Failed = 'failed'
+}
 
 export type GitOut = { code: number; out: string; err: string };
 
@@ -51,6 +58,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
   let turn: Promise<unknown> = Promise.resolve();
   let last: GitFailed | null = null;
+  let said = '';
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const next = turn.then(work, work);
@@ -90,7 +98,7 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     return view;
   };
 
-  const say = (action: GitAction, ok: boolean, text: string, fix = GitFix.None) => post({ kind: ToView.GitResult, action, ok, text, fix });
+  const say = (action: GitAction, ok: boolean, text: string, fix = GitFix.None) => (said = text, post({ kind: ToView.GitResult, action, ok, text, fix }));
 
   async function fail(action: GitAction, err: string) {
     last = { action, stderr: err };
@@ -183,10 +191,11 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
       return { code: 1, out: '', err: DIRTY_TREE };
     }
     const done = await run(['pull', '--rebase']);
-    if (done.code !== 0) {
-      await run(['rebase', '--abort']);
+    if (done.code === 0) {
+      return done;
     }
-    return done;
+    await run(['rebase', '--abort']);
+    return { ...done, err: [done.err, done.out].filter(Boolean).join('\n') };
   }
 
   async function syncFailed(err: string) {
@@ -194,18 +203,24 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     await say(GitAction.Pull, false, DIVERGED, GitFix.Sync);
   }
 
-  async function doPullPush() {
+  async function catchUp(): Promise<boolean> {
     let pulled = await run(['pull', '--ff-only']);
     if (pulled.code !== 0 && failureOf(pulled.err) === GitFailure.Diverged) {
       pulled = await rebased();
       if (pulled.code !== 0) {
         await syncFailed(pulled.err || pulled.out);
-        await show();
-        return;
+        return false;
       }
     }
     if (pulled.code !== 0) {
       await fail(GitAction.Pull, pulled.err);
+      return false;
+    }
+    return true;
+  }
+
+  async function doPullPush() {
+    if (!(await catchUp())) {
       await show();
       return;
     }
@@ -216,6 +231,28 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
       return;
     }
     await doPush();
+  }
+
+  async function doUpdate(): Promise<Outcome> {
+    const caught = await catchUp();
+    if (caught) {
+      await say(GitAction.Pull, true, 'Updated from the remote.');
+    }
+    await show();
+    return { outcome: caught ? BranchOutcome.Done : BranchOutcome.Failed, text: said };
+  }
+
+  async function doFetch(): Promise<FetchOutcome> {
+    const { view } = await snapshot();
+    if (view.state !== GitState.Ready || !view.remote) {
+      return FetchOutcome.Skipped;
+    }
+    const fetched = await run(['fetch', '--quiet', view.remote]);
+    if (fetched.code !== 0) {
+      return FetchOutcome.Failed;
+    }
+    await show();
+    return FetchOutcome.Fetched;
   }
 
   async function doIdentity(name: string, email: string) {
@@ -241,6 +278,8 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     push: () => inTurn(doPush),
     pull: () => inTurn(doPull),
     pullAndPush: () => inTurn(doPullPush),
+    update: () => inTurn(doUpdate),
+    fetchRemote: () => inTurn(doFetch),
     identity: (name: string, email: string) => inTurn(() => doIdentity(name, email)),
     fixPrompt: () => inTurn(doFixPrompt)
   };

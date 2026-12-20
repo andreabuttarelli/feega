@@ -5,7 +5,7 @@
   import { toHost } from './host';
 
   const SYNC = {
-    [SyncKind.Pull]: { label: 'Pull', message: ToHost.GitPull, testid: 'git-pull' },
+    [SyncKind.Update]: { label: 'Update', message: ToHost.GitUpdate, testid: 'git-update' },
     [SyncKind.Push]: { label: 'Push', message: ToHost.GitPush, testid: 'git-push' }
   } as const;
 

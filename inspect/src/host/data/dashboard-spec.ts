@@ -1,0 +1,354 @@
+import { DEFAULT_RANGES, Interval, Range, type ControlsSpec } from './dashboard-controls';
+import { FileFormat } from './data-model';
+
+export enum BlockKind {
+  Metric = 'metric',
+  Chart = 'chart',
+  Funnel = 'funnel',
+  Breakdown = 'breakdown',
+  Cohort = 'cohort',
+  Top = 'top',
+  Donut = 'donut',
+  Table = 'table',
+  List = 'list',
+  Markdown = 'markdown'
+}
+
+export enum Agg {
+  Count = 'count',
+  Sum = 'sum',
+  Avg = 'avg',
+  Min = 'min',
+  Max = 'max'
+}
+
+export enum ChartStyle {
+  Line = 'line',
+  Area = 'area',
+  Bar = 'bar',
+  Stacked = 'stacked',
+  Grouped = 'grouped'
+}
+
+export enum BlockSourceKind {
+  Collection = 'collection',
+  File = 'file',
+  Flows = 'flows',
+  Checks = 'checks',
+  Analytics = 'analytics'
+}
+
+export enum Provider {
+  Posthog = 'posthog',
+  Plausible = 'plausible',
+  Ga4 = 'ga4'
+}
+
+export type BlockSource =
+  | { kind: BlockSourceKind.Collection; id: string }
+  | { kind: BlockSourceKind.File; path: string; format: FileFormat.Json | FileFormat.Csv; at?: string }
+  | { kind: BlockSourceKind.Flows }
+  | { kind: BlockSourceKind.Checks }
+  | { kind: BlockSourceKind.Analytics; provider: Provider; report: string; params?: Record<string, string> };
+
+export type Metric = { agg: Agg; field?: string; label?: string };
+export type Where = Record<string, string>;
+export type Layout = { title?: string; span?: number; section?: string };
+type Data = Layout & { source: BlockSource; where?: Where };
+type Grouped = { group: string; agg: Agg; field?: string; by?: string; limit?: number };
+
+export type Block =
+  | (Data & { kind: BlockKind.Metric; agg: Agg; field?: string; by?: string; days?: number })
+  | (Data & { kind: BlockKind.Chart; chart: ChartStyle; x?: string; y?: string; series?: string[]; by?: string; interval: Interval; agg: Agg; field?: string; group?: string })
+  | (Data & { kind: BlockKind.Funnel; stage: string; steps: string[]; by?: string })
+  | (Data & { kind: BlockKind.Breakdown; group: string; metrics: Metric[]; by?: string; sort?: string; limit?: number })
+  | (Data & { kind: BlockKind.Cohort; cohort: string; period: string; value: string })
+  | (Data & Grouped & { kind: BlockKind.Top })
+  | (Data & Grouped & { kind: BlockKind.Donut })
+  | (Data & { kind: BlockKind.Table; columns?: string[]; sort?: string; limit?: number; by?: string })
+  | (Data & { kind: BlockKind.List; label: string; subtitle?: string; limit?: number })
+  | (Layout & { kind: BlockKind.Markdown; text?: string; path?: string });
+
+export type Dashboard = { title: string; description: string; controls: ControlsSpec | null; blocks: Block[] };
+
+export type ParsedDashboard = { ok: true; dashboard: Dashboard } | { ok: false; problem: string };
+
+type Raw = Record<string, unknown>;
+type Parsed<T> = { ok: true; value: T } | { ok: false; problem: string };
+
+export const GRID_COLUMNS = 12;
+const SORT = /^[\w ]+( asc| desc)?$/;
+const TABULAR = [FileFormat.Json, FileFormat.Csv];
+const MIN_STEPS = 2;
+const list = (values: string[]) => values.join(', ');
+const AGGS = Object.values(Agg);
+const KINDS = list(Object.values(BlockKind));
+
+const bad = (problem: string): { ok: false; problem: string } => ({ ok: false, problem });
+const text = (raw: Raw, key: string) => (typeof raw[key] === 'string' && raw[key] ? (raw[key] as string) : undefined);
+const count = (raw: Raw, key: string) => (Number.isInteger(raw[key]) && (raw[key] as number) > 0 ? (raw[key] as number) : undefined);
+const isRecord = (value: unknown): value is Raw => value !== null && typeof value === 'object' && !Array.isArray(value);
+const strings = (value: unknown) => (Array.isArray(value) && value.every((c) => typeof c === 'string') ? (value as string[]) : undefined);
+const oneOf = <T extends string>(values: T[], raw: unknown): T | undefined => values.find((v) => v === raw);
+
+const ABSOLUTE = /^([\\/]|[A-Za-z]:)/;
+
+export const insideRepository = (path: string) => !ABSOLUTE.test(path) && !path.split(/[\\/]/).includes('..');
+
+type SourceRule = (raw: Raw, at: string) => Parsed<BlockSource>;
+
+const SOURCES: Record<BlockSourceKind, SourceRule> = {
+  [BlockSourceKind.Collection]: (raw, at) => {
+    const id = text(raw, 'id');
+
+    return id ? { ok: true, value: { kind: BlockSourceKind.Collection, id } } : bad(`${at}.source.id must name a collection of the project`);
+  },
+  [BlockSourceKind.File]: (raw, at) => {
+    const path = text(raw, 'path');
+    if (!path || !insideRepository(path)) {
+      return bad(`${at}.source.path must be a file inside the repository`);
+    }
+    const format = oneOf(TABULAR, raw.format);
+    if (!format) {
+      return bad(`${at}.source.format must be json or csv`);
+    }
+    const key = text(raw, 'at');
+
+    return { ok: true, value: { kind: BlockSourceKind.File, path, format: format as FileFormat.Json | FileFormat.Csv, ...(key && { at: key }) } };
+  },
+  [BlockSourceKind.Flows]: () => ({ ok: true, value: { kind: BlockSourceKind.Flows } }),
+  [BlockSourceKind.Checks]: () => ({ ok: true, value: { kind: BlockSourceKind.Checks } }),
+  [BlockSourceKind.Analytics]: (raw, at) => {
+    const provider = oneOf(Object.values(Provider), raw.provider);
+    if (!provider) {
+      return bad(`${at}.source.provider must be one of ${list(Object.values(Provider))}`);
+    }
+    const report = text(raw, 'report');
+    if (!report) {
+      return bad(`${at}.source.report must name the report to read, such as events`);
+    }
+    const params = isRecord(raw.params) ? Object.fromEntries(Object.entries(raw.params).map(([k, v]) => [k, String(v)])) : undefined;
+
+    return { ok: true, value: { kind: BlockSourceKind.Analytics, provider, report, ...(params && { params }) } };
+  }
+};
+
+const SOURCE_KINDS = `${list(Object.values(BlockSourceKind).slice(0, -1))} or ${BlockSourceKind.Analytics}`;
+
+function parseSource(raw: unknown, at: string): Parsed<BlockSource> {
+  if (!isRecord(raw)) {
+    return bad(`${at}.source is required: one of ${SOURCE_KINDS}`);
+  }
+  const kind = oneOf(Object.values(BlockSourceKind), raw.kind);
+
+  return kind ? SOURCES[kind](raw, at) : bad(`${at}.source.kind must be ${SOURCE_KINDS}`);
+}
+
+function parseWhere(raw: unknown, at: string): Parsed<Where | undefined> {
+  if (raw === undefined) {
+    return { ok: true, value: undefined };
+  }
+  if (!isRecord(raw) || !Object.values(raw).every((v) => ['string', 'number', 'boolean'].includes(typeof v))) {
+    return bad(`${at}.where must map a column name to the value to keep`);
+  }
+
+  return { ok: true, value: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)])) };
+}
+
+function aggOf(raw: Raw, at: string, key = 'agg'): Parsed<{ agg: Agg; field?: string }> {
+  const agg = oneOf(AGGS, raw[key]) ?? Agg.Count;
+  const field = text(raw, 'field');
+
+  return agg !== Agg.Count && !field ? bad(`${at}.field is required to ${agg}`) : { ok: true, value: { agg, field } };
+}
+
+const needs = (raw: Raw, at: string, ...keys: string[]): string | null => {
+  const missing = keys.find((key) => !text(raw, key));
+
+  return missing ? `${at}.${missing} must name a column` : null;
+};
+
+type BlockRule = (raw: Raw, at: string) => Parsed<Record<string, unknown>>;
+
+const done = (value: Record<string, unknown>): Parsed<Record<string, unknown>> => ({ ok: true, value });
+const sortOf = (raw: Raw, at: string): string | null => (text(raw, 'sort') && !SORT.test(text(raw, 'sort')!) ? `${at}.sort must be a column name, optionally followed by asc or desc` : null);
+
+const RULES: Record<Exclude<BlockKind, BlockKind.Markdown>, BlockRule> = {
+  [BlockKind.Metric]: (raw, at) => {
+    const aggregate = aggOf(raw, at);
+    if (!aggregate.ok) {
+      return aggregate;
+    }
+    const by = text(raw, 'by');
+    const days = count(raw, 'days');
+
+    return days && !by ? bad(`${at}.by must name the date column the ${days} days are counted on`) : done({ ...aggregate.value, by, days });
+  },
+  [BlockKind.Chart]: (raw, at) => {
+    const chart = raw.chart === undefined ? ChartStyle.Line : oneOf(Object.values(ChartStyle), raw.chart);
+    if (!chart) {
+      return bad(`${at}.chart must be one of ${list(Object.values(ChartStyle))}`);
+    }
+    const x = text(raw, 'x');
+    const y = text(raw, 'y');
+    const series = strings(raw.series);
+    const by = text(raw, 'by');
+    const raws = x && (y || series?.length);
+    if (!raws && !by) {
+      return bad(`${at} needs x and y, the column names to draw, or by to aggregate over time`);
+    }
+    const aggregate = aggOf(raw, at);
+    if (!aggregate.ok) {
+      return aggregate;
+    }
+    const interval = oneOf(Object.values(Interval), raw.interval) ?? Interval.Day;
+
+    return done({ chart, x, y, series, by, interval, ...aggregate.value, group: text(raw, 'group') });
+  },
+  [BlockKind.Funnel]: (raw, at) => {
+    const stage = needs(raw, at, 'stage');
+    const steps = strings(raw.steps);
+
+    return stage ? bad(stage) : !steps || steps.length < MIN_STEPS ? bad(`${at}.steps needs at least two values of the stage column`) : done({ stage: text(raw, 'stage'), steps, by: text(raw, 'by') });
+  },
+  [BlockKind.Breakdown]: (raw, at) => {
+    const group = needs(raw, at, 'group');
+    const sort = sortOf(raw, at);
+    if (group || sort) {
+      return bad((group ?? sort)!);
+    }
+    const metrics: Metric[] = [];
+    for (const [index, one] of (Array.isArray(raw.metrics) ? raw.metrics : [{ agg: Agg.Count }]).entries()) {
+      const aggregate = isRecord(one) ? aggOf(one, `${at}.metrics[${index}]`) : bad(`${at}.metrics[${index}] must be an object`);
+      if (!aggregate.ok) {
+        return aggregate;
+      }
+      const label = isRecord(one) ? text(one, 'label') : undefined;
+      metrics.push({ agg: aggregate.value.agg, ...(aggregate.value.field && { field: aggregate.value.field }), ...(label && { label }) });
+    }
+
+    return done({ group: text(raw, 'group'), metrics, by: text(raw, 'by'), sort: text(raw, 'sort'), limit: count(raw, 'limit') });
+  },
+  [BlockKind.Cohort]: (raw, at) => {
+    const missing = needs(raw, at, 'cohort', 'period', 'value');
+
+    return missing ? bad(missing) : done({ cohort: text(raw, 'cohort'), period: text(raw, 'period'), value: text(raw, 'value') });
+  },
+  [BlockKind.Top]: (raw, at) => groupedRule(raw, at),
+  [BlockKind.Donut]: (raw, at) => groupedRule(raw, at),
+  [BlockKind.Table]: (raw, at) => sortOf(raw, at) ? bad(sortOf(raw, at)!) : done({ columns: strings(raw.columns), sort: text(raw, 'sort'), limit: count(raw, 'limit'), by: text(raw, 'by') }),
+  [BlockKind.List]: (raw, at) => (text(raw, 'label') ? done({ label: text(raw, 'label'), subtitle: text(raw, 'subtitle'), limit: count(raw, 'limit') }) : bad(`${at}.label must name the column shown on each line`))
+};
+
+function groupedRule(raw: Raw, at: string): Parsed<Record<string, unknown>> {
+  const group = needs(raw, at, 'group');
+  const aggregate = aggOf(raw, at);
+  if (group) {
+    return bad(group);
+  }
+
+  return aggregate.ok ? done({ group: text(raw, 'group'), ...aggregate.value, by: text(raw, 'by'), limit: count(raw, 'limit') }) : aggregate;
+}
+
+function parseLayout(raw: Raw, at: string): Parsed<Layout> {
+  const span = raw.span;
+  if (span !== undefined && !(Number.isInteger(span) && (span as number) >= 1 && (span as number) <= GRID_COLUMNS)) {
+    return bad(`${at}.span must be a whole number from 1 to ${GRID_COLUMNS}`);
+  }
+
+  return { ok: true, value: { title: text(raw, 'title'), span: span as number | undefined, section: text(raw, 'section') } };
+}
+
+function parseMarkdown(raw: Raw, at: string, layout: Layout): Parsed<Block> {
+  const body = text(raw, 'text');
+  const path = text(raw, 'path');
+  if (!body && !path) {
+    return bad(`${at} needs text or path`);
+  }
+  if (path && !insideRepository(path)) {
+    return bad(`${at}.path must be a file inside the repository`);
+  }
+
+  return { ok: true, value: { kind: BlockKind.Markdown, ...layout, text: body, path } };
+}
+
+function parseBlock(raw: unknown, index: number): Parsed<Block> {
+  const at = `blocks[${index}]`;
+  if (!isRecord(raw)) {
+    return bad(`${at} must be an object`);
+  }
+  const kind = oneOf(Object.values(BlockKind), raw.kind);
+  if (!kind) {
+    return bad(`${at}.kind must be one of ${KINDS}`);
+  }
+  const layout = parseLayout(raw, at);
+  if (!layout.ok) {
+    return layout;
+  }
+  if (kind === BlockKind.Markdown) {
+    return parseMarkdown(raw, at, layout.value);
+  }
+  const source = parseSource(raw.source, at);
+  if (!source.ok) {
+    return source;
+  }
+  const where = parseWhere(raw.where, at);
+  if (!where.ok) {
+    return where;
+  }
+  const rule = RULES[kind](raw, at);
+
+  return rule.ok ? { ok: true, value: { kind, ...layout.value, source: source.value, where: where.value, ...rule.value } as Block } : rule;
+}
+
+function parseControls(raw: unknown): Parsed<ControlsSpec | null> {
+  if (!isRecord(raw)) {
+    return { ok: true, value: null };
+  }
+  const ranges = Array.isArray(raw.ranges) ? raw.ranges.flatMap((r) => oneOf(Object.values(Range), r) ?? []) : DEFAULT_RANGES;
+  const range = oneOf(Object.values(Range), raw.range) ?? (ranges.includes(Range.Month) ? Range.Month : ranges[0]);
+  if (!ranges.includes(range)) {
+    return bad(`controls.range must be one of the ranges offered: ${list(ranges)}`);
+  }
+
+  return { ok: true, value: { ranges, range, compare: raw.compare === true, filters: strings(raw.filters) ?? [] } };
+}
+
+export function parseDashboard(textual: string): ParsedDashboard {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(textual);
+  } catch {
+    return bad('The file is not valid JSON');
+  }
+  if (!isRecord(raw) || typeof raw.title !== 'string' || !raw.title.trim()) {
+    return bad('title is required');
+  }
+  if (!Array.isArray(raw.blocks) || raw.blocks.length === 0) {
+    return bad('blocks needs at least one block');
+  }
+  const controls = parseControls(raw.controls);
+  if (!controls.ok) {
+    return controls;
+  }
+  const blocks: Block[] = [];
+  for (const [index, one] of raw.blocks.entries()) {
+    const parsed = parseBlock(one, index);
+    if (!parsed.ok) {
+      return parsed;
+    }
+    blocks.push(parsed.value);
+  }
+
+  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', controls: controls.value, blocks } };
+}
+
+export const isDashboardText = (textual: string): boolean => {
+  try {
+    const raw = JSON.parse(textual) as unknown;
+
+    return isRecord(raw) && Array.isArray(raw.blocks);
+  } catch {
+    return false;
+  }
+};

@@ -1,0 +1,484 @@
+<script lang="ts">
+  import ArrowDownRight from '@lucide/svelte/icons/arrow-down-right';
+  import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+  import { markdown } from './ai-markdown';
+  import DashChart from './DashChart.svelte';
+  import DashControls from './DashControls.svelte';
+  import { ResultKind, type DashboardResult } from '../host/data/dashboard-run';
+  import type { ControlState } from '../host/data/dashboard-controls';
+  import { arcsOf, compact, sparkOf } from './dashboard-charts';
+  import { label, text } from './data-view';
+  import { SortDir, nextSorting, sortedRows, type Sorting } from './sorted-rows';
+
+  type Props = { result: DashboardResult; onrefresh: () => void; oncontrols?: (state: ControlState) => void };
+
+  let { result, onrefresh, oncontrols = () => undefined }: Props = $props();
+
+  const NO_VALUE = '–';
+  const SPARK = { w: 100, h: 24 };
+  const DONUT = { radius: 60, inner: 38 };
+  const PERCENT = 100;
+
+  let sorting = $state<Record<number, Sorting>>({});
+
+  const numberOf = (value: number | null) => (value === null ? NO_VALUE : Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 }));
+  const deltaOf = (delta: number) => `${delta > 0 ? '+' : ''}${delta}%`;
+  const entries = $derived(result.blocks.map((block, index) => ({ block, index, heading: block.section && block.section !== result.blocks[index - 1]?.section ? block.section : null })));
+  const arrow = (sort: Sorting | undefined, column: string) => (sort?.column === column ? (sort.dir === SortDir.Asc ? ' ↑' : ' ↓') : '');
+  const ariaSort = (sort: Sorting | undefined, column: string) => (sort?.column === column ? (sort.dir === SortDir.Asc ? 'ascending' : 'descending') : 'none');
+</script>
+
+<div class="dash" data-testid="dashboard-view">
+  <header>
+    <div class="titles">
+      <h2 data-testid="dashboard-title">{result.title}</h2>
+      {#if result.description}<p>{result.description}</p>{/if}
+    </div>
+    <button type="button" class="refresh" title="Refresh" aria-label="Refresh" data-testid="dashboard-refresh" onclick={onrefresh}><RefreshCw size={14} /></button>
+  </header>
+
+  {#if result.controls}
+    <DashControls spec={result.controls} current={result.state} options={result.options} onchange={oncontrols} />
+  {/if}
+
+  <div class="grid">
+    {#each entries as { block, index, heading } (index)}
+      {#if heading}<h3 class="section" data-testid="dashboard-section">{heading}</h3>{/if}
+      {#if block.kind === ResultKind.Metric}
+        <section class="tile" style={`--span: ${block.span}`} data-testid="block-metric">
+          <span class="cap">{block.title}</span>
+          <span class="value">{numberOf(block.value)}</span>
+          {#if block.delta !== null}
+            <span class="delta" class:down={block.delta < 0} data-testid="block-delta">{#if block.delta < 0}<ArrowDownRight size={13} />{:else}<ArrowUpRight size={13} />{/if}{deltaOf(block.delta)}</span>
+          {/if}
+          {#if block.spark && block.spark.length > 1}
+            <svg class="spark" viewBox={`0 0 ${SPARK.w} ${SPARK.h}`} preserveAspectRatio="none" aria-hidden="true" data-testid="block-spark"><path d={sparkOf(block.spark, SPARK.w, SPARK.h)} /></svg>
+          {/if}
+        </section>
+      {:else}
+        <section class="card" style={`--span: ${block.span}`} data-testid={`block-${block.kind}`}>
+          {#if block.title}<h3>{block.title}</h3>{/if}
+          {#if block.kind === ResultKind.Error}
+            <div class="error" role="alert"><strong>Could not load this block</strong><span>{block.problem}</span></div>
+          {:else if block.kind === ResultKind.Markdown}
+            <div class="md">{@html markdown(block.text)}</div>
+          {:else if block.kind === ResultKind.List}
+            <ul class="list">
+              {#each block.items as item, i (i)}
+                <li><strong>{item.label}</strong>{#if item.subtitle}<span class="sub">{item.subtitle}</span>{/if}</li>
+              {:else}
+                <li class="none">No rows.</li>
+              {/each}
+            </ul>
+          {:else if block.kind === ResultKind.Table}
+            {#if block.rows.length}
+              <div class="scroll">
+                <table>
+                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}</tr></thead>
+                  <tbody>
+                    {#each sortedRows(block.rows, sorting[index] ?? null) as row, i (i)}
+                      <tr>{#each block.columns as column (column)}<td>{column === 'Change' && typeof row[column] === 'number' ? deltaOf(row[column] as number) : text(row[column])}</td>{/each}</tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {:else}
+              <p class="none">No rows.</p>
+            {/if}
+          {:else if block.kind === ResultKind.Chart}
+            <DashChart labels={block.labels} series={block.series} chart={block.chart} title={block.title || result.title} />
+          {:else if block.kind === ResultKind.Funnel}
+            <ol class="funnel">
+              {#each block.steps as step (step.label)}
+                <li data-testid="funnel-step">
+                  <span class="row"><span>{step.label}</span><span><strong>{step.count.toLocaleString()}</strong>{#if step.step !== null}<span class="muted"> · {step.step}% of the step before</span>{/if}</span></span>
+                  <span class="meter"><i style={`width: ${step.overall}%`}></i></span>
+                </li>
+              {/each}
+            </ol>
+          {:else if block.kind === ResultKind.Top}
+            {@const peak = Math.max(1, ...block.items.map((item) => item.value))}
+            <ol class="top">
+              {#each block.items as item (item.label)}
+                <li data-testid="top-item">
+                  <span class="row"><span>{item.label}</span><span><strong>{compact(item.value)}</strong>{#if item.delta !== null}<span class="muted"> {deltaOf(item.delta)}</span>{/if}</span></span>
+                  <span class="meter"><i style={`width: ${(item.value / peak) * PERCENT}%`}></i></span>
+                </li>
+              {:else}
+                <li class="none">No rows.</li>
+              {/each}
+            </ol>
+          {:else if block.kind === ResultKind.Donut}
+            {@const arcs = arcsOf(block.slices, DONUT.radius, DONUT.inner)}
+            {#if arcs.length}
+              <div class="donut">
+                <svg viewBox={`0 0 ${DONUT.radius * 2} ${DONUT.radius * 2}`} role="img" aria-label={block.title}>{#each arcs as arc (arc.label)}<path d={arc.d} fill={arc.colour} />{/each}</svg>
+                <ul>{#each arcs as arc (arc.label)}<li data-testid="donut-slice"><i style={`--c: ${arc.colour}`}></i>{arc.label} <span class="sub">{arc.share}%</span></li>{/each}</ul>
+              </div>
+            {:else}
+              <p class="none">No numbers to draw.</p>
+            {/if}
+          {:else if block.kind === ResultKind.Cohort}
+            {#if block.rows.length}
+              <div class="scroll cohort">
+                <table>
+                  <thead><tr><th>Cohort</th>{#each block.periods as period (period)}<th>{period}</th>{/each}</tr></thead>
+                  <tbody>
+                    {#each block.rows as row (row.cohort)}
+                      <tr><td>{row.cohort}</td>{#each row.cells as cell, i (i)}<td class={cell === null ? 'empty' : 'cell'} style={cell === null ? '' : `--v: ${cell}`} data-testid="cohort-cell">{cell === null ? NO_VALUE : `${cell}%`}</td>{/each}</tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {:else}
+              <p class="none">No rows.</p>
+            {/if}
+          {/if}
+        </section>
+      {/if}
+    {/each}
+  </div>
+</div>
+
+<style>
+  .dash {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-4, 16px);
+    height: 100%;
+    overflow: auto;
+    padding: 24px 32px 40px;
+    box-sizing: border-box;
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+  }
+
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .titles p {
+    margin: 4px 0 0;
+    color: var(--ui-text-3);
+  }
+
+  .refresh {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-md, 8px);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .refresh:hover {
+    background: var(--ui-hover);
+    color: var(--ui-text);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 12px;
+    container-type: inline-size;
+  }
+
+  .grid > * {
+    grid-column: span var(--span, 12);
+  }
+
+  @container (max-width: 720px) {
+    .grid > * {
+      grid-column: span min(12, calc(var(--span, 12) * 2));
+    }
+  }
+
+  @container (max-width: 480px) {
+    .grid > * {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .grid > .section {
+    grid-column: 1 / -1;
+    margin: 12px 0 0;
+    padding-top: 4px;
+    color: var(--ui-text-3);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .tile,
+  .card {
+    box-sizing: border-box;
+    min-width: 0;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-lg, 10px);
+    background: var(--ui-panel);
+  }
+
+  .tile {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 16px;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .cap {
+    color: var(--ui-text-3);
+  }
+
+  .value {
+    font-size: 32px;
+    line-height: 1.05;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--ui-accent);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .delta.down {
+    color: var(--ui-orange, var(--ui-accent));
+  }
+
+  h3 {
+    margin: 0 0 12px;
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
+  }
+
+  .none {
+    margin: 0;
+    color: var(--ui-text-3);
+  }
+
+  .list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .list li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--ui-divider);
+  }
+
+  .list li:first-child {
+    border-top: 0;
+  }
+
+  .sub {
+    color: var(--ui-text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .scroll {
+    overflow: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th {
+    padding: 6px 10px;
+    text-align: left;
+    color: var(--ui-text-3);
+    font-weight: 500;
+    text-transform: capitalize;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 8px 10px;
+    border-top: 1px solid var(--ui-divider);
+    font-variant-numeric: tabular-nums;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .spark {
+    display: block;
+    width: 100%;
+    height: 24px;
+    margin-top: 4px;
+    overflow: visible;
+  }
+
+  .spark path {
+    fill: none;
+    stroke: var(--ui-accent);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+
+  th.sortable {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  th.sortable:hover {
+    color: var(--ui-text);
+  }
+
+  .funnel,
+  .top {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .funnel li,
+  .top li {
+    display: grid;
+    gap: 4px;
+  }
+
+  .row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .row .muted {
+    color: var(--ui-text-3);
+  }
+
+  .meter {
+    display: flex;
+    justify-content: flex-start;
+    height: 8px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    overflow: hidden;
+  }
+
+  .meter i {
+    display: block;
+    margin: 0;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--ui-accent);
+  }
+
+  .donut {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .donut svg {
+    width: 120px;
+    height: 120px;
+    flex: none;
+  }
+
+  .donut ul {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .donut li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .donut li i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--c);
+  }
+
+  .cohort td.cell {
+    text-align: center;
+    background: color-mix(in srgb, var(--ui-accent) calc(var(--v, 0) * 0.7%), transparent);
+  }
+
+  .cohort td.empty {
+    text-align: center;
+    color: var(--ui-text-3);
+  }
+
+  .md :global(h1),
+  .md :global(h2),
+  .md :global(h3) {
+    margin: 0 0 8px;
+    letter-spacing: -0.01em;
+  }
+
+  .md :global(p) {
+    margin: 0 0 8px;
+    color: var(--ui-text-2);
+    line-height: 1.5;
+  }
+
+  .md :global(ul),
+  .md :global(ol) {
+    margin: 0 0 8px;
+    padding-left: 20px;
+    color: var(--ui-text-2);
+  }
+
+  .error {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    border: 1px solid color-mix(in srgb, var(--ui-orange) 40%, transparent);
+    border-radius: var(--ui-radius-lg, 10px);
+    background: color-mix(in srgb, var(--ui-orange) 8%, transparent);
+  }
+
+  .error span {
+    color: var(--ui-text-2);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    word-break: break-word;
+  }
+</style>

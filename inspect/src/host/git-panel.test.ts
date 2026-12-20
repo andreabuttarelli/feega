@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { GitAction, GitAfter, GitFix, GitHost, GitScope, GitState, ToView, type GitView, type ViewMessage } from '../messages';
-import { GIT_DISABLED, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
+import { FetchOutcome, GIT_DISABLED, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
 import { nodeGit } from './node-git';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -260,6 +260,76 @@ describe('git panel against a real repository', () => {
     expect(sh(top, 'status', '--porcelain')).toBe('M src/Other.svelte');
     expect(calls.flat()).not.toContain('--rebase');
     expect(calls.flat()).not.toContain('--autostash');
+  });
+
+  it('sees the remote moving ahead after a quiet fetch and leaves the work tree alone', async () => {
+    const { top, root, remote } = repo();
+    diverge(top, remote, 'remote.txt', 'r\n');
+    edit(root);
+    const { p, view } = panel(root);
+    await p.refresh();
+    expect(view()).toMatchObject({ behind: 0 });
+    const outcome = await p.fetchRemote();
+
+    expect(outcome).toBe(FetchOutcome.Fetched);
+    expect(view()).toMatchObject({ behind: 1, ahead: 0 });
+    expect(sh(top, 'status', '--porcelain')).toBe('M src/Hero.svelte');
+  });
+
+  it('reports a failed fetch so the watcher can back off', async () => {
+    const { root, remote } = repo();
+    sh(root, 'remote', 'set-url', 'origin', `${remote}-gone`);
+    const { p } = panel(root);
+
+    expect(await p.fetchRemote()).toBe(FetchOutcome.Failed);
+  });
+
+  it('skips the fetch when there is no remote', async () => {
+    const top = tmp('plain');
+    sh(top, 'init', '-b', 'main');
+    const { p } = panel(top);
+
+    expect(await p.fetchRemote()).toBe(FetchOutcome.Skipped);
+  });
+
+  it('updates a branch that is only behind in one click', async () => {
+    const { top, root, remote } = repo();
+    diverge(top, remote, 'remote.txt', 'r\n');
+    const { p, result, view } = panel(root);
+    await p.update();
+
+    expect(result()).toMatchObject({ action: GitAction.Pull, ok: true });
+    expect(sh(top, 'log', '-1', '--format=%s')).toBe('remote change');
+    expect(view()).toMatchObject({ behind: 0, ahead: 0 });
+  });
+
+  it('updates a diverged branch by rebasing cleanly and does not push', async () => {
+    const { top, root, remote } = repo();
+    diverge(top, remote, 'remote.txt', 'r\n');
+    edit(root);
+    const { p, result, view } = panel(root);
+    await p.commit('Mine', GitScope.Feega, GitAfter.Stay);
+    await p.update();
+
+    expect(result()).toMatchObject({ action: GitAction.Pull, ok: true });
+    expect(sh(top, 'log', '-2', '--format=%s')).toBe('Mine\nremote change');
+    expect(sh(remote, 'log', '-1', '--format=%s', 'main')).toBe('remote change');
+    expect(view()).toMatchObject({ ahead: 1, behind: 0 });
+  });
+
+  it('aborts the update on a conflict and hands the agent the conflict', async () => {
+    const { top, root, remote } = repo();
+    diverge(top, remote, 'src/Hero.svelte', '<h1>remote</h1>\n');
+    writeFileSync(join(root, 'src/Hero.svelte'), '<h1>mine</h1>\n');
+    const { p, result } = panel(root);
+    await p.commit('Mine', GitScope.Feega, GitAfter.Stay);
+    const before = sh(top, 'rev-parse', 'HEAD');
+    await p.update();
+
+    expect(result()).toMatchObject({ ok: false, fix: GitFix.Sync });
+    expect(sh(top, 'rev-parse', 'HEAD')).toBe(before);
+    expect(existsSync(join(top, '.git/rebase-merge'))).toBe(false);
+    expect(await p.fixPrompt()).toContain('src/Hero.svelte');
   });
 
   it('saves a name and email for this repository only', async () => {

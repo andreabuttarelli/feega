@@ -1,6 +1,6 @@
 import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/src/sync';
 import type { ShareVisibility } from './share-port';
-import { githubMenuOf, githubSettingsUrl } from './github-account';
+import { githubMenuOf, githubSettingsUrl, type PullState } from './github-account';
 import type { FigmaApi, FigmaStatus, ImportedTokens } from './figma-import';
 import type { AppToolsApi, AppsApi, AppsListing } from './apps-host';
 import { inviteApi } from './invite/invite-api';
@@ -168,6 +168,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     profileName: async () => (await call<{ name?: string }>(Verb.Get, '/me/profile')).name,
     githubUrl: githubSettingsUrl(base),
     github: async () => githubMenuOf(await call<{ state?: string; login?: string | null }>(Verb.Get, '/me/github'), base),
+    pull: async (repo: string, branch: string) => (await call<{ pull: PullState | null }>(Verb.Get, `/me/github/pull?${new URLSearchParams({ repo, branch })}`)).pull,
     teamUrl: teamPageUrl(base),
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,

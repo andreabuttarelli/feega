@@ -11,6 +11,9 @@ import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
 import { serveLanding, type Landing } from './landing-server';
 import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
+import { Pairing } from './phone/pairing';
+import { lanAddress, phoneServer } from './phone/phone-server';
+import { phoneRoutes } from './phone/phone-routes';
 
 const HOST = '127.0.0.1';
 const HTTP_OK = 200;
@@ -29,6 +32,8 @@ const DARK: PanelTheme = {
 };
 
 export type EditorServer = { url: string; transport: Transport; close: () => Promise<void> };
+
+const PHONE_PATH = '/phone-pairing';
 
 export enum SocketOrigin {
   Own = 'own',
@@ -56,12 +61,17 @@ export async function editorServer(webview: string, port: number, origin = Socke
   const sockets = new Set<WebSocket>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const gate = editGate();
+  let allowed: (request: IncomingMessage) => boolean = () => false;
+  const phone = phoneRoutes(phoneServer({ pairing: new Pairing(), adopt: (socket) => adopt(socket, undefined), address: lanAddress }), PHONE_PATH);
 
   const server = createServer(async (request, response) => {
     if (landing && (await serveLanding(landing, webview, request, response, { origins: ownOrigins(bound), hosts: [`${HOST}:${bound}`, `localhost:${bound}`] }))) {
       return;
     }
     const path = new URL(request.url ?? '/', 'http://x').pathname;
+    if (path.startsWith(PHONE_PATH) && (await phone.handle(request, response, allowed(request)))) {
+      return;
+    }
     const type = ASSETS[path];
     if (type) {
       response.writeHead(HTTP_OK, { 'content-type': type, 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Editor) });
@@ -78,7 +88,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
 
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, HOST, resolve));
   const bound = (server.address() as { port: number }).port;
-  const allowed = allowedFrom(ORIGINS[origin](bound));
+  allowed = allowedFrom(ORIGINS[origin](bound));
 
   const wss = new WebSocketServer({ server, path: SOCKET_PATH, verifyClient: ({ req }: { req: IncomingMessage }) => allowed(req) });
   const heard = (context: string | string[] | undefined, message: HostMessage): HostMessage | null => {
@@ -91,8 +101,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
     return gate.check(visitor, message as { kind?: string }).ok ? { ...message, by: authorOf(visitor) } : null;
   };
 
-  wss.on('connection', (socket, request) => {
-    const context = request.headers[CONTEXT_HEADER];
+  const adopt = (socket: WebSocket, context: string | string[] | undefined) => {
     const arrived = standingOf(context);
     sockets.add(socket);
     socket.on('close', () => {
@@ -104,20 +113,24 @@ export async function editorServer(webview: string, port: number, origin = Socke
       const accepted = message && heard(context, message);
       accepted && handlers.forEach((handle) => handle(accepted));
     });
-  });
+  };
+
+  wss.on('connection', (socket, request) => adopt(socket, request.headers[CONTEXT_HEADER]));
 
   const transport: Transport = {
     send: (message: ViewMessage) => sockets.forEach((socket) => socket.send(JSON.stringify(message))),
     receive: (handle) => void handlers.push(handle)
   };
 
-  const close = () =>
-    new Promise<void>((resolve) => {
+  const close = async () => {
+    await phone.close();
+    await new Promise<void>((resolve) => {
       sockets.forEach((socket) => socket.terminate());
       wss.close();
       server.close(() => resolve());
       server.closeAllConnections();
     });
+  };
 
   return { url: `http://${HOST}:${bound}/`, transport, close };
 }

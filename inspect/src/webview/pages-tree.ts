@@ -41,27 +41,38 @@ function place(root: Branch, row: PageRow) {
   at.row = row;
 }
 
-function nodeOf(label: string, path: string, at: Branch): PageNode {
+function nodeOf(label: string, path: string, at: Branch, rank: Rank): PageNode {
   const [only] = at.branches;
   if (at.row === null && at.branches.size === 1 && only[1].branches.size > 0) {
     const [part, inner] = only;
-    return nodeOf(`${label}${SEPARATOR}${part}`, `${path}${SEPARATOR}${part}`, inner);
+    return nodeOf(`${label}${SEPARATOR}${part}`, `${path}${SEPARATOR}${part}`, inner, rank);
   }
 
-  return { id: path, label, row: at.row, children: childrenOf(path, at) };
+  return { id: path, label, row: at.row, children: childrenOf(path, at, rank) };
 }
 
-const childrenOf = (path: string, at: Branch): PageNode[] => [...at.branches].sort(([a], [b]) => a.localeCompare(b)).map(([part, inner]) => nodeOf(part, `${path}${SEPARATOR}${part}`, inner));
+type Rank = (inner: Branch) => number;
 
-export function buildPagesTree(rows: PageRow[], query: string): PageNode[] {
+const UNRANKED = Number.POSITIVE_INFINITY;
+
+const routesUnder = (at: Branch): string[] => [...(at.row ? [at.row.route] : []), ...[...at.branches.values()].flatMap(routesUnder)];
+
+const childrenOf = (path: string, at: Branch, rank: Rank): PageNode[] =>
+  [...at.branches]
+    .sort(([a, x], [b, y]) => rank(x) - rank(y) || a.localeCompare(b))
+    .map(([part, inner]) => nodeOf(part, `${path}${SEPARATOR}${part}`, inner, rank));
+
+export function buildPagesTree(rows: PageRow[], query: string, order: string[] = []): PageNode[] {
   const needle = normal(query);
+  const ranked = new Map(order.map((route, index) => [route, index]));
+  const rank: Rank = (inner) => Math.min(UNRANKED, ...routesUnder(inner).map((route) => ranked.get(route) ?? UNRANKED));
   const root = branch();
 
   for (const row of rows.filter((candidate) => candidate.route.toLowerCase().includes(needle))) {
     place(root, row);
   }
 
-  const top = childrenOf('', root);
+  const top = childrenOf('', root, rank);
 
   return root.row ? [{ id: ROOT_ROUTE, label: ROOT_ROUTE, row: root.row, children: [] }, ...top] : top;
 }

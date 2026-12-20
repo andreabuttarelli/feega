@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DiffLineKind, GitHost, GitState, ToHost, type ChangeRow } from '../messages';
+import { DiffLineKind, GitHost, GitState, PrState, ToHost, type ChangeRow } from '../messages';
+import { ai } from './ai-state.svelte';
 import ChangesList from './ChangesList.svelte';
 import { git } from './git-state.svelte';
 
@@ -144,7 +145,7 @@ describe('the changes panel', () => {
 const setView = (patch: Partial<NonNullable<typeof git.view>>) => (git.view = { ...git.view!, ...patch });
 
 describe('the sync notice', () => {
-  it('asks for a pull under the branch when behind, once', () => {
+  it('offers an update under the branch when behind, once', () => {
     setView({ behind: 1, feega: [], others: [] });
     show([]);
 
@@ -152,9 +153,9 @@ describe('the sync notice', () => {
     expect(document.body.textContent!.match(/behind origin\/main/g)).toHaveLength(1);
     expect(byId('git-commit')!.textContent).not.toContain('behind');
 
-    click('git-pull');
+    click('git-update');
 
-    expect(sent.map((m) => m.kind)).toContain(ToHost.GitPull);
+    expect(sent.map((m) => m.kind)).toContain(ToHost.GitUpdate);
   });
 
   it('asks for a push when ahead', () => {
@@ -172,6 +173,45 @@ describe('the sync notice', () => {
     show();
 
     expect(byId('sync-notice')).toBeNull();
+  });
+});
+
+describe('the pull request notice', () => {
+  const CONFLICTS = { state: PrState.Conflicts, number: 7, url: 'https://github.com/ada/shop/pull/7', base: 'main', files: ['src/Hero.svelte', 'src/Nav.svelte'] };
+
+  beforeEach(() => {
+    ai.agents = [{ id: 'opencode', label: 'OpenCode', installed: true }] as typeof ai.agents;
+    ai.agent = 'opencode';
+  });
+
+  afterEach(() => {
+    git.pr = { state: PrState.None, number: null, url: null, base: null, files: [] };
+  });
+
+  it('asks the host for the pull request when the panel opens', () => {
+    show();
+
+    expect(sent.map((m) => m.kind)).toContain(ToHost.GitPr);
+  });
+
+  it('lists the conflicting files and hands them to the agent', () => {
+    git.pr = CONFLICTS;
+    const { onai } = show();
+
+    expect(byId('pr-text')!.textContent).toBe('Pull request #7 conflicts with main');
+    expect(byId('pr-files')!.textContent).toContain('src/Hero.svelte');
+    expect(byId('pr-files')!.textContent).toContain('src/Nav.svelte');
+
+    click('pr-resolve');
+
+    expect(sent).toContainEqual({ kind: ToHost.GitResolvePr, agent: 'opencode' });
+    expect(onai).toHaveBeenCalledOnce();
+  });
+
+  it('is absent without conflicts', () => {
+    show();
+
+    expect(byId('pr-notice')).toBeNull();
   });
 });
 

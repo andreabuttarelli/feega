@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GitAfter, GitFix, GitScope, GitState, type GitView } from '../messages';
-import { copyOf, expandedOf, fixLabel, gitUi, SyncKind, syncOf } from './git-view';
+import { GitAfter, GitFix, GitScope, GitState, PrState, type GitView } from '../messages';
+import { copyOf, expandedOf, fixLabel, gitUi, prNoticeOf, SyncKind, syncOf } from './git-view';
 
 const READY: GitView = { state: GitState.Ready, branch: 'main', upstream: 'origin/main', remote: 'origin', ahead: 0, behind: 0, feega: ['src/Hero.svelte'], others: ['src/Other.css'], message: 'Update padding in Hero', open: false };
 const ui = (patch: Partial<GitView> = {}, scope = GitScope.Feega, message = 'msg', changes = 2) => gitUi({ ...READY, ...patch }, scope, message, changes);
@@ -52,12 +52,12 @@ describe('gitUi', () => {
     expect(ui({ branch: null, ahead: 1 }).canPush).toBe(false);
   });
 
-  it('syncs only when the branch is purely behind or purely ahead of its remote', () => {
+  it('offers an update whenever the remote is ahead, and a push only when it is not', () => {
     expect(syncOf({ ...READY })).toBeNull();
     expect(syncOf({ ...READY, upstream: null, ahead: 1 })).toBeNull();
-    expect(syncOf({ ...READY, behind: 1 })).toEqual({ text: 'main is 1 commit behind origin/main', kind: SyncKind.Pull });
+    expect(syncOf({ ...READY, behind: 1 })).toEqual({ text: 'main is 1 commit behind origin/main', kind: SyncKind.Update });
     expect(syncOf({ ...READY, ahead: 2 })).toEqual({ text: 'main is 2 commits ahead of origin/main', kind: SyncKind.Push });
-    expect(syncOf({ ...READY, ahead: 1, behind: 1 })).toBeNull();
+    expect(syncOf({ ...READY, ahead: 1, behind: 2 })).toEqual({ text: 'main is 2 commits behind origin/main', kind: SyncKind.Update });
   });
 
   it('is idle only with no edits and no changed files at all', () => {
@@ -133,5 +133,18 @@ describe('expandedOf', () => {
     expect(expandedOf(true, false, false)).toBe(true);
     expect(expandedOf(false, true, false)).toBe(true);
     expect(expandedOf(false, false, true)).toBe(true);
+  });
+});
+
+describe('the pull request notice', () => {
+  const PR = { state: PrState.Conflicts, number: 7, url: 'https://github.com/ada/shop/pull/7', base: 'main', files: ['src/Hero.svelte'] };
+
+  it('names the pull request, the base and the conflicting files', () => {
+    expect(prNoticeOf(PR)).toEqual({ text: 'Pull request #7 conflicts with main', files: ['src/Hero.svelte'], url: PR.url });
+  });
+
+  it('is absent when the pull request merges or there is none', () => {
+    expect(prNoticeOf({ ...PR, state: PrState.Clean })).toBeNull();
+    expect(prNoticeOf({ ...PR, state: PrState.None, number: null, url: null })).toBeNull();
   });
 });
