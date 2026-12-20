@@ -1,9 +1,10 @@
 import type { Cell, Row } from './data-model';
+import type { MdAction } from './markdown-files';
 import { FnOp, OP_FN, type FnAction, type Writable } from './fn-spec';
 import { BlockSourceKind, isRecord } from './spec-kit';
 
 export type Edit = { op: FnOp; changes?: Record<string, Cell> };
-export type Planned = { action: FnAction; label: string };
+export type Planned = { action: FnAction | MdAction; label: string };
 
 const isScalar = (value: unknown) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
@@ -54,6 +55,10 @@ export function planEdit(writable: Writable | undefined, edit: Edit, row: Row | 
     throw new Error(`This table does not allow to ${edit.op} rows`);
   }
   const { args, label } = PLANS[edit.op](writable, edit, row);
+
+  if (writable.glob) {
+    return { action: { kind: BlockSourceKind.Markdown, op: edit.op, glob: writable.glob, args }, label };
+  }
 
   return { action: { kind: BlockSourceKind.Fn, fn: OP_FN[edit.op], args }, label };
 }

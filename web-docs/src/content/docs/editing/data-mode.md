@@ -87,6 +87,7 @@ Each block but `markdown` names a `source`. A source is read once per view, even
 |---|---|
 | `{ "kind": "collection", "id": "posts" }` | The entries of a content collection of the project. A row is the front matter of an entry, plus its file name. |
 | `{ "kind": "file", "path": "data/visits.csv", "format": "csv" }` | A JSON or CSV file inside your repository. `at` picks a list inside a JSON file, for example `data.items`. |
+| `{ "kind": "markdown", "glob": "content/posts/*.md" }` | Markdown files in one folder. A row is the file name as `slug`, plus each front matter key. `"body": true` adds the text as a `body` column. See [Markdown files](#markdown-files). |
 | `{ "kind": "flows" }` | One row per step of the [Flows](/editing/flows-and-review/) of the project: `flow`, `slug`, `start`, `audience`, `step`, `kind`, `label`, `url`. |
 | `{ "kind": "checks" }` | One row per finding the agent made while walking a flow: `flow`, `slug`, `step`, `kind`, `message`, `suggestion`, `route`. |
 | `{ "kind": "analytics", "provider": "posthog", "report": "POSTHOG_RUN_QUERY" }` | Rows from an analytics tool: `posthog`, `plausible` or `ga4`. `report` is the slug of a Composio tool, read through the apps your team connected. |
@@ -118,6 +119,26 @@ Feega runs the action, never the page. Before each run you see the exact target 
 Actions are off for every view until you turn them on, once per view, from the dialog of its first action. An agent cannot turn them on. Every run is added to `.feega/views/<id>.log.jsonl` with secrets masked, and the blocks read again after a successful run.
 
 When Data mode has no views, or a view has no rows, **Ask your agent** opens the agent chat with a prompt in the box, not sent. Read it, change it and send it yourself. The prompt asks the agent to inspect the data layer and create views and a functions file, read-only first.
+
+## Markdown files
+
+A `markdown` source reads the files of one folder as rows. The glob is a folder and a pattern, such as `content/posts/*.md` or `docs/*.mdx`. Sub folders, `**`, `..` and absolute paths are refused.
+
+Add `writable` to edit them. The key is always `slug`, so you only list the editable `columns` and the `ops`:
+
+```json
+{
+  "kind": "table",
+  "source": { "kind": "markdown", "glob": "content/posts/*.md", "body": true },
+  "writable": { "columns": ["title", "draft", "body"], "ops": ["update", "create", "remove"] }
+}
+```
+
+- Editing a cell changes only that front matter key. Other keys, their order and the text below stay as they were. `body` replaces the text.
+- Adding a row creates a file named from `slug`, or from the title.
+- Deleting a row moves the file into a `.removed` folder beside the others. Git shows it as a rename and nothing is lost.
+
+Markdown changes use the same switch as every other change: the owner turns changes on, each change shows exactly what it does and waits for a click, and at most 30 happen a minute. Every change is logged in `.feega/views/<id>.log.jsonl`. Nothing outside the folder of the glob is ever written.
 
 ## Column display
 

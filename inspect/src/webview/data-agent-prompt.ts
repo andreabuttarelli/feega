@@ -7,7 +7,7 @@ const CONTRACT = `Use the feega_view tool of the Feega MCP: its instructions are
 
 const PROMPTS: Record<DataEmptyKind, (title: string) => string> = {
   [DataEmptyKind.Fresh]: () =>
-    `Data mode in Feega is empty. Inspect this project's data layer: database and ORM, API routes, auth, content files, third-party services. Then create the collections and views I would use, one per useful table or feed, each with a functions file when no built-in source reaches the data. ${CONTRACT} Show me what you made and tell me what to approve.`,
+    `Data mode in Feega is empty. Inspect this project's data layer: database and ORM, API routes, auth, third-party services and content folders of Markdown files, which a markdown source can list and edit. Then create the collections and views I would use, one per useful table or feed, each with a functions file when no built-in source reaches the data. ${CONTRACT} Show me what you made and tell me what to approve.`,
   [DataEmptyKind.NoRows]: (title) =>
     `The Data mode view "${title}" shows no rows. Inspect its source and its functions file, find out why it is empty (wrong table, a filter, a missing variable, no data yet) and fix the view if the cause is in the view. ${CONTRACT} Tell me what you found.`
 };

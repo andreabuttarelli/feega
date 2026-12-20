@@ -12,6 +12,7 @@ import { readsOf, type AnyAction, type FnAction, type FnConfig } from './fn-spec
 import { MAX_WRITES_PER_MINUTE, rateLimit } from './rate-limit';
 import type { RemotePorts } from './remote-ports';
 import { BlockSourceKind } from './spec-kit';
+import { mdFiles } from './markdown-files';
 import { planEdit } from './table-edit';
 
 export type ActionsGate = { enabled: (id: string) => boolean; enable: (id: string) => void };
@@ -124,7 +125,7 @@ export function actionHost({ root, post, ports, gate, fns, last, refresh, forget
 
     return loaded.ok ? loaded.dashboard.functions : undefined;
   };
-  const isRead = (action: AnyAction, config: FnConfig | undefined) => (isFn(action) ? readsOf(config).has(action.fn) : action.safe === 'read');
+  const isRead = (action: AnyAction, config: FnConfig | undefined) => (isFn(action) ? readsOf(config).has(action.fn) : action.kind !== BlockSourceKind.Markdown && action.safe === 'read');
 
   async function log(id: string, line: string) {
     await mkdir(join(root(), VIEWS_DIR), { recursive: true });
@@ -145,7 +146,8 @@ export function actionHost({ root, post, ports, gate, fns, last, refresh, forget
       now,
       actor,
       log: (line) => log(id, line),
-      fn: (action) => fns.run(id, config, action.fn, action.args, mode, entry.key)
+      fn: (action) => fns.run(id, config, action.fn, action.args, mode, entry.key),
+      md: (action) => mdFiles(root()).run(action)
     });
     done(id, block, outcome.ok, outcome.message);
     if (outcome.ok && !read) {
@@ -199,7 +201,7 @@ export function actionHost({ root, post, ports, gate, fns, last, refresh, forget
       if (isFn(bound)) {
         return await prepareFn(entry, bound, loaded.ok ? loaded.dashboard.functions : undefined);
       }
-      if (bound.safe) {
+      if (bound.kind !== BlockSourceKind.Markdown && bound.safe) {
         return await execute(entry, undefined);
       }
       await preview(remember(entry), entry);

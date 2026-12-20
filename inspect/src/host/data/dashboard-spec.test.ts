@@ -60,7 +60,7 @@ describe('parseDashboard', () => {
   });
 
   it('rejects an unknown source kind', () => {
-    expect(problem({ title: 'x', blocks: [{ kind: 'table', source: { kind: 'postgres' } }] })).toMatch(/collection, file, flows, checks, analytics, composio, http, mcp or fn/);
+    expect(problem({ title: 'x', blocks: [{ kind: 'table', source: { kind: 'postgres' } }] })).toMatch(/collection, file, flows, checks, analytics, composio, http, mcp, fn or markdown/);
   });
 
   it('rejects a file path that leaves the repository', () => {

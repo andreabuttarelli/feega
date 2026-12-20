@@ -1,4 +1,6 @@
 import { parseDisplays, type Display } from './display-spec';
+import { globOf } from './markdown-glob';
+import type { MdSource } from './markdown-files';
 import { DEFAULT_RANGES, Interval, Range, type ControlsSpec } from './dashboard-controls';
 import { FileFormat } from './data-model';
 import { parseAnyAction, parseFnSource, parseFunctions, parseWritable, readsOf, type AnyAction, type FnConfig, type FnSource, type Writable } from './fn-spec';
@@ -51,7 +53,8 @@ export type BlockSource =
   | { kind: BlockSourceKind.Checks }
   | { kind: BlockSourceKind.Analytics; provider: Provider; report: string; params?: Record<string, string> }
   | Remote
-  | FnSource;
+  | FnSource
+  | MdSource;
 
 export type Metric = { agg: Agg; field?: string; label?: string };
 export type Where = Record<string, string>;
@@ -128,6 +131,14 @@ const SOURCES: Record<BlockSourceKind, SourceRule> = {
   [BlockSourceKind.Flows]: () => ({ ok: true, value: { kind: BlockSourceKind.Flows } }),
   [BlockSourceKind.Checks]: () => ({ ok: true, value: { kind: BlockSourceKind.Checks } }),
   [BlockSourceKind.Fn]: (raw, at) => parseFnSource(raw, at),
+  [BlockSourceKind.Markdown]: (raw, at) => {
+    const glob = text(raw, 'glob');
+    if (!glob || !globOf(glob)) {
+      return bad(`${at}.source.glob must be one folder inside the repository and a file pattern, for example content/posts/*.md`);
+    }
+
+    return { ok: true, value: { kind: BlockSourceKind.Markdown, glob, ...(raw.body === true && { body: true }) } };
+  },
   [BlockSourceKind.Composio]: (raw, at) => parseRemote(raw, `${at}.source`),
   [BlockSourceKind.Http]: (raw, at) => parseRemote(raw, `${at}.source`),
   [BlockSourceKind.Mcp]: (raw, at) => parseRemote(raw, `${at}.source`),

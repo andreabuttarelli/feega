@@ -7,7 +7,8 @@ export enum BlockSourceKind {
   Composio = 'composio',
   Http = 'http',
   Mcp = 'mcp',
-  Fn = 'fn'
+  Fn = 'fn',
+  Markdown = 'markdown'
 }
 
 export type Raw = Record<string, unknown>;

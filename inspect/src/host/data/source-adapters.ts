@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BlockSourceKind, Provider, type BlockSource } from './dashboard-spec';
 import type { Row } from './data-model';
+import type { MdSource } from './markdown-files';
 import type { RemoteReader } from './remote-reader';
 import type { Remote } from './remote-spec';
 
@@ -10,7 +11,8 @@ type Local = Exclude<BlockSource, { kind: BlockSourceKind.Collection | BlockSour
 
 export type AnalyticsPort = (source: Analytics) => Promise<Row[]>;
 export type FnReader = (source: Extract<BlockSource, { kind: BlockSourceKind.Fn }>) => Promise<Row[]>;
-export type AdapterDeps = { root: string; analytics?: AnalyticsPort; remote?: Pick<RemoteReader, 'read'>; fn?: FnReader };
+export type MdReader = (source: MdSource) => Promise<Row[]>;
+export type AdapterDeps = { root: string; analytics?: AnalyticsPort; remote?: Pick<RemoteReader, 'read'>; fn?: FnReader; md?: MdReader };
 
 const NO_REMOTE = 'Connections are not available here';
 const viaRemote = (source: Remote, { remote }: AdapterDeps): Promise<Row[]> => (remote ? remote.read(source) : Promise.reject(new Error(NO_REMOTE)));
@@ -43,6 +45,7 @@ const ADAPTERS: { [K in Local['kind']]: (source: Extract<Local, { kind: K }>, de
   [BlockSourceKind.Composio]: viaRemote,
   [BlockSourceKind.Http]: viaRemote,
   [BlockSourceKind.Mcp]: viaRemote,
+  [BlockSourceKind.Markdown]: (source, { md }) => (md ? md(source) : Promise.reject(new Error('Markdown files are not available here'))),
   [BlockSourceKind.Fn]: (source, { fn }) => (fn ? fn(source) : Promise.reject(new Error('Functions are not available here'))),
   [BlockSourceKind.Analytics]: (source, { analytics }) =>
     analytics ? analytics(source) : Promise.reject(new Error(`${PROVIDER_NAMES[source.provider]} is not connected. Connect it in the team integrations to read "${source.report}"`))

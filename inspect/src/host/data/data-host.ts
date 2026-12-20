@@ -12,6 +12,7 @@ import { VIEWS_DIR, dashboardStore } from './dashboard-store';
 import { Audience, ColumnType, FileFormat, ROW_MAX, ROW_PAGE, Shape, SourceKind, ViewMode, type DataResult, type DataSummary, type Row, type ViewSpec } from './data-model';
 import { envOf, type Env } from './env-file';
 import { fnHost } from './fn-host';
+import { mdFiles } from './markdown-files';
 import { memoryFnGate, type FnGate } from './fn-gate';
 import { realFnRunner, type FnRunner } from './fn-runner';
 import type { FnConfig } from './fn-spec';
@@ -24,7 +25,7 @@ import { readSource, writeSource, type SourceDeps } from './sources';
 import { parseView } from './view-spec';
 
 type DataMessage = Extract<HostMessage, { kind: ToHost.Data | ToHost.DataRun | ToHost.DataWrite | ToHost.Dashboards | ToHost.DashboardRun | ToHost.ActionPrepare | ToHost.ActionEnable | ToHost.ActionConfirm | ToHost.FnApprove | ToHost.TableEdit }>;
-type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision>; collections: () => Promise<{ id: string; dir: string }[]>; analytics?: AnalyticsPort; connections?: Connections; fns?: { gate?: FnGate; runner?: FnRunner } };
+type Deps = { root: () => string; fence: () => string; appUrl: () => string | null; post: (message: ViewMessage) => unknown; pg: PgPort; http: HttpPort; writes: () => Promise<Decision>; collections: () => Promise<{ id: string; dir: string }[]>; analytics?: AnalyticsPort; connections?: Connections; fns?: { gate?: FnGate; runner?: FnRunner }; maxWrites?: number };
 export type Connections = { ports: RemotePorts; gate?: ActionsGate };
 type Loaded = { ok: true; spec: ViewSpec } | { ok: false; problem: string };
 
@@ -49,7 +50,7 @@ const usesFunctions = (dashboard: Dashboard) =>
   dashboard.functions !== undefined ||
   dashboard.blocks.some((block) => ('source' in block && block.source.kind === BlockSourceKind.Fn) || ('action' in block && block.action.kind === BlockSourceKind.Fn) || (block.kind === BlockKind.Table && (block.rowActions ?? []).some((one) => one.action.kind === BlockSourceKind.Fn)));
 
-export function dataHost({ root, fence, appUrl, post, pg, http, writes, collections, analytics, connections, fns: fnDeps }: Deps) {
+export function dataHost({ root, fence, appUrl, post, pg, http, writes, collections, analytics, connections, fns: fnDeps, maxWrites }: Deps) {
   const ports = connections?.ports ?? OFFLINE_PORTS;
   const fns = fnHost({ root, gate: fnDeps?.gate ?? memoryFnGate(), runner: fnDeps?.runner ?? realFnRunner });
   let env: Env | undefined;
@@ -166,7 +167,7 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
 
   async function readBlockSource(source: BlockSource, context: Awaited<ReturnType<typeof deps>>, id: string, config: FnConfig | undefined): Promise<Row[]> {
     if (isAdapterSource(source)) {
-      return readAdapter(source, { root: root(), analytics: analytics ?? analyticsPort(remote), remote, fn: (one) => fns.read(id, config, one.fn, one.params ? [one.params] : []) });
+      return readAdapter(source, { root: root(), md: (one) => mdFiles(root()).read(one), analytics: analytics ?? analyticsPort(remote), remote, fn: (one) => fns.read(id, config, one.fn, one.params ? [one.params] : []) });
     }
     if (source.kind === BlockSourceKind.File) {
       return readSource({ kind: SourceKind.Files, path: source.path, format: source.format, at: source.at }, context);
@@ -209,7 +210,8 @@ export function dataHost({ root, fence, appUrl, post, pg, http, writes, collecti
     last: (id) => lastResult.get(id),
     refresh: async (id) => post({ kind: ToView.DashboardResult, result: await dashboard(id, lastControls.get(id)) }),
     forget: remote.clear,
-    now: Date.now
+    now: Date.now,
+    maxWrites
   });
 
   const actorOf = (m: object) => {

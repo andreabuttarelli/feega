@@ -1,3 +1,4 @@
+import type { MdAction } from './markdown-files';
 import { checkBindings, parseAction, type Action, type BindScope } from './remote-spec';
 import { BlockSourceKind, bad, good, insideRepository, isRecord, list, oneOf, strings, text, type Parsed, type Raw } from './spec-kit';
 
@@ -19,8 +20,10 @@ export enum ArgType {
 export type FnConfig = { file?: string; read: string[]; args: Record<string, ArgType[]> };
 export type FnSource = { kind: BlockSourceKind.Fn; fn: string; params?: Raw };
 export type FnAction = { kind: BlockSourceKind.Fn; fn: string; args: unknown[]; file?: string };
-export type AnyAction = Action | FnAction;
-export type Writable = { key: string[]; columns: string[]; ops: FnOp[] };
+export type AnyAction = Action | FnAction | MdAction;
+export type Writable = { key: string[]; columns: string[]; ops: FnOp[]; glob?: string };
+
+const SLUG_KEY = ['slug'];
 
 export const READ_FN = 'list';
 export const OP_FN: Record<FnOp, string> = { [FnOp.Create]: 'create', [FnOp.Update]: 'update', [FnOp.Remove]: 'remove' };
@@ -120,14 +123,15 @@ export function parseAnyAction(raw: unknown, at: string, scope: BindScope): Pars
   return isRecord(raw) && (raw.fn !== undefined || raw.kind === BlockSourceKind.Fn) ? parseFnAction(raw, at, scope) : parseAction(raw, at, scope);
 }
 
-export function parseWritable(raw: unknown, at: string, source: { kind: string }): Parsed<Writable | undefined> {
+export function parseWritable(raw: unknown, at: string, source: { kind: string; glob?: string }): Parsed<Writable | undefined> {
   if (raw === undefined) {
     return good(undefined);
   }
-  if (source.kind !== BlockSourceKind.Fn) {
-    return bad(`${at}.writable needs a source that calls a function, such as { "fn": "list" }`);
+  const markdown = source.kind === BlockSourceKind.Markdown;
+  if (source.kind !== BlockSourceKind.Fn && !markdown) {
+    return bad(`${at}.writable needs a source that calls a function, such as { "fn": "list" }, or markdown files`);
   }
-  const key = isRecord(raw) ? strings(raw.key) : undefined;
+  const key = markdown ? SLUG_KEY : isRecord(raw) ? strings(raw.key) : undefined;
   const columns = isRecord(raw) ? strings(raw.columns) : undefined;
   if (!key?.length || !key.every((name) => COLUMN.test(name))) {
     return bad(`${at}.writable.key must name the key columns of a row, for example ["id"]`);
@@ -143,5 +147,5 @@ export function parseWritable(raw: unknown, at: string, source: { kind: string }
     return bad(`${at}.writable.ops must list ${list(OPS)}`);
   }
 
-  return good({ key, columns, ops: [...new Set(ops as FnOp[])] });
+  return good({ key, columns, ops: [...new Set(ops as FnOp[])], ...(markdown && { glob: source.glob }) });
 }
