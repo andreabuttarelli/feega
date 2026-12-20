@@ -13,7 +13,9 @@ import { Attach, startDev } from '../dev-server';
 import { runnerOf } from '../git-runner';
 import { InstallPolicy } from '../install-policy';
 import { adapterDirOf } from '../node-platform';
-import { saveProposal } from '../proposals/proposal-store';
+import { dataAgent } from '../data/data-agent';
+import { dataFacts } from '../data/data-agent-host';
+import { listProposals, saveProposal } from '../proposals/proposal-store';
 import { signalKey, type ProposalRequest } from '../signals/gate';
 import { scan } from '../signals/scan';
 import { projectFacts } from '../signals/signal-facts';
@@ -106,6 +108,11 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
     run: runStatus(root),
     announce: (proposal, delivery) => announce({ os: process.platform as Os, root, exec: execProgram }, proposal, delivery).catch(() => undefined),
     lock: fileLock(root, now),
+    data: () => {
+      const facts = dataFacts(root);
+
+      return dataAgent({ project: root.split(/[\\/]/).pop() ?? root, ...facts, existing: () => listProposals(root), save: (proposal) => saveProposal(root, proposal), now: () => new Date(now()).toISOString(), newId: () => randomUUID().slice(0, 8) });
+    },
     due: () => due(root),
     settle: (request) => settle(root, request),
     server: { start: () => startServer(root, launcher) },

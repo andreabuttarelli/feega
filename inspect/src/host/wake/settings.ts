@@ -29,11 +29,12 @@ export type WakeSettings = {
   usage: Usage;
   held: Hold | null;
   autoOpen: boolean;
+  data: boolean;
 };
 
-export type Change = { pause?: '1h' | 'tomorrow' | 'resume'; budget?: number; tokens?: number; autoOpen?: boolean; enabled?: boolean; skip?: SignalKind; unskip?: SignalKind };
+export type Change = { pause?: '1h' | 'tomorrow' | 'resume'; budget?: number; tokens?: number; autoOpen?: boolean; data?: boolean; enabled?: boolean; skip?: SignalKind; unskip?: SignalKind };
 
-export const DEFAULTS: WakeSettings = { enabled: true, skipped: [], dailyBudget: DAILY_BUDGET, tokenCap: TOKEN_CAP, pausedUntil: null, usage: { day: '', runs: 0 }, held: null, autoOpen: false };
+export const DEFAULTS: WakeSettings = { enabled: true, skipped: [], dailyBudget: DAILY_BUDGET, tokenCap: TOKEN_CAP, pausedUntil: null, usage: { day: '', runs: 0 }, held: null, autoOpen: false, data: false };
 
 const KINDS = new Set<string>(Object.values(SignalKind));
 
@@ -42,6 +43,8 @@ const dayOf = (now: number): string => new Date(now).toISOString().slice(0, 10);
 export const runsToday = (settings: WakeSettings, now: number): number => (settings.usage.day === dayOf(now) ? settings.usage.runs : 0);
 
 export const spend = (settings: WakeSettings, now: number): WakeSettings => ({ ...settings, usage: { day: dayOf(now), runs: runsToday(settings, now) + 1 } });
+
+export const awake = (settings: WakeSettings, now: number): boolean => settings.enabled && !(settings.pausedUntil !== null && settings.pausedUntil > now);
 
 const holdOf = (settings: WakeSettings, now: number): Hold | null => {
   if (!settings.enabled) {
@@ -90,6 +93,9 @@ export function change(settings: WakeSettings, edit: Change, now: number): WakeS
   if (edit.autoOpen !== undefined) {
     next.autoOpen = edit.autoOpen;
   }
+  if (edit.data !== undefined) {
+    next.data = edit.data;
+  }
   if (edit.enabled !== undefined) {
     next.enabled = edit.enabled;
   }
@@ -115,6 +121,7 @@ export function parseSettings(text: string): WakeSettings {
       pausedUntil: typeof raw.pausedUntil === 'number' ? raw.pausedUntil : null,
       usage: raw.usage && typeof raw.usage.day === 'string' && Number.isInteger(raw.usage.runs) ? raw.usage : DEFAULTS.usage,
       autoOpen: raw.autoOpen === true,
+      data: raw.data === true,
       held: Object.values(Hold).includes(raw.held as Hold) ? (raw.held as Hold) : null
     };
   } catch {
@@ -134,6 +141,7 @@ export function statusOf(settings: WakeSettings, now: number): string {
     `daily budget: ${runsToday(settings, now)} of ${settings.dailyBudget} runs used`,
     `token cap per run: ${settings.tokenCap}`,
     settings.pausedUntil !== null && settings.pausedUntil > now ? `paused until ${new Date(settings.pausedUntil).toISOString()}` : null,
+    settings.data ? 'data agent: on' : null,
     settings.autoOpen ? 'open Feega automatically when a proposal is ready' : null,
     settings.skipped.length ? `skipped signals: ${settings.skipped.join(', ')}` : null,
     settings.held ? HELD_TEXT[settings.held] : null

@@ -69,10 +69,12 @@
   import { sendBlock } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
+  import { DataEmptyKind } from './data-agent-prompt';
+  import { hasNoRows } from './dashboard-empty';
   import DataBar from './DataBar.svelte';
   import DataHome from './DataHome.svelte';
   import DashboardView from './DashboardView.svelte';
-  import { DataKind, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
+  import { DataKind, isEmpty, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
   import type { DashboardResult } from '../host/data/dashboard-run';
   import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
   import type { DashboardRow } from '../host/data/dashboard-store';
@@ -1153,6 +1155,10 @@ import { canvasSurface } from './canvas-surface';
   let inviteOpen = $state(false);
   let inviteRequest = $state<{ site: string; emails: string[]; uploadKeys: boolean } | null>(null);
   let handoffFacts = $state<HandoffFacts | null>(null);
+  function draftForAgent(prompt: string) {
+    openAgents();
+    aiDraft(prompt);
+  }
   function askAgentToHandoff(prompt: string) {
     openAgents();
     if (agentRoute(sendBlock({ agent: ai.agent, detected: ai.agents.filter((one) => one.installed).length, state: ai.state })) === AgentRoute.Connect) {
@@ -3353,6 +3359,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function openProposal(proposal: Proposal) {
+    if (proposal.data) {
+      return;
+    }
     toHost({ kind: ToHost.PageVariantUse, id: proposal.variant });
     if (proposal.route !== route) {
       go(proposal.route);
@@ -5015,11 +5024,11 @@ import { canvasSurface } from './canvas-surface';
       <div class="cms-body">
         {#if cmsAt.kind === CollectionKind.Data}
           {#if dataResults[cmsAt.id]}
-            <DataPanel result={dataResults[cmsAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={role !== Role.Client && dataResults[cmsAt.id].highlight ? showRow : null} />
+            <DataPanel result={dataResults[cmsAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={role !== Role.Client && dataResults[cmsAt.id].highlight ? showRow : null} onagent={draftForAgent} />
           {:else if dataViews.length}
             <p class="data-hint" data-testid="data-pick">Loading…</p>
           {:else}
-            <DataEmpty onlink={(link) => external.link(link)} />
+            <DataEmpty onlink={(link) => external.link(link)} onagent={draftForAgent} />
           {/if}
         {:else if cmsAt.kind === CollectionKind.Entries}
           {#if openSet}
@@ -5043,14 +5052,16 @@ import { canvasSurface } from './canvas-surface';
   {:else if row.centre === Centre.Data}
     <div class="agents-main" data-testid="data-main">
       {#if dataAt?.kind === DataKind.Dashboard}
-        {#if dashboardResults[dataAt.id]}
+        {#if dashboardResults[dataAt.id] && hasNoRows(dashboardResults[dataAt.id])}
+          <DataEmpty kind={DataEmptyKind.NoRows} title={dashboardResults[dataAt.id].title} onagent={draftForAgent} />
+        {:else if dashboardResults[dataAt.id]}
           <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} preview={actionPreview} note={actionNote} onact={(request) => dataAt && prepareAction(dataAt.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token, quiet) => toHost({ kind: ToHost.ActionConfirm, token, ...(quiet && { quiet }) })} onedit={(request) => dataAt && toHost({ kind: ToHost.TableEdit, id: dataAt.id, ...request })} onapprove={(key) => dataAt && toHost({ kind: ToHost.FnApprove, id: dataAt.id, key })} onviewsource={(file) => toHost({ kind: ToHost.Open, at: { file, line: 1, col: 1 } })} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}
       {:else if dataAt?.kind === DataKind.View}
         {#if dataResults[dataAt.id]}
-          <DataPanel result={dataResults[dataAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={null} />
+          <DataPanel result={dataResults[dataAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={null} onagent={draftForAgent} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}
@@ -5061,7 +5072,7 @@ import { canvasSurface } from './canvas-surface';
           <CollectionSkeleton shape={SkeletonShape.Rows} />
         {/if}
       {:else}
-        <DataHome />
+        <DataHome empty={isEmpty(dataLists)} onagent={draftForAgent} />
       {/if}
     </div>
   {:else if row.centre === Centre.DesignSystem}

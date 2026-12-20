@@ -211,6 +211,8 @@ describe('npx feega wake', () => {
     expect(argsOf(['wake', '--tokens', '50000'], at)).toMatchObject({ edit: { tokens: 50000 } });
     expect(argsOf(['wake', '--auto-open'], at)).toMatchObject({ edit: { autoOpen: true } });
     expect(argsOf(['wake', '--no-auto-open'], at)).toMatchObject({ edit: { autoOpen: false } });
+    expect(argsOf(['wake', '--data'], at)).toMatchObject({ edit: { data: true } });
+    expect(argsOf(['wake', '--no-data'], at)).toMatchObject({ edit: { data: false } });
     expect(argsOf(['wake', '--off'], at)).toMatchObject({ edit: { enabled: false } });
     expect(argsOf(['wake', '--on'], at)).toMatchObject({ edit: { enabled: true } });
     expect(argsOf(['wake', '--skip', 'new-commits'], at)).toMatchObject({ edit: { skip: 'new-commits' } });

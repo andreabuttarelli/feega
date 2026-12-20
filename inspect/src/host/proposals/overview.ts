@@ -12,6 +12,10 @@ export async function overviewOf(root: string, ready: Proposal[], decided: Propo
   const shape: Record<string, ProposalShape> = {};
 
   for (const proposal of ready) {
+    if (proposal.data) {
+      shape[proposal.id] = { routes: [], files: proposal.data.files.length };
+      continue;
+    }
     const manifest = manifests.find((m) => m.id === proposal.variant);
     shape[proposal.id] = { routes: manifest?.routes ?? [proposal.route], files: (await overridesOf(root, proposal.variant)).length };
   }

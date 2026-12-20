@@ -9,7 +9,7 @@ import { MAX_RUNS, WakeResult, wake, type WakePorts } from './wake';
 
 const request = (fingerprint: string): ProposalRequest => ({ agent: 'developer', signal: { kind: SignalKind.NewCommits, project: 'app', route: '/', fingerprint } });
 
-type Setup = { due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings> };
+type Setup = { data?: Proposal[]; due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings> };
 
 function spy(setup: Setup = {}) {
   const calls: string[] = [];
@@ -38,6 +38,7 @@ function spy(setup: Setup = {}) {
         return 'Tightened the hero spacing.\nMore detail.';
       }
     },
+    data: async () => (calls.push('data'), setup.data ?? []),
     save: async (p) => void saved.push(p),
     now: () => '2026-12-20T10:00:00.000Z',
     newId: () => 'abc12345'
@@ -183,3 +184,35 @@ describe('wake', () => {
     expect([...failed.announced, ...empty.announced]).toEqual([]);
   });
 });
+
+describe('wake and the data agent', () => {
+  const found: Proposal = { id: 'd1', agent: 'data', project: 'app', route: '/', line: 'Posts has no rows', variant: '', signal: { kind: 'data-health', fingerprint: 'empty:posts' }, state: ProposalState.Ready, at: '2026-12-20T10:00:00.000Z', data: { finding: 'empty', view: 'posts', files: [] } };
+
+  it('is off by default: the data check does not run', async () => {
+    const { ports, calls } = spy({ data: [found] });
+
+    await wake(ports);
+
+    expect(DEFAULTS.data).toBe(false);
+    expect(calls).not.toContain('data');
+  });
+
+  it('when on, announces what it found and runs no agent, server or variant', async () => {
+    const { ports, calls, announced } = spy({ data: [found], settings: { data: true } });
+
+    await wake(ports);
+
+    expect(announced).toEqual([`d1:${Delivery.Notify}`]);
+    expect(calls).not.toContain('agent');
+    expect(calls).not.toContain('start');
+  });
+
+  it('stays quiet when wakeups are off or paused', async () => {
+    const { ports, calls } = spy({ data: [found], settings: { data: true, enabled: false } });
+
+    await wake(ports);
+
+    expect(calls).not.toContain('data');
+  });
+});
+

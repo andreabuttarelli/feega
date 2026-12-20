@@ -2,10 +2,12 @@
   import BookOpen from '@lucide/svelte/icons/book-open';
   import Copy from '@lucide/svelte/icons/copy';
   import Database from '@lucide/svelte/icons/database';
+  import MessageSquare from '@lucide/svelte/icons/message-square';
+  import { DataEmptyKind, dataAgentPrompt } from './data-agent-prompt';
   import { DATA_VIEWS_DOCS_URL, copyPrompt } from './data-views';
   import { CopyState } from './share-view';
 
-  let { onlink }: { onlink: (url: string) => void } = $props();
+  let { kind = DataEmptyKind.Fresh, title = '', onlink, onagent }: { kind?: DataEmptyKind; title?: string; onlink?: (url: string) => void; onagent: (prompt: string) => void } = $props();
 
   let copied = $state(CopyState.Idle);
   const copy = () => copyPrompt((text) => (navigator.clipboard?.writeText(text) ?? Promise.resolve()), (state) => (copied = state));
@@ -13,11 +15,12 @@
 
 <div class="empty" data-testid="data-onboarding">
   <span class="mark"><Database size={20} /></span>
-  <h2>See and edit your data</h2>
-  <p>Ask your agent to create a view of your data, such as signups, orders or testimonials. It will appear on the left.</p>
+  <h2>{kind === DataEmptyKind.Fresh ? 'See and edit your data' : 'No rows yet'}</h2>
+  <p>{kind === DataEmptyKind.Fresh ? 'Ask your agent to create a view of your data, such as signups, orders or testimonials. It will appear on the left.' : 'This view has nothing to show. Ask your agent to find out why.'}</p>
   <div class="actions">
-    <button type="button" class="solid" data-testid="data-empty-copy" onclick={copy}><Copy size={14} />{copied === CopyState.Copied ? 'Copied' : 'Copy prompt for your agent'}</button>
-    <button type="button" class="ghost" data-testid="data-empty-docs" onclick={() => onlink(DATA_VIEWS_DOCS_URL)}><BookOpen size={14} />Read the docs</button>
+    <button type="button" class="solid" data-testid="data-empty-agent" onclick={() => onagent(dataAgentPrompt(kind, title))}><MessageSquare size={14} />Ask your agent</button>
+    <button type="button" class="ghost" data-testid="data-empty-copy" onclick={copy}><Copy size={14} />{copied === CopyState.Copied ? 'Copied' : 'Copy prompt for your agent'}</button>
+    {#if onlink}<button type="button" class="ghost" data-testid="data-empty-docs" onclick={() => onlink(DATA_VIEWS_DOCS_URL)}><BookOpen size={14} />Read the docs</button>{/if}
   </div>
 </div>
 

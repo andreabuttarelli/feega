@@ -169,7 +169,7 @@ const WAKE_USAGE = `
 
 Usage: npx feega wake [dir] [--install | --uninstall]
        npx feega wake [dir] [--status] [--pause 1h|tomorrow|resume] [--resume] [--off | --on]
-                            [--budget N] [--tokens N] [--auto-open | --no-auto-open] [--skip <signal>] [--unskip <signal>]
+                            [--budget N] [--tokens N] [--auto-open | --no-auto-open] [--data | --no-data] [--skip <signal>] [--unskip <signal>]
 
 Checks the project for something that needs work, quietly. When nothing
 changed since the last check it exits at once: no dev server, no agent.
@@ -189,7 +189,8 @@ shows them, with why waiting requests were held. By default wakeups are on,
 limited to 3 runs a day and 200000 tokens a run. --pause stops runs for an
 hour or until tomorrow, --budget sets the runs a day, --tokens the tokens a run (both are yours to
 change; 3 and 200000 are only where they start), --auto-open opens Feega
-when a proposal is ready instead of only notifying, --skip never runs a
+when a proposal is ready instead of only notifying, --data turns on the
+data agent (off by default), --skip never runs a
 kind of signal (new-commits, idle-session, broken-flow, ...).`;
 
 const RELAY_USAGE = `
@@ -429,7 +430,7 @@ const PAUSES: Record<string, true> = { '1h': true, tomorrow: true, resume: true 
 
 const KINDS = new Set<string>(Object.values(SignalKind));
 
-const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '--off': { enabled: false }, '--on': { enabled: true }, '--auto-open': { autoOpen: true }, '--no-auto-open': { autoOpen: false } };
+const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '--off': { enabled: false }, '--on': { enabled: true }, '--auto-open': { autoOpen: true }, '--no-auto-open': { autoOpen: false }, '--data': { data: true }, '--no-data': { data: false } };
 
 function hostRun(rest: string[], cwd: string): Args {
   const [first, ...flags] = rest;

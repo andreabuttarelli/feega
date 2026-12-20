@@ -45,6 +45,7 @@ Wakeups are on by default and conservative: at most 3 runs a day and 200000 toke
 | `npx feega wake --off` | Turns wakeups off. `--on` turns them back on |
 | `npx feega wake --budget 5` | Sets the runs a day |
 | `npx feega wake --tokens 50000` | Sets the tokens a run may use before it is stopped |
+| `npx feega wake --data` | Turns on the data agent. `--no-data` turns it off again. It is off until you turn it on |
 | `npx feega wake --skip new-commits` | Never runs that kind of signal. `--unskip` undoes it |
 
 While paused, off or over budget, a waiting request stays waiting and nothing runs. `--status` says which. A run that passes its token cap is stopped and recorded as failed. A skipped signal is dropped.
@@ -74,3 +75,8 @@ When a proposal becomes ready you get one notification, and only one: nothing fo
 ### Wake settings
 
 A small window for the active project with the same settings as `npx feega wake`, stored in the same `.feega/signals/wake.json`: wakeups on or off, runs a day and tokens a run (type any number; 3 and 200000 are only where they start), pause for an hour or until tomorrow or resume, and the signal kinds never to wake for. It also shows the status text that `--status` prints, including why waiting requests were held.
+
+## The data agent
+
+With `npx feega wake --data` each check also looks at your Data views, in Data mode, without running an agent, so it costs no tokens. It proposes a view for a `content` or `data` JSON or CSV file that no view shows, and flags a view that does not parse or that shows a file that has not changed in a month. Each finding is a card in the overview. Accepting it writes the proposed view files into `.feega/views`, nothing else. It never approves a functions file, turns on changes or confirms a change: if an accepted proposal changes a functions file, you approve that file again yourself.
+

@@ -2,7 +2,7 @@ import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
 import { Delivery } from './announce';
 import type { RunInfo } from './run-status';
-import { Verdict, admit, spend, type WakeSettings } from './settings';
+import { Verdict, admit, awake, spend, type WakeSettings } from './settings';
 
 export enum WakeResult {
   Busy = 'busy',
@@ -23,6 +23,7 @@ export type WakePorts = {
   run: { set: (info: RunInfo | null) => Promise<void> };
   settings: { load: () => Promise<WakeSettings>; save: (settings: WakeSettings) => Promise<void> };
   lock: { take: () => Promise<boolean>; free: () => Promise<void> };
+  data?: () => Promise<Proposal[]>;
   due: () => Promise<ProposalRequest[]>;
   settle: (request: ProposalRequest) => Promise<void>;
   server: { start: () => Promise<() => void> };
@@ -98,6 +99,11 @@ export async function wake(ports: WakePorts): Promise<WakeResult> {
     let worked = 0;
 
     settings = { ...settings, held: null };
+    if (settings.data && awake(settings, now) && ports.data) {
+      for (const proposal of await ports.data()) {
+        await ports.announce(proposal, Delivery.Notify);
+      }
+    }
     for (const request of await ports.due()) {
       const { verdict, hold } = admit(settings, request.signal.kind, now);
       if (verdict === Verdict.Drop) {

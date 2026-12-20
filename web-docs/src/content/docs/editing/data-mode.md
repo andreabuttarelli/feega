@@ -117,6 +117,8 @@ Feega runs the action, never the page. Before each run you see the exact target 
 
 Actions are off for every view until you turn them on, once per view, from the dialog of its first action. An agent cannot turn them on. Every run is added to `.feega/views/<id>.log.jsonl` with secrets masked, and the blocks read again after a successful run.
 
+When Data mode has no views, or a view has no rows, **Ask your agent** opens the agent chat with a prompt in the box, not sent. Read it, change it and send it yourself. The prompt asks the agent to inspect the data layer and create views and a functions file, read-only first.
+
 ## Functions: your own code, your own service
 
 For a database, Supabase, Airtable or an internal API that no source above reaches, your agent writes a **functions file** next to the view: `.feega/views/<id>.functions.ts` (or `.js`, `.mjs`). It uses the clients and the env of your project. Feega ships no adapter for any service: it runs the functions, wires them to the view and keeps them safe.
