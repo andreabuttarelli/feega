@@ -70,11 +70,18 @@ Mapping from the host: `ai-chat.ts` and `transcript.ts` items to `Item`; `RunVie
 
 ## Auth
 
-- Supabase sign-in on the project the web app uses (public URL and anon key from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`, see `mobile/.env.example`). Magic link, GitHub and Google through `expo-web-browser`, return through `feega://auth/callback`, PKCE. The session lives in `expo-secure-store`, chunked below its size limit, and refreshes automatically. Sign out is in Settings.
-- Supabase must allow the redirect `feega://**` (the desktop app already uses the scheme).
+- Supabase sign-in on the project the web app uses (public URL and anon key from `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`, see `mobile/.env.example`). Magic link, GitHub and Google, PKCE. The return link depends on where the app runs (`src/auth/redirect.ts`): the page origin plus `/auth/callback` on web, the `exp://` link in Expo Go, `feega-mobile://auth/callback` in a build. `feega://` is the desktop app's and is never used. The session lives in `expo-secure-store`, chunked below its size limit, and refreshes automatically. Sign out is in Settings.
+- Supabase must allow `feega-mobile://auth/callback`, `exp://**`, and the web origin's `/auth/callback` (`http://localhost:8099/auth/callback`, `http://localhost:8081/auth/callback`).
+- The API answers the web build across origins for `http://localhost:8099` and `http://localhost:8081`, or the origins in `MOBILE_WEB_ORIGINS`.
 - The token is the Supabase JWT the API already accepts as Bearer (`src/lib/server/cli-auth.ts`). Host and Cloud admission use the same session: org membership decides which hosts the user sees.
 - Later: native Sign in with Apple (needs an Apple Developer account; not started).
 - Sign-in unlocks Cloud, sync and push. The fixture demo needs none.
+
+## Running the web build against a local web app
+
+1. In the repo root: `npm run dev` (port 5173, uses the Supabase project from the root `.env`).
+2. In `mobile/`: `EXPO_PUBLIC_API_URL=http://localhost:5173 npx expo start --web --port 8099`.
+3. Open `http://localhost:8099`. Without `EXPO_PUBLIC_API_URL` the app calls `https://oh.feega.app`.
 
 ## Push notifications
 

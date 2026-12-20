@@ -59,11 +59,21 @@ describe('fetchAccount', () => {
     expect(await fetchAccount(ready)).toEqual({ reach: Reach.SignedOut });
   });
 
-  it('says so when the network fails', async () => {
-    const failing = async () => {
-      throw new Error('offline');
-    };
+  const failing = async () => {
+    throw new TypeError('Failed to fetch');
+  };
 
-    expect(await fetchAccount({ base: 'https://oh.feega.app', token: 'jwt', send: failing as never })).toEqual({ reach: Reach.Offline });
+  it('says offline only when the device has no network', async () => {
+    expect(await fetchAccount({ base: 'https://oh.feega.app', token: 'jwt', send: failing as never }, () => false)).toEqual({ reach: Reach.Offline });
+  });
+
+  it('says unreachable when a call fails while the device is online, as a blocked request does', async () => {
+    expect(await fetchAccount({ base: 'https://oh.feega.app', token: 'jwt', send: failing as never }, () => true)).toEqual({ reach: Reach.Unreachable });
+  });
+
+  it('says the server failed on any other http error', async () => {
+    const { api: ready } = api(500, { error: 'boom' });
+
+    expect(await fetchAccount(ready)).toEqual({ reach: Reach.ServerError });
   });
 });

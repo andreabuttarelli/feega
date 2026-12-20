@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
 import { Home, homeOf, listProjects, type ProjectRow } from '../../src/projects';
 import { Column } from '../../src/layout';
@@ -22,11 +23,12 @@ const WHERE_LABEL: Record<Home, string> = { [Home.Computer]: 'your computer', [H
 export default function Projects() {
   const { api, demo, setProject } = useApp();
   const [rows, setRows] = useState<ProjectRow[]>([]);
+  const [note, setNote] = useState('');
   const { columns } = useLayout();
 
   useEffect(() => {
     const current = api();
-    demo ? setRows(DEMO) : current && listProjects(current).then(setRows, () => setRows([]));
+    demo ? setRows(DEMO) : current && listProjects(current).then((found) => (setNote(''), setRows(found)), () => setNote(deviceOnline() ? 'could not reach feega, the request may be blocked.' : 'no network.'));
   }, [api, demo]);
 
   const open = (name: string) => {
@@ -43,7 +45,7 @@ export default function Projects() {
       data={rows}
       keyExtractor={(row) => row.id}
       contentContainerStyle={styles.list}
-      ListEmptyComponent={<Text style={styles.empty}>no projects yet.</Text>}
+      ListEmptyComponent={<Text style={styles.empty}>{note || 'no projects yet.'}</Text>}
       renderItem={({ item }) => (
         <Pressable accessibilityRole="button" accessibilityLabel={item.name} style={styles.card} onPress={() => open(item.name)}>
           <View style={styles.top}>

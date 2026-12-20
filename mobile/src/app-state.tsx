@@ -16,7 +16,9 @@ import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from './transp
 import { openSocket } from './transport/socket-link';
 import type { Transport } from './transport/types';
 
-export const API_BASE = 'https://oh.feega.app';
+import { API_BASE } from './config';
+
+export { API_BASE };
 const ONBOARDED_KEY = 'feega.onboarded';
 const CONNECTIONS_KEY = 'feega.connections';
 

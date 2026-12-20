@@ -11,7 +11,9 @@ import { inColumn } from '../src/ui/Centered';
 const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
   [Reach.SignedOut]: 'session expired, sign in again',
   [Reach.NoOrganization]: 'no workspace yet, create one on oh.feega.app',
-  [Reach.Offline]: 'offline, account not loaded'
+  [Reach.Offline]: 'no network, account not loaded',
+  [Reach.Unreachable]: 'could not reach feega, the request may be blocked',
+  [Reach.ServerError]: 'feega had an error, try again later'
 };
 
 const OFFLINE_NOTE: Record<Recovery, string> = {

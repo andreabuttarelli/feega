@@ -4,7 +4,9 @@ export enum Reach {
   Ok = 'ok',
   SignedOut = 'signed-out',
   NoOrganization = 'no-organization',
-  Offline = 'offline'
+  Offline = 'offline',
+  Unreachable = 'unreachable',
+  ServerError = 'server-error'
 }
 
 export type Account = { name: string; email: string; org: string; role: string };
@@ -20,7 +22,9 @@ export const accountOf = (body: any): Account => {
   return { name: shell.profile.name ?? shell.profile.email, email: shell.profile.email, org: shell.org.name, role: shell.org.role };
 };
 
-export async function fetchAccount(api: Api): Promise<AccountReach> {
+export const deviceOnline = (): boolean => globalThis.navigator?.onLine !== false;
+
+export async function fetchAccount(api: Api, online: () => boolean = deviceOnline): Promise<AccountReach> {
   try {
     const reply = await api.send(`${api.base}/api/v1/me/bootstrap`, { method: 'GET', headers: { authorization: `Bearer ${api.token}` } });
     if (reply.status === HTTP_UNAUTHORIZED) {
@@ -31,8 +35,12 @@ export async function fetchAccount(api: Api): Promise<AccountReach> {
       return { reach: Reach.NoOrganization };
     }
 
+    if (!reply.ok) {
+      return { reach: Reach.ServerError };
+    }
+
     return { reach: Reach.Ok, account: accountOf(await reply.json()) };
   } catch {
-    return { reach: Reach.Offline };
+    return { reach: online() ? Reach.Unreachable : Reach.Offline };
   }
 }
