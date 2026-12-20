@@ -1178,6 +1178,15 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.FieldHold, at: item.at, hold });
   }
 
+  function copyLink(text: string) {
+    if (inVscode) {
+      toHost({ kind: ToHost.Copy, text });
+    } else {
+      void navigator.clipboard?.writeText(text);
+    }
+    showToast('Link copied');
+  }
+
   function copyPrompt(text: string) {
     if (inVscode) {
       toHost({ kind: ToHost.Copy, text });
@@ -3096,7 +3105,7 @@ import { canvasSurface } from './canvas-surface';
 
   const dataLists = $derived<DataLists>({
     tables: collectionSets.map((set) => ({ id: set.id, title: set.name })),
-    views: orderedBy([...dashboards.map((d) => ({ kind: DataKind.Dashboard as const, id: d.id, title: d.title })), ...dataViews.map((v) => ({ kind: DataKind.View as const, id: v.id, title: v.title }))], nav.views, (v) => v.id)
+    views: orderedBy([...dashboards.map((d) => ({ kind: DataKind.Dashboard as const, id: d.id, title: d.title, ...(d.page && { page: true as const }) })), ...dataViews.map((v) => ({ kind: DataKind.View as const, id: v.id, title: v.title }))], nav.views, (v) => v.id)
   });
   const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
 
@@ -5055,7 +5064,7 @@ import { canvasSurface } from './canvas-surface';
         {#if dashboardResults[dataAt.id] && hasNoRows(dashboardResults[dataAt.id])}
           <DataEmpty kind={DataEmptyKind.NoRows} title={dashboardResults[dataAt.id].title} onagent={draftForAgent} />
         {:else if dashboardResults[dataAt.id]}
-          <DashboardView onlink={(link) => external.link(link)} result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} preview={actionPreview} note={actionNote} onact={(request) => dataAt && prepareAction(dataAt.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token, quiet) => toHost({ kind: ToHost.ActionConfirm, token, ...(quiet && { quiet }) })} onedit={(request) => dataAt && toHost({ kind: ToHost.TableEdit, id: dataAt.id, ...request })} onapprove={(key) => dataAt && toHost({ kind: ToHost.FnApprove, id: dataAt.id, key })} onviewsource={(file) => toHost({ kind: ToHost.Open, at: { file, line: 1, col: 1 } })} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
+          <DashboardView onlink={(link) => external.link(link)} result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} preview={actionPreview} note={actionNote} onact={(request) => dataAt && prepareAction(dataAt.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token, quiet) => toHost({ kind: ToHost.ActionConfirm, token, ...(quiet && { quiet }) })} onedit={(request) => dataAt && toHost({ kind: ToHost.TableEdit, id: dataAt.id, ...request })} onapprove={(key) => dataAt && toHost({ kind: ToHost.FnApprove, id: dataAt.id, key })} onviewsource={(file) => toHost({ kind: ToHost.Open, at: { file, line: 1, col: 1 } })} onshare={(html) => dataAt && toHost({ kind: ToHost.PageShare, id: dataAt.id, html })} onunshare={() => dataAt && toHost({ kind: ToHost.PageUnshare, id: dataAt.id })} onauto={(on) => dataAt && toHost({ kind: ToHost.PageAuto, id: dataAt.id, on })} oncopy={copyLink} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}

@@ -24,6 +24,11 @@ export type ServiceRoleUse = {
 
 export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
   {
+    path: 'src/lib/server/page-shares/public-db.ts — pageShareDb (route /v/[token])',
+    why: "A shared page is opened by anyone who holds the link, with no account and no session, so no user JWT exists and RLS would hide the row from everyone. The route accepts only a token from the URL, hashes it with sha256 and reads the one page_shares row whose token_hash matches and whose revoked_at is null, selecting only title and html. It writes nothing, lists nothing and never reads a row by id or org. The token is 32 random bytes and only its hash is stored, so a row cannot be found without the link. Creating and revoking links runs with the owner's own JWT under RLS, never with this client.",
+    tables: ['page_shares']
+  },
+  {
     path: 'src/lib/server/cloud/visitor-db.ts — visitorDb (page /s/[id], its verdict action, /s/[id]/snapshot/[...path], the links list of the /app dashboard and the session comments API)',
     why: "A share link is opened by a signed-in visitor who is usually outside the host's org, so RLS (auth_org_ids) hides the session row from them and every visit would be a 404. The routes require a signed-in user, then read the one share_sessions row of the id in the URL, resolve the visitor's role (a removed member gets none and is refused), and, when the host chose collaborators-only, check the visitor belongs to the host org (orgs_members) and turn anyone else away; it writes only that user's share_members row and verdict for that session. The /app dashboard lists links with the same client because the sessions a user opened belong to other orgs: it reads only share_sessions rows the user hosts or has a share_members row for, orgs_members rows of that user, and host names, and writes nothing. org_id is copied from the session row, never from the request. The comments API lists and adds comments of the one session in the URL for a signed-in caller whose role in it resolves (host or non-removed visitor, any org); only the host may name another author, who must hold a role in that session.",
     tables: ['share_sessions', 'share_members', 'orgs_members', 'share_revisions', 'share_verdicts', 'share_comments', 'profiles', 'storage.objects']

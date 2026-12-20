@@ -1,9 +1,12 @@
 import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
 import { dashboardStore } from '../../../inspect/src/host/data/dashboard-store';
+import { PageWrite, forNewPage, updatePage } from '../../../inspect/src/host/data/page-update';
 import type { Tool } from './tools';
 
 type Answer = (path: string, ask: { project?: string }) => Promise<Record<string, unknown>>;
 
+const PROPOSAL_ID_CHARS = 8;
 const PROJECT = z.string().optional().describe('Project folder; defaults to the folder of the current editor');
 
 export const STRIPE_EXAMPLE = {
@@ -69,6 +72,9 @@ Example .feega/views/posts.functions.ts:
 ${FUNCTIONS_FILE_EXAMPLE}
 `;
 
+export const PAGE_INSTRUCTIONS = `Pages: a full-screen report, tracker or doc the user reads in the Views list of Data mode. Write it as a view with "kind": "page" at the top: { "kind": "page", "title": "Q4 report", "blocks": [ ... ] }. A page is made of the blocks above (metric, chart, table, list, button) and of markdown blocks for the text, which draw as plain text in a reading column: "# Heading", paragraphs, "- list" items, "> callout" for a highlighted note and "---" for a divider. Markdown is text only: no html, no script, images and links only with http or https, and anything else is drawn as the characters you wrote. Put a markdown block first as the heading and use "section" to group the rest. Example: { "kind": "page", "title": "Q4 report", "blocks": [{ "kind": "markdown", "text": "# Q4\\n\\n> Churn doubled in November." }, { "kind": "metric", "title": "MRR", "source": { "kind": "file", "path": "data/mrr.csv", "format": "csv" }, "agg": "sum", "field": "mrr" }] }. Updates: feega_view_update on a page does not change it. It leaves a proposal in the inbox of the editor, and the user accepts it. Only the user can mark a page as auto-update, from the page itself, and you cannot, so never write "autoUpdate". Sharing: the user shares a page from its header as a read-only link with a snapshot of the data taken at that moment. Buttons and forms do not run from the link. You cannot create or revoke a link.
+`;
+
 export const VIEW_INSTRUCTIONS = `A view is a dashboard the user sees in the Data mode of Feega: { "title": "Growth", "description": "optional", "controls": C, "blocks": [ ... ] }. Never code, never a secret: a view is only data, and Feega draws it. Blocks sit on a 12 column grid: "span" is 1 to 12 (a default per kind) and "section" starts a titled section. Every block may carry "title", "span", "section" and, on data blocks, "where": { "column": "value" } to keep only those rows. Kinds, in the order shown: metric, chart, funnel, breakdown, cohort, top, donut, table, list, markdown, button, form.
 - metric: { "kind": "metric", "source": S, "agg": "count" | "sum" | "avg" | "min" | "max", "field": "revenue", "by": "day" }. field is needed for every agg but count. With by (the date column) it follows the date range, draws a sparkline and, when the viewer compares, shows the change against the range before. "days": 7 fixes the window and always shows the change.
 - chart: { "kind": "chart", "source": S, "chart": "line" | "area" | "bar" | "stacked" | "grouped", "by": "day", "interval": "day" | "week" | "month", "agg": "sum", "field": "visits", "group": "channel" } over time, one series per group value. Or raw columns: { "x": "day", "series": ["visits", "signups"] } (y for one column).
@@ -84,7 +90,7 @@ C, the shared controls, is optional: { "ranges": ["7d", "30d", "90d", "custom"],
 S, the source, is one of { "kind": "collection", "id": "posts" } (rows are the front matter of the entries), { "kind": "file", "path": "data/visits.csv", "format": "csv" | "json", "at": "optional.path.in.json" } (inside the repository), { "kind": "flows" } (a row per step of the Flows: flow, step, kind, label, url), { "kind": "checks" } (a row per finding of the agent in the Flows: flow, step, kind, message, route) or { "kind": "analytics", "provider": "posthog" | "plausible" | "ga4", "report": "POSTHOG_RUN_QUERY", "params": {} } (report is the Composio tool slug). Real data, read live and kept in memory for "refresh" seconds (10 to 86400, default 300): { "kind": "composio", "tool": "STRIPE_LIST_CHARGES", "args": {}, "rows": "$.data[*]" } calls a tool of an app the team connected in Feega (find the slug with feega_find_app_tools), { "kind": "http", "url": "https://api.example.com/items", "rows": "$.items[*]", "secrets": { "authorization": { "secret": "API_KEY", "prefix": "Bearer " } } } reads an https address (never a local one), and { "kind": "mcp", "server": "posthog", "tool": "query", "args": {} } calls a tool of an MCP server you already have. "rows" picks the list in the answer: keys, [0] and [*] only.
 A, an action, is { "kind": "composio" | "http" | "mcp", ... } like a source, plus "args" or, for http, "method" (POST by default) and "body", and "safe": "read" only on a GET request or a tool that changes nothing. {{row.name}} and {{input.name}} fill in values, and only those. Feega runs an action itself and never the page: before each run the user sees the exact target and payload and confirms, unless it is safe read. Actions stay off for a view until the user turns actions on once in Feega: you cannot turn them on, so tell the user to. Every run is logged in .feega/views/<id>.log.jsonl with secrets masked. Never a secret in a view: credentials are only the NAME of a team secret from .env or the team, in "secrets", and a view with headers, apiKey, token or a password in the open is rejected.
 Example, Stripe MRR and a refund on each charge: ${JSON.stringify(STRIPE_EXAMPLE)}
-${FUNCTIONS_INSTRUCTIONS}Save a view as soon as it is useful and update it as the data grows: a bad spec is rejected with the reason.`;
+${FUNCTIONS_INSTRUCTIONS}${PAGE_INSTRUCTIONS}Save a view as soon as it is useful and update it as the data grows: a bad spec is rejected with the reason.`;
 
 const ID = z.string().describe('Slug of the view, letters, digits, dashes and underscores, for example weekly-signups. It names the file .feega/views/<id>.json');
 const VIEW = z.record(z.string(), z.unknown()).describe('The view: title, optional description and blocks');
@@ -92,10 +98,14 @@ const VIEW = z.record(z.string(), z.unknown()).describe('The view: title, option
 const problemOf = (reply: { ok: false; problem: string }) => new Error(reply.problem);
 
 export function viewTools(answer: Answer, cwd: string): Record<string, Tool> {
-  async function storeOf(project?: string) {
+  async function rootOf(project?: string): Promise<string> {
     const reply = await answer('/root', { project }).catch(() => ({}) as Record<string, unknown>);
 
-    return dashboardStore(typeof reply.root === 'string' && reply.root !== '' ? reply.root : (project ?? cwd));
+    return typeof reply.root === 'string' && reply.root !== '' ? reply.root : (project ?? cwd);
+  }
+
+  async function storeOf(project?: string) {
+    return dashboardStore(await rootOf(project));
   }
 
   const fileOf = (id: string) => `.feega/views/${id}.json`;
@@ -126,7 +136,7 @@ export function viewTools(answer: Answer, cwd: string): Record<string, Tool> {
         if (await store.has(id)) {
           throw new Error(`A view named "${id}" already exists. Use update to change it`);
         }
-        const saved = await store.save(id, view);
+        const saved = await store.save(id, forNewPage(view));
         if (!saved.ok) {
           throw problemOf(saved);
         }
@@ -135,19 +145,19 @@ export function viewTools(answer: Answer, cwd: string): Record<string, Tool> {
       }
     },
     feega_view_update: {
-      description: `Replace the spec of an existing view with a new full spec. Read it with get first. ${VIEW_INSTRUCTIONS}`,
+      description: `Replace the spec of an existing view with a new full spec. Read it with get first. A page is not changed: the new version waits in the proposals of the editor for the user to accept. ${VIEW_INSTRUCTIONS}`,
       input: { id: ID, view: VIEW, project: PROJECT },
       run: async ({ id, view, project }: { id: string; view: unknown; project?: string }) => {
         const store = await storeOf(project);
         if (!(await store.has(id))) {
           throw new Error(`No view named "${id}"`);
         }
-        const saved = await store.save(id, view);
-        if (!saved.ok) {
-          throw problemOf(saved);
+        const done = await updatePage({ root: await rootOf(project), now: () => new Date().toISOString(), newId: () => randomUUID().slice(0, PROPOSAL_ID_CHARS) }, id, view);
+        if (!done.ok) {
+          throw problemOf(done);
         }
 
-        return { id, file: fileOf(id) };
+        return done.write === PageWrite.Proposed ? { id, file: fileOf(id), proposed: true, proposal: done.proposal, note: 'The page is unchanged. The user accepts this update in the proposals of the editor.' } : { id, file: fileOf(id) };
       }
     },
     feega_view_delete: {

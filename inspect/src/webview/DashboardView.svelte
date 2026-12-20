@@ -17,6 +17,7 @@
   import { FnOp } from '../host/data/fn-spec';
   import type { Display } from '../host/data/display-spec';
   import { CellView, EditorKind, cellView, editorOf } from './display-cell';
+  import { snapshotOf } from './page-snapshot';
 
   type Props = {
     result: DashboardResult;
@@ -33,11 +34,17 @@
     oncancel?: () => void;
     ondismiss?: () => void;
     onlink?: (url: string) => void;
+    onshare?: (html: string) => void;
+    onunshare?: () => void;
+    onauto?: (on: boolean) => void;
+    oncopy?: (text: string) => void;
   };
 
   const nothing = () => undefined;
 
-  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink }: Props = $props();
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing }: Props = $props();
+
+  let view = $state<HTMLElement>();
 
   let typed = $state<Record<number, Record<string, string>>>({});
 
@@ -108,7 +115,7 @@
   {/if}
 {/snippet}
 
-<div class="dash" data-testid="dashboard-view">
+<div class="dash" data-testid="dashboard-view" data-page={result.page ? 'true' : undefined} bind:this={view}>
   <header>
     <div class="titles">
       <h2 data-testid="dashboard-title">{result.title}</h2>
@@ -116,6 +123,19 @@
     </div>
     <button type="button" class="refresh" title="Refresh" aria-label="Refresh" data-testid="dashboard-refresh" onclick={onrefresh}><RefreshCw size={14} /></button>
   </header>
+
+  {#if result.page}
+    <div class="page-bar" data-testid="page-bar">
+      {#if result.share}
+        <span class="link" data-testid="page-link">{result.share.url}</span>
+        <button type="button" class="act small" data-testid="page-copy" onclick={() => oncopy(result.share!.url)}>Copy link</button>
+        <button type="button" class="act small" data-testid="page-unshare" onclick={onunshare}>Stop sharing</button>
+      {:else}
+        <button type="button" class="act small" data-testid="page-share" onclick={() => view && onshare(snapshotOf(view, result.title, new Date()))}>Share link</button>
+      {/if}
+      <label class="auto" title="Let agents change this page without asking you first"><input type="checkbox" data-testid="page-auto" checked={result.autoUpdate === true} onchange={(event) => onauto(event.currentTarget.checked)} />Auto-update</label>
+    </div>
+  {/if}
 
   {#if note}
     <div class="note" class:bad={!note.ok} role="status" data-testid="action-note">
@@ -157,7 +177,7 @@
           {/if}
         </section>
       {:else}
-        <section class="card" style={`--span: ${block.span}`} data-testid={`block-${block.kind}`}>
+        <section class="card" class:prose={block.kind === ResultKind.Markdown} style={`--span: ${block.span}`} data-testid={`block-${block.kind}`}>
           {#if block.title}<h3>{block.title}</h3>{/if}
           {#if block.kind === ResultKind.Error}
             <div class="error" role="alert"><strong>Could not load this block</strong><span>{block.problem}</span></div>
@@ -305,6 +325,51 @@
     box-sizing: border-box;
     color: var(--ui-text);
     font-size: var(--ui-text-sm);
+  }
+
+  .dash[data-page] {
+    align-items: center;
+  }
+
+  .dash[data-page] > * {
+    width: 100%;
+    max-width: 780px;
+  }
+
+  .dash[data-page] h2 {
+    font-size: 30px;
+    letter-spacing: -0.03em;
+  }
+
+  .dash[data-page] .card.prose {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .page-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-text-3);
+  }
+
+  .page-bar .link {
+    overflow: hidden;
+    max-width: 320px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--ui-mono, monospace);
+    font-size: 12px;
+  }
+
+  .page-bar .auto {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    cursor: pointer;
   }
 
   header {
@@ -603,6 +668,28 @@
   .md :global(h3) {
     margin: 0 0 8px;
     letter-spacing: -0.01em;
+  }
+
+  .md :global(blockquote) {
+    margin: 12px 0;
+    padding: 10px 14px;
+    border-left: 3px solid var(--ui-accent);
+    border-radius: 0 var(--ui-radius-md, 8px) var(--ui-radius-md, 8px) 0;
+    background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+  }
+
+  .md :global(blockquote p) {
+    margin: 0;
+  }
+
+  .md :global(a) {
+    color: var(--ui-accent);
+  }
+
+  .md :global(hr) {
+    margin: 16px 0;
+    border: 0;
+    border-top: 1px solid var(--ui-border, rgba(128, 128, 128, 0.3));
   }
 
   .md :global(p) {

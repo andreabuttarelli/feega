@@ -320,3 +320,21 @@ describe('cloud api client', () => {
     expect(error).toMatchObject({ failure: CloudFailure.Http, status: 500, message: 'boom' });
   });
 });
+
+describe('cloud api client page shares', () => {
+  it('publishes a snapshot and gets the link back', async () => {
+    const { api, calls } = recorder(201, { id: 'p1', url: 'https://oh.test/v/abc' });
+
+    expect(await api.pageShares.publish({ title: 'Q4', html: '<p>hi</p>' })).toEqual({ id: 'p1', url: 'https://oh.test/v/abc' });
+    expect(calls).toEqual([{ url: 'https://oh.test/api/v1/page-shares', method: 'POST', auth: 'Bearer jwt-1', body: { title: 'Q4', html: '<p>hi</p>' } }]);
+  });
+
+  it('revokes a link by its id', async () => {
+    const { api, calls } = recorder(200, { revoked: true });
+
+    await api.pageShares.revoke('p1');
+
+    expect(calls).toEqual([{ url: 'https://oh.test/api/v1/page-shares/p1', method: 'DELETE', auth: 'Bearer jwt-1', body: undefined }]);
+  });
+});
+

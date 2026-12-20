@@ -124,6 +124,38 @@ When Data mode has no views, or a view has no rows, **Ask your agent** opens the
 
 The optional data agent reads facts from the last run of each view, kept in `.feega/cache/view-runs.json`: rows read, time taken and the error of each block. It proposes a fix for a view that has no rows, fails or takes 5 seconds or more, and a view for a data file nobody shows. A folder under `content/` with `*.md` or `*.mdx` files that have frontmatter gets a proposal for a table over its `markdown` source. It follows rules and spends no tokens.
 
+## Pages
+
+A **page** is a view made to be read: a report, a tracker or a doc, full screen, in a narrow reading column. It lives in the same Views list as the dashboards, with a page icon. Ask your agent for one: "write a Q4 report page from `data/mrr.csv`".
+
+A page is a view with `"kind": "page"` at the top. It is made of the blocks above (metric, chart, table, list) and of `markdown` blocks for the text. Inside a markdown block, `# Heading` is a heading, a plain paragraph is a paragraph, `- item` is a list, `> note` is a callout and `---` is a divider.
+
+```json
+{
+  "kind": "page",
+  "title": "Q4 report",
+  "blocks": [
+    { "kind": "markdown", "text": "# Q4\n\n> Churn doubled in November." },
+    { "kind": "metric", "title": "MRR", "source": { "kind": "file", "path": "data/mrr.csv", "format": "csv" }, "agg": "sum", "field": "mrr" }
+  ]
+}
+```
+
+Markdown is drawn as text. Raw HTML and scripts show as the characters that were written, links open only when they start with `http://` or `https://`, and anything else stays plain text.
+
+### Updates
+
+Your agent and your routines change a page with `feega_view` `update`. The page does not change: the new version waits as a proposal in the proposals of the editor, and you accept or discard it. Turn on **Auto-update** in the bar of the page and updates are written straight away. Only you can turn it on, from the page: an agent cannot, and a teammate in a shared session cannot either.
+
+### Share a page
+
+**Share link** in the bar of the page makes a link on `oh.feega.app`. Anyone who has the link can read the page, with no account.
+
+- It is a snapshot of what you see at that moment, drawn as plain HTML. It does not update when the data changes: share again for a newer one.
+- It is read only. Buttons and forms are not in it, and the page of the link runs no script.
+- The link is a secret of 43 characters. Feega keeps only its hash and the snapshot, and the page asks search engines not to index it.
+- **Stop sharing** revokes the link. It answers "not found" from then on. You need to be signed in to share, and your role must allow editing.
+
 ## Markdown files
 
 A `markdown` source reads the files of one folder as rows. The glob is a folder and a pattern, such as `content/posts/*.md` or `docs/*.mdx`. Sub folders, `**`, `..` and absolute paths are refused.

@@ -135,3 +135,39 @@ describe('display in a view', () => {
   });
 });
 
+describe('page views', () => {
+  const page = { kind: 'page', title: 'Q4 report', blocks: [{ kind: 'markdown', text: '# Q4' }] };
+
+  it('creates a page, and never lets the agent mark it as auto-update', async () => {
+    await tools.feega_view_create.run({ id: 'q4', view: { ...page, autoUpdate: true } });
+
+    const saved = JSON.parse(await readFile(join(root, '.feega/views/q4.json'), 'utf8'));
+    expect(saved.kind).toBe('page');
+    expect(saved).not.toHaveProperty('autoUpdate');
+    expect(await tools.feega_view_list.run({})).toEqual({ views: [{ id: 'q4', title: 'Q4 report', description: '', blocks: 1, page: true, autoUpdate: false }] });
+  });
+
+  it('proposes an update to a page and keeps the file as it was', async () => {
+    await tools.feega_view_create.run({ id: 'q4', view: page });
+
+    const done = (await tools.feega_view_update.run({ id: 'q4', view: { ...page, blocks: [{ kind: 'markdown', text: '# Q4 final' }] } })) as { proposal: string };
+
+    expect(done).toMatchObject({ id: 'q4', proposed: true, proposal: expect.any(String) });
+    expect(await readFile(join(root, '.feega/views/q4.json'), 'utf8')).toContain('# Q4"');
+    expect(await readFile(join(root, `.feega/proposals/${done.proposal}.json`), 'utf8')).toContain('Q4 final');
+  });
+
+  it('updates a view that is not a page straight away', async () => {
+    await tools.feega_view_create.run({ id: 'notes', view: notes });
+
+    expect(await tools.feega_view_update.run({ id: 'notes', view: { ...notes, title: 'More' } })).toEqual({ id: 'notes', file: '.feega/views/notes.json' });
+  });
+
+  it('tells the agent how to write a page', () => {
+    expect(VIEW_INSTRUCTIONS).toMatch(/"kind": "page"/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/callout/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/proposal/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/share/i);
+  });
+});
+

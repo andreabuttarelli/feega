@@ -8,7 +8,7 @@ export type DataSelection = { kind: DataKind; id: string };
 
 export type DataEntry = { id: string; title: string };
 
-export type DataViewEntry = DataEntry & { kind: DataKind.Dashboard | DataKind.View };
+export type DataViewEntry = DataEntry & { kind: DataKind.Dashboard | DataKind.View; page?: true };
 
 export type DataLists = { tables: DataEntry[]; views: DataViewEntry[] };
 

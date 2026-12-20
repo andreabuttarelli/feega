@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChartColumn from '@lucide/svelte/icons/chart-column';
+  import FileText from '@lucide/svelte/icons/file-text';
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import Search from '@lucide/svelte/icons/search';
   import Table2 from '@lucide/svelte/icons/table-2';
@@ -41,7 +42,7 @@
           {#each shown.views as view (`${view.kind}:${view.id}`)}
             <li ondragover={(event) => event.preventDefault()} ondrop={(event) => (event.preventDefault(), dragged && onmove(dragged, view.id), (dragged = null))}>
               <button type="button" class:on={isOn(view.kind, view.id)} draggable="true" ondragstart={() => (dragged = view.id)} data-testid="data-view-item" data-id={view.id} onclick={() => onpick({ kind: view.kind, id: view.id })}>
-                {#if view.kind === DataKind.Dashboard}<LayoutDashboard size={14} />{:else}<ChartColumn size={14} />{/if}
+                {#if view.page}<span class="page-icon" data-testid="data-view-page"><FileText size={14} /></span>{:else if view.kind === DataKind.Dashboard}<LayoutDashboard size={14} />{:else}<ChartColumn size={14} />{/if}
                 <span class="title">{view.title}</span>
               </button>
             </li>

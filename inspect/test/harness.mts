@@ -59,6 +59,7 @@ import { profileChoices } from '../src/host/profile-usage.ts';
 import { startFor } from '../../src/lib/onboarding/profile.ts';
 import { Decision } from '../src/host/content/publish-policy.ts';
 import { realPg } from '../src/host/data/pg-port.ts';
+import type { PageShareApi } from '../src/host/data/page-share.ts';
 import { realHttp } from '../src/host/data/source-http.ts';
 import { previewQueue } from '../src/host/icon-previews.ts';
 import { breakpointsOf } from '../src/host/breakpoints.ts';
@@ -140,7 +141,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -374,7 +375,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const agency = agencyContent({ root: appRoot, edits });
   const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage, showImage: previewImage });
   const nav = navHost({ root: () => appRoot, post: reply });
-  const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto, collections: async () => (await collections.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: fakeRemotePorts(Date.now()) } });
+  const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto, collections: async () => (await collections.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: fakeRemotePorts(Date.now()) }, pageShares: options.pageShares });
   const content = contentHost({ root: appRoot, edits, editsAt: (dir) => fileEdits(dir), git: nodeGit(appRoot), post: reply, today: () => '2026-12-07', author: () => ({ name: CLIENT.name, email: 'cleo@client.example' }) });
 
   const swarmBox = mailbox({ send: (persona, action) => void reply({ kind: ToView.SwarmAct, persona, action }), waitMs: 20000 });
@@ -390,7 +391,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       refusals.push(m.kind);
       return;
     }
-    if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun || m.kind === ToHost.ActionPrepare || m.kind === ToHost.ActionEnable || m.kind === ToHost.ActionConfirm || m.kind === ToHost.FnApprove || m.kind === ToHost.TableEdit) {
+    if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun || m.kind === ToHost.ActionPrepare || m.kind === ToHost.ActionEnable || m.kind === ToHost.ActionConfirm || m.kind === ToHost.FnApprove || m.kind === ToHost.TableEdit || m.kind === ToHost.PageShare || m.kind === ToHost.PageUnshare || m.kind === ToHost.PageAuto) {
       await data.handle(m as unknown as Parameters<typeof data.handle>[0], audience);
       return;
     }

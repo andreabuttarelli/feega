@@ -528,6 +528,9 @@ export enum ToHost {
   ActionConfirm = 'action-confirm',
   FnApprove = 'fn-approve',
   TableEdit = 'table-edit',
+  PageShare = 'page-share',
+  PageUnshare = 'page-unshare',
+  PageAuto = 'page-auto',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
   LocaleList = 'locale-list',
@@ -1195,6 +1198,9 @@ export type HostMessage =
   | { kind: ToHost.ActionConfirm; token: string; quiet?: boolean }
   | { kind: ToHost.FnApprove; id: string; key: string }
   | { kind: ToHost.TableEdit; id: string; block: number; op: FnOp; row?: number; changes?: Record<string, Cell> }
+  | { kind: ToHost.PageShare; id: string; html: string }
+  | { kind: ToHost.PageUnshare; id: string }
+  | { kind: ToHost.PageAuto; id: string; on: boolean }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
   | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }

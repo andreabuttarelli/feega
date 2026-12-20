@@ -46,7 +46,7 @@ export type BlockRun = { rows: number | null; ms: number; error?: string };
 
 export type BlockResult = Body & { span: number; section?: string; ran: BlockRun };
 
-export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; functions?: FnView };
+export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; functions?: FnView; page?: true; autoUpdate?: boolean; share?: { url: string } };
 
 export type FnView = { file: string; names: string[]; reads: string[]; key: string; approved: boolean; writes: boolean; problem?: string };
 
@@ -248,5 +248,5 @@ export async function runDashboard(id: string, dashboard: Dashboard, deps: RunDe
   const blocks = await Promise.all(dashboard.blocks.map((block) => runBlock(block, source.read, ctx)));
   const options = optionsOf(dashboard.controls?.filters ?? [], await source.loaded());
 
-  return { id, title: dashboard.title, description: dashboard.description, controls: dashboard.controls, state, options, blocks, at: now };
+  return { id, title: dashboard.title, description: dashboard.description, controls: dashboard.controls, state, options, blocks, at: now, ...(dashboard.page && { page: true as const, autoUpdate: dashboard.autoUpdate === true }) };
 }

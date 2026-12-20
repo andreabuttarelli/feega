@@ -82,7 +82,9 @@ export type Block =
   | (Layout & { kind: BlockKind.Button; label: string; action: AnyAction })
   | (Layout & { kind: BlockKind.Form; fields: Field[]; submit: string; action: AnyAction });
 
-export type Dashboard = { title: string; description: string; controls: ControlsSpec | null; blocks: Block[]; functions?: FnConfig };
+export const PAGE_KIND = 'page';
+
+export type Dashboard = { title: string; description: string; controls: ControlsSpec | null; blocks: Block[]; functions?: FnConfig; page?: true; autoUpdate?: boolean };
 
 export type ParsedDashboard = { ok: true; dashboard: Dashboard } | { ok: false; problem: string };
 
@@ -443,6 +445,9 @@ export function parseDashboard(textual: string): ParsedDashboard {
   if (!Array.isArray(raw.blocks) || raw.blocks.length === 0) {
     return bad('blocks needs at least one block');
   }
+  if (raw.kind !== undefined && raw.kind !== PAGE_KIND) {
+    return bad(`kind must be ${PAGE_KIND}, or left out for a dashboard`);
+  }
   const controls = parseControls(raw.controls);
   if (!controls.ok) {
     return controls;
@@ -464,7 +469,7 @@ export function parseDashboard(textual: string): ParsedDashboard {
     return bad(`blocks[${unread}].source.fn must be list or named in functions.read. Only read functions load data`);
   }
 
-  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', controls: controls.value, blocks, ...(functions.value && { functions: functions.value }) } };
+  return { ok: true, dashboard: { title: raw.title.trim(), description: typeof raw.description === 'string' ? raw.description : '', controls: controls.value, blocks, ...(functions.value && { functions: functions.value }), ...(raw.kind === PAGE_KIND && { page: true as const, autoUpdate: raw.autoUpdate === true }) } };
 }
 
 export const isDashboardText = (textual: string): boolean => {
