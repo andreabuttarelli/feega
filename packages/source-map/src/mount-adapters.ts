@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { astroControlsOf } from './astro-props.ts';
 import { controlsOf, type PropControl } from './component-props.ts';
 import { astroModule, reactModule, svelteModule, vueModule, type MountPage, type MountRequest } from './mount-page.ts';
-import { NOOP, PropKind, SAMPLE_TEXT, sampleStringOf } from './prop-model.ts';
+import { NOOP, PropKind, SAMPLE_LINK, SAMPLE_TEXT, sampleStringOf } from './prop-model.ts';
 import { svelteControlsOf } from './svelte-props.ts';
 import { vueControlsOf } from './vue-props.ts';
 
@@ -63,19 +63,23 @@ export function seededProps(controls: PropControl[] | null, props: Record<string
 }
 
 const SEED_COLOR = '#808080';
+const SEED_FONT = 'sans-serif';
 const SEED_DATE = { $date: '2026-01-01T00:00:00.000Z' };
 
 const SEEDS: Record<PropKind, (control: PropControl) => unknown> = {
   [PropKind.Select]: ({ options }) => options?.[0],
   [PropKind.Toggle]: () => false,
-  [PropKind.Number]: () => 0,
+  [PropKind.Number]: ({ min }) => min ?? 0,
   [PropKind.Text]: ({ name }) => sampleStringOf(name),
   [PropKind.Children]: () => SAMPLE_TEXT,
   [PropKind.Array]: () => [],
   [PropKind.Object]: () => ({}),
   [PropKind.Callback]: () => NOOP,
   [PropKind.Color]: () => SEED_COLOR,
-  [PropKind.Date]: () => SEED_DATE
+  [PropKind.Date]: () => SEED_DATE,
+  [PropKind.Image]: () => SAMPLE_LINK,
+  [PropKind.Link]: () => SAMPLE_LINK,
+  [PropKind.Font]: () => SEED_FONT
 };
 
 const seedOf = (control: PropControl): unknown => control.default ?? SEEDS[control.kind](control);
