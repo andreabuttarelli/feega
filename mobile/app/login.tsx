@@ -86,7 +86,7 @@ export default function Login() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: brand.bg, paddingHorizontal: space.s5, paddingTop: 64, gap: space.s4 },
-  title: { color: brand.ink, fontFamily: face.serif, fontSize: 56, lineHeight: 54, letterSpacing: -2.2 },
+  title: { color: brand.ink, fontFamily: face.strong, fontSize: 44, lineHeight: 46, letterSpacing: -2 },
   group: { gap: space.s2 },
   input: { height: 52, borderRadius: 999, borderWidth: 1, borderColor: brand.lineStrong, color: brand.ink, paddingHorizontal: space.s5, fontFamily: face.body, fontSize: 17 },
   note: { color: brand.ink2, fontFamily: face.body, fontSize: 15 }

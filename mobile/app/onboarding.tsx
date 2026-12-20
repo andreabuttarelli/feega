@@ -86,7 +86,7 @@ export default function Onboarding() {
             <View key={index} style={[styles.dot, index === step && styles.dotOn]} />
           ))}
         </View>
-        <Text style={styles.title}>{current.title}</Text>
+        <Text style={[styles.title, step === 0 && styles.serif]}>{current.title}</Text>
         <Text style={styles.body}>{current.body}</Text>
       </View>
       <View style={styles.actions}>
@@ -108,7 +108,8 @@ const styles = StyleSheet.create({
   dots: { flexDirection: 'row', gap: 6, marginBottom: space.s2 },
   dot: { width: 22, height: 4, borderRadius: 2, backgroundColor: brand.line },
   dotOn: { backgroundColor: brand.accent },
-  title: { color: brand.ink, fontFamily: face.serif, fontSize: 46, lineHeight: 46, letterSpacing: -1.8 },
+  title: { color: brand.ink, fontFamily: face.strong, fontSize: 38, lineHeight: 40, letterSpacing: -1.6 },
+  serif: { fontFamily: face.serif, fontSize: 46, lineHeight: 46, letterSpacing: -1.8 },
   body: { color: brand.ink2, fontFamily: face.body, fontSize: 18, lineHeight: 27, letterSpacing: -0.2 },
   actions: { gap: space.s2 }
 });

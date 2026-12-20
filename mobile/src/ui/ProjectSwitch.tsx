@@ -51,7 +51,7 @@ export function ProjectSwitch() {
 
 const styles = StyleSheet.create({
   trigger: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 240 },
-  current: { color: brand.ink, fontFamily: face.serif, fontSize: 32, lineHeight: 36, letterSpacing: -1.2, flexShrink: 1 },
+  current: { color: brand.ink, fontFamily: face.strong, fontSize: 28, lineHeight: 34, letterSpacing: -1.2, flexShrink: 1 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-start', paddingTop: 96, paddingHorizontal: space.s4 },
   sheet: { backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line, borderRadius: radius.card, padding: space.s2 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: space.s3, borderRadius: radius.md },

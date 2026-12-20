@@ -88,7 +88,7 @@ export default function Connect() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: brand.bg },
   content: { padding: space.s6, paddingTop: 72, gap: space.s3 },
-  title: { color: brand.ink, fontFamily: face.serif, fontSize: 56, lineHeight: 54, letterSpacing: -2.2 },
+  title: { color: brand.ink, fontFamily: face.strong, fontSize: 44, lineHeight: 46, letterSpacing: -2 },
   section: { color: brand.ink3, fontFamily: face.body, fontSize: 15, marginTop: space.s3 },
   row: { backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line, borderRadius: radius.card, padding: space.s3, flexDirection: 'row', justifyContent: 'space-between' },
   off: { opacity: 0.5 },
