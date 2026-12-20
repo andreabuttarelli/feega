@@ -1,6 +1,6 @@
 import { Interval, initialControls, type ControlState, type ControlsSpec } from './dashboard-controls';
 import { groupedValues, rowsIn, spansOf, timeSeries, valueOf, withFilters, type Series, type Spans } from './dashboard-query';
-import { BlockKind, ChartStyle, type Block, type BlockSource, type Dashboard, type Metric } from './dashboard-spec';
+import { BlockKind, ChartStyle, type Block, type BlockSource, type Dashboard, type Field, type Metric } from './dashboard-spec';
 import type { Cell, Row } from './data-model';
 
 export enum ResultKind {
@@ -13,6 +13,8 @@ export enum ResultKind {
   Donut = 'donut',
   List = 'list',
   Markdown = 'markdown',
+  Button = 'button',
+  Form = 'form',
   Error = 'error'
 }
 
@@ -25,12 +27,14 @@ type Body =
   | { kind: ResultKind.Metric; title: string; value: number | null; delta: number | null; spark: number[] | null }
   | { kind: ResultKind.Chart; title: string; chart: ChartStyle; labels: string[]; series: ChartSeries[] }
   | { kind: ResultKind.Funnel; title: string; steps: FunnelStep[] }
-  | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[] }
+  | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[]; rowActions?: string[] }
   | { kind: ResultKind.Cohort; title: string; periods: string[]; rows: CohortRow[] }
   | { kind: ResultKind.Top; title: string; items: Ranked[] }
   | { kind: ResultKind.Donut; title: string; slices: { label: string; value: number }[] }
   | { kind: ResultKind.List; title: string; items: { label: string; subtitle?: string }[] }
   | { kind: ResultKind.Markdown; title: string; text: string }
+  | { kind: ResultKind.Button; title: string; label: string }
+  | { kind: ResultKind.Form; title: string; fields: Field[]; submit: string }
   | { kind: ResultKind.Error; title: string; problem: string };
 
 export type BlockResult = Body & { span: number; section?: string };
@@ -57,7 +61,9 @@ const SPAN: Record<BlockKind, number> = {
   [BlockKind.Donut]: 4,
   [BlockKind.Table]: FULL_ROW,
   [BlockKind.List]: 6,
-  [BlockKind.Markdown]: FULL_ROW
+  [BlockKind.Markdown]: FULL_ROW,
+  [BlockKind.Button]: 3,
+  [BlockKind.Form]: 6
 };
 
 const num = (cell: Cell | undefined): number | null => (typeof cell === 'number' && Number.isFinite(cell) ? cell : null);
@@ -78,7 +84,8 @@ function sortedBy(rows: Row[], sort: string): Row[] {
 
 type Scoped = { now: Row[]; before: Row[] | null };
 
-type Data = Exclude<Block, { kind: BlockKind.Markdown }>;
+type Sourceless = BlockKind.Markdown | BlockKind.Button | BlockKind.Form;
+type Data = Exclude<Block, { kind: Sourceless }>;
 
 function scope(block: Data, rows: Row[], { state, spans }: Context): Scoped {
   const kept = withFilters(withFilters(rows, block.where ?? {}), state.filters);
@@ -179,14 +186,16 @@ const BLOCKS: { [K in BlockKind]: Run<K> } = {
     const { now } = scope(block, rows, ctx);
     const ordered = block.sort ? sortedBy(now, block.sort) : now;
 
-    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit) };
+    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit), ...(block.rowActions && { rowActions: block.rowActions.map((one) => one.label) }) };
   },
   [BlockKind.List]: (block, rows, ctx) => ({
     kind: ResultKind.List,
     title: block.title ?? '',
     items: scope(block, rows, ctx).now.slice(0, block.limit).map((row) => ({ label: show(row[block.label]), ...(block.subtitle && { subtitle: show(row[block.subtitle]) }) }))
   }),
-  [BlockKind.Markdown]: async (block, _rows, ctx) => ({ kind: ResultKind.Markdown, title: block.title ?? '', text: block.text ?? (await ctx.readText(block.path ?? '')) })
+  [BlockKind.Markdown]: async (block, _rows, ctx) => ({ kind: ResultKind.Markdown, title: block.title ?? '', text: block.text ?? (await ctx.readText(block.path ?? '')) }),
+  [BlockKind.Button]: (block) => ({ kind: ResultKind.Button, title: block.title ?? '', label: block.label }),
+  [BlockKind.Form]: (block) => ({ kind: ResultKind.Form, title: block.title ?? '', fields: block.fields, submit: block.submit })
 };
 
 function reader(read: RunDeps['read']) {
@@ -206,7 +215,7 @@ function reader(read: RunDeps['read']) {
 async function runBlock(block: Block, read: (source: BlockSource) => Promise<Row[]>, ctx: Context): Promise<BlockResult> {
   const layout = { span: block.span ?? SPAN[block.kind], ...(block.section && { section: block.section }) };
   try {
-    const rows = block.kind === BlockKind.Markdown ? [] : await read(block.source);
+    const rows = 'source' in block ? await read(block.source) : [];
     const body = await (BLOCKS[block.kind] as (b: Block, r: Row[], c: Context) => Body | Promise<Body>)(block, rows, ctx);
 
     return { ...body, ...layout };

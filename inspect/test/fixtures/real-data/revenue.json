@@ -1,0 +1,30 @@
+{
+  "title": "Revenue",
+  "description": "MRR and charges from Stripe, live through the team connection",
+  "controls": { "ranges": ["7d", "30d", "90d"], "range": "90d", "compare": false, "filters": [] },
+  "blocks": [
+    { "kind": "metric", "title": "MRR", "span": 4, "section": "Stripe", "agg": "sum", "field": "amount", "source": { "kind": "composio", "tool": "STRIPE_LIST_SUBSCRIPTIONS", "args": { "status": "active", "limit": 100 }, "rows": "$.data[*]", "refresh": 600 } },
+    { "kind": "metric", "title": "Subscribers", "span": 4, "agg": "count", "source": { "kind": "composio", "tool": "STRIPE_LIST_SUBSCRIPTIONS", "args": { "status": "active", "limit": 100 }, "rows": "$.data[*]", "refresh": 600 } },
+    { "kind": "donut", "title": "Plans", "span": 4, "group": "plan", "agg": "sum", "field": "amount", "source": { "kind": "composio", "tool": "STRIPE_LIST_SUBSCRIPTIONS", "args": { "status": "active", "limit": 100 }, "rows": "$.data[*]", "refresh": 600 } },
+    { "kind": "chart", "title": "Charges", "chart": "bar", "by": "created", "interval": "week", "agg": "sum", "field": "amount", "source": { "kind": "composio", "tool": "STRIPE_LIST_CHARGES", "args": { "limit": 100 }, "rows": "$.data[*]" } },
+    {
+      "kind": "table",
+      "title": "Latest charges",
+      "columns": ["id", "customer", "amount", "status"],
+      "sort": "amount desc",
+      "limit": 8,
+      "source": { "kind": "composio", "tool": "STRIPE_LIST_CHARGES", "args": { "limit": 100 }, "rows": "$.data[*]" },
+      "rowActions": [{ "label": "Refund", "action": { "kind": "composio", "tool": "STRIPE_CREATE_REFUND", "args": { "charge": "{{row.id}}" } } }]
+    },
+    { "kind": "button", "title": "Stripe", "span": 3, "label": "Sync customers", "action": { "kind": "composio", "tool": "HUBSPOT_SYNC_CUSTOMERS", "args": {} } },
+    {
+      "kind": "form",
+      "title": "Invite a customer",
+      "span": 6,
+      "section": "Actions",
+      "fields": [{ "name": "email", "label": "Email" }, { "name": "seats", "label": "Seats", "type": "number" }],
+      "submit": "Send invite",
+      "action": { "kind": "composio", "tool": "HUBSPOT_CREATE_CONTACT", "args": { "email": "{{input.email}}", "seats": "{{input.seats}}" } }
+    }
+  ]
+}

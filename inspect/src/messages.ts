@@ -522,6 +522,9 @@ export enum ToHost {
   Nav = 'nav',
   NavWrite = 'nav-write',
   DashboardRun = 'dashboard-run',
+  ActionPrepare = 'action-prepare',
+  ActionEnable = 'action-enable',
+  ActionConfirm = 'action-confirm',
   DataWrite = 'data-write',
   ContentProbe = 'content-probe',
   LocaleList = 'locale-list',
@@ -959,6 +962,8 @@ export enum ToView {
   DashboardList = 'dashboard-list',
   NavState = 'nav-state',
   DashboardResult = 'dashboard-result',
+  ActionPreview = 'action-preview',
+  ActionDone = 'action-done',
   DataWritten = 'data-written',
   ContentProbed = 'content-probed',
   Locales = 'locales',
@@ -1182,6 +1187,9 @@ export type HostMessage =
   | { kind: ToHost.Nav }
   | { kind: ToHost.NavWrite; nav: Nav }
   | { kind: ToHost.DashboardRun; id: string; controls?: ControlState }
+  | { kind: ToHost.ActionPrepare; id: string; block: number; rowAction?: number; row?: number; input?: Record<string, string> }
+  | { kind: ToHost.ActionEnable; id: string }
+  | { kind: ToHost.ActionConfirm; token: string }
   | { kind: ToHost.DataWrite; id: string; key: Cell; column: string; value: Cell; confirmed: boolean }
   | { kind: ToHost.ContentProbe; id: number; at: string; instances: number; locale?: LocaleAsk; rendered?: string }
   | { kind: ToHost.LocaleList; locale: LocaleAsk }
@@ -1370,6 +1378,8 @@ export type ViewMessage =
   | { kind: ToView.DashboardList; dashboards: DashboardRow[] }
   | { kind: ToView.NavState; nav: Nav; ignored: NavIgnored[]; problem?: string }
   | { kind: ToView.DashboardResult; result: DashboardResult }
+  | { kind: ToView.ActionPreview; token: string; id: string; block: number; label: string; target: string; payload: unknown; enabled: boolean }
+  | { kind: ToView.ActionDone; id: string; block: number; ok: boolean; message: string }
   | { kind: ToView.DataWritten; id: string; key: Cell; column: string; ok: boolean; reason?: string; audience: Audience }
   | { kind: ToView.ContentProbed; id: number; probe: Probe }
   | { kind: ToView.ExternalShot; id: number; shot: ExternalShot }

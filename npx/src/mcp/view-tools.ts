@@ -6,7 +6,23 @@ type Answer = (path: string, ask: { project?: string }) => Promise<Record<string
 
 const PROJECT = z.string().optional().describe('Project folder; defaults to the folder of the current editor');
 
-export const VIEW_INSTRUCTIONS = `A view is a dashboard the user sees in the Data mode of Feega: { "title": "Growth", "description": "optional", "controls": C, "blocks": [ ... ] }. Never code, never a secret: a view is only data, and Feega draws it. Blocks sit on a 12 column grid: "span" is 1 to 12 (a default per kind) and "section" starts a titled section. Every block may carry "title", "span", "section" and, on data blocks, "where": { "column": "value" } to keep only those rows. Kinds, in the order shown: metric, chart, funnel, breakdown, cohort, top, donut, table, list, markdown.
+export const STRIPE_EXAMPLE = {
+  title: 'Revenue',
+  description: 'MRR and charges from Stripe, live',
+  blocks: [
+    { kind: 'metric', title: 'MRR', span: 4, agg: 'sum', field: 'amount', source: { kind: 'composio', tool: 'STRIPE_LIST_SUBSCRIPTIONS', args: { status: 'active', limit: 100 }, rows: '$.data[*]', refresh: 600 } },
+    {
+      kind: 'table',
+      title: 'Latest charges',
+      sort: 'created desc',
+      limit: 20,
+      source: { kind: 'composio', tool: 'STRIPE_LIST_CHARGES', args: { limit: 20 }, rows: '$.data[*]' },
+      rowActions: [{ label: 'Refund', action: { kind: 'composio', tool: 'STRIPE_CREATE_REFUND', args: { charge: '{{row.id}}' } } }]
+    }
+  ]
+};
+
+export const VIEW_INSTRUCTIONS = `A view is a dashboard the user sees in the Data mode of Feega: { "title": "Growth", "description": "optional", "controls": C, "blocks": [ ... ] }. Never code, never a secret: a view is only data, and Feega draws it. Blocks sit on a 12 column grid: "span" is 1 to 12 (a default per kind) and "section" starts a titled section. Every block may carry "title", "span", "section" and, on data blocks, "where": { "column": "value" } to keep only those rows. Kinds, in the order shown: metric, chart, funnel, breakdown, cohort, top, donut, table, list, markdown, button, form.
 - metric: { "kind": "metric", "source": S, "agg": "count" | "sum" | "avg" | "min" | "max", "field": "revenue", "by": "day" }. field is needed for every agg but count. With by (the date column) it follows the date range, draws a sparkline and, when the viewer compares, shows the change against the range before. "days": 7 fixes the window and always shows the change.
 - chart: { "kind": "chart", "source": S, "chart": "line" | "area" | "bar" | "stacked" | "grouped", "by": "day", "interval": "day" | "week" | "month", "agg": "sum", "field": "visits", "group": "channel" } over time, one series per group value. Or raw columns: { "x": "day", "series": ["visits", "signups"] } (y for one column).
 - funnel: { "kind": "funnel", "source": S, "stage": "event", "steps": ["visit", "signup", "paid"], "by": "day" }: the rows at each value of the stage column, with the conversion from the step before.
@@ -16,8 +32,12 @@ export const VIEW_INSTRUCTIONS = `A view is a dashboard the user sees in the Dat
 - table: { "kind": "table", "source": S, "columns": ["title", "date"], "sort": "date desc", "limit": 20, "by": "date" }.
 - list: { "kind": "list", "source": S, "label": "title", "subtitle": "date", "limit": 10 }.
 - markdown: { "kind": "markdown", "text": "# Notes" } or { "kind": "markdown", "path": "docs/notes.md" }.
+- button: { "kind": "button", "label": "Sync", "action": A }. form: { "kind": "form", "fields": [{ "name": "email", "label": "Email", "type": "text" | "number" }], "submit": "Invite", "action": A } and the action reads the fields as {{input.email}}. A table may carry "rowActions": [{ "label": "Refund", "action": A }], and the action reads the row as {{row.id}}.
 C, the shared controls, is optional: { "ranges": ["7d", "30d", "90d", "custom"], "range": "30d", "compare": true, "filters": ["channel"] }. The viewer picks the date range, switches compare and filters on the listed columns, and every block with a "by" follows. Leave controls out for a static view.
-S, the source, is one of { "kind": "collection", "id": "posts" } (rows are the front matter of the entries), { "kind": "file", "path": "data/visits.csv", "format": "csv" | "json", "at": "optional.path.in.json" } (inside the repository), { "kind": "flows" } (a row per step of the Flows: flow, step, kind, label, url), { "kind": "checks" } (a row per finding of the agent in the Flows: flow, step, kind, message, route) or { "kind": "analytics", "provider": "posthog" | "plausible" | "ga4", "report": "events", "params": {} } (the team connector, when it is connected). Save a view as soon as it is useful and update it as the data grows: a bad spec is rejected with the reason.`;
+S, the source, is one of { "kind": "collection", "id": "posts" } (rows are the front matter of the entries), { "kind": "file", "path": "data/visits.csv", "format": "csv" | "json", "at": "optional.path.in.json" } (inside the repository), { "kind": "flows" } (a row per step of the Flows: flow, step, kind, label, url), { "kind": "checks" } (a row per finding of the agent in the Flows: flow, step, kind, message, route) or { "kind": "analytics", "provider": "posthog" | "plausible" | "ga4", "report": "POSTHOG_RUN_QUERY", "params": {} } (report is the Composio tool slug). Real data, read live and kept in memory for "refresh" seconds (10 to 86400, default 300): { "kind": "composio", "tool": "STRIPE_LIST_CHARGES", "args": {}, "rows": "$.data[*]" } calls a tool of an app the team connected in Feega (find the slug with feega_find_app_tools), { "kind": "http", "url": "https://api.example.com/items", "rows": "$.items[*]", "secrets": { "authorization": { "secret": "API_KEY", "prefix": "Bearer " } } } reads an https address (never a local one), and { "kind": "mcp", "server": "posthog", "tool": "query", "args": {} } calls a tool of an MCP server you already have. "rows" picks the list in the answer: keys, [0] and [*] only.
+A, an action, is { "kind": "composio" | "http" | "mcp", ... } like a source, plus "args" or, for http, "method" (POST by default) and "body", and "safe": "read" only on a GET request or a tool that changes nothing. {{row.name}} and {{input.name}} fill in values, and only those. Feega runs an action itself and never the page: before each run the user sees the exact target and payload and confirms, unless it is safe read. Actions stay off for a view until the user turns actions on once in Feega: you cannot turn them on, so tell the user to. Every run is logged in .feega/views/<id>.log.jsonl with secrets masked. Never a secret in a view: credentials are only the NAME of a team secret from .env or the team, in "secrets", and a view with headers, apiKey, token or a password in the open is rejected.
+Example, Stripe MRR and a refund on each charge: ${JSON.stringify(STRIPE_EXAMPLE)}
+Save a view as soon as it is useful and update it as the data grows: a bad spec is rejected with the reason.`;
 
 const ID = z.string().describe('Slug of the view, letters, digits, dashes and underscores, for example weekly-signups. It names the file .feega/views/<id>.json');
 const VIEW = z.record(z.string(), z.unknown()).describe('The view: title, optional description and blocks');

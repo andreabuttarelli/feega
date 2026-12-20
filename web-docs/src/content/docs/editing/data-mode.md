@@ -89,11 +89,33 @@ Each block but `markdown` names a `source`. A source is read once per view, even
 | `{ "kind": "file", "path": "data/visits.csv", "format": "csv" }` | A JSON or CSV file inside your repository. `at` picks a list inside a JSON file, for example `data.items`. |
 | `{ "kind": "flows" }` | One row per step of the [Flows](/editing/flows-and-review/) of the project: `flow`, `slug`, `start`, `audience`, `step`, `kind`, `label`, `url`. |
 | `{ "kind": "checks" }` | One row per finding the agent made while walking a flow: `flow`, `slug`, `step`, `kind`, `message`, `suggestion`, `route`. |
-| `{ "kind": "analytics", "provider": "posthog", "report": "events" }` | Rows from an analytics tool: `posthog`, `plausible` or `ga4`. Not available yet: the block says the tool is not connected. |
+| `{ "kind": "analytics", "provider": "posthog", "report": "POSTHOG_RUN_QUERY" }` | Rows from an analytics tool: `posthog`, `plausible` or `ga4`. `report` is the slug of a Composio tool, read through the apps your team connected. |
+| `{ "kind": "composio", "tool": "STRIPE_LIST_CHARGES", "args": {}, "rows": "$.data[*]" }` | Calls a tool of an app your team connected in Feega, such as Stripe, PostHog, HubSpot or Sheets. Needs sign-in to Feega. |
+| `{ "kind": "http", "url": "https://api.example.com/items", "rows": "$.items[*]", "secrets": { "authorization": { "secret": "API_KEY", "prefix": "Bearer " } } }` | A GET request to an https address. Local and private addresses are refused. |
+| `{ "kind": "mcp", "server": "posthog", "tool": "query", "args": {} }` | Calls a tool of an MCP server your agent already has in `.mcp.json` or its settings. |
 
 A path that leaves the repository is refused. A block that cannot load shows its reason and the rest of the view still draws.
 
 Views that read a database or an API are the older kind, described in [Data views](/editing/data-views/). They are listed under Views too.
+
+### Real data
+
+`composio`, `http` and `mcp` sources are read live. `rows` picks the list in the answer with a short path: keys, `[0]` and `[*]`, for example `$.data[*]`. `refresh` is how many seconds a result is kept before it is read again, from 10 to 86400, 300 by default. A source that fails shows its reason in the block and is read again next time.
+
+A view never holds a secret. An `http` source names a secret, `{ "secret": "API_KEY" }`, and Feega reads the value from `.env` or the team secrets when it calls. A spec with `headers`, `apiKey`, `token` or a password in the open is refused.
+
+## Actions
+
+A `button`, a `form` or the `rowActions` of a table run an action: `composio`, `http` or `mcp`, written like a source with `args`, or for `http` a `method` (POST by default) and a `body`. `{{row.id}}` fills a value of the clicked row and `{{input.email}}` a field of the form.
+
+```json
+{ "kind": "table", "source": { "kind": "composio", "tool": "STRIPE_LIST_CHARGES", "rows": "$.data[*]" },
+  "rowActions": [{ "label": "Refund", "action": { "kind": "composio", "tool": "STRIPE_CREATE_REFUND", "args": { "charge": "{{row.id}}" } } }] }
+```
+
+Feega runs the action, never the page. Before each run you see the exact target and payload and confirm. An action marked `"safe": "read"` (only a GET request or a tool that changes nothing) runs without asking.
+
+Actions are off for every view until you turn them on, once per view, from the dialog of its first action. An agent cannot turn them on. Every run is added to `.feega/views/<id>.log.jsonl` with secrets masked, and the blocks read again after a successful run.
 
 ## The agent tools
 

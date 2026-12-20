@@ -51,3 +51,17 @@ describe('analytics adapter', () => {
     expect(rows).toEqual([{ day: '2026-12-20', report: 'events', n: 3 }]);
   });
 });
+
+describe('remote adapters', () => {
+  const remote = { read: async (source: { kind: string }) => [{ via: source.kind }] };
+
+  it.each([BlockSourceKind.Composio, BlockSourceKind.Http, BlockSourceKind.Mcp])('hands a %s source to the remote reader', async (kind) => {
+    const rows = await readAdapter({ kind, tool: 'T', url: 'https://x.test', server: 's' } as never, { root: '/nowhere', remote });
+
+    expect(rows).toEqual([{ via: kind }]);
+  });
+
+  it('says connections are missing when no remote reader is wired', async () => {
+    await expect(readAdapter({ kind: BlockSourceKind.Composio, tool: 'T' }, { root: '/nowhere' })).rejects.toThrow('Connections are not available here');
+  });
+});

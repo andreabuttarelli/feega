@@ -10,10 +10,27 @@
   import { arcsOf, compact, sparkOf } from './dashboard-charts';
   import { label, text } from './data-view';
   import { SortDir, nextSorting, sortedRows, type Sorting } from './sorted-rows';
+  import ActionDialog from './ActionDialog.svelte';
+  import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
 
-  type Props = { result: DashboardResult; onrefresh: () => void; oncontrols?: (state: ControlState) => void };
+  type Props = {
+    result: DashboardResult;
+    onrefresh: () => void;
+    oncontrols?: (state: ControlState) => void;
+    preview?: ActionPreview | null;
+    note?: ActionNote | null;
+    onact?: (request: ActionRequest) => void;
+    onenable?: (id: string) => void;
+    onconfirm?: (token: string) => void;
+    oncancel?: () => void;
+    ondismiss?: () => void;
+  };
 
-  let { result, onrefresh, oncontrols = () => undefined }: Props = $props();
+  const nothing = () => undefined;
+
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, oncancel = nothing, ondismiss = nothing }: Props = $props();
+
+  let typed = $state<Record<number, Record<string, string>>>({});
 
   const NO_VALUE = '–';
   const SPARK = { w: 100, h: 24 };
@@ -37,6 +54,13 @@
     </div>
     <button type="button" class="refresh" title="Refresh" aria-label="Refresh" data-testid="dashboard-refresh" onclick={onrefresh}><RefreshCw size={14} /></button>
   </header>
+
+  {#if note}
+    <div class="note" class:bad={!note.ok} role="status" data-testid="action-note">
+      <span>{note.message}</span>
+      <button type="button" aria-label="Dismiss" data-testid="action-note-dismiss" onclick={ondismiss}>×</button>
+    </div>
+  {/if}
 
   {#if result.controls}
     <DashControls spec={result.controls} current={result.state} options={result.options} onchange={oncontrols} />
@@ -63,6 +87,15 @@
             <div class="error" role="alert"><strong>Could not load this block</strong><span>{block.problem}</span></div>
           {:else if block.kind === ResultKind.Markdown}
             <div class="md">{@html markdown(block.text)}</div>
+          {:else if block.kind === ResultKind.Button}
+            <button type="button" class="act" data-testid="block-action" onclick={() => onact({ block: index })}>{block.label}</button>
+          {:else if block.kind === ResultKind.Form}
+            <form class="form" onsubmit={(event) => (event.preventDefault(), onact({ block: index, input: { ...typed[index] } }))}>
+              {#each block.fields as field (field.name)}
+                <label><span>{field.label}</span><input data-testid="form-field" type={field.type === 'number' ? 'number' : 'text'} value={typed[index]?.[field.name] ?? ''} oninput={(event) => (typed[index] = { ...typed[index], [field.name]: event.currentTarget.value })} /></label>
+              {/each}
+              <button type="submit" class="act" data-testid="form-submit">{block.submit}</button>
+            </form>
           {:else if block.kind === ResultKind.List}
             <ul class="list">
               {#each block.items as item, i (i)}
@@ -75,10 +108,10 @@
             {#if block.rows.length}
               <div class="scroll">
                 <table>
-                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}</tr></thead>
+                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions}<th></th>{/if}</tr></thead>
                   <tbody>
                     {#each sortedRows(block.rows, sorting[index] ?? null) as row, i (i)}
-                      <tr>{#each block.columns as column (column)}<td>{column === 'Change' && typeof row[column] === 'number' ? deltaOf(row[column] as number) : text(row[column])}</td>{/each}</tr>
+                      <tr>{#each block.columns as column (column)}<td>{column === 'Change' && typeof row[column] === 'number' ? deltaOf(row[column] as number) : text(row[column])}</td>{/each}{#if block.rowActions}<td class="acts">{#each block.rowActions as action, a (a)}<button type="button" class="act small" data-testid="row-action" onclick={() => onact({ block: index, rowAction: a, row: block.rows.indexOf(row) })}>{action}</button>{/each}</td>{/if}</tr>
                     {/each}
                   </tbody>
                 </table>
@@ -139,6 +172,10 @@
       {/if}
     {/each}
   </div>
+
+  {#if preview}
+    <ActionDialog {preview} {onenable} {onconfirm} {oncancel} />
+  {/if}
 </div>
 
 <style>
@@ -463,6 +500,87 @@
     margin: 0 0 8px;
     padding-left: 20px;
     color: var(--ui-text-2);
+  }
+
+  .act {
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ui-radius-md, 8px);
+    background: var(--ui-accent);
+    color: var(--ui-on-accent, #fff);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .act:hover {
+    filter: brightness(1.08);
+  }
+
+  .act.small {
+    height: 24px;
+    padding: 0 8px;
+    background: none;
+    border: 1px solid var(--ui-divider);
+    color: var(--ui-text);
+  }
+
+  .act.small:hover {
+    background: var(--ui-hover);
+    filter: none;
+  }
+
+  .acts {
+    text-align: right;
+  }
+
+  .form {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .form label {
+    display: grid;
+    gap: 4px;
+    width: 100%;
+    color: var(--ui-text-3);
+  }
+
+  .form input {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-md, 8px);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 1px solid color-mix(in srgb, var(--ui-accent) 40%, transparent);
+    border-radius: var(--ui-radius-lg, 10px);
+    background: color-mix(in srgb, var(--ui-accent) 8%, transparent);
+  }
+
+  .note.bad {
+    border-color: color-mix(in srgb, var(--ui-orange) 40%, transparent);
+    background: color-mix(in srgb, var(--ui-orange) 8%, transparent);
+  }
+
+  .note button {
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    font-size: 16px;
+    cursor: pointer;
   }
 
   .error {
