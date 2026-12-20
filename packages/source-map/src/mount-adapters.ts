@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { withHints } from './jsdoc-hints.ts';
 import { astroControlsOf } from './astro-props.ts';
 import { controlsOf, type PropControl } from './component-props.ts';
 import { astroModule, reactModule, svelteModule, vueModule, type MountPage, type MountRequest } from './mount-page.ts';
@@ -29,12 +30,12 @@ const projectModule = <T>(root: string, id: string): T | null => {
 };
 
 export const ADAPTERS: Record<MountFramework, MountAdapter> = {
-  [MountFramework.React]: { module: reactModule, controls: (code, file, name) => controlsOf(code, file, name), seedsProps: true },
+  [MountFramework.React]: { module: reactModule, controls: (code, file, name) => withHints(controlsOf(code, file, name), code), seedsProps: true },
   [MountFramework.Vue]: {
     module: vueModule,
     controls: (code, file, _name, root) => {
       const compiler = projectModule<Parameters<typeof vueControlsOf>[2]>(root, 'vue/compiler-sfc');
-      return compiler && vueControlsOf(code, file, compiler);
+      return compiler && withHints(vueControlsOf(code, file, compiler), code);
     },
     seedsProps: true
   },
@@ -42,11 +43,11 @@ export const ADAPTERS: Record<MountFramework, MountAdapter> = {
     module: svelteModule,
     controls: (code, _file, _name, root) => {
       const compiler = projectModule<Parameters<typeof svelteControlsOf>[1]>(root, 'svelte/compiler');
-      return compiler && svelteControlsOf(code, compiler);
+      return compiler && withHints(svelteControlsOf(code, compiler), code);
     },
     seedsProps: true
   },
-  [MountFramework.Astro]: { module: astroModule, controls: (code) => astroControlsOf(code), seedsProps: true }
+  [MountFramework.Astro]: { module: astroModule, controls: (code) => withHints(astroControlsOf(code), code), seedsProps: true }
 };
 
 const BY_EXTENSION: [RegExp, MountFramework][] = [
