@@ -156,3 +156,23 @@ describe('the editor page and the Host header', () => {
     expect(await statusWithHost(server.url, 'vm.example')).not.toBe(403);
   });
 });
+
+describe('the editor page and framing', () => {
+  const headersOf = async (url: string) => (await fetch(url)).headers;
+
+  it('cannot be framed when it runs on this machine', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    const headers = await headersOf(server.url);
+
+    expect(headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('can be framed only by Feega when it is tunneled', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Tunneled);
+    const headers = await headersOf(server.url);
+
+    expect(headers.get('content-security-policy')).toBe("frame-ancestors 'self' https://oh.feega.app");
+    expect(headers.get('x-frame-options')).toBeNull();
+  });
+});

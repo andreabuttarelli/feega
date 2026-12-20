@@ -48,6 +48,11 @@ const ORIGINS: Record<SocketOrigin, (port: number) => (string | undefined)[]> = 
   [SocketOrigin.Tunneled]: (port) => [...ownOrigins(port), undefined]
 };
 
+const FRAMING: Record<SocketOrigin, Record<string, string>> = {
+  [SocketOrigin.Own]: { 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' },
+  [SocketOrigin.Tunneled]: { 'content-security-policy': "frame-ancestors 'self' https://oh.feega.app" }
+};
+
 const HOST_CHECKED = new Set([SocketOrigin.Own]);
 const HTTP_FORBIDDEN = 403;
 
@@ -91,7 +96,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
       return;
     }
     const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK });
-    response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', ...feegaHeaders(FeegaServer.Editor) }).end(html);
+    response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', ...FRAMING[origin], ...feegaHeaders(FeegaServer.Editor) }).end(html);
   });
 
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, HOST, resolve));
