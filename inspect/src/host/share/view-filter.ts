@@ -140,6 +140,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Library]: Show.Editors,
   [ToView.RevertNeeds]: Show.Editors,
   [ToView.ImageSaved]: Show.Editors,
+  [ToView.ProjectImages]: Show.Editors,
   [ToView.PageCreated]: Show.Editors,
   [ToView.PageVariants]: Show.Editors,
   [ToView.Proposals]: Show.Editors,

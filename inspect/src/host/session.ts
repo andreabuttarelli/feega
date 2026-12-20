@@ -104,7 +104,7 @@ import { AskKind, Asker } from '../../../packages/share-protocol/src/ask';
 import { appStateOf } from './share/page-answers';
 import { SignedIn, shareSession } from './share/share-session';
 import { shareActionOf } from './share/p2p/transport';
-import { copyImage, previewImage } from './image-copy';
+import { copyImage, listImages, previewImage } from './image-copy';
 import { viewOf } from './design-view';
 import { driftHost } from './drift-host';
 import { driftExceptions } from './design-config';
@@ -981,6 +981,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function imageSaved(name: string, bytes: Uint8Array) {
     const out = await copyImage(join(root, running?.plan.appDir ?? ''), name, bytes);
     await post(out.ok ? { kind: ToView.ImageSaved, url: out.url } : { kind: ToView.Edited, ok: false, reason: out.reason });
+  }
+
+  async function imagesListed() {
+    await post({ kind: ToView.ProjectImages, urls: await listImages(join(root, running?.plan.appDir ?? '')) });
   }
 
   async function contentUploaded(at: string, name: string, bytes: Uint8Array) {
@@ -2432,6 +2436,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SkillHintDismiss]: dismissSkillHint,
     [ToHost.SkillHintNever]: neverSkillHint,
     [ToHost.ImageChoose]: imageChosen,
+    [ToHost.ImagesList]: imagesListed,
     [ToHost.ImageUpload]: (m) => imageSaved(m.name, Buffer.from(m.data, 'base64')),
     [ToHost.ImageReplace]: (m) => imageReplaced(m.at, m.name, m.data),
     [ToHost.Wiring]: (m) => wiringShown(m.at, m.instance),
