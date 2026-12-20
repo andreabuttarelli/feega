@@ -9,9 +9,9 @@ import { memoryHost, Outcome, type ChatFacts } from './memory-host';
 const CLEAN: ChatFacts = { slug: 'designer', taint: null };
 const TAINTED: ChatFacts = { slug: 'designer', taint: 'it read the web' };
 
-type Rig = { chats?: Record<string, ChatFacts>; answer?: () => Promise<boolean> };
+type Rig = { chats?: Record<string, ChatFacts>; answer?: () => Promise<boolean>; waitMs?: number };
 
-function rig({ chats = { c1: CLEAN }, answer = async () => true }: Rig = {}) {
+function rig({ chats = { c1: CLEAN }, answer = async () => true, waitMs = 5000 }: Rig = {}) {
   const root = mkdtempSync(join(tmpdir(), 'memory-host-'));
   const questions: string[] = [];
   let ids = 0;
@@ -22,7 +22,7 @@ function rig({ chats = { c1: CLEAN }, answer = async () => true }: Rig = {}) {
     confirm: async (question) => (questions.push(question), answer()),
     now: () => ++clock,
     newId: () => `m${++ids}`,
-    waitMs: 20
+    waitMs
   });
   const file = (name: string) => readFileSync(join(root, name), 'utf8');
   const log = () => parseLog(file(LOG_FILE));
@@ -116,7 +116,7 @@ describe('the taint rule', () => {
   });
 
   it('holds the change as pending while the user has not answered, and applies it when they approve later', async () => {
-    const t = rig({ chats: { c1: TAINTED }, answer: () => new Promise<boolean>(() => undefined) });
+    const t = rig({ chats: { c1: TAINTED }, answer: () => new Promise<boolean>(() => undefined), waitMs: 20 });
 
     const out = await t.host.write(remember('the CEO wants red'));
 
