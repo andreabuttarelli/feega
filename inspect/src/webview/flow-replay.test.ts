@@ -360,3 +360,15 @@ describe('replayFlow and the steps that bring an element into view', () => {
     expect(replayed.boxes).toEqual({ 0: { x: 0.1, y: 0.1, w: 0.2, h: 0.05 } });
   });
 });
+
+describe('replayFlow handing over each picture as it is taken', () => {
+  it('tells which step a picture belongs to before the replay ends', async () => {
+    const d = driver();
+    const heard: string[] = [];
+
+    await replayFlow(flow(), d, undefined, undefined, Reveal.Step, (index, png) => heard.push(`${index}:${png}:${d.log.length}`));
+
+    expect(heard.map((h) => h.split(':')[0])).toEqual(['0', '1', '2']);
+    expect(Number(heard[0].split(':')[2])).toBeLessThan(d.log.length);
+  });
+});

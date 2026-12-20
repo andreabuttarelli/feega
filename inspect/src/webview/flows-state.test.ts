@@ -6,6 +6,8 @@ import { RecordPhase, flowsState } from './flows-state.svelte';
 const VIEWPORT = { w: 1280, h: 800 };
 const click = { kind: StepKind.Click, text: 'Go', src: 'a.svelte:1:1', rect: null, url: '/' };
 
+const complete = (saves: { flow: Flow; images: FlowImage[] }[]) => saves.filter((one) => one.images.length === one.flow.steps.length);
+
 const acts = { ok: true, flat: false, shots: 0, signedIn: false, landing: undefined as string | undefined, hit: undefined as { x: number; y: number; w: number; h: number } | undefined, peeks: [] as object[], typed: [] as (string | undefined)[] };
 
 function setup() {
@@ -97,6 +99,17 @@ describe('flowsState', () => {
     expect(Object.values(flows.state.results).map((r) => r.status)).toEqual([StepStatus.Passed, StepStatus.Passed]);
     expect(saved.at(-1)?.images.map((i) => i.path)).toEqual(['f/01.webp', 'f/02.webp']);
     expect(flows.state.replaying).toBeNull();
+  });
+
+  it('saves each picture as its step is taken, not only when the replay ends', async () => {
+    const { flows, saved } = setup();
+    flows.show([{ flow: flowOf('f'), images: {} }], []);
+
+    await flows.replay('f');
+
+    expect(saved.length).toBeGreaterThan(1);
+    expect(saved[0].images.map((i) => i.path)).toEqual(['f/01.webp']);
+    expect(saved.at(-1)?.images.map((i) => i.path)).toEqual(['f/01.webp', 'f/02.webp']);
   });
 
   it('saves where the acted element stood on each refreshed picture', async () => {
@@ -199,7 +212,7 @@ describe('flowsState', () => {
 
     expect(acts.signedIn).toBe(true);
     expect(Object.values(flows.state.results).map((r) => r.status)).toEqual([StepStatus.Passed, StepStatus.Passed]);
-    expect(saved).toHaveLength(1);
+    expect(complete(saved)).toHaveLength(1);
   });
 
   it('types the test account email and password where the recording masked them', async () => {
@@ -283,7 +296,7 @@ describe('flowsState', () => {
     const [first, second] = await Promise.all([flows.replay('f'), flows.replayWhenFree('f')]);
 
     expect(second).toEqual(first);
-    expect(saved).toHaveLength(1);
+    expect(complete(saved)).toHaveLength(1);
   });
 
   it('waits for another flow to finish before replaying', async () => {
@@ -292,7 +305,7 @@ describe('flowsState', () => {
 
     await Promise.all([flows.replay('a'), flows.replayWhenFree('b')]);
 
-    expect(saved.map((one) => one.flow.slug)).toEqual(['a', 'b']);
+    expect(complete(saved).map((one) => one.flow.slug)).toEqual(['a', 'b']);
   });
 
   it('says so when the flow is not on the map', async () => {

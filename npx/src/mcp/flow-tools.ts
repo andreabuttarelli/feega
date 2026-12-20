@@ -6,7 +6,7 @@ type Ask = (path: string, project?: string, body?: unknown) => Promise<Record<st
 
 const PROJECT = z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder');
 
-export const FLOW_INSTRUCTIONS = 'Create and update Flows only with feega_flow_save, never by writing .feega/flows files by hand. Feega replays UI steps in the running app and takes the picture of every step that has a UI, so every UI step must be capturable: a url that loads, and for click, submit, input and open the label of an element that is on that page. Headless tool (MCP) and api steps do not require a url or picture and may include endpoint and detail. A flow with a UI step that cannot be captured is rejected with the step to fix.';
+export const FLOW_INSTRUCTIONS = 'Create and update Flows only with feega_flow_save, never by writing .feega/flows files by hand. Feega replays UI steps in the running app and takes the picture of every step that has a UI, so every UI step must be capturable: a url that loads, and for click, submit, input and open the label of an element that is on that page. Headless tool (MCP) and api steps do not require a url or picture and may include endpoint and detail. A flow with a UI step that cannot be captured is rejected with the step to fix. Save each flow as soon as it is ready instead of at the end, and save it again with each step you add so the map fills in as you go.';
 
 const STEP = z.object({
   url: z.string().optional().describe('Route the step starts on, such as /pricing (optional for tool and api steps)'),

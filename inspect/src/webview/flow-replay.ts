@@ -58,7 +58,9 @@ function neededStep(look: ActResult, viewport: Flow['viewport'], step: Step): St
   return scroll === null ? null : { url: step.url, kind: StepKind.Scroll, label: labelOf(StepKind.Scroll, nameOf(step) ?? 'element'), src: null, box: null, scroll, image: '' };
 }
 
-export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = recorded.steps.length, hosted = hostedRoute, reveal = Reveal.Hidden): Promise<Replayed> {
+export type OnPicture = (index: number, png: string) => void;
+
+export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = recorded.steps.length, hosted = hostedRoute, reveal = Reveal.Hidden, onpicture: OnPicture = () => undefined): Promise<Replayed> {
   const flow = { ...recorded, start: hosted(recorded.start) ?? recorded.start, steps: recorded.steps.map((step) => ({ ...step, url: hosted(step.url) ?? step.url })) };
   const images: Record<number, string> = {};
   const external: number[] = [];
@@ -122,6 +124,9 @@ export async function replayFlow(recorded: Flow, driver: ReplayDriver, stopAt = 
       return result({ index: Math.max(at - 1, 0), fault: Fault.Error });
     }
     images[at] = picture;
+    if (inserted.length === 0) {
+      onpicture(at, picture);
+    }
     if (i === stopAt) {
       break;
     }

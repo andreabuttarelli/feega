@@ -70,12 +70,25 @@ export function flowsState(deps: FlowsDeps) {
 
   const hasBranches = (flow: Flow) => flow.from !== undefined || state.flows.some((one) => one.flow.from?.flow === flow.slug);
 
-  async function run(flow: Flow, token: number, stopAt?: number): Promise<Replayed> {
-    const attempt = () => {
-      const driver = deps.driver(flow.viewport);
-      const reveal = hasBranches(flow) ? Reveal.Hidden : Reveal.Step;
+  async function streamPicture(flow: Flow, index: number, png: string) {
+    if (!(await deps.usable(png))) {
+      return;
+    }
+    const pictured = withImagePaths(flow);
+    deps.save(pictured, [{ path: pictured.steps[index].image, data: await deps.convert(png) }]);
+  }
 
-      return replayFlow(flow, abortable(typing(driver), token), stopAt, undefined, reveal).finally(() => driver.close());
+  async function run(flow: Flow, token: number, stopAt?: number): Promise<Replayed> {
+    const attempt = async () => {
+      const driver = deps.driver(flow.viewport);
+      const branched = hasBranches(flow);
+      const streaming: Promise<void>[] = [];
+      const onpicture = (index: number, png: string) => void (branched || streaming.push(streamPicture(flow, index, png)));
+
+      const replayed = await replayFlow(flow, abortable(typing(driver), token), stopAt, undefined, branched ? Reveal.Hidden : Reveal.Step, onpicture).finally(() => driver.close());
+      await Promise.all(streaming);
+
+      return replayed;
     };
     const result = await attempt();
     if (state.account && sentToLogin(result.failure) && (await deps.signIn(state.account))) {

@@ -4,9 +4,9 @@
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean; skeleton?: boolean };
 
-  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, onfix = () => undefined, onsignin, signinIcon, hasAccount = false }: Props = $props();
+  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, onfix = () => undefined, onsignin, signinIcon, hasAccount = false, skeleton = false }: Props = $props();
 
   const flowNameOf = (slug: string): string =>
     rows.find((row) => row.slug === slug)?.name ?? branches.find((branch) => branch.slug === slug)?.name ?? slug;
@@ -19,7 +19,7 @@
     {#if row.audience === FlowAudience.Agent}<span class="audience" data-testid="flow-audience-badge">Agent</span>{/if}
     {#if row.mark !== FlowMark.None}<span class="mark" data-testid="flow-mark" data-mark={row.mark}>{MARK_LABELS[row.mark]}</span>{/if}
     {#if !hasAccount && row.mark === FlowMark.Broken && cards.some((card) => card.flow === row.slug && card.login && card.status === StepStatus.Broken)}<button type="button" class="signin" data-testid="flow-signin" onclick={onsignin}>{#if signinIcon}<img src={signinIcon} width="14" height="14" alt="" draggable="false" />{/if}Sign in with your browser</button>{/if}
-    <button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>
+    {#if !skeleton}<button type="button" class="replay" data-testid="flow-replay" disabled={replaying !== null} use:pending={() => onreplay(row.slug)}>{replaying === row.slug ? 'Replaying…' : 'Replay'}</button>{/if}
   </h2>
 {/each}
 
@@ -33,7 +33,10 @@
 
 {#each cards as card (card.key)}
   <figure class="snap" class:headless={card.headless} data-testid="flow-snap" data-key={card.key} data-status={card.status} title={card.reason ?? undefined} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px;height:${card.height}px${card.radius === null ? '' : `;--card-radius:${card.radius}px`}`}>
-    {#if card.headless}
+    {#if skeleton}
+      <figcaption title={card.label}><b>{card.step}</b> {card.label}</figcaption>
+      <div class="block" data-testid="skeleton-step"></div>
+    {:else if card.headless}
       <div class="headless-card" data-testid="headless-step">
         <div class="headless-head">
           <span class="headless-num">{card.step}</span>
@@ -281,6 +284,13 @@
   .mark[data-mark='recheck'] {
     background: color-mix(in srgb, var(--ui-orange) 20%, transparent);
     color: var(--ui-orange);
+  }
+
+  .block {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ui-panel);
   }
 
   .open {

@@ -94,6 +94,32 @@ describe('saveForAgent', () => {
     expect(Object.keys(loaded.images)).toEqual(['sign-up/01.webp', 'sign-up/02.webp']);
   });
 
+  it('shows the flow on the map while its pictures are still being taken', async () => {
+    await fresh();
+    let release: (report: ReplayReport) => void = () => undefined;
+    const waiting = new Promise<ReplayReport>((resolve) => (release = resolve));
+    const shownWith: string[][] = [];
+    const watched = { ...deps(() => waiting), show: async () => void shownWith.push((await loadFlows(root)).map((one) => one.flow.slug)) };
+
+    const saving = saveForAgent(watched, raw);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(shownWith).toEqual([['sign-up']]);
+    release({ failure: null, error: null });
+    await saving;
+  });
+
+  it('shows a flow again with every step the agent adds to it', async () => {
+    await fresh();
+    const shownWith: number[][] = [];
+    const watched = { ...deps(capturing()), show: async () => void shownWith.push((await loadFlows(root)).map((one) => one.flow.steps.length)) };
+
+    await saveForAgent(watched, { ...raw, steps: raw.steps.slice(0, 1) });
+    await saveForAgent(watched, raw);
+
+    expect(shownWith).toEqual([[1], [2]]);
+  });
+
   it('names the step that failed so the agent can fix it', async () => {
     await fresh();
 

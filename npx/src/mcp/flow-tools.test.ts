@@ -34,6 +34,11 @@ describe('feega_flow_save', () => {
     expect(tools.feega_flow_save.description).toContain(FLOW_INSTRUCTIONS);
   });
 
+  it('asks the agent to save each flow as soon as it is ready and to add steps as it finds them', () => {
+    expect(FLOW_INSTRUCTIONS).toMatch(/as soon as/i);
+    expect(FLOW_INSTRUCTIONS).toMatch(/each step/i);
+  });
+
   it('accepts optional audience and findings in the flow schema', () => {
     const { tools } = rig({});
     const flowSchema = tools.feega_flow_save.input.flow;
