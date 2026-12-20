@@ -15,7 +15,7 @@ describe('app shell', () => {
   it('links Projects, Links, Studios, Machines, Team, Settings and Download in one nav, the sidebar on a desktop and the bottom bar on a phone', () => {
     const nav = shell('/app').match(/<nav[^>]*data-testid="app-nav"[\s\S]*?<\/nav>/)?.[0] ?? '';
 
-    expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/app', '/app/links', '/app/studios', '/app/machines', '/app/team', '/app/settings/profile', 'https://www.feega.app/download']);
+    expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/app', '/app/links', '/app/studios', '/app/hosts', '/app/team', '/app/settings/profile', 'https://www.feega.app/download']);
     expect([...nav.matchAll(/<span class="nav-text[^"]*">([^<]+)<\/span>/g)].map((m) => m[1])).toEqual(['Projects', 'Links', 'Studios', 'Machines', 'Team', 'Settings', 'Download']);
   });
 

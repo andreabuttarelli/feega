@@ -37,6 +37,10 @@
     {
       "path": "/api/v1/cloud/sandbox/reap",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/v1/hosts/reap",
+      "schedule": "43 3 * * *"
     }
   ],
   "git": {

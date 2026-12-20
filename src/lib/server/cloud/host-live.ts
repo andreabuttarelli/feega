@@ -64,3 +64,23 @@ export async function revokeHost(db: SupabaseClient, host: Target): Promise<bool
 
   return commandRelay(host, { op: AdminOp.Revoke });
 }
+
+export const HOST_IDLE_REVOKE_DAYS = 30;
+const MS_PER_DAY = 86_400_000;
+
+export async function revokeStaleHosts(db: SupabaseClient, now: Date): Promise<string[]> {
+  const cutoff = new Date(now.getTime() - HOST_IDLE_REVOKE_DAYS * MS_PER_DAY).toISOString();
+  const seen = await db.from('hosts').select('id, org_id').is('revoked_at', null).lt('last_seen_at', cutoff);
+  const never = await db.from('hosts').select('id, org_id').is('revoked_at', null).is('last_seen_at', null).lt('created_at', cutoff);
+  const failed = seen.error ?? never.error;
+  if (failed) {
+    throw failure(failed);
+  }
+
+  const stale = [...((seen.data ?? []) as Target[]), ...((never.data ?? []) as Target[])];
+  for (const host of stale) {
+    await revokeHost(db, host);
+  }
+
+  return stale.map((host) => host.id);
+}
