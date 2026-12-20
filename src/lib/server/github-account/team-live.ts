@@ -1,7 +1,6 @@
 import type { OrgRole } from '$lib/org-roles';
 import { cloudSecret, githubApp } from '$lib/server/cloud-vm/config';
 import { github, installUrlOf, keeperOf } from '$lib/server/cloud-vm/github';
-import type { Github } from '$lib/server/cloud-sandbox/github-facts';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 import { githubVault, orgGithubVault } from '$lib/server/repos/github-connections';
@@ -33,7 +32,7 @@ async function legacyGrants(userIds: string[]) {
 
 export const liveTeamDeps = (): TeamGrantDeps => ({ secret: cloudSecret(), orgVault: orgGithubVault(), members: membersOf, legacyGrants });
 
-export async function teamGithubOf(orgId: string): Promise<Github | null> {
+export async function teamGithubOf(orgId: string): Promise<ReturnType<typeof github> | null> {
   const app = githubApp();
   const held = app ? await teamGrantOf(liveTeamDeps(), orgId) : null;
   if (!app || !held) {

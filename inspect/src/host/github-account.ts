@@ -6,9 +6,12 @@ export enum GithubLink {
 
 export type GithubMenu = { link: GithubLink; login: string | null; settingsUrl: string };
 
+export type PullState = { number: number; url: string; base: string; mergeable: boolean | null; state: string };
+
 export type GithubApi = {
   githubUrl: string;
   github: () => Promise<GithubMenu>;
+  pull: (repo: string, branch: string) => Promise<PullState | null>;
 };
 
 type Body = { state?: string; login?: string | null };

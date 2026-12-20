@@ -2901,6 +2901,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Git]: gitHeard,
     [ToView.SettingsBackups]: settingsHeard,
     [ToView.GitResult]: gitHeard,
+    [ToView.GitPr]: gitHeard,
     [ToView.GitBranches]: branchHeard,
     [ToView.GitBranchResult]: branchHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),

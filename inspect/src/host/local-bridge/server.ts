@@ -8,6 +8,7 @@ import type { AgentLoop } from '../agent-loop/loop-host';
 import { loopRoutes } from '../agent-loop/loop-routes';
 import type { ScoreAsk } from '../design-audit/score-host';
 import { gitRoutes } from '../branches/git-routes';
+import { syncRoutes, type SyncHost } from '../branches/sync-routes';
 import { deployRoutes } from '../deploy/deploy-routes';
 import type { AgentEdit } from '../edit-destination/agent-edit';
 import { editRoutes } from '../edit-destination/edit-routes';
@@ -33,7 +34,7 @@ const NO_SWARM = 'Feega is not running a swarm test. Click Test with agents in t
 
 export type SwarmState = { next: () => Promise<NextReply>; act: (persona: string, action: NonNullable<ReturnType<typeof parseAction>>) => ActReply; command: (cmd: Cmd) => Promise<CmdReply> };
 
-export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; worktree?: WorktreeState; apps?: AppToolsApi; git?: BranchHost; edit?: AgentEdit; drift?: DriftBridge; point?: PointState; canvasShot?: CanvasShotState; flows?: FlowState };
+export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; worktree?: WorktreeState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; point?: PointState; canvasShot?: CanvasShotState; flows?: FlowState };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -83,6 +84,7 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
     ...(state.worktree ? worktreeRoutes(state.worktree) : {}),
     ...(state.apps ? appsRoutes(state.apps) : {}),
     ...(state.git ? gitRoutes(state.git) : {}),
+    ...(state.sync ? syncRoutes(state.sync) : {}),
     ...(state.root ? deployRoutes(state.root) : {}),
     ...(state.edit ? editRoutes(state.edit) : {}),
     ...(state.drift ? driftRoutes(state.drift) : {}),

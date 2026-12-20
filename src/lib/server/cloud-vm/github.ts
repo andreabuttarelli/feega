@@ -231,6 +231,18 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     return { pull: Boolean(permissions?.pull), push: Boolean(permissions?.push) };
   }
 
+  async function pullOf(repo: string, branch: string) {
+    const head = encodeURIComponent(`${repo.split('/')[0]}:${branch}`);
+    const [first] = await read(`/repos/${repo}/pulls?state=open&head=${head}`);
+    if (!first) {
+      return null;
+    }
+
+    const pull = await read(`/repos/${repo}/pulls/${first.number}`);
+
+    return { number: pull.number as number, url: pull.html_url as string, base: pull.base.ref as string, mergeable: (pull.mergeable ?? null) as boolean | null, state: pull.mergeable_state as string };
+  }
+
   const tarball = async (repo: string, ref: string) => (await call('GET', `/repos/${repo}/tarball/${ref}`)).body;
 
   async function headOf(repo: string, ref: string) {
@@ -303,5 +315,5 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true });
   }
 
-  return { token: keeper.current, user, account, createRepo, startHistory, repos, canRead, permissionsOf, branches, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
+  return { token: keeper.current, user, account, createRepo, startHistory, repos, canRead, permissionsOf, branches, pullOf, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
 }

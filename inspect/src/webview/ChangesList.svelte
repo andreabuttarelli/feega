@@ -15,6 +15,7 @@
   import GitCommit from './GitCommit.svelte';
   import { isSettings } from '../host/settings-safe/settings-path';
   import { git } from './git-state.svelte';
+  import PrNotice from './PrNotice.svelte';
   import SyncNotice from './SyncNotice.svelte';
   import { visual } from './visual-state.svelte';
 
@@ -150,6 +151,7 @@
 
 <div class="changes" data-testid="changes">
   <SyncNotice />
+  <PrNotice {onai} />
   <div class="list" data-testid="changes-list">
     {#if !changes.length}<p class="empty">No edits yet in this workspace.</p>{:else}<h4 class="list-title" data-testid="changes-title">{git.view?.feega.length ? 'Included in this commit' : 'Edits'}</h4>{/if}
     {#each changes as change (change.id)}

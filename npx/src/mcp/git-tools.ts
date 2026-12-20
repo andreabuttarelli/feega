@@ -27,6 +27,15 @@ const write = (ask: Ask, path: string, field: string) => async ({ project, ...in
   return reply;
 };
 
+const act = (ask: Ask, path: string) => async ({ project }: Input) => {
+  const reply = await ask(path, project, {});
+  if (typeof reply.error === 'string' || reply.outcome === FAILED) {
+    throw new Error(String(reply.error ?? reply.text));
+  }
+
+  return reply;
+};
+
 export function gitTools(ask: Ask): Record<string, Tool> {
   return {
     feega_git_status: {
@@ -48,6 +57,21 @@ export function gitTools(ask: Ask): Record<string, Tool> {
       description: 'Create a new branch from the current HEAD and switch to it. Uncommitted changes come along untouched. Fails when the name is invalid or taken.',
       input: { name: z.string().describe('Name of the new branch'), project: PROJECT },
       run: write(ask, '/git/branch/create', 'name')
+    },
+    feega_git_sync: {
+      description: 'How far the branch is behind and ahead of its remote, as the editor last fetched it (the editor fetches quietly every minute and backs off when offline). behind above zero is what the "update" notice in the Changes tab shows. Needs Feega open in this project.',
+      input: { project: PROJECT },
+      run: read(ask, '/git/sync')
+    },
+    feega_git_update: {
+      description: 'Bring the branch up to date with its remote, like the update button in the Changes tab: fast-forward, or a rebase when you also have local commits. A conflict aborts the rebase and leaves the repository as it was, then fails with the reason so you can resolve it yourself. Refuses to rebase over uncommitted changes. Never merges, forces, stashes or discards. Does not push.',
+      input: { project: PROJECT },
+      run: act(ask, '/git/update')
+    },
+    feega_git_pr: {
+      description: 'Whether the open GitHub pull request of the current branch conflicts with its base, with the conflicting files. state is conflicts, clean or none (no pull request, GitHub not connected, or GitHub has not computed it yet). Uses the GitHub connection of the Feega team. Resolve a conflict yourself by merging the base into the branch.',
+      input: { project: PROJECT },
+      run: read(ask, '/git/pr')
     },
     feega_git_worktrees: {
       description: 'The git worktrees of the project: path, branch (null when detached) and which one this editor is in.',

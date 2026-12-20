@@ -12,7 +12,9 @@ import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
-import { GIT_MISSING, gitPanel } from './git-panel';
+import { FetchOutcome, GIT_MISSING, gitPanel } from './git-panel';
+import { prConflicts } from './pr-conflicts';
+import { remoteWatch } from './remote-watch';
 import { branchHost } from './branches/branch-host';
 import { gitBranches } from './branches/git-branches';
 import { agencyContent } from './content/agency-content';
@@ -1233,8 +1235,31 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await gitChanges.refresh();
     }
   });
+  const prWatching = prConflicts({ run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), pull: async (repo, branch) => (platform.teams?.pull ? platform.teams.pull(repo, branch) : null), post });
+  const remoteWatching = remoteWatch({
+    tick: async () => {
+      const fetched = await gitChanges.fetchRemote();
+      if (fetched === FetchOutcome.Fetched) {
+        await prWatching.refresh();
+      }
+
+      return fetched !== FetchOutcome.Failed;
+    },
+    later: (ms, run) => {
+      const timer = setTimeout(run, ms);
+      timer.unref();
+
+      return () => clearTimeout(timer);
+    }
+  });
+  const refreshGit = async () => {
+    remoteWatching.start();
+    await gitChanges.refresh();
+  };
   async function agentFixes(agent: AcpId) {
-    const prompt = await gitChanges.fixPrompt();
+    return agentHandedOff(agent, await gitChanges.fixPrompt());
+  }
+  async function agentHandedOff(agent: AcpId, prompt: string | null) {
     if (!prompt) {
       return;
     }
@@ -1553,6 +1578,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       loop: designLoop.loop,
       score: designScore.ask,
       git: branchesNow,
+      sync: { sync: gitChanges.refresh, update: gitChanges.update, pr: prWatching.refresh },
       drift: { apply: (ask) => drift.apply(ask) },
       point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) }
     })
@@ -2358,7 +2384,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Context]: (m) => void (agentContext = m.text),
     [ToHost.Where]: (m) => void (viewNow = m.where),
     [ToHost.Copy]: (m) => (m.text === MCP_COMMAND && usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Agents, outcome: 'completed', choice: ONBOARDING_MCP_CHOICE }), platform.copyText?.(m.text)),
-    [ToHost.GitRefresh]: () => gitChanges.refresh(),
+    [ToHost.GitRefresh]: () => refreshGit(),
     [ToHost.GitCommit]: (m) => gitChanges.commit(m.message, m.scope, m.after),
     [ToHost.GitPush]: () => gitChanges.push(),
     [ToHost.ClientPreview]: answeredByCloudPage,
@@ -2366,6 +2392,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.CloudAction]: answeredByCloudPage,
     [ToHost.GitPull]: () => gitChanges.pull(),
     [ToHost.GitPullPush]: () => gitChanges.pullAndPush(),
+    [ToHost.GitUpdate]: () => gitChanges.update().then(() => prWatching.refresh()),
+    [ToHost.GitPr]: () => prWatching.refresh(),
+    [ToHost.GitResolvePr]: (m) => agentHandedOff(m.agent, prWatching.prompt()),
     [ToHost.GitIdentity]: (m) => gitChanges.identity(m.name, m.email),
     [ToHost.GitFix]: (m) => agentFixes(m.agent),
     [ToHost.GitBranches]: () => branchesNow.show(),
@@ -2632,6 +2661,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     stop: async () => {
       void settingsNow.then((guard) => guard?.dispose());
       stopAccountWatch?.();
+      remoteWatching.stop();
       forgetOauth();
       close();
       ai.close();

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LiveProp, Side } from '@feega/live-edit/live-fields';
 import { fileURLToPath } from 'node:url';
-import { GitAfter, GitFix, GitScope, GitState, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+import { GitAfter, GitFix, GitScope, GitState, PrState, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { nodeGit } from './node-git';
 import { memoryOnboardingStore } from './onboarding';
@@ -23,7 +23,7 @@ const ENV = { ...process.env, ...IDENTITY };
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' }).trim();
 const PADDING = { at: 'src/Page.svelte:1:1', prop: LiveProp.Padding, side: Side.Y, value: '16px', rem: 16 };
 
-function setup() {
+function setup(extra: Record<string, unknown> = {}) {
   const sent: ViewMessage[] = [];
   let handle: (m: HostMessage) => unknown = () => undefined;
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'feega-session-git-')));
@@ -52,7 +52,8 @@ function setup() {
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
     git: (root: string) => nodeGit(root, ENV),
-    ai: { env: () => env, open }
+    ai: { env: () => env, open },
+    ...extra
   } as unknown as Platform;
   inspectSession(platform, dir);
   const view = () => (sent.filter((m) => m.kind === ToView.Git).at(-1) as Extract<ViewMessage, { kind: ToView.Git }>).view;
@@ -117,6 +118,58 @@ describe('commit and push from the Changes tab', () => {
     await send({ kind: ToHost.GitPullPush });
 
     expect(sh(dir, 'log', '-1', '--format=%s')).toBe('remote change');
+  });
+
+  const moveRemote = (remote: string, file: string, text: string) => {
+    const other = realpathSync(mkdtempSync(join(tmpdir(), 'feega-session-other-')));
+    sh(other, 'clone', remote, '.');
+    writeFileSync(join(other, file), text);
+    sh(other, 'add', '-A');
+    sh(other, 'commit', '-m', 'remote change');
+    sh(other, 'push');
+  };
+
+  it('notices the remote moving ahead on its own once the Changes tab is open', async () => {
+    const { send, remote, view } = setup();
+    moveRemote(remote, 'remote.txt', 'r\n');
+    await send({ kind: ToHost.GitRefresh });
+    await eventually(() => view().behind === 1);
+
+    expect(view()).toMatchObject({ behind: 1, ahead: 0 });
+  });
+
+  it('updates in one message, rebasing the local commit over the remote one', async () => {
+    const { send, dir, remote, view } = setup();
+    moveRemote(remote, 'remote.txt', 'r\n');
+    await send({ kind: ToHost.Edit, ask: PADDING });
+    await send({ kind: ToHost.GitCommit, message: 'Mine', scope: GitScope.Feega, after: GitAfter.Stay });
+    await send({ kind: ToHost.GitUpdate });
+
+    expect(sh(dir, 'log', '-2', '--format=%s')).toBe('Mine\nremote change');
+    expect(view()).toMatchObject({ ahead: 1, behind: 0 });
+  });
+
+  it('lists the pull request conflicts and hands them to the chosen agent', async () => {
+    const asked: string[][] = [];
+    const pull = async (repo: string, branch: string) => (asked.push([repo, branch]), { number: 7, url: 'https://github.com/ada/shop/pull/7', base: 'main', mergeable: false, state: 'dirty' });
+    const { send, dir, remote, sent, stored } = setup({ teams: { pull } });
+    sh(dir, 'checkout', '-b', 'feat');
+    writeFileSync(join(dir, 'src/Page.svelte'), '<section>mine</section>\n');
+    sh(dir, 'commit', '-am', 'Mine');
+    sh(dir, 'push', '-u', 'origin', 'feat');
+    moveRemote(remote, 'src/Page.svelte', '<section>theirs</section>\n');
+    sh(dir, 'config', `url.${remote}.insteadOf`, 'https://github.com/ada/shop.git');
+    sh(dir, 'remote', 'set-url', 'origin', 'https://github.com/ada/shop.git');
+    await send({ kind: ToHost.GitPr });
+    const shown = (sent.filter((m) => m.kind === ToView.GitPr).at(-1) as Extract<ViewMessage, { kind: ToView.GitPr }>).view;
+
+    expect(asked).toEqual([['ada/shop', 'feat']]);
+    expect(shown).toMatchObject({ state: PrState.Conflicts, number: 7, files: ['src/Page.svelte'] });
+
+    await send({ kind: ToHost.GitResolvePr, agent: AcpId.OpenCode });
+    await eventually(() => sent.some((m) => m.kind === ToView.AiEvent && m.event.kind === AgentEventKind.Done));
+
+    expect(JSON.stringify(stored.filter((s) => s.key.includes('aiChats')))).toContain('Pull request #7');
   });
 
   it('saves the identity typed in the view', async () => {

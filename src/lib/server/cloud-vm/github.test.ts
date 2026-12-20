@@ -261,6 +261,34 @@ for (const [name, response, refusal] of REPO_REFUSALS) {
   });
 }
 
+const PULL = { number: 7, html_url: 'https://github.com/ada/shop/pull/7', base: { ref: 'main' } };
+
+test('pullOf reads the open pull request of a branch with its mergeable state', async () => {
+  const { calls, send } = recorder([
+    ['GET https://api.github.com/repos/ada/shop/pulls?state=open&head=ada%3Afeat', [{ number: 7 }]],
+    ['GET https://api.github.com/repos/ada/shop/pulls/7', { ...PULL, mergeable: false, mergeable_state: 'dirty' }]
+  ]);
+
+  assert.deepEqual(await github(fixed('t'), { send }).pullOf('ada/shop', 'feat'), { number: 7, url: PULL.html_url, base: 'main', mergeable: false, state: 'dirty' });
+  assert.equal(calls[0].headers.authorization, 'Bearer t');
+});
+
+test('pullOf keeps a mergeable state that has not been computed yet as null', async () => {
+  const { send } = recorder([
+    ['pulls?state=open', [{ number: 7 }]],
+    ['pulls/7', { ...PULL, mergeable: null, mergeable_state: 'unknown' }]
+  ]);
+
+  assert.deepEqual(await github(fixed('t'), { send }).pullOf('ada/shop', 'feat'), { number: 7, url: PULL.html_url, base: 'main', mergeable: null, state: 'unknown' });
+});
+
+test('pullOf is null for a branch with no open pull request', async () => {
+  const { calls, send } = recorder([['pulls?state=open', []]]);
+
+  assert.equal(await github(fixed('t'), { send }).pullOf('ada/shop', 'feat'), null);
+  assert.equal(calls.length, 1);
+});
+
 test('startHistory replaces the auto commit with one root commit', async () => {
   const { calls, send } = recorder([
     ['POST https://api.github.com/repos/ada/shop/git/blobs', (call: { body: { content: string } }) => ({ sha: `blob-${call.body.content}` })],

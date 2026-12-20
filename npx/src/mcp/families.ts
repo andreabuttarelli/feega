@@ -32,6 +32,9 @@ export const FAMILIES: Family[] = [
       switch: { tool: 'feega_git_switch', hint: 'switch to an existing branch; needs name' },
       commits: { tool: 'feega_git_commits', hint: 'last 20 commits of the branch' },
       checkout_commit: { tool: 'feega_git_checkout_commit', hint: 'detached checkout; needs sha from commits' },
+      sync: { tool: 'feega_git_sync', hint: 'commits behind and ahead of the remote, from the quiet background fetch' },
+      update: { tool: 'feega_git_update', hint: 'fast-forward or rebase onto the remote; a conflict aborts and fails with the reason; never pushes' },
+      pr: { tool: 'feega_git_pr', hint: 'conflicts of the branch pull request with its base: state and conflicting files' },
       worktrees: { tool: 'feega_git_worktrees', hint: 'worktrees: path, branch, which one the editor is in' },
       worktree_open: { tool: 'feega_git_worktree_open', hint: 'open a worktree in Feega; needs path from worktrees' }
     }
