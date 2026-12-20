@@ -35,6 +35,8 @@ type AppState = {
   account: AccountReach | null;
   transport: Transport;
   connected: boolean;
+  openChat: string | null;
+  setOpenChat: (id: string | null) => void;
   linked: { id: string; label: string; online: boolean; recovery: Recovery }[];
   project: string | null;
   setProject: (project: string | null) => void;
@@ -69,6 +71,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [links, setLinks] = useState<Linked[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountReach | null>(null);
+  const [openChat, setOpenChat] = useState<string | null>(null);
   const [offline, setOffline] = useState<string[]>([]);
   const dropped = useRef(new Set<string>());
   const linksNow = useRef<Linked[]>([]);
@@ -231,6 +234,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       account,
       transport: demo ? demoTransport : hub ?? emptyTransport,
       connected: demo || hub !== null,
+      openChat,
+      setOpenChat,
       linked: links.map((link) => ({ id: link.id, label: connectionLabel(link.connection), online: !offline.includes(link.id), recovery: recoveryOf(link.connection.kind) })),
       project,
       setProject,
@@ -250,7 +255,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, demo, account, hub, links, offline, project, api, use, drop]
+    [phase, onboarded, session, demo, account, openChat, hub, links, offline, project, api, use, drop]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
