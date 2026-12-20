@@ -6,7 +6,9 @@ import type { Pairing } from './pairing';
 export const PHONE_SOCKET_PATH = '/phone';
 const ALL_INTERFACES = '0.0.0.0';
 const HTTP_OK = 200;
+const HTTP_NO_CONTENT = 204;
 const HTTP_UNAUTHORIZED = 401;
+const PAIR_CORS = { 'access-control-allow-origin': '*' };
 const HTTP_NOT_FOUND = 404;
 const NO_NETWORK = 'This computer has no network address a phone can reach.';
 
@@ -46,6 +48,11 @@ export function phoneServer(ports: PhonePorts): PhoneServer {
 
   const handle = async (request: IncomingMessage, response: import('node:http').ServerResponse) => {
     const path = new URL(request.url ?? '/', 'http://x').pathname;
+    if (path === '/pair' && request.method === 'OPTIONS') {
+      response.writeHead(HTTP_NO_CONTENT, { ...PAIR_CORS, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type' }).end();
+      return;
+    }
+
     if (request.method !== 'POST' || path !== '/pair') {
       response.writeHead(HTTP_NOT_FOUND).end();
       return;
@@ -54,11 +61,11 @@ export function phoneServer(ports: PhonePorts): PhoneServer {
     const { token } = await bodyOf(request);
     const session = typeof token === 'string' ? ports.pairing.redeem(token) : null;
     if (!session) {
-      response.writeHead(HTTP_UNAUTHORIZED).end();
+      response.writeHead(HTTP_UNAUTHORIZED, PAIR_CORS).end();
       return;
     }
 
-    response.writeHead(HTTP_OK, { 'content-type': 'application/json' }).end(JSON.stringify({ session }));
+    response.writeHead(HTTP_OK, { ...PAIR_CORS, 'content-type': 'application/json' }).end(JSON.stringify({ session }));
   };
 
   const enable = async (): Promise<PairingOffer> => {
