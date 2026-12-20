@@ -1379,6 +1379,8 @@
     untrack(() => liveCards().forEach(tellRest));
   });
 
+  $effect(() => queue.rest(playing !== null));
+
   $effect(() => {
     if (!changed) {
       return;

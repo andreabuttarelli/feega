@@ -40,6 +40,7 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   const running = new Map<string, number>();
   const generation = new Map<string, number>();
   let held = false;
+  let resting = false;
   let urgent: string[] = [];
   let jobs: SnapJob[] = [];
   let view: CanvasView = { scale: 1, x: 0, y: 0 };
@@ -52,7 +53,7 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   const rank = (job: SnapJob) => gapToCentre(job, view, viewport) + (touches(job, view, viewport, NO_MARGIN) ? 0 : OFF_SCREEN_PENALTY);
 
   function pump() {
-    while (!held) {
+    while (!held && !resting) {
       const queued = jobs.filter(waiting);
       const next = urgent.map((key) => queued.find((job) => job.key === key)).find((job) => job !== undefined) ?? (running.size < max ? queued.sort((a, b) => rank(a) - rank(b))[0] : undefined);
       if (!next) {
@@ -121,5 +122,10 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
     pump();
   }
 
-  return { snaps, failed, want, invalidate, adopt, hold, stale };
+  function rest(on: boolean) {
+    resting = on;
+    pump();
+  }
+
+  return { snaps, failed, want, invalidate, adopt, hold, rest, stale };
 }
