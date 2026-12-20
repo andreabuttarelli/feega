@@ -4,6 +4,12 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### Un pacchetto nuovo in `packages/` senza lockfile rompe `npm ci` per tutti
+Segnale: dopo un pull, `npm ci` muore con `EUSAGE` e `Missing: @feega/<nome>@0.0.0 from lock file`.
+Il workspace `packages/*` raccoglie la cartella nuova, il lockfile no. Mossa: nella stessa PR che
+aggiunge il pacchetto, `npm install --package-lock-only` e commit di `package-lock.json`; verifica con
+`npm ci --dry-run`.
+
 ### `corepack pnpm` senza versione fissata muore in `verifySignature`
 Segnale: l'install di un progetto pnpm cade con uno stack di `corepack.cjs` (`fetchLatestStableVersion`
 → `verifySignature`) invece che con un errore di pnpm. Corepack vecchio non conosce le chiavi
