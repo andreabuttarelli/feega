@@ -17,6 +17,15 @@ describe('escape layer', () => {
     expect(escapeHeldByLayer(escape)).toBe(true);
   });
 
+  it('un dialogo modale aperto trattiene Escape', () => {
+    document.body.innerHTML = '<div role="alertdialog" aria-modal="true"></div>';
+    const escape = keydown('Escape');
+
+    noteEscape(escape);
+
+    expect(escapeHeldByLayer(escape)).toBe(true);
+  });
+
   it('senza popover Escape passa', () => {
     const escape = keydown('Escape');
 

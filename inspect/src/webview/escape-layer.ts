@@ -1,4 +1,4 @@
-const OPEN_LAYER = '[data-popover-content]';
+const OPEN_LAYER = '[data-popover-content], [role=alertdialog][aria-modal=true]';
 const ESCAPE_KEY = 'Escape';
 
 const heldByLayer = new WeakSet<KeyboardEvent>();
