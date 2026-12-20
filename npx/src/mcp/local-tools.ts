@@ -10,6 +10,7 @@ import { navTools } from './nav-tools';
 import { teamTools } from './team-tools';
 import { appTools } from './app-tools';
 import { editTools } from './edit-tools';
+import { propTools } from './prop-tools';
 import { flowTools } from './flow-tools';
 import { gitTools } from './git-tools';
 import { worktreeTools } from './worktree-tools';
@@ -148,6 +149,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...notifyTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...editTools((path, project, body) => answer(path, wantOf({ project }), body)),
+    ...propTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...flowTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...teamTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...appTools({

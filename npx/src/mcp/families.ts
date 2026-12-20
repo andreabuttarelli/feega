@@ -126,6 +126,14 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_props',
+    summary: 'The props of a component, set the way the Props section of the editor does. Needs Feega open in this project.',
+    actions: {
+      controls: { tool: 'feega_prop_controls', hint: 'the settable props of a component with kind, options, range, unit, item and field shapes and defaults; needs component' },
+      set: { tool: 'feega_set_props', hint: 'set or reset props on one instance, validated per control, nothing written when a value is invalid; needs component and usage (file:line:col), then set and or remove' }
+    }
+  },
+  {
     name: 'feega_tokens',
     summary: 'Style drift: raw values equal to a token the project has. Reads the project folder. Linking goes through the editor (undo, Changes) when it is open, otherwise writes the files directly.',
     actions: {
