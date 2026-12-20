@@ -746,7 +746,7 @@
     inset: var(--canvas-top, var(--top-row)) 0 var(--canvas-bottom, 0) 0;
     z-index: 20;
     overflow: hidden;
-    background-color: var(--canvas-bg, var(--ui-backdrop));
+    background-color: var(--canvas-bg, var(--ui-canvas-bg));
     background-image: radial-gradient(circle, var(--canvas-dot, color-mix(in srgb, var(--ui-text) 14%, transparent)) 1px, transparent 1px);
     background-size: 24px 24px;
     user-select: none;
@@ -787,7 +787,7 @@
   }
 
   .frame.snug {
-    background-color: var(--ui-backdrop);
+    background-color: var(--ui-canvas-bg);
     background-image: conic-gradient(color-mix(in srgb, var(--ui-text) 6%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--ui-text) 6%, transparent) 0 75%, transparent 0);
     background-size: 16px 16px;
     container-type: size;

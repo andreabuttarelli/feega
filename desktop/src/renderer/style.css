@@ -1,5 +1,5 @@
 :root {
-  --app: #121212;
+  --app: #0e0e0e;
   --card: var(--sx-grey-1);
   --card-hover: #272727;
   --surface: var(--app);
@@ -42,7 +42,7 @@ html {
 }
 
 html[data-platform='darwin'] {
-  --surface: rgb(18 18 18 / 0.55);
+  --surface: rgb(14 14 14 / 0.55);
   --card: rgb(31 31 31 / 0.6);
   --card-hover: rgb(40 40 40 / 0.7);
 }

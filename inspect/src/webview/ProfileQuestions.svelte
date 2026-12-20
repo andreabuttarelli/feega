@@ -131,7 +131,7 @@
     padding: 6px 10px;
     border: 0;
     border-radius: 8px;
-    background: var(--vscode-input-background, #2a2a2a);
+    background: var(--ui-input);
     color: inherit;
     font: inherit;
     font-size: 13px;
@@ -139,7 +139,7 @@
     cursor: pointer;
   }
   .choice:hover {
-    background: var(--vscode-list-hoverBackground, #333);
+    background: var(--ui-input-hover);
   }
   .choice.on {
     box-shadow: inset 0 0 0 2px var(--vscode-focusBorder, #ff5100);

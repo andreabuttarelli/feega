@@ -54,7 +54,7 @@
     transform: translateX(-50%);
     border: 1px solid var(--ui-divider);
     border-radius: var(--ui-radius);
-    background: var(--ui-panel, #1e1e1e);
+    background: var(--ui-panel);
     color: var(--ui-text);
     font-size: 13px;
   }

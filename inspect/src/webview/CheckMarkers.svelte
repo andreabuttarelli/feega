@@ -199,7 +199,7 @@
     width: calc(260px / var(--zoom));
     padding: calc(10px / var(--zoom));
     border-radius: calc(10px / var(--zoom));
-    background: var(--ui-bg-2, #1c1c1f);
+    background: var(--ui-menu);
     color: var(--ui-text);
     box-shadow:
       0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 12%, transparent),
