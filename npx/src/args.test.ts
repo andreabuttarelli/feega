@@ -240,6 +240,11 @@ describe('npx feega host', () => {
     expect(argsOf(['host', word], '/w')).toMatchObject({ run: Run.Host, command });
   });
 
+  it('seals the conversation with --seal, which takes no value', () => {
+    expect(argsOf(['host', '--seal', '--root', 'web'], resolve('/work'))).toMatchObject({ run: Run.Host, seal: true, roots: [resolve('/work', 'web')] });
+    expect(argsOf(['host', '--root', 'web'], resolve('/work'))).toMatchObject({ seal: undefined });
+  });
+
   it('takes a relay and a web address from options', () => {
     expect(argsOf(['host', '--relay', 'wss://my.relay:8443/host', '--web', 'https://feega.example'], '/w')).toMatchObject({ relay: 'wss://my.relay:8443/host', web: 'https://feega.example' });
   });

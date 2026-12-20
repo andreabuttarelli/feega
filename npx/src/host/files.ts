@@ -10,6 +10,7 @@ export type HostConfig = {
   roots: string[];
   caps: { agents: boolean; terminal: boolean };
   selfHosted?: true;
+  sealed?: true;
 };
 
 const DIR = '.feega';

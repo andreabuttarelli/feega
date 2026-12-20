@@ -71,3 +71,13 @@ npx feega relay token --client --sid <host id> --relay wss://my.relay:8443 --rol
 ```
 
 `npx feega relay token --host` prints a host token and a new host id. `npx feega host revoke` on a self-hosted host only removes it from this computer. To close it on the relay for good, change the relay's signing key.
+
+## Seal the editing conversation
+
+```bash
+npx feega host --seal
+```
+
+makes the editing conversation between a client and this host end-to-end encrypted. At the start the client and the host agree a key with X25519, and the host signs that exchange with its own key, so a relay in the middle cannot swap in its own. Every message after that is sealed with XChaCha20-Poly1305, and the relay only forwards ciphertext. The choice is kept in `~/.feega/host.json`.
+
+A sealed host talks only to clients that speak the sealed protocol and know the host key, which the Hosts page returns when a client attaches. The app preview itself still goes through the relay as ordinary web traffic, unless the browser reaches the host directly.

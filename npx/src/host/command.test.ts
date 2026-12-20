@@ -62,6 +62,16 @@ describe('npx feega host', () => {
     expect(await files.read()).toMatchObject({ id: 'abcdefghij', name: 'Studio Mac', roots: ['/work/web'], caps: { agents: true, terminal: false } });
   });
 
+  it('remembers --seal in host.json and hands the host key to the link', async () => {
+    const seen: string[] = [];
+    const { deps, files } = rig({ options: { roots: [], seal: true }, link: async (opening) => (seen.push(`${opening.publicKey.length > 10}`), LinkEnd.Stopped) });
+
+    await runHostCommand(deps);
+
+    expect(await files.read()).toMatchObject({ sealed: true });
+    expect(seen).toEqual(['true']);
+  });
+
   it('names the host after the computer when no name is given', async () => {
     const { deps, calls } = rig({ options: { roots: [] } });
 

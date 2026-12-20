@@ -264,7 +264,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
   return runHostCommand({
     command: args.command,
     mode: operated ? HostMode.Operator : HostMode.Account,
-    options: { roots: args.roots, name: args.name, relay: args.relay, web: args.web },
+    options: { roots: args.roots, name: args.name, relay: args.relay, web: args.web, seal: args.seal },
     files,
     api: apiOf(args.relay ?? relayUrlOf(process.env), web),
     web,
@@ -276,7 +276,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
     signIn: () => runSignIn({ say, openBrowser: openUrl, store, signal: abort.signal, mode: SignInMode.Device, appUrl: web }),
     say,
     service: { install: (job) => installService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job), uninstall: (job) => uninstallService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job) },
-    link: async ({ config, privateKey }) => {
+    link: async ({ config, privateKey, publicKey }) => {
       const root = await rootOf(config.roots[0] ?? process.cwd());
       if (!root) {
         say(`feega host: no web app found in ${config.roots[0] ?? process.cwd()}. Pass --root <dir>.`);
@@ -297,7 +297,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: config.sealed ? { identity: { publicKey, privateKey }, hostId: config.id } : undefined })
       });
       await editor.close();
 

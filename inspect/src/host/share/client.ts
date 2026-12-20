@@ -19,6 +19,7 @@ import type { PeerRuntime } from './p2p/runtime';
 import { Transport } from './p2p/transport';
 import { appMessageAllowed } from './app-socket';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
+import { openWire, sealedWire, type SealOptions, type Wire } from './sealed-wire';
 import { CONTEXT_HEADER, enroll } from './visitor-registry';
 
 const BACKOFF_FIRST_MS = 500;
@@ -54,6 +55,7 @@ export type ShareClientOptions = {
   peers?: PeerRuntime;
   onTransport?: (transport: Transport) => void;
   sleep?: (ms: number) => Promise<void>;
+  seal?: SealOptions;
 };
 
 export type ShareClient = { ready: Promise<void>; appUrl: () => string | null; visitors: () => Present[]; kick: (userId: string) => void; setRole: (userId: string, role: VisitorRole) => void; close: () => void };
@@ -87,12 +89,12 @@ const SIGNALS: Record<string, (at: unknown, known: Signal) => Signal> = {
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause } = options;
+  const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal } = options;
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
   const streams = new Map<string, Stream>();
-  const sockets = new Map<string, { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void }>();
+  const sockets = new Map<string, { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire }>();
   let relay: WebSocket | null = null;
   let present: Present[] = [];
   const peerLanes = new Map<string, Lane>();
@@ -142,14 +144,14 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     sendJson(lane, streamId, FrameType.Answer, answer);
   }
 
-  function viewFromLocal(lane: Lane, streamId: number, data: WebSocket.RawData, isBinary: boolean, target: Target, visitor: VisitorInfo) {
+  function viewFromLocal(lane: Lane, streamId: number, data: WebSocket.RawData, isBinary: boolean, target: Target, visitor: VisitorInfo, wire: Wire) {
     if (isBinary) {
       lane.send(bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(data as Buffer)));
       return;
     }
     const filtered = target === Target.Editor ? viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName) : { text: String(data), appUrl: undefined };
     filtered.appUrl && (app = new URL(filtered.appUrl));
-    filtered.text !== null && lane.send(textFrame(streamId, filtered.text));
+    filtered.text !== null && wire.toVisitor(filtered.text, (text) => lane.send(textFrame(streamId, text)));
   }
 
   const peerPeople = (): Present[] => {
@@ -179,7 +181,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     signalled();
   }
 
-  function guarded(lane: Lane, visitor: VisitorInfo, streamId: number, text: string, forward: (text: string) => void) {
+  function guarded(lane: Lane, visitor: VisitorInfo, streamId: number, text: string, forward: (text: string) => void, wire: Wire) {
     let message: { kind?: string; at?: unknown };
     try {
       message = JSON.parse(text) ?? {};
@@ -196,7 +198,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       forward(JSON.stringify({ ...message, by }));
       return;
     }
-    verdict.quiet || lane.send(textFrame(streamId, JSON.stringify({ kind: ToView.Edited, ok: false, reason: verdict.reason })));
+    verdict.quiet || wire.toVisitor(JSON.stringify({ kind: ToView.Edited, ok: false, reason: verdict.reason }), (reply) => lane.send(textFrame(streamId, reply)));
   }
 
   function openSocket(lane: Lane, streamId: number, open: WsOpen) {
@@ -217,7 +219,8 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const queued: (string | Buffer)[] = [];
     const forward = (payload: string | Buffer) => (local.readyState === WebSocket.OPEN ? local.send(payload) : queued.push(payload));
     local.on('open', () => queued.splice(0).forEach((payload) => local.send(payload)));
-    local.on('message', (data, isBinary) => viewFromLocal(lane, streamId, data, isBinary, target, visitor));
+    const wire = target === Target.Editor && seal ? sealedWire(seal) : openWire;
+    local.on('message', (data, isBinary) => viewFromLocal(lane, streamId, data, isBinary, target, visitor, wire));
     local.on('close', (code) => {
       enrolled?.leave();
       const live = streams.delete(keyOf(lane, streamId));
@@ -227,7 +230,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     });
     local.on('error', () => local.terminate());
     streams.set(keyOf(lane, streamId), { abort: () => local.terminate(), visitor });
-    sockets.set(keyOf(lane, streamId), { target, visitor, forward });
+    sockets.set(keyOf(lane, streamId), { target, visitor, forward, wire });
   }
 
   function releaseIfGone(visitor: VisitorInfo) {
@@ -245,7 +248,8 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     }
     const text = textOf(frame.payload) ?? '';
     if (socket.target === Target.Editor) {
-      guarded(lane, socket.visitor, frame.streamId, text, socket.forward);
+      const reply = (line: string) => lane.send(textFrame(frame.streamId, line));
+      void socket.wire.fromVisitor(text, reply, (plain) => guarded(lane, socket.visitor, frame.streamId, plain, socket.forward, socket.wire));
       return;
     }
     if (appMessageAllowed(text)) {
