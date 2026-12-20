@@ -6,7 +6,10 @@ import { inProject } from '../../src/transport/hub';
 import { useTransport } from '../../src/transport/context';
 import type { Thread } from '../../src/transport/types';
 import { brand, face, space } from '../../src/theme';
+import { Column } from '../../src/layout';
 import { Avatar } from '../../src/ui/Avatar';
+import { Centered, useLayout } from '../../src/ui/Centered';
+import { ThreadView } from '../../src/ui/ThreadView';
 
 const MINUTE_MS = 60_000;
 const HOUR_MIN = 60;
@@ -23,6 +26,8 @@ function ago(at: number): string {
 }
 
 export default function Chats() {
+  const { twoPane } = useLayout();
+  const [open, setOpen] = useState<string | null>(null);
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
@@ -32,13 +37,15 @@ export default function Chats() {
     transport.listThreads().then(setAll);
   }, [transport]);
 
-  return (
+  const pick = (id: string) => (twoPane ? setOpen(id) : router.push(`/thread/${id}`));
+
+  const list = (
     <FlatList
       data={threads}
       keyExtractor={(thread) => thread.id}
       ItemSeparatorComponent={() => <View style={styles.sep} />}
       renderItem={({ item }) => (
-        <Pressable style={styles.row} onPress={() => router.push(`/thread/${item.id}`)}>
+        <Pressable style={[styles.row, twoPane && open === item.id && styles.selected]} onPress={() => pick(item.id)}>
           <Avatar name={item.agent} size={40} />
           <View style={styles.body}>
             <View style={styles.top}>
@@ -52,9 +59,27 @@ export default function Chats() {
       )}
     />
   );
+
+  if (!twoPane) {
+    return <Centered width={Column.List}>{list}</Centered>;
+  }
+
+  return (
+    <View style={styles.panes}>
+      <View style={styles.listPane}>{list}</View>
+      <View style={styles.threadPane}>{open ? <ThreadView id={open} /> : <Text style={styles.hint}>pick a chat</Text>}</View>
+    </View>
+  );
 }
 
+const LIST_PANE_WIDTH = 380;
+
 const styles = StyleSheet.create({
+  panes: { flex: 1, flexDirection: 'row', backgroundColor: brand.bg },
+  listPane: { width: LIST_PANE_WIDTH, borderRightWidth: 1, borderRightColor: brand.line },
+  threadPane: { flex: 1, justifyContent: 'center' },
+  hint: { color: brand.ink3, fontFamily: face.body, fontSize: 17, textAlign: 'center' },
+  selected: { backgroundColor: brand.card },
   row: { flexDirection: 'row', gap: space.s3, padding: space.s4 },
   body: { flex: 1, gap: 2 },
   top: { flexDirection: 'row', justifyContent: 'space-between', gap: space.s2 },

@@ -5,6 +5,8 @@ import { FixtureTransport } from '../src/transport/fixture';
 import { ItemKind, Verdict, type Item, type Proposal } from '../src/transport/types';
 import { brand, face, space } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
+import { Column } from '../src/layout';
+import { inColumn } from '../src/ui/Centered';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { PixelCover } from '../src/ui/PixelCover';
 import { Row } from '../src/ui/Row';
@@ -59,7 +61,7 @@ function Connect() {
   );
 }
 
-export default function Onboarding() {
+function Onboarding() {
   const { finishOnboarding } = useApp();
   const [step, setStep] = useState(0);
   const [items, setItems] = useState<Item[]>([]);
@@ -113,3 +115,5 @@ const styles = StyleSheet.create({
   body: { color: brand.ink2, fontFamily: face.body, fontSize: 18, lineHeight: 27, letterSpacing: -0.2 },
   actions: { gap: space.s2 }
 });
+
+export default inColumn(Onboarding, Column.Form);

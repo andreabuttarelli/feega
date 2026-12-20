@@ -5,6 +5,8 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { useApp } from '../src/app-state';
 import { brand, face, font, radius, space } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
+import { Column } from '../src/layout';
+import { inColumn } from '../src/ui/Centered';
 import { ConnectionKind } from '../src/transport/connect';
 import { parsePairing } from '../src/transport/host-pair';
 import { HostKind, listHosts, type Host } from '../src/transport/relay';
@@ -14,7 +16,7 @@ enum Mode {
   Scan = 'scan'
 }
 
-export default function Connect() {
+function Connect() {
   const { use, tryDemo, api } = useApp();
   const router = useRouter();
   const [mode, setMode] = useState(Mode.Pick);
@@ -112,3 +114,5 @@ const styles = StyleSheet.create({
   input: { height: 52, borderRadius: 999, borderWidth: 1, borderColor: brand.lineStrong, color: brand.ink, paddingHorizontal: space.s5, fontFamily: face.body, fontSize: 17 },
   camera: { flex: 1, borderRadius: radius.lg }
 });
+
+export default inColumn(Connect, Column.Form);

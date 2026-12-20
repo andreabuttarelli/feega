@@ -2,14 +2,14 @@
   "expo": {
     "name": "Feega",
     "slug": "feega-mobile",
-    "scheme": "feega",
+    "scheme": "feega-mobile",
     "version": "0.0.1",
-    "orientation": "portrait",
+    "orientation": "default",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "app.feega.mobile",
-      "supportsTablet": false
+      "supportsTablet": true
     },
     "android": {
       "package": "app.feega.mobile"

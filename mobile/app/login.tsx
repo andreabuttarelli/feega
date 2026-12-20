@@ -3,10 +3,14 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '../src/app-state';
-import { AUTH_REDIRECT, sessionFromCallback } from '../src/auth/callback';
+import { finish } from '../src/auth/finish';
+import { isCallback, Runtime } from '../src/auth/redirect';
+import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
 import { supabase } from '../src/auth/supabase';
 import { brand, face, space } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
+import { Column } from '../src/layout';
+import { inColumn } from '../src/ui/Centered';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { GithubLogo, GoogleLogo } from '../src/ui/Logos';
 import { PixelCover } from '../src/ui/PixelCover';
@@ -18,45 +22,35 @@ type Provider = 'github' | 'google';
 const COVER_HEIGHT = 150;
 const COVER_SEED = 5;
 
-async function finish(link: string): Promise<string | null> {
-  const result = sessionFromCallback(link);
-  if (result.kind === 'error') {
-    return result.message;
-  }
-
-  const { error } =
-    result.kind === 'tokens'
-      ? await supabase.auth.setSession({ access_token: result.accessToken, refresh_token: result.refreshToken })
-      : await supabase.auth.exchangeCodeForSession(result.code);
-
-  return error?.message ?? null;
-}
-
-export default function Login() {
+function Login() {
   const [email, setEmail] = useState('');
   const [note, setNote] = useState('');
   const incoming = Linking.useURL();
   const { tryDemo } = useApp();
 
   useEffect(() => {
-    if (incoming && incoming.startsWith(AUTH_REDIRECT)) {
+    if (incoming && isCallback(incoming, redirectHere())) {
       finish(incoming).then((problem) => problem && setNote(problem));
     }
   }, [incoming]);
 
   const magic = async () => {
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: AUTH_REDIRECT } });
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirectHere() } });
     setNote(error ? error.message : 'check your email and open the link on this phone.');
   };
 
   const oauth = async (provider: Provider) => {
-    const { data, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: AUTH_REDIRECT, skipBrowserRedirect: true } });
+    const { data, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectHere(), skipBrowserRedirect: runtimeHere() !== Runtime.Web } });
     if (error || !data.url) {
       setNote(error?.message ?? 'could not start sign-in.');
       return;
     }
 
-    const result = await WebBrowser.openAuthSessionAsync(data.url, AUTH_REDIRECT);
+    if (runtimeHere() === Runtime.Web) {
+      return;
+    }
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectHere());
     if (result.type !== 'success') {
       return;
     }
@@ -91,3 +85,5 @@ const styles = StyleSheet.create({
   input: { height: 52, borderRadius: 999, borderWidth: 1, borderColor: brand.lineStrong, color: brand.ink, paddingHorizontal: space.s5, fontFamily: face.body, fontSize: 17 },
   note: { color: brand.ink2, fontFamily: face.body, fontSize: 15 }
 });
+
+export default inColumn(Login, Column.Form);

@@ -5,6 +5,8 @@ import { useApp } from '../src/app-state';
 import { brand, face, radius, space } from '../src/theme';
 import { Recovery } from '../src/transport/reconnect';
 import { Button, ButtonLook } from '../src/ui/Button';
+import { Column } from '../src/layout';
+import { inColumn } from '../src/ui/Centered';
 
 const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
   [Reach.SignedOut]: 'session expired, sign in again',
@@ -17,7 +19,7 @@ const OFFLINE_NOTE: Record<Recovery, string> = {
   [Recovery.Repair]: 'offline, pair again'
 };
 
-export default function Settings() {
+function Settings() {
   const { session, account, linked, demo, drop, signOut } = useApp();
   const router = useRouter();
   const known = account?.reach === Reach.Ok ? account.account : null;
@@ -70,3 +72,5 @@ const styles = StyleSheet.create({
   offline: { color: brand.accent, fontFamily: face.body, fontSize: 14 },
   remove: { color: brand.accent, fontFamily: face.strong, fontSize: 15 }
 });
+
+export default inColumn(Settings, Column.List);

@@ -7,6 +7,8 @@ import { useTransport } from '../../src/transport/context';
 import { ProposalState, Verdict, type Proposal } from '../../src/transport/types';
 import { brand, font, radius, space } from '../../src/theme';
 import { SwipeCard, type CardHandle } from '../../src/ui/SwipeCard';
+import { Column } from '../../src/layout';
+import { inColumn } from '../../src/ui/Centered';
 
 const UNDO_WINDOW_MS = 4000;
 const STACK_SHOWN = 3;
@@ -24,7 +26,7 @@ const VERDICT_LABEL: Record<Verdict, string> = {
 
 type Decision = { proposal: Proposal; verdict: Verdict; timer: ReturnType<typeof setTimeout> };
 
-export default function Swipes() {
+function Swipes() {
   const transport = useTransport();
   const { project } = useApp();
   const [queue, setQueue] = useState<Proposal[]>([]);
@@ -154,3 +156,5 @@ const styles = StyleSheet.create({
   undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 10, borderWidth: 1, borderColor: brand.line, borderRadius: radius.full, backgroundColor: brand.card },
   undoText: { color: brand.ink2, fontSize: font.xs }
 });
+
+export default inColumn(Swipes, Column.Form);

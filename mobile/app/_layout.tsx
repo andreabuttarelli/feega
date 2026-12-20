@@ -16,6 +16,7 @@ function Routes() {
 
   return (
     <Stack screenOptions={{ headerStyle: { backgroundColor: brand.bg }, headerShadowVisible: false, headerTintColor: brand.ink, contentStyle: { backgroundColor: color.backdrop } }}>
+      <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
       <Stack.Protected guard={!onboarded && !signedIn && !demo}>
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       </Stack.Protected>

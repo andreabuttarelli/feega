@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AUTH_REDIRECT, sessionFromCallback } from './callback';
+import { sessionFromCallback } from './callback';
 
 describe('sessionFromCallback', () => {
-  it('uses the feega:// scheme the desktop app already allows', () => {
-    expect(AUTH_REDIRECT).toBe('feega://auth/callback');
-  });
-
   it('reads tokens from the url fragment', () => {
     expect(sessionFromCallback('feega://auth/callback#access_token=a&refresh_token=r&token_type=bearer')).toEqual({ kind: 'tokens', accessToken: 'a', refreshToken: 'r' });
   });

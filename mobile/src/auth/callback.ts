@@ -1,5 +1,3 @@
-export const AUTH_REDIRECT = 'feega://auth/callback';
-
 export type CallbackResult = { kind: 'tokens'; accessToken: string; refreshToken: string } | { kind: 'code'; code: string } | { kind: 'error'; message: string };
 
 const NO_SESSION = 'The sign-in link had no session.';
