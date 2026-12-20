@@ -45,6 +45,18 @@ export function installArgsOf(prefix: string, platform: string, arch: string): s
   return ['install', '--prefix', prefix, '--omit=optional', '--no-audit', '--no-fund', '--no-package-lock', `${ENGINE_PACKAGE}@${ENGINE_VERSION}`, `${prebuilt}@${ENGINE_VERSION}`, ...mic];
 }
 
+const ENGINE_BYTES = 11_500_000;
+const PREBUILT_BYTES = 4_400_000;
+const MIC_BYTES = 46_800_000;
+
+export function engineSourceOf(platform: string, arch: string): { what: string; bytes: number } {
+  const prebuilt = platformPackageOf(platform, arch);
+  const mic = CAPTURING_HOSTS.includes(platform);
+  const names = [ENGINE_PACKAGE, ...(prebuilt ? [prebuilt] : []), ...(mic ? [MIC_PACKAGE] : [])];
+
+  return { what: `npm packages ${names.join(', ')}`, bytes: ENGINE_BYTES + (prebuilt ? PREBUILT_BYTES : 0) + (mic ? MIC_BYTES : 0) };
+}
+
 export const prefixOf = (whisperDir: string) => join(whisperDir, PREFIX_DIR);
 
 export function nativeLoader(prefix: string): () => Promise<Native | null> {
