@@ -6,9 +6,9 @@
   import { Idle } from './avatar-motion';
   import { lookBook } from './look-book.svelte';
 
-  type Props = { seed: string; size?: number; label?: string; idle?: Idle; face?: AvatarFace; color?: string; busy?: boolean };
+  type Props = { seed: string; size?: number; label?: string; idle?: Idle; face?: AvatarFace; color?: string; busy?: boolean; avoid?: readonly AvatarFace[] };
 
-  let { seed, size = 22, label = '', idle = Idle.Off, face, color, busy = false }: Props = $props();
+  let { seed, size = 22, label = '', idle = Idle.Off, face, color, busy = false, avoid = [] }: Props = $props();
 
   const VIEW = 40;
   const SEED_RANGE = 1e9;
@@ -61,7 +61,7 @@
 
     const beat = () => {
       timer = 0;
-      const next = avatarBeatAt(beatStep++, seedNumber, performance.now() - startedAt, previous);
+      const next = avatarBeatAt(beatStep++, seedNumber, performance.now() - startedAt, previous, avoid);
       previous = next;
       beatFace = next.face;
       if (next.move) {
