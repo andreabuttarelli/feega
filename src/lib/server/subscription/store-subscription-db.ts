@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isMissingTable } from '$lib/server/db/missing-table';
 import { PutResult, type StoreSubscriptionPort, type StoreSubscriptionRow } from './store-subscription';
 
 const TABLE = 'billing_store_subscriptions';
@@ -8,6 +9,9 @@ export function storeSubscriptionPort(client: SupabaseClient): StoreSubscription
   return {
     get: async (orgId) => {
       const { data, error } = await client.from(TABLE).select('*').eq('org_id', orgId).maybeSingle();
+      if (isMissingTable(error)) {
+        return null;
+      }
       if (error) {
         throw new Error(`store subscription unreadable for ${orgId}: ${error.message}`);
       }
