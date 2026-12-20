@@ -8,6 +8,7 @@ import { AdapterState, AiState, MessageOrigin, ToView, type ChatRow, type ViewMe
 import { AcpId } from './acp-agents';
 import { aiChat, MAX_LIVE, type ChatRecord, type ChatRuns } from './ai-chat';
 import { imageStore } from './image-store';
+import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
@@ -99,6 +100,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     configured: (category, value) => void configured.push([category, value]),
     alerts: { raise: async (alert) => void raised.push(alert), clear: (id) => void cleared.push(id) },
     images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
+    attachments: (dir, id, files) => placeFiles({ root: dir, chat: id, files }),
     mcp: (_chat, agent) => (mcpFor.push(agent), [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]),
     agents: async () => [],
     skills,
@@ -114,6 +116,35 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
 
 let viewShown: string | null = null;
+
+describe('attachments', () => {
+  it('hands the agent the paths of the attached files, named like @file mentions', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null, [], undefined, undefined, [{ name: 'brief.pdf', data: Buffer.from('%PDF').toString('base64') }, { name: 'a.txt', path: join(t.root, 'a.txt') }, { name: 'assets', path: tmpdir() }]);
+    await done(t, 1);
+
+    const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+    expect(reply).toContain('@.feega/attachments/chat-1/brief.pdf');
+    expect(reply).toContain('@a.txt');
+    expect(reply).toContain(`@${tmpdir()} (folder, explore it with your tools)`);
+    expect(readFileSync(join(t.root, '.feega/attachments/chat-1/brief.pdf'), 'utf8')).toBe('%PDF');
+    t.chat.close();
+  });
+
+  it('shows the mentions in the transcript the user reads', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null, [], undefined, undefined, [{ name: 'a.txt', path: join(t.root, 'a.txt') }]);
+    await done(t, 1);
+
+    const user = t.saved()[0]?.items.find((i) => i.kind === ItemKind.User) as { text: string } | undefined;
+    expect(user?.text).toBe('@a.txt\n\necho');
+    t.chat.close();
+  });
+});
 
 describe('switching the provider mid-chat', () => {
   it('keeps the chat, marks the switch and hands the new provider the earlier conversation', async () => {

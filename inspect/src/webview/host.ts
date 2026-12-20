@@ -40,7 +40,7 @@ export const inVscode = typeof acquireVsCodeApi === 'function';
 
 export type ShellViews = { tabs: { id: string; title: string; closable: boolean }[]; active: string };
 
-export type DesktopShell = { report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void };
+export type DesktopShell = { pathOf: (file: File) => string | undefined; report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void };
 
 export const desktopShell = (window as unknown as { feegaDesktop?: Partial<DesktopShell> }).feegaDesktop as DesktopShell | undefined;
 

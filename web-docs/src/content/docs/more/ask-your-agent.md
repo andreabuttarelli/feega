@@ -84,6 +84,20 @@ The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behav
 
 The run's transcript is kept in `~/.feega/runs/<chat id>.jsonl` while the run lasts.
 
+## Attach files
+
+Drop any file or folder on the message box, paste files from the clipboard, or drag a file from the VS Code Explorer or an editor tab. While you drag, the box shows **Drop here**. VS Code only lets a webview take a drop while you hold Shift, so the box adds "Hold Shift to drop into Feega".
+
+| What you attach | What the agent gets |
+|---|---|
+| PNG, JPG, WebP, GIF | The image itself |
+| PDF, text and code files | A copy in `.feega/attachments/<chat>/` (git-ignored), named in the message like an `@file` mention |
+| A file from the Explorer, an editor tab or Finder (desktop app) | Its path, relative to the project, with a chip showing the file name |
+| A folder | Its absolute path, so the agent explores it. Nothing is copied |
+| Binary or unknown types | A copy, with a note that it may not be readable |
+
+A message takes up to 10 attachments, 5 of them images. Images can be up to 5 MB and other files up to 20 MB; folders have no size limit. When something is left out, the box says which file and why.
+
 ## Ask by voice
 
 On the canvas, a small mic sits inside the Ask agent pill. Click it, say what you want, click again: the words are transcribed locally in whatever language you spoke and sent with the element attached. Set up as in [Dictation](/more/chat-with-your-agent/#dictation).

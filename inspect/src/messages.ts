@@ -63,6 +63,7 @@ import type { SavedComponents } from './webview/component-props';
 import type { LastSession } from './webview/last-session';
 import type { AcpAgent, AcpId } from './host/ai/acp-agents';
 import type { AgentEvent, ChatUsage, ConfigView, ImageRef, ModeView, Picture } from './host/ai/agent-session';
+import type { Attached } from './attachments';
 import type { Alert } from './host/ai/agent-alert';
 import type { ConnectAction, Item } from './host/ai/transcript';
 import type { AgentEntry } from './agent-steps';
@@ -1218,7 +1219,7 @@ export type HostMessage =
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; connect?: ConnectAction[] }[] }
   | { kind: ToHost.ConnectApp; toolkit: string }
-  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; chat?: string; run?: AcpId; slug?: string; origin?: MessageOrigin; task?: TaskCard }
+  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; origin?: MessageOrigin; task?: TaskCard }
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel; chat?: string }

@@ -12,6 +12,8 @@ import { replayVia } from '../src/host/flow-agent.ts';
 import { viewAsker } from '../src/host/view-ask.ts';
 import { externalPages } from '../src/host/external-pages.ts';
 import { externalFront } from '../src/host/external-front.ts';
+import type { Attached } from '../src/attachments.ts';
+import { placeFiles } from '../src/host/ai/attachment-files.ts';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -338,6 +340,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         root: () => appRoot,
         agents: aiOverride.agents ?? (async () => []),
         mcp: () => [],
+        attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
         images: imageStore({ dir: process.env.CHAT_IMAGES_DIR ?? join(tmpdir(), 'feega-harness-images'), maxBytes: IMAGE_CAP_BYTES }),
         alerts: { raise: async () => undefined, clear: () => undefined },
         confirm: async () => true,
@@ -612,10 +615,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await ai?.switchAgent(switching.agent, switching.chat);
     }
     if (m.kind === ToHost.AiSend) {
-      const sending = m as unknown as { context: string | null; images: Picture[]; run?: AcpId; chat?: string; origin?: MessageOrigin; task?: TaskCard };
+      const sending = m as unknown as { context: string | null; images: Picture[]; files?: Attached[]; run?: AcpId; chat?: string; origin?: MessageOrigin; task?: TaskCard };
       const by = sending.origin === MessageOrigin.Feega ? { origin: sending.origin, task: sending.task } : undefined;
       !sending.run && runs && (await ai?.isolate(sending.chat, m.text!));
-      void (sending.run && !sending.chat ? ai?.sendRun(sending.run, m.text!, sending.context, sending.images, null, by) : ai?.send(m.text!, sending.context, sending.images, sending.chat, by));
+      void (sending.run && !sending.chat ? ai?.sendRun(sending.run, m.text!, sending.context, sending.images, null, by, sending.files) : ai?.send(m.text!, sending.context, sending.images, sending.chat, by, sending.files));
     }
     if (m.kind === ToHost.AgentTasks) {
       const { tasks } = m as unknown as { tasks: { slug: string; text: string; connect?: never[] }[] };

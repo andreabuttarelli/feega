@@ -14,6 +14,7 @@ import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
 import { isPolicy, type Policy } from './permission-policy';
 import { AgentEventKind, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import type { Attached } from '../../attachments';
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
 import { turnWatch, type TurnWatch } from './turn-changes';
@@ -66,7 +67,7 @@ type Turn = { run: Run; chain: string[] };
 
 type Peer = { from: PeerFrom; kind: PeerKind; turn: Turn };
 
-type Input = { text: string; context: string | null; images: Picture[]; peer?: Peer; by?: Sender };
+type Input = { text: string; context: string | null; images: Picture[]; files?: Attached[]; peer?: Peer; by?: Sender };
 
 const PEER_PREFIX: Record<PeerKind, PeerPrefix> = { [PeerKind.Message]: PeerPrefix.Message, [PeerKind.Reply]: PeerPrefix.Reply };
 
@@ -102,6 +103,7 @@ export type AiChatDeps = {
   policy: { get: () => Policy; set: (policy: Policy) => void };
   store: ChatStore;
   images: ImageStore;
+  attachments?: (root: string, chat: string, files: Attached[]) => Promise<string[]>;
   now: () => number;
   newId: () => string;
   created: (chats: number, live: number) => void;
@@ -482,17 +484,17 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
-  async function send(text: string, context: string | null, images: Picture[] = [], id?: string, by?: Sender): Promise<Outcome> {
+  async function send(text: string, context: string | null, images: Picture[] = [], id?: string, by?: Sender, files: Attached[] = []): Promise<Outcome> {
     const chat = target(id);
     if (!chat) {
       failed(NOT_STARTED);
       return { error: NOT_STARTED };
     }
 
-    return sendIn(chat, { text, context, images, by });
+    return sendIn(chat, { text, context, images, files, by });
   }
 
-  async function sendRun(agent: AcpId, text: string, context: string | null, images: Picture[] = [], role: RoleStart | null = null, by?: Sender): Promise<boolean> {
+  async function sendRun(agent: AcpId, text: string, context: string | null, images: Picture[] = [], role: RoleStart | null = null, by?: Sender, files: Attached[] = []): Promise<boolean> {
     load();
     const checkout = await deps.runs?.begin(labelOf(agent), by?.task?.title ?? text);
     if (!deps.runs || !checkout) {
@@ -515,7 +517,7 @@ export function aiChat(deps: AiChatDeps) {
     persist();
     deps.created(chats.size, live().length);
     state(chat);
-    await sendIn(chat, { text, context, images, by });
+    await sendIn(chat, { text, context, images, files, by });
 
     return true;
   }
@@ -628,7 +630,7 @@ export function aiChat(deps: AiChatDeps) {
     return outcomeOf(chat, record.items.slice(retryFrom));
   }
 
-  async function sendIn(chat: Chat, { text, context, images, peer, by }: Input, tried: string[] = []): Promise<Outcome> {
+  async function sendIn(chat: Chat, { text: typed, context, images, files = [], peer, by }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
     await untilOpened(chat);
     const refs = await deps.images.save(images);
@@ -637,11 +639,13 @@ export function aiChat(deps: AiChatDeps) {
       state(chat);
       return { error: `${labelOf(record.agent)} could not start.` };
     }
+    const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), record.id, files)) ?? []) : [];
+    const text = [...mentions, typed].join('\n\n');
     const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), text].filter((part) => part !== null).join('\n\n');
     const prompted = await framed(chat, body);
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, by);
-    record.title ||= titleFor(text, by);
+    record.title ||= titleFor(typed, by);
     record.updatedAt = deps.now();
     chat.turn = peer?.turn ?? freshTurn(chat);
     chat.quiet = peer !== undefined && record.id !== active;

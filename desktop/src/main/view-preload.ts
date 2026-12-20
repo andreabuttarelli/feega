@@ -1,9 +1,10 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { Channel } from './types';
 
 contextBridge.exposeInMainWorld('feegaDesktop', {
+  pathOf: (file: File): string => webUtils.getPathForFile(file),
   show: (alert: Alert): Promise<void> => ipcRenderer.invoke(Channel.Alert, alert),
   clear: (chat: string) => void ipcRenderer.invoke(Channel.AlertClear, chat),
   report: (summary: ReportSummary) => void ipcRenderer.invoke(Channel.Report, summary),

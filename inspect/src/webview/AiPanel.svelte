@@ -41,11 +41,15 @@
   import X from '@lucide/svelte/icons/x';
   import { AiState, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
   import { SwitchPhase } from '../host/tree-switch';
-  import { request } from './host';
+  import { desktopShell, inVscode, request } from './host';
   import { ai, aiAnswered, aiSaid, claimNext, type ChatState } from './ai-state.svelte';
   import { ChipIcon, ContextClearReason, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
-  import { ACCEPT, REFUSALS, SCREENSHOT_MIME, addPictures, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages, type Refusal } from './ai-images';
+  import { ACCEPT, SCREENSHOT_MIME, bytesOf, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages } from './ai-images';
+  import { Kind, admit, kindOf, unreadable, type Attached } from '../attachments';
+  import { carriesFiles, intakesOfDrop, intakesOfFiles, type Intake } from './ai-intake';
+  import FileIcon from '@lucide/svelte/icons/file';
+  import Upload from '@lucide/svelte/icons/upload';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, sendBlock, statusOf, valueName } from './ai-view';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
@@ -86,7 +90,9 @@
   let text = $state('');
   let dropped = $state<string | null>(null);
   let pictures = $state<Picture[]>([]);
-  let refusal = $state<Refusal | null>(null);
+  let files = $state<Attached[]>([]);
+  let refusals = $state<string[]>([]);
+  let dragging = $state(false);
   let zoomed = $state<Picture | null>(null);
   let fileInput = $state<HTMLInputElement>();
   let shooting = $state(false);
@@ -277,7 +283,7 @@
       return;
     }
     aiSaid(question, chip ? context : null, store);
-    const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (isolated ? (ai.runContext ?? context) : context) : null, images: pictures };
+    const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (isolated ? (ai.runContext ?? context) : context) : null, images: pictures, files };
     isolated ? host({ ...message, run: store.agent as AcpId }) : tohost(message);
     ai.run = false;
     ai.runContext = null;
@@ -286,26 +292,48 @@
     }
     text = '';
     pictures = [];
-    refusal = null;
+    files = [];
+    refusals = [];
     attempted = false;
   }
 
   async function shoot() {
     shooting = true;
     const shot = await capture();
-    attachPictures(shot === null ? [] : [{ mimeType: SCREENSHOT_MIME, data: shot }]);
+    await receive(shot === null ? [] : [pictureIntake('screenshot.png', { mimeType: SCREENSHOT_MIME, data: shot })]);
     shooting = false;
   }
 
-  function attachPictures(incoming: Picture[]) {
-    const added = addPictures(pictures, incoming, store.images);
-    pictures = added.pictures;
-    refusal = added.refusal;
+  async function receive(incoming: Intake[]) {
+    const { accepted, refusals: left } = admit({ images: pictures.length, total: pictures.length + files.length }, incoming, store.images);
+    const failed: string[] = [];
+
+    for (const item of accepted) {
+      if (item.path) {
+        files = [...files, { name: item.name, path: item.path }];
+        continue;
+      }
+
+      const data = item.data ?? (await readAsBase64(item.file!).catch(() => null));
+      if (data === null) {
+        failed.push(unreadable(item.name));
+        continue;
+      }
+
+      if (kindOf(item.name, item.mimeType) === Kind.Image) {
+        pictures = [...pictures, { mimeType: item.mimeType || mimeOfName(item.name), data }];
+        continue;
+      }
+
+      files = [...files, { name: item.name, data }];
+    }
+
+    refusals = [...left, ...failed];
   }
 
-  async function attachFiles(files: File[]) {
-    attachPictures(await Promise.all(files.map(async (file) => ({ mimeType: file.type || mimeOfName(file.name), data: await readAsBase64(file) }))));
-  }
+  const pictureIntake = (name: string, picture: Picture): Intake => ({ name, mimeType: picture.mimeType, size: bytesOf(picture.data), data: picture.data });
+
+  const attachFiles = (picked: File[]) => receive(intakesOfFiles(picked, desktopShell?.pathOf));
 
   function chooseImages() {
     plus = false;
@@ -323,27 +351,45 @@
   }
 
   function onpaste(e: ClipboardEvent) {
-    const files = [...(e.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'));
-    if (!files.length) {
+    const pasted = [...(e.clipboardData?.files ?? [])];
+    if (!pasted.length) {
       return;
     }
     e.preventDefault();
-    void attachFiles(files);
+    void attachFiles(pasted);
+  }
+
+  let dragDepth = 0;
+
+  function ondragenter(e: DragEvent) {
+    if (!carriesFiles(e.dataTransfer?.types ?? [])) {
+      return;
+    }
+    e.preventDefault();
+    dragDepth++;
+    dragging = true;
+  }
+
+  function ondragleave() {
+    dragDepth = Math.max(0, dragDepth - 1);
+    dragging = dragDepth > 0;
   }
 
   function ondragover(e: DragEvent) {
-    if (e.dataTransfer?.types.includes('Files')) {
+    if (carriesFiles(e.dataTransfer?.types ?? [])) {
       e.preventDefault();
     }
   }
 
   function ondrop(e: DragEvent) {
-    const files = [...(e.dataTransfer?.files ?? [])];
-    if (!files.length) {
+    dragDepth = 0;
+    dragging = false;
+    const transfer = e.dataTransfer;
+    if (!transfer || !carriesFiles(transfer.types)) {
       return;
     }
     e.preventDefault();
-    void attachFiles(files);
+    void receive(intakesOfDrop({ types: transfer.types, getData: (type) => transfer.getData(type), files: [...transfer.files] }, desktopShell?.pathOf));
   }
 
   const asked = new Set<string>();
@@ -361,7 +407,7 @@
     }
     const picked = ai.picked;
     ai.picked = [];
-    attachPictures(picked.map((p) => ({ mimeType: mimeOfName(p.name), data: p.data })));
+    void receive(picked.map((p) => pictureIntake(p.name, { mimeType: mimeOfName(p.name), data: p.data })));
   });
 
   $effect(() => {
@@ -635,13 +681,23 @@
 
   <div class="dock">
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
-  <div class="composer" role="group" aria-label="Message composer" {ondragover} {ondrop}>
+  <div class="composer" role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
+    {#if dragging}
+      <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
+    {/if}
     <input type="file" class="file" accept={ACCEPT} multiple tabindex="-1" aria-hidden="true" data-testid="ai-file" bind:this={fileInput} onchange={onfiles} />
     {#if isolated}
       <p class="run-note" data-testid="ai-run-note" role="status">{RUN_NOTE} <button type="button" class="link" data-testid="ai-run-off" onclick={() => (ai.run = false)}>Edit directly</button></p>
     {/if}
     {#if chip}
       <span class="chip" data-testid="ai-chip" title={chip.title}>{@render chipBody(chip)}<button type="button" aria-label="Remove the selection from the message" onclick={() => ((dropped = context), onclearcontext(ContextClearReason.Dismissed))}><X size={11} /></button></span>
+    {/if}
+    {#if files.length}
+      <div class="shots" data-testid="ai-files">
+        {#each files as file, at (at)}
+          <span class="chip" data-testid="ai-file-chip" title={'path' in file ? file.path : file.name}><FileIcon size={11} /><span class="chip-name">{file.name}</span><button type="button" aria-label="Remove {file.name}" onclick={() => (files = files.filter((_, i) => i !== at))}><X size={11} /></button></span>
+        {/each}
+      </div>
     {/if}
     {#if pictures.length}
       <div class="shots" data-testid="ai-shots">
@@ -650,8 +706,10 @@
         {/each}
       </div>
     {/if}
-    {#if refusal}
-      <p class="refusal" role="status" data-testid="ai-image-notice">{REFUSALS[refusal]}</p>
+    {#if refusals.length}
+      <div class="refusals" role="status" data-testid="ai-image-notice">
+        {#each refusals as message (message)}<p class="refusal">{message}</p>{/each}
+      </div>
     {/if}
     {#if block}
       <div class="block" role="status" data-testid="ai-block" data-block={block}>
@@ -1377,6 +1435,40 @@
     display: none;
   }
 
+  .refusals {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .chip-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .drop {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border: 1px dashed var(--ui-accent);
+    border-radius: var(--ui-radius-md);
+    background: color-mix(in srgb, var(--ui-accent) 12%, var(--ui-input));
+    color: var(--ui-accent);
+    font-size: var(--ui-text-xs);
+    pointer-events: none;
+  }
+
+  .drop-hint {
+    color: var(--ui-text-2);
+  }
+
   .refusal {
     margin: 0;
     color: var(--ui-orange);
@@ -1762,6 +1854,7 @@
 
   .composer {
     --landing-orange: #ff5100;
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 6px;

@@ -179,6 +179,7 @@ import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host
 import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
 import { imageStore } from './ai/image-store';
+import { placeFiles } from './ai/attachment-files';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
 import { policyOf } from './ai/permission-policy';
@@ -597,6 +598,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm }),
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
+    attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
     images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
     now: Date.now,
     newId: randomUUID,
@@ -862,7 +864,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const asked = m.run && !m.chat ? m.run : null;
     const isolate = asked !== null && checkoutNow() === AgentCheckout.Worktree;
     const role = asked ? await roleOf(m.slug) : null;
-    const started = asked && isolate ? await ai.sendRun(asked, m.text, m.context, m.images, role, authored(m)) : false;
+    const started = asked && isolate ? await ai.sendRun(asked, m.text, m.context, m.images, role, authored(m), m.files) : false;
     if (isolate && !started) {
       void platform.notify(NOT_ISOLATED);
     }
@@ -874,7 +876,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       void platform.notify(NOT_ISOLATED);
     }
     if (!started) {
-      await ai.send(m.text, m.context, m.images, m.chat, authored(m));
+      await ai.send(m.text, m.context, m.images, m.chat, authored(m), m.files);
     }
   }
 
