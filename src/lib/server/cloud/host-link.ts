@@ -56,7 +56,7 @@ export async function issueHostToken(db: SupabaseClient, ask: LinkAsk, now: Date
   }
 
   const exp = Math.floor(now.getTime() / MS_PER_SECOND) + HOST_TOKEN_TTL_S;
-  const token = await signToken({ sid: host.id, role: 'host', sub: host.owner_user_id, org: host.org_id, exp, aud: Audience.Host }, key);
+  const token = await signToken({ sid: host.id, role: 'host', sub: host.owner_user_id, org: host.org_id, exp, aud: Audience.Host, perm: true }, key);
 
   return { link: Link.Token, token, origin: visitorOrigin(host.id), expiresIn: HOST_TOKEN_TTL_S };
 }

@@ -36,7 +36,7 @@ describe('issueHostToken', () => {
       throw new Error(`refused: ${issued.link}`);
     }
     const verdict = await verifyToken(issued.token, SECRET);
-    expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: ID, role: 'host', sub: 'owner', org: 'org-1', aud: Audience.Host } });
+    expect(verdict).toMatchObject({ check: TokenCheck.Valid, claims: { sid: ID, role: 'host', sub: 'owner', org: 'org-1', aud: Audience.Host, perm: true } });
     expect(issued.expiresIn).toBe(HOST_TOKEN_TTL_S);
     expect(db.tables.hosts[0]).toMatchObject({ last_seen_at: NOW.toISOString(), version: '0.9.0', platform: 'linux' });
   });
