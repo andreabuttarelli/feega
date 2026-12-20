@@ -1,3 +1,4 @@
+import { lower } from '../../lower';
 import { getFormatter, getTranslations, setRequestLocale } from 'next-intl/server';
 
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
@@ -19,6 +20,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
       <footer>
         <p>{footer('greeting', { name: 'Anna' })}</p>
         <a href="#pricing">{footer('pricing')}</a>
+        <small>{lower(footer('pricing'))}</small>
       </footer>
     </main>
   );

@@ -3,6 +3,7 @@ import { dataReason, dataSource, stringLiteral, type StringLiteral } from './dat
 import type { FileChange, ReadFile } from './files';
 import { loopLiteral } from './loop-field';
 import { UNTRACKED_ELEMENT } from './refusal';
+import { PLAIN, unwrapCall, type Wrapper } from './text-wrappers';
 
 export type TextWritten = { ok: true; change: FileChange } | { ok: false; reason: string; at?: LiveAt };
 
@@ -78,15 +79,51 @@ function rawText(raw: string, dom: string): string {
   return lead + dom.trim().split(LINE_BREAK).join(LINE_BREAK_MARKUP) + trail;
 }
 
-const literalOf = async (read: ReadFile, at: LiveAt, text: string, expression: string, instance?: number) =>
+type Shown = { literal: StringLiteral; wrapper: Wrapper };
+
+type Refusal = { reason: string; at?: LiveAt };
+
+type Looked = Shown | Refusal | null;
+
+const INLINE_LITERAL = /^(['"`])((?:\\.|(?!\1)[^\\])*)\1$/;
+
+const braced = (expression: string) => `{${expression}}`;
+
+function inlineLiteral(file: string, text: string, argument: string, start: number): StringLiteral | null {
+  const found = INLINE_LITERAL.exec(argument);
+  if (!found || (found[1] === '`' && found[2].includes('${'))) {
+    return null;
+  }
+
+  return { path: file, text, start: start + 1, end: start + 1 + found[2].length, quote: found[1], value: found[2] };
+}
+
+const boundLiteral = async (read: ReadFile, at: LiveAt, text: string, expression: string, instance?: number) =>
   (await stringLiteral(read, at.file, text, expression)) ?? (await loopLiteral(read, at, instance, expression));
 
+async function literalOf(read: ReadFile, at: LiveAt, text: string, expression: string, origin: number, instance?: number): Promise<Looked> {
+  const call = unwrapCall(expression);
+  const inline = call ? inlineLiteral(at.file, text, call.argument, origin + call.offset) : null;
+  if (call && inline) {
+    return { literal: inline, wrapper: call.wrapper };
+  }
+  const found = await boundLiteral(read, at, text, call ? braced(call.argument) : expression, instance);
+  if (found && 'reason' in found) {
+    return found;
+  }
+
+  return found ? { literal: found, wrapper: call?.wrapper ?? PLAIN } : null;
+}
+
 async function refusedExpression(read: ReadFile, text: string, file: string, expression: string, offset: number): Promise<LiteralWritten> {
-  const data = await dataSource(read, file, text, expression);
+  const called = unwrapCall(expression);
+  const data = await dataSource(read, file, text, called ? braced(called.argument) : expression);
   if (data) {
     return { ok: false, reason: dataReason(data), at: data.at };
   }
-  return { ok: false, reason: `This text comes from \`${expression}\`.`, at: atOffset(text, offset, file) };
+  const where = atOffset(text, offset, file);
+
+  return { ok: false, reason: `This text comes from \`${expression}\`: edit it in ${file}:${where.line}`, at: where };
 }
 
 type Edit = { piece: number; replaced: string };
@@ -123,12 +160,12 @@ function editOf(doms: string[], was: string, value: string): Edit | 'none' | nul
 }
 
 async function segmentText(read: ReadFile, text: string, at: LiveAt, pieces: Piece[], innerStart: number, was: string, value: string, instance?: number): Promise<LiteralWritten> {
-  const found = await Promise.all(pieces.map((p) => (p.kind === Kind.Expression ? literalOf(read, at, text, p.raw, instance) : null)));
+  const found = await Promise.all(pieces.map((p) => (p.kind === Kind.Expression ? literalOf(read, at, text, p.raw, innerStart + p.start, instance) : null)));
   const refused = found.find((l) => l && 'reason' in l);
   if (refused && 'reason' in refused) {
     return { ok: false, ...refused };
   }
-  const literals = found as (StringLiteral | null)[];
+  const literals = found as (Shown | null)[];
   const unresolved = pieces.findIndex((p, i) => p.kind === Kind.Expression && !literals[i]);
   if (unresolved >= 0) {
     return refusedExpression(read, text, at.file, pieces[unresolved].raw, innerStart + pieces[unresolved].start);
@@ -142,7 +179,7 @@ async function segmentText(read: ReadFile, text: string, at: LiveAt, pieces: Pie
     if (p.kind === Kind.Tag) {
       return '';
     }
-    return collapse(p.kind === Kind.Expression ? literals[i]!.value : jsx ? jsxText(p.raw) : p.raw);
+    return collapse(p.kind === Kind.Expression ? literals[i]!.wrapper.shown(literals[i]!.literal.value) : jsx ? jsxText(p.raw) : p.raw);
   });
   const edit = editOf(doms, was, value);
   if (edit === 'none') {
@@ -154,7 +191,9 @@ async function segmentText(read: ReadFile, text: string, at: LiveAt, pieces: Pie
 
   const piece = pieces[edit.piece];
   if (piece.kind === Kind.Expression) {
-    return { ok: true, changes: [literalChange(literals[edit.piece]!, edit.replaced)] };
+    const { literal, wrapper } = literals[edit.piece]!;
+
+    return { ok: true, changes: [literalChange(literal, wrapper.stored(edit.replaced, doms[edit.piece], literal.value))] };
   }
   const from = innerStart + piece.start;
   const after = text.slice(0, from) + rawText(piece.raw, edit.replaced) + text.slice(from + piece.raw.length);
@@ -178,12 +217,12 @@ export async function literalText(read: ReadFile, at: LiveAt, value: string, was
   const inner = text.slice(end + 1, close);
   const wrapped = inner.match(WRAPPED);
   if (wrapped) {
-    const literal = await literalOf(read, at, text, wrapped[1], instance);
+    const literal = await literalOf(read, at, text, wrapped[1], end + 1 + inner.indexOf(wrapped[1]), instance);
     if (literal && 'reason' in literal) {
       return { ok: false, ...literal };
     }
     if (literal) {
-      return { ok: true, changes: [literalChange(literal, marked(value.trim()))] };
+      return { ok: true, changes: [literalChange(literal.literal, literal.wrapper.stored(marked(value.trim()), was, literal.literal.value))] };
     }
     return refusedExpression(read, text, at.file, wrapped[1], end + 1 + inner.indexOf(wrapped[1]));
   }

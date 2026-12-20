@@ -191,3 +191,84 @@ describe('the translations table in the editor host', () => {
     expect(await fileEdits(root).cell({ row, locale: 'it', value: 'Ciao' })).toMatchObject({ ok: false });
   });
 });
+
+describe('editing a translated text through a wrapper or another library', () => {
+  const edit = (root: string, file: string, needle: string, lang: string, value: string, was: string) =>
+    fileEdits(root).edit({ at: at(root, file, needle), prop: LiveProp.Text, value, was, locale: { lang } });
+  const read = (root: string, file: string) => readFileSync(join(root, file), 'utf8');
+
+  it('writes a svelte-i18n text into the json of the shown language only', async () => {
+    const root = copied('svelte-i18n-app');
+    const en = read(root, 'src/lib/i18n/en.json');
+    const out = await edit(root, SVELTE_PAGE, '<h1>', 'it', 'Progetta nel codice', 'Progetta nel tuo codice');
+
+    expect(out.ok).toBe(true);
+    expect(read(root, 'src/lib/i18n/it.json')).toContain('"title": "Progetta nel codice"');
+    expect(read(root, 'src/lib/i18n/en.json')).toBe(en);
+    expect(read(root, SVELTE_PAGE)).toContain("$_('home.title')");
+  });
+
+  it('writes the english catalog when the frame shows english', async () => {
+    const root = copied('svelte-i18n-app');
+    const it = read(root, 'src/lib/i18n/it.json');
+    await edit(root, SVELTE_PAGE, '<h1>', 'en', 'Design in code', 'Design in your codebase');
+
+    expect(read(root, 'src/lib/i18n/en.json')).toContain('"title": "Design in code"');
+    expect(read(root, 'src/lib/i18n/it.json')).toBe(it);
+  });
+
+  it('keeps the wrapper and the catalog casing of untouched words under lower() around $_', async () => {
+    const root = copied('svelte-i18n-app');
+    const out = await edit(root, SVELTE_PAGE, '<a href="#start">', 'it', 'parti ora', 'inizia ora');
+
+    expect(out.ok).toBe(true);
+    expect(read(root, 'src/lib/i18n/it.json')).toContain('"cta": "parti Ora"');
+    expect(read(root, SVELTE_PAGE)).toContain("lower($_('home.cta'))");
+  });
+
+  it('writes a react-i18next t() text and a Trans text into the shown language', async () => {
+    const root = copied('react-i18next-app');
+    const title = await edit(root, 'src/App.tsx', '<h1>', 'it', 'Progetta nel codice', 'Progetta nel tuo codice');
+    const lead = await edit(root, 'src/App.tsx', '<p>', 'it', 'Clicca e cambia', 'Clicca un testo e cambialo dove vive');
+    const file = read(root, 'public/locales/it/translation.json');
+
+    expect([title.ok, lead.ok]).toEqual([true, true]);
+    expect(file).toContain('"title": "Progetta nel codice"');
+    expect(file).toContain('"lead": "Clicca e cambia"');
+    expect(read(root, 'public/locales/en/translation.json')).toContain('Design in your codebase');
+  });
+
+  it('keeps lower() around t() and writes the catalog', async () => {
+    const root = copied('react-i18next-app');
+    const out = await edit(root, 'src/App.tsx', '<button>', 'en', 'start now', 'get started');
+
+    expect(out.ok).toBe(true);
+    expect(read(root, 'public/locales/en/translation.json')).toContain('"cta": "start now"');
+    expect(read(root, 'src/App.tsx')).toContain("lower(t('home.cta'))");
+  });
+
+  it('keeps lower() around a Paraglide message and writes messages/it.json', async () => {
+    const root = copied('sveltekit-paraglide');
+    const out = await edit(root, SVELTE_PAGE, '<small>', 'it', 'parti', 'inizia');
+
+    expect(out.ok).toBe(true);
+    expect(read(root, 'messages/it.json')).toContain('"cta_start": "parti"');
+    expect(read(root, SVELTE_PAGE)).toContain('lower(m.cta_start())');
+  });
+
+  it('keeps lower() around a next-intl message and writes messages/it.json', async () => {
+    const root = copied('next-intl-app');
+    const out = await edit(root, NEXT_PAGE, '<small>', 'it', 'listino', 'prezzi');
+
+    expect(out.ok).toBe(true);
+    expect(read(root, 'messages/it.json')).toContain('"pricing": "listino"');
+    expect(read(root, NEXT_PAGE)).toContain("lower(footer('pricing'))");
+  });
+
+  it('refuses a wrapped message with placeholders unless it is edited from the field', async () => {
+    const root = copied('svelte-i18n-app');
+    const out = await edit(root, SVELTE_PAGE, '<footer>', 'it', 'Ciao', 'Bentornato, Anna');
+
+    expect(out).toMatchObject({ ok: false });
+  });
+});

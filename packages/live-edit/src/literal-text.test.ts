@@ -25,7 +25,7 @@ describe('literalText', () => {
   it('refuses an expression and says where it is', async () => {
     const out = await literalText(read, { file: FILE, line: 5, col: 3 }, 'x');
 
-    expect(out).toEqual({ ok: false, reason: 'This text comes from `{subtitle}`.', at: { file: FILE, line: 5, col: 6 } });
+    expect(out).toEqual({ ok: false, reason: 'This text comes from `{subtitle}`: edit it in src/Hero.svelte:5', at: { file: FILE, line: 5, col: 6 } });
   });
 
   it('points at the definition of the data an each block reads', async () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { m } from '$lib/paraglide/messages.js';
+  import { lower } from '$lib/lower';
   import { getLocale } from '$lib/paraglide/runtime.js';
 
   let name = 'Anna';
@@ -16,5 +17,6 @@
   <footer>
     <p>{m.welcome_back({ name })}</p>
     <a href="#pricing">{m.nav_pricing()}</a>
+    <small>{lower(m.cta_start())}</small>
   </footer>
 </main>
