@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { NO_BLOCKS, type BlockList } from './hard-blocks';
 import { DEFAULT_EXPIRY_MS } from './approvals';
 import { DEFAULT_LIMITS, type Caps, type Limits } from './spend';
-import { isActionClass, isMode, tableOf, type Overrides, type PolicyTable, type Rules } from './policy-table';
+import { isActionClass, isMode, tableOf, type Caution, type Overrides, type PolicyTable, type Rules } from './policy-table';
 
 export const GOVERNANCE_FILE = join('.feega', 'governance.json');
 
@@ -48,10 +48,11 @@ export function parseGovernance(text: string): Governance {
   }
 }
 
-export const rulesFor = (governance: Governance, base: PolicyTable, agent: string): Rules => ({
+export const rulesFor = (governance: Governance, base: PolicyTable, agent: string, caution?: Caution): Rules => ({
   table: tableOf(base, governance.policy.default, governance.policy.agents[agent]),
   blocks: governance.blocks,
-  review: governance.autoReview
+  review: governance.autoReview,
+  caution
 });
 
 export function governanceReader(root: () => string): () => Governance {

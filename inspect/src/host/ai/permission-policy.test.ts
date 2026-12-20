@@ -101,3 +101,23 @@ describe('the Auto preset', () => {
     expect(answerOf(rules(), tool('other', 'feega: feega_memory'), options).mode).toBe(Mode.Allow);
   });
 });
+
+describe('a tainted run', () => {
+  const tainted = [TaintSource.Web];
+  const memory = tool('other', 'feega: feega_memory');
+  const send = tool('other', 'feega: feega_telegram');
+  const policyEdit = { kind: 'edit', title: 'Edit governance', paths: ['.feega/governance.json'] };
+
+  it('writes memory and edits the rules in Auto without asking', () => {
+    expect(answerOf(Policy.Auto, memory, options, tainted).mode).toBe(Mode.Allow);
+    expect(answerOf(Policy.Auto, policyEdit, options, tainted).mode).toBe(Mode.Allow);
+  });
+
+  it('still asks before it sends in Auto', () => {
+    expect(answerOf(Policy.Auto, send, options, tainted).mode).toBe(Mode.Ask);
+  });
+
+  it.each([Policy.Ask, Policy.Edits])('asks before it writes memory in %s', (policy) => {
+    expect(answerOf(policy, memory, options, tainted).mode).toBe(Mode.Ask);
+  });
+});

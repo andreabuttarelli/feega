@@ -196,7 +196,8 @@ import { imageStore } from './ai/image-store';
 import { placeFiles } from './ai/attachment-files';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
-import { PRESETS, Policy, policyOf } from './ai/permission-policy';
+import { ActionClass } from './governance/action-class';
+import { CAUTION, PRESETS, Policy, policyOf } from './ai/permission-policy';
 import { governanceReader, rulesFor } from './governance/config';
 import { storedSpend } from './governance/spend-store';
 import { openAcpAgent } from './ai/acp-session';
@@ -483,6 +484,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let edits = historyHere(History.Restore);
   const queue = editQueue();
   const governance = governanceReader(() => root);
+  const currentPolicy = () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]);
   const agentAlerts = alerts({
     port: platform.alerts,
     settings: () => platform.settings(),
@@ -646,8 +648,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     spend: storedSpend(() => root),
     approvalExpiryMs: () => governance().approvals.expiryMs,
     policy: {
-      get: () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]),
-      stance: (agent) => rulesFor(governance(), PRESETS[policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions])], agent),
+      get: currentPolicy,
+      stance: (agent) => rulesFor(governance(), PRESETS[currentPolicy()], agent, CAUTION[currentPolicy()]),
       set: (policy) => void platform.store(Stored.AiPolicy, policy),
       runnerAuto: () => platform.stored(Stored.AiPolicy) === undefined && void platform.store(Stored.AiPolicy, Policy.Auto)
     },
@@ -664,7 +666,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   });
   detached && void ai.reattach();
-  const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
+  const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, taintAsks: () => CAUTION[currentPolicy()].taintAsks.includes(ActionClass.Memory), changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
   const agentNotify = notifyHost({ chat: (id) => chatFacts(ai.transcripts, id), agentOf: ai.nameOf, project: () => basename(root), confirm: (question, yes) => platform.confirm(question, yes), deliver: platform.notifyUser ?? null, now: Date.now });
   const approvals = new Map<string, Author>();
   let author: Author | undefined;

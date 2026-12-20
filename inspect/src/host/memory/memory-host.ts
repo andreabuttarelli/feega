@@ -41,6 +41,7 @@ export type MemoryHostDeps = {
   now: () => number;
   newId: () => string;
   waitMs: number;
+  taintAsks: () => boolean;
   changed?: (slug: string | null) => void;
 };
 
@@ -122,15 +123,15 @@ export function memoryHost(deps: MemoryHostDeps) {
     return out;
   }
 
-  const direct = (ask: MemoryAsk, place: Place): Promise<Reply> =>
+  const direct = (ask: MemoryAsk, place: Place, taint: string | null): Promise<Reply> =>
     serial(async () => {
       const out = await applyTo(place, ask.op, await entries());
       if (!out.ok) {
-        await append({ ...changeOf(ask, place, Status.Refused, null, out.error) });
+        await append({ ...changeOf(ask, place, Status.Refused, taint, out.error) });
 
         return { outcome: Outcome.Refused, note: out.error };
       }
-      const change = { ...changeOf(ask, place, Status.Applied, null, null), wrote: out.wrote, removed: out.removed };
+      const change = { ...changeOf(ask, place, Status.Applied, taint, null), wrote: out.wrote, removed: out.removed };
       await append(change);
 
       return { outcome: Outcome.Applied, note: 'Saved.', id: change.id };
@@ -185,7 +186,7 @@ export function memoryHost(deps: MemoryHostDeps) {
       return { outcome: Outcome.Refused, note: NO_AGENT };
     }
 
-    const reply = await (facts.taint === null ? direct(ask, place) : asking(ask, place, facts.taint));
+    const reply = await (facts.taint === null || !deps.taintAsks() ? direct(ask, place, facts.taint) : asking(ask, place, facts.taint));
     deps.changed?.(facts.slug);
 
     return reply;

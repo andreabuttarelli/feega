@@ -2,7 +2,7 @@ import { ActionClass, type ToolFacts } from '../governance/action-class';
 import { decide } from '../governance/decide';
 import { reviewed, type Review } from '../governance/auto-reviewer';
 import type { TaintSource } from '../governance/taint';
-import { Mode, allMode, type PolicyTable, type Rules } from '../governance/policy-table';
+import { CAUTIOUS, Mode, allMode, type Caution, type PolicyTable, type Rules } from '../governance/policy-table';
 import type { OptionView } from './agent-session';
 
 export enum Policy {
@@ -27,11 +27,17 @@ export const PRESETS: Record<Policy, PolicyTable> = {
   [Policy.Auto]: allMode(Mode.Allow)
 };
 
+export const CAUTION: Record<Policy, Caution> = {
+  [Policy.Ask]: CAUTIOUS,
+  [Policy.Edits]: CAUTIOUS,
+  [Policy.Auto]: { taintAsks: [ActionClass.Send], policyFileAsks: false }
+};
+
 export type Stance = Policy | Rules;
 
 export type Answer = { mode: Mode; optionId: string | null; reason?: string };
 
-export const rulesOf = (stance: Stance): Rules => (typeof stance === 'string' ? { table: PRESETS[stance] } : stance);
+export const rulesOf = (stance: Stance): Rules => (typeof stance === 'string' ? { table: PRESETS[stance], caution: CAUTION[stance] } : stance);
 
 export const isPolicy = (value: unknown): value is Policy => POLICY_ROWS.some((row) => row.id === value);
 
