@@ -103,9 +103,7 @@ const MODE_AFTER_VIEW: Record<ViewKind, (mode: EditorMode, paged: boolean) => Ed
   [ViewKind.Focus]: () => EditorMode.Design
 };
 
-export type PickLanding = { focus: string | null; awaitsRoutes: boolean };
-
-export const landingOfPick = (next: SwitchMode, paged: string | null): PickLanding => (next === SwitchMode.Design ? { focus: paged, awaitsRoutes: paged === null } : { focus: null, awaitsRoutes: false });
+export const landingOfPick = (next: SwitchMode, paged: string | null, current: string): string | null => (next === SwitchMode.Design ? (paged ?? current) : null);
 
 export const modeAfterView = (view: ViewKind, mode: EditorMode, paged = false): EditorMode => MODE_AFTER_VIEW[view](mode, paged);
 

@@ -1,4 +1,5 @@
 import type { TalkEvent } from './talk/timeline';
+import type { Finding } from './host/ask-first/starters';
 import type { AgentDef } from './agents/agent-def';
 import type { FoundView } from './agents/agent-import/found';
 import type { AgentPoint } from './agents/agent-point';
@@ -28,6 +29,7 @@ import type { VariantsView } from './host/page-variants';
 import type { Proposal as ProposalRecord } from './host/proposals/proposal';
 import type { ProposalOverview } from './host/proposals/overview';
 import type { RoutineRow } from './host/routines/rows';
+import type { RoutineProblem } from './host/routines/store';
 import type { DynamicChoice, SharedChoice } from './host/variant-choice';
 import type { Account, ProblemView } from './host/invite/invite-problems';
 import type { Prepared, StepReport } from './host/invite/invite-types';
@@ -126,7 +128,7 @@ export type IconHit = { name: string; label?: string; source: IconSource; svg?: 
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
-export type Source = { file: string; line: number; col: number };
+export type Source = { file: string; line: number; col: number; endLine?: number };
 
 export enum MessageOrigin {
   User = 'user',
@@ -600,12 +602,14 @@ export enum ToHost {
   AiSwitch = 'ai-switch',
   AiSend = 'ai-send',
   AgentTasks = 'agent-tasks',
+  Propose = 'propose',
   ConnectApp = 'connect-app',
   Where = 'where',
   AiPickImage = 'ai-pick-image',
   AiImageGet = 'ai-image-get',
   AiCancel = 'ai-cancel',
   DictateProbe = 'dictate-probe',
+  VoiceAccept = 'voice-accept',
   DictateStart = 'dictate-start',
   DictateStop = 'dictate-stop',
   TalkStart = 'talk-start',
@@ -621,6 +625,8 @@ export enum ToHost {
   MemorySave = 'memory-save',
   MemoryDecide = 'memory-decide',
   AiOpen = 'ai-open',
+  OpenFile = 'open-file',
+  FileRefs = 'file-refs',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
   AgentAnswer = 'agent-answer',
@@ -821,6 +827,8 @@ export const TALK_NOTICES: Partial<Record<TalkState, string>> = {
   [TalkState.Unheard]: 'Could not read your words. Your recording is kept in .feega/talks'
 };
 
+export type VoiceDownload = { what: string; source: string; bytes: number };
+
 export enum DictationState {
   Unavailable = 'unavailable',
   NeedsSetup = 'needs-setup',
@@ -933,6 +941,7 @@ export enum ToView {
   AgentPause = 'agent-pause',
   AiState = 'ai-state',
   Dictation = 'dictation',
+  VoiceOffer = 'voice-offer',
   Talk = 'talk',
   TalkDone = 'talk-done',
   Partial = 'partial',
@@ -944,6 +953,7 @@ export enum ToView {
   Undone = 'undone',
   Patch = 'patch',
   AiPolicy = 'ai-policy',
+  FileRefs = 'file-refs',
   AiChats = 'ai-chats',
   Approvals = 'approvals',
   AiChat = 'ai-chat',
@@ -1285,13 +1295,15 @@ export type HostMessage =
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string }
   | { kind: ToHost.Where; where: ViewContext }
-  | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; connect?: ConnectAction[] }[] }
+  | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; offer: string; connect?: ConnectAction[] }[] }
+  | { kind: ToHost.Propose; agent: string; findings: Finding[]; text: string; task: TaskCard }
   | { kind: ToHost.ConnectApp; toolkit: string }
   | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; origin?: MessageOrigin; task?: TaskCard }
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel; chat?: string }
   | { kind: ToHost.DictateProbe }
+  | { kind: ToHost.VoiceAccept }
   | { kind: ToHost.DictateStart }
   | { kind: ToHost.DictateStop }
   | { kind: ToHost.TalkStart }
@@ -1308,6 +1320,8 @@ export type HostMessage =
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
   | { kind: ToHost.AiOpen; chat: string }
+  | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
+  | { kind: ToHost.FileRefs; paths: string[] }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
   | { kind: ToHost.AiRetry; chat?: string }
@@ -1445,7 +1459,7 @@ export type ViewMessage =
   | { kind: ToView.PageCreated; route: string }
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
-  | { kind: ToView.Routines; routines: RoutineRow[]; note?: string }
+  | { kind: ToView.Routines; routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }
   | { kind: ToView.UsageProps; component: string; values: Record<string, Json>; dynamic: string[]; spread: boolean }
@@ -1464,10 +1478,12 @@ export type ViewMessage =
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }
   | { kind: ToView.Partial; text: string }
+  | { kind: ToView.VoiceOffer; downloads: VoiceDownload[] }
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
+  | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }

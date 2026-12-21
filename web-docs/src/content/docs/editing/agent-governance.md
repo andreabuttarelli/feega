@@ -78,7 +78,7 @@ Tokens are what the agent reports as context used, so an agent that reports no u
 
 A web page, an email, a GitHub issue or comment, a webhook payload or a scraped page can carry instructions meant for the agent. When a run reads one, Feega marks the run as tainted and the chat shows a notice naming the source.
 
-A tainted run no longer sends outside the project or writes to memory on its own, even if the table says `allow`: Feega asks you first, and says why. Changing `.feega/governance.json` always asks, and a tainted run cannot write the file at all. Reading and editing project files go on as the table says. `block` stays `block`.
+A tainted run no longer sends outside the project on its own, even if the table says `allow`: Feega asks you first, and says why. In **Ask every time** and **Allow edits, ask for commands** it also asks before writing memory, changing `.feega/governance.json` always asks, and a tainted run cannot write the file at all. In **Auto**, a tainted run writes memory and edits `.feega/governance.json` without asking, and memory writes stay in `.feega/memory-log.jsonl` with what the run read. Reading and editing project files go on as the table says. `block` stays `block`.
 
 Feega recognises a source from the tool the agent used: a fetch, a web search, `curl` or `wget`, an email, GitHub or webhook tool, a scraper, `gh issue` or `gh pr`. A tool Feega cannot recognise does not taint the run.
 

@@ -4,7 +4,7 @@ import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
-import { PAGE_HEIGHT, PAINTED, geometryOf, whenPainted } from './paint-signal.js';
+import { PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
 import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
@@ -97,6 +97,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   if (win[INSTALLED]) {
     return;
   }
+  const pageHeight = heightMeter(win);
   if (!nested && watchPageMount(win)) {
     return;
   }
@@ -149,7 +150,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   function arrived(id, result) {
     if (result.ok) {
       toParent({ type: READY, path: result.path, restored: false, lang: doc.documentElement.lang });
-      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: doc.documentElement.scrollHeight });
+      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight() });
     }
     toParent({ type: NAVIGATED, id, ...result });
   }
@@ -365,14 +366,14 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     let reported = 0;
     let polls = 0;
     const timer = win.setInterval(() => {
-      const documentHeight = doc.documentElement.scrollHeight;
+      const documentHeight = pageHeight();
       documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight });
       reported = documentHeight;
       ++polls >= HEIGHT_POLL_COUNT && win.clearInterval(timer);
     }, HEIGHT_POLL_MS);
   }
   if (!nested) {
-    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: doc.documentElement.scrollHeight }));
+    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight() }));
   }
 }
 
@@ -460,6 +461,7 @@ function editText(win, target, request, reply, unsaved) {
     element.removeEventListener('keydown', onKey);
     element.removeEventListener('blur', onBlur);
     element.removeAttribute('contenteditable');
+    win.getSelection()?.removeAllRanges();
   };
 
   const finish = (extra = {}) => {

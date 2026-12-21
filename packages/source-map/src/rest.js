@@ -30,10 +30,23 @@ export function restable(win) {
     }
   };
 
+  let paused = [];
+
+  function pauseAnimations() {
+    paused = (win.document?.getAnimations?.() ?? []).filter((animation) => animation.playState === 'running');
+    paused.forEach((animation) => animation.pause());
+  }
+
+  function playAnimations() {
+    paused.forEach((animation) => animation.play());
+    paused = [];
+  }
+
   function wake() {
     const runs = [...held.values()];
     held.clear();
     runs.forEach((run) => native(run));
+    playAnimations();
   }
 
   return {
@@ -44,7 +57,9 @@ export function restable(win) {
       resting = on;
       if (!on) {
         wake();
+        return;
       }
+      pauseAnimations();
     }
   };
 }
@@ -61,7 +76,7 @@ function withoutBridge(win) {
 }
 
 export function restFrame(frame, on) {
-  const win = frame.contentWindow; console.log("RF", on, withoutBridge(win));
+  const win = frame.contentWindow;
   if (!win) {
     return;
   }

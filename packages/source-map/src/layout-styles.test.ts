@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { styleImportsOf } from './layout-styles.ts';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { styleImportsOf, layoutStylesOf } from './layout-styles.ts';
 
 describe('styleImportsOf', () => {
   it('takes the stylesheets a layout imports for their side effect', () => {
@@ -18,5 +21,27 @@ describe('styleImportsOf', () => {
 
   it('is empty for code with no imports', () => {
     expect(styleImportsOf('const a = 1', 'src/app/layout.tsx')).toEqual([]);
+  });
+});
+
+describe('fontsource imports', () => {
+  it('count as styles, since they carry the @font-face', () => {
+    expect(styleImportsOf("import '@fontsource/inter';\nimport '@fontsource-variable/inter/wght.css';\nimport { x } from '@fontsource/other';", 'src/main.tsx')).toEqual(['@fontsource/inter', '@fontsource-variable/inter/wght.css']);
+  });
+});
+
+describe('layoutStylesOf', () => {
+  it.each([
+    ['React/Vite entry', 'src/main.tsx'],
+    ['Vue entry', 'src/main.ts'],
+    ['Astro layout', 'src/layouts/Layout.astro'],
+    ['Next layout', 'app/layout.tsx']
+  ])('reads the stylesheets of the %s', (_name, file) => {
+    const root = mkdtempSync(join(tmpdir(), 'feega-styles-'));
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), "import './global.css';");
+
+    expect(layoutStylesOf(root)).toEqual([`/${dirname(file)}/global.css`]);
+    rmSync(root, { recursive: true, force: true });
   });
 });

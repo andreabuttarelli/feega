@@ -58,7 +58,9 @@ const classesOf = (open: string) => open.match(CLASS_ATTR)?.[2].split(/\s+/).fil
 
 const attrOf = (file: string) => (JSX_FILE.test(file) ? 'className' : 'class');
 
-const refused = (reason: string, at?: LiveAt): LiteralWritten => ({ ok: false, reason, at });
+type LiveWrittenRefusal = Extract<LiteralWritten, { ok: false }>;
+
+const refused = (reason: string, at?: LiveAt): LiveWrittenRefusal => ({ ok: false, reason, at });
 
 const variantOf = (set: Breakpoints, range: Range) => targetOf(set, rangeName(range.low, range.high))!.variant;
 
@@ -103,7 +105,7 @@ function readGroup(text: string, parent: ElementRange, style: TextStyle, set: Br
     if (!found) {
       return null;
     }
-    stem = 'stem' in found ? found.stem : stem;
+    stem = 'stem' in found && typeof found.stem === 'string' ? found.stem : stem;
     parts.push(found);
     at = span.end;
   }
@@ -139,8 +141,6 @@ function groupAt(text: string, start: number, ask: VariantAsk): Group | LiveWrit
   const stem = freeStem(text, classesOf(open)[0] ?? element.tag);
   return { parent: element, parts: [{ device: null, extras: [], raw: raw.trim(), text: flat(raw) }], stem };
 }
-
-type LiveWrittenRefusal = Extract<LiteralWritten, { ok: false }>;
 
 const isRefusal = (found: Group | LiveWrittenRefusal): found is LiveWrittenRefusal => 'reason' in found;
 

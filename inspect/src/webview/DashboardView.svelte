@@ -103,7 +103,7 @@
   {#if cell.kind === CellView.Chip}
     <span class="chip" data-color={cell.color} data-testid="cell-chip">{cell.text}</span>
   {:else if cell.kind === CellView.Check}
-    <span class="check" data-on={cell.on} title={cell.text} aria-label={cell.text} data-testid="cell-check">{cell.on ? '✓' : '·'}</span>
+    <span class="check" data-on={cell.on} title={cell.text} aria-label={cell.text} data-testid="cell-check">{cell.on ? '✓' : '–'}</span>
   {:else if cell.kind === CellView.Link}
     <a href={cell.href} rel="noopener noreferrer" data-testid="cell-link" onclick={(event) => (event.preventDefault(), onlink?.(cell.href))}>{cell.text}</a>
   {:else if cell.kind === CellView.Initials}
@@ -926,7 +926,7 @@
   }
 
   .check {
-    color: var(--ui-text-3);
+    color: var(--ui-text-2);
   }
 
   .check[data-on='true'] {

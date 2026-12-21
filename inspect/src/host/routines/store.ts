@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { writeAtomic } from '../settings-safe/atomic-write';
 import { Outcome } from './outcome';
 import type { NextRuns } from './ticker';
-import { parseRoutine, serializeRoutine, type Routine, type TriggerKind } from './routine';
+import { parseRoutine, routineProblem, serializeRoutine, type Routine, type TriggerKind } from './routine';
 
 export { Outcome };
 
@@ -25,6 +25,22 @@ export async function loadRoutines(root: string): Promise<Routine[]> {
   const loaded = await Promise.all(names.map(async (name) => parseRoutine(name.slice(0, -SUFFIX.length), await readFile(fileOf(root, name), 'utf8').catch(() => ''))));
 
   return loaded.filter((routine): routine is Routine => routine !== null);
+}
+
+export type RoutineProblem = { id: string; problem: string };
+
+export async function loadProblems(root: string): Promise<RoutineProblem[]> {
+  const names = (await readdir(fileOf(root, '')).catch(() => [] as string[])).filter((name) => name.endsWith(SUFFIX) && !name.startsWith('.') && !name.endsWith(RUNS_SUFFIX)).sort();
+  const found = await Promise.all(
+    names.map(async (name) => {
+      const id = name.slice(0, -SUFFIX.length);
+      const problem = routineProblem(id, await readFile(fileOf(root, name), 'utf8').catch(() => ''));
+
+      return problem === null ? [] : [{ id, problem }];
+    })
+  );
+
+  return found.flat();
 }
 
 export async function ignoreLocal(root: string): Promise<void> {

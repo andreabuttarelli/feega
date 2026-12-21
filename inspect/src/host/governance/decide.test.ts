@@ -13,6 +13,16 @@ describe('a decision', () => {
     expect(decide(rules, { kind: 'execute', title: 'npm test', command: 'npm test' }).mode).toBe(Mode.Ask);
   });
 
+  it('says why a class set to block is refused', () => {
+    const rules = { table: { ...allMode(Mode.Allow), [ActionClass.Network]: Mode.Block } };
+
+    expect(decide(rules, { kind: 'fetch', title: 'Fetch https://example.com' })).toEqual({ mode: Mode.Block, actionClass: ActionClass.Network, reason: 'Blocked by your rules: network is set to block.' });
+  });
+
+  it('gives no reason for approving, which is always blocked', () => {
+    expect(decide(everythingAllowed, { kind: 'other', title: 'feega_proposal_approve' }).reason).toBeUndefined();
+  });
+
   it('blocks a hard-blocked command whatever the table says', () => {
     const decision = decide(everythingAllowed, { kind: 'execute', title: 'rm', command: 'rm -rf /' });
 

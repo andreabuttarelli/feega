@@ -6,7 +6,7 @@ import { StateWay, type SnapJob } from './canvas-snaps';
 const fake = vi.hoisted(() => ({ hits: 1 }));
 const branches = [{ id: 'b1', parent: null, label: 'Menu', kind: 'menu', src: null, x: 0, y: 0, w: 1, h: 1, url: 'data:b', height: 900, capped: false }];
 
-vi.mock('./canvas-shot', () => ({ fullShotOf: vi.fn(async () => ({ snap: { url: 'data:p', height: 900, capped: false, hits: fake.hits } })), branchesOfFrame: vi.fn(async () => branches) }));
+vi.mock('./canvas-shot', () => ({ fullShotOf: vi.fn(async () => ({ snap: { url: 'data:p', height: 900, capped: false, hits: fake.hits } })), branchesOfFrame: vi.fn(async () => branches), originOfFrame: () => 'http://localhost', stillBlank: () => false }));
 
 type Frame = { name: string; style: Record<string, string>; src: string; contentWindow: { postMessage: ReturnType<typeof vi.fn> }; setAttribute: () => void; addEventListener: (name: string, fn: () => void) => void; remove: () => void };
 

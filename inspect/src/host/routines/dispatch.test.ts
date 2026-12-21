@@ -12,7 +12,7 @@ import { loadSignals } from '../signals/signal-store';
 import { DEFAULTS } from '../wake/settings';
 import type { Job, WakePorts } from '../wake/wake';
 import { dispatcher } from './dispatch';
-import { TriggerKind, type Routine } from './routine';
+import { Stance, TriggerKind, type Routine } from './routine';
 import { runRoutine } from './run';
 import { appendRun, loadRoutines, loadRuns, saveRoutine } from './store';
 
@@ -39,8 +39,8 @@ function project() {
     newId: () => 'p1',
     settings: { load: async () => DEFAULTS, save: async () => undefined }
   } as unknown as WakePorts;
-  const ports = { wake, now: Date.now, runs: { load: (id: string) => loadRuns(root, id), append: (id: string, run: Parameters<typeof appendRun>[2]) => appendRun(root, id, run) } };
-  const dispatch = dispatcher({ load: () => loadRoutines(root), run: (routine, event) => runRoutine(ports, routine, event), now: Date.now });
+  const ports = { wake, ask: async () => undefined, now: Date.now, runs: { load: (id: string) => loadRuns(root, id), append: (id: string, run: Parameters<typeof appendRun>[2]) => appendRun(root, id, run) } };
+  const dispatch = dispatcher({ load: () => loadRoutines(root), run: (routine, event) => runRoutine(ports, routine, event, Stance.Direct), now: Date.now });
   const sweep = () => scan(root, (baseline) => projectFacts({ root, routes: async () => ['/'], git: runnerOf('git'), now: Date.now }, baseline), (requests) => dispatch.signals(requests));
   const commit = () => {
     writeFileSync(join(root, 'b.txt'), '2');

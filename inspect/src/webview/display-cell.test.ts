@@ -18,6 +18,11 @@ describe('how a cell is drawn', () => {
     expect(view(display, 'weird')).toEqual({ kind: CellView.Chip, text: 'weird', color: Color.Gray });
   });
 
+  it('draws a boolean with no declared display as a check or a dash, never the word', () => {
+    expect(view(undefined, true)).toEqual({ kind: CellView.Check, on: true, text: 'Yes' });
+    expect(view(undefined, false)).toEqual({ kind: CellView.Check, on: false, text: 'No' });
+  });
+
   it('draws a boolean as a check or a dot', () => {
     expect(view({ kind: DisplayKind.Boolean }, true)).toEqual({ kind: CellView.Check, on: true, text: 'Yes' });
     expect(view({ kind: DisplayKind.Boolean }, false)).toEqual({ kind: CellView.Check, on: false, text: 'No' });

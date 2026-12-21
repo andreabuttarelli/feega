@@ -144,12 +144,16 @@ const DRAWERS: Record<DisplayKind, (display: Display, value: unknown, now: numbe
   }
 };
 
+const PLAIN_BOOLEAN: Display = { kind: DisplayKind.Boolean };
+
 export function cellView(display: Display | undefined, value: unknown, now: number): Cell {
   if (value === null || value === undefined || value === '') {
     return plain(EMPTY);
   }
 
-  return display ? DRAWERS[display.kind](display, value, now) : plain(asText(value));
+  const shown = display ?? (typeof value === 'boolean' ? PLAIN_BOOLEAN : undefined);
+
+  return shown ? DRAWERS[shown.kind](shown, value, now) : plain(asText(value));
 }
 
 const EDITORS: Partial<Record<DisplayKind, (display: Display) => Editor>> = {

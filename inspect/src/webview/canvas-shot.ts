@@ -27,10 +27,20 @@ let counter = 0;
 const originsHeard = new WeakMap<object, string>();
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('message', (event) => event.source && originsHeard.set(event.source, event.origin));
+  window.addEventListener('message', (event) => event.source && event.origin && originsHeard.set(event.source, event.origin));
 }
 
 export const originOfFrame = (frame: HTMLIFrameElement): string | null => (frame.contentWindow ? originsHeard.get(frame.contentWindow) : undefined) ?? (frame.src ? new URL(frame.src).origin : null);
+
+const BLANK_PROTOCOL = 'about:';
+
+export function stillBlank(win: Window): boolean {
+  try {
+    return win.location.protocol === BLANK_PROTOCOL;
+  } catch {
+    return false;
+  }
+}
 
 function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = CAPTURE, answered = CAPTURED): Promise<Answer | null> {
   const win = frame.contentWindow;
@@ -38,6 +48,7 @@ function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = 
     return Promise.resolve(null);
   }
   const id = ++counter;
+  const origin = originOfFrame(frame) ?? new URL(frame.src).origin;
 
   return new Promise((resolve) => {
     const finish = (answer: Answer | null) => (clearTimeout(timer), window.removeEventListener('message', heard), resolve(answer));
@@ -50,7 +61,7 @@ function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = 
     const timer = setTimeout(() => finish({ error: NO_ANSWER }), timeoutMs);
 
     window.addEventListener('message', heard);
-    win.postMessage({ type, id, ...extra }, originOfFrame(frame) ?? new URL(frame.src).origin);
+    stillBlank(win) || win.postMessage({ type, id, ...extra }, origin);
   });
 }
 

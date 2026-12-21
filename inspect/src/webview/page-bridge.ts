@@ -1,6 +1,7 @@
 import type { StepKind, StepRect, Viewport } from '../host/flow-record';
 import type { PathStep } from './branch-path';
 import type { PropControl, Variant } from './prop-controls';
+import { stillBlank } from './canvas-shot';
 import { TreeFollower } from './tree-patch';
 import { frameIsExternal, routeFromFrame } from './external-pages';
 import type { ElementState } from '@feega/live-edit/element-state';
@@ -91,6 +92,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   let inFocus = false;
   let lang = '';
   let heardFrom: string | null = null;
+  const originsOf = new WeakMap<object, string>();
   const followers = new WeakMap<object, { page: TreeFollower; focus: TreeFollower }>();
   const followerOf = (source: MessageEventSource | null, focus: boolean) => {
     const key = (source ?? window) as object;
@@ -104,6 +106,9 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   window.addEventListener('message', (event) => {
     if (!LOCAL_ORIGIN.test(event.origin) && event.origin !== location.origin) {
       return;
+    }
+    if (event.source) {
+      originsOf.set(event.source, event.origin);
     }
     if (event.data?.type === BRIDGE_READY && siblings().some((other) => other.contentWindow === event.source)) {
       remembered.forEach((message) => (event.source as Window).postMessage(message, event.origin));
@@ -238,8 +243,9 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   });
 
   function deliver(target: HTMLIFrameElement | null, message: Record<string, unknown>) {
-    const origin = heardFrom ?? (target?.src ? new URL(target.src).origin : null);
-    if (target?.contentWindow && origin) {
+    const heard = target?.contentWindow ? originsOf.get(target.contentWindow) : undefined;
+    const origin = (target === frame() ? heardFrom : null) ?? heard ?? (target?.src ? new URL(target.src).origin : null);
+    if (target?.contentWindow && origin && !stillBlank(target.contentWindow)) {
       target.contentWindow.postMessage(message, origin);
     }
   }

@@ -79,7 +79,7 @@ describe('the Designer script', () => {
 
     expect(script.ending).toBe(Ending.Clean);
     expect(script.lines.at(-2)!.text).toBe('Still checking your 6 pages. Nothing found yet.');
-    expect(script.lines.at(-1)!.text).toContain('design pass');
+    expect(script.lines.at(-1)!.text).toContain('asks before');
   });
 
   it('says the pages look clean so far when a partial report has no issues', () => {
@@ -107,7 +107,7 @@ describe('the Designer script', () => {
 
     expect(script.ending).toBe(Ending.Clean);
     expect(script.lines.at(-2)!.text).toBe('Done: 1 page checked, nothing to fix.');
-    expect(script.lines.at(-1)?.text).toContain('design pass');
+    expect(script.lines.at(-1)?.text).toContain('asks before');
   });
 
   it('asks to install a coding agent when none is installed', () => {

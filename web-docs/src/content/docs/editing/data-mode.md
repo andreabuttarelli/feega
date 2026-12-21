@@ -194,7 +194,7 @@ A table block can say how each column is drawn with `display`, and your agent pi
 |---|---|
 | `enum` | A chip per value, with a label and a colour. A value you did not list gets a gray chip |
 | `badge` | The text as a gray chip |
-| `boolean` | A check or a dot |
+| `boolean` | A check or a dash. A true or false value with no `display` is drawn this way too |
 | `number`, `currency`, `percent` | A formatted number, with `decimals`, a `unit` or a currency `code`. `percent` reads 0.25 as 25% |
 | `date`, `relative` | A date, or "3 days ago" |
 | `link` | A link that opens in your browser. Only `http` and `https` |

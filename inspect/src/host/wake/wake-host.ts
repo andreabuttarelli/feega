@@ -22,7 +22,8 @@ import { scan } from '../signals/scan';
 import { projectFacts } from '../signals/signal-facts';
 import { loadSignals, saveSignals } from '../signals/signal-store';
 import { parseSettings, type WakeSettings } from './settings';
-import { wake, type WakePorts, type WakeResult } from './wake';
+import { approve, wake, type WakePorts, type WakeResult, type WorkRequest } from './wake';
+import { EDITOR_ONLY, askHost, signalOffer } from '../ask-first/ask-host';
 import { execFile } from 'node:child_process';
 import { announce } from './announce';
 import { Os, type Exec } from './scheduler';
@@ -118,6 +119,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
       return dataAgent({ project: root.split(/[\\/]/).pop() ?? root, ...facts, existing: () => listProposals(root), save: (proposal) => saveProposal(root, proposal), now: () => new Date(now()).toISOString(), newId: () => randomUUID().slice(0, 8) });
     },
     due: () => due(root),
+    ask: async (request) => void (await askHost({ root: () => root, run: EDITOR_ONLY, now }).propose(signalOffer(request))),
     settle: (request) => settle(root, request),
     server: { start: () => startServer(root, launcher) },
     variants: {
@@ -142,3 +144,5 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
 }
 
 export const wakeOnce = (host: WakeHost): Promise<WakeResult> => wake(wakePorts(host));
+
+export const approveWake = (host: WakeHost, request: WorkRequest): Promise<unknown> => approve(wakePorts(host), request);

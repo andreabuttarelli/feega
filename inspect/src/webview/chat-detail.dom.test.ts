@@ -71,21 +71,21 @@ describe('Conversation level, the default', () => {
     open(ChatDetail.Conversation, AiState.Busy);
 
     expect(all('ai-activity')).toHaveLength(1);
-    expect(all('ai-activity')[0].textContent).toBe('Editing +page.svelte…');
+    expect(all('ai-activity')[0].textContent?.trim()).toBe('Editing +page.svelte…');
     expect(all('ai-thinking')).toHaveLength(0);
   });
 
   it('blinks a green dot in the header while the agent works, and not when idle', () => {
     open(ChatDetail.Conversation, AiState.Busy);
-    expect(document.querySelector('header [data-testid="working-dot"]')).not.toBeNull();
-    expect(document.querySelector('header [data-testid="ai-state"]')).toBeNull();
+    expect(document.querySelector('[data-testid="ai-agent"] [data-testid="working-dot"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="ai-agent"] [data-testid="ai-state"]')).toBeNull();
   });
 
   it('shows no working dot in the header when the agent is idle', () => {
     open(ChatDetail.Conversation);
 
-    expect(document.querySelector('header [data-testid="working-dot"]')).toBeNull();
-    expect(document.querySelector('header [data-testid="ai-state"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="ai-agent"] [data-testid="working-dot"]')).toBeNull();
+    expect(document.querySelector('[data-testid="ai-agent"] [data-testid="ai-state"]')).not.toBeNull();
   });
 
   it('shows no activity line when the agent is idle', () => {

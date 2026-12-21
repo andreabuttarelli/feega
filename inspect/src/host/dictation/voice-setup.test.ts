@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DictationState, ToView, type ViewMessage } from '../../messages';
 import { voiceSetup, type SetupPort } from './voice-setup';
+import type { VoiceDownload } from '../../messages';
 
 const HOME = '/home/u';
 const MODEL_DIR = `${HOME}/.feega/whisper`;
@@ -19,7 +20,7 @@ function rig(options: Options = {}) {
   const posted: ViewMessage[] = [];
   const calls: string[][] = [];
   const downloads: string[] = [];
-  const questions: string[] = [];
+  const offers: VoiceDownload[][] = [];
   const port: SetupPort = {
     platform,
     whisper: {
@@ -32,7 +33,7 @@ function rig(options: Options = {}) {
       remove: async (path) => void present.delete(path)
     },
     apple: async () => apple,
-    consent: async (question) => (questions.push(question), consent),
+    offer: (downloads) => void offers.push(downloads),
     lock: {
       take: async () => {
         if (lock.held) {
@@ -82,7 +83,21 @@ function rig(options: Options = {}) {
   const last = () => posted.at(-1) as Extract<ViewMessage, { kind: ToView.Dictation }>;
   const keptModel = () => [...present].some((path) => path.includes('ggml-base'));
 
-  return { setup: voiceSetup(port), questions, posted, calls, engine, downloads, lock, states, percents, last, keptModel };
+  const raw = voiceSetup(port);
+  const setup = {
+    ...raw,
+    ready: async () => {
+      const ready = await raw.ready();
+      if (ready || !consent || offers.length === 0) {
+        return ready;
+      }
+      await raw.accept();
+
+      return false;
+    }
+  };
+
+  return { setup, raw, offers, posted, calls, engine, downloads, lock, states, percents, last, keptModel };
 }
 
 const READY_FILES = [CLI, MODEL_PATH];
@@ -183,24 +198,41 @@ describe('the one-time setup', () => {
 describe('the download that needs a yes', () => {
   const notices = (t: ReturnType<typeof rig>) => t.posted.flatMap((m) => (m.kind === ToView.Dictation && m.notice ? [m.notice] : []));
 
-  it('asks before it downloads anything, naming the size and the sources', async () => {
+  it('offers the model before it downloads anything, naming what, where and how big', async () => {
     const t = rig({ files: [CLI] });
-    await t.setup.ready();
 
-    expect(t.questions).toHaveLength(1);
-    expect(t.questions[0]).toContain('models.test');
-    expect(t.questions[0]).toContain('MB');
+    expect(await t.raw.ready()).toBe(false);
+
+    expect(t.offers).toEqual([[{ what: 'Whisper model', source: 'models.test', bytes: MODEL.bytes }]]);
+    expect(t.downloads).toEqual([]);
+    expect(t.lock.taken).toBe(0);
   });
 
-  it('names the npm packages when the engine is missing', async () => {
+  it('offers the npm packages when the engine is missing', async () => {
     const t = rig({ files: [MODEL_PATH], platform: 'linux', binding: 'installs' });
-    await t.setup.ready();
+    await t.raw.ready();
 
-    expect(t.questions[0]).toContain('npm');
-    expect(t.questions[0]).toContain('@fugood/whisper.node');
+    expect(t.offers).toEqual([[{ what: 'Voice engine', source: 'npm packages @fugood/whisper.node', bytes: 5_000_000 }]]);
   });
 
-  it('downloads nothing and takes no lock when the answer is no', async () => {
+  it('names Homebrew as the fallback on a Mac', async () => {
+    const t = rig({ files: [MODEL_PATH] });
+    await t.raw.ready();
+
+    expect(t.offers[0][0].source).toContain('Homebrew');
+  });
+
+  it('downloads once the user accepts, and is ready after', async () => {
+    const t = rig({ files: [CLI] });
+    await t.raw.ready();
+
+    await t.raw.accept();
+
+    expect(t.downloads).toEqual([MODEL.url]);
+    expect(await t.raw.ready()).toBe(true);
+  });
+
+  it('downloads nothing and takes no lock while the card is not answered', async () => {
     const t = rig({ files: [CLI], consent: false });
 
     expect(await t.setup.ready()).toBe(false);
@@ -214,14 +246,14 @@ describe('the download that needs a yes', () => {
     const t = rig({ files: READY_FILES });
     await t.setup.ready();
 
-    expect(t.questions).toEqual([]);
+    expect(t.offers).toEqual([]);
   });
 
   it('never downloads just because the view asked how the button looks', async () => {
     const t = rig({ files: [CLI] });
     await t.setup.readiness();
 
-    expect(t.questions).toEqual([]);
+    expect(t.offers).toEqual([]);
     expect(t.downloads).toEqual([]);
   });
 

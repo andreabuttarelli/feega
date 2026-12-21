@@ -11,7 +11,11 @@ export type PolicyTable = Record<ActionClass, Mode>;
 
 export type Overrides = Partial<PolicyTable>;
 
-export type Rules = { table: PolicyTable; blocks?: BlockList; review?: boolean };
+export type Caution = { taintAsks: ActionClass[]; policyFileAsks: boolean };
+
+export const CAUTIOUS: Caution = { taintAsks: [ActionClass.Send, ActionClass.Memory], policyFileAsks: true };
+
+export type Rules = { table: PolicyTable; blocks?: BlockList; review?: boolean; caution?: Caution };
 
 const NEVER_ALLOWED: Overrides = { [ActionClass.Approve]: Mode.Block };
 

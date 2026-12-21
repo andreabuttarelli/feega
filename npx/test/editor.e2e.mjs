@@ -27,6 +27,8 @@ const SETTINGS = join(mkdtempSync(join(tmpdir(), 'feega-e2e-')), 'settings.json'
 writeFileSync(SETTINGS, JSON.stringify({ 'feegaInspect.autoReplayFlows': false }));
 const ONBOARDING_MS = 3000;
 const COLOUR = '#0078d4';
+const DESIGN_LOCK_MS = 3000;
+const DESIGN_FRAMES_MS = 20_000;
 
 let appPort = 0;
 const STOP_MS = 20_000;
@@ -81,6 +83,10 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   await page.goto(url);
   const frame = pageFrame(page);
+  await page.getByTestId('design-mode').click({ force: true });
+  await page.waitForTimeout(DESIGN_LOCK_MS);
+  assert.equal(await page.getByTestId('design-mode').getAttribute('aria-checked'), 'true', 'Design stays picked when it is clicked right after the load');
+  await page.locator('[data-testid=pages-canvas] iframe').first().waitFor({ timeout: DESIGN_FRAMES_MS });
   await openDesign(page);
   await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });

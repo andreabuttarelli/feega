@@ -1,7 +1,10 @@
+import EncodeWorkerSource from './webp-encode.worker?worker&inline';
+import { webpEncoder, type EncodeWorker } from './webp-encoder';
+
 const WEBP = 'image/webp';
 const QUALITY = 0.82;
 
-export function webpOf(png: string): Promise<string> {
+function webpOnMainThread(png: string): Promise<string> {
   return new Promise((resolve) => {
     const image = new Image();
     image.onload = () => {
@@ -16,3 +19,9 @@ export function webpOf(png: string): Promise<string> {
     image.src = png;
   });
 }
+
+const spawn = (): EncodeWorker | null => (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined' ? null : (new EncodeWorkerSource() as unknown as EncodeWorker));
+
+const decodePng = async (png: string) => createImageBitmap(await (await fetch(png)).blob());
+
+export const webpOf = webpEncoder({ worker: spawn, decode: decodePng, fallback: webpOnMainThread });

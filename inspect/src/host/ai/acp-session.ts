@@ -5,7 +5,7 @@ import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type SessionNotification, type ToolCall, type ToolCallContent, type ToolCallUpdate } from '@agentclientprotocol/sdk';
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
-import { Mode } from '../governance/policy-table';
+import { CAUTIOUS, Mode, type Caution } from '../governance/policy-table';
 import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
 import { ActionClass, classOf } from '../governance/action-class';
 import { ruleReviewer } from '../governance/auto-reviewer';
@@ -20,6 +20,11 @@ const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
 const AUTH_REQUIRED = -32000;
 const RESUMED_MODEL_WARNING = /This session was recorded with model \S+ but is resuming with \S+\./;
+const TAINT_GATED_WORDS: Partial<Record<ActionClass, string>> = { [ActionClass.Send]: 'sending', [ActionClass.Memory]: 'writing memory' };
+const RULES_WORDS = 'changing the rules';
+
+const gatedOf = ({ taintAsks, policyFileAsks }: Caution): string => [...taintAsks.map((each) => TAINT_GATED_WORDS[each]), ...(policyFileAsks ? [RULES_WORDS] : [])].join(', ').replace(/, ([^,]*)$/, ' and $1');
+
 const POLICY_REFUSED = 'Blocked: a run that read untrusted content cannot change the rules agents follow.';
 const ALLOWS = new Set(['allow_once', 'allow_always']);
 
@@ -214,11 +219,11 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       return;
     }
     taint = tainting(taint, source);
-    deps.emit({ kind: AgentEventKind.Notice, text: `This run read ${source}. Sending, writing memory and changing the rules now need your approval.` });
+    deps.emit({ kind: AgentEventKind.Notice, text: `This run read ${source}. Feega now asks before ${gatedOf(rulesOf(deps.policy()).caution ?? CAUTIOUS)}.` });
   };
 
   const guarded = (path: string, touch: Touch) => {
-    const reason = blockedPath(path, rulesOf(deps.policy()).blocks ?? NO_BLOCKS, touch) ?? (touch === Touch.Write && taint.length && isPolicyFile(path) ? POLICY_REFUSED : null);
+    const reason = blockedPath(path, rulesOf(deps.policy()).blocks ?? NO_BLOCKS, touch) ?? (touch === Touch.Write && taint.length && rulesOf(deps.policy()).caution?.policyFileAsks !== false && isPolicyFile(path) ? POLICY_REFUSED : null);
     if (reason !== null) {
       deps.emit({ kind: AgentEventKind.Notice, text: reason });
       throw new Error(reason);

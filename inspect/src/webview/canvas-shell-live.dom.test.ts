@@ -1,9 +1,11 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { createRawSnippet } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import CanvasShell from './CanvasShell.svelte';
 import { LIVE_CAP } from './canvas-live';
 import { BUDGET, type Sample } from './canvas-budget';
+
+vi.mock('./canvas-shot', async (original) => ({ ...(await original<typeof import('./canvas-shot')>()), stillBlank: () => false }));
 
 class FakeObserver {
   observe() {}

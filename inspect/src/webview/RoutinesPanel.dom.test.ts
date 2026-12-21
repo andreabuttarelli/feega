@@ -27,6 +27,24 @@ const click = (selector: string) => {
   flushSync();
 };
 
+describe('routines panel problems', () => {
+  it('shows each file it could not read with the reason', () => {
+    mounted = mount(RoutinesPanel, { target: document.body, props: { routines: [], problems: [{ id: 'broken', problem: 'The agent is missing.' }], now: NOW, onrun: () => undefined, onenable: () => undefined, oncopy: () => undefined } });
+    flushSync();
+
+    const line = document.querySelector('[data-testid="routine-problem"]');
+
+    expect(line?.textContent).toContain('broken.json');
+    expect(line?.textContent).toContain('The agent is missing.');
+  });
+
+  it('shows no problem block when every file reads', () => {
+    show([row()]);
+
+    expect(document.querySelector('[data-testid="routine-problem"]')).toBeNull();
+  });
+});
+
 describe('routines panel', () => {
   it('lists a routine with its trigger, next run, cap and last run', () => {
     show([row()]);

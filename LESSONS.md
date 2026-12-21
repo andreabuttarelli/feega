@@ -253,6 +253,13 @@ rosso quando la suite gira in parallelo (la gara con il timer la perde la promes
 lunga (secondi) dove la promessa deve risolversi, attesa corta solo nel test della promessa che non
 si risolve mai.
 
+### Una pagina alta quanto il viewport non smette mai di crescere in un frame a tutta altezza
+Segnale: in focus il frame Desktop si allunga a ogni report di altezza e mostra solo l'header;
+in un browser normale la pagina è stabile. Una sezione `min-h-[100svh]` segue l'iframe, e
+l'iframe segue lo `scrollHeight`. Mossa: misurare con `heightMeter` (`paint-signal.js`), che
+scarta la crescita uguale a quella del viewport; per riprodurre, Playwright che ridimensiona il
+viewport allo `scrollHeight` misurato, sul dev server del progetto (il build può differire).
+
 ## Test: distinguere il tuo difetto dal rumore
 
 ### Un test "lento a intermittenza" può non essere lento affatto
@@ -2178,3 +2185,12 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## A multi-second stall in play mode at 4x that the main thread cannot explain
 **Signal:** `landing-perf.mts` play at x4 shows a 2 to 10 s gap with the main-thread profile 85 to 98% `(program)`, and the trace's heaviest tasks are `RasterTask` / `DisplayItemList::Raster` (1 to 2 s each). **Cause:** headless Chromium rasterises in software, and CPU throttling only slows the main thread. The page's own `city-cycle.ts` animation and blend-mode frames make the raster tasks long, and a tile that is not ready paints blank. **Move:** read the trace's `heavy` list before blaming JS; snapshot encoding (`toDataURL`, `a.onload` in `flow-image`) was a real second source, now held while a card plays (`snapQueue.rest`). Run the bench between sessions of the same size: node counts at x1 went 48k, 65k, 87k across runs while a gate-probe frame and captures were still alive, and stayed at 48k to 51k once the probe frame is blanked.
+
+## The canvas frames and the editor share one renderer, and the panel's fps hides it
+**Signal:** `landing-perf.mts` canvas pan holds 60 fps p50 in the panel while 27 long tasks (1.8 s) pile up at x4 and one renderer process holds 2.2 GB and all the CPU; the heaviest tasks are `TimerFire` from `bridge.js`. **Cause:** the panel and its same-site frames run in one renderer, the hovered frame was never at rest, and rest held only `requestAnimationFrame`. **Move:** read the long tasks and the per-process CPU (`cpu`, `cpuTotalS`, `rssTotalMb` in the results), not just the panel fps. A frame rests while the canvas moves and pauses its animations. `PANEL_HOST=localhost` serves the panel from another site than the frames, to try them in separate processes.
+
+## Grey rectangles and lag on a canvas of tall live frames
+**Signal:** a trace of the desktop app on `landing/` shows ~200 drawing layers, ~1.5 Gpx of layer area, 1.5 GB of tile memory, and layers of 44k to 80k px. **Cause:** `border-radius: inherit` on the frame's `iframe` and `.shot` clips a 25k px page with a rounded rect, and the compositor gives it a render pass the size of the page. **Move:** round the corners with four small cover pieces (`.corner`) and keep `border-radius` only on the shell around a checkerboard (`.snug`). Measure with `desktop/test/repro.mts` style runs (`layerMpx`, `hugeLayers`, `tileMemPeakMb`), not by eye. Culling sections inside the frame did not move those numbers.
+
+## dev goes red between releases because CI runs only on main and release PRs
+**Signal:** the release PR to main fails on tests nobody touched: docs covers missing, a local `undo` shadowing the imported one (stack overflow in every framework e2e), a test that expects the Ask prompt while the default is Auto, `GITHUB_ACTIONS` making the telemetry notice "automated", the agent turn diff listing `.feega/chats`, a billing harness stub without the Stripe Sync columns. **Move:** open the release PR early and read every red job; run `node --experimental-transform-types landing/scripts/docs-covers.ts` after adding docs pages and keep only the new files; a test that depends on a default sets it explicitly; a test that stubs the automation env clears every marker in `AUTOMATION_MARKERS`.

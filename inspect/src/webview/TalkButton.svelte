@@ -9,6 +9,8 @@
   import { dictation } from './dictation.svelte';
   import { clearLive, live } from './live-text.svelte';
   import { dismissTalk, endTalk, talk } from './talk.svelte';
+  import VoiceConsent from './VoiceConsent.svelte';
+  import { closeVoiceOffer, voiceOffer } from './voice-offer.svelte';
 
   type Props = { tohost: (message: HostMessage) => void; ask?: Ask };
 
@@ -30,6 +32,17 @@
   const clock = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
 
   onMount(() => tohost({ kind: ToHost.DictateProbe }));
+
+  $effect(() => {
+    if (settingUp) {
+      closeVoiceOffer();
+    }
+  });
+
+  function accept() {
+    closeVoiceOffer();
+    tohost({ kind: ToHost.VoiceAccept });
+  }
 
   $effect(() => {
     if (!recording) {
@@ -86,6 +99,7 @@
 {#if dictation.state !== DictationState.Unavailable}
   <span class="talk">
     {#if recording && live.text}<span class="live" use:centred class:partial={!live.final} role="status" data-testid="talk-live">{live.text}</span>{/if}
+    <VoiceConsent downloads={voiceOffer.downloads} onaccept={accept} ondecline={closeVoiceOffer} />
     {#if dictation.notice}<span class="notice" role="status" data-testid="talk-notice">{dictation.notice}</span>{:else if noticeOf(talk.state)}<span class="notice" use:centred role="status" data-testid="talk-notice" onclick={dismissTalk} onmouseenter={() => (hovered = true)} onmouseleave={() => (hovered = false)}>{noticeOf(talk.state)}</span>{/if}
     <button type="button" class="wide" class:on={recording} aria-pressed={recording} aria-label={recording ? 'Stop talking' : 'Talk to the Designer'} title={recording ? 'Stop and send to the Designer (Esc cancels)' : 'Talk to the Designer while you work'} data-testid="talk-button" use:pending={toggle}>
       {#if recording}

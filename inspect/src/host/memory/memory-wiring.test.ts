@@ -16,7 +16,7 @@ const fetched: Item = { kind: ItemKind.Tool, tool: { id: 't', title: 'Fetch http
 function wire(items: Item[], answer: () => Promise<boolean>) {
   const root = mkdtempSync(join(tmpdir(), 'memory-wiring-'));
   const transcripts = read(items);
-  const host = memoryHost({ root: () => root, chat: (id) => chatFacts(transcripts, id), confirm: answer, now: Date.now, newId: () => 'id1', waitMs: 5000 });
+  const host = memoryHost({ root: () => root, chat: (id) => chatFacts(transcripts, id), confirm: answer, now: Date.now, newId: () => 'id1', waitMs: 5000, taintAsks: () => true });
 
   return { root, routes: memoryRoutes({ write: host.write, list: host.list, search: async () => [] }) };
 }

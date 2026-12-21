@@ -1,13 +1,13 @@
 import { ActionClass, classOf, type ToolFacts } from './action-class';
 import { NO_BLOCKS, blockedBy } from './hard-blocks';
-import { Mode, type Rules } from './policy-table';
+import { CAUTIOUS, Mode, type Rules } from './policy-table';
 import type { TaintSource } from './taint';
 
 export type Decision = { mode: Mode; actionClass: ActionClass; reason?: string };
 
-const TAINT_GATED = new Set([ActionClass.Send, ActionClass.Memory]);
 const WRITING_KINDS = new Set(['edit', 'delete', 'move']);
 const POLICY_FILE = /(^|\/)\.feega\/governance\.json$/;
+const blockedByRules = (actionClass: ActionClass): string => `Blocked by your rules: ${actionClass} is set to block.`;
 const POLICY_REASON = 'Asking because this changes the rules agents follow.';
 
 export const isPolicyFile = (path: string): boolean => POLICY_FILE.test(path.replace(/\\/g, '/'));
@@ -27,10 +27,14 @@ export function decide(rules: Rules, tool: ToolFacts, taint: TaintSource[] = [])
     return { mode: Mode.Block, actionClass };
   }
   const mode = rules.table[actionClass];
-  if (changesPolicy(tool)) {
-    return { mode: mode === Mode.Block ? Mode.Block : Mode.Ask, actionClass, reason: POLICY_REASON };
+  if (mode === Mode.Block) {
+    return { mode, actionClass, reason: blockedByRules(actionClass) };
   }
-  const asking = mode === Mode.Allow && TAINT_GATED.has(actionClass) ? needsYou(actionClass, taint) : null;
+  const caution = rules.caution ?? CAUTIOUS;
+  if (changesPolicy(tool) && caution.policyFileAsks) {
+    return { mode: Mode.Ask, actionClass, reason: POLICY_REASON };
+  }
+  const asking = mode === Mode.Allow && caution.taintAsks.includes(actionClass) ? needsYou(actionClass, taint) : null;
 
   return asking === null ? { mode, actionClass } : { mode: Mode.Ask, actionClass, reason: asking };
 }

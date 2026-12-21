@@ -1,10 +1,11 @@
 import type { WakePorts } from '../wake/wake';
 import type { ProposalRequest } from '../signals/gate';
 import { dispatcher } from './dispatch';
-import { TriggerKind, type Routine, type RoutineEvent } from './routine';
-import { runRoutine } from './run';
+import type { Offer } from '../ask-first/starters';
+import { Stance, TriggerKind, type Routine, type RoutineEvent } from './routine';
+import { runRoutine, stanceOf } from './run';
 import { loadHooks, type Hook } from './hooks';
-import { appendRun, loadNext, loadRoutines, loadRuns, saveNext, saveRoutine, usedToday, type Run } from './store';
+import { appendRun, loadNext, loadProblems, loadRoutines, loadRuns, saveNext, saveRoutine, usedToday, type Run } from './store';
 import { tick } from './ticker';
 
 export const TICK_MS = 30_000;
@@ -13,10 +14,11 @@ const HISTORY_SHOWN = 20;
 
 export type RoutineView = { routine: Routine; next: number | null; runsToday: number; hook: Hook | null; history: Run[] };
 
-export type RoutineHostDeps = { root: () => string; wake: () => WakePorts; now?: () => number };
+export type RoutineHostDeps = { root: () => string; wake: () => WakePorts; ask: (offer: Offer) => Promise<unknown>; now?: () => number };
 
-export function routineHost({ root, wake, now = Date.now }: RoutineHostDeps) {
-  const run = (routine: Routine, event: RoutineEvent) => runRoutine({ wake: wake(), now, runs: { load: (id) => loadRuns(root(), id), append: (id, one) => appendRun(root(), id, one) } }, routine, event);
+export function routineHost({ root, wake, ask, now = Date.now }: RoutineHostDeps) {
+  const runWith = (routine: Routine, event: RoutineEvent, stance: Stance) => runRoutine({ wake: wake(), ask, now, runs: { load: (id) => loadRuns(root(), id), append: (id, one) => appendRun(root(), id, one) } }, routine, event, stance);
+  const run = (routine: Routine, event: RoutineEvent) => runWith(routine, event, stanceOf(routine, event));
   const dispatch = dispatcher({ load: () => loadRoutines(root()), now, run });
   let ticking = false;
 
@@ -69,10 +71,18 @@ export function routineHost({ root, wake, now = Date.now }: RoutineHostDeps) {
       );
     },
 
+    problems: () => loadProblems(root()),
+
     async runNow(id: string): Promise<Run | null> {
       const routine = (await loadRoutines(root())).find((one) => one.id === id);
 
       return routine ? run(routine, { kind: TriggerKind.Manual, routineId: id, at: now() }) : null;
+    },
+
+    async approved(id: string, event: RoutineEvent): Promise<Run | null> {
+      const routine = (await loadRoutines(root())).find((one) => one.id === id);
+
+      return routine ? runWith(routine, event, Stance.Direct) : null;
     },
 
     async setEnabled(id: string, enabled: boolean): Promise<boolean> {

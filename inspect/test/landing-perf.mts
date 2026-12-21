@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,8 @@ const WHEEL_EVERY_MS = 16;
 const SETTLE_MS = 3000;
 const DROPPED_GAP_MS = 25;
 const READY_WAIT_MS = 180_000;
-const VIEW = { width: 1800, height: 1100 };
+const VIEW = { width: Number(process.env.VIEW_W ?? 1800), height: Number(process.env.VIEW_H ?? 1100) };
+const loadNow = () => execSync('uptime').toString().replace(/^.*load averages?: /, '').trim();
 
 mkdirSync(OUT, { recursive: true });
 
@@ -133,9 +134,16 @@ async function profiled(run: () => Promise<void>, cdp: CDPSession, label: string
   await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
   const counts = new Map<string, number>();
   const heavy: { name: string; ms: number }[] = [];
+  const share = { messageMs: 0, taskMs: 0, rasterMs: 0, messages: 0 };
   cdp.on('Tracing.dataCollected', (chunk) =>
-    chunk.value.forEach((e: { name: string; ph: string; dur?: number; args?: { data?: { url?: string; functionName?: string } } }) => {
+    chunk.value.forEach((e: { name: string; ph: string; dur?: number; args?: { data?: { url?: string; functionName?: string; type?: string } } }) => {
       counts.set(e.name, (counts.get(e.name) ?? 0) + 1);
+      if (e.ph === 'X' && e.name === 'EventDispatch' && e.args?.data?.type === 'message') {
+        share.messageMs += (e.dur ?? 0) / 1000;
+        share.messages++;
+      }
+      e.ph === 'X' && e.name === 'RunTask' && (share.taskMs += (e.dur ?? 0) / 1000);
+      e.ph === 'X' && e.name === 'RasterTask' && (share.rasterMs += (e.dur ?? 0) / 1000);
       if (e.ph === 'X' && (e.dur ?? 0) > 16000 && e.name !== 'RunTask' && e.name !== 'ThreadControllerImpl::RunTask') {
         heavy.push({ name: `${e.name} ${e.args?.data?.functionName ?? ''} ${(e.args?.data?.url ?? '').split('/').slice(-1)[0]}`.trim(), ms: Math.round(e.dur! / 1000) });
       }
@@ -144,6 +152,7 @@ async function profiled(run: () => Promise<void>, cdp: CDPSession, label: string
   const done = new Promise<void>((resolve) => cdp.once('Tracing.tracingComplete', () => resolve()));
   await cdp.send('Tracing.start', { categories: 'devtools.timeline,disabled-by-default-devtools.timeline.frame,cc', transferMode: 'ReportEvents' });
   await cdp.send('Profiler.start');
+  const t0 = performance.now();
   await run();
   const { profile } = await cdp.send('Profiler.stop');
   await cdp.send('Tracing.end');
@@ -163,7 +172,7 @@ async function profiled(run: () => Promise<void>, cdp: CDPSession, label: string
   const keep = ['Layout', 'UpdateLayoutTree', 'Paint', 'PrePaint', 'Layerize', 'DrawFrame', 'FunctionCall', 'TimerFire', 'FireAnimationFrame', 'EventDispatch', 'ResizeObserver', 'MutationObserver', 'HitTest', 'ScheduleStyleRecalculation', 'RasterTask', 'ImageDecodeTask'];
   const events = Object.fromEntries(keep.map((k) => [k, counts.get(k) ?? 0]));
 
-  return { events, heavy: heavy.sort((a, b) => b.ms - a.ms).slice(0, 12), top: top.slice(0, 12) };
+  return { share: { ...share, messageMs: Math.round(share.messageMs), taskMs: Math.round(share.taskMs), rasterMs: Math.round(share.rasterMs), traceMs: Math.round(performance.now() - t0) }, events, heavy: heavy.sort((a, b) => b.ms - a.ms).slice(0, 12), top: top.slice(0, 12) };
 }
 
 function startRaw() {
@@ -183,6 +192,10 @@ async function waitUp(url: string) {
   }
   throw new Error(`down ${url}`);
 }
+
+type ProcRow = { type: string; id: number; cpuTime: number };
+const procsOf = async (cdp: CDPSession): Promise<ProcRow[]> => (await (cdp as unknown as { send: (m: string) => Promise<{ processInfo: ProcRow[] }> }).send('SystemInfo.getProcessInfo')).processInfo;
+const rssMb = (pid: number) => { try { return Math.round(Number(execSync(`ps -o rss= -p ${pid}`).toString().trim()) / 1024); } catch { return 0; } };
 
 const results: Record<string, unknown> = {};
 const save = () => writeFileSync(join(OUT, `results-${TAG}.json`), JSON.stringify(results, null, 2));
@@ -267,7 +280,7 @@ try {
   }
   const settleStart = Date.now();
   let quietSince = Date.now();
-  while (Date.now() - quietSince < 3000 && Date.now() - settleStart < 240_000) {
+  while (Date.now() - quietSince < 3000 && Date.now() - settleStart < Number(process.env.SETTLE_CAP_MS ?? 240_000)) {
     (await hiddenNow()) > 0 && (quietSince = Date.now());
     await page.waitForTimeout(250);
   }
@@ -283,6 +296,7 @@ try {
     await cdp.send('HeapProfiler.collectGarbage').catch(() => undefined);
     const canvas = canvasBox;
     results.canvasMemory = { ...(await metricsOf(cdp)), domCounters: await cdp.send('Memory.getDOMCounters') };
+    const browserCdp = await page.context().browser()!.newBrowserCDPSession();
     const gesture = async (kind: 'pan' | 'zoom') => {
       await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
       const t0 = Date.now();
@@ -296,19 +310,29 @@ try {
       }
     };
     for (const throttle of THROTTLES) {
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
+      results[`canvas-idle-trace@x${throttle}`] = await profiled(() => page.waitForTimeout(SCROLL_MS), cdp, 'canvas-idle', throttle);
       for (const kind of ['pan', 'zoom'] as const) {
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
         await page.waitForTimeout(SETTLE_MS);
         await page.evaluate(RECORDER);
+        const kids = page.frames().filter((f) => f !== page.mainFrame());
+        await Promise.all(kids.map((f) => f.evaluate(RECORDER).catch(() => undefined)));
+        const procs0 = await procsOf(browserCdp);
         const before = await metricsOf(cdp);
         await gesture(kind);
         await page.waitForTimeout(300);
         const after = await metricsOf(cdp);
+        const procs1 = await procsOf(browserCdp);
         const rec = await readRecorder(page);
+        const kidRecs = await Promise.all(kids.map((f) => readRecorder(f).then((r) => summarize(r.gaps, r.long)).catch(() => null)));
+        const cpu = procs1.map((p) => ({ type: p.type, id: p.id, cpuS: +(p.cpuTime - (procs0.find((q) => q.id === p.id)?.cpuTime ?? 0)).toFixed(2), rssMb: rssMb(p.id) })).filter((p) => p.cpuS > 0.05 || p.rssMb > 150);
+        const cpuTotalS = +cpu.reduce((a, p) => a + p.cpuS, 0).toFixed(2);
+        const rssTotalMb = procs1.reduce((a, p) => a + rssMb(p.id), 0);
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-        results[`canvas-${kind}@x${throttle}`] = { frame: summarize(rec.gaps, rec.long), metrics: Object.fromEntries(DELTAS.map((k) => [k, +((after[k] ?? 0) - (before[k] ?? 0)).toFixed(3)])), heapMb: Math.round((after.JSHeapUsedSize ?? 0) / 1048576) };
+        results[`canvas-${kind}@x${throttle}`] = { load: loadNow(), cpu, cpuTotalS, rssTotalMb, kids: kidRecs, live: await page.evaluate(() => [...document.querySelectorAll('[data-testid=canvas-frame] iframe')].length), frame: summarize(rec.gaps, rec.long), metrics: Object.fromEntries(DELTAS.map((k) => [k, +((after[k] ?? 0) - (before[k] ?? 0)).toFixed(3)])), heapMb: Math.round((after.JSHeapUsedSize ?? 0) / 1048576) };
         save();
-        throttle > 1 && (results[`canvas-${kind}-trace@x${throttle}`] = await profiled(() => gesture(kind), cdp, `canvas-${kind}`, throttle));
+        (results[`canvas-${kind}-trace@x${throttle}`] = await profiled(() => gesture(kind), cdp, `canvas-${kind}`, throttle));
       }
     }
     results.canvasFrames = await page.evaluate(() => ({ cards: document.querySelectorAll('[data-testid=canvas-frame]').length, iframes: document.querySelectorAll('[data-testid=canvas-frame] iframe').length, domNodes: document.getElementsByTagName('*').length }));

@@ -770,9 +770,9 @@
     }
 
     .window {
-      inset: 24px auto auto 20px;
-      transform: scale(0.55);
-      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62);
+      inset: 44px auto auto 36px;
+      transform: scale(0.45);
+      box-shadow: none;
     }
   }
 

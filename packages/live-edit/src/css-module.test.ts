@@ -77,6 +77,45 @@ describe('cssModuleRule', () => {
     expect(changed['src/Hero.module.css']).toEqual({ path: 'src/Hero.module.css', before: '', after: '.heroSection {\n  color: red;\n}\n' });
   });
 
+  describe('an element without a class in a component that imports a plain stylesheet', () => {
+    const APP = `import './App.css';\n\nexport const App = () => (\n  <main>\n    <h1>Ship faster</h1>\n  </main>\n);\n`;
+    const heading = { file: 'src/App.jsx', line: 5, col: 5 };
+
+    it('gets a class and a rule in that stylesheet, and no module is created', async () => {
+      const out = await cssModuleRule(files({ 'src/App.jsx': APP, 'src/App.css': 'body { margin: 0; }\n' }), heading, { padding: '24px' });
+      const changed = Object.fromEntries((out.ok ? out.changes : []).map((c) => [c.path, c.after]));
+
+      expect(Object.keys(changed).sort()).toEqual(['src/App.css', 'src/App.jsx']);
+      expect(changed['src/App.jsx']).toContain('<h1 className="appH1">Ship faster</h1>');
+      expect(changed['src/App.jsx']).not.toContain('module.css');
+      expect(changed['src/App.css']).toBe('body { margin: 0; }\n\n.appH1 {\n  padding: 24px;\n}\n');
+    });
+
+    it('keeps the module when the component imports one as well', async () => {
+      const both = APP.replace("import './App.css';\n", "import './App.css';\nimport styles from './App.module.css';\n");
+      const out = await cssModuleRule(files({ 'src/App.jsx': both, 'src/App.css': '', 'src/App.module.css': '' }), { ...heading, line: 6 }, { padding: '24px' });
+
+      expect(out.ok && out.changes.map((c) => c.path).sort()).toEqual(['src/App.jsx', 'src/App.module.css']);
+    });
+  });
+
+  describe('the import a new module adds', () => {
+    const bare = (imports: string) => `${imports}\nexport const App = () => <main>x</main>;\n`;
+    const main = { file: 'src/App.jsx', line: 3, col: 26 };
+
+    it('ends with a semicolon when the file writes them', async () => {
+      const out = await cssModuleRule(files({ 'src/App.jsx': bare("import { a } from './a';\n") }), main, { color: 'red' });
+
+      expect(out.ok && out.changes[0].after.startsWith("import styles from './App.module.css';\n")).toBe(true);
+    });
+
+    it('has none when the file writes none', async () => {
+      const out = await cssModuleRule(files({ 'src/App.jsx': bare("import { a } from './a'\n") }), main, { color: 'red' });
+
+      expect(out.ok && out.changes[0].after.startsWith("import styles from './App.module.css'\n")).toBe(true);
+    });
+  });
+
   it('a plain className with no stylesheet anywhere is refused, never inlined', async () => {
     const text = HERO.replace('className={styles.hero}', 'className="hero"');
     const out = await cssModuleRule(files({ 'src/Hero.jsx': text }), at(5), { color: 'red' });

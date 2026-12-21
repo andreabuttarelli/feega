@@ -52,7 +52,7 @@ An agent can only change notes it wrote itself. A note you wrote, or one you edi
 
 ### When the agent read untrusted content
 
-If a chat read the web, a connected app such as email or issues, or the network from a shell, Feega asks you before it saves anything. The question names what the agent wants to save and what it read. Say no and nothing is written. A teammate's message counts too when that teammate read such content, and so does a run that is not a chat, such as a proactive run.
+If a chat read the web, a connected app such as email or issues, or the network from a shell, Feega asks you before it saves anything, unless the permission preset is **Auto**, which saves and logs what the chat read. The question names what the agent wants to save and what it read. Say no and nothing is written. A teammate's message counts too when that teammate read such content, and so does a run that is not a chat, such as a proactive run.
 
 If you do not answer, the agent is told to carry on, and the note stays waiting.
 

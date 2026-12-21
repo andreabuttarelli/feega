@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { designIssues, type DesignFacts } from './design-issues';
-import { IssueKind, RULES, Group, Severity } from './site-issues';
+import { IssueKind, RULES, Group, Severity, mergeIssues } from './site-issues';
 
 const none: DesignFacts = { titles: [], crowded: [], fonts: [], sizes: [], slop: [], noAlt: [], smallTargets: [] };
 
 describe('designIssues', () => {
   it('is silent on a page that follows the rules', () => {
     expect(designIssues({ ...none, titles: [{ src: null, words: 6, text: 'Ship faster' }], fonts: ['inter'], sizes: [14, 16, 24, 48] })).toEqual([]);
+  });
+
+  it('flags an element that grows with the screen height as an error, first', () => {
+    const issues = designIssues({ ...none, smallTargets: [{ src: null, text: 'Login', w: 80, h: 24 }], viewportTied: [{ src: 'src/lib/Hero.svelte:4:1', tag: 'section', growth: 400 }] });
+    const [first] = mergeIssues([issues]);
+
+    expect(first).toMatchObject({ kind: IssueKind.ViewportTied, severity: Severity.Error, src: 'src/lib/Hero.svelte:4:1' });
+    expect(first.message).toMatch(/<section>/);
+    expect(first.message).toMatch(/canvas/);
+    expect(first.message).toMatch(/max-height/);
+    expect(first.message).toMatch(/vh\/svh\/dvh/);
   });
 
   it('explains why a long main title hurts', () => {

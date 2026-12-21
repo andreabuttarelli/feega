@@ -90,6 +90,34 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk(answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'allow' ? 'sent' : 'denied'));
     return 'end_turn';
   },
+  feega: async (cx, tool) => {
+    const title = `feega: ${tool}`;
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'feega-1', title, kind: 'other', status: 'pending' } });
+    const answer = await cx.client.request(methods.client.session.requestPermission, {
+      sessionId: SESSION,
+      toolCall: { toolCallId: 'feega-1', title, kind: 'other' },
+      options: [
+        { optionId: 'allow', name: 'Yes', kind: 'allow_once' },
+        { optionId: 'reject', name: 'No', kind: 'reject_once' }
+      ]
+    });
+    await cx.client.notify(methods.client.session.update, chunk(answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'allow' ? 'ran' : 'denied'));
+    return 'end_turn';
+  },
+  feega: async (cx, tool) => {
+    const title = `feega: ${tool}`;
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'feega-1', title, kind: 'other', status: 'pending' } });
+    const answer = await cx.client.request(methods.client.session.requestPermission, {
+      sessionId: SESSION,
+      toolCall: { toolCallId: 'feega-1', title, kind: 'other' },
+      options: [
+        { optionId: 'allow', name: 'Yes', kind: 'allow_once' },
+        { optionId: 'reject', name: 'No', kind: 'reject_once' }
+      ]
+    });
+    await cx.client.notify(methods.client.session.update, chunk(answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'allow' ? 'ran' : 'denied'));
+    return 'end_turn';
+  },
   hello: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk('Hel'));
     await cx.client.notify(methods.client.session.update, chunk('lo'));

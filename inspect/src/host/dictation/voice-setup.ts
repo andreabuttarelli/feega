@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DictationState, ToView, type ViewMessage } from '../../messages';
+import { DictationState, ToView, type ViewMessage, type VoiceDownload } from '../../messages';
 import { findCli, findModel, modelDirOf, type WhisperPort } from './whisper';
 
 export type VoiceModel = { url: string; file: string; bytes: number; sha256: string };
@@ -20,7 +20,7 @@ export type SetupPort = {
   place: (from: string, to: string) => Promise<unknown>;
   post: (message: ViewMessage) => void;
   engineSource: EngineSource;
-  consent: (question: string) => Promise<boolean>;
+  offer: (downloads: VoiceDownload[]) => void;
   lock: { take: () => Promise<boolean>; release: () => Promise<void> };
 };
 
@@ -33,7 +33,6 @@ const PARTIAL = '.part';
 const FORMULA = 'whisper-cpp';
 const BREW_COMMAND = `brew install ${FORMULA}`;
 const PERCENT = 100;
-const BYTES_PER_MB = 1_000_000;
 
 const NOTICES = {
   engineFailed: 'The voice engine did not install. Check your connection, then click Talk to try again.',
@@ -45,8 +44,6 @@ const NOTICES = {
   installingEngine: 'Installing the voice engine',
   downloading: 'Downloading the voice model'
 };
-
-const megabytes = (bytes: number) => `about ${Math.round(bytes / BYTES_PER_MB)} MB`;
 
 export function voiceSetup(port: SetupPort) {
   let running: Promise<void> | null = null;
@@ -130,15 +127,14 @@ export function voiceSetup(port: SetupPort) {
     return true;
   }
 
-  async function agreed(): Promise<boolean> {
+  async function missing(): Promise<VoiceDownload[]> {
     const [engine, model] = await Promise.all([engineReady(), findModel(port.whisper)]);
-    const parts = [
-      ...(engine ? [] : [`the voice engine (${port.engineSource.what}, ${megabytes(port.engineSource.bytes)})`]),
-      ...(model ? [] : [`the Whisper model from ${new URL(port.model.url).host} (${megabytes(port.model.bytes)})`])
-    ];
-    const fallback = !engine && port.platform === 'darwin' ? ` If npm fails, Homebrew installs ${FORMULA}.` : '';
+    const fallback = port.platform === 'darwin' ? ` (or Homebrew ${FORMULA} if npm fails)` : '';
 
-    return port.consent(`Talk needs a one-time download: ${parts.join(' and ')}.${fallback} Download now?`);
+    return [
+      ...(engine ? [] : [{ what: 'Voice engine', source: `${port.engineSource.what}${fallback}`, bytes: port.engineSource.bytes }]),
+      ...(model ? [] : [{ what: 'Whisper model', source: new URL(port.model.url).host, bytes: port.model.bytes }])
+    ];
   }
 
   async function run() {
@@ -183,11 +179,18 @@ export function voiceSetup(port: SetupPort) {
       if (state === DictationState.Ready) {
         return true;
       }
-      if (state === DictationState.NeedsSetup && (running || (await agreed()))) {
-        await launch(SetupMode.Loud);
+      if (state !== DictationState.NeedsSetup) {
+        return false;
       }
+      if (running) {
+        await launch(SetupMode.Loud);
+        return false;
+      }
+      port.offer(await missing());
 
       return false;
-    }
+    },
+
+    accept: () => launch(SetupMode.Loud)
   };
 }

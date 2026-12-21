@@ -57,6 +57,8 @@ import { profileHost, type AnswerInput, type ProfileView } from '../src/host/onb
 import { memoryProfileStore } from '../src/host/profile-store.ts';
 import { memoryHost } from '../src/host/memory/memory-host.ts';
 import { routineHost } from '../src/host/routines/host.ts';
+import { askHost } from '../src/host/ask-first/ask-host.ts';
+import { fixesOffer, panelSend, teamOffers } from '../src/host/ask-first/panel.ts';
 import { rowOf } from '../src/host/routines/rows.ts';
 import { profileChoices } from '../src/host/profile-usage.ts';
 import { startFor } from '../../src/lib/onboarding/profile.ts';
@@ -368,6 +370,14 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         }
       })
     : null;
+  const asks = ai
+    ? askHost({
+        root: () => appRoot,
+        say: (agent, text) => ai.announce(agent, text),
+        usage: (agent) => ai.usageOf(agent),
+        run: { task: async (agent, text, by) => void (await ai.task(agent, text, by.connect ?? [], by.task)), wake: async () => undefined, routine: async () => undefined }
+      })
+    : null;
   const previewIcons = previewQueue(fetch, (name, svg) => reply({ kind: ToView.IconPreview, name, svg }));
 
   let signedChoice: Choice | null = null;
@@ -391,7 +401,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     await drift.show();
   };
   const agentMemory = memoryHost({ root: () => appRoot, chat: () => null, confirm: async () => false, now: Date.now, newId: () => randomUUID().slice(0, 8), waitMs: 1 });
-  const routines = routineHost({ root: () => appRoot, wake: () => ({}) as never });
+  const routines = routineHost({ root: () => appRoot, wake: () => ({}) as never, ask: async (offer) => void (await asks?.propose(offer)) });
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
     if (visitor && !gate.check(visitor, m).ok) {
       refusals.push(m.kind);
@@ -648,15 +658,14 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const switching = m as unknown as { agent: AcpId; chat?: string };
       await ai?.switchAgent(switching.agent, switching.chat);
     }
-    if (m.kind === ToHost.AiSend) {
-      const sending = m as unknown as { context: string | null; images: Picture[]; files?: Attached[]; run?: AcpId; chat?: string; origin?: MessageOrigin; task?: TaskCard };
-      const by = sending.origin === MessageOrigin.Feega ? { origin: sending.origin, task: sending.task } : undefined;
-      sending.run && !sending.chat && (await ai?.start(sending.run, null));
-      void ai?.send(m.text!, sending.context, sending.images, sending.chat, by, sending.files);
+    if (m.kind === ToHost.AiSend && ai && asks) {
+      void panelSend({ asks, ai, roleOf: async () => null, authored: ({ origin, task }) => (origin === MessageOrigin.Feega ? { origin, task } : undefined) })(m as unknown as Parameters<ReturnType<typeof panelSend>>[0]);
     }
-    if (m.kind === ToHost.AgentTasks) {
-      const { tasks } = m as unknown as { tasks: { slug: string; text: string; connect?: never[] }[] };
-      await Promise.all(tasks.map((each) => ai?.task(each.slug, each.text, each.connect)));
+    if (m.kind === ToHost.Propose && asks) {
+      await asks.propose(fixesOffer(m as unknown as Parameters<typeof fixesOffer>[0]));
+    }
+    if (m.kind === ToHost.AgentTasks && asks) {
+      await Promise.all(teamOffers(m as unknown as Parameters<typeof teamOffers>[0]).map((offer) => asks.propose(offer)));
     }
     if (m.kind === ToHost.AgentRunApprove) {
       await runs?.approve(m.id as string);
@@ -912,7 +921,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
   });
 
-  await page.goto(`http://127.0.0.1:${PANEL_PORT}/${visitor ? '?content' : ''}`);
+  await page.goto(`http://${process.env.PANEL_HOST ?? '127.0.0.1'}:${PANEL_PORT}/${visitor ? '?content' : ''}`);
   const frame = page.frameLocator('[data-testid=app-frame]');
   if (options.startupSwitch) {
     await page.locator(`[data-testid=${options.startupSwitch}-mode]`).click();

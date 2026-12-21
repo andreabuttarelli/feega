@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 
 const run = (cwd: string, ...args: string[]): string => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' } });
 
-const person = (root: string, chat: string) => memoryHost({ root: () => root, chat: () => ({ slug: 'designer', taint: null }), confirm: async () => true, now: Date.now, newId: () => `${chat}-${Math.random().toString(36).slice(2, 8)}`, waitMs: 1000 });
+const person = (root: string, chat: string) => memoryHost({ root: () => root, chat: () => ({ slug: 'designer', taint: null }), confirm: async () => true, now: Date.now, newId: () => `${chat}-${Math.random().toString(36).slice(2, 8)}`, waitMs: 1000, taintAsks: () => true });
 
 const remember = (text: string, scope = Scope.Shared) => ({ chat: 'c', scope, op: { kind: OpKind.Remember as const, text } });
 

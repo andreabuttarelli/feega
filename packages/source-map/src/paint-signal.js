@@ -34,3 +34,18 @@ export const geometryOf = (win) => ({
   scrollY: win.scrollY,
   scheme: win.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light'
 });
+
+export function heightMeter(win) {
+  let last = null;
+
+  return () => {
+    const viewport = win.innerHeight;
+    const height = win.document.documentElement.scrollHeight;
+    const followsViewport = last !== null && viewport > last.viewport && height - viewport === last.height - last.viewport;
+    if (!followsViewport) {
+      last = { viewport, height };
+    }
+
+    return last.height;
+  };
+}

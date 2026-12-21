@@ -34,11 +34,18 @@ describe('the chat transcript', () => {
     expect(items).toEqual([{ kind: ItemKind.Plan, entries: [{ content: 'a', status: 'completed' }] }]);
   });
 
-  it('records a permission request and marks which option answered it', () => {
+  it('keeps a permission request until it is answered, then drops it', () => {
     let items = heard([], { kind: AgentEventKind.Permission, id: '1', tool: tool(ToolStatus.Pending), options: [{ id: 'allow', name: 'Allow', allows: true }] });
-    items = answered(items, '1', 'Allow');
 
-    expect(items[0]).toMatchObject({ kind: ItemKind.Permission, id: '1', answer: 'Allow' });
+    expect(items[0]).toMatchObject({ kind: ItemKind.Permission, id: '1' });
+    expect(answered(items, '1', 'Allow')).toEqual([]);
+  });
+
+  it('leaves the other requests when one is answered', () => {
+    let items = heard([], { kind: AgentEventKind.Permission, id: '1', tool: tool(ToolStatus.Pending), options: [] });
+    items = heard(items, { kind: AgentEventKind.Permission, id: '2', tool: { ...tool(ToolStatus.Pending), id: 't2' }, options: [] });
+
+    expect(answered(items, '1', 'Allow').map((i) => i.kind === ItemKind.Permission && i.id)).toEqual(['2']);
   });
 
   it('folds the tool card into its permission request', () => {

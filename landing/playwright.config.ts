@@ -7,7 +7,7 @@ export default defineConfig({
   timeout: 60_000,
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
-    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /bento-height\.spec\.ts/ }
+    { name: 'webkit', use: { browserName: 'webkit' }, testMatch: /(bento-height|swipe-color)\.spec\.ts/ }
   ],
   use: { baseURL: `http://localhost:${PORT}`, acceptDownloads: true },
   webServer: {

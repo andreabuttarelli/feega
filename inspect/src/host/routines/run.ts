@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { DATA_AGENT } from '../data/data-agent';
 import { ProposalState } from '../proposals/proposal';
 import { work, type Brief, type WakePorts } from '../wake/wake';
-import { TriggerKind, type Routine, type RoutineEvent } from './routine';
+import { Starter, type Offer } from '../ask-first/starters';
+import { Stance, TRIGGERS, TriggerKind, type Routine, type RoutineEvent } from './routine';
 import { Outcome, usedToday, type Run } from './store';
 
 export const ROUTINE_SIGNAL = 'routine';
@@ -13,6 +14,7 @@ const PAYLOAD_MAX_CHARS = 4000;
 
 export type RunPorts = {
   wake: WakePorts;
+  ask: (offer: Offer) => Promise<unknown>;
   now: () => number;
   runs: { load: (id: string) => Promise<Run[]>; append: (id: string, run: Run) => Promise<void> };
 };
@@ -43,9 +45,26 @@ const digestOf = (event: RoutineEvent): string => {
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex').slice(0, DIGEST_CHARS);
 };
 
+const CAUSE: Record<TriggerKind, string> = {
+  [TriggerKind.Cron]: 'its schedule came due',
+  [TriggerKind.Manual]: 'it was run by hand',
+  [TriggerKind.Signal]: 'a signal fired',
+  [TriggerKind.Webhook]: 'a webhook arrived',
+  [TriggerKind.Github]: 'a GitHub event arrived'
+};
+
+export const stanceOf = (routine: Routine, event: RoutineEvent): Stance => (routine.agent === DATA_AGENT ? Stance.Direct : TRIGGERS[event.kind].stance);
+
+const offerOf = (routine: Routine, event: RoutineEvent, digest: string): Offer => ({
+  starter: Starter.Routine,
+  agent: routine.agent,
+  findings: [{ key: `${routine.id}:${digest}`, text: `Routine ${routine.name} is waiting: ${CAUSE[event.kind]}`, route: routine.scope[0] ?? null }],
+  payload: { id: routine.id, event }
+});
+
 const noteOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export async function runRoutine(ports: RunPorts, routine: Routine, event: RoutineEvent): Promise<Run | null> {
+export async function runRoutine(ports: RunPorts, routine: Routine, event: RoutineEvent, stance: Stance): Promise<Run | null> {
   const now = ports.now();
   const digest = digestOf(event);
   const finish = async (outcome: Outcome, rest: Partial<Run> = {}): Promise<Run> => {
@@ -61,6 +80,11 @@ export async function runRoutine(ports: RunPorts, routine: Routine, event: Routi
   }
   if (used.tokens >= routine.limits.tokensPerDay) {
     return finish(Outcome.OverTokens);
+  }
+  if (stance === Stance.Ask) {
+    await ports.ask(offerOf(routine, event, digest));
+
+    return finish(Outcome.Asked);
   }
   if (!(await ports.wake.lock.take())) {
     return null;

@@ -2,7 +2,7 @@ import { ActionClass, type ToolFacts } from '../governance/action-class';
 import { decide } from '../governance/decide';
 import { reviewed, type Review } from '../governance/auto-reviewer';
 import type { TaintSource } from '../governance/taint';
-import { Mode, allMode, type PolicyTable, type Rules } from '../governance/policy-table';
+import { CAUTIOUS, Mode, allMode, type Caution, type PolicyTable, type Rules } from '../governance/policy-table';
 import type { OptionView } from './agent-session';
 
 export enum Policy {
@@ -19,17 +19,25 @@ export const POLICY_ROWS: PolicyRow[] = [
   { id: Policy.Auto, name: 'Auto', hint: 'No prompts in normal work. Hard blocks, your rules and untrusted content still stop or ask.', danger: false }
 ];
 
+const ASKING: PolicyTable = { ...allMode(Mode.Ask), [ActionClass.Show]: Mode.Allow };
+
 export const PRESETS: Record<Policy, PolicyTable> = {
-  [Policy.Ask]: allMode(Mode.Ask),
-  [Policy.Edits]: { ...allMode(Mode.Ask), [ActionClass.Read]: Mode.Allow, [ActionClass.Edit]: Mode.Allow },
+  [Policy.Ask]: ASKING,
+  [Policy.Edits]: { ...ASKING, [ActionClass.Read]: Mode.Allow, [ActionClass.Edit]: Mode.Allow },
   [Policy.Auto]: allMode(Mode.Allow)
+};
+
+export const CAUTION: Record<Policy, Caution> = {
+  [Policy.Ask]: CAUTIOUS,
+  [Policy.Edits]: CAUTIOUS,
+  [Policy.Auto]: { taintAsks: [ActionClass.Send], policyFileAsks: false }
 };
 
 export type Stance = Policy | Rules;
 
 export type Answer = { mode: Mode; optionId: string | null; reason?: string };
 
-export const rulesOf = (stance: Stance): Rules => (typeof stance === 'string' ? { table: PRESETS[stance] } : stance);
+export const rulesOf = (stance: Stance): Rules => (typeof stance === 'string' ? { table: PRESETS[stance], caution: CAUTION[stance] } : stance);
 
 export const isPolicy = (value: unknown): value is Policy => POLICY_ROWS.some((row) => row.id === value);
 
@@ -52,4 +60,4 @@ const LEGACY_AUTO = 'all';
 
 const current = (value: unknown): unknown => (value === LEGACY_AUTO ? Policy.Auto : value);
 
-export const policyOf = (saved: unknown, configured: unknown): Policy => [current(saved), current(configured)].find(isPolicy) ?? Policy.Ask;
+export const policyOf = (saved: unknown, configured: unknown): Policy => [current(saved), current(configured)].find(isPolicy) ?? Policy.Auto;

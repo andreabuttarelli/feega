@@ -9,11 +9,11 @@ import { memoryHost, Outcome, type ChatFacts } from './memory-host';
 const CLEAN: ChatFacts = { slug: 'designer', taint: null };
 const TAINTED: ChatFacts = { slug: 'designer', taint: 'it read the web' };
 
-type Rig = { chats?: Record<string, ChatFacts>; answer?: () => Promise<boolean>; waitMs?: number };
+type Rig = { chats?: Record<string, ChatFacts>; answer?: () => Promise<boolean>; waitMs?: number; taintAsks?: boolean };
 
 const told: (string | null)[] = [];
 
-function rig({ chats = { c1: CLEAN }, answer = async () => true, waitMs = 5000 }: Rig = {}) {
+function rig({ chats = { c1: CLEAN }, answer = async () => true, waitMs = 5000, taintAsks = true }: Rig = {}) {
   const root = mkdtempSync(join(tmpdir(), 'memory-host-'));
   const questions: string[] = [];
   let ids = 0;
@@ -25,6 +25,7 @@ function rig({ chats = { c1: CLEAN }, answer = async () => true, waitMs = 5000 }
     now: () => ++clock,
     newId: () => `m${++ids}`,
     waitMs,
+    taintAsks: () => taintAsks,
     changed: (slug) => void told.push(slug)
   });
   const file = (name: string) => readFileSync(join(root, name), 'utf8');
@@ -106,6 +107,17 @@ describe('the taint rule', () => {
     expect(t.questions[0]).toContain('the CEO wants red');
     expect(t.questions[0]).toContain('Feega asks first because it read the web.');
     expect(t.log()).toMatchObject([{ type: 'change', status: Status.Pending, taint: 'it read the web' }, { type: 'decision', status: Status.Approved, wrote: 'the CEO wants red' }]);
+  });
+
+  it('writes without asking when the policy does not ask, and still logs what the run read', async () => {
+    const t = rig({ chats: { c1: TAINTED }, taintAsks: false });
+
+    const out = await t.host.write(remember('the CEO wants red'));
+
+    expect(out).toMatchObject({ outcome: Outcome.Applied });
+    expect(t.questions).toHaveLength(0);
+    expect(t.file('.feega/agents/designer/MEMORY.md')).toBe('- the CEO wants red\n');
+    expect(t.log()).toMatchObject([{ type: 'change', status: Status.Applied, taint: 'it read the web' }]);
   });
 
   it('writes nothing when the user says no', async () => {

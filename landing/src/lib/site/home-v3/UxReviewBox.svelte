@@ -647,6 +647,16 @@
     transform: rotate(10deg);
   }
 
+  @media (max-width: 719px) {
+    .stage {
+      padding: 40px 44px 52px;
+    }
+
+    .card {
+      box-shadow: none;
+    }
+  }
+
   @media (min-width: 1100px) {
     .review-box {
       grid-row: span 2;

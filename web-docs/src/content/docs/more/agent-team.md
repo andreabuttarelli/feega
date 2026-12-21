@@ -24,7 +24,7 @@ Every project starts with four agents, on the coding agent you have installed:
 
 New projects get them, and so do projects with no agents or only the single agent Feega added before. Agents you create or edit are never touched. If you remove them all, they do not come back.
 
-When the project opens, the Designer starts on the worst problems Feega finds, within the daily limit of automatic fixes. Each problem goes to the agent for its kind: design problems to the Designer, errors and phone layout to the Developer, links to SEO & GEO.
+When the project opens, the agents only look. Feega checks the pages and, when it finds problems, the agent for each kind leaves one short message in its chat: design problems for the Designer, errors and phone layout for the Developer, links for SEO & GEO. Nothing is edited and no model runs until you answer yes. See [Agents ask first](/more/chat-with-your-agent/#agents-ask-first).
 
 ## What an agent knows
 

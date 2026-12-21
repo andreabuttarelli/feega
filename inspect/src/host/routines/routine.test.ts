@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SignalKind } from '../signals/signal';
-import { TriggerKind, firing, parseRoutine, type Routine, type RoutineEvent, type Trigger } from './routine';
+import { TriggerKind, firing, parseRoutine, routineProblem, type Routine, type RoutineEvent, type Trigger } from './routine';
 
 const routineOf = (trigger: Trigger, enabled = true): Routine => ({ id: 'r1', name: 'R', enabled, trigger, agent: 'growth', prompt: 'look', scope: ['/'], limits: { runsPerDay: 3, tokensPerDay: 100 } });
 
@@ -28,6 +28,26 @@ describe('trigger table', () => {
 
     expect(firing([off], { kind: TriggerKind.Webhook, routineId: 'r1', payload: {}, at: 1 })).toEqual([]);
     expect(firing([{ ...off, trigger: { kind: TriggerKind.Manual } }], { kind: TriggerKind.Manual, routineId: 'r1', at: 1 }).length).toBe(1);
+  });
+});
+
+describe('routineProblem', () => {
+  const file = (patch: Record<string, unknown>) => JSON.stringify({ name: 'Weekly', enabled: true, trigger: { kind: 'cron', schedule: '0 9 * * 1' }, agent: 'growth', prompt: 'p', scope: ['/pricing'], ...patch });
+
+  it('is null for a good routine', () => {
+    expect(routineProblem('weekly', file({}))).toBeNull();
+  });
+
+  it.each([
+    ['text that is not json', 'nope', /not valid JSON/],
+    ['an id that is not the file name', file({ id: 'other' }), /id "other".*weekly/],
+    ['a cron it cannot read', file({ trigger: { kind: 'cron', schedule: 'soon' } }), /trigger/],
+    ['an unknown trigger', file({ trigger: { kind: 'telepathy' } }), /trigger/],
+    ['no agent', file({ agent: '' }), /agent/],
+    ['no name', file({ name: '' }), /name/],
+    ['a scope that is not a route', file({ scope: ['pricing'] }), /scope/]
+  ])('says what is wrong with %s', (_name, text, reason) => {
+    expect(routineProblem('weekly', text)).toMatch(reason);
   });
 });
 

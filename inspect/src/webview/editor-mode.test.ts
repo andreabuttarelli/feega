@@ -117,16 +117,16 @@ describe('the top bar', () => {
 });
 
 describe('picking a mode before the routes are listed', () => {
-  it('keeps Design and waits for the routes instead of falling back to Flows', () => {
-    expect(landingOfPick(SwitchMode.Design, null)).toEqual({ focus: null, awaitsRoutes: true });
+  it('keeps Design on the page the preview shows when no route is listed', () => {
+    expect(landingOfPick(SwitchMode.Design, null, '/')).toBe('/');
   });
 
   it('focuses the page of Design when its route is already known', () => {
-    expect(landingOfPick(SwitchMode.Design, '/about')).toEqual({ focus: '/about', awaitsRoutes: false });
+    expect(landingOfPick(SwitchMode.Design, '/about', '/')).toBe('/about');
   });
 
-  it('shows the Flows map with no page focused and nothing to wait for', () => {
-    expect(landingOfPick(SwitchMode.Flows, '/about')).toEqual({ focus: null, awaitsRoutes: false });
-    expect(landingOfPick(SwitchMode.Data, null)).toEqual({ focus: null, awaitsRoutes: false });
+  it('shows the Flows map with no page focused', () => {
+    expect(landingOfPick(SwitchMode.Flows, '/about', '/')).toBeNull();
+    expect(landingOfPick(SwitchMode.Data, null, '/')).toBeNull();
   });
 });

@@ -3,5 +3,6 @@ export enum Outcome {
   Nothing = 'nothing',
   Failed = 'failed',
   OverRuns = 'over-runs',
-  OverTokens = 'over-tokens'
+  OverTokens = 'over-tokens',
+  Asked = 'asked'
 }

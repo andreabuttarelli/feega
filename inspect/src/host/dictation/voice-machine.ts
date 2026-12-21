@@ -118,23 +118,7 @@ export function machineBinding(whisper: WhisperPort) {
   };
 }
 
-export function twoClickConsent(post: (message: ViewMessage) => void): (question: string) => Promise<boolean> {
-  let offered: string | null = null;
-
-  return async (question) => {
-    if (offered === question) {
-      offered = null;
-
-      return true;
-    }
-    offered = question;
-    post({ kind: ToView.Dictation, state: DictationState.NeedsSetup, notice: question.replace(/ Download now\?$/, ' Click Talk again to download.') });
-
-    return false;
-  };
-}
-
-export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message: ViewMessage) => void, binding: ReturnType<typeof machineBinding>, apple: () => Promise<boolean>, consent: (question: string) => Promise<boolean>) => {
+export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message: ViewMessage) => void, binding: ReturnType<typeof machineBinding>, apple: () => Promise<boolean>) => {
   const setup = voiceSetup({
     platform: mac.platform,
     whisper,
@@ -147,7 +131,7 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
     place,
     post,
     engineSource: engineSourceOf(mac.platform, process.arch),
-    consent,
+    offer: (downloads) => post({ kind: ToView.VoiceOffer, downloads }),
     lock: lockOf(whisper)
   });
 
@@ -179,6 +163,8 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
       post({ kind: ToView.Dictation, state: DictationState.NeedsSetup, notice: TOOLS_NOTICE });
 
       return false;
-    }
+    },
+
+    accept: setup.accept
   };
 };

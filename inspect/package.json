@@ -159,7 +159,7 @@
         },
         "feegaInspect.aiPermissions": {
           "type": "string",
-          "default": "ask",
+          "default": "auto",
           "enum": [
             "ask",
             "edits",

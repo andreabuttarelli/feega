@@ -68,6 +68,7 @@ import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
 import { PROPOSALS_DIR, listProposals } from './proposals/proposal-store';
+import { SIGNALS_DIR } from './signals/signal-store';
 import { ghHost } from './agent-runs/gh-host';
 import { gitEditTrees } from './edit-destination/git-edit-trees';
 import { reviewNote } from './proposals/review-note';
@@ -84,7 +85,9 @@ import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record
 import { routineHost } from './routines/host';
 import { rowOf } from './routines/rows';
 import { ROUTINES_DIR } from './routines/store';
-import { wakePorts } from './wake/wake-host';
+import { approveWake, wakePorts } from './wake/wake-host';
+import { askHost } from './ask-first/ask-host';
+import { fixesOffer, panelSend, teamOffers } from './ask-first/panel';
 import { externalOffers } from './external-offers';
 import { externalPages } from './external-pages';
 import { externalFront } from './external-front';
@@ -167,6 +170,7 @@ import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
 import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
 import { appSwitch, plannedRoot } from './app-root';
+import { projectFile, projectFiles } from './file-refs';
 import { appOffers } from './app-offers';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { agentWarm } from './agent-runs/warm';
@@ -179,7 +183,7 @@ import { adapters, runNpm } from './ai/adapters';
 import { aiChat, type ChatRecord, type RoleStart } from './ai/ai-chat';
 import { talkHost } from './talk/talk-host';
 import { partialOf, transcriberOf, type WhisperPort } from './dictation/whisper';
-import { machineBinding, machineSetup, twoClickConsent, machineSpawn, pcmOfRecording, recordingExtOf } from './dictation/voice-machine';
+import { machineBinding, machineSetup, machineSpawn, pcmOfRecording, recordingExtOf } from './dictation/voice-machine';
 import { recognizerOf } from './dictation/recognizer';
 import { streamerOf } from './dictation/streamer';
 import { dictation } from './dictation/dictation';
@@ -197,7 +201,8 @@ import { imageStore } from './ai/image-store';
 import { placeFiles } from './ai/attachment-files';
 import { alerts } from './ai/agent-alert';
 import { reportNudge, type NudgeRecord } from './report-nudge';
-import { PRESETS, Policy, policyOf } from './ai/permission-policy';
+import { ActionClass } from './governance/action-class';
+import { CAUTION, PRESETS, Policy, policyOf } from './ai/permission-policy';
 import { governanceReader, rulesFor } from './governance/config';
 import { storedSpend } from './governance/spend-store';
 import { openAcpAgent } from './ai/acp-session';
@@ -484,6 +489,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let edits = historyHere(History.Restore);
   const queue = editQueue();
   const governance = governanceReader(() => root);
+  const currentPolicy = () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]);
   const agentAlerts = alerts({
     port: platform.alerts,
     settings: () => platform.settings(),
@@ -647,8 +653,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     spend: storedSpend(() => root),
     approvalExpiryMs: () => governance().approvals.expiryMs,
     policy: {
-      get: () => policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions]),
-      stance: (agent) => rulesFor(governance(), PRESETS[policyOf(platform.stored(Stored.AiPolicy), platform.settings()[SettingKey.AiPermissions])], agent),
+      get: currentPolicy,
+      stance: (agent) => rulesFor(governance(), PRESETS[currentPolicy()], agent, CAUTION[currentPolicy()]),
       set: (policy) => void platform.store(Stored.AiPolicy, policy),
       runnerAuto: () => platform.stored(Stored.AiPolicy) === undefined && void platform.store(Stored.AiPolicy, Policy.Auto)
     },
@@ -665,8 +671,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   });
   detached && void ai.reattach();
-  const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
+  const agentMemory = memoryHost({ root: () => root, chat: (id) => chatFacts(ai.transcripts, id), confirm: (question, yes) => platform.confirm(question, yes), now: Date.now, newId: () => randomUUID().slice(0, MEMORY_ID_CHARS), waitMs: MEMORY_ASK_MS, taintAsks: () => CAUTION[currentPolicy()].taintAsks.includes(ActionClass.Memory), changed: (slug) => void (slug && agentMemory.view(slug).then((memory) => post({ kind: ToView.Memory, memory }))) });
   const agentNotify = notifyHost({ chat: (id) => chatFacts(ai.transcripts, id), agentOf: ai.nameOf, project: () => basename(root), confirm: (question, yes) => platform.confirm(question, yes), deliver: platform.notifyUser ?? null, now: Date.now });
+  const asks = askHost({
+    root: () => root,
+    say: (agent, text) => ai.announce(agent, text),
+    notify: async (agent, text) => void (await platform.notifyUser?.({ text, agent: (await withTeam(root, firstProvider())).find((each) => each.slug === agent)?.name ?? agent, project: basename(root), chat: ai.chatIdOf(agent) ?? '' })),
+    usage: (agent) => ai.usageOf(agent),
+    run: {
+      task: async (agent, text, by) => void (await ai.task(agent, text, by.connect ?? [], by.task)),
+      wake: (request) => approveWake({ root, launcher: platform.launcher, env: process.env }, request).then(() => undefined),
+      routine: (id, event) => routinesNow.approved(id, event).then(() => undefined)
+    }
+  });
   const approvals = new Map<string, Author>();
   let author: Author | undefined;
   const usagesOf = (dir: string) => usageIndex(dir, { watch: platform.watchFiles ?? fsWatch });
@@ -698,7 +715,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const stream = streamerOf({ partial: recognizer.partial, every: (run) => { const timer = setInterval(run, STREAM_EVERY_MS); return () => clearInterval(timer); }, clock: () => Date.now() });
   const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.${recordingExtOf(dictationPort.platform)}`);
   const captureOf = machineSpawn(dictationPort, whisperPort, liveTakes, speechLocale);
-  const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks, twoClickConsent(post));
+  const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks);
   void binding.ready().then((installed) => installed && binding.transcribe(new Int16Array(WARM_UP_SAMPLES)));
   const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: captureOf, transcribe, stream, post });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
@@ -898,13 +915,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const authored = ({ origin, task }: { origin?: MessageOrigin; task?: TaskCard }): Sender | undefined => (origin === MessageOrigin.Feega ? { origin, task } : undefined);
 
-  async function sentFromPanel(m: Extract<HostMessage, { kind: ToHost.AiSend }>) {
-    if (m.run && !m.chat) {
-      await ai.start(m.run, await roleOf(m.slug));
-    }
-
-    await ai.send(m.text, m.context, m.images, m.chat, authored(m), m.files);
-  }
+  const sentFromPanel = panelSend({ asks, ai, roleOf, authored });
 
   async function agentUndid(change: number) {
     reverted();
@@ -1091,7 +1102,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     analyticsTriedAt = Date.now();
     await recordAnalytics(root, (await routesNow()).map((r) => r.route), run, Date.now());
   };
-  const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }) });
+  const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer) });
   let signalsScanning = false;
   const signalsScanned = () => {
     if (signalsScanning) {
@@ -1107,7 +1118,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   signalsScanned();
   const signalsTimer = setInterval(signalsScanned, SIGNAL_SCAN_MS);
   signalsTimer.unref();
-  const routinesShown = async (note?: string) => post({ kind: ToView.Routines, routines: (await routinesNow.list()).map(rowOf), note });
+  const routinesShown = async (note?: string) => post({ kind: ToView.Routines, routines: (await routinesNow.list()).map(rowOf), problems: await routinesNow.problems(), note });
   const routineRan = async (id: string) => {
     const run = await routinesNow.runNow(id);
     await routinesShown(run ? undefined : 'Another agent run is in progress. Try again in a minute.');
@@ -1119,6 +1130,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let routinesWatching = watchUnder(ROUTINES_DIR)(root, () => void routinesShown());
   const routinesStop = routinesNow.start();
   let proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
+  let asksWatching = watchUnder(SIGNALS_DIR)(root, () => void asks.deliver().catch(() => undefined));
+  void asks.deliver().catch(() => undefined);
   const pageVariantsMoved = async () => {
     const before = pageVariantsNow.active();
     await pageVariantsShown();
@@ -1955,6 +1968,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
     routinesWatching.dispose();
     routinesWatching = watchUnder(ROUTINES_DIR)(root, () => void routinesShown());
+    asksWatching.dispose();
+    asksWatching = watchUnder(SIGNALS_DIR)(root, () => void asks.deliver().catch(() => undefined));
+    void asks.deliver().catch(() => undefined);
     agentSourcesWatching.dispose();
     agentSourcesWatching = watchAgentSources(root, homedir(), () => void agentImporting.changed());
     void agentImporting.changed();
@@ -2626,7 +2642,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentImportIgnore]: (m) => agentImporting.ignore(m.refs),
     [ToHost.AgentImportAsked]: () => agentImporting.answered(),
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
-    [ToHost.AgentTasks]: (m) => void Promise.all(m.tasks.map((each) => ai.task(each.slug, each.text, each.connect))),
+    [ToHost.AgentTasks]: (m) => void Promise.all(teamOffers(m).map((offer) => asks.propose(offer))),
+    [ToHost.Propose]: (m) => void asks.propose(fixesOffer(m)),
     [ToHost.ConnectApp]: connectApp,
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void sentFromPanel(m)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
@@ -2658,6 +2675,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     [ToHost.AiCancel]: (m) => (aiStats?.cancelled(), ai.cancel(m.chat)),
     [ToHost.DictateProbe]: () => void voice.probe(),
+    [ToHost.VoiceAccept]: () => void voiceSetupNow.accept(),
     [ToHost.DictateStart]: () => void voiceSetupNow.ready().then((ready) => ready && voice.start()),
     [ToHost.DictateStop]: voice.stop,
     [ToHost.TalkStart]: () => void voiceSetupNow.ready().then((ready) => ready && talk.start()),
@@ -2667,6 +2685,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat),
     [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat),
     [ToHost.AiOpen]: (m) => ai.open(m.chat),
+    [ToHost.FileRefs]: async (m) => post({ kind: ToView.FileRefs, resolved: await projectFiles(root, m.paths) }),
+    [ToHost.OpenFile]: async (m) => {
+      const file = await projectFile(root, m.file);
+      if (file === null) {
+        return;
+      }
+      await platform.openSource(root, { file, line: m.line ?? 1, col: 1, endLine: m.endLine });
+    },
     [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title),
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat),
     [ToHost.AiRetry]: (m) => void ai.retry(m.chat),
@@ -2788,6 +2814,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       clearInterval(signalsTimer);
       routinesStop();
       routinesWatching.dispose();
+      asksWatching.dispose();
       personasWatching.dispose();
       flowsWatching.dispose();
       externalsNow.stop();

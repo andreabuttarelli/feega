@@ -5,7 +5,7 @@ sidebar:
   order: 61
 ---
 
-A routine is a JSON file in `.feega/routines/<id>.json`. The file name is the routine id.
+A routine is a JSON file in `.feega/routines/<id>.json`. The file name is the routine id, so the file needs no `id` field. A file Feega cannot read is listed at the top of the Routines panel with the reason.
 
 ```json
 {
@@ -33,7 +33,7 @@ Routines run while the editor or `npx feega host` is running.
 
 ## Runs
 
-A run creates a proposal in the Overview, never a direct edit. Every run is appended to `.feega/routines/<id>.runs.jsonl`: trigger, input digest, agent, outcome, tokens and proposals. A routine stops at `runsPerDay` and `tokensPerDay`. Agent permissions in `.feega/governance.json` also apply.
+A routine that fires on its own, by schedule, signal, webhook or GitHub event, does not run the agent. It leaves one short question in the agent's chat with a token estimate, and runs after your yes. **Run now** is your request and runs at once. A run creates a proposal in the Overview, never a direct edit. Every run is appended to `.feega/routines/<id>.runs.jsonl`: trigger, input digest, agent, outcome, tokens and proposals. A question that was asked is logged as `asked` and does not count against `runsPerDay`. A routine stops at `runsPerDay` and `tokensPerDay`. Agent permissions in `.feega/governance.json` also apply.
 
 The **Routines** panel in the Overview lists each routine with its next run, runs today and history, and has **On/Off** and **Run now**.
 

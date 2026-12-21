@@ -2,15 +2,13 @@ import { ProposalState, type Proposal } from '../proposals/proposal';
 import type { ProposalRequest } from '../signals/gate';
 import { Delivery } from './announce';
 import type { RunInfo } from './run-status';
-import { Hold, Verdict, admit, awake, spend, type WakeSettings } from './settings';
+import { Verdict, admit, awake, spend, type WakeSettings } from './settings';
 
 export enum WakeResult {
   Busy = 'busy',
   Idle = 'idle',
-  Worked = 'worked'
+  Asked = 'asked'
 }
-
-export const MAX_RUNS = 1;
 
 const LINE_MAX = 120;
 const TOUCHED_BASE = 'The agent changed project files, so nothing was offered.';
@@ -31,6 +29,7 @@ export type WakePorts = {
   lock: { take: () => Promise<boolean>; free: () => Promise<void> };
   data?: () => Promise<Proposal[]>;
   due: () => Promise<ProposalRequest[]>;
+  ask: (request: ProposalRequest) => Promise<void>;
   settle: (request: ProposalRequest) => Promise<void>;
   server: { start: () => Promise<() => void> };
   variants: { create: (name: string, route: string) => Promise<string>; changed: (id: string) => Promise<boolean>; discard: (id: string) => Promise<void> };
@@ -96,6 +95,29 @@ export async function work(ports: WakePorts, request: WorkRequest, tokenCap: num
   return offered;
 }
 
+export async function approve(ports: WakePorts, request: WorkRequest): Promise<Proposal | null> {
+  if (!(await ports.lock.take())) {
+    return null;
+  }
+
+  try {
+    const now = Date.parse(ports.now());
+    const settings = await ports.settings.load();
+    if ((await ports.spend?.admit(request.agent)) ?? null) {
+      return null;
+    }
+    await ports.settings.save(spend(settings, now));
+    const offered = await work(ports, request, settings.tokenCap);
+    if (offered?.state === ProposalState.Ready) {
+      await ports.announce(offered, settings.autoOpen ? Delivery.Open : Delivery.Notify);
+    }
+
+    return offered;
+  } finally {
+    await ports.lock.free();
+  }
+}
+
 export async function wake(ports: WakePorts): Promise<WakeResult> {
   if (!(await ports.lock.take())) {
     return WakeResult.Busy;
@@ -104,7 +126,7 @@ export async function wake(ports: WakePorts): Promise<WakeResult> {
   try {
     const now = Date.parse(ports.now());
     let settings = await ports.settings.load();
-    let worked = 0;
+    let asked = 0;
 
     settings = { ...settings, held: null };
     if (settings.data && awake(settings, now) && ports.data) {
@@ -122,25 +144,13 @@ export async function wake(ports: WakePorts): Promise<WakeResult> {
         settings = { ...settings, held: hold };
         continue;
       }
-      if (worked >= MAX_RUNS) {
-        break;
-      }
-      if ((await ports.spend?.admit(request.agent)) ?? null) {
-        settings = { ...settings, held: Hold.Capped };
-        continue;
-      }
-      settings = spend(settings, now);
-      await ports.settings.save(settings);
-      const offered = await work(ports, request, settings.tokenCap);
-      if (offered?.state === ProposalState.Ready) {
-        await ports.announce(offered, settings.autoOpen ? Delivery.Open : Delivery.Notify);
-      }
+      await ports.ask(request);
       await ports.settle(request);
-      worked += 1;
+      asked += 1;
     }
     await ports.settings.save(settings);
 
-    return worked ? WakeResult.Worked : WakeResult.Idle;
+    return asked ? WakeResult.Asked : WakeResult.Idle;
   } finally {
     await ports.lock.free();
   }

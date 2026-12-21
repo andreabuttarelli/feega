@@ -2,12 +2,13 @@
   import Copy from '@lucide/svelte/icons/copy';
   import Play from '@lucide/svelte/icons/play';
   import type { RoutineRow } from '../host/routines/rows';
+  import type { RoutineProblem } from '../host/routines/store';
   import { ago } from './agent-summary';
   import { HISTORY_SHOWN, nextText, runLine } from './routine-view';
 
-  type Props = { routines: RoutineRow[]; note?: string | null; now: number; onrun: (id: string) => void; onenable: (id: string, enabled: boolean) => void; oncopy: (text: string) => void };
+  type Props = { routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string | null; now: number; onrun: (id: string) => void; onenable: (id: string, enabled: boolean) => void; oncopy: (text: string) => void };
 
-  let { routines, note = null, now, onrun, onenable, oncopy }: Props = $props();
+  let { routines, problems = [], note = null, now, onrun, onenable, oncopy }: Props = $props();
 </script>
 
 <section class="routines" aria-label="Routines" data-testid="routines-panel">
@@ -18,6 +19,9 @@
   {#if note}
     <p class="note" data-testid="routines-note">{note}</p>
   {/if}
+  {#each problems as bad (bad.id)}
+    <p class="problem" role="alert" data-testid="routine-problem"><strong>{bad.id}.json</strong> is ignored. {bad.problem}</p>
+  {/each}
   {#each routines as row (row.id)}
     <div class="routine" data-testid="routine-row" data-routine={row.id} data-enabled={row.enabled}>
       <div class="top">
@@ -59,6 +63,14 @@
   .routines {
     padding: 18px 20px;
     font-size: var(--ui-text-xs);
+  }
+
+  .problem {
+    margin: 0 0 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--ui-warning, #e8a33d);
+    border-radius: 8px;
+    color: var(--ui-warning, #e8a33d);
   }
 
   header {

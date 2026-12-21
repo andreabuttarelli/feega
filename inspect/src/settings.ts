@@ -113,7 +113,7 @@ export const SETTINGS: SettingRow[] = [
     key: SettingKey.AiPermissions, group: SettingGroup.Agents,
     label: 'AI agent permissions',
     hint: 'Default for new projects: when the AI tab asks before an agent edits a file or runs a command. Each project remembers its own choice.',
-    fallback: Policy.Ask,
+    fallback: Policy.Auto,
     choices: POLICY_ROWS.map((row) => ({ value: row.id, label: row.name }))
   },
   { key: SettingKey.Notifications, group: SettingGroup.Notifications, label: 'Notifications', hint: 'Tell me when an AI agent needs me while I am in another window or tab. Messages name the agent and the project, never code or prompts.', fallback: true },

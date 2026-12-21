@@ -9,7 +9,7 @@
   import { labelMetrics, tagScale } from './canvas-labels';
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
-  import { shotOf } from './canvas-shot';
+  import { originOfFrame, shotOf, stillBlank } from './canvas-shot';
   import { BRIDGE_READY, FREEZE, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, THAW } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
@@ -67,6 +67,7 @@
     bar?: Snippet;
     zoomControls?: ZoomControls;
     panMode?: boolean;
+    editing?: string | null;
     onhover?: (frame: F | null) => void;
     onaim?: (frame: F, event: PointerEvent) => void;
     onlabeldown?: (frame: F, event: PointerEvent) => void;
@@ -78,7 +79,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, editing = null, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -88,6 +89,7 @@
   const RECAPTURE_DELAY_MS = 1200;
   const FREEZE_DELAY_MS = 1500;
   const NAVIGATE_WAIT_MS = 4000;
+  const CORNERS = ['tl', 'tr', 'bl', 'br'];
 
   let root = $state<HTMLElement | null>(null);
   let viewport = $state({ w: 0, h: 0 });
@@ -332,8 +334,9 @@
 
   function post(key: string, message: Record<string, unknown>) {
     const win = frameEls[key]?.contentWindow;
-    if (win && frameEls[key]?.src) {
-      win.postMessage(message, new URL(frameEls[key]!.src).origin);
+    const origin = frameEls[key] && originOfFrame(frameEls[key]!);
+    if (win && origin && !stillBlank(win)) {
+      win.postMessage(message, origin);
     }
   }
 
@@ -714,9 +717,10 @@
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? PAGE_BACKING : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? PAGE_BACKING : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" class:passthrough={panMode && liveShown(frame)} disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
+        {#if !snug}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
+        <button type="button" class="hit" class:passthrough={(panMode && liveShown(frame)) || editing === frame.key} disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>
     {/each}
     {@render overlay?.()}
@@ -757,11 +761,12 @@
     cursor: grab;
   }
 
-  .canvas.pan-mode .hit.passthrough {
+  .hit.passthrough {
     pointer-events: none;
   }
 
-  .canvas.pan-mode iframe.shown {
+  .canvas.pan-mode iframe.shown,
+  .frame iframe.editing {
     pointer-events: auto;
   }
 
@@ -779,7 +784,8 @@
     position: absolute;
     container-type: inline-size;
     contain: layout style;
-    border-radius: 10px;
+    --corner: 10px;
+    border-radius: var(--corner);
     background: var(--ui-panel);
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, transparent),
@@ -801,11 +807,69 @@
     overflow: hidden;
   }
 
-  .shot,
-  iframe,
   .card,
-  .more {
+  .more,
+  .snug .shot,
+  .snug iframe {
     border-radius: inherit;
+  }
+
+  .corner {
+    position: absolute;
+    width: var(--corner);
+    height: var(--corner);
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .corner b {
+    position: absolute;
+    width: calc(var(--corner) * 4);
+    height: calc(var(--corner) * 4);
+    border-radius: var(--corner);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, var(--canvas-bg, var(--ui-canvas-bg))),
+      0 0 0 calc(var(--corner) * 4) color-mix(in srgb, #000 6%, var(--canvas-bg, var(--ui-canvas-bg)));
+  }
+
+  .corner.tl {
+    top: 0;
+    left: 0;
+  }
+
+  .corner.tr {
+    top: 0;
+    right: 0;
+  }
+
+  .corner.bl {
+    bottom: 0;
+    left: 0;
+  }
+
+  .corner.br {
+    bottom: 0;
+    right: 0;
+  }
+
+  .corner.tl b {
+    top: 0;
+    left: 0;
+  }
+
+  .corner.tr b {
+    top: 0;
+    right: 0;
+  }
+
+  .corner.bl b {
+    bottom: 0;
+    left: 0;
+  }
+
+  .corner.br b {
+    bottom: 0;
+    right: 0;
   }
 
   .card[data-state='loading']:not([data-covered='true']) {

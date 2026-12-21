@@ -1,5 +1,5 @@
 import { PAGE_STATE, PAINTED } from '../messages';
-import { branchesOfFrame, fullShotOf } from './canvas-shot';
+import { branchesOfFrame, fullShotOf, originOfFrame, stillBlank } from './canvas-shot';
 import { NOT_FOUND_ROUTE } from './page-states';
 import { pageUrlOf } from './app-address';
 import { StateWay, type Snap, type SnapJob } from './canvas-snaps';
@@ -44,14 +44,21 @@ let forcing: Promise<unknown> = Promise.resolve();
 
 const targetOf = (job: SnapJob) => (job.state?.way === StateWay.Visit ? NOT_FOUND_ROUTE : job.target);
 
-const tell = (frame: HTMLIFrameElement, state: string) => frame.contentWindow?.postMessage({ type: PAGE_STATE, state }, new URL(frame.src).origin);
+const tellFrame = (frame: HTMLIFrameElement, message: object) => {
+  const origin = originOfFrame(frame);
+  if (frame.contentWindow && origin && !stillBlank(frame.contentWindow)) {
+    frame.contentWindow.postMessage(message, origin);
+  }
+};
+
+const tell = (frame: HTMLIFrameElement, state: string) => tellFrame(frame, { type: PAGE_STATE, state });
 
 async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boolean>, painted: Promise<unknown>, appearance: Appearance): Promise<Snap | null> {
   if (!(await ready)) {
     console.warn(`[feega] Pages canvas: ${job.target} did not finish loading`);
     return null;
   }
-  const dress = () => appearance().forEach((message) => frame.contentWindow?.postMessage(message, new URL(frame.src).origin));
+  const dress = () => appearance().forEach((message) => tellFrame(frame, message));
   dress();
   let settled = Promise.race([painted, pause(SETTLE_MS)]);
   if (job.state?.way === StateWay.Force) {
