@@ -9,7 +9,8 @@
   import { labelMetrics, tagScale } from './canvas-labels';
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
-  import { originOfFrame, shotOf, stillBlank } from './canvas-shot';
+  import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
+  import { LOCATE_IN_VIEW } from './swarm-replay';
   import { BRIDGE_READY, FREEZE, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, THAW } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
@@ -25,6 +26,7 @@
   type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
 
   type Props = {
+    flash?: { key: string; id: string; rect: { x: number; y: number; w: number; h: number } } | null;
     frames: F[];
     bounds: Bounds;
     startBounds?: Bounds;
@@ -80,7 +82,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, editing = null, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, editing = null, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -152,6 +154,17 @@
       }
     };
     glide = requestAnimationFrame(step);
+  }
+
+  export async function locate(selector: string): Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> {
+    for (const [key, el] of Object.entries(frameEls)) {
+      const rect = el ? (await replayOnFrame(el, LOCATE_IN_VIEW(selector))).rect : undefined;
+      if (rect) {
+        return { key, rect };
+      }
+    }
+
+    return null;
   }
 
   export function zoomStep(direction: 1 | -1) {
@@ -720,6 +733,7 @@
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
           {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? PAGE_BACKING : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
+        {#if flash?.key === frame.key}{#key flash.id}<div class="agent-flash" data-testid="agent-flash" style={`left:${flash.rect.x}px;top:${flash.rect.y}px;width:${flash.rect.w}px;height:${flash.rect.h}px`}></div>{/key}{/if}
         {#if !snug}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
         <button type="button" class="hit" class:passthrough={(panMode && liveShown(frame)) || editing === frame.key} disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>
@@ -745,6 +759,31 @@
 </div>
 
 <style>
+  .agent-flash {
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+    border-radius: var(--ui-radius-sm);
+    box-shadow:
+      0 0 0 2px #ff5100,
+      0 0 0 6px rgb(255 81 0 / 0.22);
+    animation: agent-flash 1.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes agent-flash {
+    0% {
+      opacity: 0;
+      transform: scale(1.04);
+    }
+    18% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
   .canvas {
     --skeleton: color-mix(in srgb, var(--ui-text) 7%, transparent);
     position: absolute;

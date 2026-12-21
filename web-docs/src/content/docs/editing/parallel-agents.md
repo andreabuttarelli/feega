@@ -24,7 +24,7 @@ Click a worktree to point the editor at it: the canvas and the source follow, an
 Open a worktree whose agent is running and the canvas shows its app, live. Each running worktree keeps its dev server warm, so switching back and forth does not restart anything.
 
 - A strip at the top of the canvas shows the agent's latest step and the file it is editing. It fades 20 seconds after the last step.
-- Edits land in the preview through hot reload as the agent saves them.
+- Edits land in the preview through hot reload as the agent saves them, and the changed element gets a brief outline on the canvas card.
 - **Follow** in the strip moves the canvas to the page the agent is editing.
 - The branch pill at the top left opens a quick switcher: every worktree with a live dot for working agents, the last step, and a small live preview. Press `Alt+[` or `Alt+]` to cycle through the worktrees.
 
