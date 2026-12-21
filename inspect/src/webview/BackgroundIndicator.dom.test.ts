@@ -26,7 +26,7 @@ afterEach(() => {
   reset();
 });
 
-const show = (placement = Placement.Header) => {
+const show = (placement = Placement.Chat) => {
   mounted = mount(BackgroundIndicator, { target: document.body, props: { placement } });
   flushSync();
 };
@@ -40,6 +40,8 @@ const opened = async () => {
 };
 
 const rows = () => [...document.querySelectorAll('[data-testid="background-row"]')] as HTMLElement[];
+
+const line = () => document.querySelector('[data-testid="background-indicator"]')!.textContent!.trim();
 
 const everything = () => {
   ai.chats = [
@@ -63,11 +65,33 @@ describe('the background agents indicator', () => {
     everything();
     show();
 
-    expect(document.querySelector('[data-testid="background-count"]')!.textContent).toBe('4');
+    expect(line()).toBe('4 agents working');
     await opened();
 
     expect(rows().map((row) => row.dataset.kind).sort()).toEqual(['routine', 'run', 'subagent', 'team']);
     expect(rows().find((row) => row.dataset.kind === 'subagent')!.textContent).toContain('Read app.css');
+  });
+
+  it('says subagents when only subagents work, in the singular for one', () => {
+    ai.subagents = [{ id: 's1', chat: 'c1', name: 'Audit', startedAt: 1, status: 'Read' }];
+    show();
+    expect(line()).toBe('1 subagent working');
+
+    unmount(mounted!);
+    ai.subagents = [1, 2, 3, 4, 5].map((n) => ({ id: `s${n}`, chat: 'c1', name: `Audit ${n}`, startedAt: 1, status: 'Read' }));
+    show();
+    expect(line()).toBe('5 subagents working');
+  });
+
+  it('is a plain text line in the chat and a badge in the rail', () => {
+    everything();
+    show();
+    expect(indicator()!.getAttribute('data-placement')).toBe('chat');
+    expect(indicator()!.querySelector('[data-testid="background-count"]')).toBeNull();
+
+    unmount(mounted!);
+    show(Placement.Rail);
+    expect(indicator()!.querySelector('[data-testid="background-count"]')!.textContent).toBe('4');
   });
 
   it('offers Stop only where the host can stop the work', async () => {

@@ -619,7 +619,6 @@
       <div class="agent-chip float static" data-testid="ai-agent-chip">{@render chipBodyView()}</div>
     {/if}
     <span class="spacer"></span>
-    <BackgroundIndicator placement={Placement.Header} />
     {@render actions?.()}
   </header>
   {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}
@@ -743,6 +742,7 @@
 
   <div class="dock">
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
+  <BackgroundIndicator placement={Placement.Chat} />
   <div class="composer" role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>

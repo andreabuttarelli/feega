@@ -12,17 +12,26 @@ export enum Destination {
 }
 
 export enum Placement {
-  Header = 'header',
+  Chat = 'chat',
   Rail = 'rail'
 }
 
-export type KindRule = { label: string; icon: Component<{ size?: number }>; open: Destination; stop: (item: BackgroundItem) => HostMessage | null };
+export type KindRule = { label: string; noun: string; icon: Component<{ size?: number }>; open: Destination; stop: (item: BackgroundItem) => HostMessage | null };
 
 const unstoppable = () => null;
 
 export const BACKGROUND_KINDS: Record<BackgroundKind, KindRule> = {
-  [BackgroundKind.Subagent]: { label: 'Subagent', icon: Bot, open: Destination.Chat, stop: unstoppable },
-  [BackgroundKind.Run]: { label: 'Worktree run', icon: GitBranch, open: Destination.Chat, stop: (item) => ({ kind: ToHost.AgentRunReject, id: item.ref }) },
-  [BackgroundKind.Routine]: { label: 'Routine', icon: Workflow, open: Destination.Routines, stop: unstoppable },
-  [BackgroundKind.Team]: { label: 'Team agent', icon: Users, open: Destination.Chat, stop: (item) => ({ kind: ToHost.AiCancel, chat: item.ref }) }
+  [BackgroundKind.Subagent]: { label: 'Subagent', noun: 'subagent', icon: Bot, open: Destination.Chat, stop: unstoppable },
+  [BackgroundKind.Run]: { label: 'Worktree run', noun: 'agent', icon: GitBranch, open: Destination.Chat, stop: (item) => ({ kind: ToHost.AgentRunReject, id: item.ref }) },
+  [BackgroundKind.Routine]: { label: 'Routine', noun: 'routine', icon: Workflow, open: Destination.Routines, stop: unstoppable },
+  [BackgroundKind.Team]: { label: 'Team agent', noun: 'agent', icon: Users, open: Destination.Chat, stop: (item) => ({ kind: ToHost.AiCancel, chat: item.ref }) }
+};
+
+const GENERIC_NOUN = 'agent';
+
+export const workingLine = (items: BackgroundItem[]): string => {
+  const nouns = new Set(items.map((item) => BACKGROUND_KINDS[item.kind].noun));
+  const noun = nouns.size === 1 ? [...nouns][0] : GENERIC_NOUN;
+
+  return `${items.length} ${noun}${items.length === 1 ? '' : 's'} working`;
 };

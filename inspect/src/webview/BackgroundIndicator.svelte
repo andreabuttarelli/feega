@@ -2,7 +2,7 @@
   import { Popover } from 'bits-ui';
   import WorkingDot from './WorkingDot.svelte';
   import { elapsedText } from './background-agents';
-  import { BACKGROUND_KINDS, Placement } from './background-kinds';
+  import { BACKGROUND_KINDS, Placement, workingLine } from './background-kinds';
   import { backgroundItems, backgroundPorts } from './background.svelte';
 
   type Props = { placement: Placement };
@@ -15,7 +15,7 @@
   let now = $state(Date.now());
 
   const items = $derived(backgroundItems());
-  const label = $derived(`${items.length} ${items.length === 1 ? 'agent' : 'agents'} working in the background`);
+  const label = $derived(workingLine(items));
 
   $effect(() => {
     if (!open) {
@@ -36,12 +36,16 @@
 
 {#if items.length > 0}
   <Popover.Root bind:open>
-    <Popover.Trigger class={placement === Placement.Header ? 'agent-trigger float' : 'bg-rail'} aria-label={label} title={label} data-testid="background-indicator" data-placement={placement}>
-      <WorkingDot />
-      <span class="bg-count" data-testid="background-count">{items.length}</span>
+    <Popover.Trigger class={placement === Placement.Chat ? 'bg-line' : 'bg-rail'} aria-label={label} title={label} data-testid="background-indicator" data-placement={placement}>
+      {#if placement === Placement.Chat}
+        {label}
+      {:else}
+        <WorkingDot />
+        <span class="bg-count" data-testid="background-count">{items.length}</span>
+      {/if}
     </Popover.Trigger>
     <Popover.Portal>
-      <Popover.Content class="agent-menu bg-menu" align={placement === Placement.Header ? 'end' : 'start'} side={placement === Placement.Header ? 'bottom' : 'right'} sideOffset={6} collisionPadding={8} data-testid="background-menu">
+      <Popover.Content class="agent-menu bg-menu" align="start" side={placement === Placement.Chat ? 'top' : 'right'} sideOffset={6} collisionPadding={8} data-testid="background-menu">
         <p class="bg-head">{label}</p>
         {#each items as item (item.id)}
           {@const rule = BACKGROUND_KINDS[item.kind]}
@@ -70,6 +74,22 @@
     font-size: var(--ui-text-xs);
     font-variant-numeric: tabular-nums;
     line-height: 1;
+  }
+
+  :global(.bg-line) {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-md);
+    font-weight: 400;
+    cursor: pointer;
+  }
+
+  :global(.bg-line:hover) {
+    text-decoration: underline;
   }
 
   :global(.bg-rail) {
