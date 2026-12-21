@@ -190,6 +190,16 @@ describe('chat windows', () => {
     expect(restoredFrom({ list: [{ slug: 3 }] } as never, AREA)).toEqual(EMPTY);
   });
 
+  it('drops a saved window whose state this version does not know', () => {
+    const old = { slug: 'a', state: 'docked', back: 'floating', dockWidth: DOCK_PX, rect: { x: 0, y: 0, w: 400, h: 400 } };
+    const fine = { ...old, slug: 'b', state: 'floating' };
+
+    const back = restoredFrom({ list: [old, fine], order: ['a', 'b'] } as never, AREA);
+
+    expect(slugs(back)).toEqual(['b']);
+    expect(back.order).toEqual(['b']);
+  });
+
   it('lets go of the oldest minimised chats once too many are live', () => {
     const windows = minimise(minimise(minimise(opened('a', 'b', 'c', 'd'), 'd'), 'c'), 'b');
 

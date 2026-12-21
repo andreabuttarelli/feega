@@ -771,6 +771,13 @@
   <div class="dock">
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
   <BackgroundIndicator placement={Placement.Chat} />
+  {#if upgradeLine}
+    <span class="upgrade" data-testid="ai-upgrade">
+      <span class="upgrade-text">{upgradeLine.text}</span>
+      {#if upgradeLine.action}<button type="button" class="upgrade-action" data-testid="ai-upgrade-action" onclick={() => tohost({ kind: ToHost.AiUpgradeSwitch })}>{upgradeLine.action}</button>{/if}
+      {#if upgradeLine.dismissible}<button type="button" class="upgrade-dismiss" aria-label="Dismiss" data-testid="ai-upgrade-dismiss" onclick={() => dismissUpgrade(upgradeLine.key)}><X size={11} /></button>{/if}
+    </span>
+  {/if}
   <div class="composer" role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
@@ -964,13 +971,6 @@
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>
-        {/if}
-        {#if upgradeLine}
-          <span class="upgrade" data-testid="ai-upgrade">
-            <span class="upgrade-text">{upgradeLine.text}</span>
-            {#if upgradeLine.action}<button type="button" class="upgrade-action" data-testid="ai-upgrade-action" onclick={() => tohost({ kind: ToHost.AiUpgradeSwitch })}>{upgradeLine.action}</button>{/if}
-            {#if upgradeLine.dismissible}<button type="button" class="upgrade-dismiss" aria-label="Dismiss" data-testid="ai-upgrade-dismiss" onclick={() => dismissUpgrade(upgradeLine.key)}><X size={11} /></button>{/if}
-          </span>
         {/if}
       </div>
       <div class="end">
@@ -2275,10 +2275,11 @@
   }
 
   .upgrade {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
+    padding: 0 4px 6px;
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
   }

@@ -2268,3 +2268,12 @@ supervisor lo prende; uno diretto su `openAcpAgent` no.
 ### Un test reale col supervisor in una cartella temporanea lunga non parte, senza errori
 Segnale: la chat nasce e sparisce dopo qualche secondo, "No chats yet". Causa: il socket Unix
 `<FEEGA_RUNS_DIR>/<chat>` supera i 104 caratteri (`/var/folders/...`). Mossa: `FEEGA_RUNS_DIR` sotto `/tmp/xx`.
+
+### Un popover nel portale finisce sotto le finestre chat
+Segnale: un menu (modello, "More models") si apre ma il clic va a `ai-thread`. Causa: `Popover.Portal` lo
+mette in `body`, il `.layer` delle chat ha z-index 44 e il menu aveva 40. Mossa: ogni menu in portale usa
+`var(--ui-z-popover)`; `layer-order.test.ts` lo tiene sopra il layer delle chat.
+
+### Playwright `connectOverCDP` non vede una view creata dopo la connessione
+Segnale: l'editor Electron parte ma lo script non lo trova mai. Mossa: riconnettersi a intervalli finché
+compare la pagina col testid dell'editor.

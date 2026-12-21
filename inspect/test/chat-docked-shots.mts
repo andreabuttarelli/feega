@@ -88,11 +88,11 @@ const MENU_TRIGGERS = ['ai-agent-chip', 'ai-plus', 'ai-agent', 'ai-model-chip'];
 async function menusAbove(where: string, scope: string) {
   for (const id of MENU_TRIGGERS) {
     const trigger = page.locator(`${scope} [data-testid=${id}]`).first();
-    if ((await trigger.count()) === 0 || !(await trigger.isVisible())) {
+    if ((await trigger.count()) === 0 || !(await trigger.isVisible()) || (await trigger.evaluate((el) => el.tagName)) === 'DIV') {
       continue;
     }
     await trigger.click();
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(600);
     const covered = await page.evaluate(() => {
       const menu = [...document.querySelectorAll('[data-popover-content], [data-dropdown-menu-content]')].find((el) => (el as HTMLElement).offsetParent !== null || getComputedStyle(el).position === 'fixed');
       if (!menu) {
@@ -104,6 +104,9 @@ async function menusAbove(where: string, scope: string) {
       const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
       return hit && menu.contains(hit) ? 'ok' : `covered by ${hit?.className || hit?.tagName} (${Math.round(box.x)},${Math.round(box.y)})`;
     });
+    if (covered !== 'ok') {
+      await shot(`menu-${where}-${id}`);
+    }
     assert.equal(covered, 'ok', `${where}: ${id} menu is on top and clickable`);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(250);

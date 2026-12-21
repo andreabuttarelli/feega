@@ -62,6 +62,12 @@ describe('the model upgrade line', () => {
     expect(line()?.querySelector('[data-testid="ai-upgrade-action"]')?.textContent).toBe('Switch');
   });
 
+  it('keeps the line out of the button row so a narrow chat does not cut it', () => {
+    open({ phase: Phase.Waiting, to: TO });
+
+    expect(line()?.closest('.composer')).toBeNull();
+  });
+
   it('asks the host to switch on one click', () => {
     const tohost = open({ phase: Phase.Offered, to: TO });
 
