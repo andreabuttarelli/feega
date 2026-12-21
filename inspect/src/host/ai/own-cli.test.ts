@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { badKey, findOwnCli, usableOwn } from './own-cli';
 
-const SPEC = { binary: 'claude', env: 'CLAUDE_CODE_EXECUTABLE', minimum: '2.1.327' };
+const SPEC = { binary: 'claude', env: 'CLAUDE_CODE_EXECUTABLE', minimum: '2.1.327', bundled: '2.1.354' };
 
 const folderWith = (script: string): { dir: string; real: string } => {
   const dir = mkdtempSync(join(tmpdir(), 'own-cli-'));
@@ -34,6 +34,14 @@ describe('finding the user\'s own CLI', () => {
 
 describe('when the own CLI is usable', () => {
   const cli = { path: '/bin/claude', version: '2.1.354' };
+
+  it('wins a tie with the private copy', () => {
+    expect(usableOwn({ ...cli, version: SPEC.bundled }, SPEC, [])).not.toBeNull();
+  });
+
+  it('loses to a newer private copy, even when it passes the minimum', () => {
+    expect(usableOwn({ ...cli, version: '2.1.352' }, SPEC, [])).toBeNull();
+  });
 
   it('accepts one at or above the minimum', () => {
     expect(usableOwn(cli, SPEC, [])).toEqual(cli);

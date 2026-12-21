@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -52,6 +52,18 @@ describe('the adapter store', () => {
     const manifest = JSON.parse(readFileSync(join(t.dir, folder, 'package.json'), 'utf8'));
     expect(manifest.overrides).toEqual(adapterOf(AcpId.Claude)!.overrides);
     expect(manifest.overrides).toHaveProperty(['@anthropic-ai/claude-agent-sdk']);
+  });
+
+  it('installs into a real path, because npm ignores overrides under a symlinked prefix', async () => {
+    const real = mkdtempSync(join(tmpdir(), 'adapters-real-'));
+    const link = `${real}-link`;
+    symlinkSync(real, link);
+    const t = setup(undefined, { dir: link });
+
+    await t.store.install(AcpId.Claude);
+
+    const prefix = t.calls[0][t.calls[0].indexOf('--prefix') + 1];
+    expect(realpathSync(prefix)).toBe(prefix);
   });
 
   it('installs once when asked twice at the same time', async () => {
@@ -112,6 +124,15 @@ describe('the user\'s own Claude Code', () => {
     expect(t.store.ready(AcpId.Claude)).toBe(true);
     expect(t.store.launch(AcpId.Claude).env).toMatchObject({ [OWN_ENV]: OWN.path });
     expect(t.store.runtime(AcpId.Claude)).toEqual({ kind: 'own', ...OWN });
+  });
+
+  it('falls back to the private copy when that one is newer, so a new model is not hidden', async () => {
+    const t = setup(undefined, { own: () => ({ ...OWN, version: '2.1.352' }), smoke: async () => true });
+
+    await t.store.install(AcpId.Claude);
+
+    expect(t.calls[0]).not.toContain('--omit=optional');
+    expect(t.store.runtime(AcpId.Claude)).toEqual({ kind: 'private' });
   });
 
   it('falls back to the private copy when it is older than the minimum', async () => {

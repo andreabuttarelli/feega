@@ -69,7 +69,7 @@ The download happens in the **connect Feega to your agents** onboarding step, wh
 
 ### Which Claude Code and Codex it runs
 
-For Claude Code and Codex, Feega runs **your own installed command line tool**, found on your `PATH`, whenever it is recent enough (Claude Code 2.1.327 or newer, Codex 0.177.4 or newer) and a short start-up check passes: Feega starts the agent, initializes it and reads its model list, without sending a prompt. Your login, settings, MCP servers, skills and saved sessions are the ones your terminal uses, and the models offered are the ones your tool offers, so updating the tool updates the models.
+For Claude Code and Codex, Feega runs **your own installed command line tool**, found on your `PATH`, whenever it is at least as new as the copy Feega would install (Claude Code 2.1.354, Codex 0.177.4) and a short start-up check passes: Feega starts the agent, initializes it and reads its model list, without sending a prompt. Your login, settings, MCP servers, skills and saved sessions are the ones your terminal uses, and the models offered are the ones your tool offers, so updating the tool updates the models.
 
 Only when you have none, or yours is too old or fails the check, Feega installs its own copy of the tool next to the adapter, in the same storage folder. That copy is a few hundred megabytes. When your own tool is used, Feega skips that download. Feega never changes your install and never runs an update for you.
 

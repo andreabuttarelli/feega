@@ -6,14 +6,14 @@ import { atLeast, parseVersion } from './versions';
 const VERSION_TIMEOUT_MS = 5_000;
 const WINDOWS_EXTENSIONS = ['.exe', '.cmd', ''];
 
-export type OwnCliSpec = { binary: string; env: string; minimum: string };
+export type OwnCliSpec = { binary: string; env: string; minimum: string; bundled: string };
 
 export type OwnCli = { path: string; version: string };
 
 export const badKey = (cli: OwnCli): string => `${cli.path}@${cli.version}`;
 
 export const usableOwn = (cli: OwnCli | null, spec: OwnCliSpec, bad: string[]): OwnCli | null => {
-  if (cli === null || !atLeast(cli.version, spec.minimum) || bad.includes(badKey(cli))) {
+  if (cli === null || !atLeast(cli.version, spec.minimum) || !atLeast(cli.version, spec.bundled) || bad.includes(badKey(cli))) {
     return null;
   }
 

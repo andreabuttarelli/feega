@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADAPTED, adapterOf, type AcpId } from './acp-agents';
 import type { Launch } from './agent-session';
@@ -115,7 +115,7 @@ export const adapters = ({ dir, node, npm, own = ownFromPath, smoke }: AdapterDe
     const { pkg, version, overrides } = spec(id);
     mkdirSync(prefixOf(id), { recursive: true });
     writeFileSync(join(prefixOf(id), 'package.json'), JSON.stringify({ name: 'feega-adapter', private: true, dependencies: { [pkg]: version }, ...(overrides && { overrides }) }));
-    await npm(['install', '--prefix', prefixOf(id), ...NPM_FLAGS, ...(mode === LEAN ? [NO_BINARY_FLAG] : [])]);
+    await npm(['install', '--prefix', realpathSync(prefixOf(id)), ...NPM_FLAGS, ...(mode === LEAN ? [NO_BINARY_FLAG] : [])]);
     writeFileSync(join(prefixOf(id), READY_MARKER), mode);
   };
 
