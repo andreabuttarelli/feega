@@ -29,9 +29,14 @@ export default function TabsLayout() {
             headerTitle: () => <ProjectSwitch />,
             headerTitleAlign: 'left',
             headerRight: () => (
-              <Link href="/settings" style={{ marginRight: 16 }} accessibilityLabel="Settings">
-                <Ionicons name="settings-outline" size={22} color={color.text} />
-              </Link>
+              <View style={{ flexDirection: 'row', gap: 20, marginRight: 16 }}>
+                <Link href="/thread/new" accessibilityLabel="New chat">
+                  <Ionicons name="create-outline" size={22} color={color.text} />
+                </Link>
+                <Link href="/settings" accessibilityLabel="Settings">
+                  <Ionicons name="settings-outline" size={22} color={color.text} />
+                </Link>
+              </View>
             ),
             tabBarStyle: sidebar ? { display: 'none' } : bar,
             tabBarActiveTintColor: color.primary,

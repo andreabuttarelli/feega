@@ -105,6 +105,7 @@ export interface Transport {
   history(threadId: string): Promise<Item[]>;
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
   send(threadId: string, text: string): Promise<void>;
+  start(text: string): Promise<string>;
   proposals(): Promise<Proposal[]>;
   decide(proposalId: string, verdict: Verdict): Promise<void>;
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;

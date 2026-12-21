@@ -30,6 +30,7 @@ export function Composer({ onSend, onStop, working = false, placeholder = 'Messa
           placeholderTextColor={color.text3}
           onSubmitEditing={submit}
           returnKeyType="send"
+          submitBehavior="submit"
           multiline
         />
         <View style={styles.send}>

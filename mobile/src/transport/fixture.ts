@@ -140,6 +140,12 @@ export class FixtureTransport implements Transport {
     });
   }
 
+  async start(text: string): Promise<string> {
+    await this.send('pricing', text);
+
+    return 'pricing';
+  }
+
   async proposals(): Promise<Proposal[]> {
     return PROPOSALS.map((proposal) => ({ ...proposal, state: this.proposalStates.get(proposal.id) ?? proposal.state }));
   }

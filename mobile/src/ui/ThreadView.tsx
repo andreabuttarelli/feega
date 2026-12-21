@@ -1,11 +1,14 @@
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { applyEvent } from '../state/thread';
 import { useTransport } from '../transport/context';
-import { EventKind, type Item, type Queued } from '../transport/types';
+import { EventKind, ItemKind, type Item, type Queued } from '../transport/types';
 import { color, font, radius, space } from '../theme';
 import { Composer } from './Composer';
 import { Row } from './Row';
+
+export const NEW_CHAT = 'new';
 
 export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: string) => void }) {
   const transport = useTransport();
@@ -15,6 +18,10 @@ export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: stri
   const list = useRef<FlatList<Item>>(null);
 
   useEffect(() => {
+    if (id === NEW_CHAT) {
+      return;
+    }
+
     setItems([]);
     onTitle && transport.listThreads().then((threads) => onTitle(threads.find((t) => t.id === id)?.title ?? ''));
     transport.history(id).then(setItems);
@@ -28,12 +35,20 @@ export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: stri
   }, [transport, id]);
 
   const send = (text: string) => {
+    if (id === NEW_CHAT) {
+      setItems([{ kind: ItemKind.User, text }]);
+      setWorking(true);
+      transport.start(text).then((created) => router.replace(`/thread/${created}`), (error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
+
+      return;
+    }
+
     working || setItems((current) => applyEvent(current, { kind: EventKind.Said, text }));
     transport.send(id, text);
   };
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={-40}>
       <FlatList
         ref={list}
         data={items}

@@ -46,6 +46,15 @@ export class Hub implements Transport {
     return rows.sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  async start(text: string): Promise<string> {
+    const [source] = this.sources;
+    if (!source) {
+      throw new Error('Connect a computer first.');
+    }
+
+    return join(source.id, await source.transport.start(text));
+  }
+
   async proposals(): Promise<Proposal[]> {
     return this.gather(async (source) => (await source.transport.proposals()).map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: projectOf(source, proposal.project) })));
   }

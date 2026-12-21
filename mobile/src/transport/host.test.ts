@@ -205,3 +205,16 @@ describe('chat parity with the editor', () => {
   });
 });
 
+describe('starting a chat from the phone', () => {
+  it('sends the first message to Claude and returns the new chat id', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).start('make it blue');
+
+    expect(sent).toEqual([{ kind: 'ai-send', text: 'make it blue', context: null, images: [], run: 'claude' }]);
+    hear({ kind: 'ai-chat', chat: null, items: [] });
+    hear({ kind: 'ai-chat', chat: 'new-1', items: [] });
+
+    expect(await pending).toBe('new-1');
+  });
+});
+

@@ -50,6 +50,7 @@ const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
 };
 
 const BUSY = 'busy';
+const DEFAULT_AGENT = 'claude';
 
 const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
   'ai-event': (message) => {
@@ -153,6 +154,10 @@ export class HostTransport implements Transport {
 
   async unqueue(threadId: string, queuedId: string): Promise<void> {
     this.link.send({ kind: 'ai-queue-remove', id: queuedId, chat: threadId });
+  }
+
+  start(text: string): Promise<string> {
+    return this.ask({ kind: 'ai-send', text, context: null, images: [], run: DEFAULT_AGENT }, (message) => (message.kind === 'ai-chat' && message.chat ? message.chat : undefined));
   }
 
   proposals(): Promise<Proposal[]> {

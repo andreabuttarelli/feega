@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
 import { useApp } from '../src/app-state';
 import { finish } from '../src/auth/finish';
 import { isCallback, Runtime } from '../src/auth/redirect';
@@ -63,9 +64,13 @@ function Login() {
     <View style={styles.screen}>
       <Wordmark />
       <PixelCover seed={COVER_SEED} height={COVER_HEIGHT} />
-      <Text style={styles.title}>Sign in</Text>
+      <Text style={styles.title}>Connect your computer</Text>
       <View style={styles.group}>
-        <Button label="Continue with GitHub" look={ButtonLook.Primary} icon={<GithubLogo fill={color.primaryInk} />} onPress={() => void oauth('github')} />
+        <Button label="Connect your computer" look={ButtonLook.Primary} onPress={() => router.push('/connect')} />
+      </View>
+      <Text style={styles.sub}>Or sign in, to reach it from anywhere.</Text>
+      <View style={styles.group}>
+        <Button label="Continue with GitHub" look={ButtonLook.Quiet} icon={<GithubLogo fill={color.primaryInk} />} onPress={() => void oauth('github')} />
         <Button label="Continue with Google" look={ButtonLook.Quiet} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
       </View>
       <View style={styles.group}>
@@ -81,6 +86,7 @@ function Login() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.s5, paddingTop: 64, gap: space.s4 },
   title: { color: color.text, fontFamily: face.strong, fontSize: 28, letterSpacing: -0.8 },
+  sub: { color: color.text2, fontFamily: face.body, fontSize: 14 },
   group: { gap: space.s2 },
   input: { height: 44, borderRadius: radius.lg, backgroundColor: color.card, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: 15 },
   note: { color: color.text2, fontFamily: face.body, fontSize: 14 }
