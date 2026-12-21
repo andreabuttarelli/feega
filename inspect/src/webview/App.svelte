@@ -23,6 +23,8 @@
   import { ElementState } from '@feega/live-edit/element-state';
   import type { Styles } from './controls';
   import X from '@lucide/svelte/icons/x';
+  import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import PanelRight from '@lucide/svelte/icons/panel-right';
   import { onMount, tick, untrack } from 'svelte';
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
@@ -261,6 +263,7 @@ import { canvasSurface } from './canvas-surface';
   import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
   import { unlinkedTotal } from './design-drift';
+  import { driftFixPrompt } from './design-fix';
   import type { TypeRow } from '@feega/live-edit/type-styles';
   import type { ButtonReport } from '@feega/live-edit/detached-buttons';
   import { lastSessionOf, type LastSession } from './last-session';
