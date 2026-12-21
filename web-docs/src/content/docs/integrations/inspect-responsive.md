@@ -23,6 +23,17 @@ In this order:
 A project whose media queries are mostly `max-width` is desktop-first: its breakpoints mean
 "this width and below". Every other project is mobile-first: "this width and above".
 
+## Canvas or Single
+
+The page view has two modes, switched with the two icons in the top bar. **Canvas** (two boxes)
+shows the device frames side by side. **Single** (one box) shows the page alone, with no canvas:
+it opens at full size, filling the space left by the bars at 100% scale, and the page scrolls by
+itself. Pick another device from the same menu Play mode uses, next to the switch, and the page
+shows cropped and centred exactly as in Play; choose Full to fill the panel again. A band at the
+bottom keeps the floating bar from covering the end of the page. Selecting, Properties and edits
+work the same in both modes. Feega remembers the mode and the device for each project, and Single
+and Play share the device.
+
 ## Choose where an edit lands
 
 The badge at the top of Properties shows where the next edit is written, for example

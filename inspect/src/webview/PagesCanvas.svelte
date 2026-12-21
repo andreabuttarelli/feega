@@ -43,7 +43,7 @@
   import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
   import Breadcrumb from './Breadcrumb.svelte';
-  import { BRIDGE_READY, KEY, Mode, REST, type HostMessage, type Pick } from '../messages';
+  import { BRIDGE_READY, KEY, Mode, REST, SCROLL, SCROLLED, type HostMessage, type Pick } from '../messages';
   import { restsNow } from './frame-rest';
   import { DoubleClick, afterDoubleClick } from './double-click-edit';
   import ExampleField from './ExampleField.svelte';
@@ -75,7 +75,8 @@
   import { Reach } from './card-replay';
   import CardNotice from './CardNotice.svelte';
   import SectionLabels from './SectionLabels.svelte';
-  import { deviceChoice, deviceModeOf, flowShown, pageCommand } from './flow-devices.svelte';
+  import { deviceChoice, deviceModeOf, flowShown, pageCommand, pageView } from './flow-devices.svelte';
+  import { PAGE_MODES, PageMode, ScrollBehaviour, Surface, placeFor } from './page-mode';
   import { placeholdersFor } from './placeholder-flows';
   import type { TestAccount } from '../host/test-account';
   import { NodeKind, chipOf, toggleAll, treeEdgesOf, treeOf } from './flow-tree';
@@ -215,10 +216,18 @@
   const fullNow = $derived(focus === null ? full : pageKeys(focus, extraByRoute));
   const placed = $derived(placedFrames(auto.frames, focus === null ? boxes : {}, focus === null ? hidden : [], focus === null ? copies : [], fullNow, heights, focus === null ? NEIGHBOUR_GAP : PAGE_GAP));
   const boxedBounds = $derived([...Object.values(focus === null ? boxes : {}).map((box) => ({ x: box.x, y: box.y, width: box.w, height: box.h })), ...(fullNow.length > 0 ? placed : [])].reduce<Bounds>((all, box) => unionOf(all, { x: box.x, y: box.y, width: box.width, height: box.height }), auto.bounds));
-  const layout = $derived({ ...auto, frames: gesture ? placed.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : placed, bounds: boxedBounds });
+  const single = $derived(focus !== null && pageView.mode === PageMode.Single);
+  const singleKey = $derived(single ? (modeFrames[0]?.key ?? null) : null);
+  const focusKey = () => singleKey ?? focusedKey(focus!, selected, extraByRoute);
+  const boxOf = (f: CanvasFrame): Bounds => ({ x: f.x, y: f.y, width: f.width, height: f.height });
+  const bare = $derived(single && PAGE_MODES[pageView.mode].surface === Surface.Bare);
+  const staged = $derived(focus === null ? { frames: placed, view: null } : placeFor(pageView.mode, placed, { size: pageView.device, custom: pageView.custom }, pageView.area));
+  const modeFrames = $derived(staged.frames);
+  const modeBounds = $derived(single && modeFrames.length > 0 ? boxOf(modeFrames[0]) : boxedBounds);
+  const layout = $derived({ ...auto, frames: gesture ? modeFrames.map((f) => (f.key === gesture!.key ? { ...f, x: gesture!.box.x, y: gesture!.box.y, width: gesture!.box.w, height: gesture!.box.h, pageHeight: gesture!.box.h } : f)) : modeFrames, bounds: modeBounds });
   const enabledExtra = $derived(focus === null ? [] : (extraByRoute[focus] ?? []));
-  const extraSlots = $derived(placeholderBoxes(layout.frames, focus, enabledExtra));
-  const extraFrames = $derived(focus === null ? [] : layout.frames.filter((f) => f.route === focus && !f.variant && enabledExtra.includes(f.size)));
+  const extraSlots = $derived(single ? [] : placeholderBoxes(layout.frames, focus, enabledExtra));
+  const extraFrames = $derived(focus === null || single ? [] : layout.frames.filter((f) => f.route === focus && !f.variant && enabledExtra.includes(f.size)));
   const RECORDED_OFFSET = 700;
   const mode = $derived(deviceModeOf(deviceChoice.chosen, flows));
   const shownFlows = $derived(flows.filter((f) => flowShown(f, mode)));
@@ -764,7 +773,23 @@
     }
   });
 
+  const SCROLL_RESYNC_MS = 700;
+  let scrolledBy = $state<Record<string, number>>({});
+
+  $effect(() => {
+    void singleKey;
+    void pageView.area.w;
+    void pageView.area.h;
+    const timer = setTimeout(() => scrollFrame(0, 0), SCROLL_RESYNC_MS);
+
+    return () => clearTimeout(timer);
+  });
+
   function heardCard(event: MessageEvent) {
+    if (event.data?.type === SCROLLED && typeof event.data.y === 'number') {
+      const key = liveCards().find((one) => one.win === event.source)?.key;
+      key && (scrolledBy = { ...scrolledBy, [key]: event.data.y });
+    }
     const playWindow = document.querySelector<HTMLIFrameElement>('[data-testid=play-frame]')?.contentWindow;
     if (playing && event.source === playWindow && document.querySelector('[data-testid=play-view][data-full=true]') === null && event.data?.type === KEY && event.data.code === 'Escape') {
       playing = null;
@@ -1100,7 +1125,7 @@
   const aimedCard = $derived(aimed ? (cardFrames.find((f) => f.key === aimed!.card) ?? null) : null);
   const aimedBox = $derived(aimed && aimedCard && !(pickedCard?.key === aimed.card && pickBoxes.some((one) => one.id === slotOf(aimed!.pick))) ? worldRect(aimedCard, aimed.pick.rect) : null);
 
-  const layerFrame = $derived(cardFrames.find((f) => f.key === (picks.list[0]?.card ?? (focus === null ? '' : focusedKey(focus, selected, extraByRoute)))) ?? null);
+  const layerFrame = $derived(cardFrames.find((f) => f.key === (picks.list[0]?.card ?? (focus === null ? '' : focusKey()))) ?? null);
   const layerBox = $derived(focus !== null && layerHover && layerFrame && !pickBoxes.some((one) => one.id === slotOf(layerHover!)) ? worldRect(layerFrame, layerHover.rect) : null);
 
   let aimSeq = 0;
@@ -1172,7 +1197,7 @@
       }
       const first = picks.list[0];
       if (!first || slotOf(first.pick) !== slotOf(now)) {
-        picks.adopt([{ card: first?.card ?? focusedKey(focus, selected, extraByRoute), pick: now }]);
+        picks.adopt([{ card: first?.card ?? focusKey(), pick: now }]);
       }
     });
   });
@@ -1323,7 +1348,7 @@
   const DELETE_CODES = ['Delete', 'Backspace'];
 
   const DEVICE_ICON: Partial<Record<Size, typeof Monitor>> = { [Size.Tablet]: Tablet, [Size.Phone]: Smartphone };
-  const togglePlay = () => (playing = playing === null ? focusedKey(focus!, selected, extraByRoute) : null);
+  const togglePlay = () => (playing = playing === null ? focusKey() : null);
   let seenPlay = pageCommand.play;
   $effect(() => {
     const now = pageCommand.play;
@@ -1374,7 +1399,11 @@
   const WAKE_AFTER_CHANGE_MS = 3000;
   let hoveredKey = $state<string | null>(null);
   let waking = $state(false);
-  const awake = $derived({ active: focus === null ? null : focusedKey(focus, selected, extraByRoute), hovered: hoveredKey, waking, playing: playing !== null, moving });
+  const awake = $derived({ active: focus === null ? null : focusKey(), hovered: hoveredKey, waking, playing: playing !== null, moving });
+  const scrollFrame = (dx: number, dy: number) => {
+    const card = liveCards().find((one) => one.key === singleKey);
+    card?.win.postMessage({ type: SCROLL, dx: -dx, dy: -dy }, card.origin);
+  };
   const liveCards = () => [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')].flatMap((el) => (el.contentWindow && el.src ? [{ key: el.closest('[data-key]')!.getAttribute('data-key')!, win: el.contentWindow, origin: new URL(el.src).origin }] : []));
   const tellRest = (card: { key: string; win: Window; origin: string }) => card.win.postMessage({ type: REST, on: restsNow(card.key, awake) }, card.origin);
 
@@ -1461,21 +1490,24 @@
   bind:this={shell}
   frames={layout.frames}
   {bounds}
-  startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : topOf(bounds)}
-  liveOnly={focus === null ? null : liveKeys(focus, selected, extraByRoute)}
+  startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
+  liveOnly={focus === null ? null : singleKey ? [singleKey] : liveKeys(focus, selected, extraByRoute)}
+  scrollInside={single && PAGE_MODES[pageView.mode].scroll === ScrollBehaviour.InsideFrame ? scrollFrame : null}
+  still={single ? staged.view : null}
+  onarea={(w, h) => ((pageView.area.w = w), (pageView.area.h = h))}
   maxLoading={focus === null ? undefined : PAGE_LOADING}
   freezing={focus === null ? Freezing.AfterPaint : Freezing.Never}
   label="Flows"
   frameLabels="hover"
   testid="pages-canvas"
   frameLabel={frameTitle}
-  titleRow={focus === null ? undefined : deviceRow}
+  titleRow={focus === null || bare ? undefined : deviceRow}
   snapshots={shown}
   srcOf={cards.srcOf}
   slotOf={deviceSlot}
   nameOf={cards.nameOf}
   holdBack={cards.holdBack}
-  pinned={[...(focus === null ? [] : loadKeys(focus, extraByRoute)), ...pinned, ...(selected ? [selected] : [])]}
+  pinned={[...(focus === null ? [] : singleKey ? [singleKey] : loadKeys(focus, extraByRoute)), ...pinned, ...(selected ? [selected] : [])]}
   adaptive
   minLiveWidth={FLOWS_MIN_LIVE_WIDTH}
   {unrendered}
@@ -1521,7 +1553,7 @@
     {#each layout.frames.filter(cards.needsSignIn) as f (f.key)}
       <CardNotice kind={NoticeKind.SignIn} box={f} text={f.variant ? f.variant.label : 'After login'} {onsignin} />
     {/each}
-    {#if warnings}<CheckMarkers frames={pageFrames} {fileOf} {onask} />{/if}
+    {#if warnings}<CheckMarkers frames={pageFrames} {fileOf} {onask} offsets={scrolledBy} />{/if}
     <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed />
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}
@@ -1593,7 +1625,7 @@
   {/snippet}
   {#snippet hud()}
     {#if focus === null && shownFlows.length === 0 && swarm === null}<FlowsEmpty {onask} />{/if}
-    {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} size={playFrame.size} width={playFrame.width} onexit={() => (playing = null)} />{/if}
+    {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} size={single ? pageView.device : playFrame.size} width={playFrame.width} onexit={() => (playing = null)} />{/if}
     {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
   {/snippet}
   {#snippet deviceRow(frame: CanvasFrame)}
