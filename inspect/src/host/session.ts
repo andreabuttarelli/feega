@@ -232,7 +232,7 @@ import { chatFacts } from './memory/chat-facts';
 import { chatFilesOf } from './chats/chat-files';
 import { memoryHost } from './memory/memory-host';
 import { notifyHost } from './notify/notify-host';
-import { newlyReady, phonePush, phonePushEnabled } from './push/phone-push';
+import { newlyReady, phonePush, phonePushEnabled, viewingBoard } from './push/phone-push';
 import { PushKind } from '../../../packages/share-protocol/src/push';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
@@ -651,10 +651,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
   const chatsOnDisk = chatFilesOf(() => root);
+  const viewing = viewingBoard(Date.now);
   const phone = phonePush({
-    deliver: platform.notifyPhone ?? null,
+    deliver: platform.notifyPhone ?? platform.teams?.pushPhone ?? null,
     enabled: () => phonePushEnabled(process.env, platform.settings()[SettingKey.NotifyPhone] === true),
-    looking: (chat) => platform.alerts?.looking?.() === true && ai.activeChat() === chat,
+    looking: (chat) => viewing.looking(chat) || (platform.alerts?.looking?.() === true && ai.activeChat() === chat),
     after: (ms, run) => void setTimeout(run, ms).unref(),
     now: Date.now
   });
@@ -2852,6 +2853,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat),
     [ToHost.AiRetry]: (m) => void ai.retry(m.chat),
     [ToHost.AiRelease]: (m) => ai.release(m.chat),
+    [ToHost.Viewing]: (m) => viewing.report(m.chats, m.focused),
     [ToHost.AiPolicy]: (m) => ai.setPolicy(m.policy),
     [ToHost.AgentToolsAsk]: (m) => void projectRoots().then((roots) => agentTools(m.agent as AcpId, userHome, roots)).then((tools) => post({ kind: ToView.AgentTools, tools })),
     [ToHost.MemoryAsk]: (m) => void agentMemory.view(m.slug).then((memory) => post({ kind: ToView.Memory, memory })),

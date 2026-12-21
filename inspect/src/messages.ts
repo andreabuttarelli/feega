@@ -667,6 +667,7 @@ export enum ToHost {
   ReviewRemove = 'review-remove',
   AiRetry = 'ai-retry',
   AiRelease = 'ai-release',
+  Viewing = 'viewing',
   Usage = 'usage',
   GitRefresh = 'git-refresh',
   GitCommit = 'git-commit',
@@ -1423,6 +1424,7 @@ export type HostMessage =
   | { kind: ToHost.AiDelete; chat: string }
   | { kind: ToHost.AiRetry; chat?: string }
   | { kind: ToHost.AiRelease; chat: string }
+  | { kind: ToHost.Viewing; chats: string[]; focused: boolean }
   | { kind: ToHost.GitRefresh }
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }

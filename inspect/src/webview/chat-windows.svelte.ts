@@ -102,6 +102,9 @@ export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps)
     get visible() {
       return windows.list.filter((one) => WINDOW_STATES[one.state].frame !== Frame.Hidden).map((one) => one.slug);
     },
+    get visibleChats() {
+      return windows.list.filter((one) => WINDOW_STATES[one.state].frame !== Frame.Hidden).flatMap((one) => chatStores.store(one.slug)?.chat ?? []);
+    },
     get expanded() {
       return model.expandedSlug(windows);
     },

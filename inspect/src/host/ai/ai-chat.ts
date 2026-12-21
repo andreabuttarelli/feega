@@ -107,7 +107,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -480,7 +480,7 @@ export function aiChat(deps: AiChatDeps) {
     const alert = alertOf(event, { agent: labelOf(record.agent), project: basename(deps.root()), chat: record.id });
     if (alert && !silenced(chat, alert)) {
       void deps.alerts.raise(alert);
-      deps.phone?.({ kind: PUSH_OF[alert.kind], agent: labelOf(record.agent), chat: record.id, title: record.title });
+      deps.phone?.({ kind: PUSH_OF[alert.kind], agent: labelOf(record.agent), chat: record.id, ...(record.named ? { title: record.title } : {}) });
     }
     if (event.kind === AgentEventKind.Done || event.kind === AgentEventKind.Failed) {
       settledAll(record.id);
@@ -1307,6 +1307,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     chat.record.title = title.trim();
+    chat.record.named = true;
     persist();
     postChats();
   }

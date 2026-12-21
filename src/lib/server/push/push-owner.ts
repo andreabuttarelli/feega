@@ -1,7 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { compose, parseEvents, type PushEvent, type PushMessage, type PushSettings } from '../../../../packages/share-protocol/src/push';
 import { Http, reject } from '../cloud/access';
-import type { HostRow } from '../cloud/host-registry';
 
 export const PUSH_LIMIT_PER_HOUR = 60;
 
@@ -36,7 +35,9 @@ export interface ExpoPort {
   send(messages: ExpoMessage[]): Promise<Ticket[]>;
 }
 
-export type PushDeps = { store: PushStore; expo: ExpoPort; authenticate: (id: string, proof: string) => Promise<HostRow | Response>; now: () => number };
+export type Owner = { userId: string; orgId: string };
+
+export type PushDeps = { store: PushStore; expo: ExpoPort; now: () => number };
 
 type Plan = { device: Device; message: PushMessage | null; viewed: boolean };
 
@@ -52,22 +53,16 @@ const outcomeOf = (value: PushOutcome, extra: object = {}, status: Http = Http.O
 
 const toMessage = ({ device, message }: Plan & { message: PushMessage }): ExpoMessage => ({ to: device.token, title: message.title, body: message.body, channelId: message.channelId, data: message.data, sound: 'default', priority: 'high' });
 
-export async function pushToOwner({ store, expo, authenticate, now }: PushDeps, hostId: string, proof: string, raw: unknown): Promise<Response> {
-  const host = await authenticate(hostId, proof);
-  if (host instanceof Response) {
-    return host;
-  }
-
+export async function pushToOwner({ store, expo, now }: PushDeps, owner: Owner, raw: unknown): Promise<Response> {
   const events = parseEvents(raw);
   if (!events) {
     return reject('invalid_events', Http.BadRequest);
   }
 
-  const owner = host.owner_user_id;
   const at = now();
   let devices: Device[];
   try {
-    devices = await store.devicesOf(owner);
+    devices = await store.devicesOf(owner.userId);
   } catch (error) {
     if (error instanceof PushUnavailable) {
       return reject('push_unavailable', Http.Unavailable);
@@ -77,7 +72,7 @@ export async function pushToOwner({ store, expo, authenticate, now }: PushDeps, 
   if (devices.length === 0) {
     return outcomeOf(PushOutcome.NoDevices);
   }
-  if ((await store.sentSince(owner, at - HOUR_MS)) >= PUSH_LIMIT_PER_HOUR) {
+  if ((await store.sentSince(owner.userId, at - HOUR_MS)) >= PUSH_LIMIT_PER_HOUR) {
     return outcomeOf(PushOutcome.Limited, {}, Http.TooManyRequests);
   }
 
@@ -89,7 +84,7 @@ export async function pushToOwner({ store, expo, authenticate, now }: PushDeps, 
 
   const tickets = await expo.send(deliverable.map(toMessage));
   const gone = deliverable.filter((_, index) => tickets[index]?.gone).map((plan) => plan.device.id);
-  await store.record(deliverable.map((plan, index) => ({ orgId: host.org_id, userId: owner, deviceId: plan.device.id, ticketId: tickets[index]?.id ?? null, kind: plan.message.data.kind, sentAt: at })));
+  await store.record(deliverable.map((plan, index) => ({ orgId: owner.orgId, userId: owner.userId, deviceId: plan.device.id, ticketId: tickets[index]?.id ?? null, kind: plan.message.data.kind, sentAt: at })));
   if (gone.length > 0) {
     await store.remove(gone);
   }

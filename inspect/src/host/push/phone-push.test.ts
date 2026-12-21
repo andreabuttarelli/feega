@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
-import { newlyReady, phonePush, phonePushEnabled, PhoneOutcome, PUSH_BACKOFF_MS, PUSH_WINDOW_MS, type PhonePushDeps } from './phone-push';
+import { newlyReady, phonePush, viewingBoard, phonePushEnabled, PhoneOutcome, PUSH_BACKOFF_MS, PUSH_WINDOW_MS, VIEWING_TTL_MS, type PhonePushDeps } from './phone-push';
 
 const answer = (chat = 'c1'): PushEvent => ({ kind: PushKind.Answer, agent: 'Claude', chat, title: 'Fix the header' });
 const proposal = (id = 'p1'): PushEvent => ({ kind: PushKind.Proposal, agent: 'Claude', proposal: id });
@@ -119,5 +119,45 @@ describe('newlyReady', () => {
     expect(newlyReady(known, [item('a')], false)).toEqual([]);
     expect(newlyReady(known, [item('a'), item('b')], true)).toEqual([item('b')]);
     expect(newlyReady(known, [item('a'), item('b')], true)).toEqual([]);
+  });
+});
+
+describe('viewingBoard', () => {
+  const rig = () => {
+    let now = 0;
+    const board = viewingBoard(() => now);
+
+    return { board, later: (ms: number) => void (now += ms) };
+  };
+
+  it('knows nothing until the window reports', () => {
+    expect(rig().board.looking('c1')).toBe(false);
+  });
+
+  it('looks at every chat the window shows, docked, floating or expanded, while it has focus', () => {
+    const { board } = rig();
+
+    board.report(['c1', 'c2'], true);
+
+    expect(board.looking('c1')).toBe(true);
+    expect(board.looking('c2')).toBe(true);
+    expect(board.looking('c3')).toBe(false);
+  });
+
+  it('does not look when the window lost focus', () => {
+    const { board } = rig();
+
+    board.report(['c1'], false);
+
+    expect(board.looking('c1')).toBe(false);
+  });
+
+  it('forgets a window that stopped reporting', () => {
+    const { board, later } = rig();
+    board.report(['c1'], true);
+
+    later(VIEWING_TTL_MS + 1);
+
+    expect(board.looking('c1')).toBe(false);
   });
 });

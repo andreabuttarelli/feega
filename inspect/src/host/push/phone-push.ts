@@ -1,17 +1,11 @@
-import type { PushEvent } from '../../../../packages/share-protocol/src/push';
+import { PhoneOutcome, type PushEvent } from '../../../../packages/share-protocol/src/push';
+
+export { PhoneOutcome };
 import { optedOut } from '../usage';
 
 export const PUSH_WINDOW_MS = 5000;
+export const VIEWING_TTL_MS = 60 * 1000;
 export const PUSH_BACKOFF_MS = 10 * 60 * 1000;
-
-export enum PhoneOutcome {
-  Sent = 'sent',
-  NoDevices = 'no_devices',
-  Muted = 'muted',
-  Viewing = 'viewing',
-  Limited = 'limited',
-  Unavailable = 'unavailable'
-}
 
 const QUIET_OUTCOMES: readonly PhoneOutcome[] = [PhoneOutcome.NoDevices, PhoneOutcome.Unavailable];
 
@@ -59,4 +53,19 @@ export function newlyReady<T extends { id: string }>(known: Set<string>, ready: 
   fresh.forEach((each) => known.add(each.id));
 
   return announce ? fresh : [];
+}
+
+export function viewingBoard(now: () => number) {
+  let shown = new Set<string>();
+  let focused = false;
+  let reportedAt = -Infinity;
+
+  return {
+    report(chats: string[], hasFocus: boolean) {
+      shown = new Set(chats);
+      focused = hasFocus;
+      reportedAt = now();
+    },
+    looking: (chat: string): boolean => focused && now() - reportedAt <= VIEWING_TTL_MS && shown.has(chat)
+  };
 }

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, PushKind } from '../../../../packages/share-protocol/src/push';
-import type { HostRow } from '../cloud/host-registry';
 import { Http } from '../cloud/access';
 import { PUSH_LIMIT_PER_HOUR, pushToOwner, PushOutcome, PushUnavailable, type Device, type ExpoMessage, type PushDeps, type PushStore, type SendRow, type Ticket } from './push-owner';
 
 const NOW = 1_800_000_000_000;
 const OWNER = 'owner';
-const HOST = { id: 'hostaaaaaa', org_id: 'org-1', owner_user_id: OWNER } as unknown as HostRow;
+const OWNER_REF = { userId: OWNER, orgId: 'org-1' };
 
 const device = (over: Partial<Device> = {}): Device => ({ id: 'd1', orgId: 'org-1', userId: OWNER, token: 'ExponentPushToken[aaa]', platform: 'ios', settings: DEFAULT_SETTINGS, viewingChat: null, viewingUntil: null, ...over });
 
@@ -29,7 +28,6 @@ const fixture = (devices: Device[], over: { recent?: number; tickets?: (messages
   out.deps = {
     store,
     expo: { send: async (messages) => (out.sent.push(messages), over.tickets ? over.tickets(messages) : messages.map((_, index) => ({ id: `t${index}`, gone: false }))) },
-    authenticate: async () => over.authenticated ?? HOST,
     now: () => NOW
   };
 
@@ -40,24 +38,16 @@ const body = (...events: unknown[]) => ({ events });
 const answer = { kind: PushKind.Answer, agent: 'Claude', chat: 'c1', title: 'Fix the header' };
 
 describe('pushToOwner', () => {
-  it('returns the host refusal untouched', async () => {
-    const refused = new Response('no', { status: Http.Unauthorized });
-    const run = fixture([device()], { authenticated: refused });
-
-    expect(await pushToOwner(run.deps, HOST.id, 'proof', body(answer))).toBe(refused);
-    expect(run.sent).toEqual([]);
-  });
-
   it('refuses events that are not valid', async () => {
     const run = fixture([device()]);
 
-    expect((await pushToOwner(run.deps, HOST.id, 'p', { events: [] })).status).toBe(Http.BadRequest);
+    expect((await pushToOwner(run.deps, OWNER_REF, { events: [] })).status).toBe(Http.BadRequest);
   });
 
   it('notifies only the owner of the host, whatever the request names', async () => {
     const run = fixture([device(), device({ id: 'd2', userId: 'someone-else', token: 'ExponentPushToken[bbb]' })]);
 
-    await pushToOwner(run.deps, HOST.id, 'p', { ...body(answer), user: 'someone-else', userId: 'someone-else', to: 'ExponentPushToken[bbb]' });
+    await pushToOwner(run.deps, OWNER_REF, { ...body(answer), user: 'someone-else', userId: 'someone-else', to: 'ExponentPushToken[bbb]' });
 
     expect(run.queried).toEqual([OWNER]);
     expect(run.sent.flat().map((message) => message.to)).toEqual(['ExponentPushToken[aaa]']);
@@ -66,7 +56,7 @@ describe('pushToOwner', () => {
   it('says no_devices and sends nothing when the owner has none', async () => {
     const run = fixture([]);
 
-    const response = await pushToOwner(run.deps, HOST.id, 'p', body(answer));
+    const response = await pushToOwner(run.deps, OWNER_REF, body(answer));
 
     expect(await response.json()).toMatchObject({ outcome: PushOutcome.NoDevices });
     expect(run.sent).toEqual([]);
@@ -75,7 +65,7 @@ describe('pushToOwner', () => {
   it('answers 503 while the table does not exist yet', async () => {
     const run = fixture([], { unavailable: true });
 
-    const response = await pushToOwner(run.deps, HOST.id, 'p', body(answer));
+    const response = await pushToOwner(run.deps, OWNER_REF, body(answer));
 
     expect(response.status).toBe(Http.Unavailable);
     expect(await response.json()).toEqual({ error: 'push_unavailable' });
@@ -84,7 +74,7 @@ describe('pushToOwner', () => {
   it('sends one message per device with names and kind only', async () => {
     const run = fixture([device(), device({ id: 'd2', token: 'ExponentPushToken[bbb]' })]);
 
-    const response = await pushToOwner(run.deps, HOST.id, 'p', body({ ...answer, prompt: 'do the secret thing' }));
+    const response = await pushToOwner(run.deps, OWNER_REF, body({ ...answer, prompt: 'do the secret thing' }));
 
     expect(await response.json()).toEqual({ outcome: PushOutcome.Sent, devices: 2 });
     expect(run.sent[0]).toHaveLength(2);
@@ -96,7 +86,7 @@ describe('pushToOwner', () => {
   it('honours the hidden title of one device and not the other', async () => {
     const run = fixture([device({ settings: { ...DEFAULT_SETTINGS, hideTitle: true } }), device({ id: 'd2', token: 'ExponentPushToken[bbb]' })]);
 
-    await pushToOwner(run.deps, HOST.id, 'p', body(answer));
+    await pushToOwner(run.deps, OWNER_REF, body(answer));
 
     expect(run.sent[0]!.map((message) => message.body)).toEqual(['Needs your answer', 'Needs your answer in "Fix the header"']);
   });
@@ -104,7 +94,7 @@ describe('pushToOwner', () => {
   it('says muted when every device switched the kind off', async () => {
     const run = fixture([device({ settings: { ...DEFAULT_SETTINGS, answers: false } })]);
 
-    expect(await (await pushToOwner(run.deps, HOST.id, 'p', body(answer))).json()).toMatchObject({ outcome: PushOutcome.Muted });
+    expect(await (await pushToOwner(run.deps, OWNER_REF, body(answer))).json()).toMatchObject({ outcome: PushOutcome.Muted });
     expect(run.sent).toEqual([]);
   });
 
@@ -112,17 +102,17 @@ describe('pushToOwner', () => {
     const watching = device({ viewingChat: 'c1', viewingUntil: NOW + 30_000 });
 
     const open = fixture([watching]);
-    expect(await (await pushToOwner(open.deps, HOST.id, 'p', body(answer))).json()).toMatchObject({ outcome: PushOutcome.Viewing });
+    expect(await (await pushToOwner(open.deps, OWNER_REF, body(answer))).json()).toMatchObject({ outcome: PushOutcome.Viewing });
     expect(open.sent).toEqual([]);
 
     const stale = fixture([{ ...watching, viewingUntil: NOW - 1 }]);
-    expect(await (await pushToOwner(stale.deps, HOST.id, 'p', body(answer))).json()).toMatchObject({ outcome: PushOutcome.Sent });
+    expect(await (await pushToOwner(stale.deps, OWNER_REF, body(answer))).json()).toMatchObject({ outcome: PushOutcome.Sent });
   });
 
   it('still notifies about other chats while one is open', async () => {
     const run = fixture([device({ viewingChat: 'c1', viewingUntil: NOW + 30_000 })]);
 
-    await pushToOwner(run.deps, HOST.id, 'p', body(answer, { ...answer, chat: 'c2' }));
+    await pushToOwner(run.deps, OWNER_REF, body(answer, { ...answer, chat: 'c2' }));
 
     expect(run.sent[0]![0]).toMatchObject({ data: { chat: 'c2' } });
   });
@@ -130,7 +120,7 @@ describe('pushToOwner', () => {
   it('limits a user per hour', async () => {
     const run = fixture([device()], { recent: PUSH_LIMIT_PER_HOUR });
 
-    const response = await pushToOwner(run.deps, HOST.id, 'p', body(answer));
+    const response = await pushToOwner(run.deps, OWNER_REF, body(answer));
 
     expect(response.status).toBe(Http.TooManyRequests);
     expect(await response.json()).toMatchObject({ outcome: PushOutcome.Limited });
@@ -140,7 +130,7 @@ describe('pushToOwner', () => {
   it('removes a device Expo says is gone', async () => {
     const run = fixture([device(), device({ id: 'd2', token: 'ExponentPushToken[bbb]' })], { tickets: () => [{ id: null, gone: true }, { id: 't1', gone: false }] });
 
-    const response = await pushToOwner(run.deps, HOST.id, 'p', body(answer));
+    const response = await pushToOwner(run.deps, OWNER_REF, body(answer));
 
     expect(run.removed).toEqual(['d1']);
     expect(await response.json()).toEqual({ outcome: PushOutcome.Sent, devices: 1 });

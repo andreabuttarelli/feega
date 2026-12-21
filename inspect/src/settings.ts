@@ -137,6 +137,12 @@ export const SETTINGS: SettingRow[] = [
     choices: Object.values(ChatDetail).map((level) => ({ value: level, label: DETAIL_RULES[level].label }))
   },
   {
+    key: SettingKey.AutoUpdateAgents, group: SettingGroup.Agents,
+    label: 'Update agent components',
+    hint: 'Let Feega fetch newer official Claude Code and Codex components in the background, once a day, so new models show up without a Feega update. Your own installs are never touched.',
+    fallback: true
+  },
+  {
     key: SettingKey.KeepRunning, group: SettingGroup.Agents,
     label: 'Agents keep running',
     hint: 'Even after the editor closes: a running agent carries on when you close the window, reload the extension or quit the app, and the chat picks it up when you reopen. Only while the editor is open: closing the editor stops the agent.',

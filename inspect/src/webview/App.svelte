@@ -780,6 +780,31 @@ import { canvasSurface } from './canvas-surface';
     startFixes(fullReport, FixStart.Ask);
   });
 
+  const VIEWING_BEAT_MS = 30000;
+  const lookingNow = () => document.visibilityState === 'visible' && document.hasFocus();
+  let windowFocused = $state(lookingNow());
+
+  $effect(() => {
+    const refocus = () => (windowFocused = lookingNow());
+    window.addEventListener('focus', refocus);
+    window.addEventListener('blur', refocus);
+    document.addEventListener('visibilitychange', refocus);
+
+    return () => {
+      window.removeEventListener('focus', refocus);
+      window.removeEventListener('blur', refocus);
+      document.removeEventListener('visibilitychange', refocus);
+    };
+  });
+
+  $effect(() => {
+    const report = () => toHost({ kind: ToHost.Viewing, chats: [...wins.visibleChats], focused: windowFocused });
+    report();
+    const beat = setInterval(report, VIEWING_BEAT_MS);
+
+    return () => clearInterval(beat);
+  });
+
   $effect(() => {
     if (fullReport) {
       const summary = reportSummary(fullReport);

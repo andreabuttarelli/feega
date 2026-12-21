@@ -51,7 +51,7 @@ Settings:
 | `answers` | `true` | notify kind `answer` |
 | `finished` | `true` | notify kind `finished` |
 | `proposals` | `true` | notify kind `proposal` |
-| `hideTitle` | `false` | the notification body leaves out the chat title |
+| `hideTitle` | `false` | the notification body leaves out the chat title, even a named one |
 
 `200` returns `{ "device": ... }`. Errors: `401`, `400 invalid_settings`, `404 device_not_found`, `503 push_unavailable`.
 
@@ -73,12 +73,12 @@ The server also removes a device by itself when Expo reports `DeviceNotRegistere
 
 ## What the phone receives
 
-Sent by the server through Expo, to every device of the user whose settings allow the kind. The body never holds code, prompts, file contents or secrets: only the agent name, the chat title and the kind of event.
+Sent by the server through Expo, to every device of the user whose settings allow the kind. The body never holds code, prompts, file contents or secrets: only the agent name and the kind of event, plus the chat title when the user named the chat. A title taken from the first prompt is never sent, so by default a lock screen reads `Designer` / `Needs your answer`.
 
 | Kind | `title` | `body` | with `hideTitle` |
 |---|---|---|---|
-| `answer` | agent name | `Needs your answer in "<chat title>"` | `Needs your answer` |
-| `finished` | agent name | `Finished "<chat title>"` | `Finished` |
+| `answer` | agent name | `Needs your answer`, or `Needs your answer in "<chat title>"` | `Needs your answer` |
+| `finished` | agent name | `Finished`, or `Finished "<chat title>"` | `Finished` |
 | `proposal` | agent name | `New proposal ready` | same |
 
 Several events close together (a 5 s window on the host) become one notification. Its `title` is the agent name when all events share one agent, `Feega` otherwise. Its body counts per kind: `2 finished`, or `2 need your answer, 1 finished`.
@@ -111,11 +111,14 @@ The scheme is `feega-mobile://`, the one in `mobile/src/auth/redirect.ts`.
 | only proposals | `feega-mobile://swipes` |
 | anything else grouped | `feega-mobile://` (the Chats tab) |
 
-No notification is sent for a chat the user is looking at: the computer (the editor has that chat open and focused) or the phone (the `viewing` call above).
+No notification is sent for a chat the user is looking at: the computer (the editor window has focus and shows that chat, docked, floating or expanded) or the phone (the `viewing` call above).
 
-## Host to server
+## Computer to server
 
-Not called by the app. A paired host (`npx feega host`, the editor) calls it with its own proof, the same Ed25519 header as `/api/v1/hosts/{id}/notify`, with action `push`.
+Not called by the app. Two ways in, same body, same outcomes:
+
+- `POST /api/v1/me/push`: the signed-in desktop app, VS Code extension or `npx feega` editor, with the user's own Bearer token. It pushes only to the caller's devices. Signed out, nothing is sent.
+- `POST /api/v1/hosts/{id}/push`: a paired host (`npx feega host`), with its own proof, the same Ed25519 header as `/api/v1/hosts/{id}/notify`, with action `push`.
 
 ### `POST /api/v1/hosts/{id}/push`
 
@@ -125,7 +128,7 @@ Header `x-feega-host-proof`. Body:
 { "events": [ { "kind": "answer", "agent": "Claude", "chat": "chat-id", "title": "Fix the header" } ] }
 ```
 
-`kind` `proposal` carries `proposal` (id) instead of `chat` and `title`. 1 to 20 events. `agent` and `title` are trimmed to 60 characters and stripped of control characters.
+`title` is present only for a chat the user named. `kind` `proposal` carries `proposal` (id) instead of `chat` and `title`. 1 to 20 events. `agent` and `title` are trimmed to 60 characters and stripped of control characters.
 
 `200` or `429`:
 
@@ -135,10 +138,10 @@ Header `x-feega-host-proof`. Body:
 
 `outcome`: `sent`, `no_devices`, `muted` (every device switched the kind off), `viewing` (every device is looking at it), `limited` (60 messages an hour per user, `429`).
 
-The host can notify only its owner: the target devices are those of `hosts.owner_user_id`, never chosen by the request.
+A host can notify only its owner (`hosts.owner_user_id`) and `/me/push` only the caller; the target devices are never chosen by the request.
 
 Errors: `401 invalid_proof`, `410 host_revoked`, `409 not_paired`, `400 invalid_events`, `503 push_unavailable`.
 
 ## Off switches
 
-The host sends nothing when the user is signed out, has no registered device (the server answers `no_devices` and the host stops asking for 10 minutes), `DO_NOT_TRACK` is set, or the editor setting `Notify phone` is off.
+The editor sends nothing when the user is signed out, has no registered device (the server answers `no_devices` and the host stops asking for 10 minutes), `DO_NOT_TRACK` is set, or the editor setting `Notify phone` is off.

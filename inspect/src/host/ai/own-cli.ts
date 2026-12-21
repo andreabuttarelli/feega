@@ -20,6 +20,25 @@ export const usableOwn = (cli: OwnCli | null, spec: OwnCliSpec, bad: string[]): 
   return cli;
 };
 
+const BUSY = 'ETXTBSY';
+const BUSY_RETRIES = 5;
+const BUSY_WAIT_MS = 40;
+
+const printedBy = (path: string): string | null => {
+  for (let attempt = 0; attempt <= BUSY_RETRIES; attempt++) {
+    try {
+      return execFileSync(path, ['--version'], { timeout: VERSION_TIMEOUT_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== BUSY) {
+        return null;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, BUSY_WAIT_MS);
+    }
+  }
+
+  return null;
+};
+
 const cache = new Map<string, OwnCli | null>();
 
 const probe = (path: string): OwnCli | null => {
@@ -28,14 +47,9 @@ const probe = (path: string): OwnCli | null => {
   if (cache.has(stamp)) {
     return cache.get(stamp) ?? null;
   }
-  let found: OwnCli | null = null;
-  try {
-    const printed = execFileSync(path, ['--version'], { timeout: VERSION_TIMEOUT_MS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    const version = parseVersion(printed);
-    found = version ? { path, version: version.join('.') } : null;
-  } catch {
-    found = null;
-  }
+  const printed = printedBy(path);
+  const version = printed === null ? null : parseVersion(printed);
+  const found: OwnCli | null = version ? { path, version: version.join('.') } : null;
   cache.set(stamp, found);
 
   return found;

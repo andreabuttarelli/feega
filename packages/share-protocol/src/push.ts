@@ -4,6 +4,15 @@ export enum PushKind {
   Proposal = 'proposal'
 }
 
+export enum PhoneOutcome {
+  Sent = 'sent',
+  NoDevices = 'no_devices',
+  Muted = 'muted',
+  Viewing = 'viewing',
+  Limited = 'limited',
+  Unavailable = 'unavailable'
+}
+
 export type PushEvent = { kind: PushKind; agent: string; chat?: string; title?: string; proposal?: string };
 
 export type PushSettings = { answers: boolean; finished: boolean; proposals: boolean; hideTitle: boolean };

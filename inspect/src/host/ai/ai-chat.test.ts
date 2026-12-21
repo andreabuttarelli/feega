@@ -929,14 +929,27 @@ describe('alerts for the user who is away', () => {
 });
 
 describe('events for the phone', () => {
-  it('names the agent, the chat and its title when a turn finishes', async () => {
+  it('names the agent and the chat, never the title taken from the prompt', async () => {
     const t = setup();
 
     await t.chat.start(AcpId.OpenCode);
     await t.chat.send('hello secret-prompt', null);
     await done(t, 1);
 
-    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1', title: 'hello secret-prompt' }]);
+    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1' }]);
+    expect(JSON.stringify(t.phoned)).not.toContain('secret-prompt');
+    t.chat.close();
+  });
+
+  it('adds the title once the user named the chat', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode);
+    t.chat.rename('chat-1', 'Header work');
+    await t.chat.send('hello', null);
+    await done(t, 1);
+
+    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1', title: 'Header work' }]);
     t.chat.close();
   });
 

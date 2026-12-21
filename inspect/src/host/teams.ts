@@ -1,3 +1,4 @@
+import type { PhoneOutcome, PushEvent } from '../../../packages/share-protocol/src/push';
 import type { TeamApi } from './content/team-mode';
 import type { FigmaApi } from './figma-import';
 import type { AppsApi } from './apps-host';
@@ -19,6 +20,7 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   figma?: FigmaApi;
   apps?: AppsApi;
   pageShares?: PageShareApi;
+  pushPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;
 };
 
 export const teamPageUrl = (base: string): string => `${base}${TEAM_PAGE_PATH}`;
