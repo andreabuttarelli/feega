@@ -663,6 +663,13 @@ export enum ToHost {
   GitBranchNew = 'git-branch-new',
   GitCheckoutCommit = 'git-checkout-commit',
   GitOpenWorktree = 'git-open-worktree',
+  Trees = 'trees',
+  TreeTask = 'tree-task',
+  TreeOpen = 'tree-open',
+  TreeReview = 'tree-review',
+  TreeMerge = 'tree-merge',
+  TreeDiscard = 'tree-discard',
+  TreeCompare = 'tree-compare',
   EmailAnswer = 'email-answer'
 }
 
@@ -744,6 +751,48 @@ export type CommitRow = { sha: string; short: string; subject: string; author: s
 
 export type BranchView = { state: GitState; branch: string | null; detached: string | null; dirty: number; branches: BranchRow[]; worktrees: WorktreeRow[]; commits: CommitRow[]; canOpenWorktree: boolean };
 
+export enum TreeChatState {
+  Idle = 'idle',
+  Running = 'running'
+}
+
+export enum ClosedReason {
+  Merged = 'merged',
+  Removed = 'removed'
+}
+
+export enum MergeMode {
+  FastForward = 'fast-forward',
+  Commit = 'commit'
+}
+
+export enum RunPhase {
+  Working = 'working',
+  Review = 'review',
+  Other = 'other'
+}
+
+export type TreeChat = { id: string; title: string; at: number; state: TreeChatState };
+
+export type TreeRow = { path: string | null; branch: string; current: boolean; primary: boolean; running: boolean; pr: { number: number; url: string } | null; run: RunPhase | null; chats: TreeChat[] };
+
+export type ClosedRow = { name: string; reason: ClosedReason };
+
+export type TreesView = { state: GitState; base: string | null; trees: TreeRow[]; closed: ClosedRow[]; gh: boolean };
+
+export type FileStat = { path: string; added: number | null; removed: number | null };
+
+export type TreeReview = { base: string; path: string; branch: string; files: FileStat[]; ahead: number; behind: number; clean: boolean; canFastForward: boolean };
+
+export enum PreviewState {
+  Idle = 'idle',
+  Starting = 'starting',
+  Ready = 'ready',
+  Failed = 'failed'
+}
+
+export type TreePreview = { path: string; state: PreviewState; url: string | null; port: number | null; reason: string | null };
+
 export type LaterEdit = { file: string; text: string };
 
 export enum DiffLineKind {
@@ -788,7 +837,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
-export type ChatRow = { id: string; agent: AcpId; slug: string | null; title: string; last?: string; updatedAt: number; running: boolean };
+export type ChatRow = { id: string; agent: AcpId; slug: string | null; title: string; last?: string; updatedAt: number; running: boolean; cwd?: string };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -984,6 +1033,10 @@ export enum ToView {
   GitResult = 'git-result',
   GitBranches = 'git-branches',
   GitBranchResult = 'git-branch-result',
+  Trees = 'trees',
+  TreeResult = 'tree-result',
+  TreeReview = 'tree-review',
+  TreePreview = 'tree-preview',
   GitPr = 'git-pr',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
@@ -1348,6 +1401,13 @@ export type HostMessage =
   | { kind: ToHost.GitBranchNew; name: string }
   | { kind: ToHost.GitCheckoutCommit; sha: string }
   | { kind: ToHost.GitOpenWorktree; path: string }
+  | { kind: ToHost.Trees }
+  | { kind: ToHost.TreeTask; prompt: string; agent: AcpId }
+  | { kind: ToHost.TreeOpen; path: string }
+  | { kind: ToHost.TreeReview; base: string; path: string }
+  | { kind: ToHost.TreeMerge; base: string; path: string; mode: MergeMode }
+  | { kind: ToHost.TreeDiscard; path: string; force: boolean }
+  | { kind: ToHost.TreeCompare; paths: string[] }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.VisualShots; change: number; before: string | null; after: string | null }
   | { kind: ToHost.VisualGet; change: number }
@@ -1515,6 +1575,10 @@ export type ViewMessage =
   | { kind: ToView.GitResult; action: GitAction; ok: boolean; text: string; fix: GitFix }
   | { kind: ToView.GitBranches; view: BranchView }
   | { kind: ToView.GitBranchResult; outcome: BranchOutcome; text: string }
+  | { kind: ToView.Trees; view: TreesView }
+  | { kind: ToView.TreeResult; outcome: BranchOutcome; text: string; path?: string }
+  | { kind: ToView.TreeReview; review: TreeReview }
+  | { kind: ToView.TreePreview; previews: TreePreview[] }
   | { kind: ToView.GitPr; view: PrView }
   | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null };
 
@@ -1561,6 +1625,9 @@ export type Seen = { display: string; visibility: string; width: number; height:
 export type LayerNode = { seen?: Seen; name: string; tag: string; display: string; direction: string; position: string; source: Source | null; guessed?: boolean; component: boolean; count: number; instance: number; children: LayerNode[] };
 export const SCROLL = 'feega:scroll';
 export const SCROLLED = 'feega:scrolled';
+export const SCROLL_SYNC = 'feega:scroll-sync';
+export const SCROLL_TO = 'feega:scroll-to';
+export const SCROLL_AT = 'feega:scroll-at';
 export const REVEAL = 'feega:reveal';
 export const FOCUS = 'feega:focus';
 export const FOCUSED = 'feega:focused';

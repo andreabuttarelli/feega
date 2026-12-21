@@ -146,7 +146,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -403,6 +403,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const agentMemory = memoryHost({ root: () => appRoot, chat: () => null, confirm: async () => false, now: Date.now, newId: () => randomUUID().slice(0, 8), waitMs: 1 });
   const routines = routineHost({ root: () => appRoot, wake: () => ({}) as never, ask: async (offer) => void (await asks?.propose(offer)) });
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
+    if (options.trees && (await options.trees(m))) {
+      return;
+    }
     if (visitor && !gate.check(visitor, m).ok) {
       refusals.push(m.kind);
       return;
@@ -965,7 +968,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, peer, startAs };
+  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

@@ -2,28 +2,72 @@
   import { Tooltip } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import GitPullRequest from '@lucide/svelte/icons/git-pull-request';
+  import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
   import RailTip from './RailTip.svelte';
   import WorkingDot from './WorkingDot.svelte';
-  import { worktrees } from './worktree-panel.svelte';
-  import { ChatState, CLOSED_COUNT, EXPANDED_AT_START, MOCK_BRANCHES } from './worktree-mock';
+  import { toHost } from './host';
+  import { ai } from './ai-state.svelte';
+  import { agoOf } from './page-trail';
+  import { trees, worktrees } from './worktree-panel.svelte';
+  import { BranchOutcome, ClosedReason, GitState, RunPhase, ToHost, TreeChatState, type TreeRow } from '../messages';
 
   let { onclose }: { onclose: () => void } = $props();
 
-  let expanded = $state<string[]>([...EXPANDED_AT_START]);
-  let asWorktree = $state(true);
+  let expanded = $state<string[]>([]);
   let closedOpen = $state(false);
+  let composing = $state(false);
+  let prompt = $state('');
+  let sending = $state(false);
+
+  const view = $derived(trees.view);
+  const base = $derived(view?.trees.find((tree) => tree.primary) ?? null);
+  const agent = $derived(ai.agent ?? ai.agents.find((each) => each.installed)?.id ?? null);
+  const RUN_LABEL: Record<RunPhase, string> = { [RunPhase.Working]: 'working', [RunPhase.Review]: 'review', [RunPhase.Other]: '' };
+
+  $effect(() => {
+    toHost({ kind: ToHost.Trees });
+  });
+
+  $effect(() => {
+    if (trees.note?.outcome === BranchOutcome.Done && sending) {
+      sending = false;
+      composing = false;
+      prompt = '';
+    }
+    if (trees.note?.outcome !== BranchOutcome.Done) {
+      sending = false;
+    }
+  });
 
   function toggle(name: string) {
     expanded = expanded.includes(name) ? expanded.filter((each) => each !== name) : [...expanded, name];
   }
 
-  function pick(name: string) {
-    worktrees.active = name;
-    toggle(name);
+  function pick(tree: TreeRow) {
+    toggle(tree.branch);
+    tree.path && !tree.current && toHost({ kind: ToHost.TreeOpen, path: tree.path });
+  }
+
+  function start() {
+    if (!agent || !prompt.trim() || sending) {
+      return;
+    }
+
+    sending = true;
+    toHost({ kind: ToHost.TreeTask, prompt, agent });
+  }
+
+  function compare(tree: TreeRow) {
+    if (!base?.path || !tree.path) {
+      return;
+    }
+
+    trees.compare = { base, tree };
+    worktrees.open = false;
   }
 
   function keydown(event: KeyboardEvent) {
@@ -39,33 +83,58 @@
 <Tooltip.Provider delayDuration={250}>
 <section class="overlay" data-testid="worktree-panel" aria-label="Branches and worktrees">
   <header>
-    <span class="title">Local</span>
-    <label class="switch-row"><span>Worktree</span><span class="switch"><input type="checkbox" role="switch" bind:checked={asWorktree} aria-label="Worktree" data-testid="worktree-switch" /><span class="track"></span></span></label>
-    <RailTip label="More" side="bottom"><button type="button" class="icon" aria-label="More" data-testid="worktree-more"><Ellipsis size={14} /></button></RailTip>
+    <span class="title">Worktrees</span>
+    <RailTip label="New agent task" side="bottom"><button type="button" class="icon" aria-label="New agent task" data-testid="worktree-new" onclick={() => (composing = !composing)}><Plus size={14} /></button></RailTip>
     <RailTip label="Close (Esc)" side="bottom"><button type="button" class="icon" aria-label="Close" data-testid="worktree-close" onclick={onclose}><X size={14} /></button></RailTip>
   </header>
+  {#if composing}
+    <form class="task" data-testid="worktree-task" onsubmit={(event) => (event.preventDefault(), start())}>
+      <textarea bind:value={prompt} rows="3" placeholder="What should the agent do? It gets its own worktree and branch." aria-label="Agent task" data-testid="worktree-task-input"></textarea>
+      <button type="submit" class="go" disabled={!agent || !prompt.trim() || sending} data-testid="worktree-task-start">{sending ? 'Starting…' : 'Start agent'}</button>
+    </form>
+  {/if}
+  {#if trees.note && trees.note.outcome !== BranchOutcome.Done}
+    <p class="note" data-testid="worktree-note">{trees.note.text}</p>
+  {/if}
   <div class="list" data-testid="worktree-list">
-    {#each MOCK_BRANCHES as branch (branch.name)}
-      {@const open = expanded.includes(branch.name)}
-      <button type="button" class="branch" class:active={worktrees.active === branch.name} aria-expanded={open} data-testid="worktree-branch" data-branch={branch.name} onclick={() => pick(branch.name)}>
-        <span class="chev">{#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}</span>
-        <GitBranch size={13} />
-        <span class="name">{branch.name}</span>
-        {#if branch.pr}<span class="pr" title="Open pull request" data-testid="worktree-pr"><GitPullRequest size={13} /></span>{/if}
-      </button>
+    {#if view && view.state !== GitState.Ready}
+      <p class="empty">This folder is not a git repository.</p>
+    {/if}
+    {#each view?.trees ?? [] as tree (tree.branch)}
+      {@const open = expanded.includes(tree.branch)}
+      <div class="row">
+        <button type="button" class="branch" class:active={tree.current} aria-expanded={open} data-testid="worktree-branch" data-branch={tree.branch} onclick={() => pick(tree)}>
+          <span class="chev">{#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}</span>
+          <GitBranch size={13} />
+          <span class="name">{tree.branch}</span>
+          {#if tree.running}<span class="run" data-testid="worktree-running"><WorkingDot /></span>{/if}
+          {#if tree.run === RunPhase.Review}<span class="badge" data-testid="worktree-review">{RUN_LABEL[tree.run]}</span>{/if}
+          {#if tree.pr}<span class="pr" title="Open pull request #{tree.pr.number}" data-testid="worktree-pr"><GitPullRequest size={13} /></span>{/if}
+        </button>
+        {#if tree.path && !tree.primary}
+          <RailTip label="Compare with {base?.branch ?? 'base'}" side="bottom"><button type="button" class="icon cmp" aria-label="Compare {tree.branch}" data-testid="worktree-compare" data-branch={tree.branch} onclick={() => compare(tree)}><Columns2 size={14} /></button></RailTip>
+        {/if}
+      </div>
       {#if open}
-        {#each branch.chats as chat (chat.title)}
+        {#each tree.chats as chat (chat.id)}
           <div class="chat" data-testid="worktree-chat">
             <span class="chat-title">{chat.title}</span>
-            {#if chat.state === ChatState.Running}<span class="run" data-testid="worktree-running"><WorkingDot /></span>{:else}<span class="age">{chat.age}</span>{/if}
+            {#if chat.state === TreeChatState.Running}<span class="run"><WorkingDot /></span>{:else}<span class="age">{agoOf(chat.at, Date.now())}</span>{/if}
           </div>
+        {:else}
+          <div class="chat none">No chats here</div>
         {/each}
       {/if}
     {/each}
     <button type="button" class="branch closed" aria-expanded={closedOpen} data-testid="worktree-closed" onclick={() => (closedOpen = !closedOpen)}>
       <span class="chev">{#if closedOpen}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}</span>
-      <span class="name plain">Closed {CLOSED_COUNT}</span>
+      <span class="name plain">Closed {view?.closed.length ?? 0}</span>
     </button>
+    {#if closedOpen}
+      {#each view?.closed ?? [] as row (row.name + row.reason)}
+        <div class="chat" data-testid="worktree-closed-row"><span class="chat-title">{row.name}</span><span class="age">{row.reason === ClosedReason.Merged ? 'merged' : 'removed'}</span></div>
+      {/each}
+    {/if}
   </div>
 </section>
 </Tooltip.Provider>
@@ -299,5 +368,76 @@
   .run {
     display: grid;
     place-items: center;
+  }
+
+  .task {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 10px 8px 14px;
+  }
+
+  .task textarea {
+    resize: vertical;
+    padding: 8px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+  }
+
+  .go {
+    align-self: flex-end;
+    height: 26px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-accent);
+    color: var(--ui-accent-text, #fff);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .go:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .note,
+  .empty {
+    margin: 0 14px 6px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .row .branch {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cmp {
+    flex: none;
+  }
+
+  .badge {
+    padding: 1px 6px;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-accent) 22%, transparent);
+    color: var(--ui-text);
+    font-size: 10px;
+  }
+
+  .chat.none {
+    color: var(--ui-text-3);
+    cursor: default;
   }
 </style>

@@ -188,7 +188,7 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map(({ record, busy }) => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, last: lastLine(record.items), updatedAt: record.updatedAt, running: busy }));
+      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy, cwd: rootOf(chat) }));
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
 
@@ -546,8 +546,9 @@ export function aiChat(deps: AiChatDeps) {
     return chat;
   }
 
-  async function start(agent: AcpId, role: RoleStart | null = null) {
+  async function start(agent: AcpId, role: RoleStart | null = null, placed?: (chat: string) => void): Promise<string | null> {
     const chat = created(agent, role);
+    placed?.(chat.record.id);
     active = chat.record.id;
     snapshot(chat);
     if (!(await connect(chat))) {
@@ -557,11 +558,13 @@ export function aiChat(deps: AiChatDeps) {
       }
       snapshot(current());
       postChats();
-      return;
+      return null;
     }
     persist();
     deps.created(chats.size, live().length);
     state(chat);
+
+    return chat.record.id;
   }
 
   async function switchAgent(agent: AcpId, id?: string) {
@@ -1114,6 +1117,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   return {
+    rows: () => (load(), rows()),
     list: () => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });

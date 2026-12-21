@@ -227,7 +227,8 @@ import { canvasSurface } from './canvas-surface';
   import AgentRail from './AgentRail.svelte';
   import WorktreePanel from './WorktreePanel.svelte';
   import BranchesButton from './BranchesButton.svelte';
-  import { worktrees } from './worktree-panel.svelte';
+  import { currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
+  import CompareView from './CompareView.svelte';
   import GitBranchIcon from '@lucide/svelte/icons/git-branch';
   import { savedUnread } from './agent-status';
   import { focus as agentFocus, seen as agentSeen, track } from './agent-focus.svelte';
@@ -2973,6 +2974,10 @@ import { canvasSurface } from './canvas-surface';
     [ToView.GitPr]: gitHeard,
     [ToView.GitBranches]: branchHeard,
     [ToView.GitBranchResult]: branchHeard,
+    [ToView.Trees]: treesHeard,
+    [ToView.TreeResult]: treesHeard,
+    [ToView.TreeReview]: treesHeard,
+    [ToView.TreePreview]: treesHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),
@@ -4711,7 +4716,7 @@ import { canvasSurface } from './canvas-surface';
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
-    <button type="button" class="branch-pill" title="Branches and worktrees" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.open} onclick={() => (worktrees.open = !worktrees.open)}><GitBranchIcon size={13} /><span>{worktrees.active}</span></button>
+    <button type="button" class="branch-pill" title="Branches and worktrees" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.open} onclick={() => (worktrees.open = !worktrees.open)}><GitBranchIcon size={13} /><span>{currentBranch()}</span></button>
     </div>
     {#if shown === ViewKind.PagesCanvas && pageFocus === null && boards.open === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
     <div class="tb-center">
@@ -5183,6 +5188,10 @@ import { canvasSurface } from './canvas-surface';
 
 {#if worktrees.open}
   <WorktreePanel onclose={() => (worktrees.open = false)} />
+{/if}
+
+{#if treesState.compare}
+  <CompareView {route} onclose={() => (treesState.compare = null)} />
 {/if}
 
 {#if swipe.open}

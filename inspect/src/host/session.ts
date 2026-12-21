@@ -12,7 +12,8 @@ import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { basename, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
-import { FetchOutcome, GIT_MISSING, gitPanel } from './git-panel';
+import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
+import { switching } from './tree-switch';
 import { prConflicts } from './pr-conflicts';
 import { remoteWatch } from './remote-watch';
 import { branchHost } from './branches/branch-host';
@@ -50,7 +51,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
-import { AccountState, AgentAsk, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, BranchOutcome, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import type { AppFilter } from './apps-view';
@@ -62,7 +63,10 @@ import { appOfSource, firstStampedFile, urlOf } from './attach-url';
 import { serverInfo } from './server-info';
 import { logBuffer, LogStream } from './dev-log';
 import { startRouteOf, statusOf } from './start-route';
-import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, startDev, type Refused, type Running } from './dev-server';
+import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening, startDev, type Refused, type Running } from './dev-server';
+import { treesHost } from './parallel/trees-host';
+import { previews } from './parallel/previews';
+import { portAllocator } from './parallel/ports';
 import { PageBridge } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
@@ -309,6 +313,8 @@ const ERROR = /error|failed|cannot|exception/i;
 const tailOf = (kept: string, line: string) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-ERROR_LINES).join('\n');
 const COMPILE_TIMEOUT_MS = 5000;
 const WARM_COMPILE_TIMEOUT_MS = 60_000;
+const PREVIEW_PORT_FIRST = 5400;
+const PREVIEW_PORT_COUNT = 100;
 const WATCHER_SEES_WRITE_MS = 400;
 
 enum History {
@@ -1329,6 +1335,90 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await gitChanges.refresh();
     }
   });
+  const gitHere: GitRun = async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' });
+  const ghRunner = runnerOf('gh');
+  const ghHere: GitRun = async (args) => {
+    const done = await ghRunner.run(root, args);
+
+    return { code: done.code, out: done.out.toString('utf8'), err: done.err };
+  };
+  const previewPorts = portAllocator({ first: PREVIEW_PORT_FIRST, count: PREVIEW_PORT_COUNT, free: async (port) => !(await listening(port)) });
+  const treePreviews = previews({
+    ports: previewPorts,
+    post: (list) => void post({ kind: ToView.TreePreview, previews: list }),
+    start: async (dir, port) => {
+      if (dir === workspace && running) {
+        return { url: running.url, stop: () => undefined };
+      }
+
+      const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: (pid: number) => remember(pids, pid, dir), declined: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
+      const started = await startDev(dir, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), Attach.Never, app, port);
+
+      return 'refused' in started ? { reason: friendlyReason(started) } : { url: started.url, stop: started.stop };
+    }
+  });
+  const treeDirOf = async (path: string) => join(path, (await gitHere(['rev-parse', '--show-prefix'])).out.trim());
+  const runAt = (path: string) => runsNow?.list().find((run) => runsNow.enterable(run.id)?.dir === path);
+  const treeMoving = (state: TreeSwitch) => void post({ kind: ToView.TreeSwitch, state });
+  const treesNow = treesHost({
+    git: gitHere,
+    gh: ghHere,
+    here: () => root,
+    chats: () => ai.rows().map((row) => ({ id: row.id, title: row.title || 'New chat', at: row.updatedAt, running: row.running, cwd: row.cwd ?? root })),
+    runs: () => runsNow?.list() ?? [],
+    post,
+    previews: treePreviews,
+    forgotten: async (path) => {
+      const run = runAt(path);
+      const chat = run?.chat;
+      await (chat ? ai.halt(chat) : undefined);
+      await (run ? runsNow?.reject(run.id) : undefined);
+    },
+    open: async (path) => {
+      const dir = await treeDirOf(path);
+      const run = runAt(dir);
+      if (run) {
+        return entry.enter(run.id);
+      }
+      if (workspace === dir) {
+        return undefined;
+      }
+
+      await entry.leave();
+
+      return switching(treeMoving, null, () => useTree(dir === project ? null : dir));
+    },
+    task: async (prompt, agent, placed) => {
+      const text = prompt.trim();
+      if (!text) {
+        return { outcome: BranchOutcome.Failed, text: 'Type what the agent should do.' };
+      }
+      if (!runsNow) {
+        return { outcome: BranchOutcome.Failed, text: 'Agent worktrees are not available here.' };
+      }
+
+      const checkout = await runsNow.begin(agent, text);
+      if (!checkout) {
+        return { outcome: BranchOutcome.Failed, text: 'There is no commit to branch from yet. Commit once, then start a task.' };
+      }
+
+      await placed();
+
+      aiAgent = agent;
+      aiStats?.started(agent);
+      const chat = await ai.start(agent as AcpId, null, (id) => runsNow.attach(checkout.id, id));
+      if (!chat) {
+        await runsNow.reject(checkout.id);
+
+        return { outcome: BranchOutcome.Failed, text: 'The agent did not start.' };
+      }
+
+      aiStats?.sent();
+      void ai.send(text, null, [], chat);
+
+      return { outcome: BranchOutcome.Done, text: `Started an agent on ${checkout.branch}.` };
+    }
+  });
   const prWatching = prConflicts({ run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), pull: async (repo, branch) => (platform.teams?.pull ? platform.teams.pull(repo, branch) : null), post });
   const remoteWatching = remoteWatch({
     tick: async () => {
@@ -1988,7 +2078,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   async function warmServer(dir: string): Promise<Running | null> {
     const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: (pid: number) => remember(pids, pid, dir), declined: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
-    const started = await startDev(dir, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), Attach.Never, app);
+    const started = await startDev(dir, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), Attach.Never, app, await previewPorts.take(dir));
     if ('refused' in started) {
       return null;
     }
@@ -2009,7 +2099,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     histories.clear();
     ledgers.clear();
     rebind(History.Fresh);
-    serving && (await startServer(Attach.Never));
+    serving && (await startServer(Attach.Never, Install.Ask, dir ? await previewPorts.take(dir) : null));
     await Promise.all([personasNow.show(), flowsNow.show()]);
     await postHistory();
     await destination?.show();
@@ -2512,6 +2602,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.GitBranchNew]: (m) => guarded(Reason.Switch, () => branchesNow.createBranch(m.name)),
     [ToHost.GitCheckoutCommit]: (m) => guarded(Reason.Switch, () => branchesNow.checkoutCommit(m.sha)),
     [ToHost.GitOpenWorktree]: (m) => branchesNow.openWorktree(m.path),
+    [ToHost.Trees]: () => treesNow.show(),
+    [ToHost.TreeTask]: (m) => treesNow.task(m.prompt, m.agent),
+    [ToHost.TreeOpen]: (m) => treesNow.open(m.path),
+    [ToHost.TreeReview]: (m) => treesNow.review(m.base, m.path),
+    [ToHost.TreeMerge]: (m) => guarded(Reason.Switch, () => treesNow.merge(m.base, m.path, m.mode)),
+    [ToHost.TreeDiscard]: (m) => guarded(Reason.Worktree, () => treesNow.discard(m.path, m.force)),
+    [ToHost.TreeCompare]: (m) => treesNow.compare(m.paths),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,
