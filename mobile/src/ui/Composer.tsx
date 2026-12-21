@@ -1,13 +1,13 @@
-import { ArrowUp, Mic, Plus } from 'lucide-react-native';
+import { ArrowUp, Plus, Square } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { color, font, radius, space } from '../theme';
 
 const ROUND_SIZE = 24;
 
-type Props = { onSend: (text: string) => void; placeholder?: string };
+type Props = { onSend: (text: string) => void; onStop?: () => void; working?: boolean; placeholder?: string };
 
-export function Composer({ onSend, placeholder = 'Ask an agent about this element…' }: Props) {
+export function Composer({ onSend, onStop, working = false, placeholder = 'Message the agent' }: Props) {
   const [text, setText] = useState('');
   const submit = () => {
     const trimmed = text.trim();
@@ -39,9 +39,11 @@ export function Composer({ onSend, placeholder = 'Ask an agent about this elemen
             </Pressable>
           </View>
           <View style={styles.tools}>
-            <Pressable style={styles.round} disabled accessibilityLabel="Voice input, coming soon">
-              <Mic size={14} color={color.text} />
-            </Pressable>
+            {working && (
+              <Pressable style={styles.round} onPress={onStop} accessibilityRole="button" accessibilityLabel="Stop">
+                <Square size={12} color={color.text} fill={color.text} />
+              </Pressable>
+            )}
             <Pressable style={[styles.round, styles.primary]} onPress={submit} accessibilityLabel="Send">
               <ArrowUp size={14} color={color.accentInk} />
             </Pressable>

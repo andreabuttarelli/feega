@@ -16,7 +16,10 @@ const fake = (threads: Thread[], proposals: Proposal[]) => {
     watch: (id, onEvent) => (listeners.set(id, onEvent), () => void listeners.delete(id)),
     send: async (id, text) => void calls.push(`send:${id}:${text}`),
     proposals: async () => proposals,
-    decide: async (id, verdict) => void calls.push(`decide:${id}:${verdict}`)
+    decide: async (id, verdict) => void calls.push(`decide:${id}:${verdict}`),
+    answer: async (id, permission, option) => void calls.push(`answer:${id}:${permission}:${option}`),
+    stop: async (id) => void calls.push(`stop:${id}`),
+    unqueue: async (id, queued) => void calls.push(`unqueue:${id}:${queued}`)
   };
 
   return { transport, calls, listeners };
@@ -29,6 +32,9 @@ const failing: Transport = {
   watch: () => () => undefined,
   send: async () => undefined,
   proposals: async () => Promise.reject(new Error('offline')),
+  answer: async () => undefined,
+  stop: async () => undefined,
+  unqueue: async () => undefined,
   decide: async () => undefined
 };
 
@@ -79,6 +85,16 @@ describe('Hub', () => {
 
     expect(b.calls).toEqual(['send:c1:hi', 'decide:p2:accept']);
     expect(a.calls).toEqual(['history:c2']);
+  });
+
+  it('answers, stops and unqueues on the host that owns the chat', async () => {
+    const hub = new Hub(sources);
+    await hub.answer('cloud|c1', 'q1', 'yes');
+    await hub.stop('cloud|c1');
+    await hub.unqueue('mac|c2', 'm1');
+
+    expect(b.calls).toEqual(expect.arrayContaining(['answer:c1:q1:yes', 'stop:c1']));
+    expect(a.calls).toContain('unqueue:c2:m1');
   });
 
   it('routes the events of one chat to its watcher', () => {

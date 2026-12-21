@@ -136,3 +136,72 @@ describe('HostTransport', () => {
     await expect(new HostTransport(link).decide('p1', Verdict.Redo)).rejects.toThrow(/redo/i);
   });
 });
+
+describe('chat parity with the editor', () => {
+  const permission = { kind: 'permission', id: 'q1', tool: { id: 't', title: 'Run npm test', kind: 'execute', status: 'pending', diffs: [] }, options: [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }] };
+
+  it('opens a chat with a waiting permission, an error and a note', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).history('c1');
+    hear({ kind: 'ai-chat', chat: 'c1', items: [permission, { kind: 'error', text: 'Rate limited' }, { kind: 'note', text: 'Stopped' }] });
+
+    expect(await pending).toEqual([
+      { kind: ItemKind.Permission, id: 'q1', title: 'Run npm test', options: [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }] },
+      { kind: ItemKind.Error, text: 'Rate limited' },
+      { kind: ItemKind.Note, text: 'Stopped' }
+    ]);
+  });
+
+  it('turns a permission request into an event and hides it once answered', () => {
+    const { link, hear } = fakeLink();
+    const seen: ThreadEvent[] = [];
+    new HostTransport(link).watch('c1', (event) => seen.push(event));
+    hear({ kind: 'ai-event', chat: 'c1', event: { ...permission, kind: 'permission' } });
+
+    expect(seen).toEqual([{ kind: EventKind.Permission, id: 'q1', title: 'Run npm test', options: permission.options }]);
+  });
+
+  it('reports a failed run and a notice as items', () => {
+    const { link, hear } = fakeLink();
+    const seen: ThreadEvent[] = [];
+    new HostTransport(link).watch('c1', (event) => seen.push(event));
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'failed', reason: 'No login' } });
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'notice', text: 'Compacted' } });
+
+    expect(seen).toEqual([{ kind: EventKind.Failed, text: 'No login' }, { kind: EventKind.Notice, text: 'Compacted' }]);
+  });
+
+  it('follows whether the agent is working and what is queued', () => {
+    const { link, hear } = fakeLink();
+    const seen: ThreadEvent[] = [];
+    new HostTransport(link).watch('c1', (event) => seen.push(event));
+    hear({ kind: 'ai-chat', chat: 'c1', state: 'busy', items: [], queue: [{ id: 'm1', text: 'and the footer', images: 0, files: 0, atNextStep: true }] });
+    hear({ kind: 'ai-state', chat: 'c1', state: 'ready' });
+    hear({ kind: 'ai-queue', chat: 'c1', queue: [] });
+    hear({ kind: 'ai-state', chat: 'c2', state: 'busy' });
+
+    expect(seen).toEqual([
+      { kind: EventKind.Working, working: true },
+      { kind: EventKind.Queue, queue: [{ id: 'm1', text: 'and the footer', atNextStep: true }] },
+      { kind: EventKind.Working, working: false },
+      { kind: EventKind.Queue, queue: [] }
+    ]);
+  });
+
+  it('answers a permission, stops a run and drops a queued message', async () => {
+    const { link, sent } = fakeLink();
+    const transport = new HostTransport(link);
+    await transport.answer('c1', 'q1', 'yes');
+    await transport.answer('c1', 'q1', null);
+    await transport.stop('c1');
+    await transport.unqueue('c1', 'm1');
+
+    expect(sent).toEqual([
+      { kind: 'ai-answer', id: 'q1', optionId: 'yes', chat: 'c1' },
+      { kind: 'ai-answer', id: 'q1', optionId: null, chat: 'c1' },
+      { kind: 'ai-cancel', chat: 'c1' },
+      { kind: 'ai-queue-remove', id: 'm1', chat: 'c1' }
+    ]);
+  });
+});
+

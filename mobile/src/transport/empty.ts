@@ -25,6 +25,18 @@ export class EmptyTransport implements Transport {
     return [];
   }
 
+  async answer(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async stop(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async unqueue(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
   async decide(_id: string, _verdict: Verdict): Promise<void> {
     throw new Error(NOT_CONNECTED);
   }

@@ -8,7 +8,10 @@ export enum ItemKind {
   Agent = 'agent',
   Tool = 'tool',
   Preview = 'preview',
-  Proposal = 'proposal'
+  Proposal = 'proposal',
+  Permission = 'permission',
+  Error = 'error',
+  Note = 'note'
 }
 
 export enum ToolState {
@@ -36,12 +39,22 @@ export enum EventKind {
   Tool = 'tool',
   Preview = 'preview',
   Proposal = 'proposal',
+  Permission = 'permission',
+  Answered = 'answered',
+  Failed = 'failed',
+  Notice = 'notice',
+  Working = 'working',
+  Queue = 'queue',
   Finished = 'finished'
 }
 
 export type ToolStep = { id: string; title: string; state: ToolState };
 
 export type Preview = { id: string; title: string; route: string; url: string };
+
+export type PermissionOption = { id: string; name: string; allows: boolean };
+
+export type Queued = { id: string; text: string; atNextStep: boolean };
 
 export type Proposal = {
   id: string;
@@ -63,7 +76,10 @@ export type Item =
   | { kind: ItemKind.Agent; text: string }
   | { kind: ItemKind.Tool; tool: ToolStep }
   | { kind: ItemKind.Preview; preview: Preview }
-  | { kind: ItemKind.Proposal; proposal: Proposal };
+  | { kind: ItemKind.Proposal; proposal: Proposal }
+  | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[] }
+  | { kind: ItemKind.Error; text: string }
+  | { kind: ItemKind.Note; text: string };
 
 export type ThreadEvent =
   | { kind: EventKind.Said; text: string }
@@ -71,6 +87,12 @@ export type ThreadEvent =
   | { kind: EventKind.Tool; tool: ToolStep }
   | { kind: EventKind.Preview; preview: Preview }
   | { kind: EventKind.Proposal; proposal: Proposal }
+  | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[] }
+  | { kind: EventKind.Answered; id: string }
+  | { kind: EventKind.Failed; text: string }
+  | { kind: EventKind.Notice; text: string }
+  | { kind: EventKind.Working; working: boolean }
+  | { kind: EventKind.Queue; queue: Queued[] }
   | { kind: EventKind.Finished };
 
 export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string };
@@ -85,4 +107,7 @@ export interface Transport {
   send(threadId: string, text: string): Promise<void>;
   proposals(): Promise<Proposal[]>;
   decide(proposalId: string, verdict: Verdict): Promise<void>;
+  answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
+  stop(threadId: string): Promise<void>;
+  unqueue(threadId: string, queuedId: string): Promise<void>;
 }

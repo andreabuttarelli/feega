@@ -30,6 +30,16 @@ export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
       return [...items, { kind: ItemKind.Preview, preview: event.preview }];
     case EventKind.Proposal:
       return [...items, { kind: ItemKind.Proposal, proposal: event.proposal }];
+    case EventKind.Permission:
+      return [...items, { kind: ItemKind.Permission, id: event.id, title: event.title, options: event.options }];
+    case EventKind.Answered:
+      return items.filter((item) => !(item.kind === ItemKind.Permission && item.id === event.id));
+    case EventKind.Failed:
+      return [...items, { kind: ItemKind.Error, text: event.text }];
+    case EventKind.Notice:
+      return [...items, { kind: ItemKind.Note, text: event.text }];
+    case EventKind.Working:
+    case EventKind.Queue:
     case EventKind.Finished:
       return items;
   }

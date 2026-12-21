@@ -50,6 +50,24 @@ export class Hub implements Transport {
     return this.gather(async (source) => (await source.transport.proposals()).map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: projectOf(source, proposal.project) })));
   }
 
+  answer(threadId: string, permissionId: string, optionId: string | null): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.answer(local, permissionId, optionId);
+  }
+
+  stop(threadId: string): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.stop(local);
+  }
+
+  unqueue(threadId: string, queuedId: string): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.unqueue(local, queuedId);
+  }
+
   history(threadId: string): Promise<Item[]> {
     const { source, local } = this.owner(threadId);
 

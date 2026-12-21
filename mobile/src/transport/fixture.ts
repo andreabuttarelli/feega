@@ -144,6 +144,12 @@ export class FixtureTransport implements Transport {
     return PROPOSALS.map((proposal) => ({ ...proposal, state: this.proposalStates.get(proposal.id) ?? proposal.state }));
   }
 
+  async answer(): Promise<void> {}
+
+  async stop(): Promise<void> {}
+
+  async unqueue(): Promise<void> {}
+
   async decide(proposalId: string, verdict: Verdict): Promise<void> {
     const next: Record<Verdict, ProposalState> = {
       [Verdict.Accept]: ProposalState.Accepted,

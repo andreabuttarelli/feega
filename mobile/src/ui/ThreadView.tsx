@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { applyEvent } from '../state/thread';
 import { useTransport } from '../transport/context';
-import type { Item } from '../transport/types';
-import { color, space } from '../theme';
+import { EventKind, type Item, type Queued } from '../transport/types';
+import { color, font, radius, space } from '../theme';
 import { Composer } from './Composer';
 import { Row } from './Row';
 
 export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: string) => void }) {
   const transport = useTransport();
   const [items, setItems] = useState<Item[]>([]);
+  const [working, setWorking] = useState(false);
+  const [queue, setQueue] = useState<Queued[]>([]);
   const list = useRef<FlatList<Item>>(null);
 
   useEffect(() => {
@@ -17,8 +19,18 @@ export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: stri
     onTitle && transport.listThreads().then((threads) => onTitle(threads.find((t) => t.id === id)?.title ?? ''));
     transport.history(id).then(setItems);
 
-    return transport.watch(id, (event) => setItems((current) => applyEvent(current, event)));
+    return transport.watch(id, (event) => {
+      event.kind === EventKind.Working && setWorking(event.working);
+      event.kind === EventKind.Queue && setQueue(event.queue);
+      event.kind === EventKind.Finished && setWorking(false);
+      setItems((current) => applyEvent(current, event));
+    });
   }, [transport, id]);
+
+  const send = (text: string) => {
+    working || setItems((current) => applyEvent(current, { kind: EventKind.Said, text }));
+    transport.send(id, text);
+  };
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
@@ -28,15 +40,27 @@ export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: stri
         keyExtractor={(_, index) => String(index)}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={() => <View style={{ height: space.s3 }} />}
-        renderItem={({ item }) => <Row item={item} />}
+        renderItem={({ item }) => <Row item={item} onAnswer={(permission, option) => transport.answer(id, permission, option)} />}
         onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
       />
-      <Composer onSend={(text) => transport.send(id, text)} />
+      {queue.map((row) => (
+        <View key={row.id} style={styles.queued}>
+          <Text style={styles.queuedText} numberOfLines={1}>{row.text}</Text>
+          <Text style={styles.queuedState}>{row.atNextStep ? 'Next step' : 'Queued'}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Remove queued message" onPress={() => transport.unqueue(id, row.id)}>
+            <Text style={styles.queuedState}>Remove</Text>
+          </Pressable>
+        </View>
+      ))}
+      <Composer onSend={send} onStop={() => transport.stop(id)} working={working} placeholder={working ? 'Add a message for the agent' : undefined} />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel },
-  list: { padding: space.s4 }
+  list: { padding: space.s4 },
+  queued: { flexDirection: 'row', alignItems: 'center', gap: space.s2, marginHorizontal: space.s2, marginBottom: 4, paddingHorizontal: space.s3, height: 32, borderRadius: radius.md, backgroundColor: color.input },
+  queuedText: { flex: 1, color: color.text2, fontSize: font.md },
+  queuedState: { color: color.text3, fontSize: font.sm }
 });

@@ -38,3 +38,30 @@ describe('applyEvent', () => {
     expect(items).toEqual([{ kind: ItemKind.Preview, preview }]);
   });
 });
+
+describe('permissions in a thread', () => {
+  const options = [{ id: 'yes', name: 'Allow', allows: true }];
+
+  it('shows a request and removes it once answered', () => {
+    let items: Item[] = [];
+    items = applyEvent(items, { kind: EventKind.Permission, id: 'q1', title: 'Run tests', options });
+    expect(items).toEqual([{ kind: ItemKind.Permission, id: 'q1', title: 'Run tests', options }]);
+
+    items = applyEvent(items, { kind: EventKind.Answered, id: 'q1' });
+    expect(items).toEqual([]);
+  });
+
+  it('adds failures and notices as their own rows', () => {
+    let items: Item[] = [];
+    items = applyEvent(items, { kind: EventKind.Failed, text: 'No login' });
+    items = applyEvent(items, { kind: EventKind.Notice, text: 'Compacted' });
+    expect(items).toEqual([{ kind: ItemKind.Error, text: 'No login' }, { kind: ItemKind.Note, text: 'Compacted' }]);
+  });
+
+  it('leaves the items alone for working and queue events', () => {
+    const items: Item[] = [{ kind: ItemKind.User, text: 'x' }];
+    expect(applyEvent(items, { kind: EventKind.Working, working: true })).toBe(items);
+    expect(applyEvent(items, { kind: EventKind.Queue, queue: [] })).toBe(items);
+  });
+});
+

@@ -1,4 +1,4 @@
-import { EventKind, ItemKind, ProposalState, Route, ToolState, Verdict, type Item, type Proposal, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, ItemKind, ProposalState, Route, ToolState, Verdict, type Item, type PermissionOption, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -27,17 +27,39 @@ const PROPOSAL_STATE: Record<string, ProposalState> = {
 
 const stepOf = (tool: Wire): ToolStep => ({ id: tool.id, title: tool.title, state: TOOL_STATE[tool.status] ?? ToolState.Running });
 
+const optionsOf = (options: Wire[]): PermissionOption[] => options.map((option) => ({ id: option.id, name: option.name, allows: option.allows }));
+
+const queueOf = (queue: Wire[]): Queued[] => queue.map((row) => ({ id: row.id, text: row.text, atNextStep: row.atNextStep }));
+
 const ITEM: Record<string, (item: Wire) => Item | null> = {
   user: (item) => ({ kind: ItemKind.User, text: item.text }),
   agent: (item) => ({ kind: ItemKind.Agent, text: item.text }),
-  tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool) })
+  tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool) }),
+  permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options) }),
+  error: (item) => ({ kind: ItemKind.Error, text: item.text }),
+  note: (item) => ({ kind: ItemKind.Note, text: item.text })
 };
 
 const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
   text: (event) => ({ kind: EventKind.Delta, text: event.text }),
   tool: (event) => ({ kind: EventKind.Tool, tool: stepOf(event.tool) }),
+  permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options) }),
+  notice: (event) => ({ kind: EventKind.Notice, text: event.text }),
   done: () => ({ kind: EventKind.Finished }),
-  failed: () => ({ kind: EventKind.Finished })
+  failed: (event) => ({ kind: EventKind.Failed, text: event.reason })
+};
+
+const BUSY = 'busy';
+
+const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
+  'ai-event': (message) => {
+    const event = EVENT[message.event.kind]?.(message.event);
+
+    return event ? [event] : [];
+  },
+  'ai-state': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }],
+  'ai-queue': (message) => [{ kind: EventKind.Queue, queue: queueOf(message.queue) }],
+  'ai-chat': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }, { kind: EventKind.Queue, queue: queueOf(message.queue ?? []) }]
 };
 
 const proposalOf = (row: Wire): Proposal => ({
@@ -109,17 +131,28 @@ export class HostTransport implements Transport {
 
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
     return this.link.listen((message) => {
-      if (message.kind !== 'ai-event' || message.chat !== threadId) {
+      if (message.chat !== threadId) {
         return;
       }
 
-      const event = EVENT[message.event.kind]?.(message.event);
-      event && onEvent(event);
+      STATE_EVENTS[message.kind]?.(message).forEach(onEvent);
     });
   }
 
   async send(threadId: string, text: string): Promise<void> {
     this.link.send({ kind: 'ai-send', text, context: null, images: [], chat: threadId });
+  }
+
+  async answer(threadId: string, permissionId: string, optionId: string | null): Promise<void> {
+    this.link.send({ kind: 'ai-answer', id: permissionId, optionId, chat: threadId });
+  }
+
+  async stop(threadId: string): Promise<void> {
+    this.link.send({ kind: 'ai-cancel', chat: threadId });
+  }
+
+  async unqueue(threadId: string, queuedId: string): Promise<void> {
+    this.link.send({ kind: 'ai-queue-remove', id: queuedId, chat: threadId });
   }
 
   proposals(): Promise<Proposal[]> {
