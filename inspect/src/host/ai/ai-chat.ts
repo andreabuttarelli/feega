@@ -2,7 +2,7 @@ import { WriteRoute } from '../proposals/chat-route';
 import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, launchOf } from './acp-agents';
@@ -1356,6 +1356,12 @@ export function aiChat(deps: AiChatDeps) {
     }
   }
 
+  const inProject = (dir: string): boolean => {
+    const path = relative(deps.root(), dir);
+
+    return !path.startsWith('..') && !isAbsolute(path);
+  };
+
   async function reattach() {
     if (!deps.detached) {
       return;
@@ -1368,7 +1374,12 @@ export function aiChat(deps: AiChatDeps) {
     await deps.runs?.restored?.();
     for (const meta of found.live) {
       const chat = chats.get(meta.chat);
-      await (chat ? reattachLive(chat) : deps.detached.stop(meta.chat));
+      if (chat) {
+        await reattachLive(chat);
+        continue;
+      }
+
+      inProject(meta.cwd) && (await deps.detached.stop(meta.chat));
     }
     for (const meta of found.finished) {
       const chat = chats.get(meta.chat);
