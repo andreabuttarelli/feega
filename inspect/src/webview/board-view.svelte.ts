@@ -4,13 +4,15 @@ import { replayView, type Driver } from '../../../packages/boards/src/view-repla
 import { BRIDGE_READY, RECORD, STEP, TREE, TREE_RESULT, type LayerNode } from '../messages';
 import { Load, type ItemTree } from './board-tree';
 import { setViewTree, trees } from './board-tree.svelte';
-import { REPLAYING, Phase, runOf, stepOf, viewOf, viewUrlOf, type Run } from './board-view';
+import { OUTDATED, REPLAYING, Phase, runOf, stepOf, viewOf, viewUrlOf, type Run } from './board-view';
 import { checkpoint, writeContent } from './boards-state.svelte';
 import { insideFrameOf } from './board-inside';
 import { originOfFrame, replayOnFrame } from './canvas-shot';
 
 const STEP_TIMEOUT_MS = 12000;
 const SCROLL_TIMEOUT_MS = 12000;
+
+const PROBE_TIMEOUT_MS = 4000;
 
 const TREE_TIMEOUT_MS = 8000;
 const LOAD_TIMEOUT_MS = 20000;
@@ -19,7 +21,7 @@ const BACKGROUND_DELAY_MS = 1500;
 const BACKGROUND_PARALLEL = 3;
 const NO_TREE = 'The page did not answer';
 
-const settle = (frame: HTMLIFrameElement) => replayOnFrame(frame, { kind: 'restore', scroll: 0, inner: [] }, SCROLL_TIMEOUT_MS);
+const settle = (frame: HTMLIFrameElement) => replayOnFrame(frame, { kind: 'restore', scroll: 0, inner: [] }, PROBE_TIMEOUT_MS);
 
 export const views = $state({ runs: {} as Record<string, Run>, using: null as string | null, reload: {} as Record<string, number>, stale: null as { keys: string[] } | null, drafts: {} as Record<string, ViewStep[]> });
 
@@ -67,7 +69,11 @@ export async function play(board: string, item: Item, frame: HTMLIFrameElement):
     return;
   }
   views.runs[item.id] = REPLAYING;
-  await settle(frame);
+  const probe = await settle(frame);
+  if (probe.error) {
+    views.runs[item.id] = OUTDATED;
+    return;
+  }
   const result = await replayView(state, driverOf(frame), approvedOf(item.id));
   const run = runOf(result, state);
   views.runs[item.id] = run;

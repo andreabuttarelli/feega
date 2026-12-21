@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ViewStepKind } from '../../../packages/boards/src/view';
 import { Held, Outcome } from '../../../packages/boards/src/view-replay';
 import { StepKind, type Step } from '../host/flow-record';
-import { Phase, boxOfDevice, noteOf, runOf, stepOf, viewFromFlow } from './board-view';
+import { OUTDATED, Phase, boxOfDevice, viewName, noteOf, runOf, stepOf, viewFromFlow } from './board-view';
 import { Size } from './sizes';
 
 const flowStep = (kind: StepKind, label: string, extra: Partial<Step> = {}): Step => ({ url: '/', kind, label, src: null, box: null, image: '', ...extra });
@@ -43,6 +43,19 @@ describe('what an item says when a replay stops', () => {
 
   it('says which step the app no longer has', () => {
     expect(noteOf(runOf({ outcome: Outcome.Failed, index: 0 }, state))).toBe("Step 1 could not run: Submit 'Save'. The app changed.");
+  });
+
+  it('asks for a plugin update when the page never answers', () => {
+    expect(noteOf(OUTDATED)).toBe('Update the Feega plugin to replay steps.');
+  });
+
+  it('names a view after its last step, its scroll or its device', () => {
+    const item = (content: object) => ({ kind: 'view', content: JSON.stringify(content) }) as never;
+    const base = { route: '/pricing', device: 'phone', scroll: { top: 0, inner: [] }, steps: [] };
+
+    expect(viewName(item(base))).toBe('Pricing · phone');
+    expect(viewName(item({ ...base, scroll: { top: 900, inner: [] } }))).toBe('Pricing · Scrolled');
+    expect(viewName(item({ ...base, steps: state.steps }))).toBe('Pricing · Save');
   });
 
   it('says nothing when the state is reached', () => {

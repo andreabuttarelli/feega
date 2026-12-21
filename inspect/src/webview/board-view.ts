@@ -10,12 +10,15 @@ export enum Phase {
   Replaying = 'replaying',
   Ready = 'ready',
   Held = 'held',
-  Failed = 'failed'
+  Failed = 'failed',
+  Outdated = 'outdated'
 }
 
 export type Run = { phase: Phase; index: number; label: string; held: Held | null };
 
 export const REPLAYING: Run = { phase: Phase.Replaying, index: -1, label: '', held: null };
+
+export const OUTDATED: Run = { phase: Phase.Outdated, index: -1, label: '', held: null };
 
 const READY: Run = { phase: Phase.Ready, index: -1, label: '', held: null };
 
@@ -29,10 +32,23 @@ export const viewUrlOf = (base: string | null, item: Item): string | null => {
   return base && state ? pageUrlOf(state.route, base) : null;
 };
 
+const LABEL_TARGET = /'([^']+)'/;
+
+const titleOf = (route: string): string => {
+  const last = route.split('/').filter(Boolean).pop() ?? 'Home';
+
+  return last.charAt(0).toUpperCase() + last.slice(1);
+};
+
 export const viewName = (item: Item): string => {
   const state = viewOf(item);
+  if (!state) {
+    return 'App view';
+  }
+  const step = state.steps[state.steps.length - 1];
+  const detail = step ? (LABEL_TARGET.exec(step.label)?.[1] ?? step.label) : state.scroll.top > 0 ? 'Scrolled' : (state.device ?? 'Desktop');
 
-  return state ? `${state.route}${state.device ? ` · ${state.device}` : ''}` : 'App view';
+  return `${titleOf(state.route)} · ${detail}`;
 };
 
 export function boxOfDevice(size: Size, custom: number | null = null): { w: number; h: number } {
@@ -54,11 +70,17 @@ export function runOf(result: Result, state: ViewState): Run {
   return result.outcome === Outcome.Held ? { phase: Phase.Held, index: result.index, label, held: result.held } : { phase: Phase.Failed, index: result.index, label, held: null };
 }
 
+const PLUGIN_NOTE = 'Update the Feega plugin to replay steps.';
+
 const HELD_WHY: Record<Held, string> = { [Held.Submit]: 'submits a form', [Held.Destructive]: 'changes or deletes data' };
 
 export function noteOf(run: Run): string {
   if (run.phase === Phase.Held && run.held) {
     return `Stopped before step ${run.index + 1}: ${run.label}. It ${HELD_WHY[run.held]}.`;
+  }
+
+  if (run.phase === Phase.Outdated) {
+    return PLUGIN_NOTE;
   }
 
   return run.phase === Phase.Failed ? `Step ${run.index + 1} could not run: ${run.label}. The app changed.` : '';

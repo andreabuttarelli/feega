@@ -245,7 +245,7 @@
   const holding = (tile: Tile): boolean => {
     const run = views.runs[tile.key];
 
-    return run?.phase === Phase.Replaying || ((run?.phase === Phase.Held || run?.phase === Phase.Failed) && shell?.pictured(tile.key) === true);
+    return run?.phase === Phase.Replaying || ((run?.phase === Phase.Held || run?.phase === Phase.Failed || run?.phase === Phase.Outdated) && shell?.pictured(tile.key) === true);
   };
 
   $effect(() => {
@@ -442,8 +442,8 @@
       {#if selected.has(tile.key) || boards.hover === tile.key}
         <div class="halo" class:on={selected.has(tile.key)} class:inside={boards.inside === tile.key} data-testid="board-frame-halo" style={`left:${tile.x}px;top:${tile.y}px;width:${tile.width}px;height:${tile.height}px`}></div>
       {/if}
-      {#if viewOf(tile.key) && views.runs[tile.key] && (views.runs[tile.key].phase === Phase.Held || views.runs[tile.key].phase === Phase.Failed)}
-        <div class="note-bar" data-testid="board-view-note" data-phase={views.runs[tile.key].phase} style={`left:${tile.x}px;top:${tile.y + tile.height}px;width:${tile.width}px`}>
+      {#if viewOf(tile.key) && views.runs[tile.key] && (views.runs[tile.key].phase === Phase.Held || views.runs[tile.key].phase === Phase.Failed || views.runs[tile.key].phase === Phase.Outdated)}
+        <div class="note-bar" data-testid="board-view-note" data-phase={views.runs[tile.key].phase} style={`left:${tile.x}px;top:${tile.y + tile.height}px;max-width:${tile.width}px`}>
           <span>{noteOf(views.runs[tile.key])}</span>
           {#if views.runs[tile.key].phase === Phase.Held}<button type="button" data-testid="board-view-run-held" onclick={() => runHeld(tile.key)}>Run it</button>{/if}
         </div>
@@ -738,9 +738,10 @@
   .note-bar {
     position: absolute;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: calc(8px / var(--zoom));
+    flex-direction: column;
+    align-items: flex-start;
+    width: max-content;
+    gap: calc(6px / var(--zoom));
     margin-top: calc(8px / var(--zoom));
     padding: calc(6px / var(--zoom)) calc(8px / var(--zoom));
     border-radius: calc(6px / var(--zoom));

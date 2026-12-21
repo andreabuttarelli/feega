@@ -95,5 +95,5 @@ export async function replayOnFrame(frame: HTMLIFrameElement, step: object, time
     return { ok: false, error: NO_WINDOW };
   }
 
-  return { ok: answer.ok !== false, ...(answer.url ? { url: answer.origin ? routeFromFrame(answer.origin, answer.url) : answer.url } : {}), ...(answer.rect ? { rect: answer.rect } : {}), ...(answer.hit ? { hit: answer.hit } : {}), ...(answer.toggle ? { toggle: answer.toggle } : {}), ...(answer.scrollY === undefined ? {} : { scrollY: answer.scrollY }), ...(answer.inner ? { inner: answer.inner } : {}), ...(answer.elements ? { elements: answer.elements, title: answer.title ?? '', text: answer.text ?? '' } : {}) };
+  return { ok: answer.ok !== false, ...(answer.error ? { error: answer.error } : {}), ...(answer.url ? { url: answer.origin ? routeFromFrame(answer.origin, answer.url) : answer.url } : {}), ...(answer.rect ? { rect: answer.rect } : {}), ...(answer.hit ? { hit: answer.hit } : {}), ...(answer.toggle ? { toggle: answer.toggle } : {}), ...(answer.scrollY === undefined ? {} : { scrollY: answer.scrollY }), ...(answer.inner ? { inner: answer.inner } : {}), ...(answer.elements ? { elements: answer.elements, title: answer.title ?? '', text: answer.text ?? '' } : {}) };
 }

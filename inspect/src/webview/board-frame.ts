@@ -30,10 +30,14 @@ export const frameNameOf = (item: Item): string => item.name || headingOfFrameSo
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
+const KIND_NOUN: Partial<Record<ItemKind, string>> = { [ItemKind.Frame]: 'frame', [ItemKind.View]: 'app view' };
+
+const nounOf = (item: Item): string => KIND_NOUN[item.kind] ?? 'other item';
+
 export function boardSummaryOf(board: Board): string {
-  const frames = board.items.filter((item) => item.kind === ItemKind.Frame).length;
-  const others = board.items.length - frames;
-  const parts = [frames > 0 && plural(frames, 'frame'), others > 0 && plural(others, 'other item')].filter(Boolean);
+  const counts = new Map<string, number>();
+  board.items.forEach((item) => counts.set(nounOf(item), (counts.get(nounOf(item)) ?? 0) + 1));
+  const parts = [...counts].map(([noun, count]) => plural(count, noun));
 
   return `${board.title} · ${parts.length ? parts.join(', ') : 'empty'}`;
 }
