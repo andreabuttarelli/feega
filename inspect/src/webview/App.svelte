@@ -390,7 +390,7 @@ import { canvasSurface } from './canvas-surface';
   import { BACKGROUND_KINDS, Destination } from './background-kinds';
   import type { BackgroundItem } from './background-agents';
   import { importHeard } from './import-state.svelte';
-  import { fileRefsHeard } from './file-refs.svelte';
+  import { artifactHeard, fileRefsHeard } from './file-refs.svelte';
   import { dictationHeard } from './dictation.svelte';
   import { voiceOfferHeard } from './voice-offer.svelte';
   import { liveHeard } from './live-text.svelte';
@@ -2964,6 +2964,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiQueue]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
     [ToView.FileRefs]: (m) => fileRefsHeard(m.resolved),
+    [ToView.ArtifactData]: (m) => artifactHeard(m.file, m.artifact),
     [ToView.SkillProposals]: aiHeard,
     [ToView.AgentTools]: aiHeard,
     [ToView.Memory]: aiHeard,

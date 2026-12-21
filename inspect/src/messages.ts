@@ -387,6 +387,11 @@ export type TargetFacts = { target: DeployTarget; ready: boolean; prompt: string
 
 export type DeployFailure = { target: DeployTarget; log: string[] };
 
+export enum FileShow {
+  Reveal = 'reveal',
+  Open = 'open'
+}
+
 export enum ToHost {
   Publish = 'publish',
   PublishInfo = 'publish-info',
@@ -636,6 +641,8 @@ export enum ToHost {
   MemoryDecide = 'memory-decide',
   AiOpen = 'ai-open',
   OpenFile = 'open-file',
+  ArtifactGet = 'artifact-get',
+  ShowFile = 'show-file',
   FileRefs = 'file-refs',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
@@ -1013,6 +1020,7 @@ export enum ToView {
   Undone = 'undone',
   Patch = 'patch',
   AiPolicy = 'ai-policy',
+  ArtifactData = 'artifact-data',
   FileRefs = 'file-refs',
   AiChats = 'ai-chats',
   ImportSessions = 'import-sessions',
@@ -1394,6 +1402,8 @@ export type HostMessage =
   | { kind: ToHost.AiOpen; chat: string }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
+  | { kind: ToHost.ArtifactGet; file: string }
+  | { kind: ToHost.ShowFile; file: string; how: FileShow }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
   | { kind: ToHost.AiRetry; chat?: string }
@@ -1564,6 +1574,7 @@ export type ViewMessage =
   | { kind: ToView.AiQueue; queue: QueuedView[]; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
+  | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }

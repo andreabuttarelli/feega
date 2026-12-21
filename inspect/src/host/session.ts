@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, posix, relative, resolve } from 'node:path';
+import { basename, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
 import { switching } from './tree-switch';
@@ -51,7 +51,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
-import { AccountState, AgentAsk, BranchOutcome, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import type { AppFilter } from './apps-view';
@@ -174,7 +174,9 @@ import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
 import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
 import { appSwitch, plannedRoot } from './app-root';
-import { projectFile, projectFiles } from './file-refs';
+import { ARTIFACT_NOTE } from './ai/artifact-note';
+import { artifactFile, referencedFile } from './artifact-files';
+import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
 import { InstallPolicy, installPolicyOf } from './install-policy';
 import { agentWarm } from './agent-runs/warm';
@@ -643,7 +645,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     created: (chats, liveCount) => usage?.track(UsageKind.AiChatCreated, { chat_count: chats, live_count: liveCount }),
     configured: (category, value) => aiStats?.configured(category, value),
     projects: projectRoots,
-    workspace: (dir) => workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })),
+    workspace: async (dir) => [await workspaceNow().then((found) => briefOf(found, { folder: workspace, app, dir, urlOf: serverUrlOf })), ARTIFACT_NOTE].filter(Boolean).join('\n\n'),
     reviewSkills: () => void skillsAsked.refresh(),
     memory: (slug) => memoryFor(root, slug),
     archive: chatsOnDisk,
@@ -699,6 +701,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const classesOf = (dir: string) => classIndex(dir, { watch: platform.watchFiles ?? fsWatch });
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
+  const referenced = new Set<string>();
   const post = (message: ViewMessage) => {
     lastServer = message.kind === ToView.Server ? message : lastServer;
     return platform.send(message);
@@ -2789,13 +2792,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat),
     [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat),
     [ToHost.AiOpen]: (m) => ai.open(m.chat),
-    [ToHost.FileRefs]: async (m) => post({ kind: ToView.FileRefs, resolved: await projectFiles(root, m.paths) }),
+    [ToHost.FileRefs]: async (m) => {
+      const found = await Promise.all(m.paths.map((path) => referencedFile(root, path)));
+      found.forEach((file) => file !== null && referenced.add(file));
+      await post({ kind: ToView.FileRefs, resolved: Object.fromEntries(m.paths.map((path, at) => [path, found[at]])) });
+    },
+    [ToHost.ArtifactGet]: async (m) => post({ kind: ToView.ArtifactData, file: m.file, artifact: referenced.has(m.file) ? await artifactFile(root, m.file) : null }),
+    [ToHost.ShowFile]: async (m) => {
+      const file = referenced.has(m.file) ? await referencedFile(root, m.file) : null;
+      file !== null && platform.showFile?.(isAbsolute(file) ? file : join(root, file), m.how);
+    },
     [ToHost.OpenFile]: async (m) => {
       const file = await projectFile(root, m.file);
-      if (file === null) {
+      if (file !== null) {
+        await platform.openSource(root, { file, line: m.line ?? 1, col: 1, endLine: m.endLine });
         return;
       }
-      await platform.openSource(root, { file, line: m.line ?? 1, col: 1, endLine: m.endLine });
+      const outside = isAbsolute(m.file) ? await referencedFile(root, m.file) : null;
+      outside !== null && platform.showFile?.(outside, FileShow.Reveal);
     },
     [ToHost.AiRename]: (m) => ai.rename(m.chat, m.title),
     [ToHost.AiDelete]: (m) => void ai.remove(m.chat),

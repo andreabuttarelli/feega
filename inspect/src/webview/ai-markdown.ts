@@ -1,3 +1,4 @@
+import { FileKind, fileKindOf } from '../file-kind';
 import { fileChip } from './file-chip';
 import { CHAT_LINK, linkChip } from './chat-links';
 import { codeRef, linkRef, proseRefs, type FileRef } from './file-ref';
@@ -17,7 +18,7 @@ const QUOTE = /^> ?(.*)$/;
 const SEPARATOR_CELL = /^:?-+:?$/;
 const HEADING_SHIFT = 2;
 const MAX_HEADING = 6;
-const FILE_LINK = /(?<!!)\[([^\]]+)\]\(([^\s)]+)\)/g;
+const FILE_LINK = /(!?)\[([^\]]*)\]\(([^\s)]+)\)/g;
 const CODE_SPAN = /`([^`]+)`/g;
 const CODE_SLOT = /\u0000(\d+)\u0000/g;
 
@@ -47,9 +48,9 @@ const chipOf = (ref: FileRef | null): string | null => {
 };
 
 const fileLinked = (text: string, slot: (html: string) => string): string =>
-  text.replace(FILE_LINK, (whole, label: string, target: string) => {
+  text.replace(FILE_LINK, (whole, bang: string, label: string, target: string) => {
     const ref = linkRef(target);
-    if (!files || !ref) {
+    if (!files || !ref || (bang && fileKindOf(ref.path) === FileKind.Other)) {
       return whole;
     }
     const chip = chipOf(ref);
@@ -206,3 +207,22 @@ export const markdown = (text: string, lookup?: FileLookup): string => {
     files = undefined;
   }
 };
+
+export type ArtifactRef = { path: string; kind: FileKind };
+
+export function messageArtifacts(text: string, lookup: FileLookup): ArtifactRef[] {
+  const found = new Map<string, ArtifactRef>();
+  markdown(text, (path) => {
+    const resolved = lookup(path);
+    const kind = typeof resolved === 'string' ? fileKindOf(resolved) : FileKind.Other;
+    if (typeof resolved === 'string' && kind !== FileKind.Other && kind !== FileKind.Pdf) {
+      found.set(resolved, { path: resolved, kind });
+    }
+
+    return resolved;
+  });
+
+  return [...found.values()];
+}
+
+export const messageImages = (text: string, lookup: FileLookup): string[] => messageArtifacts(text, lookup).filter(({ kind }) => kind === FileKind.Image).map(({ path }) => path);

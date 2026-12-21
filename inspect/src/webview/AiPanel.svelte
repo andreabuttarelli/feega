@@ -45,7 +45,7 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { AiState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
   import { SwitchPhase } from '../host/tree-switch';
   import { desktopShell, inVscode, request } from './host';
   import { ai, aiAnswered, aiSaid, claimNext, type ChatState } from './ai-state.svelte';
@@ -61,7 +61,8 @@
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf } from '../host/governance/action-class';
-  import { fileLookup, forgetMissing, unaskedPaths } from './file-refs.svelte';
+  import { fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
+  import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
   import { activityOf, changesAt } from './chat-activity';
@@ -75,7 +76,7 @@
   import RunBanner from './RunBanner.svelte';
   import { BannerAction } from './run-banner';
   import { branch } from './branch-state.svelte';
-  import { markdown } from './ai-markdown';
+  import { markdown, messageArtifacts } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
   type Props = { extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
@@ -160,6 +161,17 @@
       untrack(() => host({ kind: ToHost.FileRefs, paths }));
     }
   });
+
+  $effect(() => {
+    const wanted = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? messageArtifacts(item.text, fileLookup).map(({ path }) => path) : []));
+    const fresh = unaskedArtifacts(wanted);
+    untrack(() => fresh.forEach((file) => host({ kind: ToHost.ArtifactGet, file })));
+  });
+
+  const showFile = (file: string, how: FileShow) => host({ kind: ToHost.ShowFile, file, how });
+
+  const toolPictures = (images: { hash: string }[] | undefined) =>
+    (images ?? []).flatMap(({ hash }) => (ai.pictures[hash] ? [{ key: hash, name: 'Screenshot', ...ai.pictures[hash] }] : []));
 
   $effect(() => {
     if (store.state === AiState.Ready) {
@@ -680,6 +692,7 @@
       {:else if item.kind === ItemKind.Agent}
         <div class="reply">
           <div class="agent" role="presentation" onclick={agentClick}>{@html markdown(item.text, fileLookup)}</div>
+          <Artifacts refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
         </div>
         {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin === MessageOrigin.Feega && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
       {:else if item.kind === ItemKind.Thought}
@@ -695,6 +708,7 @@
           </summary>
           {#if rules.tools === ToolRows.Full}{@render diffs(item.tool.diffs)}{/if}
         </details>{/if}
+        {#if item.tool.images?.length}<Artifacts pictures={toolPictures(item.tool.images)} onshow={showFile} />{/if}
       {:else if item.kind === ItemKind.Plan}
         {#if rules.plans}<ul class="plan">{#each item.entries as entry, e (e)}<li data-status={entry.status}>{entry.content}</li>{/each}</ul>{/if}
       {:else if item.kind === ItemKind.Permission}

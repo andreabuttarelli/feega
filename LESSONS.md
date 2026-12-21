@@ -2215,3 +2215,6 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 ## A harness shot that picks an element waits 30 s in a fresh worktree
 
 **Signal:** `locator.boundingBox: Timeout 30000ms` on `pickAt(h1)` while the fixture dev server never paints the frame. **Move:** a shot that only needs the agent panel skips `pickAt`; the rail and the chat work without a selection. In a fresh worktree the webview and launcher come from `inspect/build.mjs` (the extension bundle step fails without `@babel/preset-typescript` until dev has the externals fix).
+
+### The webview harness has its own host handlers: a new `ToHost` message does nothing in a screenshot run until `inspect/test/harness.mts` answers it
+**Signal:** a feature works in unit tests and the shots show it missing (paths stay plain text, no reply message). **Move:** add the handler to the harness next to `AiImageGet`. Also: `PANEL_PORT` moves the harness when another agent holds 5999, and `node build.mjs` needs `npm i --no-save @babel/preset-typescript` in a fresh worktree.

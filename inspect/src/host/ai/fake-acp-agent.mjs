@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { agent, methods, ndJsonStream, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
@@ -137,6 +137,18 @@ const handlers = {
     await pause();
     await note({ sessionUpdate: 'tool_call_update', toolCallId: 'task-2', status: 'completed' });
     await note({ sessionUpdate: 'tool_call_update', toolCallId: 'task-3', status: 'completed' });
+    return 'end_turn';
+  },
+  shoot: async (cx) => {
+    const content = [{ type: 'content', content: { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' } }];
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'shot-1', title: 'Screenshot', kind: 'other', status: 'in_progress' } });
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call_update', toolCallId: 'shot-1', status: 'completed', content } });
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call_update', toolCallId: 'shot-1', title: 'Screenshot taken' } });
+    await cx.client.notify(methods.client.session.update, chunk('shot'));
+    return 'end_turn';
+  },
+  say: async (cx, file) => {
+    await cx.client.notify(methods.client.session.update, chunk(readFileSync(file, 'utf8')));
     return 'end_turn';
   },
   hello: async (cx) => {

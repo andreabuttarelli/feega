@@ -375,7 +375,22 @@ export function aiChat(deps: AiChatDeps) {
     deliver(chat, { kind: AgentEventKind.Notice, text: over });
   };
 
-  const heard = (chat: Chat, event: AgentEvent, at?: number) => {
+  const saving = new Set<Promise<unknown>>();
+
+  const unpictured = (event: AgentEvent): AgentEvent => {
+    if (event.kind !== AgentEventKind.Tool || !event.tool.pictures?.length) {
+      return event;
+    }
+    const { pictures, ...tool } = event.tool;
+    const saved = deps.images.save(pictures);
+    saving.add(saved);
+    void saved.finally(() => saving.delete(saved));
+
+    return { kind: AgentEventKind.Tool, tool };
+  };
+
+  const heard = (chat: Chat, raw: AgentEvent, at?: number) => {
+    const event = unpictured(raw);
     if (event.kind !== AgentEventKind.Done && event.kind !== AgentEventKind.Failed) {
       deliver(chat, event, at);
       return;
@@ -1133,10 +1148,13 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
-  const referenced = (): ImageRef[] => [...chats.values()].flatMap((c) => c.record.items.flatMap((item) => (item.kind === ItemKind.User ? (item.images ?? []) : [])));
+  const imagesOf = (item: Item): ImageRef[] => (item.kind === ItemKind.User ? (item.images ?? []) : item.kind === ItemKind.Tool ? (item.tool.images ?? []) : []);
+
+  const referenced = (): ImageRef[] => [...chats.values()].flatMap((c) => c.record.items.flatMap(imagesOf));
 
   async function image(ref: ImageRef) {
     const known = referenced().find((r) => r.hash === ref.hash);
+    await Promise.all(saving);
     const picture = known ? await deps.images.read(known) : null;
     if (picture) {
       post({ kind: ToView.AiImageData, ...known!, data: picture.data });

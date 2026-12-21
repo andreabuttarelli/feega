@@ -15,6 +15,24 @@ export function forgetMissing() {
   known.resolved = Object.fromEntries(kept);
 }
 
+export type ArtifactBytes = { mimeType: string; data: string };
+
+const loaded = $state<{ bytes: Record<string, ArtifactBytes | null> }>({ bytes: {} });
+const requested = new Set<string>();
+
+export const artifactBytes = (path: string): ArtifactBytes | null | undefined => loaded.bytes[path];
+
+export function artifactHeard(path: string, artifact: ArtifactBytes | null) {
+  loaded.bytes = { ...loaded.bytes, [path]: artifact };
+}
+
+export function unaskedArtifacts(paths: string[]): string[] {
+  const fresh = paths.filter((path) => !requested.has(path));
+  fresh.forEach((path) => requested.add(path));
+
+  return fresh;
+}
+
 export function unaskedPaths(texts: string[]): string[] {
   const wanted = new Set<string>();
   texts.forEach((text) => markdown(text, (path) => (wanted.add(path), undefined)));

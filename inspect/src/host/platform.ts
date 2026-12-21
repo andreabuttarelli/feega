@@ -4,7 +4,7 @@ import type { SessionRepo } from './git-session/repo';
 import type { Worktrees } from './agent-runs/worktrees';
 import type { PublishedBridge } from './local-bridge/publish';
 import type { BridgeState } from './local-bridge/server';
-import type { AgentId, Browser, HostMessage, Source, ViewMessage } from '../messages';
+import type { AgentId, Browser, FileShow, HostMessage, Source, ViewMessage } from '../messages';
 import type { Catalog } from '../../../packages/library/src/catalog';
 import type { ProFetch } from './pro-insert';
 import type { AccountStore } from './account';
@@ -81,6 +81,7 @@ export type Platform = Transport & {
   openSource: (root: string, at: Source) => Promise<unknown>;
   copyText?: (text: string) => Promise<unknown>;
   revealSource?: (root: string, at: Source) => Promise<unknown>;
+  showFile?: (path: string, how: FileShow) => unknown;
   showDiff: (path: string, before: string) => Promise<unknown>;
   confirm: (question: string, yes: string) => Promise<boolean>;
   remoteWrite?: (path: string) => Promise<boolean>;

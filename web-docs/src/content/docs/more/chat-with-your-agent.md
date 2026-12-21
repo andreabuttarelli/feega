@@ -103,9 +103,25 @@ Change it with **Chat detail** in the agent settings (the gear in the chat heade
 
 ## File links
 
-A file the agent mentions shows as a blue file chip: a link to a file, a path in backticks, or a path in plain text such as `src/lib/Button.svelte:42`. The chip shows the path and the line range. Click it to open the file in your editor at that line. Feega draws a chip only for a file that exists in your project. Paths outside the project, with `..`, or through a symlink that leaves it stay plain text and never open.
+A file the agent mentions shows as a blue file chip: a link to a file, a path in backticks, or a path in plain text such as `src/lib/Button.svelte:42`, in a paragraph, a list or a table. The chip shows the path and the line range. Click it to open the file in your editor at that line. Feega draws a chip only for a file that exists. A project file opens in the editor. An absolute path outside the project, such as a screenshot in `/tmp`, shows as a chip too, and clicking it reveals the file in Finder. Paths with `..`, or through a symlink that leaves the project, stay plain text and never open.
 
-A small avatar of the agent sits beside the status line (Working, Thinking, Stopped). It moves while the agent works, stays still once it stops, and reacts when the status changes or you hover it.
+## Images, video and pages in the chat
+
+When the agent names an image, a video, an HTML page or a Markdown file by its path, Feega shows it in the chat under the message, and also lists the path as a chip.
+
+| File | In the chat | Click |
+| --- | --- | --- |
+| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | Thumbnail. Several images form a grid. | Lightbox with previous and next, **Reveal in Finder**, **Open**, and `Esc` to close |
+| Video (`mp4`, `webm`, `mov`) | Player | Plays in place |
+| HTML (`html`) | Preview card, scaled to fit | Opens at full size |
+| Markdown (`md`) | Card with the title and the first lines | Opens in a reader |
+| Anything else | File chip | Opens in the editor, or reveals in Finder |
+
+Images a tool returns, such as a screenshot tool, show the same way.
+
+Feega serves only the files the agent referenced in its messages, and only if the file exists, is under its size limit (images 8 MB, video 24 MB, HTML and Markdown 2 MB) and its content matches its extension. HTML previews run in a sandbox with scripts, forms and same-origin access turned off, so a page cannot reach Feega or your project. Feega also tells each agent to write the absolute path of what it creates, and to save it in the project (`.feega/` or another project folder) instead of `/tmp`.
+
+Each card has an **Add to board** button. It is disabled until boards exist.
 
 ## Notifications
 

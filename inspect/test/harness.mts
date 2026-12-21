@@ -44,6 +44,7 @@ import { classImpactOf, impactOf } from '../src/host/impact.ts';
 import { blastOf } from '../src/host/blast.ts';
 import { reviewOf } from '../src/host/change-diff.ts';
 import { captureRegistry, diskShotStore } from '../src/host/visual/capture-registry.ts';
+import { artifactFile, referencedFile } from '../src/host/artifact-files.ts';
 import { reviewHost } from '../src/host/visual/review-host.ts';
 import { usageIndex } from '../src/host/usages.ts';
 import { SETTINGS, SettingKey } from '../src/settings.ts';
@@ -151,6 +152,8 @@ export type PanelOptions = { trees?: (message: { kind: ToHost }) => Promise<bool
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
+
+const shownFiles = new Set<string>();
 
 export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsCloud, aiOverride?: AiOverride, options: PanelOptions = {}) {
   const running = options.attach ? await attachDev(appRoot, launcher, options.attach, null) : await startDev(appRoot, launcher, { log: () => undefined, installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
@@ -692,6 +695,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AgentRunReject) {
       await runs?.reject(m.id as string);
+    }
+    if (m.kind === ToHost.FileRefs) {
+      const paths = (m as unknown as { paths: string[] }).paths;
+      const found = await Promise.all(paths.map((path) => referencedFile(appRoot, path)));
+      found.forEach((file) => file !== null && shownFiles.add(file));
+      reply({ kind: ToView.FileRefs, resolved: Object.fromEntries(paths.map((path, at) => [path, found[at]])) });
+    }
+    if (m.kind === ToHost.ArtifactGet) {
+      const file = (m as unknown as { file: string }).file;
+      reply({ kind: ToView.ArtifactData, file, artifact: shownFiles.has(file) ? await artifactFile(appRoot, file) : null });
     }
     if (m.kind === ToHost.AiImageGet) {
       await ai?.image((m as unknown as { image: ImageRef }).image);

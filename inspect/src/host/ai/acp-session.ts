@@ -13,6 +13,7 @@ import { isPolicyFile } from '../governance/decide';
 import { taintOf, tainting, type TaintSource } from '../governance/taint';
 import { answerOf, rulesOf } from './permission-policy';
 import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type Picture, type ToolView } from './agent-session';
+import { pictureRef } from './picture-ref';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
 
@@ -34,6 +35,9 @@ const STATUSES: Record<string, ToolStatus> = {
   completed: ToolStatus.Done,
   failed: ToolStatus.Failed
 };
+
+const picturesOf = (content: ToolCallContent[] | null | undefined): Picture[] =>
+  (content ?? []).flatMap((part) => (part.type === 'content' && part.content.type === 'image' ? [{ mimeType: part.content.mimeType, data: part.content.data }] : []));
 
 const diffsOf = (content: ToolCallContent[] | null | undefined): DiffView[] =>
   (content ?? []).flatMap((part) => (part.type === 'diff' ? [{ path: part.path, before: part.oldText ?? null, after: part.newText }] : []));
@@ -173,6 +177,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
 
   const toolOf = (update: ToolCall | ToolCallUpdate): ToolView => {
     const known = tools.get(update.toolCallId);
+    const pictures = update.content ? picturesOf(update.content) : [];
     const next: ToolView = {
       id: update.toolCallId,
       title: update.title ?? known?.title ?? '',
@@ -182,10 +187,11 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       command: commandOf(update.rawInput) ?? known?.command,
       paths: update.locations ? update.locations.map((at) => at.path) : known?.paths,
       subagent: subagentOf(update) ?? known?.subagent,
-      parent: parentOf(update) ?? known?.parent
+      parent: parentOf(update) ?? known?.parent,
+      images: pictures.length ? pictures.map(pictureRef) : known?.images
     };
     tools.set(next.id, next);
-    return next;
+    return pictures.length ? { ...next, pictures } : next;
   };
 
   const updated = ({ update }: SessionNotification) => {
