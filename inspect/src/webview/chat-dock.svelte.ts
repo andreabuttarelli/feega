@@ -25,13 +25,15 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
     stores.delete(slug);
   }
 
-  function show(def: AgentDef) {
+  function show(def: AgentDef, chat?: string) {
     const next = openColumn(slugs, def.slug, cap());
     slugs.filter((slug) => !next.slugs.includes(slug)).forEach(release);
     if (!stores.has(def.slug)) {
       const store = chatState();
       stores.set(def.slug, store);
-      openAgent(def, chats(), claimed(store), store);
+      chat ? claimed(store)({ kind: ToHost.AiOpen, chat }) : openAgent(def, chats(), claimed(store), store);
+    } else if (chat && stores.get(def.slug)!.chat !== chat) {
+      claimed(stores.get(def.slug)!)({ kind: ToHost.AiOpen, chat });
     }
     slugs = next.slugs;
     focus = next.focus;

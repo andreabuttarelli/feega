@@ -11,8 +11,6 @@ export const due = (lastCheck: number | undefined, now: number, enabled: boolean
 
 export const locked = (lockedAt: number | null, now: number): boolean => lockedAt !== null && now - lockedAt < LOCK_MS;
 
-export const bundledCli = (sdk: string, reference: string): string => [...reference.split('.').slice(0, -1), sdk.split('.').at(-1)].join('.');
-
 const rank = (a: string, b: string): number => {
   const [x, y] = [parseVersion(a) ?? [], parseVersion(b) ?? []];
   for (let i = 0; i < Math.max(x.length, y.length); i++) {

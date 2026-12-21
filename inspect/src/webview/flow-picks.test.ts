@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Pick } from '../messages';
-import { PickMode, askViewOf, isElement, picksAfter, pointInCard, screenRect, slotOf, worldRect, withinView } from './flow-picks';
+import { PickMode, askViewOf, isElement, picksAfter, pointInCard, screenRect, slotOf, staleAgainst, worldRect, withinView } from './flow-picks';
 import { flowPicks } from './flow-picks.svelte';
 import { Size } from './sizes';
 
@@ -147,5 +147,25 @@ describe('picking in a card', () => {
     expect(picks.clear()).toBe(true);
     expect(follow).toHaveBeenLastCalledWith('/::desktop', slotOf(pickAt(5)), null, 0);
     expect(picks.clear()).toBe(false);
+  });
+});
+
+describe('a pick the canvas holds', () => {
+  const withFill = (fill: string) => ({ ...pickAt(5), styles: { 'background-color': fill } }) as unknown as Pick;
+
+  it('is stale when the same element was read again with other styles', () => {
+    expect(staleAgainst(withFill('rgba(0, 0, 0, 0)'), withFill('rgb(217, 217, 217)'))).toBe(true);
+  });
+
+  it('is current when nothing about it changed', () => {
+    expect(staleAgainst(withFill('red'), withFill('red'))).toBe(false);
+  });
+
+  it('is stale when another element is picked', () => {
+    expect(staleAgainst(pickAt(5), pickAt(9))).toBe(true);
+  });
+
+  it('is stale when nothing is held', () => {
+    expect(staleAgainst(undefined, pickAt(5))).toBe(true);
   });
 });

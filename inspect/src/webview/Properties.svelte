@@ -495,7 +495,7 @@
         {#if multi}
           {#snippet textColour()}{@render colourRow('color')}{/snippet}
           {@render row('Colour', textColour, 'color')}
-        {:else}<FillList scope={FillScope.Text} inline parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
+        {:else}<FillList scope={FillScope.Text} inline owner={offsetKey} parse={() => textFillsOf(pick.styles)} css={textFillCss} guard={(next) => textFillRefusal(pick.styles, next)} onrefuse={onnotice} {palette} {header} {row} onchange={writeText} onpreview={previewText} />{/if}
       {/if}
     </section>
   {/if}
@@ -507,7 +507,7 @@
         {@render header(Section.Fill, undefined, false, fillTitle(FillScope.Background))}
         {@render row('Background', background, 'fill')}
       {:else}
-        <FillList parse={fillsOf} css={sectionCss} {palette} {header} {row} onchange={writeFill} onpreview={previewFill} />
+        <FillList owner={offsetKey} parse={fillsOf} css={sectionCss} {palette} {header} {row} onchange={writeFill} onpreview={previewFill} />
       {/if}
     </section>
   {/if}

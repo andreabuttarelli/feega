@@ -311,7 +311,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     },
     [SCROLL]: (request) => {
       win.scrollBy({ left: request.dx, top: request.dy, behavior: 'instant' });
-      reply({ type: SCROLLED });
+      reply({ type: SCROLLED, y: win.scrollY });
     },
     [SCROLL_SYNC]: () => followScroll(win),
     [SCROLL_TO]: (request) => scrollToRatio(win, request.ratio),

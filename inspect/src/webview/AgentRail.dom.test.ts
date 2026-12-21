@@ -18,9 +18,8 @@ const rail = (props: Partial<Parameters<typeof mount<typeof AgentRail>>[1]['prop
   const onnew = vi.fn();
   const onedit = vi.fn();
   const onchat = vi.fn();
-  const onpin = vi.fn();
   const onall = vi.fn();
-  mounted = mount(AgentRail, { target: document.body, props: { defs: DEFAULT_AGENTS, chats: [], unread: {}, needsReply: null, current: null, onpick, onedit, onchat, onpin, onnew, onall, ...props } });
+  mounted = mount(AgentRail, { target: document.body, props: { defs: DEFAULT_AGENTS, chats: [], unread: {}, current: null, onpick, onedit, onchat, onnew, onall, ...props } });
   flushSync();
 
   return { onpick, onnew, onedit, onall };
@@ -38,7 +37,7 @@ describe('the agents in the rail', () => {
   });
 
   it('marks working, done and needs-reply, and nothing for an idle agent', () => {
-    rail({ chats: [chat('1', 'seo-geo', true)], unread: { developer: 1 }, needsReply: 'growth' });
+    rail({ chats: [chat('1', 'seo-geo', true)], unread: { developer: 1 }, waiting: ['growth'] });
 
     expect(agent('seo-geo').dataset.status).toBe('working');
     expect(agent('seo-geo').querySelector('[data-testid="working-dot"]')).not.toBeNull();

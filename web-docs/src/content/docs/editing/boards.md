@@ -17,8 +17,19 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 | Image | A png, jpg, webp, gif or svg up to 8 MB | Move and resize |
 | Link | The title, the site and the picture of a page, fetched when you add it | Double-click to change the address, Cmd or Ctrl and double-click to open it |
 | Doc | Markdown, shown as a document | Double-click to edit the markdown |
+| Graphic frame | A poster or social post written in code, at a fixed size | Select it, double-click to select elements inside |
 
 Add an item from the bar above the canvas, or paste or drop onto the canvas: an image becomes an image, a link becomes a link, a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
+
+## Graphic frames
+
+The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920). A frame is a React component in a file of the board folder, rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build.
+
+Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to go back to the frame.
+
+With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder.
+
+Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. Frames are React for now.
 
 ## Select and move
 
@@ -47,6 +58,8 @@ A board is a folder of files in the project:
   board.json        title and one line per item: id, kind, x, y, w, h, author, source
   text-k3j2ab.txt   the content of one text item
   doc-91hd0q.md     the content of one doc
+  frame4hjall.tsx   the code of one graphic frame
+  exports/          PNGs exported from frames
   link-ab12cd.json  url, title, site and picture of one link
   image-x82nq1.png  the image
 ```

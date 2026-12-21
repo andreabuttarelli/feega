@@ -18,9 +18,10 @@ export type Ask =
   | { op: 'place'; board: string; boxes: ({ id: string } & Box)[] }
   | { op: 'order'; board: string; ids: string[] }
   | { op: 'remove'; board: string; ids: string[] }
-  | { op: 'unfurl'; board: string; id: string };
+  | { op: 'unfurl'; board: string; id: string }
+  | { op: 'export'; board: string; id: string; scale: number; png: string };
 
-export type Reply = { ok: true; boards?: Board[]; board?: Board; item?: Item } | { ok: false; reason: string };
+export type Reply = { ok: true; boards?: Board[]; board?: Board; item?: Item; file?: string } | { ok: false; reason: string };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
@@ -218,8 +219,23 @@ const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
       return removeItems(root, ask.board, ask.ids);
     case 'unfurl':
       return unfurled(root, ask.board, ask.id, fetcher);
+    case 'export':
+      return exported(root, ask.board, ask.id, ask.scale, ask.png);
   }
 };
+
+const EXPORTS_DIR = 'exports';
+
+async function exported(root: string, board: string, id: string, scale: number, png: string): Promise<Reply> {
+  const layout = await readLayout(root, board);
+  if (!layout?.items.some((one) => one.id === id)) {
+    return fail(layout ? 'This item does not exist' : UNKNOWN_BOARD);
+  }
+  const file = join(BOARDS_DIR, board, EXPORTS_DIR, `${id}@${Math.round(scale)}x.png`);
+  await writeAtomic(join(root, file), Buffer.from(png, 'base64'));
+
+  return { ok: true, file };
+}
 
 const pickBox = ({ x, y, w, h }: Box): Box => ({ x, y, w, h });
 

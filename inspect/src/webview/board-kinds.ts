@@ -3,6 +3,7 @@ import { parseLink } from '../../../packages/boards/src/kinds';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { setLink, writeContent } from './boards-state.svelte';
 import BoardDoc from './BoardDoc.svelte';
+import BoardFrame from './BoardFrame.svelte';
 import BoardImage from './BoardImage.svelte';
 import BoardLink from './BoardLink.svelte';
 import BoardText from './BoardText.svelte';
@@ -23,5 +24,6 @@ export const VIEWS: Record<ItemKind, KindView> = {
   [ItemKind.Text]: { view: BoardText, tag: 'p', editable: true, save: writeContent, name: (item) => firstLine(item.content, 'Text') },
   [ItemKind.Image]: { view: BoardImage, tag: 'img', editable: false, save: writeContent, name: (item) => item.source },
   [ItemKind.Link]: { view: BoardLink, tag: 'a', editable: true, save: (board, id, url) => void setLink(board, id, url), name: (item) => parseLink(item.content)?.title || parseLink(item.content)?.domain || 'Link' },
+  [ItemKind.Frame]: { view: BoardFrame, tag: 'section', editable: false, save: writeContent, name: (item) => `Frame ${item.w}×${item.h}` },
   [ItemKind.Doc]: { view: BoardDoc, tag: 'article', editable: true, save: writeContent, name: (item) => firstLine(item.content, 'Doc') }
 };

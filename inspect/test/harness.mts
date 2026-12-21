@@ -271,7 +271,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   filesWatching.watch();
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
-  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design' } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+  let savedWindows: unknown;
+  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const blasts = new Map<number, unknown>();
   const texts = new Map<number, { was: string; now: string }>();
@@ -569,6 +570,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.AgentImportAsked) {
       await agentImporting.answered();
     }
+    if (m.kind === ToHost.Prefs) {
+      savedWindows = (m as unknown as { prefs: { chatWindows?: unknown } }).prefs.chatWindows;
+    }
     if (m.kind === ToHost.Ready) {
       await agentImporting.changed();
       await destination?.resume();
@@ -669,7 +673,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AiStart) {
       const slug = (m as unknown as { slug?: string }).slug;
-      await ai?.start((m as unknown as { agent: AcpId }).agent, slug ? { slug, prompt: '' } : null);
+      await ai?.start((m as unknown as { agent: AcpId }).agent, slug ? { slug, prompt: '' } : null, undefined, (m as unknown as { request?: string }).request);
     }
     if (m.kind === ToHost.AiSwitch) {
       const switching = m as unknown as { agent: AcpId; chat?: string };
@@ -725,7 +729,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       ai?.setPolicy((m as unknown as { policy: Policy }).policy);
     }
     if (m.kind === ToHost.AiOpen) {
-      ai?.open((m as unknown as { chat: string }).chat);
+      ai?.open((m as unknown as { chat: string }).chat, (m as unknown as { request?: string }).request);
     }
     if (m.kind === ToHost.AiRename) {
       ai?.rename((m as unknown as { chat: string }).chat, (m as unknown as { title: string }).title);

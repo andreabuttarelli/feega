@@ -11,15 +11,17 @@
   import DeviceBar from './DeviceBar.svelte';
   import PageAddress from './PageAddress.svelte';
   import { portal } from './portal';
-  import { SIZES, Size, snapped } from './sizes';
+  import { Immersion, stageOf } from './device-stage';
+  import { Size, snapped } from './sizes';
   import { KEY } from '../messages';
+  import { pageView } from './flow-devices.svelte';
 
   type Props = { src: string; title: string; size: Size; width: number; onexit: () => void };
 
   let { src, title, size, width: framed, onexit }: Props = $props();
 
   let device = $state(size);
-  let custom = $state<number | null>(SIZES[size].width === null && size !== Size.Full ? framed : null);
+  let custom = $state<number | null>(size === Size.Custom ? (pageView.custom ?? framed) : null);
   let address = $state(pathOf(src));
 
   $effect(() => {
@@ -96,14 +98,16 @@
 
   const synced = () => !document.fullscreenElement && full && root && leaveFull();
   onDestroy(() => (clearTimeout(idleTimer), full && desktopShell?.immersive?.(false), document.fullscreenElement === root && void document.exitFullscreen().catch(() => undefined)));
-  const fixed = $derived(full ? null : device === Size.Custom ? custom : SIZES[device].width);
-  const width = $derived(fixed ?? stage.w);
-  const scale = $derived(fixed !== null && stage.w > 0 ? Math.min(1, stage.w / fixed) : 1);
-  const fit = $derived({ width: Math.round(width), height: Math.round(stage.h), scale });
+  const box = $derived(stageOf(device, custom, stage, full ? Immersion.On : Immersion.Off));
+  const width = $derived(box.width);
+  const scale = $derived(box.scale);
+  const fit = $derived(box.fit);
 
   function pickWidth(next: number) {
     custom = snapped(next);
     device = Size.Custom;
+    pageView.custom = custom;
+    pageView.device = device;
   }
 </script>
 
@@ -119,7 +123,7 @@
       <form class="address" onsubmit={(e) => (e.preventDefault(), sendPlay(PlayMove.Go, address))}>
         <PageAddress bar={null} bind:address path={playNav.route} onopen={(path) => sendPlay(PlayMove.Go, path)} onadd={() => undefined} />
       </form>
-      <DeviceBar size={device} {fit} onsize={(next) => (device = next)} onwidth={pickWidth} />
+      <DeviceBar size={device} {fit} onsize={(next) => ((device = next), (pageView.device = next))} onwidth={pickWidth} />
       <button type="button" class="exit" data-testid="play-full" title="Full screen" onclick={enterFull}><Maximize size={14} strokeWidth={1.5} />Full screen</button>
       <button type="button" class="exit" data-testid="play-exit" title="Back to editing (Esc)" onclick={onexit}><X size={14} strokeWidth={1.5} />Back to edit</button>
     </header>

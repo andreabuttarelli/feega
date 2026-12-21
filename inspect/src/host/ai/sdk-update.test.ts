@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bundledCli, due, locked, LOCK_MS, newest, RECHECK_MS, retained } from './sdk-update';
+import { due, locked, LOCK_MS, newest, RECHECK_MS, retained } from './sdk-update';
 
 describe('the SDK update policy', () => {
   it('checks at every open, then every few hours, and never when switched off', () => {
@@ -13,10 +13,6 @@ describe('the SDK update policy', () => {
     expect(locked(null, 0)).toBe(false);
     expect(locked(0, LOCK_MS - 1)).toBe(true);
     expect(locked(0, LOCK_MS)).toBe(false);
-  });
-
-  it('maps an SDK release to the Claude Code it bundles', () => {
-    expect(bundledCli('0.3.360', '2.1.354')).toBe('2.1.360');
   });
 
   it('takes the newest stable release of the supported major, at least the minimum', () => {

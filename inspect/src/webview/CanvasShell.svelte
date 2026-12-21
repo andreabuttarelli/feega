@@ -50,6 +50,9 @@
     freezing?: Freezing;
     pinned?: string[];
     liveOnly?: string[] | null;
+    scrollInside?: ((dx: number, dy: number) => void) | null;
+    still?: CanvasView | null;
+    onarea?: (w: number, h: number) => void;
     adaptive?: boolean;
     sampler?: () => Sample;
     tickMs?: number;
@@ -82,7 +85,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, editing = null, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -236,6 +239,14 @@
   }
 
   $effect(() => {
+    onarea(viewport.w, viewport.h);
+  });
+
+  $effect(() => {
+    if (still) {
+      view = still;
+      return;
+    }
     if (!touched && (!fitted || snapshots) && viewport.w > 0) {
       view = fitView(startBounds ?? bounds, viewport);
       fitted = true;
@@ -575,9 +586,13 @@
 
   function onwheel(e: WheelEvent) {
     e.preventDefault();
+    const action = wheelOf(e);
+    if (scrollInside) {
+      action.kind === 'pan' && scrollInside(action.dx, action.dy);
+      return;
+    }
     touched = true;
     onuser();
-    const action = wheelOf(e);
     const point = pointOf(e);
     nudge(action.kind === 'zoom' ? (current) => zoomAround(current, action.factor, point) : (current) => panBy(current, action.dx, action.dy));
   }
@@ -644,6 +659,9 @@
   }
 
   function press(e: PointerEvent) {
+    if (still !== null) {
+      return;
+    }
     if (e.button === MIDDLE_BUTTON || ((held || panMode) && e.button === PRIMARY_BUTTON)) {
       e.preventDefault();
       e.stopPropagation();
@@ -673,7 +691,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (isTyping(e.target as HTMLElement | null) || escapeHeldByLayer(e)) {
+    if (still !== null || isTyping(e.target as HTMLElement | null) || escapeHeldByLayer(e)) {
       return;
     }
     if (e.code === SPACE_CODE) {
@@ -709,6 +727,7 @@
 <div
   class="canvas"
   class:pan-mode={panMode}
+  class:still={still !== null}
   role="application"
   aria-label={label}
   data-testid={testid}
@@ -734,7 +753,7 @@
           {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? PAGE_BACKING : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
         {#if flash?.key === frame.key}{#key flash.id}<div class="agent-flash" data-testid="agent-flash" style={`left:${flash.rect.x}px;top:${flash.rect.y}px;width:${flash.rect.w}px;height:${flash.rect.h}px`}></div>{/key}{/if}
-        {#if !snug}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
+        {#if !snug && still === null}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
         <button type="button" class="hit" class:passthrough={(panMode && liveShown(frame)) || editing === frame.key} disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>
     {/each}
@@ -744,7 +763,7 @@
   {#if held || panning}<div class="panner" class:grabbing={panning} data-testid="canvas-panner"></div>{/if}
 
 
-  <div class="zoombar" data-testid="canvas-zoom" data-percent={percentOf(view.scale)}>
+  {#if still === null}<div class="zoombar" data-testid="canvas-zoom" data-percent={percentOf(view.scale)}>
     {#if zoomControls === ZoomControls.Shown}
       <button type="button" aria-label="Zoom out" title="Zoom out (-)" onclick={() => step(-1)}><Minus size={16} strokeWidth={1.5} /></button>
       <span class="percent" data-testid="canvas-percent">{percentOf(view.scale)}</span>
@@ -753,7 +772,7 @@
       {#if bar}<span class="sep" aria-hidden="true"></span>{/if}
     {/if}
     {@render bar?.()}
-  </div>
+  </div>{/if}
   {@render hud?.()}
   {#if debug && adaptive}<div class="debug" data-testid="canvas-debug">live {live.length}/{budget} · {Math.round(lastSample?.fps ?? 0)} fps · long {lastSample?.longTasks ?? 0} · heap {lastSample === null || lastSample.heapRatio === null ? 'n/a' : Math.round(lastSample.heapRatio * 100) + '%'}</div>{/if}
 </div>
@@ -794,6 +813,24 @@
     background-image: radial-gradient(circle, var(--canvas-dot, color-mix(in srgb, var(--ui-text) 14%, transparent)) 1px, transparent 1px);
     background-size: 24px 24px;
     user-select: none;
+  }
+
+  .canvas.still {
+    background-color: var(--ui-backdrop);
+    background-image: none;
+  }
+
+  .canvas.still iframe {
+    background: #fff;
+  }
+
+  .canvas.still .frame {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .canvas.still .frame-label {
+    display: none;
   }
 
   .canvas.pan-mode,
