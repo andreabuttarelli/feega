@@ -226,6 +226,7 @@ import { canvasSurface } from './canvas-surface';
   import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
   import WorktreePanel from './WorktreePanel.svelte';
+  import BranchesButton from './BranchesButton.svelte';
   import { worktrees } from './worktree-panel.svelte';
   import GitBranchIcon from '@lucide/svelte/icons/git-branch';
   import { savedUnread } from './agent-status';
@@ -4646,11 +4647,12 @@ import { canvasSurface } from './canvas-surface';
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
 <ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} onimport={importAgents} onskipimport={ignoreAgents} onbranches={() => (worktrees.open = !worktrees.open)} branchesOpen={worktrees.open} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} onimport={importAgents} onskipimport={ignoreAgents} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} /></RailTip>
   {/snippet}
+  <BranchesButton open={worktrees.open} ontoggle={() => (worktrees.open = !worktrees.open)} />
   <ConnectorsButton />
 </ModeRail>
 {#if dockShown}
@@ -4660,8 +4662,7 @@ import { canvasSurface } from './canvas-surface';
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
-    {#if !hides(Part.TopBar)}
-    {/if}
+    <button type="button" class="branch-pill" title="Branches and worktrees" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.open} onclick={() => (worktrees.open = !worktrees.open)}><GitBranchIcon size={13} /><span>{worktrees.active}</span></button>
     </div>
     {#if shown === ViewKind.PagesCanvas && pageFocus === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
     <div class="tb-center">
@@ -4696,7 +4697,6 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     </div>
     <div class="tb-right">
-    <button type="button" class="branch-pill" title="Branches and worktrees" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.open} onclick={() => (worktrees.open = !worktrees.open)}><GitBranchIcon size={13} /><span>{worktrees.active}</span></button>
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
     {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" aria-label="Play" onclick={() => pageCommand.play++}><Play size={14} /></button>{/if}
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />

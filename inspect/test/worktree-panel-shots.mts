@@ -56,5 +56,10 @@ await indicator.click();
 await sheet.waitFor();
 await shot('5-opened-from-topbar');
 
+await page.locator('[data-testid=worktree-close]').click();
+await page.locator('[data-testid=flows-mode]').click();
+await indicator.waitFor();
+await shot('6-flows-mode-pill');
+
 await panel.close?.();
 process.exit(0);
