@@ -16,7 +16,7 @@ import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from './transp
 import { openSocket } from './transport/socket-link';
 import type { Transport } from './transport/types';
 
-import { API_BASE } from './config';
+import { API_BASE, SUPABASE } from './config';
 
 export { API_BASE };
 const ONBOARDED_KEY = 'feega.onboarded';
@@ -77,7 +77,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState(Phase.Loading);
   const [onboarded, setOnboarded] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState(!SUPABASE.configured);
   const [links, setLinks] = useState<Linked[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountReach | null>(null);

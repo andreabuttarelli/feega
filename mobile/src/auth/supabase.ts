@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { SUPABASE } from '../config';
 import { chunkedStorage } from './secure-chunks';
 
 const secure = chunkedStorage({
@@ -15,7 +16,7 @@ const webStorage = {
   removeItem: async (key: string) => void globalThis.localStorage?.removeItem(key)
 };
 
-export const supabase = createClient(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', {
+export const supabase = createClient(SUPABASE.url, SUPABASE.key, {
   auth: {
     storage: Platform.OS === 'web' ? webStorage : secure,
     autoRefreshToken: true,
