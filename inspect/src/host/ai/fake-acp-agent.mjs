@@ -53,7 +53,13 @@ const put = (full) => {
   writeFileSync(full, WRITTEN);
 };
 
+const LINKS_REPLY = 'I checked the numbers and put the findings on a board.\n\nThe signups are in [posts](feega:table/posts), the weekly trend is in [Launch week](feega:view/launch), and the card to review is [the promo card](feega:element/pricing-redesign/promo). The whole thread is on [Pricing redesign](feega:board/pricing-redesign).';
+
 const handlers = {
+  links: async (cx) => {
+    await cx.client.notify(methods.client.session.update, chunk(LINKS_REPLY));
+    return 'end_turn';
+  },
   echo: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk(textOf(cx.params.prompt)));
     return 'end_turn';

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openLink } from './chat-links';
   import { followBottom } from './follow-bottom';
   import { tick, untrack, type Snippet } from 'svelte';
   import { Popover, Tooltip } from 'bits-ui';
@@ -135,8 +136,16 @@
     host({ kind: ToHost.OpenFile, file, line: line === undefined ? undefined : Number(line), endLine: end === undefined ? undefined : Number(end) });
   }
 
+  function openLinkChip(event: MouseEvent) {
+    const chip = (event.target as Element).closest<HTMLElement>('.link-chip');
+    if (chip?.dataset.kind && chip.dataset.id) {
+      openLink(chip.dataset.kind, chip.dataset.id, chip.dataset.item);
+    }
+  }
+
   function agentClick(event: MouseEvent) {
     openChip(event);
+    openLinkChip(event);
     copyCode(event);
   }
 
@@ -1797,7 +1806,8 @@
     line-height: 1.6;
   }
 
-  .agent :global(.file-chip) {
+  .agent :global(.file-chip),
+  .agent :global(.link-chip) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1815,29 +1825,35 @@
     cursor: pointer;
   }
 
-  .agent :global(.file-chip:hover) {
+  .agent :global(.file-chip:hover),
+  .agent :global(.link-chip:hover) {
     background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
   }
 
-  .agent :global(.file-chip:focus-visible) {
+  .agent :global(.file-chip:focus-visible),
+  .agent :global(.link-chip:focus-visible) {
     outline: 1px solid var(--ui-accent);
   }
 
-  .agent :global(.file-chip .file-icon) {
+  .agent :global(.file-chip .file-icon),
+  .agent :global(.link-chip .file-icon) {
     flex: none;
   }
 
-  .agent :global(.file-chip .name) {
+  .agent :global(.file-chip .name),
+  .agent :global(.link-chip .name) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .agent :global(.file-chip .dir) {
+  .agent :global(.file-chip .dir),
+  .agent :global(.link-chip .dir) {
     opacity: 0.6;
   }
 
-  .agent :global(.file-chip .lines) {
+  .agent :global(.file-chip .lines),
+  .agent :global(.link-chip .lines) {
     flex: none;
     margin-left: -3px;
     opacity: 0.8;

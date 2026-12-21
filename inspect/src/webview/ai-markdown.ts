@@ -1,4 +1,5 @@
 import { fileChip } from './file-chip';
+import { CHAT_LINK, linkChip } from './chat-links';
 import { codeRef, linkRef, proseRefs, type FileRef } from './file-ref';
 
 export type FileLookup = (path: string) => string | null | undefined;
@@ -75,7 +76,12 @@ const inline = (text: string): string => {
   const slots: string[] = [];
   const slot = (html: string): string => `\u0000${slots.push(html) - 1}\u0000`;
   const spaced = escaped(text).replace(CODE_SPAN, (_, code: string) => slot(chipOf(codeRef(code)) ?? `<code>${code}</code>`));
-  const withFiles = prosed(fileLinked(spaced, slot), slot);
+  const boarded = spaced.replace(CHAT_LINK, (whole, label: string, kind: string, path: string) => {
+    const chip = linkChip(label, kind, path);
+
+    return chip ? slot(chip) : whole;
+  });
+  const withFiles = prosed(fileLinked(boarded, slot), slot);
 
   return withFiles
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
