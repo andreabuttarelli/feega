@@ -636,3 +636,24 @@ describe('a misbehaving agent', () => {
     expect(failures(events)).toEqual(['the agent exited (SIGKILL)']);
   });
 });
+
+describe('a streamed reply', () => {
+  it('reaches the chat in frame-sized pieces, in order, before the turn ends', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('stream 2');
+
+    const kinds = events.map((e) => e.kind);
+    const texts = events.flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : []));
+    const thoughts = events.flatMap((e) => (e.kind === AgentEventKind.Thought ? [e.text] : []));
+
+    expect(texts.join('')).toContain('The **pricing page** has three plans');
+    expect(texts.join('')).toContain('I will align both to the 32px scale.');
+    expect(thoughts.join('')).toBe('Checking the pricing page before I touch it.');
+    expect(texts.length).toBeGreaterThan(1);
+    expect(texts.length).toBeLessThan(texts.join('').length / 3);
+    expect(kinds.lastIndexOf(AgentEventKind.Text)).toBeLessThan(kinds.indexOf(AgentEventKind.Done));
+    expect(kinds.lastIndexOf(AgentEventKind.Thought)).toBeLessThan(kinds.indexOf(AgentEventKind.Text));
+  });
+});

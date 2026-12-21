@@ -55,6 +55,8 @@ const put = (full) => {
 
 const LINKS_REPLY = 'I checked the numbers and put the findings on a board.\n\nThe signups are in [posts](feega:table/posts), the weekly trend is in [Launch week](feega:view/launch), and the card to review is [the promo card](feega:element/pricing-redesign/promo). The whole thread is on [Pricing redesign](feega:board/pricing-redesign).';
 
+const STREAMED_REPLY = 'The **pricing page** has three plans and one problem.\n\nThe header sits at `24px` while the cards use `32px`:\n\n```css\n.plan {\n  padding: 32px;\n\n  gap: 16px;\n}\n```\n\n| Plan | Price |\n| --- | --- |\n| Free | 0 |\n| Pro | 12 |\n\nI will align both to the 32px scale.';
+
 const handlers = {
   links: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk(LINKS_REPLY));
@@ -192,6 +194,19 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk('start'));
     await new Promise((resolve) => setTimeout(resolve, Number(ms)));
     await cx.client.notify(methods.client.session.update, chunk('end'));
+    return 'end_turn';
+  },
+  stream: async (cx, gap) => {
+    const pieces = (text) => text.match(/[\s\S]{1,3}/g);
+    const pause = () => new Promise((resolve) => setTimeout(resolve, Number(gap ?? 12)));
+    for (const piece of pieces('Checking the pricing page before I touch it.')) {
+      await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: piece } } });
+      await pause();
+    }
+    for (const piece of pieces(STREAMED_REPLY)) {
+      await cx.client.notify(methods.client.session.update, chunk(piece));
+      await pause();
+    }
     return 'end_turn';
   },
   later: async (cx, ms) => {

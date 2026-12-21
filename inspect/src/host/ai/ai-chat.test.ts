@@ -821,7 +821,7 @@ describe('the AI chats', () => {
     await t.chat.start(AcpId.OpenCode);
 
     await t.chat.send('hello', null);
-    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'lo'));
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text.endsWith('lo')));
 
     expect(currents(t)?.[0]).toBe('haiku');
     expect(t.saved()[0].chosen).toEqual({ model: 'haiku' });
