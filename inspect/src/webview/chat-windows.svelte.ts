@@ -129,6 +129,14 @@ export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps)
       deliveries.set(def.slug, [...(deliveries.get(def.slug) ?? []), deliver]);
       flush();
     },
+    openChat: (def: AgentDef, chat: string) => {
+      apply(model.open(windows, def.slug, room()));
+      chatStores.show(def, chat);
+    },
+    get preview() {
+      return model.previewing(windows);
+    },
+    showPreview: (on: boolean) => apply(model.withPreview(windows, on)),
     fresh: (def: AgentDef) => {
       apply(model.open(windows, def.slug, room()));
       chatStores.fresh(def);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatRow } from '../messages';
 import { AgentStatus } from './agent-status';
-import { listRows, worktreeName } from './chat-list';
+import { projectRows, worktreeName } from './chat-list';
 
 const chat = (slug: string, extra: Partial<ChatRow> = {}): ChatRow => ({ id: `chat-${slug}`, agent: 'claude' as never, slug, title: `${slug} title`, updatedAt: 1, running: false, ...extra });
 
@@ -12,9 +12,9 @@ describe('chat list', () => {
     expect(worktreeName(undefined)).toBe('');
   });
 
-  it('puts the chats waiting for the user first, then the working ones', () => {
-    const chats = [chat('a'), chat('b', { running: true }), chat('c'), chat('d')];
-    const rows = listRows(['a', 'b', 'c', 'd'], chats, ['c'], { d: 1 });
+  it('lists every chat of the project, the ones waiting for the user first, then the working ones', () => {
+    const chats = [chat('a'), chat('b', { running: true }), chat('c', { waiting: true, running: true }), chat('d')];
+    const rows = projectRows(chats, { d: 1 });
 
     expect(rows.map((row) => [row.slug, row.status])).toEqual([
       ['c', AgentStatus.NeedsReply],
@@ -24,15 +24,28 @@ describe('chat list', () => {
     ]);
   });
 
-  it('keeps the open order inside the same state', () => {
-    const rows = listRows(['x', 'y'], [chat('x'), chat('y')], [], {});
+  it('lists several chats of the same agent, the most recent first inside a state', () => {
+    const rows = projectRows([chat('a', { id: 'old', updatedAt: 1 }), chat('a', { id: 'new', updatedAt: 5 })], {});
 
-    expect(rows.map((row) => row.slug)).toEqual(['x', 'y']);
+    expect(rows.map((row) => row.id)).toEqual(['new', 'old']);
   });
 
-  it('shows the last chat title and its worktree', () => {
-    const [row] = listRows(['a'], [chat('a', { title: 'old', updatedAt: 1 }), chat('a', { id: 'n', title: 'new', updatedAt: 2, cwd: '/repo/.feega/worktrees/hero' })], [], {});
+  it('marks only the latest chat of an agent as done when it has unread work', () => {
+    const rows = projectRows([chat('a', { id: 'old', updatedAt: 1 }), chat('a', { id: 'new', updatedAt: 5 })], { a: 1 });
 
-    expect(row).toMatchObject({ title: 'new', worktree: 'hero' });
+    expect(rows.map((row) => [row.id, row.status])).toEqual([['new', AgentStatus.Done], ['old', AgentStatus.Idle]]);
+  });
+
+  it('shows the chat title and its worktree, and a placeholder for an empty title', () => {
+    const rows = projectRows([chat('a', { id: 'n', title: 'new', cwd: '/repo/.feega/worktrees/hero' }), chat('b', { title: '' })], {});
+
+    expect(rows.find((row) => row.id === 'n')).toMatchObject({ title: 'new', worktree: 'hero' });
+    expect(rows.find((row) => row.slug === 'b')?.title).toBe('New chat');
+  });
+
+  it('leaves out the chats that belong to no agent and the ones a delegate started', () => {
+    const rows = projectRows([chat('a'), { ...chat('x'), slug: null }, chat('y', { parent: 'chat-a' })], {});
+
+    expect(rows.map((row) => row.slug)).toEqual(['a']);
   });
 });

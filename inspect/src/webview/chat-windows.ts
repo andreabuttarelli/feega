@@ -4,11 +4,15 @@ import { DOCK_PX, Edge, OVERLAY_BELOW_PX, Side, cascade, clampDock, clampRect, d
 export { DOCK_PX };
 
 export type ChatWindow = { slug: string; state: WindowState; back: WindowState; rect: Rect; dockWidth: number };
-export type Windows = { list: ChatWindow[]; order: string[]; width: number };
-export type Saved = Omit<Windows, 'width'> & { width?: number };
+export type Windows = { list: ChatWindow[]; order: string[]; width: number; preview: boolean };
+export type Saved = Omit<Windows, 'width' | 'preview'> & { width?: number; preview?: boolean };
 export type Insets = { left: number; right: number };
 
-export const EMPTY: Windows = { list: [], order: [], width: DOCK_PX };
+export const EMPTY: Windows = { list: [], order: [], width: DOCK_PX, preview: true };
+
+export const previewing = (windows: Windows): boolean => windows.preview;
+
+export const withPreview = (windows: Windows, preview: boolean): Windows => ({ ...windows, preview });
 
 const rowOf = (one: ChatWindow) => WINDOW_STATES[one.state];
 const find = (windows: Windows, slug: string) => windows.list.find((one) => one.slug === slug);
@@ -213,7 +217,7 @@ export function restoredFrom(saved: Saved | undefined, area: Rect): Windows {
   const slugs = list.map((one) => one.slug);
   const order = [...(saved?.order ?? []).filter((slug) => slugs.includes(slug)), ...slugs.filter((slug) => !(saved?.order ?? []).includes(slug))];
 
-  return change({ list, order, width: number(saved?.width) ? saved.width : DOCK_PX }, area);
+  return change({ list, order, width: number(saved?.width) ? saved.width : DOCK_PX, preview: saved?.preview !== false }, area);
 }
 
 export function releasable(windows: Windows, live: string[], cap: number): string[] {

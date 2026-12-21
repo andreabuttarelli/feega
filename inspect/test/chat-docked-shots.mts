@@ -164,10 +164,29 @@ await shot('4-overlay-below-900');
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.waitForTimeout(600);
 
-console.log('expanded view');
+console.log('expanded view lists every chat of the project');
 await win('ui-polisher').locator('[data-testid=window-expand]').click();
 await page.locator('[data-testid=expanded-chats]').waitFor();
+const rows = await page.locator('[data-testid=expanded-row]').evaluateAll((els) => els.map((el) => `${el.getAttribute('data-slug')}:${el.getAttribute('data-status')}`));
+assert.equal(rows[0], 'layout-fixer:needs-reply', `waiting chats first: ${rows}`);
+assert.ok(rows.some((row) => row.startsWith('copy-editor')) && rows.some((row) => row.startsWith('ui-polisher')), `all chats listed: ${rows}`);
+assert.equal(await page.locator('[data-testid=expanded-preview] iframe').count(), 1);
 await shot('5-expanded');
+await page.locator('[data-testid=expanded-row][data-slug=layout-fixer]').click();
+await page.waitForTimeout(800);
+assert.equal(await page.locator('[data-testid=expanded-row][aria-current=true]').getAttribute('data-slug'), 'layout-fixer', 'clicking a chat opens it');
+
+console.log('the app preview choice is remembered');
+await page.locator('[data-testid=preview-close]').click();
+assert.equal(await page.locator('[data-testid=expanded-preview]').count(), 0);
+await page.waitForTimeout(600);
+await page.reload();
+await page.waitForTimeout(1200);
+await sendAgents(page);
+await page.waitForTimeout(4000);
+await page.locator('[data-testid=expanded-chats]').waitFor();
+assert.equal(await page.locator('[data-testid=expanded-preview]').count(), 0, 'the preview stays closed after a restart');
+await shot('6-expanded-no-app');
 
 await panel.close();
 process.exit(0);

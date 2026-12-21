@@ -10,12 +10,12 @@
   import { AgentStatus } from './agent-status';
   import AiPanel from './AiPanel.svelte';
   import type { ChatState } from './ai-state.svelte';
-  import type { ChatListRow } from './chat-list';
+  import type { ProjectRow } from './chat-list';
   import RailTip from './RailTip.svelte';
   import WorkingDot from './WorkingDot.svelte';
 
   type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect'>;
-  type Props = Shared & { rows: ChatListRow[]; defs: AgentDef[]; selected: string; store: ChatState; preview: string; area: { x: number }; onselect: (slug: string) => void; oncollapse: () => void; onclose: () => void };
+  type Props = Shared & { rows: ProjectRow[]; defs: AgentDef[]; selected: string; store: ChatState; preview: string | null; previewOpen: boolean; onpreview: (open: boolean) => void; area: { x: number }; onselect: (row: ProjectRow) => void; oncollapse: () => void; onclose: () => void };
 
   const STATE_LABEL: Record<AgentStatus, string> = {
     [AgentStatus.NeedsReply]: 'Needs you',
@@ -24,9 +24,7 @@
     [AgentStatus.Idle]: 'Idle'
   };
 
-  let { rows, defs, selected, store, preview, area, onselect, oncollapse, onclose, ...shared }: Props = $props();
-
-  let previewOpen = $state(true);
+  let { rows, defs, selected, store, preview, previewOpen, onpreview, area, onselect, oncollapse, onclose, ...shared }: Props = $props();
 
   const defOf = (slug: string) => defs.find((def) => def.slug === slug) ?? null;
   const current = $derived(defOf(selected));
@@ -34,9 +32,9 @@
   const others = $derived(rows.filter((row) => row.status !== AgentStatus.NeedsReply));
 </script>
 
-{#snippet item(row: ChatListRow)}
+{#snippet item(row: ProjectRow)}
   {@const def = defOf(row.slug)}
-  <button type="button" class="row" aria-current={row.slug === selected ? 'true' : undefined} data-testid="expanded-row" data-slug={row.slug} data-status={row.status} onclick={() => onselect(row.slug)}>
+  <button type="button" class="row" aria-current={row.id === store.chat ? 'true' : undefined} data-testid="expanded-row" data-slug={row.slug} data-chat={row.id} data-status={row.status} onclick={() => onselect(row)}>
     {#if def}<AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={24} badge={Badge.Hidden} busy={row.status === AgentStatus.Working} />{/if}
     <span class="text">
       <span class="name">{def?.name ?? row.slug}</span>
@@ -57,19 +55,19 @@
     <nav class="list" aria-label="Open chats" data-testid="expanded-list">
       {#if waiting.length > 0}
         <h3>Needs you</h3>
-        {#each waiting as row (row.slug)}{@render item(row)}{/each}
+        {#each waiting as row (row.id)}{@render item(row)}{/each}
         <h3>Other chats</h3>
       {:else}
         <h3>Chats</h3>
       {/if}
-      {#each others as row (row.slug)}{@render item(row)}{/each}
+      {#each others as row (row.id)}{@render item(row)}{/each}
     </nav>
 
     <div class="chat" data-testid="expanded-chat">
-      <AiPanel {store} title={current?.name ?? 'Agent'} seed={current?.slug} slug={null} {...shared}>
+      <AiPanel {store} title={current?.name ?? 'Agent'} seed={current?.slug} slug={current?.slug ?? null} {...shared}>
         {#snippet actions()}
           {#if !previewOpen}
-            <RailTip label="Show app" side="bottom"><button type="button" class="icon float" aria-label="Show app" data-testid="preview-show" onclick={() => (previewOpen = true)}><PanelRight size={14} /></button></RailTip>
+            <RailTip label="Show app" side="bottom"><button type="button" class="icon float" aria-label="Show app" data-testid="preview-show" onclick={() => onpreview(true)}><PanelRight size={14} /></button></RailTip>
           {/if}
           <RailTip label="Back to window" side="bottom"><button type="button" class="icon float" aria-label="Back to window" data-testid="window-expand" onclick={oncollapse}><Minimize2 size={14} /></button></RailTip>
           <RailTip label="Close" side="bottom"><button type="button" class="icon float" aria-label="Close" data-testid="window-close" onclick={onclose}><X size={14} /></button></RailTip>
@@ -81,9 +79,9 @@
       <aside class="preview" data-testid="expanded-preview">
         <header>
           <span>App</span>
-          <button type="button" class="icon" aria-label="Close app" data-testid="preview-close" onclick={() => (previewOpen = false)}><X size={14} /></button>
+          <button type="button" class="icon" aria-label="Close app" data-testid="preview-close" onclick={() => onpreview(false)}><X size={14} /></button>
         </header>
-        <iframe title="App preview" src={preview}></iframe>
+        {#if preview}<iframe title="App preview" src={preview}></iframe>{:else}<p class="starting" data-testid="preview-starting">Starting the app for this worktree</p>{/if}
       </aside>
     {/if}
   </section>
@@ -257,6 +255,12 @@
     padding: 0 8px 0 12px;
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
+  }
+
+  .starting {
+    margin: 16px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-sm);
   }
 
   .preview iframe {

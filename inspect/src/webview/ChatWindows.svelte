@@ -3,7 +3,9 @@
   import type { AgentDef } from '../agents/agent-def';
   import type { ChatRow } from '../messages';
   import type { Unread } from './agent-status';
-  import { listRows } from './chat-list';
+  import { PreviewState, ToHost } from '../messages';
+  import { projectRows } from './chat-list';
+  import { previewOf, trees } from './worktree-panel.svelte';
   import { Frame, WINDOW_STATES } from './chat-window-states';
   import type { chatWindows } from './chat-windows.svelte';
   import ChatWindow from './ChatWindow.svelte';
@@ -30,9 +32,20 @@
 
   const defOf = (slug: string) => defs.find((def) => def.slug === slug) ?? null;
   const floating = $derived(windows.list.filter((one) => WINDOW_STATES[one.state].frame === Frame.Free || WINDOW_STATES[one.state].frame === Frame.Dock));
-  const rows = $derived(listRows(windows.list.map((one) => one.slug), chats, windows.waiting, unread));
+  const rows = $derived(projectRows(chats, unread));
   const expandedStore = $derived(windows.expanded ? windows.store(windows.expanded) : null);
   const ghost = $derived(snap === Side.None ? null : dockedRect(snap, area, windows.dockWidth));
+
+  const openCwd = $derived(chats.find((chat) => chat.id === expandedStore?.chat)?.cwd ?? null);
+  const primary = $derived(trees.view?.trees.find((row) => row.primary)?.path ?? null);
+  const elsewhere = $derived(openCwd !== null && primary !== null && openCwd !== primary ? openCwd : null);
+  const appUrl = $derived(elsewhere === null ? preview : (previewOf(elsewhere)?.state === PreviewState.Ready ? previewOf(elsewhere)!.url : null));
+
+  $effect(() => {
+    if (elsewhere !== null && windows.preview) {
+      untrack(() => shared.tohost({ kind: ToHost.TreeWarm, paths: [elsewhere] }));
+    }
+  });
 
   $effect(() => {
     area;
@@ -76,7 +89,7 @@
   {/each}
   {#if ghost}<div class="ghost" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="snap-ghost"></div>{/if}
   {#if windows.expanded && expandedStore}
-    <ExpandedChats {rows} {defs} selected={windows.expanded} store={expandedStore} {preview} {area} onselect={(slug) => windows.focus(slug)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
+    <ExpandedChats {rows} {defs} selected={windows.expanded} store={expandedStore} preview={appUrl} previewOpen={windows.preview} onpreview={(on) => windows.showPreview(on)} {area} onselect={(row) => defOf(row.slug) && windows.openChat(defOf(row.slug)!, row.id)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
   {/if}
 </div>
 

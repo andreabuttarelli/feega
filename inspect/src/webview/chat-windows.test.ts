@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Action, RailMark, WINDOW_STATES, WindowState } from './chat-window-states';
-import { DOCK_PX, EMPTY, canvasInsets, change, close, dock, expandedSlug, focus, forget, frontSlug, marks, minimise, move, open, resize, restore, collapse, expand, float, resized, savedOf, restoredFrom, releasable, type Windows } from './chat-windows';
+import { DOCK_PX, EMPTY, canvasInsets, change, close, dock, expandedSlug, focus, forget, frontSlug, marks, minimise, move, open, resize, restore, collapse, expand, float, resized, previewing, withPreview, savedOf, restoredFrom, releasable, type Windows } from './chat-windows';
 import { DEFAULT_WINDOW, Edge, MIN_CANVAS_PX, OVERLAY_BELOW_PX, Side } from './window-geometry';
 
 const AREA = { x: 48, y: 0, w: 1392, h: 900 };
@@ -201,5 +201,21 @@ describe('chat windows', () => {
     const windows = opened('a', 'b');
 
     expect(releasable(windows, ['a', 'b'], 1)).toEqual(['a']);
+  });
+
+  it('shows the app next to the expanded chat until the user closes it, and remembers that', () => {
+    expect(previewing(EMPTY)).toBe(true);
+
+    const closed = withPreview(EMPTY, false);
+    const back = restoredFrom(JSON.parse(JSON.stringify(savedOf(closed))), AREA);
+
+    expect(previewing(back)).toBe(false);
+    expect(previewing(withPreview(back, true))).toBe(true);
+  });
+
+  it('keeps the app preview choice when windows open and close', () => {
+    const windows = close(open(withPreview(EMPTY, false), 'a', AREA), 'a');
+
+    expect(previewing(windows)).toBe(false);
   });
 });
