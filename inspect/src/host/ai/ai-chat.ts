@@ -29,6 +29,7 @@ import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { answered, CANCELLED, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
@@ -1239,7 +1240,9 @@ export function aiChat(deps: AiChatDeps) {
       }
       announce();
     }
-    rows.filter((r) => r.state === AdapterState.Ready).forEach((r) => void deps.adapters.update?.(r.agent));
+    const refresh = () => rows.filter((r) => r.state === AdapterState.Ready).forEach((r) => void deps.adapters.update?.(r.agent));
+    refresh();
+    setInterval(refresh, RECHECK_MS).unref();
   }
 
   function open(id: string, request?: string) {

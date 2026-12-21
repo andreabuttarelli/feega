@@ -211,6 +211,22 @@ describe('the self-updating SDK copy', () => {
     expect(sdkOf(t.dir)).toHaveLength(1);
   });
 
+  it('leaves no half-downloaded copy when the download breaks', async () => {
+    const broken = async (args: string[]) => {
+      const prefix = args[args.indexOf('--prefix') + 1];
+      mkdirSync(join(prefix, 'node_modules'), { recursive: true });
+      throw new Error('broken download');
+    };
+    const t = setup(undefined, { ...ok, published: async () => ['0.3.999'], now: () => 1 });
+    await t.store.install(AcpId.Claude);
+    const folders = readdirSync(t.dir);
+    const flaky = adapters({ dir: t.dir, node: NODE, npm: broken, own: () => null, ...ok, published: async () => ['0.3.999'], now: () => 1 });
+
+    expect(await flaky.update(AcpId.Claude)).toBe(false);
+
+    expect(readdirSync(t.dir).sort()).toEqual([...folders].sort());
+  });
+
   it('stays silent when the registry is unreachable', async () => {
     const t = setup(undefined, { ...ok, published: async () => { throw new Error(OFFLINE); }, now: () => 1 });
     await t.store.install(AcpId.Claude);
@@ -248,7 +264,7 @@ describe('the self-updating SDK copy', () => {
 
   it('skips the download when the own Claude Code is already the newest', async () => {
     const own = { path: '/bin/claude', version: '2.1.999' };
-    const t = setup(undefined, { ...ok, own: () => own, published: async () => ['0.3.360'], now: () => 1 });
+    const t = setup(undefined, { ...ok, own: () => own, published: async () => ['0.3.360'], bundledCli: async () => '2.1.360', now: () => 1 });
     await t.store.install(AcpId.Claude);
     const calls = t.calls.length;
 

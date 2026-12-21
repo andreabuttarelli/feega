@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { join } from 'node:path';
 import { ADAPTED, adapterOf, type AcpId } from './acp-agents';
 import type { Launch } from './agent-session';
-import { bundledCli, due, locked, newest, retained, type SdkState } from './sdk-update';
+import { due, locked, newest, retained, type SdkState } from './sdk-update';
 import { atLeast } from './versions';
 import { badKey, pathDirs, findOwnCli, usableOwn, type OwnCli, type OwnCliSpec } from './own-cli';
 
@@ -32,7 +32,7 @@ export type Runtime = ({ kind: 'own' } & OwnCli) | { kind: 'private' };
 
 export type NodeRuntime = { command: string; env: Record<string, string> };
 
-export type AdapterDeps = { dir: string; node: NodeRuntime; npm: (args: string[]) => Promise<void>; own?: (spec: OwnCliSpec) => OwnCli | null; smoke?: (launch: Launch) => Promise<boolean>; published?: (pkg: string) => Promise<string[]>; now?: () => number; updates?: () => boolean };
+export type AdapterDeps = { dir: string; node: NodeRuntime; npm: (args: string[]) => Promise<void>; own?: (spec: OwnCliSpec) => OwnCli | null; smoke?: (launch: Launch) => Promise<boolean>; published?: (pkg: string) => Promise<string[]>; bundledCli?: (pkg: string, version: string) => Promise<string | null>; now?: () => number; updates?: () => boolean };
 
 export const ownFromPath = (spec: OwnCliSpec): OwnCli | null => findOwnCli(spec, pathDirs(process.env.PATH));
 
@@ -56,22 +56,30 @@ export const runNpm = (args: string[]): Promise<void> =>
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(explain(code, stderr)))));
   });
 
-export const npmVersions = (pkg: string): Promise<string[]> =>
+const npmView = (spec: string, field: string): Promise<unknown> =>
   new Promise((resolve, reject) => {
-    const child = spawn('npm', ['view', pkg, 'versions', '--json', ...NPM_FLAGS], { stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' });
+    const child = spawn('npm', ['view', spec, field, '--json', ...NPM_FLAGS], { stdio: ['ignore', 'pipe', 'ignore'], shell: process.platform === 'win32' });
     let out = '';
     child.stdout.on('data', (chunk) => (out += String(chunk)));
     child.on('error', reject);
     child.on('close', (code) => {
       try {
-        code === 0 ? resolve(JSON.parse(out) as string[]) : reject(new Error(OFFLINE));
+        code === 0 ? resolve(JSON.parse(out)) : reject(new Error(OFFLINE));
       } catch (error) {
         reject(error);
       }
     });
   });
 
-export const adapters = ({ dir, node, npm, own = ownFromPath, smoke, published, now = Date.now, updates = () => true }: AdapterDeps): Adapters => {
+export const npmVersions = (pkg: string): Promise<string[]> => npmView(pkg, 'versions') as Promise<string[]>;
+
+export const npmBundledCli = async (pkg: string, version: string): Promise<string | null> => {
+  const found = await npmView(`${pkg}@${version}`, 'claudeCodeVersion');
+
+  return typeof found === 'string' ? found : null;
+};
+
+export const adapters = ({ dir, node, npm, own = ownFromPath, smoke, published, bundledCli, now = Date.now, updates = () => true }: AdapterDeps): Adapters => {
   const installing = new Map<AcpId, Promise<void>>();
 
   const spec = (id: AcpId) => {
@@ -222,17 +230,19 @@ export const adapters = ({ dir, node, npm, own = ownFromPath, smoke, published, 
       return false;
     }
     checked.set(id, now());
+    let candidate: string | null = null;
     mkdirSync(dir, { recursive: true });
     writeFileSync(lockPath, String(now()));
     try {
       const target = newest(await published(pkg), spec(id).overrides?.[pkg] ?? '');
       const cli = usable(id);
-      const own = adapterOf(id)?.own;
-      const ownIsNewest = target && cli && own && atLeast(cli.version, bundledCli(target, own.bundled));
+      const bundled = target && cli && bundledCli ? await bundledCli(pkg, target) : null;
+      const ownIsNewest = cli && bundled !== null && atLeast(cli.version, bundled);
       if (!target || target === state.current || ownIsNewest || !ready(id)) {
         return false;
       }
       const overrides = overridesOf(id, target);
+      candidate = prefixOf(id, overrides);
       await put(id, FULL, overrides);
       if (smoke && !(await smoke(launch(id, overrides)))) {
         rmSync(prefixOf(id, overrides), { recursive: true, force: true });
@@ -243,6 +253,10 @@ export const adapters = ({ dir, node, npm, own = ownFromPath, smoke, published, 
 
       return true;
     } catch {
+      if (candidate) {
+        rmSync(candidate, { recursive: true, force: true });
+      }
+
       return false;
     } finally {
       rmSync(lockPath, { force: true });
