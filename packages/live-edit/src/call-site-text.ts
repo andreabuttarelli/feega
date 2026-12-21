@@ -29,7 +29,7 @@ function takesChildren(text: string, start: number): boolean {
   return close >= 0 && CHILDREN_SLOT.test(text.slice(end + 1, close));
 }
 
-function componentAt(text: string, start: number): string | null {
+export function componentAt(text: string, start: number): string | null {
   const names = [...text.slice(0, start).matchAll(COMPONENT_DECLARATION)];
   return names.length ? names[names.length - 1][1] : null;
 }

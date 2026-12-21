@@ -7,6 +7,7 @@ import type { Structured } from '@feega/live-edit/move-into';
 import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-edit/live-ask';
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
+import { propText } from '@feega/live-edit/prop-text';
 import { DESIGN_CONFIG, ExceptionOp, configText, withExceptions } from './design-config';
 import { IgnoreOp, type Ignored } from '../messages';
 import { IGNORED_CONFIG, ignoredText, withIgnored } from './ignored-config';
@@ -302,7 +303,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       const range = ask.breakpoint === undefined ? null : rangeOf(ask.breakpoint);
       const rules: RuleWriter = (read, where, css, mediaText) => cssWriterOf(where.file).write(read, where, css, undefined, Scope.Class, undefined, undefined, mediaText ?? null);
       const variant = range && !translated ? await textVariant(view, { at, value: ask.value ?? '', was: ask.was ?? '', range, set: await breakpointsOf(root), style: textStyleOf(await stylingOf(root, choice())), rules }) : null;
-      const out = variant ?? translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
+      const out = variant ?? translated ?? (await callSiteText(view, callers, at, ask.value ?? '', ask.was)) ?? (await propText(view, callers, at, ask.value ?? '', ask.was, ask.instance)) ?? (await literalText(view, at, ask.value ?? '', ask.was, ask.instance));
       if (!out.ok) {
         return out;
       }
