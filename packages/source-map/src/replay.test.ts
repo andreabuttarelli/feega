@@ -184,6 +184,39 @@ describe('locateStep', () => {
   });
 });
 
+describe('scroll positions of a page', () => {
+  it('reads the page and every inner scroller that is scrolled, and no other', () => {
+    const { win, doc } = page('<main><div id="list" class="a"></div><div id="still"></div></main>');
+    const list = doc.getElementById('list')!;
+    list.scrollTop = 120;
+    Object.defineProperty(win, 'scrollY', { value: 640 });
+    let answered: any;
+
+    replayStep(win, { kind: 'scrolls' }, (result: unknown) => (answered = result));
+
+    expect(answered).toMatchObject({ ok: true, scrollY: 640 });
+    expect(answered.inner).toEqual([{ selector: '#list', top: 120, left: 0 }]);
+  });
+
+  it('puts the page and an inner scroller back where they were', async () => {
+    vi.useFakeTimers();
+    const { win, doc } = page('<div id="list"></div>');
+    const list = doc.getElementById('list')!;
+    const to = vi.fn();
+    win.scrollTo = to as never;
+    list.scrollTo = ((options: ScrollToOptions) => ((list as any).scrollTop = options.top)) as never;
+    let answered: any;
+
+    replayStep(win, { kind: 'restore', scroll: 900, inner: [{ selector: '#list', top: 70, left: 0 }, { selector: '#gone', top: 5, left: 0 }] }, (result: unknown) => (answered = result));
+    vi.advanceTimersByTime(QUIET_MS + 10);
+    vi.useRealTimers();
+
+    expect(to).toHaveBeenCalledWith({ top: 900, behavior: 'instant' });
+    expect(list.scrollTop).toBe(70);
+    expect(answered).toMatchObject({ ok: false });
+  });
+});
+
 describe('openPath', () => {
   it('runs the steps in order and says it worked', async () => {
     const { win, doc } = page('<button data-feega-src="a:1:1" id="a">A</button><button data-feega-src="b:1:1" id="b">B</button>');

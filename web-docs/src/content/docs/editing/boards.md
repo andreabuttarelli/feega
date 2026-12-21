@@ -78,6 +78,18 @@ Each item has its own content file, so two people or two agents editing differen
 
 An agent or a teammate that edits these files changes the open board within a second.
 
+## App views
+
+An app view is the running app on the board, in a specific state: a page on a device, scrolled to a point, with some elements already clicked. It is a live frame, not a picture.
+
+- **Add app view** in the board toolbar asks for a page from your pages list and a device.
+- **Use the app** lets you click inside the view like in Play. **Save this state** records the steps, and **Reset** goes back to the saved state.
+- The state lives in its own file under the board: route, device, scroll (the page and inner scrollers) and steps (click, fill, select, hover).
+- While a view replays its steps, the last picture stays on screen.
+- If a step cannot run because the app changed, the view names that step and keeps the last good picture.
+- A step that submits a form, or whose label deletes or pays, is never replayed by itself. The view stops before it and offers **Run it**.
+- Replay needs the page bridge of the current extension. A project whose `feega-source-map` plugin is older cannot replay steps.
+
 ## Agents
 
 Agents work on boards through the `feega_boards` tool, with no editor needed for reading and writing:

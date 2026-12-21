@@ -26,6 +26,15 @@ describe('graphic frames on a board', () => {
     expect(tiles.map((one) => [one.key, one.x, one.y, one.width, one.height])).toEqual([['poster', 10, 20, 1080, 1350]]);
   });
 
+  it('turns an app view into a tile of the running app at its route', () => {
+    const view: Item = { id: 'faq', kind: ItemKind.View, x: 0, y: 0, w: 390, h: 844, author: null, source: 'faq.json', content: JSON.stringify({ route: '/pricing', device: 'phone', scroll: { top: 900, inner: [] }, steps: [] }) };
+
+    const [tile] = tilesOf([view], 'launch', 'http://127.0.0.1:5173', []);
+
+    expect(tile.target).toBe('http://127.0.0.1:5173/pricing');
+    expect(tilesOf([view], 'launch', null, [])[0].target).toBeNull();
+  });
+
   it('leaves hidden frames out', () => {
     expect(tilesOf([frame], 'launch', 'http://127.0.0.1:5173', ['poster'])).toEqual([]);
   });

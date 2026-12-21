@@ -304,8 +304,8 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     },
     [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
-    [TREE]: () => {
-      treeWanted = true;
+    [TREE]: (request) => {
+      treeWanted = treeWanted || request.once !== true;
       stampSources(doc);
       sendTree();
     },

@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { ViewStepKind } from '../../../packages/boards/src/view';
+import { Held, Outcome } from '../../../packages/boards/src/view-replay';
+import { StepKind, type Step } from '../host/flow-record';
+import { Phase, boxOfDevice, noteOf, runOf, stepOf, viewFromFlow } from './board-view';
+import { Size } from './sizes';
+
+const flowStep = (kind: StepKind, label: string, extra: Partial<Step> = {}): Step => ({ url: '/', kind, label, src: null, box: null, image: '', ...extra });
+
+describe('steps of an app view are the steps of a flow', () => {
+  it('every kind a view keeps is a kind the flow replay already knows', () => {
+    const flowKinds = new Set<string>(Object.values(StepKind));
+
+    [ViewStepKind.Click, ViewStepKind.Submit, ViewStepKind.Input, ViewStepKind.Open].forEach((kind) => expect(flowKinds.has(kind)).toBe(true));
+  });
+
+  it('turns what the recorder saw into a step with the label a flow would give it', () => {
+    const step = stepOf({ kind: StepKind.Click, text: 'Monthly', src: 'a.tsx:1:1', rect: null, url: '/', nth: 1 });
+
+    expect(step).toEqual({ kind: ViewStepKind.Click, label: "Click 'Monthly'", src: 'a.tsx:1:1', name: 'Monthly', nth: 1 });
+  });
+
+  it('captures a flow up to a step: the steps before it, and the scroll it reached', () => {
+    const flow = { start: '/pricing', steps: [flowStep(StepKind.Open, "Open 'Menu'", { name: 'Menu' }), flowStep(StepKind.Scroll, 'Scroll', { scroll: 700 }), flowStep(StepKind.Click, "Click 'FAQ'", { name: 'FAQ' }), flowStep(StepKind.Navigate, 'Go to /x')] };
+
+    const state = viewFromFlow(flow, 3, 'phone');
+
+    expect(state.route).toBe('/pricing');
+    expect(state.scroll.top).toBe(700);
+    expect(state.steps.map((one) => one.label)).toEqual(["Open 'Menu'", "Click 'FAQ'"]);
+  });
+});
+
+describe('what an item says when a replay stops', () => {
+  const state = { route: '/', device: null, scroll: { top: 0, inner: [] }, steps: [{ kind: ViewStepKind.Submit, label: "Submit 'Save'", src: null }] };
+
+  it('says which step it stopped before, and why', () => {
+    const run = runOf({ outcome: Outcome.Held, index: 0, held: Held.Submit }, state);
+
+    expect(run.phase).toBe(Phase.Held);
+    expect(noteOf(run)).toBe("Stopped before step 1: Submit 'Save'. It submits a form.");
+  });
+
+  it('says which step the app no longer has', () => {
+    expect(noteOf(runOf({ outcome: Outcome.Failed, index: 0 }, state))).toBe("Step 1 could not run: Submit 'Save'. The app changed.");
+  });
+
+  it('says nothing when the state is reached', () => {
+    expect(noteOf(runOf({ outcome: Outcome.Done }, state))).toBe('');
+  });
+});
+
+describe('a device gives the size of the view', () => {
+  it('uses the width the breakpoints will follow', () => {
+    expect(boxOfDevice(Size.Phone).w).toBe(390);
+    expect(boxOfDevice(Size.Custom, 500).w).toBe(500);
+  });
+});

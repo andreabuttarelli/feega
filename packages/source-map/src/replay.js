@@ -17,7 +17,7 @@ const FORCED_MARK = / data-feega-force="[^"]*"/g;
 
 export const signatureOf = (doc) => doc.body.innerHTML.replace(FORCED_MARK, '');
 
-const Kind = { Click: 'click', Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Peek: 'peek', Locate: 'locate', Observe: 'observe', Go: 'go' };
+const Kind = { Click: 'click', Input: 'input', Navigate: 'navigate', Hover: 'hover', Scroll: 'scroll', Peek: 'peek', Locate: 'locate', Observe: 'observe', Go: 'go', Scrolls: 'scrolls', Restore: 'restore' };
 
 const MAX_ELEMENTS = 60;
 
@@ -236,12 +236,56 @@ function peekAt(win, step, done) {
   done({ ok: true, url, ...(hit ? { hit } : {}), scrollY: Math.round(win.scrollY) });
 }
 
+const MAX_SCROLLERS = 20;
+
+function selectorOf(win, element) {
+  const parts = [];
+  for (let node = element; node && node.nodeType === 1 && node !== node.ownerDocument.body; node = node.parentElement) {
+    if (node.id) {
+      parts.unshift(`#${(win.CSS?.escape ?? ((raw) => raw))(node.id)}`);
+      break;
+    }
+    const same = [...(node.parentElement?.children ?? [])].filter((one) => one.tagName === node.tagName);
+    parts.unshift(`${node.tagName.toLowerCase()}:nth-of-type(${same.indexOf(node) + 1})`);
+  }
+
+  return parts.join(' > ');
+}
+
+export function scrollsOf(win) {
+  const { body, documentElement } = win.document;
+
+  return [...win.document.querySelectorAll('*')]
+    .filter((element) => element !== body && element !== documentElement && (element.scrollTop > 0 || element.scrollLeft > 0))
+    .slice(0, MAX_SCROLLERS)
+    .map((element) => ({ selector: selectorOf(win, element), top: Math.round(element.scrollTop), left: Math.round(element.scrollLeft) }));
+}
+
+function restoreScrolls(win, step, done) {
+  const missing = (step.inner ?? []).filter((one) => {
+    const element = bySelector(win.document, one.selector);
+    element?.scrollTo({ top: one.top, left: one.left, behavior: 'instant' });
+
+    return element === null;
+  });
+  win.scrollTo({ top: step.scroll ?? 0, behavior: 'instant' });
+  waitQuiet(win, () => done({ ok: missing.length === 0, url: `${win.location.pathname}${win.location.search}`, scrollY: Math.round(win.scrollY) }));
+}
+
 function scrollTo(win, step, done) {
   win.scrollTo({ top: step.scroll ?? 0, behavior: 'instant' });
   waitQuiet(win, () => done({ ok: true, url: `${win.location.pathname}${win.location.search}` }));
 }
 
 export function replayStep(win, step, done) {
+  if (step.kind === Kind.Scrolls) {
+    done({ ok: true, url: `${win.location.pathname}${win.location.search}`, scrollY: Math.round(win.scrollY), inner: scrollsOf(win) });
+    return;
+  }
+  if (step.kind === Kind.Restore) {
+    restoreScrolls(win, step, done);
+    return;
+  }
   if (step.kind === Kind.Peek) {
     peekAt(win, step, done);
     return;

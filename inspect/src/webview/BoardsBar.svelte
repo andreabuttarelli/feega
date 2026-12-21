@@ -7,13 +7,13 @@
   import type { AddPlace } from '@feega/live-edit/add-node';
   import { Place } from '@feega/live-edit/move-node';
   import { Inner, KINDS } from '../../../packages/boards/src/kinds';
-  import type { Item } from '../../../packages/boards/src/model';
+  import { ItemKind, type Item } from '../../../packages/boards/src/model';
   import type { LayerNode, Pick, Source } from '../messages';
   import LayersTree from './LayersTree.svelte';
   import PagesAndLayers from './PagesAndLayers.svelte';
   import { VIEWS } from './board-kinds';
-  import { boardNodes, frameRowsOf, itemSource, type InnerActions } from './board-tree';
-  import { loadTrees, trees } from './board-tree.svelte';
+  import { boardNodes, frameRowsOf, itemSource, unwrapped, type InnerActions } from './board-tree';
+  import { loadTrees, trees, viewOwning } from './board-tree.svelte';
   import { boardOf, boards, deleteBoard, duplicate, newBoard, openBoard, removeItems, renameBoard, renameItem, reorder, revealItem, toggleFlag } from './boards-state.svelte';
   import { sourceText } from './page-bridge';
   import { DEFAULT_PAGES_SHARE } from './split';
@@ -39,15 +39,15 @@
 
   const current = $derived(boardOf(boards.open));
   const itemKey = (item: Item): string => sourceText(itemSource(current!.id, item));
-  const frameOf = (item: Item): boolean => KINDS[item.kind].inner === Inner.Source;
+  const frameOf = (item: Item): boolean => KINDS[item.kind].inner !== Inner.None;
   const liveRows = $derived.by(() => {
     const host = current?.items.find((item) => item.id === boards.inside);
 
-    return host ? { item: host.id, rows: frameRowsOf(live, itemSource(current!.id, host).file) ?? [] } : null;
+    return host ? { item: host.id, rows: host.kind === ItemKind.View ? unwrapped(live) : (frameRowsOf(live, itemSource(current!.id, host).file) ?? []) } : null;
   });
   const nodes = $derived<LayerNode[]>(current ? boardNodes(current, trees[current.id] ?? {}, liveRows, (item) => ({ name: VIEWS[item.kind].name(item), tag: VIEWS[item.kind].tag })) : []);
   const idOfSource = (source: Source): string | null => current?.items.find((item) => itemKey(item) === sourceText(source))?.id ?? null;
-  const ownerOf = (source: Source): string | null => current?.items.find((item) => frameOf(item) && itemSource(current.id, item).file === source.file)?.id ?? boards.inside;
+  const ownerOf = (source: Source): string | null => current?.items.find((item) => frameOf(item) && itemSource(current.id, item).file === source.file)?.id ?? (current ? viewOwning(current.id, source.file, boards.inside) : null) ?? boards.inside;
   const keysOf = (ids: string[]): Set<string> => new Set(current ? current.items.filter((item) => ids.includes(item.id)).map(itemKey) : []);
   const insideKey = $derived(current?.items.find((item) => item.id === boards.inside) ? itemKey(current.items.find((item) => item.id === boards.inside)!) : null);
   const selectedKeys = $derived.by(() => {

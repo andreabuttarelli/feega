@@ -8,6 +8,8 @@ import BoardFrame from './BoardFrame.svelte';
 import BoardImage from './BoardImage.svelte';
 import BoardLink from './BoardLink.svelte';
 import BoardText from './BoardText.svelte';
+import BoardView from './BoardView.svelte';
+import { viewName } from './board-view';
 
 export type ViewProps = { item: Item; editing: boolean; onwrite: (content: string) => void; onleave: () => void };
 
@@ -26,5 +28,6 @@ export const VIEWS: Record<ItemKind, KindView> = {
   [ItemKind.Image]: { view: BoardImage, tag: 'img', editable: false, save: writeContent, name: (item) => item.source },
   [ItemKind.Link]: { view: BoardLink, tag: 'a', editable: true, save: (board, id, url) => void setLink(board, id, url), name: (item) => parseLink(item.content)?.title || parseLink(item.content)?.domain || 'Link' },
   [ItemKind.Frame]: { view: BoardFrame, tag: 'section', editable: false, save: writeContent, name: frameNameOf },
+  [ItemKind.View]: { view: BoardView, tag: 'section', editable: false, save: writeContent, name: viewName },
   [ItemKind.Doc]: { view: BoardDoc, tag: 'article', editable: true, save: writeContent, name: (item) => firstLine(item.content, 'Doc') }
 };

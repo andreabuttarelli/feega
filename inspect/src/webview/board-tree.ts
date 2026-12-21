@@ -22,7 +22,7 @@ const FIRST_COL = 1;
 
 export const itemSource = (board: string, item: Pick<Item, 'source'>): Source => ({ file: `${BOARDS_DIR}/${board}/${item.source}`, line: FIRST_LINE, col: FIRST_COL });
 
-const unwrapped = (nodes: LayerNode[]): LayerNode[] => nodes.flatMap((node) => (node.source === null ? [] : PAGE_FILES.has(node.source.file) ? unwrapped(node.children) : [node]));
+export const unwrapped = (nodes: LayerNode[]): LayerNode[] => nodes.flatMap((node) => (node.source === null ? [] : PAGE_FILES.has(node.source.file) ? unwrapped(node.children) : [node]));
 
 const mentions = (nodes: LayerNode[], file: string): boolean => nodes.some((node) => node.source?.file === file || mentions(node.children, file));
 
@@ -46,7 +46,7 @@ function innerOf(item: Item, tree: ItemTree, live: LiveRows | null): Pick<LayerN
   return { children: rows, ...STATES[tree.load], ...(tree.load === Load.Failed && { note: tree.reason }) };
 }
 
-const hasInner = (item: Item): boolean => KINDS[item.kind].inner === Inner.Source;
+const hasInner = (item: Item): boolean => KINDS[item.kind].inner !== Inner.None;
 
 export function boardNodes(board: { id: string; items: Item[] }, trees: Record<string, ItemTree>, live: LiveRows | null, describe: (item: Item) => Described): LayerNode[] {
   return [...board.items].reverse().map((item) => {

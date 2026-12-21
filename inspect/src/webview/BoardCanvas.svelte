@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppWindow from '@lucide/svelte/icons/app-window';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import Download from '@lucide/svelte/icons/download';
   import FileText from '@lucide/svelte/icons/file-text';
@@ -8,6 +9,10 @@
   import Maximize from '@lucide/svelte/icons/maximize';
   import TypeIcon from '@lucide/svelte/icons/type';
   import { untrack } from 'svelte';
+  import { BRIDGE_READY } from '../messages';
+  import { Size } from './sizes';
+  import { Phase, boxOfDevice, noteOf } from './board-view';
+  import { loadViewTrees, ownContent, painted, refreshViewTrees, reset, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
   import { FRAME_PRESETS, customSize, frameSource, type FrameSize } from '../../../packages/boards/src/frame';
   import { extOfImage } from '../../../packages/boards/src/kinds';
   import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
@@ -20,12 +25,14 @@
   import { inside, rectOf } from './board-edit';
   import { VIEWS } from './board-kinds';
   import { KeyAction, keyActionOf, pastedItem } from './board-keys';
-  import { addItem, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, renameItem, undo } from './boards-state.svelte';
+  import { addAppView, addItem, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, renameItem, undo } from './boards-state.svelte';
   import { isTyping } from './canvas-view';
 
-  type Props = { board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void };
+  type PageChoice = { route: string; label: string };
 
-  let { board, focus, base, picked, onpick, onlit, onexport, onedit }: Props = $props();
+  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void };
+
+  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
   const FRAME_GAP = 120;
@@ -44,12 +51,14 @@
     [Grip.NW]: [0, 0]
   };
 
-  let shell = $state<{ focusOn: (target: Bounds) => void; fitAll: () => void } | null>(null);
+  let shell = $state<{ focusOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
   let marquee = $state<Box | null>(null);
-  let adding = $state<'link' | 'frame' | null>(null);
+  let adding = $state<'link' | 'frame' | 'view' | null>(null);
+  let viewRoute = $state('/');
+  let viewDevice = $state<Size>(Size.Phone);
   let pointer: { x: number; y: number } | null = null;
   let picker = $state<HTMLInputElement | null>(null);
 
@@ -168,7 +177,7 @@
 
   function frameStatus(key: string, report: MountStatus) {
     const one = tileOf(key)?.item;
-    if (!one || report.kind !== 'ready' || !report.size) {
+    if (!one || one.kind !== ItemKind.Frame || report.kind !== 'ready' || !report.size) {
       return;
     }
     const { width, height } = report.size;
@@ -221,6 +230,52 @@
     renamingTile === null || renameItem(board.id, tile.key, (e.currentTarget as HTMLInputElement).value);
     renamingTile = null;
   }
+
+
+  function addView() {
+    const { w, h } = boxOfDevice(viewDevice);
+    addAppView(board.id, { route: viewRoute, device: viewDevice, size: { w, h }, at: landing() });
+    adding = null;
+  }
+
+  const DEVICE_CHOICES = [Size.Desktop, Size.Tablet, Size.Phone];
+
+  const viewOf = (key: string): Item | undefined => board.items.find((one) => one.id === key && one.kind === ItemKind.View);
+
+  const holding = (tile: Tile): boolean => {
+    const run = views.runs[tile.key];
+
+    return run?.phase === Phase.Replaying || ((run?.phase === Phase.Held || run?.phase === Phase.Failed) && shell?.pictured(tile.key) === true);
+  };
+
+  $effect(() => {
+    void board.id;
+    untrack(() => void loadViewTrees(board, base));
+  });
+
+  $effect(() => {
+    const touched = changed?.files.some((file) => !file.startsWith('.feega/'));
+    touched && untrack(() => void refreshViewTrees(board, base));
+  });
+
+  function bridged(e: MessageEvent) {
+    if (e.data?.type !== BRIDGE_READY || !e.source) {
+      return;
+    }
+    const el = [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=board-canvas] [data-key] iframe')].find((one) => one.contentWindow === e.source);
+    const item = el && viewOf(el.closest('[data-key]')!.getAttribute('data-key')!);
+    item && painted(board.id, item, el);
+  }
+
+  const lastContent = new Map<string, string>();
+
+  $effect(() => {
+    for (const item of board.items.filter((one) => one.kind === ItemKind.View)) {
+      const before = lastContent.get(item.id);
+      lastContent.set(item.id, item.content);
+      before !== undefined && before !== item.content && !ownContent.has(item.content) && untrack(() => reset(item.id));
+    }
+  });
 
   const edit = (item: Item) => VIEWS[item.kind].editable && ((boards.selected = [item.id]), (editingId = item.id));
 
@@ -346,7 +401,7 @@
   const open = (item: Item) => item.kind === ItemKind.Link && !editingId && openUrl(JSON.parse(item.content).url);
 </script>
 
-<svelte:window onpointermove={tracked} onpaste={pasted} ondragover={(e) => (e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]') && e.preventDefault()} ondrop={dropped} />
+<svelte:window onmessage={bridged} onpointermove={tracked} onpaste={pasted} ondragover={(e) => (e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]') && e.preventDefault()} ondrop={dropped} />
 
 <CanvasShell
   bind:this={shell}
@@ -365,6 +420,11 @@
   ondblopen={enter}
   onhover={(tile) => (boards.hover = tile?.key ?? null)}
   onstatus={frameStatus}
+  holdBack={holding}
+  stale={views.stale}
+  reload={views.reload}
+  editing={views.using}
+  pinned={views.using ? [views.using] : []}
   onclose={() => (boards.selected = [])}
   onempty={sweep}
 >
@@ -381,6 +441,24 @@
     {#each tiles as tile (tile.key)}
       {#if selected.has(tile.key) || boards.hover === tile.key}
         <div class="halo" class:on={selected.has(tile.key)} class:inside={boards.inside === tile.key} data-testid="board-frame-halo" style={`left:${tile.x}px;top:${tile.y}px;width:${tile.width}px;height:${tile.height}px`}></div>
+      {/if}
+      {#if viewOf(tile.key) && views.runs[tile.key] && (views.runs[tile.key].phase === Phase.Held || views.runs[tile.key].phase === Phase.Failed)}
+        <div class="note-bar" data-testid="board-view-note" data-phase={views.runs[tile.key].phase} style={`left:${tile.x}px;top:${tile.y + tile.height}px;width:${tile.width}px`}>
+          <span>{noteOf(views.runs[tile.key])}</span>
+          {#if views.runs[tile.key].phase === Phase.Held}<button type="button" data-testid="board-view-run-held" onclick={() => runHeld(tile.key)}>Run it</button>{/if}
+        </div>
+      {/if}
+      {#if selected.has(tile.key) && boards.selected.length === 1 && viewOf(tile.key)}
+        {@const item = viewOf(tile.key)!}
+        <div class="viewbar" data-testid="board-view-bar" style={`left:${tile.x}px;top:${tile.y - 8}px`}>
+          {#if views.using === tile.key}
+            <button type="button" class="on" data-testid="board-view-done" onclick={() => stopUsing(tile.key)}>Done</button>
+            <button type="button" data-testid="board-view-save" onclick={() => saveState(board.id, item)}>Save this state</button>
+          {:else}
+            <button type="button" data-testid="board-view-use" disabled={views.runs[tile.key]?.phase !== Phase.Ready} onclick={() => startUsing(item)}>Use the app</button>
+          {/if}
+          <button type="button" data-testid="board-view-reset" onclick={() => reset(tile.key)}>Reset</button>
+        </div>
       {/if}
       {#if selected.has(tile.key) && boards.selected.length === 1}
         <div class="export" style={`left:${tile.x + tile.width}px;top:${tile.y}px`}>
@@ -453,11 +531,23 @@
       <button type="button" title="Add image" aria-label="Add image" data-testid="board-add-image" onclick={() => picker?.click()}><ImageIcon size={15} /></button>
       <button type="button" title="Add link" aria-label="Add link" data-testid="board-add-link" onclick={() => (adding = adding === 'link' ? null : 'link')}><LinkIcon size={15} /></button>
       <button type="button" title="Add doc" aria-label="Add doc" data-testid="board-add-doc" onclick={() => addItem(board.id, { kind: ItemKind.Doc, content: '# Untitled\n\n', at: landing() })}><FileText size={15} /></button>
+      <button type="button" title="Add app view" aria-label="Add app view" data-testid="board-add-view" onclick={() => (adding = adding === 'view' ? null : 'view')}><AppWindow size={15} /></button>
       <button type="button" title="Add graphic frame" aria-label="Add graphic frame" data-testid="board-add-frame" onclick={() => (adding = adding === 'frame' ? null : 'frame')}><LayoutTemplate size={15} /></button>
       <span class="sep"></span>
       <button type="button" title="Zoom to fit" aria-label="Zoom to fit" data-testid="board-fit" onclick={() => shell?.fitAll()}><Maximize size={15} /></button>
       {#if adding === 'link'}
         <form class="url" onsubmit={submitLink}><input name="url" type="text" placeholder="Paste a link" aria-label="Link address" data-testid="board-link-input" /></form>
+      {/if}
+      {#if adding === 'view'}
+        <form class="viewpick" data-testid="board-view-picker" onsubmit={(e) => (e.preventDefault(), addView())}>
+          <select aria-label="Page" data-testid="board-view-page" bind:value={viewRoute}>
+            {#each pages as page (page.route)}<option value={page.route}>{page.label}</option>{/each}
+          </select>
+          <select aria-label="Device" data-testid="board-view-device" bind:value={viewDevice}>
+            {#each DEVICE_CHOICES as device (device)}<option value={device}>{device}</option>{/each}
+          </select>
+          <button type="submit" class="go" data-testid="board-view-add">Add</button>
+        </form>
       {/if}
       {#if adding === 'frame'}
         <div class="presets" data-testid="board-frame-presets">
@@ -611,6 +701,79 @@
     margin-left: 4px;
     color: var(--ui-text-3);
     font-style: normal;
+  }
+
+  .viewbar {
+    position: absolute;
+    display: flex;
+    gap: calc(4px / var(--zoom));
+    transform: translateY(-100%);
+    pointer-events: auto;
+  }
+
+  .viewbar button,
+  .note-bar button {
+    white-space: nowrap;
+    height: calc(26px / var(--zoom));
+    padding: 0 calc(8px / var(--zoom));
+    border: 0;
+    border-radius: calc(6px / var(--zoom));
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 12%, transparent);
+    color: var(--ui-text);
+    font-size: calc(var(--ui-text-sm) / var(--zoom));
+    cursor: pointer;
+  }
+
+  .viewbar button.on {
+    background: var(--ui-accent);
+    color: #fff;
+  }
+
+  .viewbar button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .note-bar {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(8px / var(--zoom));
+    margin-top: calc(8px / var(--zoom));
+    padding: calc(6px / var(--zoom)) calc(8px / var(--zoom));
+    border-radius: calc(6px / var(--zoom));
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 calc(1px / var(--zoom)) var(--ui-accent);
+    color: var(--ui-text);
+    font-size: calc(var(--ui-text-sm) / var(--zoom));
+    pointer-events: auto;
+  }
+
+  .viewpick {
+    display: flex;
+    gap: 2px;
+    margin-left: 4px;
+  }
+
+  .viewpick select {
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--ui-accent);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+  }
+
+  .adder .viewpick .go {
+    width: auto;
+    padding: 0 10px;
+    background: var(--ui-accent);
+    color: #fff;
+    font-size: var(--ui-text-sm);
   }
 
   .marquee {

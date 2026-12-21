@@ -165,4 +165,17 @@ describe('boards on disk', () => {
 
     expect((await ok({ op: 'list' })).boards![0].items[0].name).toBeUndefined();
   });
+
+  it('keeps an app view as its own state file and refuses content that is not a view', async () => {
+    const board = await created();
+    const state = JSON.stringify({ route: '/pricing', device: 'phone', scroll: { top: 1200, inner: [] }, steps: [] });
+
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.View, content: state, id: 'v1', w: 390, h: 844 } })).item!;
+    const refused = await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.View, content: '{"route":"nope"}' } });
+    await ok({ op: 'update', board: board.id, id: 'v1', patch: { content: state.replace('1200', '300') } });
+
+    expect(item.source).toBe('v1.json');
+    expect(refused).toMatchObject({ ok: false });
+    expect(JSON.parse(readFileSync(join(root, '.feega/boards', board.id, 'v1.json'), 'utf8')).scroll.top).toBe(300);
+  });
 });

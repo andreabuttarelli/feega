@@ -2,6 +2,7 @@ import { ALL_SIZES } from '@feega/live-edit/breakpoints';
 import { headingOfFrameSource } from '../../../packages/boards/src/frame';
 import { BOARDS_DIR, ItemKind, type Board, type Item } from '../../../packages/boards/src/model';
 import { pageUrlOf } from './app-address';
+import { viewUrlOf } from './board-view';
 import type { Placed } from './canvas-live';
 
 const MOUNT_ROUTE = '/__feega/mount';
@@ -14,12 +15,14 @@ export const frameUrlOf = (base: string | null, board: string, item: Item): stri
 
 export const frameShotUrlOf = (base: string | null, board: string, item: Item): string | null => mountUrlOf(base, board, item, {});
 
-export type Tile = Placed & { item: Item };
+const TILED = new Set([ItemKind.Frame, ItemKind.View]);
+
+export type Tile =Placed & { item: Item };
 
 export const tilesOf = (items: Item[], board: string, base: string | null, hidden: string[]): Tile[] =>
   items
-    .filter((item) => item.kind === ItemKind.Frame && !hidden.includes(item.id))
-    .map((item) => ({ key: item.id, target: frameUrlOf(base, board, item), x: item.x, y: item.y, width: item.w, height: item.h, item }));
+    .filter((item) => TILED.has(item.kind) && !hidden.includes(item.id))
+    .map((item) => ({ key: item.id, target: item.kind === ItemKind.View ? viewUrlOf(base, item) : frameUrlOf(base, board, item), x: item.x, y: item.y, width: item.w, height: item.h, item }));
 
 export const insideTarget = (inside: string | null, outside: string | undefined): string | undefined => (inside === null ? outside : ALL_SIZES);
 
