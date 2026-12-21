@@ -42,6 +42,7 @@ type Raw = Record<string, unknown>;
 
 type Row = {
   fed: boolean;
+  alone: boolean;
   stance: Stance;
   label: (trigger: Trigger) => string;
   parse: (raw: Raw) => Trigger | null;
@@ -53,6 +54,7 @@ const forRoutine = (_trigger: Trigger, routineId: string, event: RoutineEvent): 
 export const TRIGGERS: Record<TriggerKind, Row> = {
   [TriggerKind.Cron]: {
     stance: Stance.Ask,
+    alone: true,
     fed: false,
     label: (trigger) => `Schedule ${(trigger as Extract<Trigger, { kind: TriggerKind.Cron }>).schedule}`,
     parse: (raw) => (typeof raw.schedule === 'string' && parseCron(raw.schedule) ? { kind: TriggerKind.Cron, schedule: raw.schedule } : null),
@@ -60,6 +62,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
   },
   [TriggerKind.Signal]: {
     stance: Stance.Ask,
+    alone: true,
     fed: false,
     label: (trigger) => `Signal ${(trigger as Extract<Trigger, { kind: TriggerKind.Signal }>).signal}`,
     parse: (raw) => (typeof raw.signal === 'string' && SIGNAL_KINDS.has(raw.signal) ? { kind: TriggerKind.Signal, signal: raw.signal as SignalKind } : null),
@@ -67,6 +70,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
   },
   [TriggerKind.Webhook]: {
     stance: Stance.Ask,
+    alone: true,
     fed: true,
     label: () => 'Webhook',
     parse: () => ({ kind: TriggerKind.Webhook }),
@@ -74,6 +78,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
   },
   [TriggerKind.Github]: {
     stance: Stance.Ask,
+    alone: true,
     fed: true,
     label: (trigger) => `GitHub ${(trigger as Extract<Trigger, { kind: TriggerKind.Github }>).event}`,
     parse: (raw) => (typeof raw.event === 'string' && raw.event !== '' ? { kind: TriggerKind.Github, event: raw.event } : null),
@@ -81,6 +86,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
   },
   [TriggerKind.Manual]: {
     stance: Stance.Direct,
+    alone: false,
     fed: false,
     label: () => 'Manual',
     parse: () => ({ kind: TriggerKind.Manual }),

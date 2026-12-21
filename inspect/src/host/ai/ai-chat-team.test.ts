@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENTS, rolePrompt, type AgentDef } from '../../agents/agent-def';
+import { AgentState } from '../../agents/agent-state';
 import { teamRoster } from '../../agents/team-roster';
 import { TEAM_LIMITS } from '../../agents/team';
 import { AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
@@ -78,7 +79,7 @@ function setup(team: AgentDef[] = TEAM) {
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
   const active = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m.chat] : [])).at(-1);
 
-  return { chat, raised, rows, rowOf, records, asks, events, active, sent, hire: (agent: AgentDef) => void (members = [...members, agent]) };
+  return { chat, raised, rows, rowOf, records, asks, events, active, sent, hire: (agent: AgentDef) => void (members = [...members, agent]), setState: (slug: string, state: AgentState) => void (members = members.map((each) => (each.slug === slug ? { ...each, state } : each))) };
 }
 
 type Rig = ReturnType<typeof setup>;
@@ -400,6 +401,60 @@ describe('starting the team on its own', () => {
     const t = setup();
 
     expect(await t.chat.task('nobody', 'hi')).toMatchObject({ ok: false });
+    t.chat.close();
+  });
+});
+
+describe('agent states', () => {
+  it('lets an agent message a Hidden teammate', async () => {
+    const t = setup();
+    const polisher = await t.asks('ui-polisher');
+    t.setState('copy-editor', AgentState.Hidden);
+
+    const result = await t.chat.message({ from: polisher, to: 'copy-editor', text: 'hi', reply: ReplyTo.Poll });
+
+    expect(result.ok).toBe(true);
+    t.chat.close();
+  });
+
+  it('refuses a message to an Off teammate with a clear reply', async () => {
+    const t = setup();
+    const polisher = await t.asks('ui-polisher');
+    t.setState('copy-editor', AgentState.Off);
+
+    const result = await t.chat.message({ from: polisher, to: 'copy-editor', text: 'hi', reply: ReplyTo.Poll });
+
+    expect(result).toEqual({ ok: false, error: 'Copy Editor is off and not available. Ask the user to turn it on.' });
+    expect(t.records('copy-editor')).toHaveLength(0);
+    t.chat.close();
+  });
+
+  it('leaves an Off teammate out of the list agents see', async () => {
+    const t = setup();
+    t.setState('copy-editor', AgentState.Off);
+    t.setState('qa-bot', AgentState.Hidden);
+
+    const slugs = (await t.chat.team()).map((member) => member.slug);
+
+    expect(slugs).not.toContain('copy-editor');
+    expect(slugs).toContain('qa-bot');
+    t.chat.close();
+  });
+
+  it('does not start an Off agent from a Feega task', async () => {
+    const t = setup();
+    t.setState('copy-editor', AgentState.Off);
+
+    expect(await t.chat.task('copy-editor', 'hi')).toEqual({ ok: false, error: 'Copy Editor is off and not available. Ask the user to turn it on.' });
+    t.chat.close();
+  });
+
+  it('does not let an Off agent delegate new work', async () => {
+    const t = setup();
+    const polisher = await t.asks('ui-polisher');
+    t.setState('ui-polisher', AgentState.Off);
+
+    expect(await t.chat.delegate({ from: polisher, task: 'x', isolation: 'project' as never })).toMatchObject({ ok: false, error: expect.stringContaining('off') });
     t.chat.close();
   });
 });

@@ -35,6 +35,34 @@ function setup(over: Partial<AskDeps> = {}) {
   return { ask: askFirst(deps), said, notified, ran, later: (ms: number) => (at += ms), book: () => book };
 }
 
+describe('a proposal from an agent that may not start', () => {
+  it('says nothing and writes nothing', async () => {
+    const { ask, said, book } = setup({ mayStart: async () => false });
+
+    expect(await ask.propose(fixes(threeFindings))).toBe(Proposed.Skipped);
+
+    expect(said).toEqual([]);
+    expect(book().pending).toEqual([]);
+  });
+});
+
+describe('a waiting proposal of an agent turned Off', () => {
+  it('is not delivered', async () => {
+    let on = true;
+    const { ask, said, book } = setup({ mayStart: async () => on, say: undefined });
+    await ask.propose(fixes(threeFindings));
+    on = false;
+    const late = setup({ mayStart: async () => on });
+
+    await late.ask.propose(fixes(threeFindings));
+    await ask.deliver();
+
+    expect(said).toEqual([]);
+    expect(late.said).toEqual([]);
+    expect(book().pending).toHaveLength(1);
+  });
+});
+
 describe('a proposal instead of work', () => {
   it('posts one short message and runs nothing', async () => {
     const { ask, said, ran } = setup();

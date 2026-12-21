@@ -14,7 +14,7 @@ const routine = (patch: Partial<Routine> = {}): Routine => ({ id: 'r1', name: 'R
 
 const hook = (payload: unknown): RoutineEvent => ({ kind: TriggerKind.Webhook, routineId: 'r1', payload, at: NOW });
 
-type Setup = { runs?: Run[]; locked?: boolean; changed?: boolean; usage?: number; capped?: string };
+type Setup = { runs?: Run[]; locked?: boolean; changed?: boolean; usage?: number; capped?: string; off?: string };
 
 function spy(setup: Setup = {}) {
   const jobs: Job[] = [];
@@ -39,7 +39,8 @@ function spy(setup: Setup = {}) {
     now: () => '2026-12-20T10:00:00.000Z',
     newId: () => 'p1',
     settings: { load: async () => DEFAULTS, save: async () => undefined },
-    spend: { admit: async () => setup.capped ?? null }
+    spend: { admit: async () => setup.capped ?? null },
+    start: async () => setup.off ?? null
   } as unknown as WakePorts;
   const offers: Offer[] = [];
   const ports: RunPorts = { wake, ask: async (offer) => void offers.push(offer), now: () => NOW, runs: { load: async () => setup.runs ?? [], append: async (_id, run) => void appended.push(run) } };
@@ -163,3 +164,33 @@ describe('routine run that nobody asked for in that moment', () => {
 });
 
 const usedRuns = (runs: Run[]): number => usedToday(runs, NOW).runs;
+
+describe('routine of an agent that is Off', () => {
+  const OFF = 'Growth is off and not available. Ask the user to turn it on.';
+
+  it('does not run a webhook and records why', async () => {
+    const { ports, jobs, appended } = spy({ off: OFF });
+
+    const run = await runRoutine(ports, routine(), hook({ plan: 'pro' }), Stance.Direct);
+
+    expect(jobs).toEqual([]);
+    expect(run).toMatchObject({ outcome: Outcome.AgentOff, note: OFF });
+    expect(appended).toHaveLength(1);
+  });
+
+  it('does not even ask the user to run it', async () => {
+    const { ports, offers } = spy({ off: OFF });
+
+    await runRoutine(ports, routine(), hook({}), Stance.Ask);
+
+    expect(offers).toEqual([]);
+  });
+
+  it('still runs when the user runs it by hand', async () => {
+    const { ports, jobs } = spy({ off: OFF });
+
+    await runRoutine(ports, routine({ trigger: { kind: TriggerKind.Manual } }), { kind: TriggerKind.Manual, routineId: 'r1', at: NOW }, Stance.Direct);
+
+    expect(jobs).toHaveLength(1);
+  });
+});

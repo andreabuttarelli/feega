@@ -204,7 +204,7 @@ import { rememberedCheck } from './dictation/remembered';
 import { cloudOf, cloudProviderOf } from './dictation/cloud';
 import { Engine, enginesFor, transcribeIn } from './dictation/engine-order';
 import type { LiveTakes } from './dictation/capture';
-import { removeAgent, saveAgent, seedTeam, withTeam } from './agent-files';
+import { removeAgent, saveAgent, seedTeam, setAgentState, withTeam } from './agent-files';
 import { rolePrompt } from '../agents/agent-def';
 import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host';
 import { watchAgentSources } from './agent-import/watching';
@@ -2757,6 +2757,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentsFoundList]: () => void agentImporting.changed(),
     [ToHost.AgentImportAdd]: (m) => agentImporting.add(m.refs),
     [ToHost.AgentImportIgnore]: (m) => agentImporting.ignore(m.refs),
+    [ToHost.AgentImportRestore]: (m) => agentImporting.restore(m.refs),
+    [ToHost.AgentStateSet]: async (m) => (await setAgentState(root, firstProvider(), m.slug, m.state), sendAgentDefs()),
     [ToHost.AgentImportAsked]: () => agentImporting.answered(),
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
     [ToHost.AgentTasks]: (m) => void Promise.all(teamOffers(m).map((offer) => asks.propose(offer))),

@@ -64,6 +64,28 @@ describe('agentImports', () => {
     expect((await imports.found()).map((each) => each.ref)).not.toContain(REVIEWER);
   });
 
+  it('lists the ignored ones apart and brings one back', async () => {
+    const { imports } = await setup();
+    await imports.ignore([REVIEWER]);
+
+    expect((await imports.ignored()).map((each) => each.ref)).toEqual([REVIEWER]);
+
+    await imports.restore([REVIEWER]);
+
+    expect(await imports.ignored()).toEqual([]);
+    expect((await imports.found()).map((each) => each.ref)).toContain(REVIEWER);
+  });
+
+  it('shows the full instructions, the model and the tools before importing', async () => {
+    const { imports } = await setup();
+
+    const reviewer = (await imports.found()).find((each) => each.ref === REVIEWER)!;
+
+    expect(reviewer.prompt.length).toBeGreaterThan(20);
+    expect(reviewer).toHaveProperty('tools');
+    expect(reviewer).toHaveProperty('model');
+  });
+
   it('does not import the same source twice', async () => {
     const { root, imports } = await setup();
 

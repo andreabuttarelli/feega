@@ -70,6 +70,20 @@ A refused message comes back to the sender as an error, so it can answer with wh
 
 Agent messages only work in chats opened from Feega. An agent started from a terminal has the tools but no chat to send from, and says so.
 
+## Agent states: Active, Hidden, Off
+
+Click the three dots under the agents in the rail. **Your agents** lists every agent with a state control. Click a name to open its chat, even when it is hidden.
+
+| State | In the rail | Other agents can message it | Routines, triggers, webhooks, proactive work |
+|---|---|---|---|
+| Active | yes | yes | run |
+| Hidden | no | yes | run |
+| Off | no | no, they get "not available" | never start |
+
+The state is one line in the agent file (`state: hidden` or `state: off`), so your team shares it through git. No line means Active. Turning an agent Off lets its current turn finish, then stops anything new. Feega tells you first if it has queued messages or running delegated work. Its chat history stays, and you can turn it on again from the menu. You can still run an Off agent's routine by hand. If a hidden agent needs your answer, the three dots show an orange dot.
+
+Agents found in Claude Code and other apps appear under **To import** in the same menu. Open one to read its description, model, tools and full instructions, then import it or ignore it. Ignored agents can be found again there. Feega never imports by itself.
+
 ## Import agents you already have
 
 Feega looks for agent definitions in the project and in your home folder, and offers them in the rail. When something is new, an icon with up to four avatars and a count appears right before the plus button. The first time, a card asks once whether to import them.

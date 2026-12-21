@@ -75,6 +75,11 @@ export async function runRoutine(ports: RunPorts, routine: Routine, event: Routi
     return run;
   };
 
+  const off = TRIGGERS[event.kind].alone ? await ports.wake.start?.(routine.agent) : null;
+  if (off) {
+    return finish(Outcome.AgentOff, { note: off });
+  }
+
   const used = usedToday(await ports.runs.load(routine.id), now);
   if (used.runs >= routine.limits.runsPerDay) {
     return finish(Outcome.OverRuns);

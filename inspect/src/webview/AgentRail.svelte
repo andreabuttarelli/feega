@@ -3,9 +3,10 @@
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import Plus from '@lucide/svelte/icons/plus';
   import type { AgentDef } from '../agents/agent-def';
+  import { Reach, allows, type AgentState } from '../agents/agent-state';
   import type { FoundView } from '../agents/agent-import/found';
   import type { ChatRow } from '../messages';
-  import AgentImportMenu from './AgentImportMenu.svelte';
+  import AgentMenu from './AgentMenu.svelte';
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
   import WorkingDot from './WorkingDot.svelte';
@@ -15,12 +16,14 @@
   import { tabCount } from './tab-badge';
   import { AgentStatus, lastTitle, statusOf, type Unread } from './agent-status';
 
-  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onscan?: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void; found?: FoundView[]; onimport?: (refs: string[]) => void; onskipimport?: (refs: string[]) => void };
+  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onscan?: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void; found?: FoundView[]; ignored?: FoundView[]; onimport?: (refs: string[]) => void; onskipimport?: (refs: string[]) => void; onrestore?: (refs: string[]) => void; onstate?: (slug: string, state: AgentState) => void };
 
   const UNREAD_CAP = 9;
   const PULSE_MS = 1600;
 
-  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onscan = () => undefined, onall, swipe = 0, swipeOpen = false, onswipe, found = [], onimport = () => undefined, onskipimport = () => undefined }: Props = $props();
+  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onscan = () => undefined, onall, swipe = 0, swipeOpen = false, onswipe, found = [], ignored = [], onimport = () => undefined, onskipimport = () => undefined, onrestore = () => undefined, onstate = () => undefined }: Props = $props();
+
+  const railed = $derived(defs.filter((def) => allows(def, Reach.InRail)));
 
   let pulse = $state(false);
   let seen = 0;
@@ -45,7 +48,7 @@
       </button>
     </RailTip>
   {/if}
-  {#each defs as def (def.slug)}
+  {#each railed as def (def.slug)}
     {@const status = statusOf(def.slug, chats, unread, needsReply)}
     {@const count = tabCount(unread[def.slug] ?? 0, UNREAD_CAP)}
     <ContextMenu.Root>
@@ -71,7 +74,7 @@
       </ContextMenu.Portal>
     </ContextMenu.Root>
   {/each}
-  <AgentImportMenu {found} onadd={onimport} onignore={onskipimport} />
+  <AgentMenu {defs} {chats} {found} {ignored} {needsReply} onopen={onpick} {onstate} {onimport} {onskipimport} {onrestore} />
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}

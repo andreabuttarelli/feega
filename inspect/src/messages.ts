@@ -4,6 +4,7 @@ import type { Origin } from './host/import-chat/plan';
 import type { ImportSource } from './host/import-chat/sources';
 import type { Finding } from './host/ask-first/starters';
 import type { AgentDef } from './agents/agent-def';
+import type { AgentState } from './agents/agent-state';
 import type { FoundView } from './agents/agent-import/found';
 import type { AgentPoint } from './agents/agent-point';
 import type { CanvasShotAsk } from './agents/canvas-shot';
@@ -611,6 +612,8 @@ export enum ToHost {
   AgentsFoundList = 'agents-found-list',
   AgentImportAdd = 'agent-import-add',
   AgentImportIgnore = 'agent-import-ignore',
+  AgentImportRestore = 'agent-import-restore',
+  AgentStateSet = 'agent-state-set',
   AgentImportAsked = 'agent-import-asked',
   AgentImportRescan = 'agent-import-rescan',
   AiStart = 'ai-start',
@@ -855,7 +858,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
-export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; cwd?: string };
+export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1374,6 +1377,8 @@ export type HostMessage =
   | { kind: ToHost.AgentsFoundList }
   | { kind: ToHost.AgentImportAdd; refs: string[] }
   | { kind: ToHost.AgentImportIgnore; refs: string[] }
+  | { kind: ToHost.AgentImportRestore; refs: string[] }
+  | { kind: ToHost.AgentStateSet; slug: string; state: AgentState }
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string }
@@ -1569,7 +1574,7 @@ export type ViewMessage =
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
-  | { kind: ToView.AgentsFound; found: FoundView[]; asked: boolean }
+  | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.AgentPause; paused: boolean }

@@ -102,6 +102,18 @@ describe('agentImportHost', () => {
     expect(last.found.length).toBeGreaterThan(5);
   });
 
+  it('posts the ignored ones and restores them on request', async () => {
+    const { host, lastFound } = await setup();
+
+    await host.ignore(['AGENTS.md']);
+    expect(lastFound().ignored.map((each) => each.ref)).toEqual(['AGENTS.md']);
+
+    await host.restore(['AGENTS.md']);
+
+    expect(lastFound().ignored).toEqual([]);
+    expect(lastFound().found.map((each) => each.ref)).toContain('AGENTS.md');
+  });
+
   it('rescanning clears ignored agents and re-offers them', async () => {
     const { host, lastFound, state } = await setup();
 

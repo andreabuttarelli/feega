@@ -9,6 +9,7 @@ import { AcpId, acpAgents, launchOf } from './acp-agents';
 import type { Adapters } from './adapters';
 import { rolePrompt, type AgentDef } from '../../agents/agent-def';
 import { refusalText, vet, type Run } from '../../agents/team';
+import { Reach, allows, refusalOf } from '../../agents/agent-state';
 import { PeerPrefix, peerPrompt, teamRoster, teamUpdate, type Teammate } from '../../agents/team-roster';
 import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
@@ -205,7 +206,7 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), cwd: rootOf(chat) }));
+      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat) }));
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
 
@@ -1035,6 +1036,8 @@ export function aiChat(deps: AiChatDeps) {
 
   const refused = (error: string): Sent => ({ ok: false, error });
 
+  const callable = (agents: AgentDef[]): AgentDef[] => agents.filter((each) => allows(each, Reach.Callable));
+
   async function message(ask: { from: string; to: string; text: string; reply: ReplyTo }): Promise<Sent> {
     load();
     const sender = chats.get(ask.from);
@@ -1044,7 +1047,11 @@ export function aiChat(deps: AiChatDeps) {
     const agents = await deps.agents();
     const def = agents.find((each) => each.slug === ask.to);
     if (!def) {
-      return refused(`No agent ${ask.to}. Your team: ${agents.map((each) => each.slug).join(', ')}.`);
+      return refused(`No agent ${ask.to}. Your team: ${callable(agents).map((each) => each.slug).join(', ')}.`);
+    }
+    const unavailable = refusalOf(def, Reach.Callable);
+    if (unavailable) {
+      return refused(unavailable);
     }
     const turn = (sender.turn ??= freshTurn(sender));
     const home = latestOf(ask.to);
@@ -1077,7 +1084,11 @@ export function aiChat(deps: AiChatDeps) {
     const agents = await deps.agents();
     const def = agents.find((each) => each.slug === slug);
     if (!def) {
-      return refused(`No agent ${slug}. Your team: ${agents.map((each) => each.slug).join(', ')}.`);
+      return refused(`No agent ${slug}. Your team: ${callable(agents).map((each) => each.slug).join(', ')}.`);
+    }
+    const unavailable = refusalOf(def, Reach.StartsAlone);
+    if (unavailable) {
+      return refused(unavailable);
     }
     const chat = latestOf(slug) ?? (await hired(def, agents));
     if (typeof chat === 'string') {
@@ -1121,6 +1132,11 @@ export function aiChat(deps: AiChatDeps) {
     }
     if (parent.record.parent) {
       return { ok: false, error: NO_NESTING };
+    }
+    const owner = parent.record.slug ? (await deps.agents()).find((each) => each.slug === parent.record.slug) : undefined;
+    const unavailable = owner && refusalOf(owner, Reach.StartsAlone);
+    if (unavailable) {
+      return { ok: false, error: unavailable };
     }
     if (delegatedBy(parent.record.id) >= MAX_DELEGATED) {
       return { ok: false, error: `${MAX_DELEGATED} delegated runs are already working. Wait for one to finish.` };
@@ -1206,7 +1222,7 @@ export function aiChat(deps: AiChatDeps) {
     return (await deps.agents()).find((each) => each.slug === record.slug)?.name ?? labelOf(record.agent);
   }
 
-  const team = async (): Promise<Teammate[]> => (await deps.agents()).map(({ slug, name, role, provider }) => ({ slug, name, role, provider }));
+  const team = async (): Promise<Teammate[]> => callable(await deps.agents()).map(({ slug, name, role, provider }) => ({ slug, name, role, provider }));
 
   async function retry(id?: string) {
     const chat = target(id);

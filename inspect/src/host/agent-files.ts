@@ -1,6 +1,7 @@
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './settings-safe/atomic-write';
+import type { AgentState } from '../agents/agent-state';
 import { DEFAULT_AGENTS, LEGACY_SEEDS, newAgent, agentFromMarkdown, agentToMarkdown, type AgentDef } from '../agents/agent-def';
 
 const DIR = join('.feega', 'agents');
@@ -89,4 +90,12 @@ export async function seedTeam(root: string, provider: string | null): Promise<A
   await writeAtomic(join(root, DIR, TEAM_MARK), '');
 
   return loadAgents(root);
+}
+
+export async function setAgentState(root: string, provider: string | null, slug: string, state: AgentState): Promise<void> {
+  await seedTeam(root, provider);
+  const agent = (await loadAgents(root)).find((each) => each.slug === slug);
+  if (agent) {
+    await saveAgent(root, { ...agent, state });
+  }
 }

@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_AGENTS, LEGACY_SEED, LEGACY_SEEDS, newAgent } from '../agents/agent-def';
-import { loadAgents, removeAgent, saveAgent, seedTeam, withTeam } from './agent-files';
+import { AgentState } from '../agents/agent-state';
+import { loadAgents, removeAgent, saveAgent, seedTeam, setAgentState, withTeam } from './agent-files';
 
 let root = '';
 
@@ -185,5 +186,33 @@ describe('agent files', () => {
     await fresh();
 
     await expect(saveAgent(root, { ...DEFAULT_AGENTS[0], slug: '../evil' })).rejects.toThrow();
+  });
+});
+
+describe('the state of an agent', () => {
+  it('is written into the agent file, shared with the team', async () => {
+    await fresh();
+
+    await setAgentState(root, 'claude', 'growth', AgentState.Hidden);
+
+    expect(await readFile(join(root, '.feega', 'agents', 'growth.md'), 'utf8')).toContain('state: hidden\n');
+    expect((await withTeam(root, 'claude')).find((agent) => agent.slug === 'growth')?.state).toBe(AgentState.Hidden);
+  });
+
+  it('writes nothing for Active again', async () => {
+    await fresh();
+    await setAgentState(root, 'claude', 'growth', AgentState.Off);
+
+    await setAgentState(root, 'claude', 'growth', AgentState.Active);
+
+    expect(await readFile(join(root, '.feega', 'agents', 'growth.md'), 'utf8')).not.toContain('state:');
+  });
+
+  it('does not invent an agent', async () => {
+    await fresh();
+
+    await setAgentState(root, 'claude', 'nobody', AgentState.Off);
+
+    expect((await loadAgents(root)).map((agent) => agent.slug)).not.toContain('nobody');
   });
 });
