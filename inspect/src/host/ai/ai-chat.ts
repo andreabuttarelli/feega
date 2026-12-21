@@ -105,7 +105,7 @@ const withRole = (role: string | null | undefined, items: Item[]): string | null
 
 export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
 
-export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null };
+export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
 export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; read: (ref: ImageRef) => Promise<Picture | null>; release: (keep: ImageRef[]) => Promise<void>; trim: (keep: ImageRef[]) => Promise<void> };
 
@@ -205,7 +205,7 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), cwd: rootOf(chat) }));
+      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), cwd: rootOf(chat) }));
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
 
@@ -312,11 +312,11 @@ export function aiChat(deps: AiChatDeps) {
 
   const postQueue = (chat: Chat) => post({ kind: ToView.AiQueue, queue: queueView(chat), chat: chat.record.id });
 
-  const snapshot = (chat: Chat | undefined) =>
+  const snapshot = (chat: Chat | undefined, request?: string) =>
     post(
       chat
-        ? { kind: ToView.AiChat, chat: chat.record.id, agent: chat.record.agent, state: stateOf(chat), items: chat.record.items, modes: chat.record.modes, mode: chat.record.mode, configs: chat.record.configs, images: chat.live?.images ?? false, usage: chat.record.usage ?? null, queue: queueView(chat) }
-        : { kind: ToView.AiChat, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] }
+        ? { kind: ToView.AiChat, request, chat: chat.record.id, agent: chat.record.agent, state: stateOf(chat), items: chat.record.items, modes: chat.record.modes, mode: chat.record.mode, configs: chat.record.configs, images: chat.live?.images ?? false, usage: chat.record.usage ?? null, queue: queueView(chat) }
+        : { kind: ToView.AiChat, request, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] }
     );
 
   const failed = (reason: string, chat?: string) => post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat });
@@ -456,6 +456,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
     post({ kind: ToView.AiEvent, event, chat: record.id });
+    event.kind === AgentEventKind.Permission && postChats();
     subagents.heard(record.id, event) && postSubagents();
     chat.writing = writing(chat.writing, event);
     if (isStep(event)) {
@@ -600,17 +601,17 @@ export function aiChat(deps: AiChatDeps) {
     return chat;
   }
 
-  async function start(agent: AcpId, role: RoleStart | null = null, placed?: (chat: string) => void): Promise<string | null> {
+  async function start(agent: AcpId, role: RoleStart | null = null, placed?: (chat: string) => void, request?: string): Promise<string | null> {
     const chat = created(agent, role);
     placed?.(chat.record.id);
     active = chat.record.id;
-    snapshot(chat);
+    snapshot(chat, request);
     if (!(await connect(chat))) {
       if (!chat.record.items.length) {
         chats.delete(chat.record.id);
         active = rows()[0]?.id ?? null;
       }
-      snapshot(current());
+      snapshot(request ? undefined : current(), request);
       postChats();
       return null;
     }
@@ -621,11 +622,11 @@ export function aiChat(deps: AiChatDeps) {
     return chat.record.id;
   }
 
-  async function importChat({ agent, title, items, session, from }: ImportedChat) {
+  async function importChat({ agent, title, items, session, from, request }: ImportedChat) {
     const chat = created(agent, null);
     Object.assign(chat.record, { title, items, sessionId: session, handoff: session === null ? from : null });
     active = chat.record.id;
-    snapshot(chat);
+    snapshot(chat, request);
     await connect(chat);
     persist();
     deps.created(chats.size, live().length);
@@ -1240,13 +1241,14 @@ export function aiChat(deps: AiChatDeps) {
     }
   }
 
-  function open(id: string) {
+  function open(id: string, request?: string) {
     const chat = chats.get(id);
     if (!chat) {
+      request && snapshot(undefined, request);
       return;
     }
     active = id;
-    snapshot(chat);
+    snapshot(chat, request);
     postChats();
   }
 
@@ -1319,6 +1321,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.live?.answer(id, optionId);
     settled(chat.record.id, id);
     deps.alerts.clear(chat.record.id);
+    postChats();
   }
 
   const finished = async (chat: Chat) => {

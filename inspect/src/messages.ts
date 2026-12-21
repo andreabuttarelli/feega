@@ -853,7 +853,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
-export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; cwd?: string };
+export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; cwd?: string };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1359,8 +1359,8 @@ export type HostMessage =
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
   | { kind: ToHost.ImportList }
-  | { kind: ToHost.ImportSession; source: ImportSource; id: string; picked: AcpId | null }
-  | { kind: ToHost.ImportText; text: string; name: string | null; origin: Origin; picked: AcpId | null }
+  | { kind: ToHost.ImportSession; source: ImportSource; id: string; picked: AcpId | null; request?: string }
+  | { kind: ToHost.ImportText; text: string; name: string | null; origin: Origin; picked: AcpId | null; request?: string }
   | { kind: ToHost.ApprovalsList }
   | { kind: ToHost.AgentDefsList }
   | { kind: ToHost.AgentDefSave; agent: AgentDef }
@@ -1370,7 +1370,7 @@ export type HostMessage =
   | { kind: ToHost.AgentImportIgnore; refs: string[] }
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
-  | { kind: ToHost.AiStart; agent: AcpId; slug?: string }
+  | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; offer: string; connect?: ConnectAction[] }[] }
@@ -1399,7 +1399,7 @@ export type HostMessage =
   | { kind: ToHost.MemoryAsk; slug: string }
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
-  | { kind: ToHost.AiOpen; chat: string }
+  | { kind: ToHost.AiOpen; chat: string; request?: string }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
   | { kind: ToHost.ArtifactGet; file: string }
@@ -1611,7 +1611,7 @@ export type ViewMessage =
   | { kind: ToView.TreeReview; review: TreeReview }
   | { kind: ToView.TreePreview; previews: TreePreview[] }
   | { kind: ToView.GitPr; view: PrView }
-  | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[] };
+  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[] };
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';

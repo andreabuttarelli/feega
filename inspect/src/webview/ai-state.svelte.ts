@@ -24,18 +24,22 @@ export function chatState(): ChatState {
 }
 
 const columns: ChatState[] = [];
-let claiming: ChatState | null = null;
+const requests = new Map<string, ChatState>();
+let requested = 0;
 
-export function claimNext(store: ChatState) {
+export function claim(store: ChatState): string {
   if (!columns.includes(store)) {
     columns.push(store);
   }
-  claiming = store;
+  const request = `request-${++requested}`;
+  requests.set(request, store);
+
+  return request;
 }
 
 export function forget(store: ChatState) {
   columns.splice(0, columns.length, ...columns.filter((one) => one !== store));
-  claiming = claiming === store ? null : claiming;
+  [...requests].filter(([, one]) => one === store).forEach(([request]) => requests.delete(request));
 }
 
 type Snapshot = Extract<ViewMessage, { kind: ToView.AiChat }>;
@@ -77,9 +81,11 @@ export function aiHeard(message: ViewMessage) {
     ai.chats = message.chats;
     ai.listed = true;
   } else if (message.kind === ToView.AiChat) {
-    const claimed = claiming;
-    claiming = null;
-    snapshotInto(claimed ?? ai, message);
+    const asked = message.request ? requests.get(message.request) : undefined;
+    message.request && requests.delete(message.request);
+    const shown = asked ? [asked] : columns.filter((store) => store.chat === message.chat);
+    shown.forEach((store) => snapshotInto(store, message));
+    shown.length === 0 && snapshotInto(ai, message);
   } else if (message.kind === ToView.AiState) {
     owners().filter((store) => mine(store, message.chat)).forEach((store) => {
       store.configs = message.agent && store.agent && message.agent !== store.agent ? [] : store.configs;

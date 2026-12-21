@@ -48,7 +48,7 @@
   import { AiState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
   import { SwitchPhase } from '../host/tree-switch';
   import { desktopShell, inVscode, request } from './host';
-  import { ai, aiAnswered, aiSaid, claimNext, type ChatState } from './ai-state.svelte';
+  import { ai, aiAnswered, aiSaid, claim, type ChatState } from './ai-state.svelte';
   import { ChipIcon, ContextClearReason, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
   import { ACCEPT, SCREENSHOT_MIME, bytesOf, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages } from './ai-images';
@@ -108,7 +108,8 @@
   let shooting = $state(false);
   function tohost(message: HostMessage) {
     if (CLAIMS.has(message.kind) && store !== ai) {
-      claimNext(store);
+      host({ ...message, request: claim(store) } as HostMessage);
+      return;
     }
     host(PER_CHAT.has(message.kind) && store.chat ? ({ ...message, chat: store.chat } as HostMessage) : message);
   }

@@ -735,6 +735,25 @@ describe('the AI chats', () => {
     t.chat.close();
   });
 
+  it('answers an open with the request id it came with', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    t.chat.open('chat-1', 'request-7');
+
+    expect(t.snapshot()).toMatchObject({ chat: 'chat-1', request: 'request-7' });
+    t.chat.close();
+  });
+
+  it('answers an open of a chat that is gone with its request id and no chat', async () => {
+    const t = setup();
+
+    t.chat.open('nope', 'request-8');
+
+    expect(t.snapshot()).toMatchObject({ chat: null, request: 'request-8' });
+    t.chat.close();
+  });
+
   it('tells a logged out agent how to sign in', async () => {
     const t = setup({ failing: 'Not authenticated. Please run /login' });
 
@@ -1110,6 +1129,23 @@ describe('approvals', () => {
     expect(noticesOf(t)).toEqual([expect.stringMatching(/expired.*denied/i)]);
     expect(t.chat.approvals()).toEqual([]);
     expect(readFileSync(join(t.root, 'a.txt'), 'utf8')).toBe('x');
+    t.chat.close();
+  });
+
+  it('lists a chat as waiting while a permission is unanswered, and not after', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+    expect(t.rows()[0]).toMatchObject({ waiting: true });
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission);
+    if (ask?.kind === AgentEventKind.Permission) {
+      t.chat.answer(ask.id, 'allow');
+    }
+    await done(t, 1);
+
+    expect(t.rows()[0]).toMatchObject({ waiting: false });
     t.chat.close();
   });
 

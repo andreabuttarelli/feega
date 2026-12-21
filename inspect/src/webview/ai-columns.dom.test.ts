@@ -1,21 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { AiState, ToView } from '../messages';
 import { AgentEventKind } from '../host/ai/agent-session';
-import { ai, aiHeard, chatState, claimNext, forget } from './ai-state.svelte';
+import { ai, aiHeard, chatState, claim, forget } from './ai-state.svelte';
 
 const text = (chat: string, value: string) => ({ kind: ToView.AiEvent, chat, event: { kind: AgentEventKind.Text, text: value } }) as never;
 
-const snapshot = (chat: string) => ({ kind: ToView.AiChat, chat, agent: 'opencode', state: AiState.Ready, items: [], modes: [], mode: null, configs: [] }) as never;
+const snapshot = (chat: string, request?: string) => ({ kind: ToView.AiChat, chat, request, agent: 'opencode', state: AiState.Ready, items: [], modes: [], mode: null, configs: [] }) as never;
 
 describe('per-chat stores', () => {
   it('gives the next snapshot to the column that claimed it, not to the others', () => {
     const left = chatState();
     const right = chatState();
 
-    claimNext(left);
-    aiHeard(snapshot('chat-1'));
-    claimNext(right);
-    aiHeard(snapshot('chat-2'));
+    aiHeard(snapshot('chat-1', claim(left)));
+    aiHeard(snapshot('chat-2', claim(right)));
 
     expect(left.chat).toBe('chat-1');
     expect(right.chat).toBe('chat-2');
@@ -26,10 +24,8 @@ describe('per-chat stores', () => {
   it('keeps the context usage of each chat apart', () => {
     const left = chatState();
     const right = chatState();
-    claimNext(left);
-    aiHeard(snapshot('chat-1'));
-    claimNext(right);
-    aiHeard(snapshot('chat-2'));
+    aiHeard(snapshot('chat-1', claim(left)));
+    aiHeard(snapshot('chat-2', claim(right)));
 
     aiHeard({ kind: ToView.AiEvent, chat: 'chat-1', event: { kind: AgentEventKind.Usage, used: 10, size: 100 } } as never);
 
@@ -42,10 +38,8 @@ describe('per-chat stores', () => {
   it('streams events into the store of their chat only', () => {
     const left = chatState();
     const right = chatState();
-    claimNext(left);
-    aiHeard(snapshot('chat-1'));
-    claimNext(right);
-    aiHeard(snapshot('chat-2'));
+    aiHeard(snapshot('chat-1', claim(left)));
+    aiHeard(snapshot('chat-2', claim(right)));
 
     aiHeard(text('chat-1', 'alpha'));
     aiHeard(text('chat-2', 'beta'));
@@ -60,8 +54,7 @@ describe('per-chat stores', () => {
 
   it('stops feeding a store that was forgotten', () => {
     const column = chatState();
-    claimNext(column);
-    aiHeard(snapshot('chat-9'));
+    aiHeard(snapshot('chat-9', claim(column)));
     forget(column);
 
     aiHeard(text('chat-9', 'late'));
@@ -74,7 +67,7 @@ describe('per-chat stores', () => {
 describe('the model of a chat', () => {
   it('drops the configs of the old agent when the chat moves to another', () => {
     const column = chatState();
-    claimNext(column);
+    claim(column);
     aiHeard({ kind: ToView.AiChat, chat: 'chat-7', agent: 'claude', state: AiState.Ready, items: [], modes: [], mode: null, configs: [{ id: 'model', name: 'Model', category: 'model', current: 'sonnet', values: [{ id: 'sonnet', name: 'Sonnet' }] }] } as never);
 
     aiHeard({ kind: ToView.AiState, chat: 'chat-7', agent: 'codex', state: AiState.Ready } as never);

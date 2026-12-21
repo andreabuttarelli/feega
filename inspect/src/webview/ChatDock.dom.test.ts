@@ -12,7 +12,7 @@ import { AiState, ToView } from '../messages';
 import { AgentEventKind } from '../host/ai/agent-session';
 import { DEFAULT_AGENTS } from '../agents/agent-def';
 import { ConfigCategory } from '../host/ai/agent-session';
-import { aiHeard, chatState, claimNext, forget } from './ai-state.svelte';
+import { aiHeard, chatState, claim, forget } from './ai-state.svelte';
 import ChatDock from './ChatDock.svelte';
 import { chatDock } from './chat-dock.svelte';
 import { ToHost, type HostMessage } from '../messages';
@@ -25,7 +25,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const snapshot = (chat: string) => ({ kind: ToView.AiChat, chat, agent: 'opencode', state: AiState.Ready, items: [], modes: [], mode: null, configs: [] }) as never;
+const snapshot = (chat: string, request?: string) => ({ kind: ToView.AiChat, chat, request, agent: 'opencode', state: AiState.Ready, items: [], modes: [], mode: null, configs: [] }) as never;
 const said = (chat: string, text: string) => ({ kind: ToView.AiEvent, chat, event: { kind: AgentEventKind.Text, text } }) as never;
 
 const q = (id: string, root: ParentNode = document) => root.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
@@ -47,10 +47,8 @@ describe('the chat dock', () => {
 
   it('streams two chats into their own columns without crosstalk', () => {
     const [first, second] = [chatState(), chatState()];
-    claimNext(first);
-    aiHeard(snapshot('chat-1'));
-    claimNext(second);
-    aiHeard(snapshot('chat-2'));
+    aiHeard(snapshot('chat-1', claim(first)));
+    aiHeard(snapshot('chat-2', claim(second)));
     mountDock([{ slug: DEFAULT_AGENTS[0].slug, def: DEFAULT_AGENTS[0], store: first }, { slug: DEFAULT_AGENTS[1].slug, def: DEFAULT_AGENTS[1], store: second }]);
 
     aiHeard(said('chat-1', 'alpha reply'));

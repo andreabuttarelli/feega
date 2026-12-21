@@ -1,7 +1,7 @@
 import { ToHost, type ChatRow, type HostMessage } from '../messages';
 import type { AgentDef } from '../agents/agent-def';
 import { openAgent } from './agent-open';
-import { chatState, claimNext, forget, type ChatState } from './ai-state.svelte';
+import { chatState, claim, forget, type ChatState } from './ai-state.svelte';
 import { MAX_COLUMNS, closeColumn, openColumn } from './chat-columns';
 
 export type DockDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; cap?: () => number; changed?: () => void };
@@ -11,7 +11,7 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
   let focus = $state<string | null>(null);
   const stores = new Map<string, ChatState>();
 
-  const claimed = (store: ChatState) => (message: HostMessage) => (claimNext(store), tohost(message));
+  const claimed = (store: ChatState) => (message: HostMessage) => tohost({ ...message, request: claim(store) } as HostMessage);
 
   function release(slug: string) {
     const store = stores.get(slug);
