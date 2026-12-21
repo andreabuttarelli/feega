@@ -84,6 +84,35 @@ describe('the environment of the agent process', () => {
   });
 });
 
+describe('steering a running turn', () => {
+  it('injects a message into the turn the agent is running', async () => {
+    const { events, session } = await open(Policy.Ask, ['steering']);
+    sessions.push(session);
+
+    const turn = session.send('slow 300');
+    await eventually(() => events.some((e) => e.kind === AgentEventKind.Text));
+    const taken = await session.steer?.('add a footer');
+    await turn;
+
+    expect(taken).toBe(true);
+    expect(events.flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('steered: add a footer');
+  });
+
+  it('is refused when no turn is running, so the caller prompts instead', async () => {
+    const { session } = await open(Policy.Ask, ['steering']);
+    sessions.push(session);
+
+    expect(await session.steer?.('add a footer')).toBe(false);
+  });
+
+  it('is not offered by an agent that does not advertise it', async () => {
+    const { session } = await open();
+    sessions.push(session);
+
+    expect(session.steer).toBeUndefined();
+  });
+});
+
 describe('the ACP session', () => {
   it('streams the reply text then reports the turn done', async () => {
     const { events, session } = await open();

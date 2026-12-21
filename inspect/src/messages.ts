@@ -15,6 +15,7 @@ import type { SubagentView } from './host/ai/subagents';
 import type { TreeSwitch } from './host/tree-switch';
 import type { ProposedSkill } from './host/ai/skills/skill-proposals';
 import type { AgentTools } from './host/ai/agent-tools-types';
+import type { QueuedView } from './host/ai/message-queue';
 import type { Scope as MemoryScope } from './memory/memory-log';
 import type { MemoryView } from './memory/memory-view';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
@@ -615,6 +616,8 @@ export enum ToHost {
   AiPickImage = 'ai-pick-image',
   AiImageGet = 'ai-image-get',
   AiCancel = 'ai-cancel',
+  AiQueueEdit = 'ai-queue-edit',
+  AiQueueRemove = 'ai-queue-remove',
   DictateProbe = 'dictate-probe',
   VoiceAccept = 'voice-accept',
   DictateStart = 'dictate-start',
@@ -1002,6 +1005,7 @@ export enum ToView {
   TalkDone = 'talk-done',
   Partial = 'partial',
   AiEvent = 'ai-event',
+  AiQueue = 'ai-queue',
   SkillProposals = 'skill-proposals',
   AgentTools = 'agent-tools',
   Memory = 'memory',
@@ -1368,6 +1372,8 @@ export type HostMessage =
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel; chat?: string }
+  | { kind: ToHost.AiQueueEdit; id: string; text: string; chat?: string }
+  | { kind: ToHost.AiQueueRemove; id: string; chat?: string }
   | { kind: ToHost.DictateProbe }
   | { kind: ToHost.VoiceAccept }
   | { kind: ToHost.DictateStart }
@@ -1555,6 +1561,7 @@ export type ViewMessage =
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
+  | { kind: ToView.AiQueue; queue: QueuedView[]; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
@@ -1593,7 +1600,7 @@ export type ViewMessage =
   | { kind: ToView.TreeReview; review: TreeReview }
   | { kind: ToView.TreePreview; previews: TreePreview[] }
   | { kind: ToView.GitPr; view: PrView }
-  | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null };
+  | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[] };
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';

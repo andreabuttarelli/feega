@@ -87,7 +87,7 @@
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  const PER_CHAT = new Set<ToHost>([ToHost.AiSend, ToHost.AiCancel, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
+  const PER_CHAT = new Set<ToHost>([ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
   const PICKER_LOGO_PX = 18;
   const HEADER_LOGO_PX = 16;
   const HEADER_CHEVRON_PX = 10;
@@ -321,14 +321,16 @@
 
   function send() {
     const question = text.trim();
-    if (!question || busy) {
+    if (!question) {
       return;
     }
     attempted = true;
     if (sendBlock({ agent: store.agent, detected: available.length, state: store.state })) {
       return;
     }
-    aiSaid(question, chip ? context : null, store);
+    if (!busy) {
+      aiSaid(question, chip ? context : null, store);
+    }
     const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (isolated ? (ai.runContext ?? context) : context) : null, images: pictures, files };
     isolated ? host({ ...message, run: store.agent as AcpId }) : tohost(message);
     ai.run = false;
@@ -491,6 +493,23 @@
   function setConfig(id: string, value: string) {
     tohost({ kind: ToHost.AiConfig, id, value });
     chipOpen = false;
+  }
+
+  let rewriting = $state<string | null>(null);
+  let rewritten = $state('');
+
+  const focusOnMount = (node: HTMLTextAreaElement) => node.focus();
+
+  function onQueuedKey(e: KeyboardEvent, id: string) {
+    if (e.key === 'Escape') {
+      rewriting = null;
+      return;
+    }
+    if (sendsOnKey(e)) {
+      e.preventDefault();
+      tohost({ kind: ToHost.AiQueueEdit, id, text: rewritten });
+      rewriting = null;
+    }
   }
 
   function onkey(e: KeyboardEvent) {
@@ -706,6 +725,20 @@
     {/each}
     {#if activity}{@render runStatus(activity, true)}{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
+    {#each store.queue as queued (queued.id)}
+      <div class="user queued" data-testid="ai-queued">
+        <span class="queued-label">Queued</span>
+        {#if rewriting === queued.id}
+          <textarea class="queued-edit" rows="2" aria-label="Edit queued message" data-testid="ai-queued-input" bind:value={rewritten} onkeydown={(e) => onQueuedKey(e, queued.id)} use:focusOnMount></textarea>
+        {:else}
+          <p>{queued.text}</p>
+        {/if}
+        <span class="queued-tools">
+          <button type="button" aria-label="Edit queued message" data-testid="ai-queued-edit" onclick={() => ((rewriting = queued.id), (rewritten = queued.text))}><Pencil size={11} /></button>
+          <button type="button" aria-label="Remove queued message" data-testid="ai-queued-remove" onclick={() => tohost({ kind: ToHost.AiQueueRemove, id: queued.id })}><X size={11} /></button>
+        </span>
+      </div>
+    {/each}
   </div>
 
   <div class="dock">
@@ -895,8 +928,9 @@
         <MicButton bind:text {tohost} />
         {#if busy}
           <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
-        {:else}
-          <button type="button" class="round primary" aria-label="Send" data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
+        {/if}
+        {#if !busy || text.trim()}
+          <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
         {/if}
       </div>
     </div>
@@ -1415,6 +1449,53 @@
     padding: 8px 12px;
     font-size: 15px;
     line-height: 1.6;
+  }
+
+  .user.queued {
+    position: relative;
+    background: transparent;
+    border: 1px dashed var(--ui-border, color-mix(in srgb, currentColor 25%, transparent));
+    color: var(--ui-text-muted, inherit);
+    padding-right: 40px;
+  }
+
+  .queued-label {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    opacity: 0.7;
+  }
+
+  .queued-tools {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    gap: 2px;
+  }
+
+  .queued-tools button {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    border-radius: var(--ui-radius-sm, 4px);
+  }
+
+  .queued-edit {
+    width: 100%;
+    resize: none;
+    font: inherit;
+    color: inherit;
+    background: var(--ui-input);
+    border: 0;
+    outline: none;
+    border-radius: var(--ui-radius-sm, 4px);
+    padding: 4px 6px;
   }
 
   .connects {

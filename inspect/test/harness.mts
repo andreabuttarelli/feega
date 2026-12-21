@@ -726,6 +726,12 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.AiCancel) {
       await ai?.cancel();
     }
+    if (m.kind === ToHost.AiQueueEdit) {
+      ai?.editQueued(m.id as string, (m as unknown as { text: string }).text);
+    }
+    if (m.kind === ToHost.AiQueueRemove) {
+      ai?.removeQueued(m.id as string);
+    }
     if (m.kind === ToHost.Picked) {
       picks.get(m.id as number)?.(m.pick ?? null);
     }

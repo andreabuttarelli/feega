@@ -89,7 +89,8 @@ Images go straight from the editor to your own agent, the same way as screenshot
 - **Pin to side** docks the chat as a column next to the rail; drag its edge to resize it. Click another agent while pinned to open a second column, up to three. Clicking an agent that is already open focuses its column. Columns share the window with the page preview, so on a narrow window they get narrower and then the oldest one closes. Closing a column ends its session.
 - Drag the right edge of the chat to resize it, pinned or floating. Feega remembers each width.
 - The footer under the message box shows where the agent works, "main checkout" or "worktree 1e91", with the branch. Click a worktree to open it. On the right are the model and, when the agent reports it, a ring with the share of its context window used. Click the ring for the Context panel.
-- **Stop** cancels the current turn.
+- **Stop** cancels the current turn. Messages you queued stay queued and go out once it has stopped.
+- The message box stays open while the agent works. A message sent mid-turn shows as a dashed **Queued** bubble under the thread. Pencil edits it and **×** removes it, until it is delivered. An agent that takes input mid-turn, such as Claude Code and Codex, gets it into the running turn at once. For any other agent, Feega waits for the turn to end and sends everything queued, in order, as one prompt.
 - Files the agent writes land in the **Changes** tab as one change each, marked with the agent's name. [Undo them](/editing/undo-and-changes/) like any other change.
 
 Agent replies render Markdown: tables, headings, lists, links, quotes, inline code and code blocks with a copy button. Raw HTML is shown as text, never run.

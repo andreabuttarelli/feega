@@ -2776,6 +2776,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.AgentFile, id: m.id, text, error: error ?? null });
     },
     [ToHost.AiCancel]: (m) => (aiStats?.cancelled(), ai.cancel(m.chat)),
+    [ToHost.AiQueueEdit]: (m) => ai.editQueued(m.id, m.text, m.chat),
+    [ToHost.AiQueueRemove]: (m) => ai.removeQueued(m.id, m.chat),
     [ToHost.DictateProbe]: () => void voice.probe(),
     [ToHost.VoiceAccept]: () => void voiceSetupNow.accept(),
     [ToHost.DictateStart]: () => void voiceSetupNow.ready().then((ready) => ready && voice.start()),

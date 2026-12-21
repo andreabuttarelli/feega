@@ -12,7 +12,7 @@ import { ruleReviewer } from '../governance/auto-reviewer';
 import { isPolicyFile } from '../governance/decide';
 import { taintOf, tainting, type TaintSource } from '../governance/taint';
 import { answerOf, rulesOf } from './permission-policy';
-import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
+import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type Picture, type ToolView } from './agent-session';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
 
@@ -78,6 +78,9 @@ const configsOf = (options: SessionConfigOption[] | null | undefined): ConfigVie
 
 const SESSION_MODEL_ID = 'model';
 const SET_MODEL_METHOD = 'session/set_model';
+const STEER_METHOD = '_session/steering';
+const STEER_INJECTED = 'injected';
+const STEER_ONLY_WHILE_RUNNING = { steering: { idleBehavior: 'promptRequired' } };
 
 type SessionModels = { currentModelId: string; availableModels: { modelId: string; name: string; description?: string | null }[] };
 
@@ -279,6 +282,8 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
 
   const takesImages = hello.agentCapabilities?.promptCapabilities?.image === true;
 
+  const takesSteering = (hello as { _meta?: { steering?: { supported?: boolean } } })._meta?.steering?.supported === true;
+
   const takesMcp = (hello.agentCapabilities as { mcpCapabilities?: { http?: boolean; sse?: boolean } } | undefined)?.mcpCapabilities ?? {};
 
   const takesDirectories = (hello.agentCapabilities as { sessionCapabilities?: { additionalDirectories?: object } } | undefined)?.sessionCapabilities?.additionalDirectories !== undefined;
@@ -375,6 +380,13 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
+  const steer = async (prompt: string, images: Picture[] = []): Promise<boolean> => {
+    const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<{ outcome?: string }>;
+    const params = { sessionId, prompt: promptBlocks(prompt, images, takesImages), _meta: STEER_ONLY_WHILE_RUNNING };
+
+    return rawRequest.call(connection.agent, STEER_METHOD, params).then((reply) => reply.outcome === STEER_INJECTED, () => false);
+  };
+
   const session: AgentSession = {
     id: sessionId,
     resumed: resumed !== null,
@@ -393,6 +405,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       [...asking.keys()].forEach((id) => answer(id, null));
       await connection.agent.notify(methods.agent.session.cancel, { sessionId });
     },
+    ...(takesSteering && { steer }),
     answer,
     setMode: async (id) => {
       await connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: id });

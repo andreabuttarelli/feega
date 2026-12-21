@@ -248,6 +248,8 @@ const textOf = (prompt) => prompt.map((block) => (block.type === 'text' ? block.
 const CAN_LOAD = process.argv.includes('load');
 const PROMPT_LOG = process.argv.find((arg) => arg.startsWith('log='))?.slice('log='.length);
 const TAKES_IMAGES = process.argv.includes('images');
+const STEERS = process.argv.includes('steering');
+let running = 0;
 let mcpServers = [];
 let directories = [];
 const NEEDS_LOGIN = process.argv.includes('login');
@@ -287,7 +289,14 @@ if (flagValue('received')) {
 }
 
 const app = agent({ name: 'fake' })
-  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { additionalDirectories: {} }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [] }))
+  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { additionalDirectories: {} }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
+  .onRequest('_session/steering', (params) => params, async (cx) => {
+    if (running === 0) {
+      return { outcome: 'promptRequired', reason: 'noRunningTurn' };
+    }
+    await cx.client.notify(methods.client.session.update, chunk(`steered: ${textOf(cx.params.prompt).split('\n').pop()}`));
+    return { outcome: 'injected' };
+  })
   .onRequest(methods.agent.authenticate, (cx) => {
     signedIn = cx.params.methodId === 'fake_login';
     return {};
@@ -341,8 +350,12 @@ const app = agent({ name: 'fake' })
     const text = textOf(cx.params.prompt);
     const [name, arg] = text.split('\n').pop().replace(PEER_PREFIX, '').split(' ');
     const handler = text.includes(REVIEW_MARK) ? handlers.review : (handlers[name] ?? handlers.hello);
-    const stopReason = await handler(cx, arg);
-    return { stopReason };
+    running += 1;
+    try {
+      return { stopReason: await handler(cx, arg) };
+    } finally {
+      running -= 1;
+    }
   })
   .onNotification(methods.agent.session.cancel, () => cancelled?.('cancelled'));
 

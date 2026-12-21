@@ -11,6 +11,12 @@ lo richiede solo per i config `.cts`, ma esbuild lo segue. Mossa: `'@babel/prese
 di ogni bundle che importa `packages/source-map/src/component-props.ts`; le PR verso dev non hanno CI,
 quindi prova `node desktop/build.mjs` prima del merge.
 
+### Un nuovo `ToView` senza riga in `App.svelte` non arriva alla UI
+Segnale: la suite verde, il host posta il messaggio, la webview non disegna nulla (la coda dei messaggi
+non mostrava i bolle). La tabella dei gestori in `App.svelte` ignora in silenzio un tipo che non conosce.
+Mossa: ogni `ToView` nuovo ha una riga nella tabella di `App.svelte` e in `view-filter.ts`; solo uno
+screenshot del harness (`inspect/test/*-shots.mts`) lo prende.
+
 ### Un pacchetto nuovo in `packages/` senza lockfile rompe `npm ci` per tutti
 Segnale: dopo un pull, `npm ci` muore con `EUSAGE` e `Missing: @feega/<nome>@0.0.0 from lock file`.
 Il workspace `packages/*` raccoglie la cartella nuova, il lockfile no. Mossa: nella stessa PR che
