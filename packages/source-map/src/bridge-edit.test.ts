@@ -141,6 +141,24 @@ describe('text edited as a block', () => {
     expect(win.getSelection()!.toString()).toBe('Title');
   });
 
+  it('clears the selection when the edit ends by blur', () => {
+    const { win, send, h1 } = bridged();
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    h1.dispatchEvent(new win.FocusEvent('blur'));
+
+    expect(win.getSelection()!.toString()).toBe('');
+  });
+
+  it('clears the selection when the edit ends by enter', () => {
+    const { win, send, h1 } = bridged();
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    key(win as unknown as Window, h1, 'Enter');
+
+    expect(win.getSelection()!.toString()).toBe('');
+  });
+
   it('keeps slash and backspace plain when the edit is not a block edit', () => {
     const { win, send, replies, h1 } = bridged();
     send({ type: 'feega:mode', mode: 'design' });

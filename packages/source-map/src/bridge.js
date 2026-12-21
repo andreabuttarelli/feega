@@ -461,6 +461,7 @@ function editText(win, target, request, reply, unsaved) {
     element.removeEventListener('keydown', onKey);
     element.removeEventListener('blur', onBlur);
     element.removeAttribute('contenteditable');
+    win.getSelection()?.removeAllRanges();
   };
 
   const finish = (extra = {}) => {
