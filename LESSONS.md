@@ -2251,3 +2251,7 @@ Signal: the agent reply appears in lumps, or a code block or table flickers and 
 ### A render error in a rarely used branch freezes every later update
 
 **Signal:** after a resize, a docked chat keeps its old size, the page stays responsive, and the console shows an unrelated error such as `PanelLeft is not defined`. **Cause:** the phone layout was keyed off the canvas width, a docked chat narrowed the canvas into it, and its template used an icon nobody imported; Svelte aborts the flush at the first render error. **Move:** read `pageerror` in the Playwright script and key layout switches off the window width, not the space a panel leaves.
+
+## The editor threw while loading after a merge in `App.svelte`
+
+**Signal:** the webview is blank or the page cards never appear, the build is green, and the console shows `ReferenceError: <name> is not defined`. **Cause:** resolving conflicts in `App.svelte` dropped or duplicated an import line (#4089 lost `customOf`); the Svelte build does not report undefined names, so only a runtime load shows them. **Move:** after resolving conflicts in a component, load the editor once (harness or the built app) and look at it. `inspect/check-names.mjs` now runs inside `inspect/build.mjs`: it compiles every component and fails the build on TypeScript errors 2304, 2552 and 18004. It found the three missing ones (`driftFixPrompt`, `PanelLeft`, `PanelRight`) on first run.

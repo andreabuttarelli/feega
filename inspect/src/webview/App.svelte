@@ -281,7 +281,7 @@ import { canvasSurface } from './canvas-surface';
   import { exportScaleFit, insideFrameOf } from './board-inside';
   import { deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
   import PageModeSwitch from './PageModeSwitch.svelte';
-  import { customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
+  import { BottomBar, PAGE_MODES as VIEW_MODES, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
@@ -4134,6 +4134,7 @@ import { canvasSurface } from './canvas-surface';
 
   const CANVAS_VIEW: Record<CanvasKind, ViewKind> = { [CanvasKind.Pages]: ViewKind.PagesCanvas, [CanvasKind.Components]: ViewKind.ComponentsCanvas };
   const pageViewShown = $derived(canvasShown === CanvasKind.Pages && pageFocus !== null);
+  const barDocked = $derived(pageViewShown && VIEW_MODES[pageView.mode].bar === BottomBar.Docked);
   const navShown = $derived(!pageViewShown);
   $effect(() => {
     address = shownRoute;
@@ -4818,7 +4819,7 @@ import { canvasSurface } from './canvas-surface';
     {#if notices || devStop}<NoticesStack whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} {devStop} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
-  <section class="view">
+  <section class="view" class:docked={barDocked}>
     <LiveStrip item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
@@ -4999,7 +5000,7 @@ import { canvasSurface } from './canvas-surface';
       </div>
     </div>
     {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<div class="bottom-panel" data-testid="bottom-panel"><Panel /></div>{/if}
-    <footer class="strip" data-testid="strip">
+    <footer class="strip" class:docked={barDocked} data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask</span></button>{/if}
       {#if inBottom(BottomItem.DesignSwitch)}<span class="sep" aria-hidden="true"></span>{/if}
@@ -6139,6 +6140,33 @@ import { canvasSurface } from './canvas-surface';
     gap: 6px;
     padding: 4px;
     transform: translateX(-50%);
+  }
+
+  .strip.docked {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    flex: none;
+    justify-content: safe center;
+    width: auto;
+    max-width: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+    height: var(--top-row);
+    padding: 0 var(--ui-space-2);
+    border: 0;
+    border-top: 1px solid var(--ui-divider);
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .view.docked {
+    --canvas-bottom: var(--top-row);
+  }
+
+  .view.docked .bottom-panel {
+    bottom: calc(var(--top-row) + var(--ui-space-2));
   }
 
   .sep {

@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasFrame } from './canvas-layout';
-import { BAR_CLEAR_PX, FrameHeight, PAGE_MODES, PageMode, ScrollBehaviour, Surface, customOf, modeFromPrefs, placeFor, prefsOf, singleOf } from './page-mode';
+import { BottomBar, FrameHeight, PAGE_MODES, PageMode, ScrollBehaviour, Surface, customOf, modeFromPrefs, placeFor, prefsOf, singleOf } from './page-mode';
 import { Size, SIZES } from './sizes';
 
 const frame = (size: Size, x: number, height = 3000): CanvasFrame => ({ key: `/::${size}`, route: '/', size, dynamic: false, target: '/', x, y: 10, width: SIZES[size].width!, height, pageHeight: height });
 
 const all = [frame(Size.Desktop, 0), frame(Size.Phone, 1600), frame(Size.Tablet, 2200)];
 const AREA = { w: 1200, h: 772 };
-const STAGE_H = AREA.h - BAR_CLEAR_PX;
+const STAGE_H = AREA.h;
 
 describe('page modes', () => {
   it('declares layout, scroll, frame height and surface of both modes in one table', () => {
     expect(PAGE_MODES[PageMode.Canvas]).toMatchObject({ scroll: ScrollBehaviour.PansCanvas, frameHeight: FrameHeight.Page, surface: Surface.Canvas });
-    expect(PAGE_MODES[PageMode.Single]).toMatchObject({ scroll: ScrollBehaviour.InsideFrame, frameHeight: FrameHeight.Stage, surface: Surface.Bare });
+    expect(PAGE_MODES[PageMode.Single]).toMatchObject({ scroll: ScrollBehaviour.InsideFrame, frameHeight: FrameHeight.Stage, surface: Surface.Bare, bar: BottomBar.Docked });
+    expect(PAGE_MODES[PageMode.Canvas].bar).toBe(BottomBar.Floating);
   });
 
   it('keeps every frame, untouched, on the canvas', () => {
@@ -35,7 +36,7 @@ describe('page modes', () => {
   });
 
   it('scales a device wider than the stage down, and keeps the page filling the stage height', () => {
-    const { frames, view } = placeFor(PageMode.Single, all, { size: Size.Desktop, custom: null }, { w: 720, h: STAGE_H + BAR_CLEAR_PX });
+    const { frames, view } = placeFor(PageMode.Single, all, { size: Size.Desktop, custom: null }, { w: 720, h: STAGE_H });
 
     expect(view).toEqual({ scale: 0.5, x: 0, y: 0 });
     expect(frames[0]).toMatchObject({ width: 1440, height: STAGE_H / 0.5 });

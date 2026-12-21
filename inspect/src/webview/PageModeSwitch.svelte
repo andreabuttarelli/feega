@@ -4,7 +4,7 @@
   import type { Component } from 'svelte';
   import DeviceBar from './DeviceBar.svelte';
   import { Immersion, stageOf, type Stage } from './device-stage';
-  import { BAR_CLEAR_PX, PAGE_MODES, PageMode } from './page-mode';
+  import { PAGE_MODES, PageMode } from './page-mode';
   import type { Size } from './sizes';
 
   type Props = { mode: PageMode; device: Size; custom: number | null; area: Stage; onmode: (mode: PageMode) => void; ondevice: (device: Size) => void; onwidth: (width: number) => void };
@@ -16,7 +16,7 @@
     [PageMode.Single]: Square
   };
 
-  const fit = $derived(stageOf(device, custom, { w: area.w, h: Math.max(area.h - BAR_CLEAR_PX, 0) }, Immersion.Off).fit);
+  const fit = $derived(stageOf(device, custom, area, Immersion.Off).fit);
 </script>
 
 <div class="modes" data-testid="page-mode">

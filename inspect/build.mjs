@@ -20,6 +20,8 @@ const WATCH = process.argv.includes('--watch');
 
 await rm(here('dist'), { recursive: true, force: true });
 
+await import('./check-names.mjs');
+
 const HOST = {
   entryPoints: [here('src/host/extension.ts')],
   outfile: here('dist/extension.cjs'),
