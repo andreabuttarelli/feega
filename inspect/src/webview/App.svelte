@@ -516,6 +516,7 @@ import { canvasSurface } from './canvas-surface';
   let phase = $state<string | null>(null);
   let mode = $state(Mode.Design);
   let editing = $state(false);
+  let canvasPointerAt = $state(0);
   let textPending: string | null = null;
   let afterSave: (() => void) | null = null;
 
@@ -4785,7 +4786,7 @@ import { canvasSurface } from './canvas-surface';
         {#if cms && bridged}
           <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} seen={cms && seeing && picked && !lostSlots[Slot.Selected] ? picked.rect : null} onscroll={(dx, dy) => bridge.scroll(dx, dy)} followed={cmsHover} ontrack={(source) => ((cmsHover = null), bridge.track(CMS_HOVER_SLOT, source))} />
         {:else if mode === Mode.Design && bridged && !editing}
-          <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragstart={(e) => e.preventDefault()} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
+          <div class="overlay" role="presentation" onpointerdown={(e) => ((canvasPointerAt = Date.now()), pressOverlay(e))} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragstart={(e) => e.preventDefault()} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
             {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}>{#if hoverTranslation}<div class="tags"><TranslationBadge name={hoverTranslation.key} /></div>{/if}</div>{/if}
             {#if addSpot}
               <div class="drop-line box" data-testid="add-outline" style={`left:${addSpot.outline.x * fit.scale - 1}px;top:${addSpot.outline.y * fit.scale - 1}px;width:${Math.max(2, addSpot.outline.w * fit.scale)}px;height:${Math.max(2, addSpot.outline.h * fit.scale)}px`}></div>
@@ -5187,7 +5188,7 @@ import { canvasSurface } from './canvas-surface';
   <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} plan={onboardingPlan} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} oncontinue={startTeam} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
 <AgentImportAsk found={agentImport.found} asked={agentImport.asked} blocked={onboarding === Onboarding.Pending || reopened || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
-<ProfileAsk view={onboarding === Onboarding.Pending || reopened ? null : profileView} edited={changes.length > 0} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
+<ProfileAsk view={onboarding === Onboarding.Pending || reopened ? null : profileView} edited={changes.length > 0} editing={editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
 {#if touring}
   <AgentTour ondismiss={() => (touring = false)} />
 {/if}
