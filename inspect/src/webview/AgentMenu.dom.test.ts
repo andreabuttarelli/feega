@@ -24,7 +24,7 @@ type Setup = { defs?: AgentDef[]; found?: FoundView[]; ignored?: FoundView[]; ch
 
 const rail = ({ defs = [def('ana'), def('bo', AgentState.Hidden)], found = FOUND, ignored = [], chats = [], needsReply = null }: Setup = {}) => {
   const calls = { onimport: vi.fn(), onskipimport: vi.fn(), onrestore: vi.fn(), onstate: vi.fn(), onpick: vi.fn() };
-  mounted = mount(AgentRail, { target: document.body, props: { defs, chats, unread: {}, needsReply, current: null, onedit: vi.fn(), onchat: vi.fn(), onpin: vi.fn(), onnew: vi.fn(), onall: vi.fn(), found, ignored, ...calls } });
+  mounted = mount(AgentRail, { target: document.body, props: { defs, chats, unread: {}, waiting: needsReply ? [needsReply] : [], current: null, onedit: vi.fn(), onchat: vi.fn(), onnew: vi.fn(), onall: vi.fn(), found, ignored, ...calls } });
   flushSync();
 
   return calls;

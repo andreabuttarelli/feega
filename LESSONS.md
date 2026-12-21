@@ -2243,3 +2243,11 @@ Signal: the agent reply appears in lumps, or a code block or table flickers and 
 ## A board in one iframe freezes the canvas, and its script is dead in the panel
 
 **Signal:** after one click on a board item, wheel and pinch no longer pan or zoom the canvas (the first version), or items never move and nothing reaches Properties in VS Code and the desktop app (#4071). **Cause:** the board was one `srcdoc` iframe. Once the pointer is over an iframe, wheel and pointer events go to its own document and never reach the canvas listener; and a `srcdoc` iframe inherits the panel CSP (`script-src 'nonce-…'`, `panel-html.ts`), so its inline `<script>` never runs while `test/harness.mts`, which has no CSP, passes. **Move:** render items as native canvas nodes, and give only a real app view or graphic frame its own iframe with `pointer-events: none` until it is entered; never put a script in a srcdoc page. Test: `desktop/test/boards-e2e.mts` clicks every item kind in the built desktop app and asserts pan and zoom still work with the pointer over it. Credit: the CSP diagnosis comes from #4071.
+
+### A Svelte `Map` of stores renders once and never again
+
+**Signal:** a window or column whose chat store is created in an effect never appears, while the model says it is open. **Cause:** the template reads `stores.get(slug)` from a plain `Map`, which is not reactive; the first render sees `null`. **Move:** read a reactive value (the `$state` slug list) in the same getter (`chat-windows.svelte.ts`, `store`). Same file: `claimNext` has one slot, so create chat stores one at a time and wait for `store.chat`.
+
+### A render error in a rarely used branch freezes every later update
+
+**Signal:** after a resize, a docked chat keeps its old size, the page stays responsive, and the console shows an unrelated error such as `PanelLeft is not defined`. **Cause:** the phone layout was keyed off the canvas width, a docked chat narrowed the canvas into it, and its template used an icon nobody imported; Svelte aborts the flush at the first render error. **Move:** read `pageerror` in the Playwright script and key layout switches off the window width, not the space a panel leaves.

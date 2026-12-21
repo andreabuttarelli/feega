@@ -126,11 +126,11 @@ export const aiSaid = (text: string, context: string | null, store: ChatState = 
 
 export const aiAnswered = (id: string, answer: string, store: ChatState = ai) => (store.items = answered(store.items, id, answer));
 
-export const aiDraft = (text: string) => (ai.draft = text);
+export const aiDraft = (text: string, store: ChatState = ai) => (store.draft = text);
 
-export function aiRun(text: string, pictures: { name: string; data: string }[] = [], context: string | null = null) {
+export function aiRun(text: string, pictures: { name: string; data: string }[] = [], context: string | null = null, store: ChatState = ai) {
   ai.run = true;
   ai.runContext = context;
-  ai.draft = text;
+  store.draft = text;
   ai.picked = [...ai.picked, ...pictures];
 }

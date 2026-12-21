@@ -1,0 +1,101 @@
+<script lang="ts">
+  import { untrack, type ComponentProps } from 'svelte';
+  import type { AgentDef } from '../agents/agent-def';
+  import type { ChatRow } from '../messages';
+  import type { Unread } from './agent-status';
+  import { listRows } from './chat-list';
+  import { Frame, WINDOW_STATES } from './chat-window-states';
+  import type { chatWindows } from './chat-windows.svelte';
+  import ChatWindow from './ChatWindow.svelte';
+  import ExpandedChats from './ExpandedChats.svelte';
+  import { Side, dockedRect, type Rect } from './window-geometry';
+
+  type Shared = Pick<ComponentProps<typeof ChatWindow>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect'>;
+  type Props = Shared & { settingsSlug: string | null; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: ComponentProps<typeof ChatWindow>['cloud']; onundo?: (id: string) => void; windows: ReturnType<typeof chatWindows>; defs: AgentDef[]; chats: ChatRow[]; unread: Unread; preview: string; area: Rect };
+
+  const FALLBACK_RAIL_PX = 44;
+
+  let { windows, defs, chats, unread, preview, area = $bindable(), settingsSlug = $bindable(), onsave, onremove, cloud = null, onundo, ...shared }: Props = $props();
+
+  let layer = $state<HTMLElement>();
+  let width = $state(0);
+  let height = $state(0);
+  let snap = $state(Side.None);
+
+  const railWidth = () => (layer ? parseFloat(getComputedStyle(layer).getPropertyValue('--rail-w')) || FALLBACK_RAIL_PX : FALLBACK_RAIL_PX);
+
+  $effect(() => {
+    area = { x: railWidth(), y: 0, w: Math.max(0, width - railWidth()), h: height };
+  });
+
+  const defOf = (slug: string) => defs.find((def) => def.slug === slug) ?? null;
+  const floating = $derived(windows.list.filter((one) => WINDOW_STATES[one.state].frame === Frame.Free || WINDOW_STATES[one.state].frame === Frame.Dock));
+  const rows = $derived(listRows(windows.list.map((one) => one.slug), chats, windows.waiting, unread));
+  const expandedStore = $derived(windows.expanded ? windows.store(windows.expanded) : null);
+  const ghost = $derived(snap === Side.None ? null : dockedRect(snap, area, windows.dockWidth));
+
+  $effect(() => {
+    area;
+    untrack(() => windows.fit());
+  });
+</script>
+
+<div class="layer" bind:this={layer} bind:clientWidth={width} bind:clientHeight={height} data-testid="chat-windows">
+  {#each floating as one (one.slug)}
+    {@const store = windows.store(one.slug)}
+    {@const rect = windows.frame(one)}
+    {#if store && rect}
+      <ChatWindow
+        win={one}
+        def={defOf(one.slug)}
+        {store}
+        {rect}
+        area={windows.room}
+        z={windows.order.indexOf(one.slug)}
+        front={windows.front === one.slug}
+        onfocus={() => windows.front !== one.slug && windows.focus(one.slug)}
+        onminimise={() => windows.minimise(one.slug)}
+        onexpand={() => windows.expand(one.slug)}
+        onclose={() => windows.close(one.slug)}
+        onmove={(dx, dy) => windows.move(one.slug, dx, dy)}
+        onresize={(edge, dx, dy) => windows.resize(one.slug, edge, dx, dy)}
+        onwidth={(px) => windows.width(one.slug, px)}
+        ondock={(side) => windows.dock(one.slug, side)}
+        onfloat={(at) => windows.float(one.slug, at)}
+        onsnap={(side) => (snap = side)}
+        settings={settingsSlug === one.slug}
+        onsettings={(open) => (settingsSlug = open ? one.slug : settingsSlug === one.slug ? null : settingsSlug)}
+        {onsave}
+        {onremove}
+        cloud={windows.front === one.slug ? cloud : null}
+        {onundo}
+        {...shared}
+        context={windows.front === one.slug ? shared.context : null}
+      />
+    {/if}
+  {/each}
+  {#if ghost}<div class="ghost" style:left="{ghost.x}px" style:top="{ghost.y}px" style:width="{ghost.w}px" style:height="{ghost.h}px" data-testid="snap-ghost"></div>{/if}
+  {#if windows.expanded && expandedStore}
+    <ExpandedChats {rows} {defs} selected={windows.expanded} store={expandedStore} {preview} {area} onselect={(slug) => windows.focus(slug)} oncollapse={() => windows.collapse(windows.expanded!)} onclose={() => windows.close(windows.expanded!)} {...shared} />
+  {/if}
+</div>
+
+<style>
+  .layer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: calc(100vh - var(--row, 0px));
+    z-index: 44;
+    pointer-events: none;
+  }
+
+  .ghost {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1.5px solid var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    pointer-events: none;
+  }
+</style>

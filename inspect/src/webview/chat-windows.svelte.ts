@@ -1,0 +1,155 @@
+import type { AgentDef } from '../agents/agent-def';
+import type { ChatRow, HostMessage } from '../messages';
+import { ItemKind } from '../host/ai/transcript';
+import { chatDock } from './chat-dock.svelte';
+import { WINDOW_STATES, Frame, RailMark } from './chat-window-states';
+import * as model from './chat-windows';
+import type { ChatState } from './ai-state.svelte';
+import type { Edge, Rect, Side } from './window-geometry';
+
+const MAX_WINDOWS = 12;
+const LIVE_CAP = 6;
+const STORE_WAIT_MS = 4000;
+
+export type WindowDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; area: () => Rect; avoid: () => number; changed: () => void };
+
+export const needsYou = (store: ChatState | null): boolean => {
+  const last = store?.items.at(-1);
+
+  return last?.kind === ItemKind.Permission && last.answer === undefined;
+};
+
+type Delivery = (store: ChatState) => void;
+
+export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps) {
+  let windows = $state<model.Windows>(model.EMPTY);
+  const chatStores = chatDock({ tohost, chats, cap: () => MAX_WINDOWS });
+  const startedAt = new Map<string, number>();
+  let waitingForArea: model.Saved | null = null;
+  const deliveries = new Map<string, Delivery[]>();
+  const room = (): Rect => ({ ...area(), w: Math.max(0, area().w - avoid()) });
+
+  const apply = (next: model.Windows) => {
+    windows = next;
+    changed();
+  };
+
+  const settled = (slug: string): boolean => {
+    const store = chatStores.store(slug);
+
+    return store === null || store.chat !== null || Date.now() - (startedAt.get(slug) ?? 0) > STORE_WAIT_MS;
+  };
+
+  function sync(defs: AgentDef[]) {
+    const gone = windows.list.filter((one) => !defs.some((def) => def.slug === one.slug)).length;
+    defs.length > 0 && gone > 0 && apply(model.forget(windows, defs.map((def) => def.slug)));
+
+    model.releasable(windows, chatStores.slugs, LIVE_CAP).forEach(leave);
+    flush();
+
+    const wanted = windows.list.filter((one) => WINDOW_STATES[one.state].frame !== Frame.Hidden || chatStores.store(one.slug) !== null);
+    const pending = wanted.filter((one) => chatStores.store(one.slug) === null);
+    if (pending.length === 0 || !wanted.every((one) => settled(one.slug))) {
+      return;
+    }
+    const def = defs.find((each) => each.slug === pending[0].slug);
+    if (def) {
+      startedAt.set(def.slug, Date.now());
+      chatStores.show(def);
+    }
+  }
+
+  function flush() {
+    [...deliveries].forEach(([slug, waiting]) => {
+      const store = chatStores.store(slug);
+      if (store === null || store.chat === null) {
+        return;
+      }
+      deliveries.delete(slug);
+      waiting.forEach((deliver) => deliver(store));
+    });
+  }
+
+  function fit() {
+    if (area().w <= 0) {
+      return;
+    }
+    windows = waitingForArea ? model.restoredFrom(waitingForArea, room()) : model.change(windows, room());
+    waitingForArea = null;
+  }
+
+  function leave(slug: string) {
+    chatStores.store(slug) && chatStores.close(slug);
+    startedAt.delete(slug);
+  }
+
+  return {
+    get list() {
+      return windows.list;
+    },
+    get order() {
+      return windows.order;
+    },
+    get insets() {
+      return model.canvasInsets(windows, area());
+    },
+    get room() {
+      return room();
+    },
+    get dockWidth() {
+      return windows.width;
+    },
+    get visible() {
+      return windows.list.filter((one) => WINDOW_STATES[one.state].frame !== Frame.Hidden).map((one) => one.slug);
+    },
+    get expanded() {
+      return model.expandedSlug(windows);
+    },
+    get front() {
+      return model.frontSlug(windows);
+    },
+    get marks() {
+      return model.marks(windows);
+    },
+    get waiting() {
+      return windows.list.filter((one) => needsYou(chatStores.store(one.slug))).map((one) => one.slug);
+    },
+    get minimised() {
+      return windows.list.filter((one) => WINDOW_STATES[one.state].rail === RailMark.Minimised).map((one) => one.slug);
+    },
+    get progress() {
+      return [windows.list.map((one) => `${one.slug}:${one.state}`), chatStores.slugs, windows.list.map((one) => chatStores.store(one.slug)?.chat ?? null)];
+    },
+    store: (slug: string) => (chatStores.slugs.includes(slug) ? chatStores.store(slug) : null),
+    frame: (one: model.ChatWindow) => model.frameOf(one, area()),
+    sync,
+    open: (def: AgentDef) => apply(model.open(windows, def.slug, room())),
+    deliver: (def: AgentDef, deliver: Delivery) => {
+      apply(model.open(windows, def.slug, room()));
+      deliveries.set(def.slug, [...(deliveries.get(def.slug) ?? []), deliver]);
+      flush();
+    },
+    fresh: (def: AgentDef) => {
+      apply(model.open(windows, def.slug, room()));
+      chatStores.fresh(def);
+    },
+    focus: (slug: string) => apply(model.focus(windows, slug)),
+    minimise: (slug: string) => apply(model.minimise(windows, slug)),
+    restore: (slug: string) => apply(model.restore(windows, slug)),
+    expand: (slug: string) => apply(model.expand(windows, slug)),
+    collapse: (slug: string) => apply(model.collapse(windows, slug)),
+    close: (slug: string) => (leave(slug), apply(model.close(windows, slug))),
+    move: (slug: string, dx: number, dy: number) => apply(model.move(windows, slug, dx, dy, room())),
+    resize: (slug: string, edge: Edge, dx: number, dy: number) => apply(model.resize(windows, slug, edge, dx, dy, room())),
+    width: (slug: string, px: number) => apply(model.resized(windows, slug, px, room())),
+    dock: (slug: string, side: Side.Left | Side.Right) => apply(model.dock(windows, slug, side, room())),
+    float: (slug: string, at: { x: number; y: number }) => apply(model.float(windows, slug, at, room())),
+    fit,
+    saved: () => waitingForArea ?? model.savedOf(windows),
+    restoreFrom: (saved: model.Saved | undefined) => {
+      waitingForArea = saved ?? null;
+      windows = model.EMPTY;
+      fit();
+    }
+  };
+}
