@@ -648,8 +648,12 @@
   }
 
   @media (max-width: 719px) {
+    .stage {
+      padding: 32px 36px 44px;
+    }
+
     .card {
-      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.45);
+      box-shadow: none;
     }
   }
 

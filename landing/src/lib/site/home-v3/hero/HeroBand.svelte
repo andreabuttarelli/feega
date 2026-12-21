@@ -223,8 +223,11 @@
 
   @media (max-width: 1099px) {
     .window {
-      top: 8%;
+      top: 12%;
+      left: 8%;
+      width: 104%;
       transform: none;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
     }
 
     .titlebar {

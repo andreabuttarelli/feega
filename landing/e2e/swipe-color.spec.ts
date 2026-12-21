@@ -31,6 +31,19 @@ const edgePixel = async (page: Page, selector: string, width: number) => {
   );
 };
 
+const MOCKS = ['.hero-band .window', '.review-box .card', '.views-box .window'];
+const NO_BLUR = /^(none|rgba?\([^)]*\) 0px 0px 0px 1px)$/;
+
+for (const selector of MOCKS) {
+  test(`${selector} casts no darkening shadow on mobile`, async ({ page }) => {
+    await page.setViewportSize({ width: MOBILE_WIDTH, height: 900 });
+    await page.goto('/');
+    const shadow = await page.locator(selector).first().evaluate((element) => getComputedStyle(element).boxShadow);
+
+    expect(shadow).toMatch(NO_BLUR);
+  });
+}
+
 for (const selector of STAGES) {
   test(`${selector} grey matches between desktop and mobile`, async ({ page }) => {
     const desktop = await edgePixel(page, selector, DESKTOP_WIDTH);
