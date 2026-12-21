@@ -36,7 +36,7 @@ Registers the Expo push token of this phone. Idempotent per token: a second call
 
 The token is never returned.
 
-Errors: `401 unauthorized`, `400 invalid_device` (token is not an Expo token, or platform unknown), `400 invalid_settings`, `400 no_organization`, `503 push_unavailable` (push is not enabled on the server yet; the app keeps working and retries later).
+Errors: `401 unauthorized`, `400 invalid_device` (token is not an Expo token, or platform unknown), `400 invalid_settings`, `409 token_in_use` (the token belongs to another account: sign that one out first), `503 push_unavailable` (push is not enabled on the server yet; the app keeps working and retries later).
 
 ### `PATCH /api/v1/me/devices/{id}`
 
@@ -81,7 +81,7 @@ Sent by the server through Expo, to every device of the user whose settings allo
 | `finished` | agent name | `Finished "<chat title>"` | `Finished` |
 | `proposal` | agent name | `New proposal ready` | same |
 
-Several events close together (a 5 s window on the host) become one notification. Its `title` is the agent name when all events share one agent, `Feega` otherwise. Its body counts: `3 updates`, or `2 need your answer, 1 finished`.
+Several events close together (a 5 s window on the host) become one notification. Its `title` is the agent name when all events share one agent, `Feega` otherwise. Its body counts per kind: `2 finished`, or `2 need your answer, 1 finished`.
 
 Android channel ids: `answers`, `finished`, `proposals`.
 
@@ -133,7 +133,7 @@ Header `x-feega-host-proof`. Body:
 { "outcome": "sent", "devices": 1 }
 ```
 
-`outcome`: `sent`, `no_devices`, `muted` (every device switched the kind off), `viewing` (every device is looking at it), `limited` (30 pushes an hour per user, `429`).
+`outcome`: `sent`, `no_devices`, `muted` (every device switched the kind off), `viewing` (every device is looking at it), `limited` (60 messages an hour per user, `429`).
 
 The host can notify only its owner: the target devices are those of `hosts.owner_user_id`, never chosen by the request.
 
