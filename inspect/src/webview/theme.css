@@ -33,6 +33,13 @@
   --ui-text-xs: 11px;
   --ui-text-sm: 12px;
   --ui-text-md: 13px;
+  --chat-text: 13.5px;
+  --chat-text-lg: 15px;
+  --chat-text-code: 12.5px;
+  --chat-text-aux: var(--ui-text-sm);
+  --chat-line: 1.5;
+  --chat-gap: 10px;
+  --chat-gap-item: 6px;
   --ui-dur-fast: 120ms;
   --ui-radius-lg: 10px;
   --ui-canvas-dot: color-mix(in srgb, var(--ui-text) 11%, transparent);

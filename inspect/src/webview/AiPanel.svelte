@@ -1451,7 +1451,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--chat-gap);
   }
 
   .user {
@@ -1464,8 +1464,8 @@
     background: var(--ui-input);
     border-radius: var(--ui-radius-md);
     padding: 8px 12px;
-    font-size: 15px;
-    line-height: 1.6;
+    font-size: var(--chat-text);
+    line-height: var(--chat-line);
   }
 
   .user.queued {
@@ -1538,8 +1538,8 @@
 
   .agent {
     min-width: 0;
-    font-size: 15px;
-    line-height: 1.6;
+    font-size: var(--chat-text);
+    line-height: var(--chat-line);
     overflow-wrap: anywhere;
   }
 
@@ -1553,11 +1553,11 @@
   .agent :global(h6),
   .agent :global(.table-wrap),
   .agent :global(.code) {
-    margin: 0 0 12px;
+    margin: 0 0 var(--chat-gap);
   }
 
   .agent :global(li) {
-    margin: 0 0 8px;
+    margin: 0 0 var(--chat-gap-item);
   }
 
   .agent :global(:last-child) {
@@ -1568,7 +1568,7 @@
   .agent :global(h4),
   .agent :global(h5),
   .agent :global(h6) {
-    font-size: 17px;
+    font-size: var(--chat-text-lg);
     font-weight: 600;
     line-height: 1.35;
   }
@@ -1589,7 +1589,7 @@
   }
 
   .agent :global(hr) {
-    margin: 12px 0;
+    margin: var(--chat-gap) 0;
     border: 0;
     border-top: 1px solid var(--ui-divider);
   }
@@ -1600,7 +1600,7 @@
 
   .agent :global(table) {
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--chat-text-aux);
   }
 
   .agent :global(th),
@@ -1652,7 +1652,7 @@
 
   .agent :global(code) {
     font-family: var(--ui-mono, ui-monospace, monospace);
-    font-size: 14px;
+    font-size: var(--chat-text-code);
     overflow-wrap: anywhere;
   }
 
@@ -1914,8 +1914,8 @@
     margin: 0;
     padding: 4px 0;
     color: var(--ui-text-3);
-    font-size: 13px;
-    line-height: 1.6;
+    font-size: var(--chat-text-aux);
+    line-height: var(--chat-line);
   }
 
   .agent :global(.file-chip),
@@ -1931,8 +1931,8 @@
     color: var(--ui-accent-text, color-mix(in srgb, var(--ui-accent) 70%, var(--ui-text)));
     font: inherit;
     font-family: var(--ui-mono, ui-monospace, monospace);
-    font-size: 13px;
-    line-height: 1.5;
+    font-size: var(--chat-text-aux);
+    line-height: var(--chat-line);
     vertical-align: baseline;
     cursor: pointer;
   }
@@ -2196,8 +2196,8 @@
     background: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: 15px;
-    line-height: 1.5;
+    font-size: var(--chat-text);
+    line-height: var(--chat-line);
     min-height: 1.5em;
     resize: none;
   }
