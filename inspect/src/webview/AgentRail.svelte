@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ContextMenu, DropdownMenu, Tooltip } from 'bits-ui';
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
+  import GitBranch from '@lucide/svelte/icons/git-branch';
   import Plus from '@lucide/svelte/icons/plus';
   import type { AgentDef } from '../agents/agent-def';
   import type { FoundView } from '../agents/agent-import/found';
@@ -13,12 +14,12 @@
   import { tabCount } from './tab-badge';
   import { AgentStatus, lastTitle, statusOf, type Unread } from './agent-status';
 
-  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onscan?: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void; found?: FoundView[]; onimport?: (refs: string[]) => void; onskipimport?: (refs: string[]) => void };
+  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onscan?: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void; found?: FoundView[]; onimport?: (refs: string[]) => void; onskipimport?: (refs: string[]) => void; onbranches?: () => void; branchesOpen?: boolean };
 
   const UNREAD_CAP = 9;
   const PULSE_MS = 1600;
 
-  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onscan = () => undefined, onall, swipe = 0, swipeOpen = false, onswipe, found = [], onimport = () => undefined, onskipimport = () => undefined }: Props = $props();
+  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onscan = () => undefined, onall, swipe = 0, swipeOpen = false, onswipe, found = [], onimport = () => undefined, onskipimport = () => undefined, onbranches, branchesOpen = false }: Props = $props();
 
   let pulse = $state(false);
   let seen = 0;
@@ -39,6 +40,13 @@
       <button type="button" class="agent swipe" class:on={swipeOpen} class:pulse aria-label="Swipe" data-testid="rail-swipe" onclick={onswipe}>
         <LayoutDashboard size={16} />
         {#if swipe > 0}<span class="count" data-testid="swipe-badge">{swipe}</span>{/if}
+      </button>
+    </RailTip>
+  {/if}
+  {#if onbranches}
+    <RailTip label="Branches and worktrees">
+      <button type="button" class="agent swipe" class:on={branchesOpen} aria-label="Branches and worktrees" data-testid="rail-branches" onclick={onbranches}>
+        <GitBranch size={16} />
       </button>
     </RailTip>
   {/if}

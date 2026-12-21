@@ -225,6 +225,9 @@ import { canvasSurface } from './canvas-surface';
   import AgentOverlay from './AgentOverlay.svelte';
   import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
+  import WorktreePanel from './WorktreePanel.svelte';
+  import { worktrees } from './worktree-panel.svelte';
+  import GitBranchIcon from '@lucide/svelte/icons/git-branch';
   import { savedUnread } from './agent-status';
   import { focus as agentFocus, seen as agentSeen, track } from './agent-focus.svelte';
   import { detailOf } from '../chat-detail';
@@ -4643,7 +4646,7 @@ import { canvasSurface } from './canvas-surface';
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
 <ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} onimport={importAgents} onskipimport={ignoreAgents} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} onimport={importAgents} onskipimport={ignoreAgents} onbranches={() => (worktrees.open = !worktrees.open)} branchesOpen={worktrees.open} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} /></RailTip>
@@ -4693,6 +4696,7 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     </div>
     <div class="tb-right">
+    <button type="button" class="branch-pill" title="Branches and worktrees" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.open} onclick={() => (worktrees.open = !worktrees.open)}><GitBranchIcon size={13} /><span>{worktrees.active}</span></button>
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
     {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" aria-label="Play" onclick={() => pageCommand.play++}><Play size={14} /></button>{/if}
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
@@ -5126,6 +5130,10 @@ import { canvasSurface } from './canvas-surface';
   {@render chat()}
 {/if}
 
+{#if worktrees.open}
+  <WorktreePanel onclose={() => (worktrees.open = false)} />
+{/if}
+
 {#if swipe.open}
   <SwipeOverlay onclose={() => (swipe.open = false)}>
     {#snippet children()}
@@ -5536,6 +5544,36 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .tb-play:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .branch-pill {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    max-width: 180px;
+    height: var(--topbar-control-h);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .branch-pill span {
+    overflow: hidden;
+    font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: var(--ui-text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .branch-pill:hover,
+  .branch-pill.on {
     background: var(--ui-input-hover);
   }
 
