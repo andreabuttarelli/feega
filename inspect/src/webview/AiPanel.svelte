@@ -72,7 +72,7 @@
   import { markdown } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
+  type Props = { extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -87,7 +87,7 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen]);
 
-  let { extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined }: Props = $props();
+  let { extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined }: Props = $props();
 
   let text = $state('');
   let dropped = $state<string | null>(null);
@@ -154,6 +154,7 @@
   });
 
   let menu = $state(false);
+  let agentChip = $state(false);
   let input = $state<HTMLTextAreaElement>();
   let attempted = $state(false);
   let autoPicked = false;
@@ -562,55 +563,31 @@
 <div class="ai" data-testid="ai-panel">
   <Tooltip.Provider delayDuration={250}>
   <header>
-    {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={26} badge={Badge.Hidden} alive {busy} />{/if}
-    <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>
+    <RailTip label="History" side="bottom"><button type="button" class="agent-trigger float history" class:on={chatsOpen} aria-label="History" aria-pressed={chatsOpen} data-testid="ai-history" onclick={() => (chatsOpen = !chatsOpen)}><History size={14} /></button></RailTip>
+    {@render leading?.()}
     <span class="spacer"></span>
-    {#snippet picked(chevron: boolean)}
-      <span class="provider-logo">
-        {#if current}{@render glyph(current.id, current.label, HEADER_LOGO_PX)}{:else}<Bot size={HEADER_LOGO_PX} />{/if}
-        {#if store.state === AiState.Busy}<WorkingDot />{:else}<span class="dot {status.dot}" title={status.label} data-testid="ai-state" aria-label={status.label}></span>{/if}
-      </span>
-      {#if chevron}<ChevronDown size={HEADER_CHEVRON_PX} />{/if}
+    {#snippet chipBodyView()}
+      {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={20} badge={Badge.Hidden} alive {busy} />{/if}
+      <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>
     {/snippet}
-    {#if !switchable}
-      <div class="agent-trigger static" data-testid="ai-agent">{@render picked(false)}</div>
-    {:else}
-    <Popover.Root bind:open={menu}>
-      <RailTip label={`${current?.label ?? 'Agent'} · change provider`} side="bottom">
-        <Popover.Trigger class="agent-trigger" data-testid="ai-agent" data-switchable="" aria-label="Change provider">
-          {@render picked(true)}
+    {#if agentMenu && slug}
+      <Popover.Root bind:open={agentChip}>
+        <Popover.Trigger class="agent-chip float" data-testid="ai-agent-chip" aria-label="Agent menu">
+          {@render chipBodyView()}<ChevronDown size={HEADER_CHEVRON_PX} />
         </Popover.Trigger>
-      </RailTip>
-      <Popover.Portal>
-        <Popover.Content class="agent-menu" align="end" sideOffset={4} data-testid="ai-agent-menu">
-          {#each available as agent (agent.id)}
-            <button type="button" class="agent-option" data-testid="ai-agent-option" data-agent={agent.id} onclick={() => pick(agent.id)}>
-              {@render glyph(agent.id, agent.label, PICKER_LOGO_PX)}
-              <span class="agent-name">{agent.label}</span>
-              {#if agent.id === store.agent}<Check size={12} />{/if}
-              <span class="dot {agent.id === store.agent ? status.dot : 'green'}"></span>
-            </button>
-          {/each}
-          {#if !available.length}<p class="menu-note">No coding agent found on this machine.</p>{/if}
-          {#if missing.length}
-            <p class="menu-label">Not installed ({missing.length})</p>
-            {#each missing as agent (agent.id)}
-              <div class="agent-option off" data-testid="ai-agent-missing">
-                {@render glyph(agent.id, agent.label, PICKER_LOGO_PX)}
-                <span class="agent-name">{agent.label}</span>
-                <code class="install" title={agent.install}>Install</code>
-              </div>
-            {/each}
-          {/if}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+        <Popover.Portal>
+          <Popover.Content class="agent-menu" align="center" sideOffset={6} data-testid="ai-agent-chip-menu">
+            {@render agentMenu(() => (agentChip = false))}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+    {:else}
+      <div class="agent-chip float static" data-testid="ai-agent-chip">{@render chipBodyView()}</div>
     {/if}
-    <RailTip label="History" side="bottom"><button type="button" class="agent-trigger history" class:on={chatsOpen} aria-label="History" aria-pressed={chatsOpen} data-testid="ai-history" onclick={() => (chatsOpen = !chatsOpen)}><History size={14} /></button></RailTip>
+    <span class="spacer"></span>
     {@render actions?.()}
   </header>
   {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}
-  </Tooltip.Provider>
 
   {#if panelOpen && panel}
     <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
@@ -812,6 +789,47 @@
             </Popover.Content>
           </Popover.Portal>
         </Popover.Root>
+            {#snippet picked(chevron: boolean)}
+          <span class="provider-logo">
+            {#if current}{@render glyph(current.id, current.label, HEADER_LOGO_PX)}{:else}<Bot size={HEADER_LOGO_PX} />{/if}
+            {#if store.state === AiState.Busy}<WorkingDot />{:else}<span class="dot {status.dot}" title={status.label} data-testid="ai-state" aria-label={status.label}></span>{/if}
+          </span>
+          {#if chevron}<ChevronDown size={HEADER_CHEVRON_PX} />{/if}
+        {/snippet}
+        {#if !switchable}
+          <div class="agent-trigger static" data-testid="ai-agent">{@render picked(false)}</div>
+        {:else}
+        <Popover.Root bind:open={menu}>
+          <RailTip label={`${current?.label ?? 'Agent'} · change provider`} side="bottom">
+            <Popover.Trigger class="agent-trigger" data-testid="ai-agent" data-switchable="" aria-label="Change provider">
+              {@render picked(true)}
+            </Popover.Trigger>
+          </RailTip>
+          <Popover.Portal>
+            <Popover.Content class="agent-menu" align="start" side="top" sideOffset={6} collisionPadding={8} data-testid="ai-agent-menu">
+              {#each available as agent (agent.id)}
+                <button type="button" class="agent-option" data-testid="ai-agent-option" data-agent={agent.id} onclick={() => pick(agent.id)}>
+                  {@render glyph(agent.id, agent.label, PICKER_LOGO_PX)}
+                  <span class="agent-name">{agent.label}</span>
+                  {#if agent.id === store.agent}<Check size={12} />{/if}
+                  <span class="dot {agent.id === store.agent ? status.dot : 'green'}"></span>
+                </button>
+              {/each}
+              {#if !available.length}<p class="menu-note">No coding agent found on this machine.</p>{/if}
+              {#if missing.length}
+                <p class="menu-label">Not installed ({missing.length})</p>
+                {#each missing as agent (agent.id)}
+                  <div class="agent-option off" data-testid="ai-agent-missing">
+                    {@render glyph(agent.id, agent.label, PICKER_LOGO_PX)}
+                    <span class="agent-name">{agent.label}</span>
+                    <code class="install" title={agent.install}>Install</code>
+                  </div>
+                {/each}
+              {/if}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
+        {/if}
         {#if chipParts.length}
           <Popover.Root open={chipOpen} onOpenChange={(open) => ((chipOpen = open), (chipSheet = model ? Sheet.Models : Sheet.Effort))}>
             <Popover.Trigger class="model-chip" data-testid="ai-model-chip" aria-label="Model and reasoning">
@@ -866,6 +884,7 @@
   </div>
   </div>
   <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />
+  </Tooltip.Provider>
 </div>
 
 {#if zoomed}
@@ -893,6 +912,7 @@
   }
 
   .ai {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -987,19 +1007,77 @@
   }
 
   header {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 0;
+    right: 0;
     display: flex;
     align-items: center;
-    gap: 2px;
-    flex: none;
+    gap: 6px;
     box-sizing: border-box;
     height: var(--rail-top, 40px);
-    margin: 0 -12px;
     padding: 0 12px;
-    border-bottom: 1px solid var(--ui-divider);
+    pointer-events: none;
+  }
+
+  header > :global(*) {
+    pointer-events: auto;
+  }
+
+  header > .spacer {
+    pointer-events: none;
+  }
+
+  header :global(.float) {
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-panel) 85%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+
+  header :global(.float:hover:not(.static)),
+  header :global(.float[data-state='open']),
+  header :global(.float.on) {
+    background: color-mix(in srgb, var(--ui-input-hover) 78%, var(--ui-panel));
+  }
+
+  header :global(.icon.float),
+  header :global(.agent-trigger.float) {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  :global(.agent-chip) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 55%;
+    height: 28px;
+    padding: 0 10px 0 4px;
+    border: 0;
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  :global(.agent-chip.static) {
+    cursor: default;
+  }
+
+  :global(.agent-chip:focus-visible) {
+    outline: 1px solid var(--ui-accent);
   }
 
   .rules-off {
-    margin: 0 -12px;
+    position: absolute;
+    z-index: 2;
+    top: var(--rail-top, 40px);
+    left: 0;
+    right: 0;
+    margin: 0;
     padding: 6px 12px;
     font-size: 12px;
     color: var(--ui-warning, #e8a33d);
@@ -1283,6 +1361,7 @@
   .thread {
     flex: 1;
     min-height: 0;
+    padding-top: var(--rail-top, 40px);
     overflow-y: auto;
     display: flex;
     flex-direction: column;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Pin from '@lucide/svelte/icons/pin';
   import PinOff from '@lucide/svelte/icons/pin-off';
+  import Brain from '@lucide/svelte/icons/brain';
   import Settings from '@lucide/svelte/icons/settings';
   import X from '@lucide/svelte/icons/x';
   import type { ComponentProps } from 'svelte';
@@ -73,10 +74,17 @@
     {#snippet panel()}
       {#if def}<AgentSettings {def} {onsave} {onremove} {tohost} />{/if}
     {/snippet}
+    {#snippet leading()}
+      <RailTip label={pinned ? 'Unpin' : 'Pin to side'} side="bottom"><button type="button" class="icon float" class:on={pinned} aria-label={pinned ? 'Unpin' : 'Pin to side'} aria-pressed={pinned} data-testid="overlay-pin" onclick={onpin}>{#if pinned}<PinOff size={14} />{:else}<Pin size={14} />{/if}</button></RailTip>
+    {/snippet}
+    {#snippet agentMenu(close: () => void)}
+      {#if def}
+        <button type="button" class="menu-row" data-testid="overlay-settings" onclick={() => ((settings = !settings), close())}><Settings size={14} /><span>Agent settings</span></button>
+        <button type="button" class="menu-row" data-testid="overlay-memory" onclick={() => ((settings = true), close())}><Brain size={14} /><span>Memory</span></button>
+      {/if}
+    {/snippet}
     {#snippet actions()}
-      {#if def}<RailTip label="Agent settings" side="bottom"><button type="button" class="icon" class:on={settings} aria-label="Agent settings" aria-pressed={settings} data-testid="overlay-settings" onclick={() => (settings = !settings)}><Settings size={14} /></button></RailTip>{/if}
-      <RailTip label={pinned ? 'Unpin' : 'Pin to side'} side="bottom"><button type="button" class="icon" class:on={pinned} aria-label={pinned ? 'Unpin' : 'Pin to side'} aria-pressed={pinned} data-testid="overlay-pin" onclick={onpin}>{#if pinned}<PinOff size={14} />{:else}<Pin size={14} />{/if}</button></RailTip>
-      <RailTip label="Close (Esc)" side="bottom"><button type="button" class="icon" aria-label="Close" data-testid="overlay-close" onclick={onclose}><X size={14} /></button></RailTip>
+      <RailTip label="Close (Esc)" side="bottom"><button type="button" class="icon float" aria-label="Close" data-testid="overlay-close" onclick={onclose}><X size={14} /></button></RailTip>
     {/snippet}
   </AiPanel>
   <span class="edge" role="separator" aria-orientation="vertical" aria-label="Resize the chat" data-testid="overlay-resize" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (sizing = { x: e.clientX, width }))} onpointermove={drag} onpointerup={drop}></span>
@@ -172,6 +180,25 @@
   .icon.on {
     background: var(--ui-hover);
     color: var(--ui-text);
+  }
+
+  :global(.menu-row) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--ui-hit);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  :global(.menu-row:hover) {
+    background: var(--ui-input-hover);
   }
 
   .overlay > :global(.ai) {
