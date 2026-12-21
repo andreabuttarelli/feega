@@ -12,7 +12,7 @@ const MODES = [
   ...(AUTO_START ? [{ id: 'auto', name: 'Auto', description: 'The agent decides' }, { id: 'bypassPermissions', name: 'Bypass', description: 'No questions' }] : [])
 ];
 const START_MODE = AUTO_START ? 'auto' : 'default';
-const MODELS = [
+const MODELS = process.env.FAKE_MODELS ? JSON.parse(process.env.FAKE_MODELS) : [
   { value: 'sonnet', name: 'Sonnet', description: 'Balanced' },
   { value: 'haiku', name: 'Haiku', description: 'Fast' }
 ];

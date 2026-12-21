@@ -58,6 +58,7 @@
   import Upload from '@lucide/svelte/icons/upload';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
+  import { highlightModels } from './model-highlights';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf } from '../host/governance/action-class';
@@ -222,6 +223,8 @@
   let changesOpen = $state<Record<number, boolean>>({});
   const model = $derived(pickerOf(store.configs, ConfigCategory.Model));
   const effort = $derived(pickerOf(store.configs, ConfigCategory.Effort));
+  const highlighted = $derived(model ? highlightModels(store.agent, model.values, model.current) : { shown: [], more: [] });
+  let moreModels = $state(false);
   const chipParts = $derived(modelChip(store.configs));
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
   const selectionOff = $derived(context !== null && chip === null);
@@ -909,13 +912,27 @@
                 {#if chipSheet === Sheet.Models && model}
                   <p class="sheet-title">Select a model</p>
                   <div class="group">
-                    {#each model.values as value (value.id)}
+                    {#each highlighted.shown as value (value.id)}
                       <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
                         <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                         <span class="grow"></span>
                         {#if value.id === model.current}<Check size={14} />{/if}
                       </button>
                     {/each}
+                    {#if highlighted.more.length}
+                      <button type="button" class="row" data-testid="ai-more-models" aria-expanded={moreModels} onclick={() => (moreModels = !moreModels)}>
+                        <span class="grow">More models</span><ChevronRight size={12} />
+                      </button>
+                    {/if}
+                    {#if moreModels}
+                      {#each highlighted.more as value (value.id)}
+                        <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
+                          <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                          <span class="grow"></span>
+                          {#if value.id === model.current}<Check size={14} />{/if}
+                        </button>
+                      {/each}
+                    {/if}
                   </div>
                   {#if effort}
                     <div class="group">
