@@ -2258,3 +2258,13 @@ Signal: the agent reply appears in lumps, or a code block or table flickers and 
 ### `x ??= {}` on a `$state` record returns the raw object, and writes through it are not reactive
 
 **Signal:** data arrives (the reply is logged) but the rows stay on "Reading…". **Cause:** `const mine = (trees[id] ??= {})` yields the plain object just assigned, not the proxy, so later writes bypass Svelte. **Move:** assign, then read back: `trees[id] ??= {}; const mine = trees[id];`.
+
+### Un cambio di modello via supervisor "riesce" anche quando fallisce
+Segnale: `setConfig` sul client detached non lancia mai, riporta l'errore come evento `Failed`; chi aspetta
+il risultato (es. lo switch al modello nuovo) crede di avercela fatta. Mossa: i comandi di cui serve
+l'esito rifiutano la promise (`refused`), non emettono. Un test con l'agent finto *attraverso* il
+supervisor lo prende; uno diretto su `openAcpAgent` no.
+
+### Un test reale col supervisor in una cartella temporanea lunga non parte, senza errori
+Segnale: la chat nasce e sparisce dopo qualche secondo, "No chats yet". Causa: il socket Unix
+`<FEEGA_RUNS_DIR>/<chat>` supera i 104 caratteri (`/var/folders/...`). Mossa: `FEEGA_RUNS_DIR` sotto `/tmp/xx`.

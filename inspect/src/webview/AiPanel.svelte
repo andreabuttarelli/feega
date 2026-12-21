@@ -59,6 +59,7 @@
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
+  import { lineOf, loadDismissed, saveDismissed } from './upgrade-line';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf } from '../host/governance/action-class';
@@ -89,7 +90,7 @@
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  const PER_CHAT = new Set<ToHost>([ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
+  const PER_CHAT = new Set<ToHost>([ToHost.AiUpgradeSwitch, ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
   const PICKER_LOGO_PX = 18;
   const HEADER_LOGO_PX = 16;
   const HEADER_CHEVRON_PX = 10;
@@ -226,6 +227,12 @@
   const effort = $derived(pickerOf(store.configs, ConfigCategory.Effort));
   const highlighted = $derived(model ? highlightModels(store.agent, model.values, model.current) : { shown: [], more: [] });
   let moreModels = $state(false);
+  let dismissedUpgrades = $state(loadDismissed());
+  const upgradeLine = $derived(lineOf(store.upgrade, store.agent, dismissedUpgrades));
+  const dismissUpgrade = (key: string) => {
+    dismissedUpgrades = new Set([...dismissedUpgrades, key]);
+    saveDismissed(dismissedUpgrades);
+  };
   const chipParts = $derived(modelChip(store.configs));
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
   const selectionOff = $derived(context !== null && chip === null);
@@ -957,6 +964,13 @@
               </Popover.Content>
             </Popover.Portal>
           </Popover.Root>
+        {/if}
+        {#if upgradeLine}
+          <span class="upgrade" data-testid="ai-upgrade">
+            <span class="upgrade-text">{upgradeLine.text}</span>
+            {#if upgradeLine.action}<button type="button" class="upgrade-action" data-testid="ai-upgrade-action" onclick={() => tohost({ kind: ToHost.AiUpgradeSwitch })}>{upgradeLine.action}</button>{/if}
+            {#if upgradeLine.dismissible}<button type="button" class="upgrade-dismiss" aria-label="Dismiss" data-testid="ai-upgrade-dismiss" onclick={() => dismissUpgrade(upgradeLine.key)}><X size={11} /></button>{/if}
+          </span>
         {/if}
       </div>
       <div class="end">
@@ -2258,6 +2272,36 @@
     font-size: var(--ui-text-xs);
     white-space: nowrap;
     cursor: pointer;
+  }
+
+  .upgrade {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .upgrade-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .upgrade button {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .upgrade button:hover {
+    color: var(--ui-text);
   }
 
   :global(.model-chip .muted) {

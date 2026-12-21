@@ -3033,6 +3033,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiState]: aiHeard,
     [ToView.AiEvent]: aiHeard,
     [ToView.AiQueue]: aiHeard,
+    [ToView.AiUpgrade]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
     [ToView.FileRefs]: (m) => fileRefsHeard(m.resolved),
     [ToView.ArtifactData]: (m) => artifactHeard(m.file, m.artifact),
