@@ -797,11 +797,11 @@
           {#if chevron}<ChevronDown size={HEADER_CHEVRON_PX} />{/if}
         {/snippet}
         {#if !switchable}
-          <div class="agent-trigger static" data-testid="ai-agent">{@render picked(false)}</div>
+          <div class="agent-trigger static model-chip" data-testid="ai-agent">{@render picked(false)}</div>
         {:else}
         <Popover.Root bind:open={menu}>
           <RailTip label={`${current?.label ?? 'Agent'} · change provider`} side="bottom">
-            <Popover.Trigger class="agent-trigger" data-testid="ai-agent" data-switchable="" aria-label="Change provider">
+            <Popover.Trigger class="agent-trigger model-chip" data-testid="ai-agent" data-switchable="" aria-label="Change provider">
               {@render picked(true)}
             </Popover.Trigger>
           </RailTip>
