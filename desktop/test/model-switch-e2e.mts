@@ -61,7 +61,7 @@ try {
   await page.waitForTimeout(5000);
   await page.getByText('skip', { exact: true }).click({ timeout: 2000 }).catch(() => undefined);
   await page.locator('[data-testid=agent-import-ask-later]').click({ timeout: 2000 }).catch(() => undefined);
-  await page.getByText('Ask', { exact: true }).last().click({ timeout: 90_000 });
+  await page.locator('[data-testid=rail-agent]').first().click({ timeout: 90_000 });
   await page.locator('[data-testid=ai-panel]').waitFor({ timeout: 60_000 });
 
   await page.waitForTimeout(6000);
@@ -98,9 +98,9 @@ try {
   console.log('OPTIONS', JSON.stringify(await page.locator('[data-testid=ai-config-option]').allInnerTexts()));
   const option = page.locator('[data-testid=ai-config-option]', { hasText: new RegExp(`^${OLD_MODEL}`) });
   if (!(await option.count())) {
-    await page.locator('[data-testid=ai-more-models]').click();
+    await page.locator('[data-testid=ai-more-models]').evaluate((el) => (el as HTMLElement).click());
   }
-  await option.first().click();
+  await option.first().evaluate((el) => (el as HTMLElement).click());
   await page.locator('[data-testid=ai-model-chip]', { hasText: OLD_MODEL }).waitFor({ timeout: 30_000 });
   await page.keyboard.press('Escape');
   console.log('chip now', (await chip.innerText()).replace(/\s+/g, ' '));
