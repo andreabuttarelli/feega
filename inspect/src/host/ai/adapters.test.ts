@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -17,7 +17,7 @@ function setup(fail?: Error) {
       throw fail;
     }
     const prefix = args[args.indexOf('--prefix') + 1];
-    const pkg = args.at(-1)!.replace(/@[^@/]+$/, '');
+    const [pkg] = Object.keys(JSON.parse(readFileSync(join(prefix, 'package.json'), 'utf8')).dependencies);
     const root = join(prefix, 'node_modules', pkg);
     mkdirSync(join(root, 'dist'), { recursive: true });
     writeFileSync(join(root, 'package.json'), JSON.stringify({ bin: { tool: 'dist/index.js' } }));
@@ -34,12 +34,24 @@ describe('the adapter store', () => {
 
     const spec = adapterOf(AcpId.Claude)!;
     expect(t.store.ready(AcpId.Claude)).toBe(true);
-    expect(t.calls[0]).toContain(`${spec.pkg}@${spec.version}`);
+    const folder = readdirSync(t.dir)[0];
+    expect(JSON.parse(readFileSync(join(t.dir, folder, 'package.json'), 'utf8')).dependencies).toEqual({ [spec.pkg]: spec.version });
     expect(t.store.launch(AcpId.Claude)).toEqual({
       command: '/node',
-      args: [join(t.dir, `${spec.pkg.replace('/', '__')}@${spec.version}`, 'node_modules', spec.pkg, 'dist/index.js')],
+      args: [join(t.dir, folder, 'node_modules', spec.pkg, 'dist/index.js')],
       env: NODE.env
     });
+  });
+
+  it('pins the bundled Claude Code of the Claude adapter through an override', async () => {
+    const t = setup();
+
+    await t.store.install(AcpId.Claude);
+
+    const folder = readdirSync(t.dir)[0];
+    const manifest = JSON.parse(readFileSync(join(t.dir, folder, 'package.json'), 'utf8'));
+    expect(manifest.overrides).toEqual(adapterOf(AcpId.Claude)!.overrides);
+    expect(manifest.overrides).toHaveProperty(['@anthropic-ai/claude-agent-sdk']);
   });
 
   it('installs once when asked twice at the same time', async () => {

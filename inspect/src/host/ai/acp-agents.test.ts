@@ -41,7 +41,7 @@ describe('the ACP agent catalog', () => {
     expect(launchOf(AcpId.Gemini)).toEqual({ command: 'gemini', args: ['--acp'] });
     expect(launchOf(AcpId.Grok)).toEqual({ command: 'grok', args: ['agent', 'stdio'] });
     expect(launchOf(AcpId.Claude)).toBeNull();
-    expect(adapterOf(AcpId.Claude)).toEqual({ pkg: '@agentclientprotocol/claude-agent-acp', version: '0.110.0' });
+    expect(adapterOf(AcpId.Claude)).toEqual({ pkg: '@agentclientprotocol/claude-agent-acp', version: '0.119.0', overrides: { '@anthropic-ai/claude-agent-sdk': '0.3.354' } });
   });
 
   it('launches the agents added from the ACP list the way their docs say', () => {

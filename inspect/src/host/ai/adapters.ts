@@ -52,7 +52,11 @@ export const adapters = ({ dir, node, npm }: AdapterDeps): Adapters => {
     return found;
   };
 
-  const folderOf = (id: AcpId): string => `${spec(id).pkg.replace('/', '__')}@${spec(id).version}`;
+  const folderOf = (id: AcpId): string => {
+    const { pkg, version, overrides = {} } = spec(id);
+    const pins = Object.values(overrides).map((pin) => `+${pin}`).join('');
+    return `${pkg.replace('/', '__')}@${version}${pins}`;
+  };
 
   const prefixOf = (id: AcpId): string => join(dir, folderOf(id));
 
@@ -69,7 +73,10 @@ export const adapters = ({ dir, node, npm }: AdapterDeps): Adapters => {
     mkdirSync(dir, { recursive: true });
     prune();
     rmSync(prefixOf(id), { recursive: true, force: true });
-    await npm(['install', '--prefix', prefixOf(id), ...NPM_FLAGS, `${spec(id).pkg}@${spec(id).version}`]);
+    const { pkg, version, overrides } = spec(id);
+    mkdirSync(prefixOf(id), { recursive: true });
+    writeFileSync(join(prefixOf(id), 'package.json'), JSON.stringify({ name: 'feega-adapter', private: true, dependencies: { [pkg]: version }, ...(overrides && { overrides }) }));
+    await npm(['install', '--prefix', prefixOf(id), ...NPM_FLAGS]);
     writeFileSync(join(prefixOf(id), READY_MARKER), '');
   };
 
