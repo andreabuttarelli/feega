@@ -1028,8 +1028,8 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 56px;
-    background: linear-gradient(to bottom, var(--ui-panel) 25%, transparent);
+    height: 84px;
+    background: linear-gradient(to bottom, var(--ui-panel) 52px, transparent 84px);
     pointer-events: none;
   }
 
@@ -1373,7 +1373,7 @@
   .thread {
     flex: 1;
     min-height: 0;
-    padding-top: var(--rail-top, 40px);
+    padding-top: 60px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
