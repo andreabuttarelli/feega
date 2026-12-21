@@ -14,7 +14,7 @@ const LABEL = { fontFamily: face.strong, fontSize: font.body };
 
 const LOOKS: Record<ButtonLook, Look> = {
   [ButtonLook.Primary]: { box: { height: 44, backgroundColor: color.primary }, text: { ...LABEL, color: color.primaryInk } },
-  [ButtonLook.Quiet]: { box: { height: 44, backgroundColor: color.card }, text: { ...LABEL, color: color.text } },
+  [ButtonLook.Quiet]: { box: { height: 44, backgroundColor: color.tile }, text: { ...LABEL, color: color.text } },
   [ButtonLook.Link]: { box: { height: 32 }, text: { ...LABEL, fontFamily: face.body, fontSize: font.md, color: color.text2 } }
 };
 
