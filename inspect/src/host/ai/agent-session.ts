@@ -69,6 +69,7 @@ export type AgentSession = {
   send: (prompt: string, images?: Picture[]) => Promise<void>;
   cancel: () => Promise<void>;
   steer?: (prompt: string, images?: Picture[]) => Promise<boolean>;
+  flush?: () => void;
   answer: (id: string, optionId: string | null) => void;
   setMode: (id: string) => Promise<void>;
   setConfig: (id: string, value: string) => Promise<void>;

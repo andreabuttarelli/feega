@@ -74,4 +74,12 @@ describe('coalesced', () => {
 
     expect(sent).toEqual([text('x'), done]);
   });
+
+  it('hands over the text still waiting for the next frame when asked to flush', () => {
+    emit(text('kept growing.'));
+
+    emit.flush();
+
+    expect(sent).toEqual([text('kept growing.')]);
+  });
 });

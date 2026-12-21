@@ -1311,7 +1311,7 @@
   }
 
   :global(.agent-menu) {
-    z-index: 40;
+    z-index: var(--ui-z-popover);
     display: flex;
     flex-direction: column;
     gap: 2px;

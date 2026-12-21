@@ -715,12 +715,16 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     const { body } = await bodyOf(chat, input);
+    const refs = await deps.images.save(input.images);
+    session.flush?.();
+    record.items = said(record.items, input.text, input.context, refs, input.by);
+    const sent = record.items.at(-1)!;
     const injected = await session.steer(await framed(chat, body), input.images);
     if (!injected) {
+      record.items = record.items.filter((item) => item !== sent);
+
       return false;
     }
-    const refs = await deps.images.save(input.images);
-    record.items = said(record.items, input.text, input.context, refs, input.by);
     record.updatedAt = deps.now();
     refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, data: input.images[i]!.data }));
     persist();
