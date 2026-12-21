@@ -183,3 +183,96 @@ describe('the user\'s own Claude Code', () => {
     expect(t.calls[0]).not.toContain('--omit=optional');
   });
 });
+
+describe('the self-updating SDK copy', () => {
+  const SDK = '@anthropic-ai/claude-agent-sdk';
+  const baseline = adapterOf(AcpId.Claude)!.overrides![SDK];
+  const sdkOf = (dir: string) => readdirSync(dir).filter((name) => name.includes('+'));
+  const ok = { smoke: async () => true };
+
+  it('installs the newest release side by side, makes it current and keeps the previous one', async () => {
+    const t = setup(undefined, { ...ok, published: async () => [baseline, '0.3.999'], now: () => 1 });
+    await t.store.install(AcpId.Claude);
+
+    expect(await t.store.update(AcpId.Claude)).toBe(true);
+
+    expect(sdkOf(t.dir)).toHaveLength(2);
+    expect(t.store.launch(AcpId.Claude).args[0]).toContain('+0.3.999');
+  });
+
+  it('stays on the last working copy when the smoke test fails', async () => {
+    const t = setup(undefined, { smoke: async () => false, published: async () => ['0.3.999'], now: () => 1 });
+    await t.store.install(AcpId.Claude);
+    const before = t.store.launch(AcpId.Claude);
+
+    expect(await t.store.update(AcpId.Claude)).toBe(false);
+
+    expect(t.store.launch(AcpId.Claude)).toEqual(before);
+    expect(sdkOf(t.dir)).toHaveLength(1);
+  });
+
+  it('stays silent when the registry is unreachable', async () => {
+    const t = setup(undefined, { ...ok, published: async () => { throw new Error(OFFLINE); }, now: () => 1 });
+    await t.store.install(AcpId.Claude);
+
+    expect(await t.store.update(AcpId.Claude)).toBe(false);
+  });
+
+  it('looks again only after a few hours, and not at all when switched off', async () => {
+    let lookups = 0;
+    const published = async () => { lookups += 1; return [baseline]; };
+    const clock = { at: 1 };
+    const t = setup(undefined, { ...ok, published, now: () => clock.at });
+    await t.store.install(AcpId.Claude);
+
+    await t.store.update(AcpId.Claude);
+    await t.store.update(AcpId.Claude);
+    expect(lookups).toBe(1);
+    clock.at += 5 * 60 * 60 * 1000;
+    await t.store.update(AcpId.Claude);
+    expect(lookups).toBe(2);
+
+    const off = setup(undefined, { ...ok, published, now: () => clock.at, updates: () => false });
+    await off.store.install(AcpId.Claude);
+    await off.store.update(AcpId.Claude);
+    expect(lookups).toBe(2);
+  });
+
+  it('lets a second window wait while the first one downloads', async () => {
+    const t = setup(undefined, { ...ok, published: async () => ['0.3.999'], now: () => 5 });
+    await t.store.install(AcpId.Claude);
+    writeFileSync(join(t.dir, 'sdk-update.lock'), '5');
+
+    expect(await t.store.update(AcpId.Claude)).toBe(false);
+  });
+
+  it('skips the download when the own Claude Code is already the newest', async () => {
+    const own = { path: '/bin/claude', version: '2.1.999' };
+    const t = setup(undefined, { ...ok, own: () => own, published: async () => ['0.3.360'], now: () => 1 });
+    await t.store.install(AcpId.Claude);
+    const calls = t.calls.length;
+
+    expect(await t.store.update(AcpId.Claude)).toBe(false);
+    expect(t.calls.length).toBe(calls);
+  });
+
+  it('deletes everything but the current and the previous copy', async () => {
+    let versions = ['0.3.998'];
+    let clock = 1;
+    const t = setup(undefined, { ...ok, published: async () => versions, now: () => clock });
+    await t.store.install(AcpId.Claude);
+
+    await t.store.update(AcpId.Claude);
+    versions = ['0.3.999'];
+    clock += 5 * 60 * 60 * 1000;
+    await t.store.update(AcpId.Claude);
+    versions = ['0.3.1000'];
+    clock += 5 * 60 * 60 * 1000;
+    await t.store.update(AcpId.Claude);
+
+    const left = sdkOf(t.dir);
+    expect(left).toHaveLength(2);
+    expect(left.some((name) => name.endsWith('+0.3.1000'))).toBe(true);
+    expect(left.some((name) => name.endsWith('+0.3.999'))).toBe(true);
+  });
+});

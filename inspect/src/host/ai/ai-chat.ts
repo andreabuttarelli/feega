@@ -1239,6 +1239,7 @@ export function aiChat(deps: AiChatDeps) {
       }
       announce();
     }
+    rows.filter((r) => r.state === AdapterState.Ready).forEach((r) => void deps.adapters.update?.(r.agent));
   }
 
   function open(id: string, request?: string) {
