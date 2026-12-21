@@ -16,7 +16,7 @@ function Routes() {
   const ready = demo || signedIn;
 
   return (
-    <Stack screenOptions={{ headerStyle: { backgroundColor: brand.bg }, headerShadowVisible: false, headerTintColor: brand.ink, contentStyle: { backgroundColor: color.backdrop } }}>
+    <Stack screenOptions={{ headerStyle: { backgroundColor: brand.bg }, headerShadowVisible: false, headerTintColor: brand.ink, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.backdrop } }}>
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
       <Stack.Protected guard={!onboarded && !signedIn && !demo}>
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />
