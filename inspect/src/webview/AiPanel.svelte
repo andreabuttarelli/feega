@@ -1021,6 +1021,18 @@
     pointer-events: none;
   }
 
+  header::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 56px;
+    background: linear-gradient(to bottom, var(--ui-panel) 25%, transparent);
+    pointer-events: none;
+  }
+
   header > :global(*) {
     pointer-events: auto;
   }
@@ -1031,7 +1043,7 @@
 
   header :global(.float) {
     border-radius: var(--ui-radius-full);
-    background: color-mix(in srgb, var(--ui-panel) 85%, transparent);
+    background: color-mix(in srgb, var(--ui-panel) 94%, transparent);
     -webkit-backdrop-filter: blur(16px);
     backdrop-filter: blur(16px);
   }
