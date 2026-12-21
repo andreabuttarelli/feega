@@ -47,11 +47,34 @@ describe('a resting frame', () => {
     expect(ran).toBe(true);
   });
 
-  it('leaves CSS animations running, so an element remounted by HMR still finishes its entrance', () => {
+  it('pauses running animations while resting and plays them again on wake', () => {
     const { win } = pageWindow();
-    restable(win).rest(true);
+    const animation = () => {
+      const a = { playState: 'running', pause: () => (a.playState = 'paused'), play: () => (a.playState = 'running') };
+      return a;
+    };
+    const running = animation();
+    const finished = { ...animation(), playState: 'finished' };
+    Object.assign(win.document, { getAnimations: () => [running, finished] });
+    const frame = restable(win);
 
-    expect(win.document.querySelectorAll('style')).toHaveLength(0);
+    frame.rest(true);
+    const whileResting = running.playState;
+    frame.rest(false);
+
+    expect({ whileResting, awake: running.playState, finished: finished.playState }).toEqual({ whileResting: 'paused', awake: 'running', finished: 'finished' });
+  });
+
+  it('does not touch an animation the page paused itself', () => {
+    const { win } = pageWindow();
+    const own = { playState: 'paused', pause: () => undefined, play: () => (own.playState = 'running') };
+    Object.assign(win.document, { getAnimations: () => [own] });
+    const frame = restable(win);
+
+    frame.rest(true);
+    frame.rest(false);
+
+    expect(own.playState).toBe('paused');
   });
 
   it('forgets a held frame the page cancels', () => {
