@@ -9,7 +9,7 @@ import { WakeResult, approve, wake, type WakePorts } from './wake';
 
 const request = (fingerprint: string): ProposalRequest => ({ agent: 'developer', signal: { kind: SignalKind.NewCommits, project: 'app', route: '/', fingerprint } });
 
-type Setup = { data?: Proposal[]; due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings>; capped?: string };
+type Setup = { data?: Proposal[]; due?: ProposalRequest[]; changed?: boolean; locked?: boolean; touches?: boolean; settings?: Partial<WakeSettings>; capped?: string; off?: string };
 
 function spy(setup: Setup = {}) {
   const calls: string[] = [];
@@ -43,6 +43,7 @@ function spy(setup: Setup = {}) {
     },
     spend: { admit: async (role) => (asked.push(role), setup.capped ?? null) },
     data: async () => (calls.push('data'), setup.data ?? []),
+    start: async () => setup.off ?? null,
     save: async (p) => void saved.push(p),
     now: () => '2026-12-20T10:00:00.000Z',
     newId: () => 'abc12345'
@@ -66,6 +67,15 @@ describe('wake and the spending caps', () => {
 
     expect(await approve(ports, request('a'))).toBeNull();
     expect(asked).toEqual(['developer']);
+    expect(calls).toEqual(['free']);
+  });
+});
+
+describe('an approved request for an agent that is Off', () => {
+  it('runs nothing', async () => {
+    const { ports, calls } = spy({ off: 'Developer is off and not available. Ask the user to turn it on.' });
+
+    expect(await approve(ports, request('a'))).toBeNull();
     expect(calls).toEqual(['free']);
   });
 });

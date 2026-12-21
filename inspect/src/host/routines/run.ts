@@ -17,6 +17,7 @@ export type RunPorts = {
   ask: (offer: Offer) => Promise<unknown>;
   now: () => number;
   runs: { load: (id: string) => Promise<Run[]>; append: (id: string, run: Run) => Promise<void> };
+  working?: { began: (id: string) => void; ended: (id: string) => void };
 };
 
 type Input = { context: string; untrusted?: string };
@@ -74,6 +75,11 @@ export async function runRoutine(ports: RunPorts, routine: Routine, event: Routi
     return run;
   };
 
+  const off = TRIGGERS[event.kind].alone ? await ports.wake.start?.(routine.agent) : null;
+  if (off) {
+    return finish(Outcome.AgentOff, { note: off });
+  }
+
   const used = usedToday(await ports.runs.load(routine.id), now);
   if (used.runs >= routine.limits.runsPerDay) {
     return finish(Outcome.OverRuns);
@@ -96,8 +102,11 @@ export async function runRoutine(ports: RunPorts, routine: Routine, event: Routi
       return await finish(Outcome.OverRuns, { note: capped });
     }
 
+    ports.working?.began(routine.id);
+
     return await started(ports, routine, event, { digest, tokenCap: routine.limits.tokensPerDay - used.tokens }, finish);
   } finally {
+    ports.working?.ended(routine.id);
     await ports.wake.lock.free();
   }
 }

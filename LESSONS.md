@@ -2,7 +2,25 @@
 
 Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa riconoscere, e la mossa che li risolve. Una sezione per tema. Una lezione nova entra qui nel commit che l'ha pagata.
 
+## Agenti e adapter
+
+### A new model is in the CLI, not in the adapter
+**Signal:** a model exists (Opus 5.6) and the picker still says the old one. **Cause:** the model list and the `opus` alias come from the Claude Code that the adapter runs, which is the SDK's bundled copy unless `CLAUDE_CODE_EXECUTABLE` names another. The adapter pin and the bundled CLI move apart, and the exact id (`claude-opus-5-6`) works on old CLIs while the alias does not. **Move:** check with a raw ACP `session/new` which `configOptions` model values a given CLI reports (`own-claude-live.mts` shows the real path), prefer the user's own CLI through the env var in `acp-agents.ts`, and treat the bundled one as a fallback. Replacing the CLI file mid-turn (unlink, in-place write, remove) did not break a running turn on macOS.
+
 ## Ambiente e worktree
+
+### Un bundle esbuild che arriva a `react-docgen` muore su `@babel/preset-typescript`
+Segnale: `npm run dev` in `desktop/` (o la build di `inspect/`/`npx/`) cade con `Could not resolve
+"@babel/preset-typescript/package.json"` da `@babel/core/lib/config/files/module-types.js`. `@babel/core`
+lo richiede solo per i config `.cts`, ma esbuild lo segue. Mossa: `'@babel/preset-*'` negli `external`
+di ogni bundle che importa `packages/source-map/src/component-props.ts`; le PR verso dev non hanno CI,
+quindi prova `node desktop/build.mjs` prima del merge.
+
+### Un nuovo `ToView` senza riga in `App.svelte` non arriva alla UI
+Segnale: la suite verde, il host posta il messaggio, la webview non disegna nulla (la coda dei messaggi
+non mostrava i bolle). La tabella dei gestori in `App.svelte` ignora in silenzio un tipo che non conosce.
+Mossa: ogni `ToView` nuovo ha una riga nella tabella di `App.svelte` e in `view-filter.ts`; solo uno
+screenshot del harness (`inspect/test/*-shots.mts`) lo prende.
 
 ### Un pacchetto nuovo in `packages/` senza lockfile rompe `npm ci` per tutti
 Segnale: dopo un pull, `npm ci` muore con `EUSAGE` e `Missing: @feega/<nome>@0.0.0 from lock file`.
@@ -2188,3 +2206,48 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## The canvas frames and the editor share one renderer, and the panel's fps hides it
 **Signal:** `landing-perf.mts` canvas pan holds 60 fps p50 in the panel while 27 long tasks (1.8 s) pile up at x4 and one renderer process holds 2.2 GB and all the CPU; the heaviest tasks are `TimerFire` from `bridge.js`. **Cause:** the panel and its same-site frames run in one renderer, the hovered frame was never at rest, and rest held only `requestAnimationFrame`. **Move:** read the long tasks and the per-process CPU (`cpu`, `cpuTotalS`, `rssTotalMb` in the results), not just the panel fps. A frame rests while the canvas moves and pauses its animations. `PANEL_HOST=localhost` serves the panel from another site than the frames, to try them in separate processes.
+
+## Grey rectangles and lag on a canvas of tall live frames
+**Signal:** a trace of the desktop app on `landing/` shows ~200 drawing layers, ~1.5 Gpx of layer area, 1.5 GB of tile memory, and layers of 44k to 80k px. **Cause:** `border-radius: inherit` on the frame's `iframe` and `.shot` clips a 25k px page with a rounded rect, and the compositor gives it a render pass the size of the page. **Move:** round the corners with four small cover pieces (`.corner`) and keep `border-radius` only on the shell around a checkerboard (`.snug`). Measure with `desktop/test/repro.mts` style runs (`layerMpx`, `hugeLayers`, `tileMemPeakMb`), not by eye. Culling sections inside the frame did not move those numbers.
+
+## dev goes red between releases because CI runs only on main and release PRs
+**Signal:** the release PR to main fails on tests nobody touched: docs covers missing, a local `undo` shadowing the imported one (stack overflow in every framework e2e), a test that expects the Ask prompt while the default is Auto, `GITHUB_ACTIONS` making the telemetry notice "automated", the agent turn diff listing `.feega/chats`, a billing harness stub without the Stripe Sync columns. **Move:** open the release PR early and read every red job; run `node --experimental-transform-types landing/scripts/docs-covers.ts` after adding docs pages and keep only the new files; a test that depends on a default sets it explicitly; a test that stubs the automation env clears every marker in `AUTOMATION_MARKERS`.
+
+## The background count misses subagents, or counts every tool call
+
+**Signal:** the indicator stays at 0 while Claude Code runs Task calls, or counts reads and greps as agents. **Cause:** a subagent is an ordinary ACP `tool_call` titled with its description (never `Task`), kind `think`; only `_meta.claudeCode.toolName` (`Task`, `Agent`) or `rawInput.subagent_type` marks it, and the calls it makes carry `_meta.claudeCode.parentToolUseId`. A `tool_call_update` repeats none of this. **Move:** `toolOf` in `acp-session.ts` keeps `subagent` and `parent` from the first call; `subagentTracker` counts while the call is pending or running. Test: `marks the Task calls as subagents and their child calls with the parent`.
+
+## A harness shot that picks an element waits 30 s in a fresh worktree
+
+**Signal:** `locator.boundingBox: Timeout 30000ms` on `pickAt(h1)` while the fixture dev server never paints the frame. **Move:** a shot that only needs the agent panel skips `pickAt`; the rail and the chat work without a selection. In a fresh worktree the webview and launcher come from `inspect/build.mjs` (the extension bundle step fails without `@babel/preset-typescript` until dev has the externals fix).
+
+### The webview harness has its own host handlers: a new `ToHost` message does nothing in a screenshot run until `inspect/test/harness.mts` answers it
+**Signal:** a feature works in unit tests and the shots show it missing (paths stay plain text, no reply message). **Move:** add the handler to the harness next to `AiImageGet`. Also: `PANEL_PORT` moves the harness when another agent holds 5999, and `node build.mjs` needs `npm i --no-save @babel/preset-typescript` in a fresh worktree.
+
+## A real-session e2e of the agent worktrees sees no page cards, then no agent
+
+**Signal:** `[data-testid=pages-canvas] [data-key^="/::"] iframe` never appears, or the new worktree fails with "the agent supervisor did not start". **Cause:** starting an agent task puts the editor in Flows (placeholder cards only), and the default `feega.agents.keepRunning` is `always`, which needs the detached supervisor. **Move:** click `design-mode` before reading frames; write `feega.agents.keepRunning: whileOpen` into `FEEGA_SETTINGS_FILE`; put a fake `opencode` script on a PATH that still has `node` (`inspect/test/live-worktrees-e2e.mts`).
+
+### Chat replies arrive in big blocks, or jump while they grow
+Signal: the agent reply appears in lumps, or a code block or table flickers and repaints on every chunk. Check the adapter first: `claude-agent-acp` sets `includePartialMessages: true` itself and `codex-acp` forwards `item/agentMessage/delta`, so the chunks arrive small. The loss is in Feega: one `postMessage` and one whole-message `{@html}` per chunk. Move: `chunk-coalescer.ts` joins Text/Thought chunks within one frame (16 ms) and flushes before any other event; `markdownParts` splits at blank lines outside fences so finished blocks keep their DOM and only the live tail repaints. Guards: `chunk-coalescer.test.ts`, `does not touch a finished paragraph while the next one grows` in `ai-stream.dom.test.ts`, shots in `inspect/test/ai-stream-shots.mts`.
+
+## The main agent waits for its subagent, and the chat looks stuck
+**Signal:** the chat stays Busy and the composer waits while a Task or Agent call runs. **Cause:** not Feega. The ACP `session/prompt` of Claude Code returns only when the turn ends, and a foreground Task call is part of the turn; Feega hears its calls live (`keeps the turn open while a foreground Task call runs, and still hears the calls it makes`). **Move:** work that should not hold the turn goes through `feega_delegate`, which starts another chat (own worktree by default) and returns at once; its result comes back through `converse`, so an idle parent gets a new prompt and a busy one gets it after its turn. A run in flight counts as `running` from the call (`delegating`), not from the first `busy`, or the indicator and the limit miss the gap while the agent connects.
+
+## Steering never reached Claude Code or Codex: chats run behind the detached supervisor
+**Signal:** a message sent mid-turn shows as queued and arrives only at turn end, although `claude-agent-acp` and `codex-acp` both advertise `_meta.steering.supported` and answer `injected` in flight. **Cause:** `keepRunning` defaults to `always`, so every chat opens through `detached/client.ts`, whose session had no `steer` and whose wire had no steer op; the in-process tests passed because they open `openAcpAgent` directly. **Move:** a delivery feature is tested through `detachedRuns` as well (`steers a running turn through the supervisor`). Mid-turn delivery for non-steering agents interrupts at the next step (`step.ts`), never inside a file write or while a subagent runs.
+
+## Opening a second Feega window killed the first one agent run
+**Signal:** a chat fails mid-turn with `the agent supervisor stopped` while another Feega, desktop or editor, was just opened on a different project. **Cause:** `~/.feega/runs` is shared by every project; `reattach()` stopped any live run whose chat it did not know, so the second window stopped the first window run. **Move:** only stop a run whose `cwd` is inside this project (`leaves alone the run of a chat that belongs to another project`). Tests that open two hosts give them different roots.
+
+## A board in one iframe freezes the canvas, and its script is dead in the panel
+
+**Signal:** after one click on a board item, wheel and pinch no longer pan or zoom the canvas (the first version), or items never move and nothing reaches Properties in VS Code and the desktop app (#4071). **Cause:** the board was one `srcdoc` iframe. Once the pointer is over an iframe, wheel and pointer events go to its own document and never reach the canvas listener; and a `srcdoc` iframe inherits the panel CSP (`script-src 'nonce-…'`, `panel-html.ts`), so its inline `<script>` never runs while `test/harness.mts`, which has no CSP, passes. **Move:** render items as native canvas nodes, and give only a real app view or graphic frame its own iframe with `pointer-events: none` until it is entered; never put a script in a srcdoc page. Test: `desktop/test/boards-e2e.mts` clicks every item kind in the built desktop app and asserts pan and zoom still work with the pointer over it. Credit: the CSP diagnosis comes from #4071.
+
+### A Svelte `Map` of stores renders once and never again
+
+**Signal:** a window or column whose chat store is created in an effect never appears, while the model says it is open. **Cause:** the template reads `stores.get(slug)` from a plain `Map`, which is not reactive; the first render sees `null`. **Move:** read a reactive value (the `$state` slug list) in the same getter (`chat-windows.svelte.ts`, `store`). Same file: `claimNext` has one slot, so create chat stores one at a time and wait for `store.chat`.
+
+### A render error in a rarely used branch freezes every later update
+
+**Signal:** after a resize, a docked chat keeps its old size, the page stays responsive, and the console shows an unrelated error such as `PanelLeft is not defined`. **Cause:** the phone layout was keyed off the canvas width, a docked chat narrowed the canvas into it, and its template used an icon nobody imported; Svelte aborts the flush at the first render error. **Move:** read `pageerror` in the Playwright script and key layout switches off the window width, not the space a panel leaves.

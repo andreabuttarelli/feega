@@ -1,6 +1,10 @@
 import type { TalkEvent } from './talk/timeline';
+import type { SessionRow } from './host/import-chat/list';
+import type { Origin } from './host/import-chat/plan';
+import type { ImportSource } from './host/import-chat/sources';
 import type { Finding } from './host/ask-first/starters';
 import type { AgentDef } from './agents/agent-def';
+import type { AgentState } from './agents/agent-state';
 import type { FoundView } from './agents/agent-import/found';
 import type { AgentPoint } from './agents/agent-point';
 import type { CanvasShotAsk } from './agents/canvas-shot';
@@ -8,9 +12,11 @@ import type { SessionView } from './host/git-session/view';
 import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/edit-destination/destination';
 import type { Entered } from './host/agent-runs/entry';
 import type { RunView } from './host/agent-runs/run-view';
+import type { SubagentView } from './host/ai/subagents';
 import type { TreeSwitch } from './host/tree-switch';
 import type { ProposedSkill } from './host/ai/skills/skill-proposals';
 import type { AgentTools } from './host/ai/agent-tools-types';
+import type { QueuedView } from './host/ai/message-queue';
 import type { Scope as MemoryScope } from './memory/memory-log';
 import type { MemoryView } from './memory/memory-view';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
@@ -52,6 +58,7 @@ import type { CellWrite, Table as TranslationTable } from '@feega/site-text/i18n
 import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
 import type { BlockKind } from './host/content/blocks';
 import type { CollectionView, EntryAsk, EntryReply } from '../../packages/md-collections/src/types';
+import type { Ask as BoardAsk, Reply as BoardReply } from '../../packages/boards/src/files';
 import type { AuditScope, DesignAuditResult } from './host/design-audit/design-audit';
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
@@ -382,6 +389,11 @@ export type TargetFacts = { target: DeployTarget; ready: boolean; prompt: string
 
 export type DeployFailure = { target: DeployTarget; log: string[] };
 
+export enum FileShow {
+  Reveal = 'reveal',
+  Open = 'open'
+}
+
 export enum ToHost {
   Publish = 'publish',
   PublishInfo = 'publish-info',
@@ -477,6 +489,7 @@ export enum ToHost {
   SkillHintNever = 'skill-hint-never',
   ImageChoose = 'image-choose',
   ImageUpload = 'image-upload',
+  ImagesList = 'images-list',
   ImageReplace = 'image-replace',
   Wiring = 'wiring',
   Classes = 'classes',
@@ -552,6 +565,7 @@ export enum ToHost {
   DesignAuditInstall = 'design-audit-install',
   CollectionsList = 'collections-list',
   Entry = 'entry',
+  Boards = 'boards',
   ContentInsert = 'content-insert',
   ContentMedia = 'content-media',
   ContentUpload = 'content-upload',
@@ -588,6 +602,9 @@ export enum ToHost {
   Cursor = 'cursor',
   View = 'view',
   AiList = 'ai-list',
+  ImportList = 'import-list',
+  ImportSession = 'import-session',
+  ImportText = 'import-text',
   ApprovalsList = 'approvals-list',
   AgentDefsList = 'agent-defs-list',
   AgentDefSave = 'agent-def-save',
@@ -595,6 +612,8 @@ export enum ToHost {
   AgentsFoundList = 'agents-found-list',
   AgentImportAdd = 'agent-import-add',
   AgentImportIgnore = 'agent-import-ignore',
+  AgentImportRestore = 'agent-import-restore',
+  AgentStateSet = 'agent-state-set',
   AgentImportAsked = 'agent-import-asked',
   AgentImportRescan = 'agent-import-rescan',
   AiStart = 'ai-start',
@@ -607,6 +626,8 @@ export enum ToHost {
   AiPickImage = 'ai-pick-image',
   AiImageGet = 'ai-image-get',
   AiCancel = 'ai-cancel',
+  AiQueueEdit = 'ai-queue-edit',
+  AiQueueRemove = 'ai-queue-remove',
   DictateProbe = 'dictate-probe',
   VoiceAccept = 'voice-accept',
   DictateStart = 'dictate-start',
@@ -625,6 +646,8 @@ export enum ToHost {
   MemoryDecide = 'memory-decide',
   AiOpen = 'ai-open',
   OpenFile = 'open-file',
+  ArtifactGet = 'artifact-get',
+  ShowFile = 'show-file',
   FileRefs = 'file-refs',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
@@ -661,6 +684,14 @@ export enum ToHost {
   GitBranchNew = 'git-branch-new',
   GitCheckoutCommit = 'git-checkout-commit',
   GitOpenWorktree = 'git-open-worktree',
+  Trees = 'trees',
+  TreeTask = 'tree-task',
+  TreeOpen = 'tree-open',
+  TreeReview = 'tree-review',
+  TreeMerge = 'tree-merge',
+  TreeDiscard = 'tree-discard',
+  TreeCompare = 'tree-compare',
+  TreeWarm = 'tree-warm',
   EmailAnswer = 'email-answer'
 }
 
@@ -742,6 +773,50 @@ export type CommitRow = { sha: string; short: string; subject: string; author: s
 
 export type BranchView = { state: GitState; branch: string | null; detached: string | null; dirty: number; branches: BranchRow[]; worktrees: WorktreeRow[]; commits: CommitRow[]; canOpenWorktree: boolean };
 
+export enum TreeChatState {
+  Idle = 'idle',
+  Running = 'running'
+}
+
+export enum ClosedReason {
+  Merged = 'merged',
+  Removed = 'removed'
+}
+
+export enum MergeMode {
+  FastForward = 'fast-forward',
+  Commit = 'commit'
+}
+
+export enum RunPhase {
+  Working = 'working',
+  Review = 'review',
+  Other = 'other'
+}
+
+export type TreeChat = { id: string; title: string; at: number; state: TreeChatState };
+
+export type TreeRow = { path: string | null; branch: string; current: boolean; primary: boolean; running: boolean; pr: { number: number; url: string } | null; run: RunPhase | null; chats: TreeChat[] };
+
+export type ClosedRow = { name: string; reason: ClosedReason };
+
+export type TreesView = { state: GitState; base: string | null; trees: TreeRow[]; closed: ClosedRow[]; gh: boolean };
+
+export type FileStat = { path: string; added: number | null; removed: number | null };
+
+export type TreeReview = { base: string; path: string; branch: string; files: FileStat[]; ahead: number; behind: number; clean: boolean; canFastForward: boolean };
+
+export enum PreviewState {
+  Idle = 'idle',
+  Starting = 'starting',
+  Ready = 'ready',
+  Failed = 'failed'
+}
+
+export type TreeActivity = { chat: string; path: string; what: string; file: string | null; route: string | null; at: number; done: boolean };
+
+export type TreePreview = { path: string; state: PreviewState; url: string | null; port: number | null; reason: string | null };
+
 export type LaterEdit = { file: string; text: string };
 
 export enum DiffLineKind {
@@ -784,9 +859,9 @@ export type { SettingsSnapshot };
 
 export type ChangeRow = { project?: string; id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
-export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
+export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: { list: { slug: string; state: string; back: string; rect: { x: number; y: number; w: number; h: number }; dockWidth: number }[]; order: string[]; width?: number; preview?: boolean }; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number };
 
-export type ChatRow = { id: string; agent: AcpId; slug: string | null; title: string; last?: string; updatedAt: number; running: boolean };
+export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -909,6 +984,7 @@ export enum ToView {
   SkillHint = 'skill-hint',
   TelemetryNotice = 'telemetry-notice',
   ImageSaved = 'image-saved',
+  ProjectImages = 'project-images',
   Wiring = 'wiring',
   Classes = 'classes',
   Comments = 'comments',
@@ -944,6 +1020,7 @@ export enum ToView {
   TalkDone = 'talk-done',
   Partial = 'partial',
   AiEvent = 'ai-event',
+  AiQueue = 'ai-queue',
   SkillProposals = 'skill-proposals',
   AgentTools = 'agent-tools',
   Memory = 'memory',
@@ -951,14 +1028,18 @@ export enum ToView {
   Undone = 'undone',
   Patch = 'patch',
   AiPolicy = 'ai-policy',
+  ArtifactData = 'artifact-data',
   FileRefs = 'file-refs',
   AiChats = 'ai-chats',
+  ImportSessions = 'import-sessions',
+  ImportResult = 'import-result',
   Approvals = 'approvals',
   AiChat = 'ai-chat',
   AiImagePicked = 'ai-image-picked',
   AiImageData = 'ai-image-data',
   Visual = 'visual',
   AgentRuns = 'agent-runs',
+  Subagents = 'subagents',
   AgentEntered = 'agent-entered',
   TreeSwitch = 'tree-switch',
   Alert = 'alert',
@@ -980,6 +1061,11 @@ export enum ToView {
   GitResult = 'git-result',
   GitBranches = 'git-branches',
   GitBranchResult = 'git-branch-result',
+  Trees = 'trees',
+  TreeResult = 'tree-result',
+  TreeReview = 'tree-review',
+  TreePreview = 'tree-preview',
+  TreeActivity = 'tree-activity',
   GitPr = 'git-pr',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
@@ -1006,6 +1092,9 @@ export enum ToView {
   DesignFindings = 'design-findings',
   Collections = 'collections',
   EntryReply = 'entry-reply',
+  BoardsReply = 'boards-reply',
+  BoardsChanged = 'boards-changed',
+  BoardOpen = 'board-open',
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
@@ -1166,6 +1255,7 @@ export type HostMessage =
   | { kind: ToHost.SkillHintNever }
   | { kind: ToHost.ImageChoose }
   | { kind: ToHost.ImageUpload; name: string; data: string }
+  | { kind: ToHost.ImagesList }
   | { kind: ToHost.ImageReplace; at: string; name?: string; data?: string }
   | { kind: ToHost.Wiring; at: string; instance?: number }
   | { kind: ToHost.Classes; at: string }
@@ -1241,6 +1331,7 @@ export type HostMessage =
   | { kind: ToHost.DesignAuditInstall }
   | { kind: ToHost.CollectionsList }
   | { kind: ToHost.Entry; id: number; ask: EntryAsk }
+  | { kind: ToHost.Boards; id: number; ask: BoardAsk }
   | { kind: ToHost.ContentInsert; at: string; block: BlockKind; placement: Placement }
   | { kind: ToHost.ContentMedia; at: string; attribute: MediaAttribute; value: string }
   | { kind: ToHost.ContentUpload; at: string; name: string; data: string }
@@ -1280,6 +1371,9 @@ export type HostMessage =
   | { kind: ToHost.Cursor; at: Point | null }
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
+  | { kind: ToHost.ImportList }
+  | { kind: ToHost.ImportSession; source: ImportSource; id: string; picked: AcpId | null; request?: string }
+  | { kind: ToHost.ImportText; text: string; name: string | null; origin: Origin; picked: AcpId | null; request?: string }
   | { kind: ToHost.ApprovalsList }
   | { kind: ToHost.AgentDefsList }
   | { kind: ToHost.AgentDefSave; agent: AgentDef }
@@ -1287,9 +1381,11 @@ export type HostMessage =
   | { kind: ToHost.AgentsFoundList }
   | { kind: ToHost.AgentImportAdd; refs: string[] }
   | { kind: ToHost.AgentImportIgnore; refs: string[] }
+  | { kind: ToHost.AgentImportRestore; refs: string[] }
+  | { kind: ToHost.AgentStateSet; slug: string; state: AgentState }
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
-  | { kind: ToHost.AiStart; agent: AcpId; slug?: string }
+  | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; offer: string; connect?: ConnectAction[] }[] }
@@ -1299,6 +1395,8 @@ export type HostMessage =
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel; chat?: string }
+  | { kind: ToHost.AiQueueEdit; id: string; text: string; chat?: string }
+  | { kind: ToHost.AiQueueRemove; id: string; chat?: string }
   | { kind: ToHost.DictateProbe }
   | { kind: ToHost.VoiceAccept }
   | { kind: ToHost.DictateStart }
@@ -1316,9 +1414,11 @@ export type HostMessage =
   | { kind: ToHost.MemoryAsk; slug: string }
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
-  | { kind: ToHost.AiOpen; chat: string }
+  | { kind: ToHost.AiOpen; chat: string; request?: string }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
+  | { kind: ToHost.ArtifactGet; file: string }
+  | { kind: ToHost.ShowFile; file: string; how: FileShow }
   | { kind: ToHost.AiRename; chat: string; title: string }
   | { kind: ToHost.AiDelete; chat: string }
   | { kind: ToHost.AiRetry; chat?: string }
@@ -1343,6 +1443,14 @@ export type HostMessage =
   | { kind: ToHost.GitBranchNew; name: string }
   | { kind: ToHost.GitCheckoutCommit; sha: string }
   | { kind: ToHost.GitOpenWorktree; path: string }
+  | { kind: ToHost.Trees }
+  | { kind: ToHost.TreeTask; prompt: string; agent: AcpId }
+  | { kind: ToHost.TreeOpen; path: string }
+  | { kind: ToHost.TreeReview; base: string; path: string }
+  | { kind: ToHost.TreeMerge; base: string; path: string; mode: MergeMode }
+  | { kind: ToHost.TreeDiscard; path: string; force: boolean }
+  | { kind: ToHost.TreeCompare; paths: string[] }
+  | { kind: ToHost.TreeWarm; paths: string[] }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.VisualShots; change: number; before: string | null; after: string | null }
   | { kind: ToHost.VisualGet; change: number }
@@ -1402,6 +1510,7 @@ export type ViewMessage =
   | { kind: ToView.SkillHint; command: string }
   | { kind: ToView.TelemetryNotice; text: string }
   | { kind: ToView.ImageSaved; url: string }
+  | { kind: ToView.ProjectImages; urls: string[]; previews: Record<string, string> }
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
@@ -1440,6 +1549,9 @@ export type ViewMessage =
   | ({ kind: ToView.DesignFindings; scope: AuditScope; by?: string; route?: string } & DesignAuditResult)
   | { kind: ToView.Collections; collections: CollectionView[] }
   | ({ kind: ToView.EntryReply; id: number } & EntryReply)
+  | ({ kind: ToView.BoardsReply; id: number } & BoardReply)
+  | { kind: ToView.BoardsChanged }
+  | { kind: ToView.BoardOpen; board: string; item: string | null }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
@@ -1467,7 +1579,7 @@ export type ViewMessage =
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
-  | { kind: ToView.AgentsFound; found: FoundView[]; asked: boolean }
+  | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
   | { kind: ToView.AgentPause; paused: boolean }
@@ -1478,8 +1590,10 @@ export type ViewMessage =
   | { kind: ToView.Dictation; state: DictationState; text?: string; final?: boolean; level?: number; notice?: string; percent?: number }
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
+  | { kind: ToView.AiQueue; queue: QueuedView[]; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
+  | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
   | { kind: ToView.Memory; memory: MemoryView }
@@ -1489,9 +1603,12 @@ export type ViewMessage =
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AgentRuns; runs: RunView[] }
+  | { kind: ToView.Subagents; subagents: SubagentView[] }
   | { kind: ToView.AgentEntered; entered: Entered | null }
   | { kind: ToView.TreeSwitch; state: TreeSwitch }
   | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
+  | { kind: ToView.ImportSessions; rows: SessionRow[] }
+  | { kind: ToView.ImportResult; error: string | null }
   | { kind: ToView.Approvals; approvals: ApprovalRow[] }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
@@ -1508,8 +1625,13 @@ export type ViewMessage =
   | { kind: ToView.GitResult; action: GitAction; ok: boolean; text: string; fix: GitFix }
   | { kind: ToView.GitBranches; view: BranchView }
   | { kind: ToView.GitBranchResult; outcome: BranchOutcome; text: string }
+  | { kind: ToView.Trees; view: TreesView }
+  | { kind: ToView.TreeResult; outcome: BranchOutcome; text: string; path?: string }
+  | { kind: ToView.TreeReview; review: TreeReview }
+  | { kind: ToView.TreePreview; previews: TreePreview[] }
+  | { kind: ToView.TreeActivity; activity: TreeActivity }
   | { kind: ToView.GitPr; view: PrView }
-  | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null };
+  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[] };
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
@@ -1554,6 +1676,9 @@ export type Seen = { display: string; visibility: string; width: number; height:
 export type LayerNode = { seen?: Seen; name: string; tag: string; display: string; direction: string; position: string; source: Source | null; guessed?: boolean; component: boolean; count: number; instance: number; children: LayerNode[] };
 export const SCROLL = 'feega:scroll';
 export const SCROLLED = 'feega:scrolled';
+export const SCROLL_SYNC = 'feega:scroll-sync';
+export const SCROLL_TO = 'feega:scroll-to';
+export const SCROLL_AT = 'feega:scroll-at';
 export const REVEAL = 'feega:reveal';
 export const FOCUS = 'feega:focus';
 export const FOCUSED = 'feega:focused';

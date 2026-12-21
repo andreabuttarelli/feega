@@ -1,6 +1,8 @@
 <script lang="ts">
   import { accountLogin } from './account-login';
   import { loginRouteOf } from './flow-gates';
+  import PanelLeft from '@lucide/svelte/icons/panel-left';
+  import PanelRight from '@lucide/svelte/icons/panel-right';
   import Play from '@lucide/svelte/icons/play';
   import { escapeHeldByLayer, noteEscape } from './escape-layer';
   import { BrowserWhere, browserUrlOf, pageUrlOf, routeOf } from './app-address';
@@ -134,9 +136,11 @@
   import { Input } from '../host/content/field-types';
   import ModeRail from './ModeRail.svelte';
   import RailTip from './RailTip.svelte';
-  import ChatDock from './ChatDock.svelte';
-  import { chatDock } from './chat-dock.svelte';
-  import { DEFAULT_CHAT_PX, columnsFit } from './chat-columns';
+  import ChatWindows from './ChatWindows.svelte';
+  import { chatWindows } from './chat-windows.svelte';
+  import { RailMark } from './chat-window-states';
+  import type { Rect } from './window-geometry';
+  import { RoomPlan, roomPlan } from './canvas-room';
   import { viewContext } from './view-context';
   import { viewFacts } from './view-facts.svelte';
   import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
@@ -222,16 +226,22 @@ import { canvasSurface } from './canvas-surface';
   import { DropdownMenu, Tabs } from 'bits-ui';
   import { CanvasKind, DEFAULT_TAB, LeftTab, Tab, TAB_LABEL } from './tabs';
   import { tabCount } from './tab-badge';
-  import AgentOverlay from './AgentOverlay.svelte';
   import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
+  import WorktreePanel from './WorktreePanel.svelte';
+  import BranchesButton from './BranchesButton.svelte';
+  import { activity as treeActivity, currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
+  import WorktreeSwitcher from './WorktreeSwitcher.svelte';
+  import LiveStrip from './LiveStrip.svelte';
+  import { followed, isLive, neighbour, stepOf, switchable } from './worktree-switch';
+  import CompareView from './CompareView.svelte';
+  import GitBranchIcon from '@lucide/svelte/icons/git-branch';
   import { savedUnread } from './agent-status';
   import { focus as agentFocus, seen as agentSeen, track } from './agent-focus.svelte';
   import { detailOf } from '../chat-detail';
   import { chatDetail, saveDetailWith } from './chat-detail.svelte';
-  import { openAgent } from './agent-open';
+  import type { ChatState } from './ai-state.svelte';
   import { QUICK_ASK_SLUG, newAgent, type AgentDef } from '../agents/agent-def';
-  import { ItemKind } from '../host/ai/transcript';
   import { roster } from './roster.svelte';
   import ReviewPins from './ReviewPins.svelte';
   import { personasShared } from './personas-view.svelte';
@@ -253,6 +263,7 @@ import { canvasSurface } from './canvas-surface';
   import { motion, motionLiveHeard, openMotion, wireMotion } from './motion-state.svelte';
   import DesignPanel from './DesignPanel.svelte';
   import { unlinkedTotal } from './design-drift';
+  import { driftFixPrompt } from './design-fix';
   import type { TypeRow } from '@feega/live-edit/type-styles';
   import type { ButtonReport } from '@feega/live-edit/detached-buttons';
   import { lastSessionOf, type LastSession } from './last-session';
@@ -260,10 +271,17 @@ import { canvasSurface } from './canvas-surface';
   import PagesAndLayers from './PagesAndLayers.svelte';
   import { DEFAULT_PAGES_SHARE } from './split';
   import PagesCanvas from './PagesCanvas.svelte';
-  import { canvasShotOf, type ShotWorld } from './canvas-shot-plan';
+  import { canvasShotOf, isTileAsk, type ShotWorld } from './canvas-shot-plan';
+  import { boardShot, shotTargetOf } from './board-shot';
   import { drawShot } from './canvas-shot-draw';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
-  import { deviceChoice, deviceModeOf, pageCommand } from './flow-devices.svelte';
+  import BoardsBar from './BoardsBar.svelte';
+  import BoardCanvas from './BoardCanvas.svelte';
+  import { boardOf, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, saveExport } from './boards-state.svelte';
+  import { exportScaleFit, insideFrameOf } from './board-inside';
+  import { deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
+  import PageModeSwitch from './PageModeSwitch.svelte';
+  import { customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
@@ -377,7 +395,11 @@ import { canvasSurface } from './canvas-surface';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
-  import { fileRefsHeard } from './file-refs.svelte';
+  import { backgroundHeard, backgroundPorts } from './background.svelte';
+  import { BACKGROUND_KINDS, Destination } from './background-kinds';
+  import type { BackgroundItem } from './background-agents';
+  import { importHeard } from './import-state.svelte';
+  import { artifactHeard, fileRefsHeard } from './file-refs.svelte';
   import { dictationHeard } from './dictation.svelte';
   import { voiceOfferHeard } from './voice-offer.svelte';
   import { liveHeard } from './live-text.svelte';
@@ -386,6 +408,7 @@ import { canvasSurface } from './canvas-surface';
   import { TalkKind } from '../talk/timeline';
   import { rosterHeard } from './roster.svelte';
   import { agentImport, agentImportHeard } from './agent-import.svelte';
+  import type { AgentState } from '../agents/agent-state';
   import AgentImportAsk from './AgentImportAsk.svelte';
   import { branch, branchHeard } from './branch-state.svelte';
   import { gitHeard } from './git-state.svelte';
@@ -447,6 +470,9 @@ import { canvasSurface } from './canvas-surface';
   let pageFocus = $state<string | null>(null);
   let pickedCard = $state<string | null>(null);
   const pageFrame = () => {
+    if (boards.inside !== null) {
+      return insideFrameOf(boards.inside);
+    }
     if (pageFocus === null || shown !== ViewKind.PagesCanvas) {
       return null;
     }
@@ -597,7 +623,7 @@ import { canvasSurface } from './canvas-surface';
   let viewW = $state(0);
   let pane = $state(Pane.Preview);
   let sheet = $state(Sheet.Closed);
-  const phone = $derived(layoutOf(viewW) === Layout.Phone);
+  const phone = $derived(layoutOf(viewW + wins.insets.left + wins.insets.right) === Layout.Phone);
 
   const showPane = (next: Pane) => {
     pane = next;
@@ -1009,6 +1035,7 @@ import { canvasSurface } from './canvas-surface';
   const LEFT_COLUMN: Record<LeftPanel, () => number> = {
     [LeftPanel.Collections]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
     [LeftPanel.Tables]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
+    [LeftPanel.Boards]: () => leftPx,
     [LeftPanel.Editor]: () => (bare && !beside ? 0 : leftPx),
     [LeftPanel.Changes]: () => (bare && !beside ? 0 : leftPx),
     [LeftPanel.None]: () => 0
@@ -1018,58 +1045,43 @@ import { canvasSurface } from './canvas-surface';
     [RightPanel.Preview]: () => previewPx,
     [RightPanel.None]: () => 0
   };
+  const boardsBar = $derived(row.left === LeftPanel.Boards || (boards.open !== null && shown === ViewKind.PagesCanvas && row.left === LeftPanel.Editor));
   const RAIL_PX = 48;
-  let agentWidth = $state(DEFAULT_CHAT_PX);
-  let overlayWidth = $state(DEFAULT_CHAT_PX);
   const RESULTS_PX = 380;
   const resultsOn = $derived(swarmDock.panel && shown === ViewKind.PagesCanvas);
   const rightPx = $derived(resultsOn ? RESULTS_PX : RIGHT_COLUMN[row.right]());
-  const overlayDef = $derived(roster.defs.find((def) => def.slug === agentFocus.slug) ?? null);
-  const pendingItem = $derived(ai.items.at(-1));
-  const needsReply = $derived(pendingItem?.kind === ItemKind.Permission && pendingItem.answer === undefined ? (ai.chats.find((chat) => chat.id === ai.chat)?.slug ?? null) : null);
   let newSlug = $state<string | null>(null);
   let askSlug = $state(QUICK_ASK_SLUG);
   const askDefs = $derived([...roster.defs].sort((a, b) => Number(b.slug === QUICK_ASK_SLUG) - Number(a.slug === QUICK_ASK_SLUG)));
-  let agentSettings = $state(false);
+  let settingsSlug = $state<string | null>(null);
   let windowW = $state(typeof window === 'undefined' ? 0 : window.innerWidth);
-  const dock = chatDock({ tohost: (message) => toHost(message), chats: () => ai.chats, cap: () => dockSpace.count, changed: () => savePrefs() });
-  const dockSpace = $derived(columnsFit({ viewport: windowW, rail: RAIL_PX, panels: LEFT_COLUMN[row.left]() + rightPx, width: agentWidth, open: Math.max(1, dock.slugs.length) }));
+  let winArea = $state<Rect>({ x: 0, y: 0, w: 0, h: 0 });
+  const wins = chatWindows({ tohost: (message) => toHost(message), chats: () => ai.chats, area: () => winArea, avoid: () => rightPx, changed: () => savePrefs() });
   $effect(() => {
-    dockSpace.count;
-    untrack(() => dock.trim());
+    roster.defs;
+    wins.progress;
+    untrack(() => wins.sync(roster.defs));
   });
-  const dockColumns = $derived(dock.slugs.map((slug) => ({ slug, def: roster.defs.find((def) => def.slug === slug) ?? null, store: dock.store(slug)! })));
-  const dockShown = $derived(agentFocus.pinned && dock.slugs.length > 0);
-  const dockOpen = $derived(dockShown ? dock.slugs : []);
-  let pendingDock = $state<string[]>([]);
+  $effect(() => {
+    const front = wins.front;
+    if (front) {
+      untrack(() => agentSeen(front));
+    }
+  });
+  let leftAutoClosed = $state(false);
 
   $effect(() => {
-    const defs = pendingDock.map((slug) => roster.defs.find((def) => def.slug === slug)).filter((def) => def !== undefined);
-    if (!agentFocus.pinned || defs.length === 0) {
+    const plan = roomPlan({ viewport: windowW, rail: RAIL_PX, left: Math.max(leftWidth, BAR_MIN_PX), right: rightPx, chat: wins.insets.left + wins.insets.right, leftOpen: !untrack(() => leftClosed), autoClosed: untrack(() => leftAutoClosed) });
+    if (plan === RoomPlan.Keep) {
       return;
     }
-    pendingDock = [];
-    untrack(() => defs.forEach((def) => dock.show(def)));
+    untrack(() => {
+      leftClosed = plan === RoomPlan.CloseLeft;
+      leftAutoClosed = plan === RoomPlan.CloseLeft;
+    });
   });
 
-  $effect(() => {
-    if (!agentFocus.pinned || !agentFocus.overlay || dock.slugs.length > 0) {
-      return;
-    }
-    const def = roster.defs.find((each) => each.slug === agentFocus.slug);
-    if (def) {
-      untrack(() => dock.show(def));
-    }
-  });
-
-  function closeColumn(slug: string) {
-    dock.close(slug);
-    if (dock.slugs.length === 0) {
-      agentFocus.overlay = false;
-    }
-  }
-
-  $effect(() => track(ai.chats));
+  $effect(() => track(ai.chats, wins.visible));
 
   $effect(() => {
     JSON.stringify(agentFocus.unread);
@@ -1077,21 +1089,17 @@ import { canvasSurface } from './canvas-surface';
   });
 
   $effect(() => {
-    if (agentFocus.slug && agentFocus.overlay) {
-      agentSeen(agentFocus.slug);
-    }
-  });
-
-  $effect(() => {
     const created = roster.defs.find((def) => def.slug === newSlug);
     if (created) {
       newSlug = null;
-      openAgent(created, ai.chats, toHost);
+      wins.open(created);
     }
   });
 
   const importAgents = (refs: string[]) => toHost({ kind: ToHost.AgentImportAdd, refs });
   const ignoreAgents = (refs: string[]) => toHost({ kind: ToHost.AgentImportIgnore, refs });
+  const restoreAgents = (refs: string[]) => toHost({ kind: ToHost.AgentImportRestore, refs });
+  const setAgentState = (slug: string, state: AgentState) => toHost({ kind: ToHost.AgentStateSet, slug, state });
   const scanAgents = () => toHost({ kind: ToHost.AgentImportRescan });
 
   onMount(() => {
@@ -1100,47 +1108,21 @@ import { canvasSurface } from './canvas-surface';
   });
 
   function pickRailAgent(def: AgentDef) {
-    if (agentFocus.pinned) {
-      agentFocus.slug = def.slug;
-      agentFocus.overlay = true;
-      dock.show(def);
-      return;
-    }
-    if (agentFocus.overlay && agentFocus.slug === def.slug && !agentSettings) {
-      agentFocus.overlay = false;
-      return;
-    }
-    agentSettings = false;
     agentFocus.slug = def.slug;
-    agentFocus.overlay = true;
-    openAgent(def, ai.chats, toHost);
+    settingsSlug = null;
+    if (wins.front === def.slug && wins.marks[def.slug] === RailMark.Open) {
+      wins.minimise(def.slug);
+      return;
+    }
+    wins.open(def);
   }
 
   function newRailAgent() {
     const added = newAgent(roster.defs.map((def) => def.slug));
     toHost({ kind: ToHost.AgentDefSave, agent: added });
     agentFocus.slug = added.slug;
-    agentFocus.overlay = true;
-    agentSettings = true;
+    settingsSlug = added.slug;
     newSlug = added.slug;
-  }
-
-  function pinOverlay() {
-    agentFocus.pinned = !agentFocus.pinned;
-    const def = roster.defs.find((each) => each.slug === (agentFocus.slug ?? dock.focus));
-    if (agentFocus.pinned && def) {
-      dock.show(def);
-    }
-    if (!agentFocus.pinned) {
-      const focus = roster.defs.find((each) => each.slug === dock.focus);
-      dock.clear();
-      agentFocus.overlay = focus !== undefined;
-      agentFocus.slug = focus?.slug ?? agentFocus.slug;
-      if (focus) {
-        openAgent(focus, ai.chats, toHost);
-      }
-    }
-    savePrefs();
   }
   const contentPages = $derived(pageEntries(listedPages, linked, route, localeCodes));
   const tagAt = $derived(new Map(outline.map((item) => [outlineKey(item), item.tag])));
@@ -1163,16 +1145,16 @@ import { canvasSurface } from './canvas-surface';
   let inviteRequest = $state<{ site: string; emails: string[]; uploadKeys: boolean } | null>(null);
   let handoffFacts = $state<HandoffFacts | null>(null);
   function draftForAgent(prompt: string) {
-    openAgents();
-    aiDraft(prompt);
+    toChat((store) => aiDraft(prompt, store));
   }
   function askAgentToHandoff(prompt: string) {
-    openAgents();
-    if (agentRoute(sendBlock({ agent: ai.agent, detected: ai.agents.filter((one) => one.installed).length, state: ai.state })) === AgentRoute.Connect) {
-      return;
-    }
-    aiSaid(prompt, null);
-    toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [] });
+    toChat((store) => {
+      if (agentRoute(sendBlock({ agent: store.agent, detected: ai.agents.filter((one) => one.installed).length, state: store.state })) === AgentRoute.Connect) {
+        return;
+      }
+      aiSaid(prompt, null, store);
+      toHost({ kind: ToHost.AiSend, text: prompt, context: null, images: [], chat: store.chat ?? undefined });
+    });
   }
   let publishing = $state.raw<Publish>(NO_PUBLISH);
   let fieldHolds = $state.raw<Set<string>>(new Set());
@@ -1528,6 +1510,46 @@ import { canvasSurface } from './canvas-surface';
     void untrack(() => placeSpots(heard, agentWhere, (agent) => whoIs(agent, roster.defs), (seed) => lookBook.lookOf(seed).color)).then((placed) => current && (agentCursors = placed));
 
     return () => (current = false);
+  });
+  const treeNow = $derived(treesState.view?.trees.find((tree) => tree.current)?.path ?? null);
+  const treeItem = $derived(treeNow ? (treeActivity.latest[treeNow] ?? null) : null);
+  const othersLive = $derived(switchable(treesState.view).some((row) => !row.current && isLive(row, ai.chats)));
+  const HMR_SETTLE_MS = 700;
+  let changeSeen = 0;
+  let followSeen = 0;
+
+  async function flashChange(file: string) {
+    await new Promise((done) => setTimeout(done, HMR_SETTLE_MS));
+    const selector = targetSelector({ agent: '', file });
+    const found = liveFrame && selector ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
+    if (!found) {
+      return;
+    }
+
+    agentFlash = { rect: { x: found.x, y: found.y, width: found.w, height: found.h }, id: `tree-${Date.now()}` };
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (agentFlash = null), AGENT_FLASH_MS);
+  }
+
+  $effect(() => {
+    const item = treeItem;
+    if (!item?.file || !item.done || !bridged || item.at <= changeSeen) {
+      return;
+    }
+
+    changeSeen = item.at;
+    const file = item.file;
+    untrack(() => void flashChange(file));
+  });
+
+  $effect(() => {
+    const next = followed(treeItem, worktrees.follow, followSeen);
+    if (!next) {
+      return;
+    }
+
+    followSeen = next.at;
+    untrack(() => next.route !== route && go(next.route));
   });
   const frameScope = $derived(shown === ViewKind.PagesCanvas ? frameTarget(reach, picked?.viewport ?? null, breakpoints) : null);
   const target = $derived(frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width));
@@ -2206,8 +2228,7 @@ import { canvasSurface } from './canvas-surface';
   );
 
   function askAgentToFix(prompt: string) {
-    openAgents();
-    aiRun(prompt);
+    toChat((store) => aiRun(prompt, [], null, store));
   }
 
   async function askAgentAboutSelection(spoken?: string) {
@@ -2216,13 +2237,11 @@ import { canvasSurface } from './canvas-surface';
     }
     const text = several ? await agentText() : askAgentContext(picked, agentView());
     const shot = await shoot(true);
-    aiRun(spoken ?? '', shot ? [{ name: ASK_SHOT_NAME, data: shot }] : [], text);
-    openAgents();
+    toChat((store) => aiRun(spoken ?? '', shot ? [{ name: ASK_SHOT_NAME, data: shot }] : [], text, store));
   }
 
   function askAiAbout(prompt: string) {
-    openAgents();
-    aiDraft(prompt);
+    toChat((store) => aiDraft(prompt, store));
   }
 
   let beforeFlows: { leftClosed: boolean } | null = null;
@@ -2707,8 +2726,13 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function savePrefs() {
-    toHost({ kind: ToHost.Prefs, prefs: { proactive: ledger, size, custom, barClosed, agentPinned: agentFocus.pinned, agentDock: dock.slugs, agentUnread: $state.snapshot(agentFocus.unread), agentWidth, overlayWidth, starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession() } });
+    toHost({ kind: ToHost.Prefs, prefs: { proactive: ledger, size, custom, barClosed, chatWindows: wins.saved(), agentUnread: $state.snapshot(agentFocus.unread), starPromptDone: starDone, flowsHintDismissed, flowsView: $state.snapshot(flowsView), route, barWidth, leftWidth, leftClosed, cmsLeftClosed, cmsPreview: $state.snapshot(previewChoice), examples: $state.snapshot(manual), chosenExamples: $state.snapshot(chosenExamples), components: componentProps.saved(), sectionsClosed, problemSources: sourcesShown, problemsHidden: badgeVisibility === BadgeVisibility.Hidden, editorMode, layers: layerFlags.saved(), componentFoldersClosed, pageFolders, commentsSeenAt: commentsSeenAt ?? undefined, session: lastSession(), ...prefsOf(pageView.mode, pageView.device, pageView.custom) } });
   }
+
+  $effect(() => {
+    const saved = [pageView.mode, pageView.device, pageView.custom];
+    untrack(() => prefsHeard && saved.length > 0 && savePrefs());
+  });
 
   function restore(prefs: Prefs | null) {
     prefsHeard = true;
@@ -2717,13 +2741,13 @@ import { canvasSurface } from './canvas-surface';
     }
     ledger = ledgerOf(prefs.proactive, ledger);
     savedPrefs = true;
+    pageView.mode = modeFromPrefs(prefs);
+    pageView.device = singleOf(prefs);
+    pageView.custom = customOf(prefs);
     size = savedSize(prefs.size);
     custom = prefs.custom;
     barClosed = prefs.barClosed;
-    agentFocus.pinned = prefs.agentPinned ?? false;
-    agentWidth = prefs.agentWidth ?? DEFAULT_CHAT_PX;
-    overlayWidth = prefs.overlayWidth ?? DEFAULT_CHAT_PX;
-    pendingDock = prefs.agentDock ?? [];
+    wins.restoreFrom(prefs.chatWindows);
     agentFocus.unread = savedUnread(prefs.agentUnread);
     flowsHintDismissed = prefs.flowsHintDismissed ?? false;
     starDone = prefs.starPromptDone ?? false;
@@ -2767,11 +2791,17 @@ import { canvasSurface } from './canvas-surface';
     openAgents();
     toHost({ kind: ToHost.AiOpen, chat });
   };
+  const BACKGROUND_OPENERS: Record<Destination, (item: BackgroundItem) => void> = {
+    [Destination.Chat]: (item) => item.chat && showChat(item.chat),
+    [Destination.Routines]: () => (swipe.open = true)
+  };
+  backgroundPorts.send = (message) => toHost(message);
+  backgroundPorts.show = (item) => BACKGROUND_OPENERS[BACKGROUND_KINDS[item.kind].open](item);
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
   const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && (sessionSnaps.clear(), (layers = []), (projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
+    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && (sessionSnaps.clear(), (layers = []), (projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
     [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
@@ -2795,7 +2825,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.PageCreated]: (m) => go(m.route),
     [ToView.PageVariants]: (m) => ((pageVariantView = m.view), (pageVariantRefused = m.refused ?? null)),
     [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null), (proposalOverview = m.overview ?? null)),
-    [ToView.Routines]: (m) => ((routineRows = m.routines), (routineProblems = m.problems ?? []), (routineNote = m.note ?? null)),
+    [ToView.Routines]: (m) => ((routineRows = m.routines), (routineProblems = m.problems ?? []), (routineNote = m.note ?? null), backgroundHeard(m)),
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
     [ToView.Preview]: (m) => (held = heldOf(m)),
     [ToView.PropsPreview]: (m) => (held = heldOf(m)),
@@ -2921,6 +2951,9 @@ import { canvasSurface } from './canvas-surface';
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => heardOnboarding(m.state),
+    [ToView.BoardsReply]: (m) => heardBoards(m.id, m),
+    [ToView.BoardsChanged]: () => boardsChanged(),
+    [ToView.BoardOpen]: (m) => openBoard(m.board, m.item),
     [ToView.StarPrompt]: (m) => (starAllowed = m.allowed),
     [ToView.Support]: (m) => (support = m.done),
     [ToView.Agents]: (m) => (agents = m.found),
@@ -2939,13 +2972,17 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentPresence]: cloudAgentHeard,
     [ToView.AiState]: aiHeard,
     [ToView.AiEvent]: aiHeard,
+    [ToView.AiQueue]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
     [ToView.FileRefs]: (m) => fileRefsHeard(m.resolved),
+    [ToView.ArtifactData]: (m) => artifactHeard(m.file, m.artifact),
     [ToView.SkillProposals]: aiHeard,
     [ToView.AgentTools]: aiHeard,
     [ToView.Memory]: aiHeard,
     [ToView.Adapters]: (m) => (adapters = m.rows),
     [ToView.AiChats]: aiHeard,
+    [ToView.ImportSessions]: importHeard,
+    [ToView.ImportResult]: importHeard,
     [ToView.Approvals]: () => undefined,
     [ToView.Git]: gitHeard,
     [ToView.SettingsBackups]: settingsHeard,
@@ -2953,6 +2990,11 @@ import { canvasSurface } from './canvas-surface';
     [ToView.GitPr]: gitHeard,
     [ToView.GitBranches]: branchHeard,
     [ToView.GitBranchResult]: branchHeard,
+    [ToView.Trees]: treesHeard,
+    [ToView.TreeResult]: treesHeard,
+    [ToView.TreeReview]: treesHeard,
+    [ToView.TreePreview]: treesHeard,
+    [ToView.TreeActivity]: treesHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),
@@ -2960,6 +3002,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
     [ToView.AgentRuns]: aiHeard,
+    [ToView.Subagents]: aiHeard,
     [ToView.AgentEntered]: (m) => ((worktreeEntered = m.entered), aiHeard(m)),
     [ToView.TreeSwitch]: aiHeard,
     [ToView.SwarmAct]: (m) => swarmLink.pilot.deliver(m.persona, m.action),
@@ -2967,7 +3010,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),
     [ToView.DesignFindings]: designFound,
     [ToView.SwarmCmd]: (m) => toHost({ kind: ToHost.SwarmCmdDone, id: m.id, reply: runCmd(swarmDock, m.cmd) }),
-    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask), replayFlow: flows.replayWhenFree }).then(toHost),
+    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => (isTileAsk(ask) ? canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask) : boardShot(boardOf(shotTargetOf(ask.focus).board), shotTargetOf(ask.focus).item)), replayFlow: flows.replayWhenFree }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
@@ -2977,6 +3020,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.IconResults]: (m) => iconsFound({ id: m.id, library: m.library, hits: m.hits, error: m.error ?? '' }),
     [ToView.IconPreview]: (m) => iconDrawn(m.name, m.svg),
     [ToView.ImageSaved]: (m) => (imageSaved.url = m.url),
+    [ToView.ProjectImages]: (m) => ((projectImages = m.urls), (projectPreviews = m.previews)),
     [ToView.Classes]: (m) => (classesState.view = m.view),
     [ToView.ContentState]: (m) => (contentState = m.state),
     [ToView.DataList]: (m) => takeViews(m.views),
@@ -3021,9 +3065,31 @@ import { canvasSurface } from './canvas-surface';
   toHost({ kind: ToHost.Content });
   toHost({ kind: ToHost.Data });
   toHost({ kind: ToHost.Dashboards });
+  connectBoards(toHost);
   toHost({ kind: ToHost.CollectionsList });
   toHost({ kind: ToHost.Nav });
   toHost({ kind: ToHost.Routes });
+
+  $effect(() => {
+    if (boards.tick === 0 || boards.open === null) {
+      return;
+    }
+    untrack(() => {
+      shown === ViewKind.PagesCanvas || pickSwitch(SwitchMode.Flows);
+      pageFocus = null;
+    });
+  });
+
+  $effect(() => {
+    const target = linkNav.tick === 0 ? null : linkNav.data;
+    if (!target) {
+      return;
+    }
+    untrack(() => {
+      pickSwitch(SwitchMode.Data);
+      pickData({ kind: target.kind === 'table' ? DataKind.Table : DataKind.View, id: target.id });
+    });
+  });
 
   let modeSwitching = $state(false);
 
@@ -3031,7 +3097,6 @@ import { canvasSurface } from './canvas-surface';
     modePicked = true;
     opensOnFlows = false;
     pageFocus = landingOfPick(next, pagedRoute(), shownRoute);
-    agentFocus.overlay = dockShown;
     modeSwitching = true;
     requestAnimationFrame(() => requestAnimationFrame(() => (modeSwitching = false)));
     showView(MODES[next].lands);
@@ -3040,57 +3105,50 @@ import { canvasSurface } from './canvas-surface';
     }
   }
 
-  function openAgents() {
-    const def = roster.defs.find((each) => each.slug === (agentFocus.slug ?? QUICK_ASK_SLUG)) ?? roster.defs[0];
-    agentFocus.overlay = true;
-    agentSettings = false;
-    if (def) {
-      agentFocus.slug = def.slug;
-      openAgent(def, ai.chats, toHost);
+  function chatDef(): AgentDef | null {
+    const slug = wins.front ?? agentFocus.slug ?? QUICK_ASK_SLUG;
+
+    return roster.defs.find((each) => each.slug === slug) ?? roster.defs.find((each) => each.slug === QUICK_ASK_SLUG) ?? roster.defs[0] ?? null;
+  }
+
+  function toChat(deliver: (store: ChatState) => void, def: AgentDef | null = chatDef()) {
+    if (!def) {
+      return;
     }
+    agentFocus.slug = def.slug;
+    settingsSlug = null;
+    wins.deliver(def, deliver);
+  }
+
+  function openAgents() {
+    toChat(() => undefined);
   }
 
   function editRailAgent(def: AgentDef) {
-    agentFocus.slug = def.slug;
-    agentFocus.overlay = true;
-    agentSettings = true;
+    toChat(() => undefined, def);
+    settingsSlug = def.slug;
   }
 
   function chatWith(def: AgentDef) {
     agentFocus.slug = def.slug;
-    agentFocus.overlay = true;
-    agentSettings = false;
-    if (agentFocus.pinned) {
-      dock.fresh(def);
-      return;
-    }
-    ai.agent = def.provider;
-    toHost({ kind: ToHost.AiStart, agent: def.provider as never, slug: def.slug });
-  }
-
-  function pinWith(def: AgentDef) {
-    agentFocus.slug = def.slug;
-    agentFocus.overlay = true;
-    agentSettings = false;
-    if (agentFocus.pinned) {
-      dock.show(def);
-      return;
-    }
-    openAgent(def, ai.chats, toHost);
-    pinOverlay();
+    settingsSlug = null;
+    wins.fresh(def);
   }
 
   function allChats() {
-    agentFocus.slug = null;
-    agentFocus.overlay = true;
-    agentSettings = false;
+    const def = chatDef();
+    if (!def) {
+      return;
+    }
+    toChat(() => undefined, def);
+    wins.expand(def.slug);
   }
 
   function removeAgentDef(def: AgentDef) {
     toHost({ kind: ToHost.AgentDefRemove, slug: def.slug });
     agentFocus.slug = null;
-    agentFocus.overlay = false;
-    agentSettings = false;
+    settingsSlug = null;
+    wins.close(def.slug);
   }
 
   function setEditorMode(next: EditorMode) {
@@ -3342,16 +3400,7 @@ import { canvasSurface } from './canvas-surface';
     swipe.open = false;
     proposalContext = proposalContextOf(take);
     pendingProposalEdit = { id: take.proposal.id, isRun: isRunTake(take) };
-    const def = agentForTake(take);
-    agentSettings = false;
-    agentFocus.overlay = true;
-    if (def) {
-      agentFocus.slug = def.slug;
-      if (agentFocus.pinned) {
-        dock.show(def);
-      }
-      openAgent(def, ai.chats, toHost);
-    }
+    toChat(() => undefined, agentForTake(take));
     chatFocus += 1;
   }
 
@@ -3907,6 +3956,9 @@ import { canvasSurface } from './canvas-surface';
   let mount = $state<Mounted | null>(null);
   let usageAsked = false;
   let showGrid = $state(false);
+  let projectImages = $state<string[]>([]);
+  let projectPreviews = $state<Record<string, string>>({});
+  const propEnv = $derived({ palette, routes: pages.map((page) => page.route), images: projectImages, previews: projectPreviews, components: projectComponents.map((row) => row.name) });
   const variants = $derived(variantsOf(mount?.controls ?? []));
 
   function askUsageProps() {
@@ -4246,6 +4298,23 @@ import { canvasSurface } from './canvas-surface';
     menu = { x: at.x, y: at.y, where: Where.Preview };
   }
 
+  $effect(() => {
+    const frame = boards.inside === null ? null : insideFrameOf(boards.inside);
+    frame && untrack(() => bridge.adopt(frame));
+  });
+
+  async function pickInBoard(at: { x: number; y: number } | null) {
+    const hit = at ? await bridge.at(at.x, at.y) : null;
+    setSingle(hit);
+  }
+
+  async function exportFrame(id: string, scale: number) {
+    const item = boardOf(boards.open)?.items.find((one) => one.id === id);
+    const png = item && boards.open ? await bridge.capture(null, 0, { selector: COMPONENT_ROOT, fit: exportScaleFit(item, scale) }) : null;
+    const file = png && boards.open ? await saveExport(boards.open, id, scale, png) : null;
+    showToast(file ? `Exported ${file}` : 'The export failed');
+  }
+
   function pickedInCanvas(pick: Pick | null, card: string | null) {
     card && card !== pickedCard && (reach = FOLLOW);
     pickedCard = card ?? pickedCard;
@@ -4534,6 +4603,13 @@ import { canvasSurface } from './canvas-surface';
     if (escapeHeldByLayer(e)) {
       return;
     }
+    const step = stepOf(e);
+    if (step !== null && !typing(e)) {
+      e.preventDefault();
+      const next = neighbour(switchable(treesState.view), step);
+      next?.path && toHost({ kind: ToHost.TreeOpen, path: next.path });
+      return;
+    }
     const cmdEarly = e.metaKey || e.ctrlKey;
     const earlyLetter = letterOf(e);
     if (cmdEarly && (earlyLetter === 'z' || (earlyLetter === 'y' && isRedo(e, isMac)))) {
@@ -4639,24 +4715,25 @@ import { canvasSurface } from './canvas-surface';
 <div class="shell" class:phone style={`--row: ${rowPx}px`}>
 <ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} {needsReply} current={agentFocus.overlay ? agentFocus.slug : null} open={dockOpen} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onpin={pinWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} onimport={importAgents} onskipimport={ignoreAgents} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} /></RailTip>
   {/snippet}
+  <BranchesButton open={worktrees.open} ontoggle={() => (worktrees.open = !worktrees.open)} />
   <ConnectorsButton />
 </ModeRail>
-{#if dockShown}
-  <ChatDock columns={dockColumns} focus={dock.focus} width={dockSpace.width} onwidth={(px) => ((agentWidth = px), savePrefs())} onunpin={pinOverlay} onclose={closeColumn} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onconnect={() => (reopened = true)} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} />
-{/if}
+<div class="win-gap" style:width="{wins.insets.left}px" aria-hidden="true"></div>
 <main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
-    {#if !hides(Part.TopBar)}
-    {/if}
+    <div class="pill-wrap">
+    <button type="button" class="branch-pill" title="Switch worktree (⌥[ ⌥])" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.switcher} onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{currentBranch()}</span>{#if othersLive}<i class="pill-live" data-testid="pill-live"></i>{/if}</button>
+    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} />{/if}
     </div>
-    {#if shown === ViewKind.PagesCanvas && pageFocus === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
+    </div>
+    {#if shown === ViewKind.PagesCanvas && pageFocus === null && boards.open === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
     <div class="tb-center">
     {#if !hides(Part.TopBar)}
     {#if !hides(Part.Navigation)}
@@ -4681,6 +4758,7 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     {#if localeInfo && !cms}<LocaleSwitch locales={localeInfo.locales} active={localeInfo.active} onpick={pickLocale} />{/if}
     <div class="tb-optional">
+    {#if !hides(Part.DeviceSize) && pageViewShown}<PageModeSwitch mode={pageView.mode} device={pageView.device} custom={pageView.custom} area={pageView.area} onmode={(next) => (pageView.mode = next)} ondevice={(next) => (pageView.device = next)} onwidth={(w) => ((pageView.custom = snapped(w)), (pageView.device = Size.Custom))} />{/if}
     {#if !hides(Part.DeviceSize) && !pageViewShown}<DeviceBar {size} {fit} onsize={shown === ViewKind.PagesCanvas ? focusDevice : pickSize} onwidth={(w) => ((custom = snapped(w)), (size = Size.Custom), savePrefs())} />{/if}
     {#each plugins.topBar as item (item.plugin + item.entry.id)}<button type="button" class="plugin-action" data-testid="plugin-action" onclick={() => plugins.host.action(item.plugin, item.entry.id)}>{item.entry.title}</button>{/each}
     {#if !hides(Part.Theme)}<SchemeToggle scheme={shownScheme} extras={extraThemesOf(themes)} choice={extraChosen ? themeName : null} onscheme={switchScheme} onchoose={chooseExtra} />{/if}
@@ -4699,7 +4777,9 @@ import { canvasSurface } from './canvas-surface';
     </div>
   </header>
   <aside class="left" class:closed={listed ? cmsLeftClosed : leftClosed}>
-    {#if row.left === LeftPanel.Tables}
+    {#if boardsBar}
+      <BoardsBar />
+    {:else if row.left === LeftPanel.Tables}
       <DataBar lists={dataLists} selection={dataAt} onpick={pickData} onmove={(dragged, onto) => writeNav({ ...nav, views: movedBefore(dataLists.views.map((v) => v.id), dragged, onto) })} />
     {:else if row.left === LeftPanel.Collections}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
@@ -4739,6 +4819,7 @@ import { canvasSurface } from './canvas-surface';
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
+    <LiveStrip item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
     {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
@@ -4749,7 +4830,7 @@ import { canvasSurface } from './canvas-surface';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if shown === ViewKind.PagesCanvas && url}{#key project}<PagesCanvas bind:this={flowsCanvas} warm={warmRoute} focus={pageFocus} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
+    {#if shown === ViewKind.PagesCanvas && boardOf(boards.open)}{#key `${boards.open}|${boards.tick}`}<BoardCanvas board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onexport={exportFrame} onedit={editInCanvas} />{/key}{:else if shown === ViewKind.PagesCanvas && url}{#key project}<PagesCanvas bind:this={flowsCanvas} warm={warmRoute} focus={pageFocus} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
@@ -4807,7 +4888,7 @@ import { canvasSurface } from './canvas-surface';
           {/each}
           </div>
         {/if}
-        <QuickAsk defs={askDefs} slug={askSlug} onslug={(next) => (askSlug = next)} rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null || agentFocus.overlay} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} />
+        <QuickAsk defs={askDefs} slug={askSlug} onslug={(next) => (askSlug = next)} rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null || wins.visible.length > 0} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} />
         </div>
         {#if deviceFrame}<DeviceChrome frame={deviceFrame} scale={fit.scale} landscape={fit.width > fit.height} />{/if}
         </div>
@@ -4970,7 +5051,7 @@ import { canvasSurface } from './canvas-surface';
       <Tabs.Content value={Tab.Properties}>
         {@const { picked, several } = barShown}
         {#if mount && viewing === View.Focus && mount.controls.length}
-          <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} closed={sectionsClosed} ontoggle={toggleSection} />
+          <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} closed={sectionsClosed} ontoggle={toggleSection} touched={mount.touched} env={propEnv} />
         {/if}
         {#if several}
           <div class="what" data-testid="multi-selection">
@@ -5111,15 +5192,17 @@ import { canvasSurface } from './canvas-surface';
     <div class="agents-main" data-testid="design-system-main"><DesignPanel items={design} {palette} theme={shownScheme ?? themeName} onedit={(edit) => toHost({ kind: ToHost.DesignApply, ...edit })} onopen={(at) => toHost({ kind: ToHost.Open, at })} onpreview={bridge.token} onsettle={bridge.settleToken} onfigma={openFigma} {drift} {typography} {textDrift} {buttons} onlink={(scope, token, at) => toHost({ kind: ToHost.DriftLink, scope, token, at })} onexcept={(scope, token, at) => toHost({ kind: ToHost.DriftExcept, scope, token, at })} onrestore={(scope, token, at) => toHost({ kind: ToHost.DriftRestore, scope, token, at })} onbutton={(at) => toHost({ kind: ToHost.ButtonExcept, at })} onagent={askAiAbout} components={projectComponents} onfocus={openComponent} previews={shots} /></div>
   {/if}
 </main>
+<div class="win-gap" style:width="{wins.insets.right}px" aria-hidden="true"></div>
+<ChatWindows windows={wins} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 <WorktreeFrame entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
 </div>
 
-{#snippet chat()}
-  <AgentOverlay scrim={shown !== ViewKind.PagesCanvas} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} def={overlayDef} pinned={agentFocus.pinned} width={agentFocus.pinned ? agentWidth : overlayWidth} onwidth={(px) => ((agentFocus.pinned ? (agentWidth = px) : (overlayWidth = px)), savePrefs())} bind:settings={agentSettings} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onpin={pinOverlay} onclose={() => (agentFocus.overlay = false)} onconnect={() => (reopened = true)} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} />
-{/snippet}
+{#if worktrees.open}
+  <WorktreePanel onclose={() => (worktrees.open = false)} />
+{/if}
 
-{#if agentFocus.overlay && !agentFocus.pinned}
-  {@render chat()}
+{#if treesState.compare}
+  <CompareView {route} onclose={() => (treesState.compare = null)} />
 {/if}
 
 {#if swipe.open}
@@ -5243,6 +5326,11 @@ import { canvasSurface } from './canvas-surface';
   .shell > main {
     flex: 1 1 0;
     min-width: 0;
+  }
+
+  .win-gap {
+    flex: none;
+    transition: width 200ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .shell.phone > :global(.rail) {
@@ -5532,6 +5620,49 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .tb-play:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .branch-pill {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    max-width: 180px;
+    height: var(--topbar-control-h);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .pill-wrap {
+    position: relative;
+    display: flex;
+  }
+
+  .pill-live {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ui-success, #30d158);
+  }
+
+  .branch-pill span {
+    overflow: hidden;
+    font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: var(--ui-text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .branch-pill:hover,
+  .branch-pill.on {
     background: var(--ui-input-hover);
   }
 

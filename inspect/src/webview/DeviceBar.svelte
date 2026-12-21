@@ -51,7 +51,7 @@
     <DropdownMenu.Root>
       <DropdownMenu.Trigger class="more" aria-label={`Device: ${SIZES[size].label}`} title={tip(size)} data-testid="device-button"><Current size={14} /></DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content class="dropdown-menu" sideOffset={4} align="end">
+        <DropdownMenu.Content class="dropdown-menu device-menu" sideOffset={4} align="end">
           <label class="readout field" title="Width × height">
             <span class="dims">Size</span>
             <input type="number" style={`width:${String(fit.width).length + 1}ch`} value={fit.width} aria-label="Width" onkeydown={(e) => e.key !== 'Escape' && e.stopPropagation()} onchange={(e) => onwidth(Number(e.currentTarget.value))} />
@@ -112,6 +112,10 @@
   .segments :global(.more:hover),
   .rotate:hover {
     color: var(--ui-text);
+  }
+
+  :global(.dropdown-menu.device-menu) {
+    z-index: 65;
   }
 
   :global(.dropdown-menu) .readout {

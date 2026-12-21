@@ -6,11 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { AdapterState, AiState, OnboardingStep, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
-import type { Platform } from './platform';
+import { Stored, type Platform } from './platform';
 import { inspectSession } from './session';
 import { quiet } from './quiet';
 import { Scope } from '../memory/memory-log';
 import { AcpId } from './ai/acp-agents';
+import { Policy } from './ai/permission-policy';
 import { AgentEventKind, type Launch, type OpenAgent } from './ai/agent-session';
 import { openAcpAgent } from './ai/acp-session';
 import type { AgentEnv } from './agents';
@@ -29,7 +30,7 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = []) {
+function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags: string[] = [], policy?: Policy) {
   const imagesDir = join(mkdtempSync(join(tmpdir(), 'feega-chat-images-')), 'images');
   const dir = mkdtempSync(join(tmpdir(), 'feega-session-ai-'));
   mkdirSync(join(dir, 'src'));
@@ -50,7 +51,7 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags:
     send: (message: ViewMessage) => void sent.push(message),
     receive: (h: (message: HostMessage) => unknown) => void (handle = h),
     settings: () => ({}),
-    stored: () => undefined,
+    stored: (key: string) => (key === Stored.AiPolicy ? policy : undefined),
     store: async () => undefined,
     log: () => undefined,
     confirm: async (question: string) => (asked.push(question), confirmed),
@@ -153,7 +154,7 @@ describe('the AI panel in the session', () => {
   });
 
   it('asks, then writes through the edit history so the change is listed and undoable', async () => {
-    const { send, events, sent, session, read } = setup();
+    const { send, events, sent, session, read } = setup(['/bin/opencode'], true, [], Policy.Ask);
     await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode });
 
     await send({ kind: ToHost.AiSend, text: 'write src/Page.svelte', context: null, images: [] });

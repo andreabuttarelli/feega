@@ -735,6 +735,25 @@ describe('the AI chats', () => {
     t.chat.close();
   });
 
+  it('answers an open with the request id it came with', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    t.chat.open('chat-1', 'request-7');
+
+    expect(t.snapshot()).toMatchObject({ chat: 'chat-1', request: 'request-7' });
+    t.chat.close();
+  });
+
+  it('answers an open of a chat that is gone with its request id and no chat', async () => {
+    const t = setup();
+
+    t.chat.open('nope', 'request-8');
+
+    expect(t.snapshot()).toMatchObject({ chat: null, request: 'request-8' });
+    t.chat.close();
+  });
+
   it('tells a logged out agent how to sign in', async () => {
     const t = setup({ failing: 'Not authenticated. Please run /login' });
 
@@ -821,7 +840,7 @@ describe('the AI chats', () => {
     await t.chat.start(AcpId.OpenCode);
 
     await t.chat.send('hello', null);
-    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'lo'));
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text.endsWith('lo')));
 
     expect(currents(t)?.[0]).toBe('haiku');
     expect(t.saved()[0].chosen).toEqual({ model: 'haiku' });
@@ -1113,6 +1132,23 @@ describe('approvals', () => {
     t.chat.close();
   });
 
+  it('lists a chat as waiting while a permission is unanswered, and not after', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+    expect(t.rows()[0]).toMatchObject({ waiting: true });
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission);
+    if (ask?.kind === AgentEventKind.Permission) {
+      t.chat.answer(ask.id, 'allow');
+    }
+    await done(t, 1);
+
+    expect(t.rows()[0]).toMatchObject({ waiting: false });
+    t.chat.close();
+  });
+
   it('does not deny what the user allowed before the time ran out', async () => {
     const t = setup({ approvalMs: 200 });
     await t.chat.start(AcpId.OpenCode);
@@ -1129,5 +1165,63 @@ describe('approvals', () => {
     expect(noticesOf(t)).toEqual([]);
     expect(t.chat.approvals()).toEqual([]);
     t.chat.close();
+  });
+});
+
+describe('importing a conversation', () => {
+  const HISTORY = [
+    { kind: ItemKind.User as const, text: 'Shrink the hero', context: null },
+    { kind: ItemKind.Agent as const, text: 'Done.' }
+  ];
+
+  it('binds a resumed chat to the old session and shows its history', async () => {
+    const t = setup({ flags: ['load'] });
+
+    await t.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
+
+    expect(t.opened).toEqual(['old-session']);
+    expect(t.snapshot()?.items).toEqual(HISTORY);
+    expect(t.rows()[0]?.title).toBe('Hero');
+    t.chat.close();
+  });
+
+  it('falls back to the summary when the agent cannot load the session', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: [`log=${log}`] });
+    await t.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
+
+    await t.chat.send('keep going', null);
+    await done(t, 1);
+
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(last).toContain('User: Shrink the hero');
+    expect(last).toContain('keep going');
+    t.chat.close();
+  });
+
+  it('starts a new session with the summary of a pasted transcript', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: ['load', `log=${log}`] });
+    await t.chat.importChat({ agent: AcpId.OpenCode, title: 'Pasted', items: HISTORY, session: null, from: 'ChatGPT' });
+
+    await t.chat.send('keep going', null);
+    await done(t, 1);
+
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(t.opened).toEqual([null]);
+    expect(last).toContain('This chat continues a conversation held with ChatGPT');
+    expect(last).toContain('User: Shrink the hero');
+    t.chat.close();
+  });
+
+  it('keeps the imported chat across a restart', async () => {
+    const first = setup({ flags: ['load'] });
+    await first.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
+    first.chat.close();
+
+    const second = setup({ flags: ['load'], saved: first.saved() });
+    second.chat.list();
+
+    expect(second.rows().map((row) => row.title)).toEqual(['Hero']);
   });
 });

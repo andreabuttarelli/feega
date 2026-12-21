@@ -1,16 +1,17 @@
 <script lang="ts">
   import SectionHead from './SectionHead.svelte';
   import { builtInKey, isOpen } from './section-folds';
-  import { INVALID, editorFor, Input, type PropControl, type PropValue, type Variants } from './prop-controls';
+  import type { PropControl, PropValue, Variants } from './prop-controls';
+  import { EMPTY_ENV, type PropEnv } from './prop-env';
+  import { handlersOf, shownControls } from './prop-widgets';
+  import PropRow from './PropRow.svelte';
 
   type Apply = { ready: boolean; usage: boolean; skipped: string[] };
-  type Props = { controls: PropControl[]; values: Record<string, unknown>; grid: boolean; variants: Variants; dynamic: string[]; apply: Apply; onchange: (name: string, value: PropValue | undefined) => void; ongrid: (on: boolean) => void; onapply: () => void; closed: string[]; ontoggle: (key: string) => void };
+  type Props = { controls: PropControl[]; values: Record<string, unknown>; grid: boolean; variants: Variants; dynamic: string[]; apply: Apply; onchange: (name: string, value: PropValue | undefined) => void; ongrid: (on: boolean) => void; onapply: () => void; closed: string[]; ontoggle: (key: string) => void; touched?: string[]; env?: PropEnv };
 
-  let { controls, values, grid, variants, dynamic, apply, onchange, ongrid, onapply, closed, ontoggle }: Props = $props();
+  let { controls, values, grid, variants, dynamic, apply, onchange, ongrid, onapply, closed, ontoggle, touched = [], env = EMPTY_ENV }: Props = $props();
 
   const key = builtInKey('Props');
-
-  let invalid = $state<Record<string, boolean>>({});
 
   const applyTitle = $derived(!apply.usage ? 'Select the instance on the page to write its props back' : !apply.ready ? 'Edit a prop first' : 'Write the edited props into the source where this instance is used');
   const skippedNote = $derived(apply.skipped.length ? `Not written: ${apply.skipped.join(', ')} (callbacks and children stay in code).` : null);
@@ -18,13 +19,7 @@
   const shown = $derived(variants.variants?.length ?? 0);
   const note = $derived(variants.dropped.length ? `Showing ${shown} of ${variants.total} combinations. Left out: ${variants.dropped.join(', ')}.` : `${shown} combinations.`);
 
-  function commit(control: PropControl, raw: string) {
-    const value = editorFor(control, values[control.name]).read(raw, control);
-    invalid[control.name] = value === INVALID;
-    if (value !== INVALID) {
-      onchange(control.name, value);
-    }
-  }
+  const handlers = $derived(handlersOf(controls));
 </script>
 
 <section data-section="Props" data-testid="component-props">
@@ -38,32 +33,16 @@
     {#if skippedNote}<span class="note" data-testid="apply-skipped">{skippedNote}</span>{/if}
   </div>
   {#if grid && variants.variants}<p class="note" data-testid="variants-note">{note}</p>{/if}
-  {#each controls as control (control.name)}
-    {@const editor = editorFor(control, values[control.name])}
-    {@const current = editor.show(values[control.name], control)}
-    <div class="row" data-row={control.name} data-kind={control.kind}>
-      <span class="label" title={control.name}>{control.name}{#if control.required}<span class="required" title="Required" aria-label="required">*</span>{/if}{#if dynamic.includes(control.name)}<span class="dynamic" title="The usage passes an expression: showing the default" data-testid="dynamic-{control.name}">dynamic</span>{/if}</span>
-      <div class="control">
-        {#if editor.input === Input.Select}
-          <select class="text" value={current} aria-label={control.name} data-field={control.name} onchange={(e) => commit(control, e.currentTarget.value)}>
-            {#if values[control.name] === undefined}<option value="" disabled selected>unset</option>{/if}
-            {#each control.options ?? [] as option (option)}<option value={String(option)}>{option}</option>{/each}
-          </select>
-        {:else if editor.input === Input.Checkbox}
-          <input type="checkbox" checked={current === 'true'} aria-label={control.name} data-field={control.name} onchange={(e) => commit(control, String(e.currentTarget.checked))} />
-        {:else if editor.input === Input.Json}
-          <textarea class="text json" class:invalid={invalid[control.name]} rows="3" spellcheck="false" aria-label={control.name} aria-invalid={invalid[control.name] ? 'true' : 'false'} data-field={control.name} value={current} onchange={(e) => commit(control, e.currentTarget.value)}></textarea>
-        {:else if editor.input === Input.Readonly}
-          <span class="text readonly" data-field={control.name}>{current}</span>
-        {:else}
-          {#if editor.swatch}
-            <input type="color" class="swatch" value={editor.swatch(values[control.name])} aria-label="{control.name} picker" oninput={(e) => commit(control, e.currentTarget.value)} />
-          {/if}
-          <input type={editor.input} class="text" value={current} aria-label={control.name} data-field={control.name} onchange={(e) => commit(control, e.currentTarget.value)} />
-        {/if}
-      </div>
-    </div>
+  {#each shownControls(controls) as control (control.name)}
+    <PropRow {control} value={values[control.name]} {env} edited={touched.includes(control.name) && values[control.name] !== undefined} onchange={(value) => onchange(control.name, value)} onreset={() => onchange(control.name, undefined)} />
+    {#if dynamic.includes(control.name)}<p class="note" data-testid="dynamic-{control.name}">{control.name} is an expression in the usage: showing the default.</p>{/if}
   {/each}
+  {#if handlers.length}
+    <details class="handlers" data-testid="prop-handlers">
+      <summary>{handlers.length} handled in code</summary>
+      {#each handlers as handler (handler.name)}<p class="note" data-field={handler.name}>{handler.name}: handled in code</p>{/each}
+    </details>
+  {/if}
   {/if}
 </section>
 
@@ -114,80 +93,13 @@
     font-size: var(--ui-text-xs);
   }
 
-  .row {
-    display: grid;
-    grid-template-columns: var(--label-w) minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    min-height: 28px;
-    padding: 4px 12px;
-  }
-
-  .label {
-    overflow: hidden;
+  .handlers {
+    padding: 0 12px;
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
-  .control {
-    display: flex;
-    min-width: 0;
-  }
-
-  .dynamic {
-    margin-left: 4px;
-    padding: 0 4px;
-    border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-sm);
-    font-style: italic;
-  }
-
-  .required {
-    margin-left: 2px;
-    color: var(--ui-text-2);
-  }
-
-  .swatch {
-    flex: none;
-    width: 28px;
-    height: 28px;
-    padding: 2px;
-    margin-right: 4px;
-    border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-  }
-
-  .json {
-    height: auto;
-    padding: 4px 8px;
-    font-family: var(--ui-mono, monospace);
-    font-size: var(--ui-text-xs);
-    resize: vertical;
-  }
-
-  .invalid {
-    border-color: var(--ui-danger, #d33);
-  }
-
-  .readonly {
-    display: flex;
-    align-items: center;
-    color: var(--ui-text-2);
-    font-style: italic;
-  }
-
-  .text {
-    flex: 1;
-    min-width: 0;
-    height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--ui-field-border);
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input);
-    color: var(--ui-text);
-    font: inherit;
+  .handlers .note {
+    padding: 0 0 2px 8px;
   }
 </style>

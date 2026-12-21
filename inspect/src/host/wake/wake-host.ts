@@ -5,6 +5,8 @@ import { createVariant, discardVariant, overridesOf } from '../../../../packages
 import { DEFAULT_AGENTS, type AgentDef } from '../../agents/agent-def';
 import { machineEnv } from '../agents';
 import { loadAgents } from '../agent-files';
+import { Reach } from '../../agents/agent-state';
+import { reachRefusal } from '../agent-reach';
 import { AcpId, acpAgents, launchOf } from '../ai/acp-agents';
 import { adapters, runNpm } from '../ai/adapters';
 import { openAcpAgent } from '../ai/acp-session';
@@ -128,6 +130,7 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
       discard: (id) => discardVariant(root, id)
     },
     tree: async () => `${(await git.run(root, ['rev-parse', 'HEAD'])).out.toString('utf8')}${(await git.run(root, ['status', '--porcelain'])).out.toString('utf8')}`,
+    start: (agent) => reachRefusal(root, agent, Reach.StartsAlone),
     spend: { admit: async (role, routine = ROUTINE_WAKE) => budget.admit({ agent: (await agentOf(root, role)).provider, routine }) },
     agent: {
       run: async (job) => {

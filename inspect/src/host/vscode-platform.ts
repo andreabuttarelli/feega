@@ -3,7 +3,7 @@ import { publishLocal } from './local-bridge/publish';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import * as vscode from 'vscode';
-import type { HostMessage, Source } from '../messages';
+import { FileShow, type HostMessage, type Source } from '../messages';
 import { SettingKey, settingsWith } from '../settings';
 import { Column, openTarget, revealColumn } from './open-source';
 import { accountToken, extensionAccount } from './account';
@@ -126,6 +126,10 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     }
   }
 
+  const SHOW_COMMAND: Record<FileShow, string> = { [FileShow.Reveal]: 'revealFileInOS', [FileShow.Open]: 'vscode.open' };
+
+  const showFile = (path: string, how: FileShow) => vscode.commands.executeCommand(SHOW_COMMAND[how], vscode.Uri.file(path));
+
   async function showDiff(path: string, before: string) {
     const key = `${befores.size}${path}`;
     befores.set(key, before);
@@ -187,6 +191,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     openSource,
     copyText: async (text) => vscode.env.clipboard.writeText(text),
     revealSource,
+    showFile,
     showDiff,
     confirm: approveInModal,
     remoteWrite: (path) => approveInModal(`A remote agent wants to change ${path} on this computer.`, 'Allow'),

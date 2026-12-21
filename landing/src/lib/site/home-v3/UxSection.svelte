@@ -62,6 +62,12 @@
     row-gap: 52px;
   }
 
+  @media (max-width: 719px) {
+    .row.bottom {
+      --ux-stage-color: #1a1a1a;
+    }
+  }
+
   .mockup {
     display: grid;
     min-width: 0;

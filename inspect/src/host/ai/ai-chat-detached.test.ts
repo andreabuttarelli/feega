@@ -58,14 +58,14 @@ function machine(lingerMs = 60_000) {
   });
   let stored: ChatRecord[] = [];
 
-  const host = (saved: ChatRecord[] = stored, restoredWorking: string[] = []) => {
+  const host = (saved: ChatRecord[] = stored, restoredWorking: string[] = [], at: string = root) => {
     stored = saved;
     const sent: ViewMessage[] = [];
     const ended: { chat: string; summary: string }[] = [];
     const working = new Set<string>(restoredWorking);
     const open: OpenAgent = (_launch, deps) => detached.open({ command: process.execPath, args: [FAKE] }, deps);
     const chat = aiChat({
-      root: () => root,
+      root: () => at,
       env: () => ({ path: ['/bin'], home: '/h', exists: (path) => path === '/bin/claude', appName: '', extensions: [] }),
       open,
       detached,
@@ -192,6 +192,21 @@ describe('an agent run that outlives the editor', () => {
     await second.chat.reattach();
 
     expect(await supervisors.get('chat1')!.closed).toBe(Exit.Stopped);
+  });
+
+  it('leaves alone the run of a chat that belongs to another project', async () => {
+    const m = machine();
+    const first = m.host();
+    await first.chat.start(AcpId.Claude);
+    first.chat.close();
+    const elsewhere = join(m.dir, 'elsewhere');
+    mkdirSync(elsewhere);
+
+    const other = m.host([], [], elsewhere);
+    await other.chat.reattach();
+
+    const outcome = await Promise.race([supervisors.get('chat1')!.closed, new Promise((resolve) => setTimeout(() => resolve('running'), 300))]);
+    expect(outcome).toBe('running');
   });
 
   it('does nothing when no supervisor is left', async () => {

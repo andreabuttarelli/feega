@@ -98,6 +98,7 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.FormMessageWrite]: EDIT,
   [ToHost.CollectionsList]: READ,
   [ToHost.Entry]: onFile(entryFile),
+  [ToHost.Boards]: EDIT,
   [ToHost.ContentInsert]: onElement(at),
   [ToHost.ContentMedia]: onElement(at),
   [ToHost.ContentUpload]: onElement(at)

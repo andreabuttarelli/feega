@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openLink } from './chat-links';
   import { followBottom } from './follow-bottom';
   import { tick, untrack, type Snippet } from 'svelte';
   import { Popover, Tooltip } from 'bits-ui';
@@ -7,6 +8,8 @@
   import Check from '@lucide/svelte/icons/check';
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
+  import BackgroundIndicator from './BackgroundIndicator.svelte';
+  import { Placement } from './background-kinds';
   import PeerMessage from './PeerMessage.svelte';
   import SkillProposals from './SkillProposals.svelte';
   import RailTip from './RailTip.svelte';
@@ -17,6 +20,9 @@
   import History from '@lucide/svelte/icons/history';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import Download from '@lucide/svelte/icons/download';
+  import ImportDialog from './ImportDialog.svelte';
+  import ImportedTranscript from './ImportedTranscript.svelte';
   import Blocks from '@lucide/svelte/icons/blocks';
   import { connectors, openConnectors } from './connectors.svelte';
   import { latestOf } from './agent-open';
@@ -39,10 +45,10 @@
   import ListChecks from '@lucide/svelte/icons/list-checks';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import X from '@lucide/svelte/icons/x';
-  import { AiState, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
+  import { AiState, FileShow, MessageOrigin, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
   import { SwitchPhase } from '../host/tree-switch';
   import { desktopShell, inVscode, request } from './host';
-  import { ai, aiAnswered, aiSaid, claimNext, type ChatState } from './ai-state.svelte';
+  import { ai, aiAnswered, aiSaid, claim, type ChatState } from './ai-state.svelte';
   import { ChipIcon, ContextClearReason, chipView } from './ai-chip';
   import { sendsOnKey } from './ai-keys';
   import { ACCEPT, SCREENSHOT_MIME, bytesOf, cameraShown, imageRowView, mimeOfName, removePicture, unseenImages } from './ai-images';
@@ -52,10 +58,12 @@
   import Upload from '@lucide/svelte/icons/upload';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
+  import { highlightModels } from './model-highlights';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind, STOPPED } from '../host/ai/transcript';
   import { cardTitleOf } from '../host/governance/action-class';
-  import { fileLookup, forgetMissing, unaskedPaths } from './file-refs.svelte';
+  import { fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
+  import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
   import { chatDetail } from './chat-detail.svelte';
   import { activityOf, changesAt } from './chat-activity';
@@ -69,10 +77,10 @@
   import RunBanner from './RunBanner.svelte';
   import { BannerAction } from './run-banner';
   import { branch } from './branch-state.svelte';
-  import { markdown } from './ai-markdown';
+  import { markdownParts, messageArtifacts } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null> };
+  type Props = { extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -81,13 +89,13 @@
   const ROW_SHEETS: Record<MenuRowId, Sheet> = { [MenuRowId.Approvals]: Sheet.Approvals, [MenuRowId.Mode]: Sheet.Mode, [MenuRowId.Agent]: Sheet.Agent };
   const ROW_ICONS = { [MenuRowId.Approvals]: ShieldCheck, [MenuRowId.Mode]: ListChecks, [MenuRowId.Agent]: Bot };
 
-  const PER_CHAT = new Set<ToHost>([ToHost.AiSend, ToHost.AiCancel, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
+  const PER_CHAT = new Set<ToHost>([ToHost.AiSend, ToHost.AiCancel, ToHost.AiQueueEdit, ToHost.AiQueueRemove, ToHost.AiAnswer, ToHost.AiMode, ToHost.AiConfig, ToHost.AiRetry, ToHost.AiSwitch]);
   const PICKER_LOGO_PX = 18;
   const HEADER_LOGO_PX = 16;
   const HEADER_CHEVRON_PX = 10;
-  const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen]);
+  const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined }: Props = $props();
+  let { extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
   let text = $state('');
   let dropped = $state<string | null>(null);
@@ -100,7 +108,8 @@
   let shooting = $state(false);
   function tohost(message: HostMessage) {
     if (CLAIMS.has(message.kind) && store !== ai) {
-      claimNext(store);
+      host({ ...message, request: claim(store) } as HostMessage);
+      return;
     }
     host(PER_CHAT.has(message.kind) && store.chat ? ({ ...message, chat: store.chat } as HostMessage) : message);
   }
@@ -114,6 +123,8 @@
   const COPIED_MS = 1200;
   const STATUS_AVATAR_PX = 18;
   const FALLBACK_AGENT = 'agent';
+  const QUEUED_NEXT_STEP = 'Sending at next step…';
+  const QUEUED_NEXT_TURN = 'Queued';
 
   function copyCode(event: MouseEvent) {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy]');
@@ -135,8 +146,16 @@
     host({ kind: ToHost.OpenFile, file, line: line === undefined ? undefined : Number(line), endLine: end === undefined ? undefined : Number(end) });
   }
 
+  function openLinkChip(event: MouseEvent) {
+    const chip = (event.target as Element).closest<HTMLElement>('.link-chip');
+    if (chip?.dataset.kind && chip.dataset.id) {
+      openLink(chip.dataset.kind, chip.dataset.id, chip.dataset.item);
+    }
+  }
+
   function agentClick(event: MouseEvent) {
     openChip(event);
+    openLinkChip(event);
     copyCode(event);
   }
 
@@ -146,6 +165,17 @@
       untrack(() => host({ kind: ToHost.FileRefs, paths }));
     }
   });
+
+  $effect(() => {
+    const wanted = store.items.flatMap((item) => (item.kind === ItemKind.Agent ? messageArtifacts(item.text, fileLookup).map(({ path }) => path) : []));
+    const fresh = unaskedArtifacts(wanted);
+    untrack(() => fresh.forEach((file) => host({ kind: ToHost.ArtifactGet, file })));
+  });
+
+  const showFile = (file: string, how: FileShow) => host({ kind: ToHost.ShowFile, file, how });
+
+  const toolPictures = (images: { hash: string }[] | undefined) =>
+    (images ?? []).flatMap(({ hash }) => (ai.pictures[hash] ? [{ key: hash, name: 'Screenshot', ...ai.pictures[hash] }] : []));
 
   $effect(() => {
     if (store.state === AiState.Ready) {
@@ -159,6 +189,7 @@
   let attempted = $state(false);
   let autoPicked = false;
   let plus = $state(false);
+  let importOpen = $state(false);
   let plusSheet = $state(Sheet.Root);
   let chipOpen = $state(false);
   let chipSheet = $state(Sheet.Models);
@@ -193,12 +224,14 @@
   let changesOpen = $state<Record<number, boolean>>({});
   const model = $derived(pickerOf(store.configs, ConfigCategory.Model));
   const effort = $derived(pickerOf(store.configs, ConfigCategory.Effort));
+  const highlighted = $derived(model ? highlightModels(store.agent, model.values, model.current) : { shown: [], more: [] });
+  let moreModels = $state(false);
   const chipParts = $derived(modelChip(store.configs));
   const rows = $derived(menuRows({ modes: store.modes, mode: store.mode, policy: ai.policy, agent: current?.label ?? null }));
   const selectionOff = $derived(context !== null && chip === null);
   const imageRow = $derived(imageRowView(store.images));
   const WORKTREE_ID_CHARS = 4;
-  const isolated = $derived(store === ai && ai.run && store.agent !== null);
+  const isolated = $derived(ai.run && store.agent !== null);
   const runsHere = $derived(store.chat === null ? [] : ai.runs.filter((run) => run.chat === store.chat));
   $effect(() => {
     if (branch.view === null) {
@@ -306,14 +339,16 @@
 
   function send() {
     const question = text.trim();
-    if (!question || busy) {
+    if (!question) {
       return;
     }
     attempted = true;
     if (sendBlock({ agent: store.agent, detected: available.length, state: store.state })) {
       return;
     }
-    aiSaid(question, chip ? context : null, store);
+    if (!busy) {
+      aiSaid(question, chip ? context : null, store);
+    }
     const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (isolated ? (ai.runContext ?? context) : context) : null, images: pictures, files };
     isolated ? host({ ...message, run: store.agent as AcpId }) : tohost(message);
     ai.run = false;
@@ -433,7 +468,7 @@
   });
 
   $effect(() => {
-    if (!ai.picked.length) {
+    if (!taking || !ai.picked.length) {
       return;
     }
     const picked = ai.picked;
@@ -476,6 +511,23 @@
   function setConfig(id: string, value: string) {
     tohost({ kind: ToHost.AiConfig, id, value });
     chipOpen = false;
+  }
+
+  let rewriting = $state<string | null>(null);
+  let rewritten = $state('');
+
+  const focusOnMount = (node: HTMLTextAreaElement) => node.focus();
+
+  function onQueuedKey(e: KeyboardEvent, id: string) {
+    if (e.key === 'Escape') {
+      rewriting = null;
+      return;
+    }
+    if (sendsOnKey(e)) {
+      e.preventDefault();
+      tohost({ kind: ToHost.AiQueueEdit, id, text: rewritten });
+      rewriting = null;
+    }
   }
 
   function onkey(e: KeyboardEvent) {
@@ -617,8 +669,10 @@
         {/if}
       </div>
     {/if}
+    <ImportedTranscript items={store.items.filter((one) => 'imported' in one)} />
     {#each store.items as item, i (i)}
-      {#if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
+      {#if 'imported' in item}
+      {:else if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
         {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
       {:else if item.kind === ItemKind.User}
         {@const view = chipView(item.context)}
@@ -639,10 +693,12 @@
           <p>{item.text}</p>
         </div>
       {:else if item.kind === ItemKind.Peer}
-        <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} />
+        <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} onopen={openChat} />
       {:else if item.kind === ItemKind.Agent}
+        {@const parts = markdownParts(item.text, fileLookup)}
         <div class="reply">
-          <div class="agent" role="presentation" onclick={agentClick}>{@html markdown(item.text, fileLookup)}</div>
+          <div class="agent" role="presentation" onclick={agentClick}>{#each parts.stable as html, n (n)}{@html html}{/each}{@html parts.tail}</div>
+          <Artifacts refs={messageArtifacts(item.text, fileLookup)} onshow={showFile} />
         </div>
         {#each store.items as task, t (t)}{#if task.kind === ItemKind.User && task.origin === MessageOrigin.Feega && task.connect && opensAt(t) === i}{@render cards(task.connect)}{/if}{/each}
       {:else if item.kind === ItemKind.Thought}
@@ -658,6 +714,7 @@
           </summary>
           {#if rules.tools === ToolRows.Full}{@render diffs(item.tool.diffs)}{/if}
         </details>{/if}
+        {#if item.tool.images?.length}<Artifacts pictures={toolPictures(item.tool.images)} onshow={showFile} />{/if}
       {:else if item.kind === ItemKind.Plan}
         {#if rules.plans}<ul class="plan">{#each item.entries as entry, e (e)}<li data-status={entry.status}>{entry.content}</li>{/each}</ul>{/if}
       {:else if item.kind === ItemKind.Permission}
@@ -672,7 +729,7 @@
       {:else}
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{item.text}</p>{/if}
       {/if}
-      {@const changed = changes.get(i)}
+      {@const changed = 'imported' in item ? undefined : changes.get(i)}
       {#if changed && !(busy && i === store.items.length - 1)}
         <div class="changed">
           <button type="button" class="changed-chip" data-testid="ai-changed" aria-expanded={Boolean(changesOpen[i])} onclick={() => (changesOpen[i] = !changesOpen[i])}>Changed {changed.length} {changed.length === 1 ? 'file' : 'files'}<ChevronRight class="changed-caret" size={12} /></button>
@@ -688,10 +745,25 @@
     {/each}
     {#if activity}{@render runStatus(activity, true)}{/if}
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
+    {#each store.queue as queued (queued.id)}
+      <div class="user queued" data-testid="ai-queued">
+        <span class="queued-label">{queued.atNextStep ? QUEUED_NEXT_STEP : QUEUED_NEXT_TURN}</span>
+        {#if rewriting === queued.id}
+          <textarea class="queued-edit" rows="2" aria-label="Edit queued message" data-testid="ai-queued-input" bind:value={rewritten} onkeydown={(e) => onQueuedKey(e, queued.id)} use:focusOnMount></textarea>
+        {:else}
+          <p>{queued.text}</p>
+        {/if}
+        <span class="queued-tools">
+          <button type="button" aria-label="Edit queued message" data-testid="ai-queued-edit" onclick={() => ((rewriting = queued.id), (rewritten = queued.text))}><Pencil size={11} /></button>
+          <button type="button" aria-label="Remove queued message" data-testid="ai-queued-remove" onclick={() => tohost({ kind: ToHost.AiQueueRemove, id: queued.id })}><X size={11} /></button>
+        </span>
+      </div>
+    {/each}
   </div>
 
   <div class="dock">
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
+  <BackgroundIndicator placement={Placement.Chat} />
   <div class="composer" role="group" aria-label="Message composer" {ondragenter} {ondragleave} {ondragover} {ondrop}>
     {#if dragging}
       <div class="drop" data-testid="ai-drop"><Upload size={16} /><span>Drop here</span>{#if inVscode}<span class="drop-hint" data-testid="ai-drop-hint">Hold Shift to drop into Feega</span>{/if}</div>
@@ -744,6 +816,7 @@
                       <button type="button" class="row" data-testid="ai-camera" disabled={shooting} onclick={() => ((plus = false), void shoot())}><Camera size={14} /><span class="grow">Screenshot of the page</span></button>
                     {/if}
                     <button type="button" class="row" data-testid="ai-connectors" onclick={() => ((plus = false), openConnectors())}><Blocks size={14} /><span class="grow">Connectors</span><ChevronRight size={12} /></button>
+                    <button type="button" class="row" data-testid="ai-import" onclick={() => ((plus = false), (importOpen = true))}><Download size={14} /><span class="grow">Import conversation…</span></button>
                     {#if selectionOff}
                       <button type="button" class="row" data-testid="ai-add-selection" onclick={() => ((dropped = null), (plus = false))}><MousePointerClick size={14} /><span class="grow">Add selection</span></button>
                     {/if}
@@ -840,13 +913,27 @@
                 {#if chipSheet === Sheet.Models && model}
                   <p class="sheet-title">Select a model</p>
                   <div class="group">
-                    {#each model.values as value (value.id)}
+                    {#each highlighted.shown as value (value.id)}
                       <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
                         <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                         <span class="grow"></span>
                         {#if value.id === model.current}<Check size={14} />{/if}
                       </button>
                     {/each}
+                    {#if highlighted.more.length}
+                      <button type="button" class="row" data-testid="ai-more-models" aria-expanded={moreModels} onclick={() => (moreModels = !moreModels)}>
+                        <span class="grow">More models</span><ChevronRight size={12} />
+                      </button>
+                    {/if}
+                    {#if moreModels}
+                      {#each highlighted.more as value (value.id)}
+                        <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
+                          <span class="stack"><span>{value.name}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
+                          <span class="grow"></span>
+                          {#if value.id === model.current}<Check size={14} />{/if}
+                        </button>
+                      {/each}
+                    {/if}
                   </div>
                   {#if effort}
                     <div class="group">
@@ -876,8 +963,9 @@
         <MicButton bind:text {tohost} />
         {#if busy}
           <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
-        {:else}
-          <button type="button" class="round primary" aria-label="Send" data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
+        {/if}
+        {#if !busy || text.trim()}
+          <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
         {/if}
       </div>
     </div>
@@ -889,6 +977,10 @@
 
 {#if zoomed}
   <button type="button" class="zoom" data-testid="ai-zoom" aria-label="Close the image" onclick={() => (zoomed = null)}><img src="data:{zoomed.mimeType};base64,{zoomed.data}" alt="Attached" /></button>
+{/if}
+
+{#if importOpen}
+  <ImportDialog agent={store.agent} {tohost} onclose={() => (importOpen = false)} />
 {/if}
 
 {#snippet back(title: string, onback: (() => void) | null)}
@@ -1377,7 +1469,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--chat-gap);
   }
 
   .user {
@@ -1390,8 +1482,55 @@
     background: var(--ui-input);
     border-radius: var(--ui-radius-md);
     padding: 8px 12px;
-    font-size: 15px;
-    line-height: 1.6;
+    font-size: var(--chat-text);
+    line-height: var(--chat-line);
+  }
+
+  .user.queued {
+    position: relative;
+    background: transparent;
+    border: 1px dashed var(--ui-border, color-mix(in srgb, currentColor 25%, transparent));
+    color: var(--ui-text-muted, inherit);
+    padding-right: 40px;
+  }
+
+  .queued-label {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+    opacity: 0.7;
+  }
+
+  .queued-tools {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    gap: 2px;
+  }
+
+  .queued-tools button {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    border-radius: var(--ui-radius-sm, 4px);
+  }
+
+  .queued-edit {
+    width: 100%;
+    resize: none;
+    font: inherit;
+    color: inherit;
+    background: var(--ui-input);
+    border: 0;
+    outline: none;
+    border-radius: var(--ui-radius-sm, 4px);
+    padding: 4px 6px;
   }
 
   .connects {
@@ -1417,8 +1556,8 @@
 
   .agent {
     min-width: 0;
-    font-size: 15px;
-    line-height: 1.6;
+    font-size: var(--chat-text);
+    line-height: var(--chat-line);
     overflow-wrap: anywhere;
   }
 
@@ -1432,11 +1571,11 @@
   .agent :global(h6),
   .agent :global(.table-wrap),
   .agent :global(.code) {
-    margin: 0 0 12px;
+    margin: 0 0 var(--chat-gap);
   }
 
   .agent :global(li) {
-    margin: 0 0 8px;
+    margin: 0 0 var(--chat-gap-item);
   }
 
   .agent :global(:last-child) {
@@ -1447,7 +1586,7 @@
   .agent :global(h4),
   .agent :global(h5),
   .agent :global(h6) {
-    font-size: 17px;
+    font-size: var(--chat-text-lg);
     font-weight: 600;
     line-height: 1.35;
   }
@@ -1468,7 +1607,7 @@
   }
 
   .agent :global(hr) {
-    margin: 12px 0;
+    margin: var(--chat-gap) 0;
     border: 0;
     border-top: 1px solid var(--ui-divider);
   }
@@ -1479,7 +1618,7 @@
 
   .agent :global(table) {
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--chat-text-aux);
   }
 
   .agent :global(th),
@@ -1531,7 +1670,7 @@
 
   .agent :global(code) {
     font-family: var(--ui-mono, ui-monospace, monospace);
-    font-size: 14px;
+    font-size: var(--chat-text-code);
     overflow-wrap: anywhere;
   }
 
@@ -1793,11 +1932,12 @@
     margin: 0;
     padding: 4px 0;
     color: var(--ui-text-3);
-    font-size: 13px;
-    line-height: 1.6;
+    font-size: var(--chat-text-aux);
+    line-height: var(--chat-line);
   }
 
-  .agent :global(.file-chip) {
+  .agent :global(.file-chip),
+  .agent :global(.link-chip) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -1809,35 +1949,41 @@
     color: var(--ui-accent-text, color-mix(in srgb, var(--ui-accent) 70%, var(--ui-text)));
     font: inherit;
     font-family: var(--ui-mono, ui-monospace, monospace);
-    font-size: 13px;
-    line-height: 1.5;
+    font-size: var(--chat-text-aux);
+    line-height: var(--chat-line);
     vertical-align: baseline;
     cursor: pointer;
   }
 
-  .agent :global(.file-chip:hover) {
+  .agent :global(.file-chip:hover),
+  .agent :global(.link-chip:hover) {
     background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
   }
 
-  .agent :global(.file-chip:focus-visible) {
+  .agent :global(.file-chip:focus-visible),
+  .agent :global(.link-chip:focus-visible) {
     outline: 1px solid var(--ui-accent);
   }
 
-  .agent :global(.file-chip .file-icon) {
+  .agent :global(.file-chip .file-icon),
+  .agent :global(.link-chip .file-icon) {
     flex: none;
   }
 
-  .agent :global(.file-chip .name) {
+  .agent :global(.file-chip .name),
+  .agent :global(.link-chip .name) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .agent :global(.file-chip .dir) {
+  .agent :global(.file-chip .dir),
+  .agent :global(.link-chip .dir) {
     opacity: 0.6;
   }
 
-  .agent :global(.file-chip .lines) {
+  .agent :global(.file-chip .lines),
+  .agent :global(.link-chip .lines) {
     flex: none;
     margin-left: -3px;
     opacity: 0.8;
@@ -2068,8 +2214,8 @@
     background: none;
     color: var(--ui-text);
     font: inherit;
-    font-size: 15px;
-    line-height: 1.5;
+    font-size: var(--chat-text);
+    line-height: var(--chat-line);
     min-height: 1.5em;
     resize: none;
   }

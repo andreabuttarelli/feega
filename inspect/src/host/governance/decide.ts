@@ -32,7 +32,7 @@ export function decide(rules: Rules, tool: ToolFacts, taint: TaintSource[] = [])
   }
   const caution = rules.caution ?? CAUTIOUS;
   if (changesPolicy(tool) && caution.policyFileAsks) {
-    return { mode: mode === Mode.Block ? Mode.Block : Mode.Ask, actionClass, reason: POLICY_REASON };
+    return { mode: Mode.Ask, actionClass, reason: POLICY_REASON };
   }
   const asking = mode === Mode.Allow && caution.taintAsks.includes(actionClass) ? needsYou(actionClass, taint) : null;
 

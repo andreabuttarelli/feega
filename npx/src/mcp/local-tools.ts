@@ -6,13 +6,16 @@ import { swarmTools } from './swarm-tools';
 import { loopTools } from './loop-tools';
 import { personaTools } from './persona-tools';
 import { viewTools } from './view-tools';
+import { boardTools } from './board-tools';
 import { navTools } from './nav-tools';
 import { teamTools } from './team-tools';
 import { appTools } from './app-tools';
 import { editTools } from './edit-tools';
+import { propTools } from './prop-tools';
 import { flowTools } from './flow-tools';
 import { gitTools } from './git-tools';
 import { worktreeTools } from './worktree-tools';
+import { delegateTools } from './delegate-tools';
 import { memoryTools } from './memory-tools';
 import { notifyTools } from './notify-tools';
 import { deployTools } from './deploy-tools';
@@ -140,14 +143,17 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...swarmTools((path, project) => answer(path, wantOf({ project })), cwd),
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...viewTools((path, ask) => answer(path, wantOf(ask)), cwd),
+    ...boardTools((path, ask) => answer(path, wantOf(ask)), cwd, send),
     ...navTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...worktreeTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
+    ...delegateTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...memoryTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...notifyTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...editTools((path, project, body) => answer(path, wantOf({ project }), body)),
+    ...propTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...flowTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...teamTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...appTools({

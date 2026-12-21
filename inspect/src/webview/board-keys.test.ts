@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { ItemKind } from '../../../packages/boards/src/model';
+import { KeyAction, keyActionOf, pastedItem } from './board-keys';
+
+const press = (key: string, over = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...over });
+
+describe('board keys', () => {
+  it('maps edit shortcuts the same way for every kind', () => {
+    expect(keyActionOf(press('Backspace'))).toBe(KeyAction.Delete);
+    expect(keyActionOf(press('z', { metaKey: true }))).toBe(KeyAction.Undo);
+    expect(keyActionOf(press('Z', { metaKey: true, shiftKey: true }))).toBe(KeyAction.Redo);
+    expect(keyActionOf(press('d', { ctrlKey: true }))).toBe(KeyAction.Duplicate);
+    expect(keyActionOf(press('q'))).toBeNull();
+  });
+});
+
+describe('paste', () => {
+  it('turns a link, a note and a long markdown paste into the matching item', () => {
+    expect(pastedItem('https://feega.app/docs')?.kind).toBe(ItemKind.Link);
+    expect(pastedItem('Ask Anna')?.kind).toBe(ItemKind.Text);
+    expect(pastedItem('# Findings\n- one')?.kind).toBe(ItemKind.Doc);
+    expect(pastedItem('   ')).toBeNull();
+  });
+});

@@ -22,7 +22,7 @@ export type Draft = { key?: string; name: string; description: string; prompt: s
 
 export type Found = Draft & { ref: string; app: App; scope: Scope };
 
-export type FoundView = { ref: string; app: App; appLabel: string; scope: Scope; name: string; description: string };
+export type FoundView = { ref: string; app: App; appLabel: string; scope: Scope; name: string; description: string; prompt: string; model?: string; tools?: string[] };
 
 export const APP_LABEL: Record<App, string> = {
   [App.ClaudeCode]: 'Claude Code',
@@ -42,4 +42,4 @@ export const APP_LABEL: Record<App, string> = {
 export const USER_REF_PREFIX = '~/';
 export const KEY_SEPARATOR = '#';
 
-export const viewOf = (found: Found): FoundView => ({ ref: found.ref, app: found.app, appLabel: APP_LABEL[found.app], scope: found.scope, name: found.name, description: found.description });
+export const viewOf = (found: Found): FoundView => ({ ref: found.ref, app: found.app, appLabel: APP_LABEL[found.app], scope: found.scope, name: found.name, description: found.description, prompt: found.prompt, ...(found.model && { model: found.model }), ...(found.tools?.length && { tools: found.tools }) });

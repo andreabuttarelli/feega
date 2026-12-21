@@ -108,4 +108,14 @@ describe('the changes an agent makes behind our back', () => {
 
     expect(await watch.settle()).toEqual([]);
   });
+
+  it('does not report the files Feega keeps in .feega', async () => {
+    const { root, put } = project({ 'a.txt': 'a' });
+    const watch = turnWatch(root);
+    await watch.begin();
+
+    put('.feega/chats/index.json', '{}');
+
+    expect(await watch.settle()).toEqual([]);
+  });
 });

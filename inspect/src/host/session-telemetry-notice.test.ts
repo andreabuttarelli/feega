@@ -41,7 +41,7 @@ function setup(surface: HintSurface = HintSurface.Panel) {
   return { sent, stored, send };
 }
 
-const REAL_RUN = { VITEST: '', NODE_ENV: 'production', CI: '', FEEGA_TELEMETRY: '', DO_NOT_TRACK: '' };
+const REAL_RUN = { VITEST: '', NODE_ENV: 'production', CI: '', GITHUB_ACTIONS: '', FEEGA_TELEMETRY: '', DO_NOT_TRACK: '' };
 
 describe('telemetry notice in the session', () => {
   beforeEach(() => Object.entries(REAL_RUN).forEach(([name, value]) => vi.stubEnv(name, value)));

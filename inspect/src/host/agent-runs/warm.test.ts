@@ -101,4 +101,44 @@ describe('agentWarm', () => {
     expect(stopped).toEqual(['server:/trees/a']);
     expect(warm.has('/trees/a')).toBe(true);
   });
+
+  it('shares one server between a preview asking first and the run listed after', async () => {
+    const { warm, started } = setup();
+
+    const asked = warm.ensure('/trees/a');
+    warm.listed([{ dir: '/trees/a', working: true }]);
+
+    expect(started).toEqual(['/trees/a']);
+    expect(await asked).toBe('server:/trees/a');
+  });
+
+  it('shares one server between a run listed first and a preview asking after', async () => {
+    const { warm, started } = setup();
+
+    warm.listed([{ dir: '/trees/a', working: true }]);
+    await warm.ensure('/trees/a');
+
+    expect(started).toEqual(['/trees/a']);
+  });
+
+  it('keeps an asked server when the run list does not name it', async () => {
+    const { warm, stopped } = setup();
+    await warm.ensure('/trees/a');
+
+    warm.listed([]);
+    await Promise.resolve();
+
+    expect(stopped).toEqual([]);
+    expect(warm.has('/trees/a')).toBe(true);
+  });
+
+  it('stops an asked server when it is released', async () => {
+    const { warm, stopped } = setup();
+    await warm.ensure('/trees/a');
+
+    await warm.release('/trees/a');
+
+    expect(stopped).toEqual(['server:/trees/a']);
+    expect(warm.has('/trees/a')).toBe(false);
+  });
 });

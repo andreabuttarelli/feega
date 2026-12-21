@@ -1,0 +1,613 @@
+<script lang="ts">
+  import ClipboardList from '@lucide/svelte/icons/clipboard-list';
+  import Download from '@lucide/svelte/icons/download';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import ImageIcon from '@lucide/svelte/icons/image';
+  import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+  import LinkIcon from '@lucide/svelte/icons/link';
+  import Maximize from '@lucide/svelte/icons/maximize';
+  import TypeIcon from '@lucide/svelte/icons/type';
+  import { untrack } from 'svelte';
+  import { FRAME_PRESETS, frameSource, type FrameSize } from '../../../packages/boards/src/frame';
+  import { extOfImage } from '../../../packages/boards/src/kinds';
+  import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
+  import type { Pick } from '../messages';
+  import CanvasShell from './CanvasShell.svelte';
+  import { CardState, type MountStatus } from './canvas-card';
+  import { tilesOf, type Tile } from './board-frame';
+  import type { Bounds } from './canvas-layout';
+  import { GRIPS, Grip, dragged, type Resize } from './board-drag';
+  import { inside, rectOf } from './board-edit';
+  import { VIEWS } from './board-kinds';
+  import { KeyAction, keyActionOf, pastedItem } from './board-keys';
+  import { addItem, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, undo } from './boards-state.svelte';
+  import { isTyping } from './canvas-view';
+
+  type Props = { board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void };
+
+  let { board, focus, base, picked, onpick, onexport, onedit }: Props = $props();
+
+  const PRIMARY_BUTTON = 0;
+  const FOCUS_PAD = 220;
+  const FIT_PAD = 80;
+  const EMPTY_WORLD: Bounds = { x: 0, y: 0, width: 1200, height: 700 };
+  const MOVE_THRESHOLD_PX = 3;
+  const GRIP_AT: Record<Resize, [number, number]> = {
+    [Grip.N]: [50, 0],
+    [Grip.NE]: [100, 0],
+    [Grip.E]: [100, 50],
+    [Grip.SE]: [100, 100],
+    [Grip.S]: [50, 100],
+    [Grip.SW]: [0, 100],
+    [Grip.W]: [0, 50],
+    [Grip.NW]: [0, 0]
+  };
+
+  let shell = $state<{ focusOn: (target: Bounds) => void; fitAll: () => void } | null>(null);
+  let plane = $state<HTMLDivElement | null>(null);
+  let canvasEl = $state<HTMLElement | null>(null);
+  let editingId = $state<string | null>(null);
+  let marquee = $state<Box | null>(null);
+  let adding = $state<'link' | 'frame' | null>(null);
+  let pointer: { x: number; y: number } | null = null;
+  let picker = $state<HTMLInputElement | null>(null);
+
+  $effect(() => {
+    canvasEl = plane?.closest<HTMLElement>('[data-scale]') ?? null;
+  });
+
+  const selected = $derived(new Set(boards.selected));
+  const tiles = $derived(tilesOf(board.items, board.id, base, boards.hidden));
+  const tileOf = (key: string): Tile | undefined => tiles.find((one) => one.key === key);
+  const SIZE_EPSILON = 0.5;
+  const FRAME_LIVE_CAP = 6;
+  const FRAME_MIN_LIVE_PX = 240;
+  const spread = $derived(hull(board.items));
+  const pad = (box: Box, by: number): Bounds => ({ x: box.x - by, y: box.y - by, width: box.w + 2 * by, height: box.h + 2 * by });
+  const whole = $derived<Bounds>(spread ? pad(spread, FIT_PAD) : EMPTY_WORLD);
+  const start = $derived.by<Bounds>(() => {
+    const one = board.items.find((it) => it.id === untrack(() => focus));
+
+    return one ? pad(one, FOCUS_PAD) : whole;
+  });
+
+  const scaleOf = (): number => Number(canvasEl?.dataset.scale ?? 1);
+
+  function worldOf(e: { clientX: number; clientY: number }): { x: number; y: number } {
+    const origin = plane!.getBoundingClientRect();
+    const scale = scaleOf();
+
+    return { x: (e.clientX - origin.left) / scale, y: (e.clientY - origin.top) / scale };
+  }
+
+  function centre(): { x: number; y: number } {
+    const box = canvasEl!.getBoundingClientRect();
+
+    return worldOf({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
+  }
+
+  const landing = () => pointer ?? centre();
+
+  function choose(id: string, additive: boolean) {
+    if (additive) {
+      boards.selected = selected.has(id) ? boards.selected.filter((one) => one !== id) : [...boards.selected, id];
+      return;
+    }
+    selected.has(id) || (boards.selected = [id]);
+  }
+
+  function grab(item: Item, grip: Grip, e: PointerEvent) {
+    if (e.button !== PRIMARY_BUTTON || editingId === item.id) {
+      return;
+    }
+    if (boards.locked.includes(item.id)) {
+      e.stopPropagation();
+      choose(item.id, e.shiftKey);
+
+      return;
+    }
+    e.stopPropagation();
+    choose(item.id, e.shiftKey && grip === Grip.Move);
+    const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
+    const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map(({ id, x, y, w, h }) => ({ id, x, y, w, h })) };
+    const target = e.currentTarget as HTMLElement;
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - from.x) / from.scale;
+      const dy = (ev.clientY - from.y) / from.scale;
+      if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      if (!moved) {
+        checkpoint(board.id);
+        moved = true;
+      }
+      from.boxes.forEach((box) => Object.assign(board.items.find((one) => one.id === box.id) ?? {}, grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : dragged(box, grip, dx, dy)));
+    };
+    const end = () => {
+      target.removeEventListener('pointermove', move);
+      target.removeEventListener('pointerup', end);
+      target.removeEventListener('pointercancel', end);
+      moved && place(board.id, moving.map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
+    };
+    target.setPointerCapture(e.pointerId);
+    target.addEventListener('pointermove', move);
+    target.addEventListener('pointerup', end);
+    target.addEventListener('pointercancel', end);
+  }
+
+  function sweep(e: PointerEvent) {
+    if ((e.target as Element).classList.contains('hit')) {
+      return;
+    }
+    const base = e.shiftKey ? boards.selected : [];
+    const from = worldOf(e);
+    const origin = { x: e.clientX, y: e.clientY };
+    let moved = false;
+    editingId = null;
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      moved = true;
+      marquee = rectOf(from, worldOf(ev));
+      boards.selected = [...new Set([...base, ...inside(board.items, marquee)])];
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      marquee = null;
+      moved || (boards.selected = base);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  }
+
+  function frameStatus(key: string, report: MountStatus) {
+    const one = tileOf(key)?.item;
+    if (!one || report.kind !== 'ready' || !report.size) {
+      return;
+    }
+    const { width, height } = report.size;
+    if (Math.abs(one.w - width) > SIZE_EPSILON || Math.abs(one.h - height) > SIZE_EPSILON) {
+      place(board.id, [{ id: one.id, x: one.x, y: one.y, w: width, h: height }], false);
+    }
+  }
+
+  function enter(tile: Tile, e: MouseEvent) {
+    if (boards.inside === tile.key) {
+      const at = worldOf(e);
+      onedit({ x: at.x - tile.item.x, y: at.y - tile.item.y });
+      return;
+    }
+    boards.selected = [tile.key];
+    boards.inside = tile.key;
+  }
+
+  function leave() {
+    boards.inside = null;
+    onpick(null);
+  }
+
+  function aim(tile: Tile, e: MouseEvent) {
+    if (boards.inside !== tile.key) {
+      return;
+    }
+    const at = worldOf(e);
+    onpick({ x: at.x - tile.item.x, y: at.y - tile.item.y });
+  }
+
+  function addFrame(size: FrameSize) {
+    addItem(board.id, { kind: ItemKind.Frame, content: frameSource(size), at: landing(), size: { w: size.w, h: size.h } });
+    adding = null;
+  }
+
+  const edit = (item: Item) => VIEWS[item.kind].editable && ((boards.selected = [item.id]), (editingId = item.id));
+
+  function readFile(file: File, at: { x: number; y: number }) {
+    const ext = extOfImage(file.name) ?? file.type.replace('image/', '').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' && addItem(board.id, { kind: ItemKind.Image, content: reader.result, ext, at });
+    reader.readAsDataURL(file);
+  }
+
+  function dropped(e: DragEvent) {
+    if (!(e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]')) {
+      return;
+    }
+    e.preventDefault();
+    const at = worldOf(e);
+    [...(e.dataTransfer?.files ?? [])].filter((file) => file.type.startsWith('image/')).forEach((file) => readFile(file, at));
+    const text = e.dataTransfer?.getData('text/plain') ?? '';
+    text && addPasted(text, at);
+  }
+
+  function addPasted(text: string, at: { x: number; y: number }) {
+    const made = pastedItem(text);
+    made && addItem(board.id, { ...made, at });
+  }
+
+  function tracked(e: PointerEvent) {
+    const over = e.target as HTMLElement | null;
+    pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=board-adder]') ? worldOf(e) : null;
+  }
+
+  function pasted(e: ClipboardEvent) {
+    if (isTyping(e.target as HTMLElement | null)) {
+      return;
+    }
+    const image = [...(e.clipboardData?.files ?? [])].find((file) => file.type.startsWith('image/'));
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (!image && !text.trim()) {
+      return;
+    }
+    e.preventDefault();
+    image ? readFile(image, landing()) : addPasted(text, landing());
+  }
+
+  const KEY_RUN: Record<KeyAction, () => void> = {
+    [KeyAction.Delete]: () => removeItems(board.id, boards.selected),
+    [KeyAction.Duplicate]: () => duplicate(board.id, boards.selected),
+    [KeyAction.Undo]: () => undo(board.id),
+    [KeyAction.Redo]: () => redo(board.id),
+    [KeyAction.All]: () => (boards.selected = board.items.map((one) => one.id)),
+    [KeyAction.Clear]: () => (boards.inside ? leave() : (boards.selected = []))
+  };
+
+  const NEEDS_SELECTION = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Clear]);
+
+  $effect(() => {
+    if (boards.inside !== null && !(boards.selected.length === 1 && boards.selected[0] === boards.inside)) {
+      leave();
+    }
+  });
+
+  function keys(e: KeyboardEvent) {
+    if (isTyping(e.target as HTMLElement | null)) {
+      return;
+    }
+    const action = keyActionOf(e);
+    if (!action || (NEEDS_SELECTION.has(action) && boards.selected.length === 0)) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    KEY_RUN[action]();
+  }
+
+  $effect(() => {
+    window.addEventListener('keydown', keys, true);
+
+    return () => window.removeEventListener('keydown', keys, true);
+  });
+
+  $effect(() => {
+    const target = boards.reveal;
+    const one = target && untrack(() => board.items.find((it) => it.id === target.id));
+    one && shell?.focusOn(pad(one, FOCUS_PAD));
+  });
+
+  function pick(e: Event) {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    file && readFile(file, landing());
+    (e.currentTarget as HTMLInputElement).value = '';
+  }
+
+  function submitLink(e: SubmitEvent) {
+    e.preventDefault();
+    const field = (e.currentTarget as HTMLFormElement).elements.namedItem('url') as HTMLInputElement;
+    const url = /^https?:\/\//i.test(field.value.trim()) ? field.value.trim() : `https://${field.value.trim()}`;
+    field.value.trim() && addLink(board.id, url, landing());
+    adding = null;
+  }
+
+  const open = (item: Item) => item.kind === ItemKind.Link && !editingId && openUrl(JSON.parse(item.content).url);
+</script>
+
+<svelte:window onpointermove={tracked} onpaste={pasted} ondragover={(e) => (e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]') && e.preventDefault()} ondrop={dropped} />
+
+<CanvasShell
+  bind:this={shell}
+  frames={tiles}
+  bounds={whole}
+  startBounds={start}
+  label={`Board ${board.title}`}
+  testid="board-canvas"
+  frameLabel={(tile) => VIEWS[tile.item.kind].name(tile.item)}
+  srcOf={(tile) => tile.target}
+  minLiveWidth={FRAME_MIN_LIVE_PX}
+  liveCap={FRAME_LIVE_CAP}
+  hitOf={(tile) => ({ enabled: true, title: '', label: `Frame ${tile.item.id}` })}
+  onopen={aim}
+  onpress={(tile, e) => boards.inside !== tile.key && grab(tile.item, Grip.Move, e)}
+  ondblopen={enter}
+  onhover={(tile) => (boards.hover = tile?.key ?? null)}
+  onstatus={frameStatus}
+  onclose={() => (boards.selected = [])}
+  onempty={sweep}
+>
+  {#snippet card(tile: Tile, state: CardState, reason: string)}
+    {#if tile.target === null}
+      <span class="note" data-testid="board-frame-offline">Start the app to see this frame</span>
+    {:else if state === CardState.Failed}
+      <span class="note" data-testid="board-frame-failed" title={reason}>{reason}</span>
+    {:else}
+      <span class="note">Rendering…</span>
+    {/if}
+  {/snippet}
+  {#snippet overlay()}
+    {#each tiles as tile (tile.key)}
+      {#if selected.has(tile.key) || boards.hover === tile.key}
+        <div class="halo" class:on={selected.has(tile.key)} class:inside={boards.inside === tile.key} data-testid="board-frame-halo" style={`left:${tile.x}px;top:${tile.y}px;width:${tile.width}px;height:${tile.height}px`}></div>
+      {/if}
+      {#if selected.has(tile.key) && boards.selected.length === 1}
+        <div class="export" style={`left:${tile.x + tile.width}px;top:${tile.y}px`}>
+          <button type="button" title="Export PNG at 1x" aria-label="Export PNG at 1x" data-testid="board-export-1" onclick={() => onexport(tile.key, 1)}><Download size={14} />1x</button>
+          <button type="button" title="Export PNG at 2x" aria-label="Export PNG at 2x" data-testid="board-export-2" onclick={() => onexport(tile.key, 2)}><Download size={14} />2x</button>
+        </div>
+      {/if}
+    {/each}
+    {#if picked && boards.inside}
+      {@const host = tileOf(boards.inside)}
+      {#if host}
+        <div class="pickbox" data-testid="board-frame-pick" style={`left:${host.x + picked.rect.x}px;top:${host.y + picked.rect.y}px;width:${picked.rect.width}px;height:${picked.rect.height}px`}></div>
+      {/if}
+    {/if}
+  {/snippet}
+  {#snippet world()}
+    <div class="plane" bind:this={plane}>
+      {#each board.items as item (item.id)}
+        {@const kind = VIEWS[item.kind]}
+        {@const Body = kind.view}
+        <div
+          class="item"
+          class:on={selected.has(item.id)}
+          class:lit={boards.hover === item.id}
+          class:editing={editingId === item.id}
+          class:gone={boards.hidden.includes(item.id)}
+          role="button"
+          tabindex="-1"
+          aria-label={`${item.kind} ${item.id}`}
+          data-testid="board-item"
+          data-item={item.id}
+          data-kind={item.kind}
+          style={`left:${item.x}px;top:${item.y}px;width:${item.w}px;height:${item.h}px`}
+          onpointerdown={(e) => grab(item, Grip.Move, e)}
+          onpointerenter={() => (boards.hover = item.id)}
+          onpointerleave={() => (boards.hover = null)}
+          ondblclick={(e) => (e.metaKey || e.ctrlKey ? open(item) : edit(item))}
+        >
+          <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
+          {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame}
+            {#each GRIPS as grip (grip)}
+              <span class="grip" role="slider" aria-label={`Resize ${grip}`} aria-valuenow={item.w} tabindex="-1" data-grip={grip} style={`left:${GRIP_AT[grip][0]}%;top:${GRIP_AT[grip][1]}%;cursor:${grip}-resize`} onpointerdown={(e) => grab(item, grip, e)}></span>
+            {/each}
+          {/if}
+        </div>
+      {/each}
+      {#if marquee}<div class="marquee" data-testid="board-marquee" style={`left:${marquee.x}px;top:${marquee.y}px;width:${marquee.w}px;height:${marquee.h}px`}></div>{/if}
+    </div>
+  {/snippet}
+  {#snippet hud()}
+    {#if board.items.length === 0}
+      <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Paste, drop or add text, images, links and docs.</span></div>
+    {/if}
+    <div class="adder" role="toolbar" aria-label="Add to board" data-testid="board-adder">
+      <button type="button" title="Add text" aria-label="Add text" data-testid="board-add-text" onclick={() => addItem(board.id, { kind: ItemKind.Text, content: 'Text', at: landing() })}><TypeIcon size={15} /></button>
+      <button type="button" title="Add image" aria-label="Add image" data-testid="board-add-image" onclick={() => picker?.click()}><ImageIcon size={15} /></button>
+      <button type="button" title="Add link" aria-label="Add link" data-testid="board-add-link" onclick={() => (adding = adding === 'link' ? null : 'link')}><LinkIcon size={15} /></button>
+      <button type="button" title="Add doc" aria-label="Add doc" data-testid="board-add-doc" onclick={() => addItem(board.id, { kind: ItemKind.Doc, content: '# Untitled\n\n', at: landing() })}><FileText size={15} /></button>
+      <button type="button" title="Add graphic frame" aria-label="Add graphic frame" data-testid="board-add-frame" onclick={() => (adding = adding === 'frame' ? null : 'frame')}><LayoutTemplate size={15} /></button>
+      <span class="sep"></span>
+      <button type="button" title="Zoom to fit" aria-label="Zoom to fit" data-testid="board-fit" onclick={() => shell?.fitAll()}><Maximize size={15} /></button>
+      {#if adding === 'link'}
+        <form class="url" onsubmit={submitLink}><input name="url" type="text" placeholder="Paste a link" aria-label="Link address" data-testid="board-link-input" /></form>
+      {/if}
+      {#if adding === 'frame'}
+        <div class="presets" data-testid="board-frame-presets">
+          {#each FRAME_PRESETS as preset (preset.id)}
+            <button type="button" class="preset" data-testid="board-frame-preset" data-preset={preset.id} onclick={() => addFrame(preset)}>{preset.label} <em>{preset.w}×{preset.h}</em></button>
+          {/each}
+        </div>
+      {/if}
+      <input bind:this={picker} class="file" type="file" accept="image/*" aria-label="Choose an image" data-testid="board-image-input" onchange={pick} />
+    </div>
+  {/snippet}
+</CanvasShell>
+
+<style>
+  .plane {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .item {
+    position: absolute;
+    cursor: default;
+    outline-offset: calc(3px / var(--zoom));
+    user-select: none;
+  }
+
+  .item.gone {
+    display: none;
+  }
+
+  .item.editing {
+    user-select: text;
+  }
+
+  .item.lit {
+    outline: calc(1px / var(--zoom)) solid var(--ui-accent);
+  }
+
+  .item.on {
+    outline: calc(2px / var(--zoom)) solid var(--ui-accent);
+  }
+
+  .grip {
+    position: absolute;
+    width: calc(10px / var(--zoom));
+    height: calc(10px / var(--zoom));
+    border: calc(1.5px / var(--zoom)) solid var(--ui-accent);
+    border-radius: calc(2px / var(--zoom));
+    background: #fff;
+    transform: translate(-50%, -50%);
+  }
+
+  .halo {
+    position: absolute;
+    outline: calc(1px / var(--zoom)) solid var(--ui-accent);
+    outline-offset: calc(3px / var(--zoom));
+    pointer-events: none;
+  }
+
+  .halo.on {
+    outline-width: calc(2px / var(--zoom));
+  }
+
+  .halo.inside {
+    outline-style: dashed;
+  }
+
+  .pickbox {
+    position: absolute;
+    outline: calc(2px / var(--zoom)) solid var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+    pointer-events: none;
+  }
+
+  .export {
+    position: absolute;
+    display: flex;
+    gap: calc(4px / var(--zoom));
+    margin-left: calc(12px / var(--zoom));
+    pointer-events: auto;
+  }
+
+  .export button {
+    display: flex;
+    align-items: center;
+    gap: calc(4px / var(--zoom));
+    height: calc(26px / var(--zoom));
+    padding: 0 calc(8px / var(--zoom));
+    border: 0;
+    border-radius: calc(6px / var(--zoom));
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 12%, transparent);
+    color: var(--ui-text);
+    font-size: calc(var(--ui-text-sm) / var(--zoom));
+    cursor: pointer;
+  }
+
+  .note {
+    color: var(--ui-text-2);
+    font-size: 32px;
+  }
+
+  .presets {
+    display: flex;
+    gap: 2px;
+    margin-left: 4px;
+  }
+
+  .preset {
+    width: auto;
+    padding: 0 8px;
+    font-size: var(--ui-text-sm);
+    white-space: nowrap;
+  }
+
+  .preset em {
+    margin-left: 4px;
+    color: var(--ui-text-3);
+    font-style: normal;
+  }
+
+  .marquee {
+    position: absolute;
+    border: calc(1px / var(--zoom)) solid var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    pointer-events: none;
+  }
+
+  .empty {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-sm);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+  }
+
+  .empty b {
+    color: var(--ui-text);
+    font-weight: 600;
+  }
+
+  .adder {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, transparent), 0 4px 18px color-mix(in srgb, #000 12%, transparent);
+    transform: translateX(-50%);
+    pointer-events: auto;
+  }
+
+  .adder button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .adder button:hover {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--ui-divider);
+  }
+
+  .url input {
+    width: 200px;
+    height: 28px;
+    margin-left: 4px;
+    padding: 0 8px;
+    border: 1px solid var(--ui-accent);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+  }
+
+  .file {
+    display: none;
+  }
+</style>

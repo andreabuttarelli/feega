@@ -30,14 +30,15 @@ export function mountRequestOf(url: URL): MountRequest | null {
   return { file, name, props: propsOf(url.searchParams.get('props')) };
 }
 
-export function mountHtml(query: string, headTags = ''): string {
+export function mountHtml(query: string, headTags = '', live = false): string {
+  const nested = live ? '' : `<script>window[${NESTED_HOST}] = true;</script>\n`;
+
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
 ${headTags}
-<script>window[${NESTED_HOST}] = true;</script>
-<script>globalThis.__sveltekit_dev ??= { env: {}, base: '' };</script>
+${nested}<script>globalThis.__sveltekit_dev ??= { env: {}, base: '' };</script>
 <script>window.addEventListener('error', (event) => window.parent.postMessage({ type: '${MOUNT_STATUS}', status: '${Status.Failed}', reason: String(event.message || 'The component could not load') }, '*'), true);</script>
 </head>
 <body>

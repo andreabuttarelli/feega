@@ -20,7 +20,7 @@ export function panelHtml({ script, style, cspSource, nonce, theme }: PanelAsset
     `style-src ${cspSource} 'unsafe-inline' https://fonts.googleapis.com`,
     `font-src ${cspSource} https://fonts.gstatic.com`,
     `img-src ${cspSource} data: ${LOCAL_FRAMES} ${REMOTE_MEDIA}`,
-    `media-src ${cspSource} ${LOCAL_FRAMES} ${REMOTE_MEDIA}`
+    `media-src ${cspSource} data: ${LOCAL_FRAMES} ${REMOTE_MEDIA}`
   ].join('; ');
 
   return `<!doctype html>

@@ -202,6 +202,11 @@
           ],
           "description": "How much of the agent's work the chat shows: Conversation (messages and one activity line), Steps (adds one row per tool call) or Full (everything, with output)."
         },
+        "feega.agents.autoUpdate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let Feega fetch newer official Claude Code and Codex components in the background, once a day, so new models show up without a Feega update. Your own installs are never touched."
+        },
         "feega.agents.keepRunning": {
           "type": "string",
           "default": "always",

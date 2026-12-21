@@ -126,6 +126,27 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_boards',
+    summary: 'Boards: free canvases of text, images, links and docs next to the app, saved as files in .feega/boards. They show live in Flows. Reading and writing need no editor; screenshot needs Feega open in this project.',
+    actions: {
+      list: { tool: 'feega_board_list', hint: 'every board with its items: id, kind, position, size, author, content' },
+      read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },
+      create: { tool: 'feega_board_create', hint: 'an empty board; needs title' },
+      add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image) and content, or file for an image; optional x, y, w, h, author' },
+      update: { tool: 'feega_board_item_update', hint: 'change content or position of an item; needs board and id' },
+      remove: { tool: 'feega_board_item_remove', hint: 'remove items and their files; needs board and ids' },
+      screenshot: { tool: 'feega_board_screenshot', hint: 'a picture of the board, or of one item with item, as the user sees it' }
+    }
+  },
+  {
+    name: 'feega_props',
+    summary: 'The props of a component, set the way the Props section of the editor does. Needs Feega open in this project.',
+    actions: {
+      controls: { tool: 'feega_prop_controls', hint: 'the settable props of a component with kind, options, range, unit, item and field shapes and defaults; needs component' },
+      set: { tool: 'feega_set_props', hint: 'set or reset props on one instance, validated per control, nothing written when a value is invalid; needs component and usage (file:line:col), then set and or remove' }
+    }
+  },
+  {
     name: 'feega_tokens',
     summary: 'Style drift: raw values equal to a token the project has. Reads the project folder. Linking goes through the editor (undo, Changes) when it is open, otherwise writes the files directly.',
     actions: {

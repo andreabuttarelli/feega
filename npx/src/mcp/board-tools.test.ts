@@ -1,0 +1,51 @@
+import { mkdtemp, readFile, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { boardTools } from './board-tools';
+
+async function rig() {
+  const root = await mkdtemp(join(tmpdir(), 'boards-mcp-'));
+  const shown: string[] = [];
+  const tools = boardTools(async (path) => (path === '/root' ? { root } : (shown.push(path), { png: 'AAAA' })), root);
+
+  return { root, tools, shown };
+}
+
+describe('board tools', () => {
+  it('an agent creates a board and adds a text and a doc that land as files', async () => {
+    const { root, tools } = await rig();
+
+    const board = (await tools.feega_board_create.run({ title: 'Pricing' })) as { board: { id: string } };
+    const text = (await tools.feega_board_item_add.run({ board: board.board.id, kind: 'text', content: 'Hello', x: -300, y: 40 })) as { id: string; x: number };
+    await tools.feega_board_item_add.run({ board: board.board.id, kind: 'doc', content: '# Notes' });
+
+    expect(text.x).toBe(-300);
+    const files = await readdir(join(root, '.feega/boards', board.board.id));
+    expect(files).toContain('board.json');
+    expect(files.filter((name) => name.endsWith('.txt') || name.endsWith('.md'))).toHaveLength(2);
+    const read = (await tools.feega_board_read.run({ board: board.board.id })) as { items: { kind: string; content: string }[] };
+    expect(read.items.map((item) => item.content).sort()).toEqual(['# Notes', 'Hello']);
+  });
+
+  it('updates and removes an item', async () => {
+    const { root, tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'B' })) as { board: { id: string } };
+    const item = (await tools.feega_board_item_add.run({ board: board.id, kind: 'text', content: 'a' })) as { id: string };
+
+    const changed = (await tools.feega_board_item_update.run({ board: board.id, id: item.id, content: 'b', x: 10 })) as { content: string; x: number };
+    await tools.feega_board_item_remove.run({ board: board.id, ids: [item.id] });
+
+    expect(changed).toMatchObject({ content: 'b', x: 10 });
+    expect(JSON.parse(await readFile(join(root, '.feega/boards', board.id, 'board.json'), 'utf8')).items ?? []).toHaveLength(0);
+  });
+
+  it('asks the editor to open the item before taking the picture', async () => {
+    const { tools, shown } = await rig();
+
+    await tools.feega_board_screenshot.run({ board: 'b', item: 'i1' });
+
+    expect(shown[0]).toBe('/boards/show?board=b&item=i1');
+    expect(shown[1]).toBe('/canvas-shot?target=board&focus=b%2Fi1');
+  });
+});

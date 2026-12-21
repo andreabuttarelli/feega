@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro, openDesign, pageFrame, undo } from './intro.mjs';
+import { dismissIntro, openDesign, pageFrame, undo as pressUndo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -84,7 +84,7 @@ try {
   results.push('PASS launch');
 
   const undo = async () => {
-    await undo(page);
+    await pressUndo(page);
     await page.waitForTimeout(SETTLE_MS);
   };
   const paragraphs = () => frame.locator('main p').count();

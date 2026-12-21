@@ -176,3 +176,13 @@ describe('the editor page and framing', () => {
     expect(headers.get('x-frame-options')).toBeNull();
   });
 });
+
+describe('the editor assets', () => {
+  it('answers 404 for a bundle file that is not built', async () => {
+    server = await editorServer('/nonexistent-webview-dir', 0, SocketOrigin.Own);
+
+    const reply = await fetch(`${server.url}panel.css`);
+
+    expect(reply.status).toBe(404);
+  });
+});

@@ -8,7 +8,8 @@ export const OUTCOME_TEXT: Record<Outcome, string> = {
   [Outcome.Nothing]: 'Nothing to change',
   [Outcome.Failed]: 'Failed',
   [Outcome.OverRuns]: 'Stopped: daily run cap',
-  [Outcome.OverTokens]: 'Stopped: daily token budget'
+  [Outcome.OverTokens]: 'Stopped: daily token budget',
+  [Outcome.AgentOff]: 'Skipped: agent is off'
 };
 
 const NO_NEXT = 'No schedule';

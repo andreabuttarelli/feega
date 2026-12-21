@@ -38,6 +38,7 @@ export enum LeftPanel {
   Editor = 'editor',
   Collections = 'collections',
   Tables = 'tables',
+  Boards = 'boards',
   Changes = 'changes',
   None = 'none'
 }
@@ -79,7 +80,7 @@ type ModeSpec = { topBar: TopBar; where: WhereField[]; label: string; icon: Rail
 
 export const MODES: Record<SwitchMode, ModeSpec> = {
   [SwitchMode.Design]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Design', icon: RailIcon.Design, lands: ViewKind.PagesCanvas, left: LeftPanel.Editor, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], released: true },
-  [SwitchMode.Flows]: { topBar: TopBar.Full, where: [WhereField.Frame, WhereField.Device], label: 'Flows', icon: RailIcon.Flows, lands: ViewKind.PagesCanvas, left: LeftPanel.None, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.None, rightAside: true, tabs: [], shortcut: 'G', released: true },
+  [SwitchMode.Flows]: { topBar: TopBar.Full, where: [WhereField.Frame, WhereField.Device], label: 'Flows', icon: RailIcon.Flows, lands: ViewKind.PagesCanvas, left: LeftPanel.Boards, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], shortcut: 'G', released: true },
   [SwitchMode.DesignSystem]: { topBar: TopBar.Git, where: [], label: 'Design system', icon: RailIcon.DesignSystem, lands: ViewKind.Editor, left: LeftPanel.None, centre: Centre.DesignSystem, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], released: true },
   [SwitchMode.Data]: { topBar: TopBar.Git, where: [WhereField.Collection], label: 'Data', icon: RailIcon.Data, lands: ViewKind.Editor, left: LeftPanel.Tables, centre: Centre.Data, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], released: true },
   [SwitchMode.Cms]: { topBar: TopBar.Full, where: [WhereField.Collection, WhereField.Entry], label: 'CMS', icon: RailIcon.Cms, lands: ViewKind.Editor, left: LeftPanel.Collections, centre: Centre.Cms, view: ViewRole.Preview, right: RightPanel.Preview, rightAside: false, tabs: [], released: false },

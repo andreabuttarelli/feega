@@ -100,6 +100,9 @@ export const layerCss = (fill: Fill): string => (LAYER_CSS[fill.kind] as (f: Fil
 
 const isBlankImage = (fill: Fill) => fill.kind === FillKind.Image && !fill.url.trim();
 
+export const keepBlankImages = (current: Fill[], read: Fill[]): Fill[] =>
+  current.reduce((kept, fill, at) => (isBlankImage(fill) && kept[at]?.kind !== FillKind.Image ? [...kept.slice(0, at), fill, ...kept.slice(at)] : kept), read);
+
 export function fillCss(fills: Fill[]): Record<string, string> {
   const shown = fills.filter((f) => f.visible);
   const solid = shown.find((f) => f.kind === FillKind.Solid);

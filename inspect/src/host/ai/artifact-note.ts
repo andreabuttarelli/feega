@@ -1,0 +1,1 @@
+export const ARTIFACT_NOTE = 'When you create an image, screenshot, video, HTML page or Markdown file, write its absolute path in your message: Feega shows it inline in the chat. Save it inside the project (.feega/ or another project folder), not in /tmp, so it survives.';

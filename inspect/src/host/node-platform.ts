@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ToView } from '../messages';
+import { FileShow, ToView } from '../messages';
 import { SETTINGS_FILE_ENV, settingsWith, type SettingValue } from '../settings';
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { fileAccountStore, type AccountStore } from './account';
@@ -208,6 +208,10 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     openSource: (from, at) => {
       const target = openTarget(from, at, undefined);
       return edit(target.path, target.line, target.col);
+    },
+    showFile: (path, how) => {
+      const [command, args] = how === FileShow.Reveal && process.platform === MAC ? ([MAC_OPEN, ['-R', path]] as Step) : opener(how === FileShow.Reveal ? dirname(path) : path);
+      return launch(command, args);
     },
     showDiff,
     confirm: async () => true,

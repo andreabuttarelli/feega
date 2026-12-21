@@ -8,18 +8,16 @@ const zOf = (file: string, selector: string): number => {
 };
 
 describe('menus open above the agent chat', () => {
-  it('puts dropdown menus above the overlay and the pinned dock', () => {
-    expect(zOf('./theme.css', '.dropdown-menu')).toBeGreaterThan(zOf('./AgentOverlay.svelte', '.overlay'));
-    expect(zOf('./theme.css', '.dropdown-menu')).toBeGreaterThan(zOf('./AgentOverlay.svelte', '.scrim'));
+  it('puts dropdown menus above the chat windows', () => {
+    expect(zOf('./theme.css', '.dropdown-menu')).toBeGreaterThan(zOf('./ChatWindows.svelte', '.layer'));
   });
 });
 
 describe('modal dialogs open above the agent chat', () => {
-  it('keeps a dialog above the chat overlay and the menus that float over it', () => {
+  it('keeps a dialog above the chat windows and the menus that float over it', () => {
     const dialog = zOf('./Dialog.svelte', '.scrim');
 
-    expect(dialog).toBeGreaterThan(zOf('./AgentOverlay.svelte', '.overlay'));
-    expect(dialog).toBeGreaterThan(zOf('./AgentOverlay.svelte', '.scrim'));
+    expect(dialog).toBeGreaterThan(zOf('./ChatWindows.svelte', '.layer'));
     expect(dialog).toBeGreaterThan(zOf('./theme.css', '.dropdown-menu'));
     expect(dialog).toBeLessThan(zOf('./WorktreeFrame.svelte', '.border'));
     expect(dialog).toBeLessThan(zOf('./SessionEnded.svelte', '.ended'));

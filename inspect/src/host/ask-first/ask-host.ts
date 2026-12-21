@@ -5,6 +5,8 @@ import { loadRoutines, loadRuns } from '../routines/store';
 import { signalKey, type ProposalRequest } from '../signals/gate';
 import { askFirst, type AskFirst } from './ask-first';
 import { fileBook } from './book';
+import { Reach } from '../../agents/agent-state';
+import { reachRefusal } from '../agent-reach';
 import { Starter, type Offer, type Runners } from './starters';
 
 const ID_CHARS = 8;
@@ -50,6 +52,7 @@ export function askHost({ root, run, now = Date.now, say, notify, usage }: AskHo
     say,
     notify,
     run,
+    mayStart: async (agent) => (await reachRefusal(root(), agent, Reach.StartsAlone)) === null,
     now,
     newId: () => randomUUID().slice(0, ID_CHARS)
   });

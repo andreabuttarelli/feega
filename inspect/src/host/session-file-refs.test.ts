@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ToHost, ToView, type HostMessage, type Source, type ViewMessage } from '../messages';
+import { FileShow, ToHost, ToView, type HostMessage, type Source, type ViewMessage } from '../messages';
 import { SettingKey } from '../settings';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
@@ -15,9 +15,13 @@ function setup() {
   mkdirSync(join(root, 'src'), { recursive: true });
   writeFileSync(join(root, 'src', 'a.ts'), '');
   writeFileSync(join(base, 'secret.ts'), '');
+  mkdirSync(join(base, 'out'));
+  writeFileSync(join(base, 'out', 'shot.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]));
+  writeFileSync(join(base, 'out', 'run.log'), 'ok');
   symlinkSync(join(base, 'secret.ts'), join(root, 'src', 'leak.ts'));
   const sent: ViewMessage[] = [];
   const opened: Source[] = [];
+  const shown: [string, FileShow][] = [];
   let deliver: (m: HostMessage) => unknown = () => undefined;
   const platform = {
     version: '1',
@@ -31,11 +35,12 @@ function setup() {
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
     openSource: async (_root: string, at: Source) => void opened.push(at),
+    showFile: (path: string, how: FileShow) => void shown.push([path, how]),
     watchFiles: () => ({ dispose: () => undefined })
   } as unknown as Platform;
   inspectSession(platform, root);
 
-  return { sent, opened, send: (m: HostMessage) => deliver(m) };
+  return { base, sent, opened, shown, send: (m: HostMessage) => deliver(m) };
 }
 
 describe('file chips through the session', () => {
@@ -63,5 +68,32 @@ describe('file chips through the session', () => {
     await send({ kind: ToHost.OpenFile, file: 'src/leak.ts' });
 
     expect(opened).toEqual([]);
+  });
+});
+
+describe('files the agent made outside the project', () => {
+  it('resolves an absolute file, serves only an image it resolved, and reveals the rest', async () => {
+    const { base, sent, shown, send } = setup();
+    const shot = join(base, 'out', 'shot.png');
+    const log = join(base, 'out', 'run.log');
+
+    await send({ kind: ToHost.FileRefs, paths: [shot, log, `${base}/out/../secret.ts`] });
+    await send({ kind: ToHost.ArtifactGet, file: shot });
+    await send({ kind: ToHost.ArtifactGet, file: join(base, 'secret.ts') });
+    await send({ kind: ToHost.OpenFile, file: log });
+
+    expect(sent.find((m) => m.kind === ToView.FileRefs)).toMatchObject({ resolved: { [shot]: shot, [log]: log, [`${base}/out/../secret.ts`]: null } });
+    const served = sent.filter((m) => m.kind === ToView.ArtifactData);
+    expect(served[0]).toMatchObject({ file: shot, artifact: { mimeType: 'image/png' } });
+    expect(served[1]).toMatchObject({ artifact: null });
+    expect(shown).toEqual([[log, FileShow.Reveal]]);
+  });
+
+  it('serves nothing the agent never referenced', async () => {
+    const { base, sent, send } = setup();
+
+    await send({ kind: ToHost.ArtifactGet, file: join(base, 'out', 'shot.png') });
+
+    expect(sent.find((m) => m.kind === ToView.ArtifactData)).toMatchObject({ artifact: null });
   });
 });

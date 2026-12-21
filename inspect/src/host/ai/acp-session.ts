@@ -1,3 +1,4 @@
+import { coalesced } from './chunk-coalescer';
 import { childEnvOf } from '../child-env';
 import { tellingLine } from './telling-line';
 import { spawn } from 'node:child_process';
@@ -12,7 +13,8 @@ import { ruleReviewer } from '../governance/auto-reviewer';
 import { isPolicyFile } from '../governance/decide';
 import { taintOf, tainting, type TaintSource } from '../governance/taint';
 import { answerOf, rulesOf } from './permission-policy';
-import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
+import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type Picture, type ToolView } from './agent-session';
+import { pictureRef } from './picture-ref';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
 
@@ -35,6 +37,9 @@ const STATUSES: Record<string, ToolStatus> = {
   failed: ToolStatus.Failed
 };
 
+const picturesOf = (content: ToolCallContent[] | null | undefined): Picture[] =>
+  (content ?? []).flatMap((part) => (part.type === 'content' && part.content.type === 'image' ? [{ mimeType: part.content.mimeType, data: part.content.data }] : []));
+
 const diffsOf = (content: ToolCallContent[] | null | undefined): DiffView[] =>
   (content ?? []).flatMap((part) => (part.type === 'diff' ? [{ path: part.path, before: part.oldText ?? null, after: part.newText }] : []));
 
@@ -42,6 +47,28 @@ const commandOf = (input: unknown): string | undefined => {
   const given = (input as { command?: unknown } | null | undefined)?.command;
 
   return typeof given === 'string' ? given : undefined;
+};
+
+const SUBAGENT_TOOLS = new Set(['Task', 'Agent']);
+
+type ClaudeMeta = { toolName?: unknown; parentToolUseId?: unknown };
+
+const claudeMetaOf = (update: ToolCall | ToolCallUpdate): ClaudeMeta | undefined => (update._meta as { claudeCode?: ClaudeMeta } | null | undefined)?.claudeCode;
+
+const subagentOf = (update: ToolCall | ToolCallUpdate): string | undefined => {
+  const input = update.rawInput as { description?: unknown; subagent_type?: unknown } | null | undefined;
+  const named = SUBAGENT_TOOLS.has(String(claudeMetaOf(update)?.toolName)) || typeof input?.subagent_type === 'string';
+  if (!named) {
+    return undefined;
+  }
+
+  return typeof input?.description === 'string' ? input.description : (update.title ?? undefined);
+};
+
+const parentOf = (update: ToolCall | ToolCallUpdate): string | undefined => {
+  const parent = claudeMetaOf(update)?.parentToolUseId;
+
+  return typeof parent === 'string' ? parent : undefined;
 };
 
 const CATEGORIES = new Set<string>(Object.values(ConfigCategory));
@@ -56,6 +83,9 @@ const configsOf = (options: SessionConfigOption[] | null | undefined): ConfigVie
 
 const SESSION_MODEL_ID = 'model';
 const SET_MODEL_METHOD = 'session/set_model';
+const STEER_METHOD = '_session/steering';
+const STEER_INJECTED = 'injected';
+const STEER_ONLY_WHILE_RUNNING = { steering: { idleBehavior: 'promptRequired' } };
 
 type SessionModels = { currentModelId: string; availableModels: { modelId: string; name: string; description?: string | null }[] };
 
@@ -86,7 +116,8 @@ const CONNECTION_CLOSED = /connection closed/i;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<AgentSession> => {
+export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<AgentSession> => {
+  const deps: AgentDeps = { ...given, emit: coalesced(given.emit) };
   const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...childEnvOf(process.env), ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
   const tools = new Map<string, ToolView>();
   const asking = new Map<string, (optionId: string | null) => void>();
@@ -148,6 +179,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
 
   const toolOf = (update: ToolCall | ToolCallUpdate): ToolView => {
     const known = tools.get(update.toolCallId);
+    const pictures = update.content ? picturesOf(update.content) : [];
     const next: ToolView = {
       id: update.toolCallId,
       title: update.title ?? known?.title ?? '',
@@ -155,10 +187,13 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       status: update.status ? STATUSES[update.status] : (known?.status ?? ToolStatus.Pending),
       diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? []),
       command: commandOf(update.rawInput) ?? known?.command,
-      paths: update.locations ? update.locations.map((at) => at.path) : known?.paths
+      paths: update.locations ? update.locations.map((at) => at.path) : known?.paths,
+      subagent: subagentOf(update) ?? known?.subagent,
+      parent: parentOf(update) ?? known?.parent,
+      images: pictures.length ? pictures.map(pictureRef) : known?.images
     };
     tools.set(next.id, next);
-    return next;
+    return pictures.length ? { ...next, pictures } : next;
   };
 
   const updated = ({ update }: SessionNotification) => {
@@ -254,6 +289,8 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
   const hello = await alive(connection.agent.request(methods.agent.initialize, { protocolVersion: PROTOCOL_VERSION, clientCapabilities: { fs: { readTextFile: true, writeTextFile: true } }, clientInfo: { name: CLIENT_NAME, version: '1' } }));
 
   const takesImages = hello.agentCapabilities?.promptCapabilities?.image === true;
+
+  const takesSteering = (hello as { _meta?: { steering?: { supported?: boolean } } })._meta?.steering?.supported === true;
 
   const takesMcp = (hello.agentCapabilities as { mcpCapabilities?: { http?: boolean; sse?: boolean } } | undefined)?.mcpCapabilities ?? {};
 
@@ -351,6 +388,13 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
+  const steer = async (prompt: string, images: Picture[] = []): Promise<boolean> => {
+    const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<{ outcome?: string }>;
+    const params = { sessionId, prompt: promptBlocks(prompt, images, takesImages), _meta: STEER_ONLY_WHILE_RUNNING };
+
+    return rawRequest.call(connection.agent, STEER_METHOD, params).then((reply) => reply.outcome === STEER_INJECTED, () => false);
+  };
+
   const session: AgentSession = {
     id: sessionId,
     resumed: resumed !== null,
@@ -369,6 +413,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       [...asking.keys()].forEach((id) => answer(id, null));
       await connection.agent.notify(methods.agent.session.cancel, { sessionId });
     },
+    ...(takesSteering && { steer }),
     answer,
     setMode: async (id) => {
       await connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: id });

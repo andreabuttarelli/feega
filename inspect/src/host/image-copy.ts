@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { IMAGE_EXTENSIONS, IMAGE_MIME, PublicDir, extensionOfImage, imageRefusal, publicDirOf as publicDirFor } from './image-rules';
 
@@ -55,6 +55,41 @@ export async function copyImage(appRoot: string, fileName: string, bytes: Uint8A
   await mkdir(dir, { recursive: true });
   const name = await written(dir, stemOf(fileName), extension, bytes);
   return { ok: true, url: `/${IMAGES_DIR}/${name}` };
+}
+
+export const IMAGE_LIST_CAP = 200;
+const LIST_DEPTH = 4;
+
+async function imagesUnder(folder: string, prefix: string, depth: number): Promise<string[]> {
+  const entries = await readdir(join(folder, prefix), { withFileTypes: true }).catch(() => []);
+  const urls: string[] = [];
+
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const path = `${prefix}/${entry.name}`;
+    if (entry.isDirectory() && depth < LIST_DEPTH) {
+      urls.push(...(await imagesUnder(folder, path, depth + 1)));
+      continue;
+    }
+    if (entry.isFile() && IMAGE_EXTENSIONS.includes(extensionOfImage(entry.name))) {
+      urls.push(path);
+    }
+  }
+
+  return urls;
+}
+
+export async function listImages(appRoot: string): Promise<string[]> {
+  const folder = join(appRoot, await publicDirOf(appRoot));
+
+  return (await imagesUnder(folder, '', 0)).sort().slice(0, IMAGE_LIST_CAP);
+}
+
+export const PREVIEW_CAP = 24;
+
+export async function previewsOf(appRoot: string, urls: string[]): Promise<Record<string, string>> {
+  const shown = await Promise.all(urls.slice(0, PREVIEW_CAP).map(async (url) => [url, await previewImage(appRoot, url)] as const));
+
+  return Object.fromEntries(shown.flatMap(([url, out]) => (out.ok ? [[url, out.url]] : [])));
 }
 
 const outside = (src: string): boolean => src.split('/').includes('..') || !src.startsWith('/');

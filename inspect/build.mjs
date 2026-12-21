@@ -27,7 +27,7 @@ const HOST = {
   platform: 'node',
   format: 'cjs',
   target: 'node20',
-  external: ['vscode']
+  external: ['vscode', '@babel/preset-*']
 };
 
 if (WATCH) {

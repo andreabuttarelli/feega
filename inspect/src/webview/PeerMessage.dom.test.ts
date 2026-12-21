@@ -11,8 +11,8 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const panelWith = (peer: PeerKind, text: string, open = true) => {
-  mounted = mount(PeerMessage, { target: document.body, props: { from: { slug: 'ui-polisher', name: 'UI Polisher', provider: 'claude' }, peer, text, open } });
+const panelWith = (peer: PeerKind, text: string, open = true, extra: { chat?: string; onopen?: (chat: string) => void } = {}) => {
+  mounted = mount(PeerMessage, { target: document.body, props: { from: { slug: 'ui-polisher', name: 'UI Polisher', provider: 'claude', chat: extra.chat }, peer, text, open, onopen: extra.onopen } });
   flushSync();
 
   return document.querySelector('[data-testid="ai-peer"]') as HTMLElement;
@@ -80,5 +80,20 @@ describe('a message from another agent', () => {
     const text = bubble.querySelector('p') as HTMLElement;
 
     expect(text.textContent).toBe('\u201cPlease tighten the hero copy\u201d');
+  });
+
+  it('offers a chip to open the run that sent it, when it came from a delegated run', () => {
+    const opened: string[] = [];
+    const bubble = panelWith(PeerKind.Reply, 'Footer audited', true, { chat: 'chat-7', onopen: (chat) => opened.push(chat) });
+
+    (bubble.querySelector('[data-testid="ai-peer-run"]') as HTMLButtonElement).click();
+
+    expect(opened).toEqual(['chat-7']);
+  });
+
+  it('has no run chip for a teammate', () => {
+    const bubble = panelWith(PeerKind.Reply, 'Done');
+
+    expect(bubble.querySelector('[data-testid="ai-peer-run"]')).toBeNull();
   });
 });

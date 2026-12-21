@@ -23,6 +23,7 @@ export enum SettingKey {
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
   KeepRunning = 'feega.agents.keepRunning',
+  AutoUpdateAgents = 'feega.agents.autoUpdate',
   RelayUrl = 'feegaInspect.relayUrl'
 }
 

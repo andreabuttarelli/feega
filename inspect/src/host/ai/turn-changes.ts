@@ -10,6 +10,7 @@ const MAX_FILE_BYTES = 1_000_000;
 const MAX_TOTAL_BYTES = 64_000_000;
 const MAX_GIT_OUTPUT = 64_000_000;
 const BINARY_MARK = '\0';
+const FEEGA_DIR = '.feega';
 
 export type TurnChange = { path: string; before: string; after: string };
 
@@ -21,7 +22,9 @@ export type TurnWatch = {
 
 type Seen = { text: string; mtimeMs: number; size: number };
 
-const visible = (path: string): boolean => !path.split('/').some((part) => SKIPPED_DIRS.has(part));
+const skipped = (name: string): boolean => SKIPPED_DIRS.has(name) || name === FEEGA_DIR;
+
+const visible = (path: string): boolean => !path.split('/').some(skipped);
 
 async function walked(root: string, dir = ''): Promise<string[]> {
   const entries = await readdir(join(root, dir), { withFileTypes: true }).catch(() => []);
@@ -29,7 +32,7 @@ async function walked(root: string, dir = ''): Promise<string[]> {
     entries.map(async (entry) => {
       const path = dir ? `${dir}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        return SKIPPED_DIRS.has(entry.name) ? [] : walked(root, path);
+        return skipped(entry.name) ? [] : walked(root, path);
       }
       return entry.isFile() ? [path] : [];
     })

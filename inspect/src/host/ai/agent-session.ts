@@ -22,13 +22,15 @@ export enum AgentEventKind {
   Failed = 'failed'
 }
 
+export const INTERRUPTED = 'interrupted';
+
 export type Picture = { mimeType: string; data: string };
 
 export type ImageRef = { hash: string; mimeType: string };
 
 export type DiffView = { path: string; before: string | null; after: string };
 
-export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[] };
+export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; subagent?: string; parent?: string; images?: ImageRef[]; pictures?: Picture[] };
 
 export type PlanEntryView = { content: string; status: string };
 
@@ -66,6 +68,7 @@ export type AgentSession = {
   seen: () => number;
   send: (prompt: string, images?: Picture[]) => Promise<void>;
   cancel: () => Promise<void>;
+  steer?: (prompt: string, images?: Picture[]) => Promise<boolean>;
   answer: (id: string, optionId: string | null) => void;
   setMode: (id: string) => Promise<void>;
   setConfig: (id: string, value: string) => Promise<void>;

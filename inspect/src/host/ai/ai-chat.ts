@@ -2,28 +2,36 @@ import { WriteRoute } from '../proposals/chat-route';
 import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, launchOf } from './acp-agents';
 import type { Adapters } from './adapters';
 import { rolePrompt, type AgentDef } from '../../agents/agent-def';
 import { refusalText, vet, type Run } from '../../agents/team';
+import { Reach, allows, refusalOf } from '../../agents/agent-state';
 import { PeerPrefix, peerPrompt, teamRoster, teamUpdate, type Teammate } from '../../agents/team-roster';
 import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
 import { DEFAULT_EXPIRY_MS, approvalKey, approvalRow, waitText, type ApprovalRow } from '../governance/approvals';
 import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, type Policy, type Stance } from './permission-policy';
-import { AgentEventKind, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
+import { isStep, NOT_WRITING, writing, type Writing } from './step';
+import { edited, enqueue, merged, removed, viewOf, type Queued } from './message-queue';
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
+import { activityOf } from '../parallel/activity';
+import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
+import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
-import { answered, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { answered, CANCELLED, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
@@ -36,10 +44,16 @@ const NO_REPLY_TEXT = '(the agent finished without a text reply)';
 const NO_SUCH_MESSAGE = 'No message with that handle. It may already have been answered.';
 const COMPACT_KIND = 'compact';
 const COMPACT_TITLE = 'Compacting conversation';
+const QUEUED_REPLY = '(queued for the next turn)';
+const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.';
+const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach you. Continue your previous task, taking them into account.';
+const RESUME_TEXT = 'Continue.';
 
 export const MAX_LIVE = 4;
 
 export const LIVE_CHATS = 50;
+
+const MAX_DELEGATED = MAX_LIVE - 1;
 
 export type ChatRuns = {
   begin: (agent: string, prompt: string) => Promise<{ id: string; dir: string } | null>;
@@ -64,6 +78,10 @@ export type Sent = { ok: true; handle: string } | { ok: false; error: string };
 
 export type Started = { ok: true } | { ok: false; error: string };
 
+export type Delegation = { from: string; task: string; title?: string; isolation: Isolation };
+
+export type Delegated = { ok: true; chat: string } | { ok: false; error: string };
+
 export type Answer = { pending: true } | { reply: string } | { error: string };
 
 type Outcome = { reply: string } | { error: string };
@@ -72,7 +90,7 @@ type Turn = { run: Run; chain: string[] };
 
 type Peer = { from: PeerFrom; kind: PeerKind; turn: Turn };
 
-type Input = { text: string; context: string | null; images: Picture[]; files?: Attached[]; peer?: Peer; by?: Sender; brief?: string };
+type Input = { text: string; context: string | null; images: Picture[]; files?: Attached[]; peer?: Peer; by?: Sender; brief?: string; fromQueue?: true };
 
 const PEER_PREFIX: Record<PeerKind, PeerPrefix> = { [PeerKind.Message]: PeerPrefix.Message, [PeerKind.Reply]: PeerPrefix.Reply };
 
@@ -88,7 +106,9 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
+
+export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
 export type ImageStore = { save: (pictures: Picture[]) => Promise<ImageRef[]>; read: (ref: ImageRef) => Promise<Picture | null>; release: (keep: ImageRef[]) => Promise<void>; trim: (keep: ImageRef[]) => Promise<void> };
 
@@ -98,9 +118,9 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null };
+type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean };
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false });
 
 export type AiChatDeps = {
   root: () => string;
@@ -171,6 +191,7 @@ const titleFor = (text: string, by?: Sender): string => {
 export function aiChat(deps: AiChatDeps) {
   const { post } = deps;
   const chats = new Map<string, Chat>();
+  const delegating = new Set<string>();
   let active: string | null = null;
   let loaded = false;
 
@@ -187,9 +208,13 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map(({ record, busy }) => ({ id: record.id, agent: record.agent, slug: record.slug ?? null, title: record.title, last: lastLine(record.items), updatedAt: record.updatedAt, running: busy }));
+      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat) }));
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
+
+  const subagents = subagentTracker(deps.now);
+
+  const postSubagents = () => post({ kind: ToView.Subagents, subagents: subagents.list() });
 
   const filed = new Map<string, string>();
   const shelved = new Set<string>();
@@ -272,6 +297,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.live = null;
     unrest(chat);
     settledAll(chat.record.id);
+    subagents.ended(chat.record.id) && postSubagents();
     session?.stop();
     await deps.detached?.stop(chat.record.id);
   };
@@ -285,11 +311,15 @@ export function aiChat(deps: AiChatDeps) {
     }
   };
 
-  const snapshot = (chat: Chat | undefined) =>
+  const queueView = (chat: Chat) => viewOf(chat.queue, reachesAtNextStep(deliveryOf(chat.live)));
+
+  const postQueue = (chat: Chat) => post({ kind: ToView.AiQueue, queue: queueView(chat), chat: chat.record.id });
+
+  const snapshot = (chat: Chat | undefined, request?: string) =>
     post(
       chat
-        ? { kind: ToView.AiChat, chat: chat.record.id, agent: chat.record.agent, state: stateOf(chat), items: chat.record.items, modes: chat.record.modes, mode: chat.record.mode, configs: chat.record.configs, images: chat.live?.images ?? false, usage: chat.record.usage ?? null }
-        : { kind: ToView.AiChat, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] }
+        ? { kind: ToView.AiChat, request, chat: chat.record.id, agent: chat.record.agent, state: stateOf(chat), items: chat.record.items, modes: chat.record.modes, mode: chat.record.mode, configs: chat.record.configs, images: chat.live?.images ?? false, usage: chat.record.usage ?? null, queue: queueView(chat) }
+        : { kind: ToView.AiChat, request, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] }
     );
 
   const failed = (reason: string, chat?: string) => post({ kind: ToView.AiEvent, event: { kind: AgentEventKind.Failed, reason }, chat });
@@ -362,7 +392,22 @@ export function aiChat(deps: AiChatDeps) {
     deliver(chat, { kind: AgentEventKind.Notice, text: over });
   };
 
-  const heard = (chat: Chat, event: AgentEvent, at?: number) => {
+  const saving = new Set<Promise<unknown>>();
+
+  const unpictured = (event: AgentEvent): AgentEvent => {
+    if (event.kind !== AgentEventKind.Tool || !event.tool.pictures?.length) {
+      return event;
+    }
+    const { pictures, ...tool } = event.tool;
+    const saved = deps.images.save(pictures);
+    saving.add(saved);
+    void saved.finally(() => saving.delete(saved));
+
+    return { kind: AgentEventKind.Tool, tool };
+  };
+
+  const heard = (chat: Chat, raw: AgentEvent, at?: number) => {
+    const event = unpictured(raw);
     if (event.kind !== AgentEventKind.Done && event.kind !== AgentEventKind.Failed) {
       deliver(chat, event, at);
       return;
@@ -382,9 +427,22 @@ export function aiChat(deps: AiChatDeps) {
 
   const silenced = (chat: Chat, alert: Alert): boolean => chat.quiet && SILENCED.includes(alert.kind);
 
+  const interruption = (chat: Chat, event: AgentEvent): AgentEvent => {
+    if (!chat.interrupting || (event.kind !== AgentEventKind.Done && event.kind !== AgentEventKind.Failed)) {
+      return event;
+    }
+    chat.interrupting = false;
+    if (event.kind !== AgentEventKind.Done || event.reason !== CANCELLED) {
+      return event;
+    }
+    chat.interrupted = true;
+
+    return { kind: AgentEventKind.Done, reason: INTERRUPTED };
+  };
+
   const deliver = (chat: Chat, raw: AgentEvent, at?: number) => {
     const { record } = chat;
-    const event = explained(record.agent, raw);
+    const event = interruption(chat, explained(record.agent, raw));
     record.items = transcribed(record.items, event);
     record.logSeen = at ?? record.logSeen;
     if (event.kind === AgentEventKind.Modes) {
@@ -401,9 +459,19 @@ export function aiChat(deps: AiChatDeps) {
     }
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
     post({ kind: ToView.AiEvent, event, chat: record.id });
-    const spot = toolPoint(record.slug ?? labelOf(record.agent), event, deps.root());
-    if (spot) {
+    event.kind === AgentEventKind.Permission && postChats();
+    subagents.heard(record.id, event) && postSubagents();
+    chat.writing = writing(chat.writing, event);
+    if (isStep(event)) {
+      atStep(chat);
+    }
+    const spot = toolPoint(record.slug ?? labelOf(record.agent), event, rootOf(chat));
+    if (spot && rootOf(chat) === deps.root()) {
       post({ kind: ToView.AgentPoint, point: spot });
+    }
+    const doing = activityOf(record.id, rootOf(chat), event, deps.now());
+    if (doing) {
+      post({ kind: ToView.TreeActivity, activity: doing });
     }
     const alert = alertOf(event, { agent: labelOf(record.agent), project: basename(deps.root()), chat: record.id });
     if (alert && !silenced(chat, alert)) {
@@ -413,6 +481,7 @@ export function aiChat(deps: AiChatDeps) {
       settledAll(record.id);
       deps.alerts.clear(record.id);
       chat.busy = false;
+      chat.refused = false;
       chat.live = event.kind === AgentEventKind.Failed ? null : chat.live;
       record.updatedAt = deps.now();
       persist();
@@ -539,21 +608,36 @@ export function aiChat(deps: AiChatDeps) {
     return chat;
   }
 
-  async function start(agent: AcpId, role: RoleStart | null = null) {
+  async function start(agent: AcpId, role: RoleStart | null = null, placed?: (chat: string) => void, request?: string): Promise<string | null> {
     const chat = created(agent, role);
+    placed?.(chat.record.id);
     active = chat.record.id;
-    snapshot(chat);
+    snapshot(chat, request);
     if (!(await connect(chat))) {
       if (!chat.record.items.length) {
         chats.delete(chat.record.id);
         active = rows()[0]?.id ?? null;
       }
-      snapshot(current());
+      snapshot(request ? undefined : current(), request);
       postChats();
-      return;
+      return null;
     }
     persist();
     deps.created(chats.size, live().length);
+    state(chat);
+
+    return chat.record.id;
+  }
+
+  async function importChat({ agent, title, items, session, from, request }: ImportedChat) {
+    const chat = created(agent, null);
+    Object.assign(chat.record, { title, items, sessionId: session, handoff: session === null ? from : null });
+    active = chat.record.id;
+    snapshot(chat, request);
+    await connect(chat);
+    persist();
+    deps.created(chats.size, live().length);
+    postChats();
     state(chat);
   }
 
@@ -583,8 +667,150 @@ export function aiChat(deps: AiChatDeps) {
       return { error: NOT_STARTED };
     }
 
-    return sendIn(chat, { text, context, images, files, by, brief });
+    const input = { text, context, images, files, by, brief };
+
+    return chat.busy || chat.draining ? midTurn(chat, input) : sendIn(chat, withQueue(chat, input));
   }
+
+  const withQueue = (chat: Chat, input: Input): Input => {
+    if (chat.queue.length === 0) {
+      return input;
+    }
+    const all = merged([...chat.queue, { id: '', ...input, files: input.files ?? [] }])!;
+    chat.queue = [];
+    postQueue(chat);
+
+    return { ...all, fromQueue: true };
+  };
+
+  const steered = async (chat: Chat, input: Input): Promise<boolean> => {
+    const session = chat.live;
+    const { record } = chat;
+    if (!session?.steer) {
+      return false;
+    }
+    const { body } = await bodyOf(chat, input);
+    const injected = await session.steer(await framed(chat, body), input.images);
+    if (!injected) {
+      return false;
+    }
+    const refs = await deps.images.save(input.images);
+    record.items = said(record.items, input.text, input.context, refs, input.by);
+    record.updatedAt = deps.now();
+    refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, data: input.images[i]!.data }));
+    persist();
+    if (record.id === active) {
+      snapshot(chat);
+    }
+
+    return true;
+  };
+
+  const MID_TURN: Record<Delivery, (chat: Chat, input: Input) => Promise<boolean>> = {
+    [Delivery.Steer]: (chat, input) => steered(chat, input).catch(() => false),
+    [Delivery.Interrupt]: async () => false,
+    [Delivery.AfterTurn]: async () => false
+  };
+
+  const steerQueued = async (chat: Chat): Promise<boolean> => {
+    const sent = chat.queue;
+    const all = merged(sent);
+    if (!all || !(await steered(chat, all).catch(() => false))) {
+      chat.refused = true;
+
+      return false;
+    }
+    chat.queue = chat.queue.filter((entry) => !sent.includes(entry));
+    postQueue(chat);
+
+    return true;
+  };
+
+  const interrupt = async (chat: Chat, calm: boolean): Promise<void> => {
+    if (!calm || !chat.live) {
+      return;
+    }
+    chat.interrupting = true;
+    await chat.live.cancel().catch(() => {
+      chat.interrupting = false;
+    });
+  };
+
+  const AT_STEP: Record<Delivery, (chat: Chat, calm: boolean) => Promise<void>> = {
+    [Delivery.Steer]: async (chat, calm) => {
+      if (!(await steerQueued(chat))) {
+        await interrupt(chat, calm);
+      }
+    },
+    [Delivery.Interrupt]: interrupt,
+    [Delivery.AfterTurn]: async () => undefined
+  };
+
+  const atStep = (chat: Chat) => {
+    if (!chat.busy || chat.queue.length === 0 || chat.interrupting || chat.stepping) {
+      return;
+    }
+    const calm = chat.writing.size === 0 && !subagents.running(chat.record.id);
+    const delivery = chat.refused ? Delivery.Interrupt : deliveryOf(chat.live);
+    chat.stepping = true;
+    void AT_STEP[delivery](chat, calm)
+      .catch(() => undefined)
+      .finally(() => {
+        chat.stepping = false;
+      });
+  };
+
+  async function midTurn(chat: Chat, input: Input): Promise<Outcome> {
+    if (await MID_TURN[deliveryOf(chat.live)](chat, input)) {
+      return { reply: QUEUED_REPLY };
+    }
+    if (!chat.busy && !chat.draining) {
+      return sendIn(chat, withQueue(chat, input));
+    }
+    chat.queue = enqueue(chat.queue, { id: randomUUID(), text: input.text, context: input.context, images: input.images, files: input.files ?? [], by: input.by, brief: input.brief });
+    postQueue(chat);
+
+    return { reply: QUEUED_REPLY };
+  }
+
+  async function drain(chat: Chat) {
+    while ((chat.queue.length > 0 || chat.interrupted) && chat.live && !chat.busy) {
+      const all = merged(chat.queue) ?? { text: RESUME_TEXT, context: null, images: [], files: [] };
+      const brief = chat.interrupted ? [INTERRUPT_NOTE, all.brief].filter(Boolean).join('\n\n') : all.brief;
+      chat.interrupted = false;
+      chat.queue = [];
+      postQueue(chat);
+      await turnIn(chat, { ...all, ...(brief && { brief }), fromQueue: true });
+    }
+  }
+
+  async function sendIn(chat: Chat, input: Input): Promise<Outcome> {
+    chat.draining = true;
+    try {
+      const outcome = await turnIn(chat, input);
+      await drain(chat);
+
+      return outcome;
+    } finally {
+      chat.draining = false;
+    }
+  }
+
+  const editQueued = (id: string, text: string, chat?: string) => {
+    const found = target(chat);
+    if (found) {
+      found.queue = edited(found.queue, id, text);
+      postQueue(found);
+    }
+  };
+
+  const removeQueued = (id: string, chat?: string) => {
+    const found = target(chat);
+    if (found) {
+      found.queue = removed(found.queue, id);
+      postQueue(found);
+    }
+  };
 
   const freshTurn = (chat: Chat): Turn => ({ run: { messages: 0, stopped: false }, chain: [chat.record.slug ?? chat.record.id] });
 
@@ -684,7 +910,15 @@ export function aiChat(deps: AiChatDeps) {
     return outcomeOf(chat, record.items.slice(retryFrom));
   }
 
-  async function sendIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief }: Input, tried: string[] = []): Promise<Outcome> {
+  async function bodyOf(chat: Chat, { text: typed, context, files = [], peer, brief }: Input): Promise<{ text: string; body: string }> {
+    const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), chat.record.id, files)) ?? []) : [];
+    const text = [...mentions, typed].join('\n\n');
+    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), brief ?? null, text].filter((part) => part !== null).join('\n\n');
+
+    return { text, body };
+  }
+
+  async function turnIn(chat: Chat, { text: typed, context, images, files = [], peer, by, brief, fromQueue }: Input, tried: string[] = []): Promise<Outcome> {
     const { record } = chat;
     const capped = tried.length === 0 ? (deps.spend?.admit(whoOf(record)) ?? null) : null;
     if (capped !== null) {
@@ -700,9 +934,7 @@ export function aiChat(deps: AiChatDeps) {
       state(chat);
       return { error: `${labelOf(record.agent)} could not start.` };
     }
-    const mentions = files.length ? ((await deps.attachments?.(rootOf(chat), record.id, files)) ?? []) : [];
-    const text = [...mentions, typed].join('\n\n');
-    const body = peer ? peerPrompt(PEER_PREFIX[peer.kind], peer.from.name, text) : [context ? `${context}\n${deps.where(rootOf(chat))}` : null, deps.view(), await deps.review?.(), brief ?? null, text].filter((part) => part !== null).join('\n\n');
+    const { text, body } = await bodyOf(chat, { text: typed, context, images, files, peer, brief });
     const prompted = await framed(chat, body);
     const from = record.items.length;
     record.items = peer ? peerSaid(record.items, peer.from, peer.kind, text) : said(record.items, text, context, refs, by);
@@ -713,7 +945,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.busy = true;
     workdirOf(chat) && deps.runs?.began(record.id);
     refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, data: images[i]!.data }));
-    if (record.id === active && (resumedFresh || refs.length || peer || by)) {
+    if (record.id === active && (resumedFresh || refs.length || peer || by || fromQueue)) {
       snapshot(chat);
     }
     state(chat);
@@ -744,7 +976,7 @@ export function aiChat(deps: AiChatDeps) {
     const rejected = record.configs.find((config) => config.id === fallback.id)?.current ?? '';
     await setConfig(fallback.id, fallback.value, record.id);
 
-    return sendIn(chat, { text, context, images, peer, brief }, [...tried, rejected, fallback.value]);
+    return turnIn(chat, { text, context, images, peer, brief }, [...tried, rejected, fallback.value]);
   }
 
   const untilIdle = async (chat: Chat): Promise<void> => {
@@ -810,6 +1042,8 @@ export function aiChat(deps: AiChatDeps) {
 
   const refused = (error: string): Sent => ({ ok: false, error });
 
+  const callable = (agents: AgentDef[]): AgentDef[] => agents.filter((each) => allows(each, Reach.Callable));
+
   async function message(ask: { from: string; to: string; text: string; reply: ReplyTo }): Promise<Sent> {
     load();
     const sender = chats.get(ask.from);
@@ -819,7 +1053,11 @@ export function aiChat(deps: AiChatDeps) {
     const agents = await deps.agents();
     const def = agents.find((each) => each.slug === ask.to);
     if (!def) {
-      return refused(`No agent ${ask.to}. Your team: ${agents.map((each) => each.slug).join(', ')}.`);
+      return refused(`No agent ${ask.to}. Your team: ${callable(agents).map((each) => each.slug).join(', ')}.`);
+    }
+    const unavailable = refusalOf(def, Reach.Callable);
+    if (unavailable) {
+      return refused(unavailable);
     }
     const turn = (sender.turn ??= freshTurn(sender));
     const home = latestOf(ask.to);
@@ -852,7 +1090,11 @@ export function aiChat(deps: AiChatDeps) {
     const agents = await deps.agents();
     const def = agents.find((each) => each.slug === slug);
     if (!def) {
-      return refused(`No agent ${slug}. Your team: ${agents.map((each) => each.slug).join(', ')}.`);
+      return refused(`No agent ${slug}. Your team: ${callable(agents).map((each) => each.slug).join(', ')}.`);
+    }
+    const unavailable = refusalOf(def, Reach.StartsAlone);
+    if (unavailable) {
+      return refused(unavailable);
     }
     const chat = latestOf(slug) ?? (await hired(def, agents));
     if (typeof chat === 'string') {
@@ -861,6 +1103,59 @@ export function aiChat(deps: AiChatDeps) {
     void sendIn(chat, { text, context: null, images: [], by: { origin: MessageOrigin.Feega, ...(card && { task: card }), ...(connect.length > 0 && { connect }) } });
 
     return { ok: true };
+  }
+
+  const delegatedBy = (id: string): number => [...delegating].filter((child) => chats.get(child)?.record.parent === id).length;
+
+  async function delegateRun(child: Chat, { task, isolation }: Delegation): Promise<Outcome> {
+    try {
+      const run = isolation === Isolation.Worktree ? await deps.runs?.begin(child.record.agent, task) : null;
+      run && deps.runs?.attach(run.id, child.record.id);
+    } finally {
+      child.opening = false;
+      child.waiters.splice(0).forEach((wake) => wake());
+    }
+
+    return sendIn(child, { text: task, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: DELEGATE_BRIEF });
+  }
+
+  async function handBack(parent: Chat, child: Chat, ask: Delegation) {
+    const outcome = await delegateRun(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
+    delegating.delete(child.record.id);
+    postChats();
+    if (chats.get(parent.record.id) !== parent) {
+      return;
+    }
+    const from: PeerFrom = { slug: child.record.id, name: child.record.title, provider: child.record.agent, chat: child.record.id };
+    await converse(parent, { from, kind: PeerKind.Reply, turn: freshTurn(parent) }, resultText(outcome, ask.isolation));
+  }
+
+  async function delegate(ask: Delegation): Promise<Delegated> {
+    load();
+    const parent = chats.get(ask.from);
+    if (!parent) {
+      return { ok: false, error: NOT_IN_CHAT };
+    }
+    if (parent.record.parent) {
+      return { ok: false, error: NO_NESTING };
+    }
+    const owner = parent.record.slug ? (await deps.agents()).find((each) => each.slug === parent.record.slug) : undefined;
+    const unavailable = owner && refusalOf(owner, Reach.StartsAlone);
+    if (unavailable) {
+      return { ok: false, error: unavailable };
+    }
+    if (delegatedBy(parent.record.id) >= MAX_DELEGATED) {
+      return { ok: false, error: `${MAX_DELEGATED} delegated runs are already working. Wait for one to finish.` };
+    }
+    const child = created(parent.record.agent, null);
+    child.record.parent = parent.record.id;
+    child.record.title = titleOf(ask.title ?? ask.task.split('\n')[0]);
+    delegating.add(child.record.id);
+    persist();
+    postChats();
+    void handBack(parent, child, ask);
+
+    return { ok: true, chat: child.record.id };
   }
 
   function refreshed(chat: Chat) {
@@ -933,7 +1228,7 @@ export function aiChat(deps: AiChatDeps) {
     return (await deps.agents()).find((each) => each.slug === record.slug)?.name ?? labelOf(record.agent);
   }
 
-  const team = async (): Promise<Teammate[]> => (await deps.agents()).map(({ slug, name, role, provider }) => ({ slug, name, role, provider }));
+  const team = async (): Promise<Teammate[]> => callable(await deps.agents()).map(({ slug, name, role, provider }) => ({ slug, name, role, provider }));
 
   async function retry(id?: string) {
     const chat = target(id);
@@ -966,15 +1261,19 @@ export function aiChat(deps: AiChatDeps) {
       }
       announce();
     }
+    const refresh = () => rows.filter((r) => r.state === AdapterState.Ready).forEach((r) => void deps.adapters.update?.(r.agent));
+    refresh();
+    setInterval(refresh, RECHECK_MS).unref();
   }
 
-  function open(id: string) {
+  function open(id: string, request?: string) {
     const chat = chats.get(id);
     if (!chat) {
+      request && snapshot(undefined, request);
       return;
     }
     active = id;
-    snapshot(chat);
+    snapshot(chat, request);
     postChats();
   }
 
@@ -1007,10 +1306,13 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
-  const referenced = (): ImageRef[] => [...chats.values()].flatMap((c) => c.record.items.flatMap((item) => (item.kind === ItemKind.User ? (item.images ?? []) : [])));
+  const imagesOf = (item: Item): ImageRef[] => (item.kind === ItemKind.User ? (item.images ?? []) : item.kind === ItemKind.Tool ? (item.tool.images ?? []) : []);
+
+  const referenced = (): ImageRef[] => [...chats.values()].flatMap((c) => c.record.items.flatMap(imagesOf));
 
   async function image(ref: ImageRef) {
     const known = referenced().find((r) => r.hash === ref.hash);
+    await Promise.all(saving);
     const picture = known ? await deps.images.read(known) : null;
     if (picture) {
       post({ kind: ToView.AiImageData, ...known!, data: picture.data });
@@ -1044,6 +1346,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.live?.answer(id, optionId);
     settled(chat.record.id, id);
     deps.alerts.clear(chat.record.id);
+    postChats();
   }
 
   const finished = async (chat: Chat) => {
@@ -1057,7 +1360,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     if (chat.live?.working) {
       chat.busy = true;
-      chat.afterTurn = () => void finished(chat);
+      chat.afterTurn = () => void finished(chat).then(() => drain(chat));
       state(chat);
       return;
     }
@@ -1081,6 +1384,12 @@ export function aiChat(deps: AiChatDeps) {
     }
   }
 
+  const inProject = (dir: string): boolean => {
+    const path = relative(deps.root(), dir);
+
+    return !path.startsWith('..') && !isAbsolute(path);
+  };
+
   async function reattach() {
     if (!deps.detached) {
       return;
@@ -1093,7 +1402,12 @@ export function aiChat(deps: AiChatDeps) {
     await deps.runs?.restored?.();
     for (const meta of found.live) {
       const chat = chats.get(meta.chat);
-      await (chat ? reattachLive(chat) : deps.detached.stop(meta.chat));
+      if (chat) {
+        await reattachLive(chat);
+        continue;
+      }
+
+      inProject(meta.cwd) && (await deps.detached.stop(meta.chat));
     }
     for (const meta of found.finished) {
       const chat = chats.get(meta.chat);
@@ -1107,6 +1421,7 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   return {
+    rows: () => (load(), rows()),
     list: () => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });
@@ -1114,6 +1429,7 @@ export function aiChat(deps: AiChatDeps) {
       deps.reviewSkills?.();
       snapshot(current());
       postChats();
+      postSubagents();
       const open = current();
       if (open) {
         void warm(open);
@@ -1130,8 +1446,11 @@ export function aiChat(deps: AiChatDeps) {
     prepare,
     setMode: async (id: string, chat?: string) => void (await target(chat)?.live?.setMode(id)),
     start,
+    importChat,
     switchAgent,
     send,
+    editQueued,
+    removeQueued,
     image,
     open,
     rename,
@@ -1150,6 +1469,7 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     message,
+    delegate,
     nameOf,
     task,
     announce,

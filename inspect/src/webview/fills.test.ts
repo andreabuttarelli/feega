@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FillKind, fillCss, imageChanged, newFill, parseFills, placementCss, tailwindFill, tailwindImage } from './fills';
+import { FillKind, fillCss, keepBlankImages, imageChanged, newFill, parseFills, placementCss, tailwindFill, tailwindImage } from './fills';
 
 describe('image placement', () => {
   const placement = { size: 'cover, auto', repeat: 'no-repeat, repeat', position: '50% 0%, 0% 0%' };
@@ -127,5 +127,28 @@ describe('tailwindImage', () => {
 
   it('layers stay an arbitrary background-image', () => {
     expect(tailwindImage('url("/a.png"), linear-gradient(90deg, red 0%, blue 100%)')).toBe('[background-image:url("/a.png"),linear-gradient(90deg,red_0%,blue_100%)]');
+  });
+});
+
+describe('a blank image the user is still choosing', () => {
+  const solid = newFill(FillKind.Solid);
+  const blank = newFill(FillKind.Image);
+
+  it('survives a re-read that cannot see it in the source', () => {
+    expect(keepBlankImages([blank], [])).toEqual([blank]);
+  });
+
+  it('keeps its place among the layers read from the source', () => {
+    expect(keepBlankImages([blank, solid], [solid])).toEqual([blank, solid]);
+  });
+
+  it('gives way once the source has the image', () => {
+    const chosen = { ...blank, url: '/a.png' };
+
+    expect(keepBlankImages([blank], [chosen])).toEqual([chosen]);
+  });
+
+  it('leaves the read alone when nothing is pending', () => {
+    expect(keepBlankImages([solid], [solid])).toEqual([solid]);
   });
 });

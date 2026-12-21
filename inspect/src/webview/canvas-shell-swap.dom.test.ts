@@ -99,3 +99,17 @@ describe('the swap from the picture to the live frame', () => {
     expect(shown()).toBe(true);
   });
 });
+
+describe('the rounded corners of a page frame', () => {
+  it('are four small covers, so the tall page is never clipped by a rounded rectangle', async () => {
+    await open(GEOMETRY);
+
+    expect(document.querySelectorAll('.frame > .corner')).toHaveLength(4);
+  });
+
+  it('are left to the frame itself when it shows a checkerboard', async () => {
+    await open(GEOMETRY, { snug: true });
+
+    expect(document.querySelectorAll('.corner')).toHaveLength(0);
+  });
+});

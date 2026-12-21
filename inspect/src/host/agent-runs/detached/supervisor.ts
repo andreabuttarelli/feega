@@ -160,7 +160,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
     eventsOf(readRecords(files.log, command.from)).forEach(({ n, event }) => send(socket, { frame: Frame.Record, n, event }));
     host = { socket, relay: command.relay };
     unrest();
-    send(socket, { frame: Frame.Hello, pid: process.pid, id: ready.id, resumed: ready.resumed, images: ready.images, working: meta.phase === RunPhase.Working, last });
+    send(socket, { frame: Frame.Hello, pid: process.pid, id: ready.id, resumed: ready.resumed, images: ready.images, steers: ready.steer !== undefined, working: meta.phase === RunPhase.Working, last });
   };
 
   const reply = (socket: Socket, rid: number, work: Promise<unknown>) =>
@@ -179,6 +179,10 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
       return reply(socket, command.rid, session!.send(command.prompt, command.images));
     },
     [Op.Cancel]: (socket, command) => reply(socket, command.rid, session!.cancel()),
+    [Op.Steer]: (socket, command) => void session!.steer?.(command.prompt, command.images).then(
+      (injected) => send(socket, { frame: Frame.Reply, rid: command.rid, injected }),
+      (error: unknown) => send(socket, { frame: Frame.Reply, rid: command.rid, error: messageOf(error) })
+    ),
     [Op.Answer]: (_socket, command) => {
       appendRecord(files.log, { n: ++last, answered: command.id });
       session!.answer(command.id, command.optionId);

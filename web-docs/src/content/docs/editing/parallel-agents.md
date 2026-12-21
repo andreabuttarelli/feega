@@ -1,0 +1,49 @@
+---
+title: Parallel agents in worktrees
+description: Run several agents at once, each in its own git worktree with its own live preview, then compare the pages side by side and merge or discard.
+sidebar:
+  order: 15
+---
+
+Each agent task gets its own git worktree and branch, so agents never touch each other's files or yours. The worktrees panel lists them, and you review an agent's work by looking at the running app, not only the code.
+
+Open the panel with the branch icon at the bottom of the rail, or the branch pill at the top left. It needs a git repository.
+
+## The list
+
+- Every worktree of the project with its branch, and local branches that have no worktree yet.
+- The chats of each worktree, matched by the folder the agent ran in.
+- A green dot where an agent is working. A **review** badge where an agent run waits for you.
+- A pull request icon on branches with an open pull request. This needs the GitHub CLI (`gh`) signed in. Without it the icon is skipped.
+- **Closed**: branches already merged into the base, and worktrees whose folder was removed.
+
+Click a worktree to point the editor at it: the canvas and the source follow, and the same route stays open when it exists there. Each worktree starts its own dev server, on its own port, the first time you view it.
+
+## Watch an agent work
+
+Open a worktree whose agent is running and the canvas shows its app, live. Each running worktree keeps its dev server warm, so switching back and forth does not restart anything.
+
+- A strip at the top of the canvas shows the agent's latest step and the file it is editing. It fades 20 seconds after the last step.
+- Edits land in the preview through hot reload as the agent saves them.
+- **Follow** in the strip moves the canvas to the page the agent is editing.
+- The branch pill at the top left opens a quick switcher: every worktree with a live dot for working agents, the last step, and a small live preview. Press `Alt+[` or `Alt+]` to cycle through the worktrees.
+
+## New agent task
+
+Press **+**, type what the agent should do and press **Start agent**. Feega creates a worktree on a new branch from the current commit, under `.feega-worktrees/` next to the project, and starts the agent there with your prompt. The agent follows the same permission rules and ask-first questions as any other chat.
+
+## Compare
+
+Press the compare icon on a worktree. The canvas shows the base and the worktree side by side, with the branch named on each side. Both previews start on demand.
+
+- Route and scroll are synced: navigate or scroll one side and the other follows. Edit the **Route** field to jump both.
+- **Pixel diff** screenshots both sides and marks the changed pixels in red over a faded copy of the worktree, with the share of pixels that changed.
+- The side panel lists the files changed since the branch left the base, including edits the agent has not committed yet, and how many commits the branch is ahead and behind.
+
+## Merge and discard
+
+- **Merge into base** asks first. **Fast-forward** keeps history linear and is only offered while the base has not moved. **Merge commit** always works unless it conflicts, in which case Feega aborts the merge and leaves the base as it was.
+- Merging is refused while the base or the worktree has uncommitted tracked changes.
+- **Discard worktree** asks first, removes the worktree folder and deletes its branch. A branch with unmerged commits is kept until you confirm **Discard anyway**. The main worktree and the one you are in cannot be discarded.
+
+Feega never stashes, resets or force-deletes without that explicit second confirmation.

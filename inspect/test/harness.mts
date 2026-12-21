@@ -44,6 +44,7 @@ import { classImpactOf, impactOf } from '../src/host/impact.ts';
 import { blastOf } from '../src/host/blast.ts';
 import { reviewOf } from '../src/host/change-diff.ts';
 import { captureRegistry, diskShotStore } from '../src/host/visual/capture-registry.ts';
+import { artifactFile, referencedFile } from '../src/host/artifact-files.ts';
 import { reviewHost } from '../src/host/visual/review-host.ts';
 import { usageIndex } from '../src/host/usages.ts';
 import { SETTINGS, SettingKey } from '../src/settings.ts';
@@ -84,7 +85,8 @@ import { generatorPages, routeRuntime } from '../src/host/route-runtime.ts';
 import { listComponents } from '../src/host/component-list.ts';
 import { buildCatalog } from '../../packages/library/src/catalog.ts';
 import type { AddPlace } from '@feega/live-edit/add-node';
-import { AcpId } from '../src/host/ai/acp-agents.ts';
+import { AcpId, acpAgents } from '../src/host/ai/acp-agents.ts';
+import { importHost } from '../src/host/import-chat/import-host.ts';
 import { agentTools } from '../src/host/ai/agent-tools.ts';
 import { agentImportHost, type ImportState } from '../src/host/agent-import/host.ts';
 import { loadAgents } from '../src/host/agent-files.ts';
@@ -103,7 +105,7 @@ import { signIn, type Choice } from '../src/host/chrome-session/sign-in.ts';
 import type { Password } from '../src/host/chrome-session/read.ts';
 import { agencyContent } from '../src/host/content/agency-content.ts';
 import { localeInfo, translationTable, type LocaleAsk } from '../src/host/content/translations.ts';
-import { copyImage, previewImage } from '../src/host/image-copy.ts';
+import { copyImage, listImages, previewImage, previewsOf } from '../src/host/image-copy.ts';
 import { seoRead } from '../src/host/content/seo.ts';
 import { WRITING_OPS } from '../../packages/md-collections/src/types.ts';
 import { collectionsHost } from '../src/host/collections/collections-host.ts';
@@ -144,12 +146,14 @@ const pageHtml = (theme: string) => `<!doctype html><html><head><meta charset="u
 export const DARK = ':root{--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-sideBar-background:#181818;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
 export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foreground:#1f1f1f;--vscode-sideBar-background:#f8f8f8;--vscode-focusBorder:#0078d4;--vscode-font-family:-apple-system,system-ui,sans-serif}';
 
-export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
+export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]>; home?: string };
 
-export type PanelOptions = { approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
+
+const shownFiles = new Set<string>();
 
 export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsCloud, aiOverride?: AiOverride, options: PanelOptions = {}) {
   const running = options.attach ? await attachDev(appRoot, launcher, options.attach, null) : await startDev(appRoot, launcher, { log: () => undefined, installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
@@ -267,7 +271,8 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   filesWatching.watch();
   const externals = externalPages({ bridgeDir: () => launcher });
   const front = externalFront({ served: () => running, bridgeDir: () => launcher, wanted: () => externals.count() > 0 });
-  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design' } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
+  let savedWindows: unknown;
+  const showApp = async () => reply({ kind: ToView.App, url: (await variants.activeUrl()) ?? (await front.url()) ?? running.url, styling, prefs: options.opensOnFlows ? null : ({ editorMode: 'design', chatWindows: savedWindows } as never), breakpoints: await breakpointsOf(appRoot), themes: await themesOf(appRoot) });
   const comments = commentsHost(cloud, reply, () => [], async (line) => (await appendDesignRule(appRoot, line), auditPaths()));
   const blasts = new Map<number, unknown>();
   const texts = new Map<number, { was: string; now: string }>();
@@ -370,6 +375,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         }
       })
     : null;
+  const chatImport = ai && aiOverride ? importHost({ home: () => aiOverride.home ?? '/nonexistent', cwd: () => appRoot, installed: () => acpAgents(aiOverride.env()).filter((agent) => agent.installed).map((agent) => agent.id), start: ai.importChat, post: reply }) : null;
   const asks = ai
     ? askHost({
         root: () => appRoot,
@@ -403,12 +409,20 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const agentMemory = memoryHost({ root: () => appRoot, chat: () => null, confirm: async () => false, now: Date.now, newId: () => randomUUID().slice(0, 8), waitMs: 1 });
   const routines = routineHost({ root: () => appRoot, wake: () => ({}) as never, ask: async (offer) => void (await asks?.propose(offer)) });
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
+    if (options.trees && (await options.trees(m))) {
+      return;
+    }
     if (visitor && !gate.check(visitor, m).ok) {
       refusals.push(m.kind);
       return;
     }
     if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun || m.kind === ToHost.ActionPrepare || m.kind === ToHost.ActionEnable || m.kind === ToHost.ActionConfirm || m.kind === ToHost.FnApprove || m.kind === ToHost.TableEdit || m.kind === ToHost.PageShare || m.kind === ToHost.PageUnshare || m.kind === ToHost.PageAuto) {
       await data.handle(m as unknown as Parameters<typeof data.handle>[0], audience);
+      return;
+    }
+    if (m.kind === ToHost.ImagesList) {
+      const urls = await listImages(appRoot);
+      reply({ kind: ToView.ProjectImages, urls, previews: await previewsOf(appRoot, urls) });
       return;
     }
     if (m.kind === ToHost.Nav || m.kind === ToHost.NavWrite) {
@@ -556,6 +570,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.AgentImportAsked) {
       await agentImporting.answered();
     }
+    if (m.kind === ToHost.Prefs) {
+      savedWindows = (m as unknown as { prefs: { chatWindows?: unknown } }).prefs.chatWindows;
+    }
     if (m.kind === ToHost.Ready) {
       await agentImporting.changed();
       await destination?.resume();
@@ -645,9 +662,18 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.AiList) {
       ai?.list();
     }
+    if (m.kind === ToHost.ImportList) {
+      await chatImport?.list();
+    }
+    if (m.kind === ToHost.ImportSession) {
+      await chatImport?.session(m as unknown as Parameters<NonNullable<typeof chatImport>['session']>[0]);
+    }
+    if (m.kind === ToHost.ImportText) {
+      await chatImport?.text(m as unknown as Parameters<NonNullable<typeof chatImport>['text']>[0]);
+    }
     if (m.kind === ToHost.AiStart) {
       const slug = (m as unknown as { slug?: string }).slug;
-      await ai?.start((m as unknown as { agent: AcpId }).agent, slug ? { slug, prompt: '' } : null);
+      await ai?.start((m as unknown as { agent: AcpId }).agent, slug ? { slug, prompt: '' } : null, undefined, (m as unknown as { request?: string }).request);
     }
     if (m.kind === ToHost.AiSwitch) {
       const switching = m as unknown as { agent: AcpId; chat?: string };
@@ -674,6 +700,16 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.AgentRunReject) {
       await runs?.reject(m.id as string);
     }
+    if (m.kind === ToHost.FileRefs) {
+      const paths = (m as unknown as { paths: string[] }).paths;
+      const found = await Promise.all(paths.map((path) => referencedFile(appRoot, path)));
+      found.forEach((file) => file !== null && shownFiles.add(file));
+      reply({ kind: ToView.FileRefs, resolved: Object.fromEntries(paths.map((path, at) => [path, found[at]])) });
+    }
+    if (m.kind === ToHost.ArtifactGet) {
+      const file = (m as unknown as { file: string }).file;
+      reply({ kind: ToView.ArtifactData, file, artifact: shownFiles.has(file) ? await artifactFile(appRoot, file) : null });
+    }
     if (m.kind === ToHost.AiImageGet) {
       await ai?.image((m as unknown as { image: ImageRef }).image);
     }
@@ -693,7 +729,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       ai?.setPolicy((m as unknown as { policy: Policy }).policy);
     }
     if (m.kind === ToHost.AiOpen) {
-      ai?.open((m as unknown as { chat: string }).chat);
+      ai?.open((m as unknown as { chat: string }).chat, (m as unknown as { request?: string }).request);
     }
     if (m.kind === ToHost.AiRename) {
       ai?.rename((m as unknown as { chat: string }).chat, (m as unknown as { title: string }).title);
@@ -706,6 +742,12 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.AiCancel) {
       await ai?.cancel();
+    }
+    if (m.kind === ToHost.AiQueueEdit) {
+      ai?.editQueued(m.id as string, (m as unknown as { text: string }).text);
+    }
+    if (m.kind === ToHost.AiQueueRemove) {
+      ai?.removeQueued(m.id as string);
     }
     if (m.kind === ToHost.Picked) {
       picks.get(m.id as number)?.(m.pick ?? null);
@@ -958,9 +1000,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     audience = Audience.Client;
   };
 
+  const delegateBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, delegate: { start: (ask) => ai!.delegate(ask) } });
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, peer, startAs };
+  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

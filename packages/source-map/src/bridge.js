@@ -47,6 +47,9 @@ export const PREVIEW_SETTLED = 'feega:preview:settled';
 export const LOCATION = 'feega:location';
 export const SCROLL = 'feega:scroll';
 export const SCROLLED = 'feega:scrolled';
+export const SCROLL_SYNC = 'feega:scroll-sync';
+export const SCROLL_TO = 'feega:scroll-to';
+export const SCROLL_AT = 'feega:scroll-at';
 export const REVEAL = 'feega:reveal';
 export const TREE = 'feega:tree';
 export const TREE_RESULT = 'feega:tree:result';
@@ -308,8 +311,10 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     },
     [SCROLL]: (request) => {
       win.scrollBy({ left: request.dx, top: request.dy, behavior: 'instant' });
-      reply({ type: SCROLLED });
+      reply({ type: SCROLLED, y: win.scrollY });
     },
+    [SCROLL_SYNC]: () => followScroll(win),
+    [SCROLL_TO]: (request) => scrollToRatio(win, request.ratio),
     [REVEAL]: (request) => revealSource(win, request),
     [TEXT_EDIT]: (request) => mode === Mode.Design && editText(win, targetOf(doc, request), request, reply, unsaved),
     [TEXT_RESTORE]: (request) => restoreText(doc, unsaved, request.source),
@@ -416,6 +421,34 @@ async function captured(win, request, render) {
   }
 
   return { png: await captureTab(win, request, draw) };
+}
+
+const scrollFollowed = new WeakSet();
+const scrollApplied = new WeakMap();
+const SCROLL_EPSILON_PX = 2;
+
+const scrollRange = (win) => Math.max(0, win.document.documentElement.scrollHeight - win.innerHeight);
+
+function followScroll(win) {
+  if (scrollFollowed.has(win)) {
+    return;
+  }
+
+  scrollFollowed.add(win);
+  win.addEventListener('scroll', () => {
+    if (Math.abs(win.scrollY - (scrollApplied.get(win) ?? -1)) < SCROLL_EPSILON_PX) {
+      return;
+    }
+
+    const range = scrollRange(win);
+    win.parent?.postMessage({ type: SCROLL_AT, ratio: range > 0 ? win.scrollY / range : 0 }, '*');
+  }, { passive: true });
+}
+
+function scrollToRatio(win, ratio) {
+  const top = Math.round(ratio * scrollRange(win));
+  scrollApplied.set(win, top);
+  win.scrollTo({ top, behavior: 'instant' });
 }
 
 function reportRoutes(win) {

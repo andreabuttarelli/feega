@@ -84,6 +84,35 @@ describe('the environment of the agent process', () => {
   });
 });
 
+describe('steering a running turn', () => {
+  it('injects a message into the turn the agent is running', async () => {
+    const { events, session } = await open(Policy.Ask, ['steering']);
+    sessions.push(session);
+
+    const turn = session.send('slow 300');
+    await eventually(() => events.some((e) => e.kind === AgentEventKind.Text));
+    const taken = await session.steer?.('add a footer');
+    await turn;
+
+    expect(taken).toBe(true);
+    expect(events.flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('steered: add a footer');
+  });
+
+  it('is refused when no turn is running, so the caller prompts instead', async () => {
+    const { session } = await open(Policy.Ask, ['steering']);
+    sessions.push(session);
+
+    expect(await session.steer?.('add a footer')).toBe(false);
+  });
+
+  it('is not offered by an agent that does not advertise it', async () => {
+    const { session } = await open();
+    sessions.push(session);
+
+    expect(session.steer).toBeUndefined();
+  });
+});
+
 describe('the ACP session', () => {
   it('streams the reply text then reports the turn done', async () => {
     const { events, session } = await open();
@@ -161,6 +190,32 @@ describe('the ACP session', () => {
     await session.send('plan');
 
     expect(events.find((e) => e.kind === AgentEventKind.Plan)).toEqual({ kind: AgentEventKind.Plan, entries: [{ content: 'step one', status: 'in_progress' }] });
+  });
+
+  it('marks the Task calls as subagents and their child calls with the parent', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('subagents 0');
+
+    const tools = events.flatMap((e) => (e.kind === AgentEventKind.Tool ? [e.tool] : []));
+    expect(tools.filter((t) => t.subagent).map((t) => [t.id, t.subagent])).toEqual(expect.arrayContaining([['task-1', 'Audit headings'], ['task-2', 'Check contrast'], ['task-3', 'Find dead links']]));
+    expect(tools.find((t) => t.id === 'task-1' && t.status === 'done')).toMatchObject({ subagent: 'Audit headings' });
+    expect(tools.find((t) => t.id === 'child-1')).toMatchObject({ parent: 'task-1', title: 'Read app.css' });
+    expect(tools.find((t) => t.id === 'child-1')?.subagent).toBeUndefined();
+  });
+
+  it('keeps the turn open while a foreground Task call runs, and still hears the calls it makes', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+    let ended = false;
+
+    const turn = session.send('subagents 250').then(() => (ended = true));
+    await eventually(() => events.some((e) => e.kind === AgentEventKind.Tool && e.tool.id === 'child-3'));
+
+    expect(ended).toBe(false);
+    await turn;
+    expect(ended).toBe(true);
   });
 
   it('reports the modes the agent advertises', async () => {
@@ -592,5 +647,26 @@ describe('a misbehaving agent', () => {
     await eventually(() => failures(events).length > 0);
 
     expect(failures(events)).toEqual(['the agent exited (SIGKILL)']);
+  });
+});
+
+describe('a streamed reply', () => {
+  it('reaches the chat in frame-sized pieces, in order, before the turn ends', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('stream 2');
+
+    const kinds = events.map((e) => e.kind);
+    const texts = events.flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : []));
+    const thoughts = events.flatMap((e) => (e.kind === AgentEventKind.Thought ? [e.text] : []));
+
+    expect(texts.join('')).toContain('The **pricing page** has three plans');
+    expect(texts.join('')).toContain('I will align both to the 32px scale.');
+    expect(thoughts.join('')).toBe('Checking the pricing page before I touch it.');
+    expect(texts.length).toBeGreaterThan(1);
+    expect(texts.length).toBeLessThan(texts.join('').length / 3);
+    expect(kinds.lastIndexOf(AgentEventKind.Text)).toBeLessThan(kinds.indexOf(AgentEventKind.Done));
+    expect(kinds.lastIndexOf(AgentEventKind.Thought)).toBeLessThan(kinds.indexOf(AgentEventKind.Text));
   });
 });

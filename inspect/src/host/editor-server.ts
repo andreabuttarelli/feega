@@ -87,8 +87,13 @@ export async function editorServer(webview: string, port: number, origin = Socke
     }
     const type = ASSETS[path];
     if (type) {
+      const bytes = await readFile(join(webview, path)).catch(() => null);
+      if (!bytes) {
+        response.writeHead(HTTP_NOT_FOUND, feegaHeaders(FeegaServer.Editor)).end();
+        return;
+      }
       response.writeHead(HTTP_OK, { 'content-type': type, 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Editor) });
-      response.end(await readFile(join(webview, path)));
+      response.end(bytes);
       return;
     }
     if (path !== '/') {

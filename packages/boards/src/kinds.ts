@@ -1,0 +1,49 @@
+import { DEFAULT_FRAME, frameSource } from './frame';
+import { ItemKind } from './model';
+
+export type LinkContent = { url: string; title: string; domain: string; image: string };
+
+type KindSpec = {
+  label: string;
+  ext: string;
+  size: { w: number; h: number };
+  blank: string;
+  valid: (content: string) => boolean;
+};
+
+export const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
+
+export const parseLink = (content: string): LinkContent | null => {
+  try {
+    const raw = JSON.parse(content);
+    if (typeof raw?.url !== 'string' || !/^https?:\/\//i.test(raw.url)) {
+      return null;
+    }
+
+    return { url: raw.url, title: String(raw.title ?? ''), domain: String(raw.domain ?? ''), image: String(raw.image ?? '') };
+  } catch {
+    return null;
+  }
+};
+
+export const linkContent = (url: string): string => {
+  const domain = new URL(url).hostname.replace(/^www\./, '');
+
+  return JSON.stringify({ url, title: '', domain, image: '' });
+};
+
+const anyText = () => true;
+
+export const KINDS: Record<ItemKind, KindSpec> = {
+  [ItemKind.Text]: { label: 'Text', ext: 'txt', size: { w: 280, h: 60 }, blank: 'Text', valid: anyText },
+  [ItemKind.Doc]: { label: 'Doc', ext: 'md', size: { w: 420, h: 520 }, blank: '# Untitled\n\n', valid: anyText },
+  [ItemKind.Link]: { label: 'Link', ext: 'json', size: { w: 320, h: 120 }, blank: '', valid: (content) => parseLink(content) !== null },
+  [ItemKind.Frame]: { label: 'Frame', ext: 'tsx', size: DEFAULT_FRAME, blank: frameSource(DEFAULT_FRAME), valid: anyText },
+  [ItemKind.Image]: { label: 'Image', ext: 'png', size: { w: 360, h: 240 }, blank: '', valid: (content) => content.startsWith('data:image/') }
+};
+
+export const extOfImage = (name: string): string | null => {
+  const ext = name.split('.').pop()?.toLowerCase() ?? '';
+
+  return ext in IMAGE_MIME ? ext : null;
+};
