@@ -22,6 +22,7 @@ import { Delivery, deliveryOf } from './delivery';
 import { edited, enqueue, merged, removed, viewOf, type Queued } from './message-queue';
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
+import { DELEGATE_BRIEF, Isolation, resultText } from './delegate-text';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
@@ -40,10 +41,13 @@ const NO_SUCH_MESSAGE = 'No message with that handle. It may already have been a
 const COMPACT_KIND = 'compact';
 const COMPACT_TITLE = 'Compacting conversation';
 const QUEUED_REPLY = '(queued for the next turn)';
+const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.';
 
 export const MAX_LIVE = 4;
 
 export const LIVE_CHATS = 50;
+
+const MAX_DELEGATED = MAX_LIVE - 1;
 
 export type ChatRuns = {
   begin: (agent: string, prompt: string) => Promise<{ id: string; dir: string } | null>;
@@ -67,6 +71,10 @@ export enum ReplyTo {
 export type Sent = { ok: true; handle: string } | { ok: false; error: string };
 
 export type Started = { ok: true } | { ok: false; error: string };
+
+export type Delegation = { from: string; task: string; title?: string; isolation: Isolation };
+
+export type Delegated = { ok: true; chat: string } | { ok: false; error: string };
 
 export type Answer = { pending: true } | { reply: string } | { error: string };
 
@@ -92,7 +100,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null };
 
@@ -177,6 +185,7 @@ const titleFor = (text: string, by?: Sender): string => {
 export function aiChat(deps: AiChatDeps) {
   const { post } = deps;
   const chats = new Map<string, Chat>();
+  const delegating = new Set<string>();
   let active: string | null = null;
   let loaded = false;
 
@@ -193,7 +202,7 @@ export function aiChat(deps: AiChatDeps) {
   const rows = (): ChatRow[] =>
     [...chats.values()]
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
-      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy, cwd: rootOf(chat) }));
+      .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), cwd: rootOf(chat) }));
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
 
@@ -1004,6 +1013,54 @@ export function aiChat(deps: AiChatDeps) {
     return { ok: true };
   }
 
+  const delegatedBy = (id: string): number => [...delegating].filter((child) => chats.get(child)?.record.parent === id).length;
+
+  async function delegateRun(child: Chat, { task, isolation }: Delegation): Promise<Outcome> {
+    try {
+      const run = isolation === Isolation.Worktree ? await deps.runs?.begin(child.record.agent, task) : null;
+      run && deps.runs?.attach(run.id, child.record.id);
+    } finally {
+      child.opening = false;
+      child.waiters.splice(0).forEach((wake) => wake());
+    }
+
+    return sendIn(child, { text: task, context: null, images: [], by: { origin: MessageOrigin.Feega }, brief: DELEGATE_BRIEF });
+  }
+
+  async function handBack(parent: Chat, child: Chat, ask: Delegation) {
+    const outcome = await delegateRun(child, ask).catch((error): Outcome => ({ error: messageOf(error) }));
+    delegating.delete(child.record.id);
+    postChats();
+    if (chats.get(parent.record.id) !== parent) {
+      return;
+    }
+    const from: PeerFrom = { slug: child.record.id, name: child.record.title, provider: child.record.agent, chat: child.record.id };
+    await converse(parent, { from, kind: PeerKind.Reply, turn: freshTurn(parent) }, resultText(outcome, ask.isolation));
+  }
+
+  async function delegate(ask: Delegation): Promise<Delegated> {
+    load();
+    const parent = chats.get(ask.from);
+    if (!parent) {
+      return { ok: false, error: NOT_IN_CHAT };
+    }
+    if (parent.record.parent) {
+      return { ok: false, error: NO_NESTING };
+    }
+    if (delegatedBy(parent.record.id) >= MAX_DELEGATED) {
+      return { ok: false, error: `${MAX_DELEGATED} delegated runs are already working. Wait for one to finish.` };
+    }
+    const child = created(parent.record.agent, null);
+    child.record.parent = parent.record.id;
+    child.record.title = titleOf(ask.title ?? ask.task.split('\n')[0]);
+    delegating.add(child.record.id);
+    persist();
+    postChats();
+    void handBack(parent, child, ask);
+
+    return { ok: true, chat: child.record.id };
+  }
+
   function refreshed(chat: Chat) {
     chat.record.updatedAt = deps.now();
     persist();
@@ -1299,6 +1356,7 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     message,
+    delegate,
     nameOf,
     task,
     announce,

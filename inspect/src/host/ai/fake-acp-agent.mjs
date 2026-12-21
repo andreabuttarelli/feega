@@ -153,6 +153,17 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk(readFileSync(file, 'utf8')));
     return 'end_turn';
   },
+  delegate: async (cx, encoded) => {
+    const [title, task] = encoded.split('|').map((part) => part.replaceAll('+', ' '));
+    const reply = await fetch(`http://${flagValue('bridge')}/delegate`, { method: 'POST', headers: { authorization: `Bearer ${flagValue('token')}`, 'content-type': 'application/json' }, body: JSON.stringify({ chat: flagValue('chat'), title, task }) }).then((response) => response.json());
+    await cx.client.notify(methods.client.session.update, chunk(reply.ok ? `Started ${title} in the background. Carrying on.` : `Refused: ${reply.error}`));
+    return 'end_turn';
+  },
+  report: async (cx, ms) => {
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    await cx.client.notify(methods.client.session.update, chunk('Audited the footer: two contrast issues and one dead link.'));
+    return 'end_turn';
+  },
   hello: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk('Hel'));
     await cx.client.notify(methods.client.session.update, chunk('lo'));

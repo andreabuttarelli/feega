@@ -687,7 +687,7 @@
           <p>{item.text}</p>
         </div>
       {:else if item.kind === ItemKind.Peer}
-        <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} />
+        <PeerMessage from={item.from} peer={item.peer} text={item.text} open={rules.peerOpen} onopen={openChat} />
       {:else if item.kind === ItemKind.Agent}
         {@const parts = markdownParts(item.text, fileLookup)}
         <div class="reply">

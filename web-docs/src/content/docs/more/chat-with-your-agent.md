@@ -25,9 +25,17 @@ The same findings are not asked again. Feega waits 7 days after asking, a day af
 
 ## See what works in the background
 
-A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents the current agent started (Claude Code's Task and Agent calls), runs in a worktree, running routines, and team agents working in a chat you are not looking at.
+A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents the current agent started (Claude Code's Task and Agent calls), runs in a worktree, delegated agents, running routines, and team agents working in a chat you are not looking at.
 
-Click it for the list. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs and team agents; subagents and routines cannot be stopped one by one.
+Click it for the list. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs, delegated agents and team agents; subagents and routines cannot be stopped one by one.
+
+## Keep working while a subagent runs
+
+A Claude Code subagent (its Task or Agent call) runs inside the agent's turn, so the agent is busy until the subagent finishes. To keep the agent free, ask it to hand long or independent work to a delegated agent. Feega gives agents the `feega_delegate` tool and tells them to prefer it.
+
+A delegated agent is another chat of the same agent, started in the background in its own worktree. The call returns at once, so the main agent answers you, or ends its turn, while the delegated one works. It shows in the background count as a delegated agent, and its chat is in the list.
+
+When it finishes, its summary arrives in the chat that started it as a message with an **Open run** chip. If that agent is idle, the message becomes a new turn and it carries on with the result. If it is busy, the message waits for the end of its turn. The delegated agent's changes stay in its worktree for you to review, as for any worktree run. A delegated agent cannot delegate again, and at most three run at once.
 
 ## Supported agents
 

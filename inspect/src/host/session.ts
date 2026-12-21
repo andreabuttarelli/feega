@@ -1772,6 +1772,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       memory: { write: agentMemory.write, list: agentMemory.list, search: chatsOnDisk.search },
       notify: { send: agentNotify },
       worktree: { add: worktreeFor },
+      delegate: { start: ai.delegate },
       apps: platform.teams?.apps,
       loop: designLoop.loop,
       score: designScore.ask,

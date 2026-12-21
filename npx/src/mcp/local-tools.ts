@@ -14,6 +14,7 @@ import { propTools } from './prop-tools';
 import { flowTools } from './flow-tools';
 import { gitTools } from './git-tools';
 import { worktreeTools } from './worktree-tools';
+import { delegateTools } from './delegate-tools';
 import { memoryTools } from './memory-tools';
 import { notifyTools } from './notify-tools';
 import { deployTools } from './deploy-tools';
@@ -145,6 +146,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps)
     ...loopTools((path, ask, body) => answer(path, wantOf(ask), body), cwd, (ask) => editorFor(registry.list(), wantOf(ask)) !== null, chat),
     ...gitTools((path, project, body) => answer(path, wantOf({ project }), body)),
     ...worktreeTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
+    ...delegateTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...memoryTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...notifyTools((path, project, body) => answer(path, wantOf({ project }), body), chat),
     ...deployTools((path, project, body) => answer(path, wantOf({ project }), body)),

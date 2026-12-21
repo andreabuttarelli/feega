@@ -20,7 +20,7 @@ export enum PeerKind {
 
 export type ConnectAction = { label: string; toolkit: string };
 
-export type PeerFrom = { slug: string; name: string; provider: string };
+export type PeerFrom = { slug: string; name: string; provider: string; chat?: string };
 
 export type Item =
   | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; imported?: true }

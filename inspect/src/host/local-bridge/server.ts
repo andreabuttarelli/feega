@@ -17,6 +17,7 @@ import { propRoutes, type PropsBridge } from '../prop-routes';
 import type { BranchHost } from '../branches/branch-host';
 import { teamRoutes, type TeamState } from './team-routes';
 import { worktreeRoutes, type WorktreeState } from './worktree-routes';
+import { delegateRoutes, type DelegateState } from './delegate-routes';
 import { memoryRoutes, type MemoryState } from './memory-routes';
 import { notifyRoutes, type NotifyState } from './notify-routes';
 import { appsRoutes } from './apps-routes';
@@ -37,7 +38,7 @@ const NO_SWARM = 'Feega is not running a swarm test. Click Test with agents in t
 
 export type SwarmState = { next: () => Promise<NextReply>; act: (persona: string, action: NonNullable<ReturnType<typeof parseAction>>) => ActReply; command: (cmd: Cmd) => Promise<CmdReply> };
 
-export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; memory?: MemoryState; notify?: NotifyState; worktree?: WorktreeState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; props?: PropsBridge; point?: PointState; canvasShot?: CanvasShotState; flows?: FlowState };
+export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; memory?: MemoryState; notify?: NotifyState; worktree?: WorktreeState; delegate?: DelegateState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; props?: PropsBridge; point?: PointState; canvasShot?: CanvasShotState; flows?: FlowState };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -87,6 +88,7 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
     ...(state.memory ? memoryRoutes(state.memory) : {}),
     ...(state.notify ? notifyRoutes(state.notify) : {}),
     ...(state.worktree ? worktreeRoutes(state.worktree) : {}),
+    ...(state.delegate ? delegateRoutes(state.delegate) : {}),
     ...(state.apps ? appsRoutes(state.apps) : {}),
     ...(state.git ? gitRoutes(state.git) : {}),
     ...(state.sync ? syncRoutes(state.sync) : {}),

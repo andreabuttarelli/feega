@@ -28,6 +28,7 @@ export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_swarm: { actionClass: ActionClass.Run, says: 'wants to test the pages with simulated visitors' },
   feega_review: { actionClass: ActionClass.Run, says: 'wants to review a change' },
   feega_worktree: { actionClass: ActionClass.Run, says: 'wants to open a worktree of another project' },
+  feega_delegate: { actionClass: ActionClass.Run, says: 'wants to start a background agent' },
   feega_app_tools: { actionClass: ActionClass.Network, says: 'wants to use a connected app' },
   feega_variant: { actionClass: ActionClass.Edit, says: 'wants to change a design variant' },
   feega_view: { actionClass: ActionClass.Edit, says: 'wants to change a data view' },

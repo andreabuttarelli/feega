@@ -1,6 +1,7 @@
 import type { Component } from 'svelte';
 import Bot from '@lucide/svelte/icons/bot';
 import GitBranch from '@lucide/svelte/icons/git-branch';
+import GitFork from '@lucide/svelte/icons/git-fork';
 import Users from '@lucide/svelte/icons/users';
 import Workflow from '@lucide/svelte/icons/workflow';
 import { ToHost, type HostMessage } from '../messages';
@@ -23,6 +24,7 @@ const unstoppable = () => null;
 export const BACKGROUND_KINDS: Record<BackgroundKind, KindRule> = {
   [BackgroundKind.Subagent]: { label: 'Subagent', noun: 'subagent', icon: Bot, open: Destination.Chat, stop: unstoppable },
   [BackgroundKind.Run]: { label: 'Worktree run', noun: 'agent', icon: GitBranch, open: Destination.Chat, stop: (item) => ({ kind: ToHost.AgentRunReject, id: item.ref }) },
+  [BackgroundKind.Delegate]: { label: 'Delegated agent', noun: 'agent', icon: GitFork, open: Destination.Chat, stop: (item) => ({ kind: ToHost.AiCancel, chat: item.ref }) },
   [BackgroundKind.Routine]: { label: 'Routine', noun: 'routine', icon: Workflow, open: Destination.Routines, stop: unstoppable },
   [BackgroundKind.Team]: { label: 'Team agent', noun: 'agent', icon: Users, open: Destination.Chat, stop: (item) => ({ kind: ToHost.AiCancel, chat: item.ref }) }
 };

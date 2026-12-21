@@ -4,13 +4,14 @@
   import { PeerKind, type PeerFrom } from '../host/ai/transcript';
 
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import GitFork from '@lucide/svelte/icons/git-fork';
 
-  type Props = { from: PeerFrom; peer: PeerKind; text: string; open?: boolean };
+  type Props = { from: PeerFrom; peer: PeerKind; text: string; open?: boolean; onopen?: (chat: string) => void };
 
   const VERBS: Record<PeerKind, string> = { [PeerKind.Message]: 'sent a message', [PeerKind.Reply]: 'replied' };
   const AVATAR_PX = 20;
 
-  let { from, peer, text, open: opened = true }: Props = $props();
+  let { from, peer, text, open: opened = true, onopen }: Props = $props();
 
   let open = $state(true);
 
@@ -26,6 +27,7 @@
     <span class="caret" class:open><ChevronRight size={12} /></span>
   </button>
   {#if open}<p>“{text}”</p>{/if}
+  {#if from.chat}<button type="button" class="run" data-testid="ai-peer-run" onclick={() => onopen?.(from.chat!)}><GitFork size={11} />Open run</button>{/if}
 </div>
 
 <style>
@@ -59,6 +61,24 @@
 
   .caret.open {
     transform: rotate(90deg);
+  }
+
+  .run {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+    color: var(--ui-accent);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .run:hover {
+    background: color-mix(in srgb, var(--ui-accent) 24%, transparent);
   }
 
   p {

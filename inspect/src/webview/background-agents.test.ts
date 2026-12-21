@@ -88,6 +88,22 @@ describe('background agents', () => {
     expect(items.map((i) => i.kind)).toEqual([BackgroundKind.Run]);
   });
 
+  it('counts a delegated chat that works, under the chat that started it', () => {
+    const { watched } = watch();
+
+    const items = watched.update({ ...empty, chats: [chat({}), chat({ id: 'c2', parent: 'c1', title: 'Audit footer', running: true, last: 'Reading app.css' })] });
+
+    expect(items.map((i) => [i.kind, i.title, i.parent, i.status, i.chat])).toEqual([[BackgroundKind.Delegate, 'Audit footer', 'Fix the hero', 'Reading app.css', 'c2']]);
+  });
+
+  it('counts a delegated run once when it also works in a worktree', () => {
+    const { watched } = watch();
+
+    const items = watched.update({ ...empty, runs: [run({ chat: 'c2' })], chats: [chat({}), chat({ id: 'c2', parent: 'c1', title: 'Audit footer', running: true })] });
+
+    expect(items.map((i) => i.kind)).toEqual([BackgroundKind.Delegate]);
+  });
+
   it('stamps a run when it first shows up and keeps that time', () => {
     const { tick, watched } = watch();
     const sources = { ...empty, runs: [run({})] };

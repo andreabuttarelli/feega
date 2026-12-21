@@ -205,6 +205,19 @@ describe('the ACP session', () => {
     expect(tools.find((t) => t.id === 'child-1')?.subagent).toBeUndefined();
   });
 
+  it('keeps the turn open while a foreground Task call runs, and still hears the calls it makes', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+    let ended = false;
+
+    const turn = session.send('subagents 250').then(() => (ended = true));
+    await eventually(() => events.some((e) => e.kind === AgentEventKind.Tool && e.tool.id === 'child-3'));
+
+    expect(ended).toBe(false);
+    await turn;
+    expect(ended).toBe(true);
+  });
+
   it('reports the modes the agent advertises', async () => {
     const { events, session } = await open();
     sessions.push(session);
