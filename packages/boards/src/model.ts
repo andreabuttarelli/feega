@@ -2,7 +2,8 @@ export enum ItemKind {
   Text = 'text',
   Image = 'image',
   Link = 'link',
-  Doc = 'doc'
+  Doc = 'doc',
+  Frame = 'frame'
 }
 
 export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string };

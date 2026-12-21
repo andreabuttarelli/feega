@@ -40,7 +40,7 @@ describe('the mode table', () => {
     const panels = (mode: SwitchMode) => [MODES[mode].left, MODES[mode].right];
 
     expect(panels(SwitchMode.Design)).toEqual([LeftPanel.Editor, RightPanel.Style]);
-    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Boards, RightPanel.None]);
+    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Boards, RightPanel.Style]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
     expect(panels(SwitchMode.DesignSystem)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Data)).toEqual([LeftPanel.Tables, RightPanel.None]);
@@ -102,7 +102,7 @@ describe('tabsOfSwitch', () => {
     expect(tabsOfSwitch(EditorMode.Changes)).toEqual([Tab.Properties]);
   });
 
-  it.each([EditorMode.Cms, EditorMode.Flows, EditorMode.Data])('shows no tab in %s', (mode) => {
+  it.each([EditorMode.Cms, EditorMode.Data])('shows no tab in %s', (mode) => {
     expect(tabsOfSwitch(mode)).toEqual([]);
   });
 });

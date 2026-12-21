@@ -1,3 +1,4 @@
+import { DEFAULT_FRAME, frameSource } from './frame';
 import { ItemKind } from './model';
 
 export type LinkContent = { url: string; title: string; domain: string; image: string };
@@ -37,6 +38,7 @@ export const KINDS: Record<ItemKind, KindSpec> = {
   [ItemKind.Text]: { label: 'Text', ext: 'txt', size: { w: 280, h: 60 }, blank: 'Text', valid: anyText },
   [ItemKind.Doc]: { label: 'Doc', ext: 'md', size: { w: 420, h: 520 }, blank: '# Untitled\n\n', valid: anyText },
   [ItemKind.Link]: { label: 'Link', ext: 'json', size: { w: 320, h: 120 }, blank: '', valid: (content) => parseLink(content) !== null },
+  [ItemKind.Frame]: { label: 'Frame', ext: 'tsx', size: DEFAULT_FRAME, blank: frameSource(DEFAULT_FRAME), valid: anyText },
   [ItemKind.Image]: { label: 'Image', ext: 'png', size: { w: 360, h: 240 }, blank: '', valid: (content) => content.startsWith('data:image/') }
 };
 

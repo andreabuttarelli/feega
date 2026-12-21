@@ -93,4 +93,16 @@ describe('boards on disk', () => {
 
     expect((await ok({ op: 'list' })).boards![0].items).toHaveLength(4);
   });
+
+  it('keeps a frame as a code file and writes its exports beside it', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div />', id: 'poster' } });
+    const png = Buffer.from('png').toString('base64');
+    const done = await ok({ op: 'export', board: board.id, id: 'poster', scale: 2, png });
+
+    const dir = join(root, '.feega/boards/pricing');
+    expect(readFileSync(join(dir, 'poster.tsx'), 'utf8')).toBe('export default () => <div />');
+    expect(done.file).toBe('.feega/boards/pricing/exports/poster@2x.png');
+    expect(readFileSync(join(root, done.file!), 'utf8')).toBe('png');
+  });
 });

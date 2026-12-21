@@ -1,0 +1,43 @@
+export type FrameSize = { w: number; h: number };
+
+export type FramePreset = FrameSize & { id: string; label: string };
+
+export const FRAME_PRESETS: FramePreset[] = [
+  { id: 'link', label: 'Link preview', w: 1200, h: 630 },
+  { id: 'post', label: 'Post', w: 1080, h: 1350 },
+  { id: 'story', label: 'Story', w: 1080, h: 1920 }
+];
+
+export const DEFAULT_FRAME: FrameSize = { w: 1080, h: 1350 };
+
+const SIZE = /width:\s*(\d+),\s*height:\s*(\d+)/;
+
+export const sizeOfFrameSource = (code: string): FrameSize | null => {
+  const found = SIZE.exec(code);
+
+  return found ? { w: Number(found[1]), h: Number(found[2]) } : null;
+};
+
+export const frameSource = ({ w, h }: FrameSize): string => `export default function Poster() {
+  return (
+    <div
+      style={{
+        width: ${w},
+        height: ${h},
+        boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'flex-end',
+        gap: 24,
+        padding: 96,
+        background: 'var(--background, #ffffff)',
+        color: 'var(--foreground, #111111)',
+        fontFamily: 'var(--font-sans, inherit)'
+      }}
+    >
+      <h1 style={{ margin: 0, fontSize: 120, lineHeight: 1, letterSpacing: '-0.04em' }}>Headline</h1>
+      <p style={{ margin: 0, fontSize: 40, opacity: 0.7 }}>One line of supporting text</p>
+    </div>
+  );
+}
+`;

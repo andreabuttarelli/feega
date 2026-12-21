@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { ItemKind, type Item } from '../../../packages/boards/src/model';
+import { frameFileOf, frameUrlOf, tilesOf } from './board-frame';
+
+const frame: Item = { id: 'poster', kind: ItemKind.Frame, x: 10, y: 20, w: 1080, h: 1350, author: null, source: 'poster.tsx', content: '' };
+const text: Item = { id: 'note', kind: ItemKind.Text, x: 0, y: 0, w: 200, h: 60, author: null, source: 'note.txt', content: 'hi' };
+
+describe('graphic frames on a board', () => {
+  it('mounts the frame file through the dev server without a page of its own', () => {
+    const url = new URL(frameUrlOf('http://127.0.0.1:5173', 'launch', frame)!);
+
+    expect(url.pathname).toBe('/__feega/mount');
+    expect(url.searchParams.get('file')).toBe('.feega/boards/launch/poster.tsx');
+    expect(url.searchParams.has('fit')).toBe(false);
+    expect(url.searchParams.get('bare')).toBe('1');
+  });
+
+  it('has no address when no dev server is running', () => {
+    expect(frameUrlOf(null, 'launch', frame)).toBeNull();
+  });
+
+  it('turns only frames into tiles, at their place on the board', () => {
+    const tiles = tilesOf([text, frame], 'launch', 'http://127.0.0.1:5173', []);
+
+    expect(tiles.map((one) => [one.key, one.x, one.y, one.width, one.height])).toEqual([['poster', 10, 20, 1080, 1350]]);
+  });
+
+  it('leaves hidden frames out', () => {
+    expect(tilesOf([frame], 'launch', 'http://127.0.0.1:5173', ['poster'])).toEqual([]);
+  });
+
+  it('names the file an element edit lands in', () => {
+    expect(frameFileOf('launch', frame)).toBe('.feega/boards/launch/poster.tsx');
+  });
+});

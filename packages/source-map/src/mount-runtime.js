@@ -11,6 +11,8 @@ const GIVE_UP_MS = 8000;
 const GAP_PX = 24;
 const CAPTION_PX = 11;
 const FIT_PARAM = 'fit';
+const BARE_PARAM = 'bare';
+const BARE_CSS = 'html,body{margin:0!important;padding:0!important;background:transparent!important}';
 const FIT_PADDING_PX = 16;
 const FILL_ATTR = 'data-feega-fill';
 const FILL_CSS = `[${FILL_ATTR}]{flex:1 1 100%;min-width:0}`;
@@ -56,7 +58,8 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
   const style = doc.createElement('style');
   style.id = CANVAS_ID;
   const fits = new URLSearchParams(win.location.search).has(FIT_PARAM);
-  style.textContent = (fits ? CANVAS_CSS + FIT_CSS : CANVAS_CSS) + FILL_CSS;
+  const bare = new URLSearchParams(win.location.search).has(BARE_PARAM);
+  style.textContent = bare ? BARE_CSS : (fits ? CANVAS_CSS + FIT_CSS : CANVAS_CSS) + FILL_CSS;
   doc.head.append(style);
   const markFill = () => container.toggleAttribute(FILL_ATTR, fillsWidth(win, container));
   new win.MutationObserver(markFill).observe(container, { childList: true });

@@ -10,7 +10,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false });
+export const boards = $state({ list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -150,9 +150,11 @@ export function writeContent(boardId: string, id: string, content: string) {
   );
 }
 
-export const idOf = (kind: ItemKind): string => `${kind}-${Math.random().toString(36).slice(2, 8)}`;
+const ID_SEPARATOR: Record<ItemKind, string> = { [ItemKind.Text]: '-', [ItemKind.Image]: '-', [ItemKind.Link]: '-', [ItemKind.Doc]: '-', [ItemKind.Frame]: '' };
 
-export type Fresh = { kind: ItemKind; content: string; at?: { x: number; y: number }; ext?: string; author?: string | null };
+export const idOf = (kind: ItemKind): string => `${kind}${ID_SEPARATOR[kind]}${Math.random().toString(36).slice(2, 8)}`;
+
+export type Fresh = { kind: ItemKind; content: string; at?: { x: number; y: number }; ext?: string; author?: string | null; size?: { w: number; h: number } };
 
 export function addItem(boardId: string, fresh: Fresh): string | null {
   const board = boardOf(boardId);
@@ -160,10 +162,11 @@ export function addItem(boardId: string, fresh: Fresh): string | null {
     return null;
   }
   const spec = KINDS[fresh.kind];
+  const size = fresh.size ?? spec.size;
   const id = idOf(fresh.kind);
-  const slot = fresh.at ? cascade(board.items, { x: Math.round(fresh.at.x - spec.size.w / 2), y: Math.round(fresh.at.y - spec.size.h / 2) }) : nextSlot(board.items);
-  const item: Item = { id, kind: fresh.kind, ...slot, ...spec.size, author: fresh.author ?? null, source: `${id}.${fresh.ext ?? spec.ext}`, content: fresh.content };
-  const input: NewItem = { kind: fresh.kind, content: fresh.content, id, ...slot, ...spec.size, ext: fresh.ext, author: item.author };
+  const slot = fresh.at ? cascade(board.items, { x: Math.round(fresh.at.x - size.w / 2), y: Math.round(fresh.at.y - size.h / 2) }) : nextSlot(board.items);
+  const item: Item = { id, kind: fresh.kind, ...slot, ...size, author: fresh.author ?? null, source: `${id}.${fresh.ext ?? spec.ext}`, content: fresh.content };
+  const input: NewItem = { kind: fresh.kind, content: fresh.content, id, ...slot, ...size, ext: fresh.ext, author: item.author };
   mutate(board, () => board.items.push(item));
   void ask({ op: 'add', board: boardId, item: input }).then((reply) => fresh.kind === ItemKind.Link && reply.ok && unfurl(boardId, id));
   boards.selected = [id];
@@ -265,6 +268,12 @@ export const redo = (boardId: string) => {
   const board = boardOf(boardId);
   board && restore(board, historyOf(boardId).redo(copyItems(board)));
 };
+
+export async function saveExport(board: string, id: string, scale: number, png: string): Promise<string | null> {
+  const reply = await ask({ op: 'export', board, id, scale, png });
+
+  return reply.ok ? (reply.file ?? null) : null;
+}
 
 export const openUrl = (url: string) => send({ kind: ToHost.External, url });
 
