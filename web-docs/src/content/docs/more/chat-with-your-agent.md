@@ -23,6 +23,12 @@ The estimate comes from your own history: the token counts of the agent's past r
 
 The same findings are not asked again. Feega waits 7 days after asking, a day after a later and 30 days after a no, and keeps one open question per agent. Things you type yourself run directly, as always.
 
+## See what works in the background
+
+A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents the current agent started (Claude Code's Task and Agent calls), runs in a worktree, running routines, and team agents working in a chat you are not looking at.
+
+Click it for the list. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs and team agents; subagents and routines cannot be stopped one by one.
+
 ## Supported agents
 
 Feega talks to agents over the [Agent Client Protocol](https://agentclientprotocol.com). The agent picker lists the ones it finds on your machine; the others appear dimmed under **Not installed** inside the picker, with the command to install them.

@@ -1102,7 +1102,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     analyticsTriedAt = Date.now();
     await recordAnalytics(root, (await routesNow()).map((r) => r.route), run, Date.now());
   };
-  const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer) });
+  const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
   let signalsScanning = false;
   const signalsScanned = () => {
     if (signalsScanning) {

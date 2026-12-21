@@ -20,6 +20,7 @@ import type { Attached } from '../../attachments';
 import { createHash } from 'node:crypto';
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
+import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
@@ -191,6 +192,10 @@ export function aiChat(deps: AiChatDeps) {
 
   const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
 
+  const subagents = subagentTracker(deps.now);
+
+  const postSubagents = () => post({ kind: ToView.Subagents, subagents: subagents.list() });
+
   const filed = new Map<string, string>();
   const shelved = new Set<string>();
 
@@ -272,6 +277,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.live = null;
     unrest(chat);
     settledAll(chat.record.id);
+    subagents.ended(chat.record.id) && postSubagents();
     session?.stop();
     await deps.detached?.stop(chat.record.id);
   };
@@ -401,6 +407,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
     post({ kind: ToView.AiEvent, event, chat: record.id });
+    subagents.heard(record.id, event) && postSubagents();
     const spot = toolPoint(record.slug ?? labelOf(record.agent), event, deps.root());
     if (spot) {
       post({ kind: ToView.AgentPoint, point: spot });
@@ -1114,6 +1121,7 @@ export function aiChat(deps: AiChatDeps) {
       deps.reviewSkills?.();
       snapshot(current());
       postChats();
+      postSubagents();
       const open = current();
       if (open) {
         void warm(open);

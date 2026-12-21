@@ -8,6 +8,8 @@
   import Check from '@lucide/svelte/icons/check';
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
+  import BackgroundIndicator from './BackgroundIndicator.svelte';
+  import { Placement } from './background-kinds';
   import PeerMessage from './PeerMessage.svelte';
   import SkillProposals from './SkillProposals.svelte';
   import RailTip from './RailTip.svelte';
@@ -594,6 +596,7 @@
       <div class="agent-chip float static" data-testid="ai-agent-chip">{@render chipBodyView()}</div>
     {/if}
     <span class="spacer"></span>
+    <BackgroundIndicator placement={Placement.Header} />
     {@render actions?.()}
   </header>
   {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}

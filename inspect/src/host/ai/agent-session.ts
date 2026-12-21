@@ -28,7 +28,7 @@ export type ImageRef = { hash: string; mimeType: string };
 
 export type DiffView = { path: string; before: string | null; after: string };
 
-export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[] };
+export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; subagent?: string; parent?: string };
 
 export type PlanEntryView = { content: string; status: string };
 

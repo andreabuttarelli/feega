@@ -9,6 +9,8 @@
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
   import WorkingDot from './WorkingDot.svelte';
+  import BackgroundIndicator from './BackgroundIndicator.svelte';
+  import { Placement } from './background-kinds';
   import RailTip from './RailTip.svelte';
   import { tabCount } from './tab-badge';
   import { AgentStatus, lastTitle, statusOf, type Unread } from './agent-status';
@@ -34,6 +36,7 @@
 
 <Tooltip.Provider delayDuration={250}>
 <div class="agents" data-testid="rail-agents">
+  <BackgroundIndicator placement={Placement.Rail} />
   {#if onswipe}
     <RailTip label="Swipe" detail={swipe > 0 ? `${swipe} to review` : 'Nothing to review'}>
       <button type="button" class="agent swipe" class:on={swipeOpen} class:pulse aria-label="Swipe" data-testid="rail-swipe" onclick={onswipe}>

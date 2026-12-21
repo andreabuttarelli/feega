@@ -2201,3 +2201,11 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## dev goes red between releases because CI runs only on main and release PRs
 **Signal:** the release PR to main fails on tests nobody touched: docs covers missing, a local `undo` shadowing the imported one (stack overflow in every framework e2e), a test that expects the Ask prompt while the default is Auto, `GITHUB_ACTIONS` making the telemetry notice "automated", the agent turn diff listing `.feega/chats`, a billing harness stub without the Stripe Sync columns. **Move:** open the release PR early and read every red job; run `node --experimental-transform-types landing/scripts/docs-covers.ts` after adding docs pages and keep only the new files; a test that depends on a default sets it explicitly; a test that stubs the automation env clears every marker in `AUTOMATION_MARKERS`.
+
+## The background count misses subagents, or counts every tool call
+
+**Signal:** the indicator stays at 0 while Claude Code runs Task calls, or counts reads and greps as agents. **Cause:** a subagent is an ordinary ACP `tool_call` titled with its description (never `Task`), kind `think`; only `_meta.claudeCode.toolName` (`Task`, `Agent`) or `rawInput.subagent_type` marks it, and the calls it makes carry `_meta.claudeCode.parentToolUseId`. A `tool_call_update` repeats none of this. **Move:** `toolOf` in `acp-session.ts` keeps `subagent` and `parent` from the first call; `subagentTracker` counts while the call is pending or running. Test: `marks the Task calls as subagents and their child calls with the parent`.
+
+## A harness shot that picks an element waits 30 s in a fresh worktree
+
+**Signal:** `locator.boundingBox: Timeout 30000ms` on `pickAt(h1)` while the fixture dev server never paints the frame. **Move:** a shot that only needs the agent panel skips `pickAt`; the rail and the chat work without a selection. In a fresh worktree the webview and launcher come from `inspect/build.mjs` (the extension bundle step fails without `@babel/preset-typescript` until dev has the externals fix).

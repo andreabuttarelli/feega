@@ -163,6 +163,19 @@ describe('the ACP session', () => {
     expect(events.find((e) => e.kind === AgentEventKind.Plan)).toEqual({ kind: AgentEventKind.Plan, entries: [{ content: 'step one', status: 'in_progress' }] });
   });
 
+  it('marks the Task calls as subagents and their child calls with the parent', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('subagents 0');
+
+    const tools = events.flatMap((e) => (e.kind === AgentEventKind.Tool ? [e.tool] : []));
+    expect(tools.filter((t) => t.subagent).map((t) => [t.id, t.subagent])).toEqual(expect.arrayContaining([['task-1', 'Audit headings'], ['task-2', 'Check contrast'], ['task-3', 'Find dead links']]));
+    expect(tools.find((t) => t.id === 'task-1' && t.status === 'done')).toMatchObject({ subagent: 'Audit headings' });
+    expect(tools.find((t) => t.id === 'child-1')).toMatchObject({ parent: 'task-1', title: 'Read app.css' });
+    expect(tools.find((t) => t.id === 'child-1')?.subagent).toBeUndefined();
+  });
+
   it('reports the modes the agent advertises', async () => {
     const { events, session } = await open();
     sessions.push(session);

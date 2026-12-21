@@ -8,10 +8,11 @@ import type { ProposedSkill } from '../host/ai/skills/skill-proposals';
 import { answered, heard, said, type Item } from '../host/ai/transcript';
 import type { ContextUsage } from './context-usage';
 import type { RunView } from '../host/agent-runs/run-view';
+import type { SubagentView } from '../host/ai/subagents';
 import type { Entered } from '../host/agent-runs/entry';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 
-export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null; runs: RunView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null }>({ usage: null, agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null, runs: [], entered: null, switching: IDLE, run: false, runContext: null });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null }>({ usage: null, agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null, runs: [], subagents: [], entered: null, switching: IDLE, run: false, runContext: null });
 
 export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null };
 
@@ -90,6 +91,8 @@ export function aiHeard(message: ViewMessage) {
     ai.picked = [...ai.picked, { name: message.name, data: message.data }];
   } else if (message.kind === ToView.AgentRuns) {
     ai.runs = message.runs;
+  } else if (message.kind === ToView.Subagents) {
+    ai.subagents = message.subagents;
   } else if (message.kind === ToView.AgentEntered) {
     ai.entered = message.entered;
   } else if (message.kind === ToView.TreeSwitch) {

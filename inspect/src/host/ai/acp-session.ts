@@ -44,6 +44,28 @@ const commandOf = (input: unknown): string | undefined => {
   return typeof given === 'string' ? given : undefined;
 };
 
+const SUBAGENT_TOOLS = new Set(['Task', 'Agent']);
+
+type ClaudeMeta = { toolName?: unknown; parentToolUseId?: unknown };
+
+const claudeMetaOf = (update: ToolCall | ToolCallUpdate): ClaudeMeta | undefined => (update._meta as { claudeCode?: ClaudeMeta } | null | undefined)?.claudeCode;
+
+const subagentOf = (update: ToolCall | ToolCallUpdate): string | undefined => {
+  const input = update.rawInput as { description?: unknown; subagent_type?: unknown } | null | undefined;
+  const named = SUBAGENT_TOOLS.has(String(claudeMetaOf(update)?.toolName)) || typeof input?.subagent_type === 'string';
+  if (!named) {
+    return undefined;
+  }
+
+  return typeof input?.description === 'string' ? input.description : (update.title ?? undefined);
+};
+
+const parentOf = (update: ToolCall | ToolCallUpdate): string | undefined => {
+  const parent = claudeMetaOf(update)?.parentToolUseId;
+
+  return typeof parent === 'string' ? parent : undefined;
+};
+
 const CATEGORIES = new Set<string>(Object.values(ConfigCategory));
 
 const valuesOf = (option: SessionConfigOption & { type: 'select' }) =>
@@ -155,7 +177,9 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       status: update.status ? STATUSES[update.status] : (known?.status ?? ToolStatus.Pending),
       diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? []),
       command: commandOf(update.rawInput) ?? known?.command,
-      paths: update.locations ? update.locations.map((at) => at.path) : known?.paths
+      paths: update.locations ? update.locations.map((at) => at.path) : known?.paths,
+      subagent: subagentOf(update) ?? known?.subagent,
+      parent: parentOf(update) ?? known?.parent
     };
     tools.set(next.id, next);
     return next;

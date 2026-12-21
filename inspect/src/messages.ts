@@ -8,6 +8,7 @@ import type { SessionView } from './host/git-session/view';
 import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/edit-destination/destination';
 import type { Entered } from './host/agent-runs/entry';
 import type { RunView } from './host/agent-runs/run-view';
+import type { SubagentView } from './host/ai/subagents';
 import type { TreeSwitch } from './host/tree-switch';
 import type { ProposedSkill } from './host/ai/skills/skill-proposals';
 import type { AgentTools } from './host/ai/agent-tools-types';
@@ -961,6 +962,7 @@ export enum ToView {
   AiImageData = 'ai-image-data',
   Visual = 'visual',
   AgentRuns = 'agent-runs',
+  Subagents = 'subagents',
   AgentEntered = 'agent-entered',
   TreeSwitch = 'tree-switch',
   Alert = 'alert',
@@ -1493,6 +1495,7 @@ export type ViewMessage =
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AgentRuns; runs: RunView[] }
+  | { kind: ToView.Subagents; subagents: SubagentView[] }
   | { kind: ToView.AgentEntered; entered: Entered | null }
   | { kind: ToView.TreeSwitch; state: TreeSwitch }
   | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }

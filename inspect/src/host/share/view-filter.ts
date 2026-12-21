@@ -210,6 +210,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.AiImageData]: Show.Nobody,
   [ToView.Visual]: Show.Nobody,
   [ToView.AgentRuns]: Show.Nobody,
+  [ToView.Subagents]: Show.Nobody,
   [ToView.AgentEntered]: Show.Nobody,
   [ToView.TreeSwitch]: Show.Nobody,
   [ToView.Alert]: Show.Nobody,

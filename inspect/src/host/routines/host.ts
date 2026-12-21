@@ -12,12 +12,17 @@ export const TICK_MS = 30_000;
 
 const HISTORY_SHOWN = 20;
 
-export type RoutineView = { routine: Routine; next: number | null; runsToday: number; hook: Hook | null; history: Run[] };
+export type RoutineView = { routine: Routine; next: number | null; runsToday: number; hook: Hook | null; history: Run[]; running: boolean };
 
-export type RoutineHostDeps = { root: () => string; wake: () => WakePorts; ask: (offer: Offer) => Promise<unknown>; now?: () => number };
+export type RoutineHostDeps = { root: () => string; wake: () => WakePorts; ask: (offer: Offer) => Promise<unknown>; now?: () => number; changed?: () => void };
 
-export function routineHost({ root, wake, ask, now = Date.now }: RoutineHostDeps) {
-  const runWith = (routine: Routine, event: RoutineEvent, stance: Stance) => runRoutine({ wake: wake(), ask, now, runs: { load: (id) => loadRuns(root(), id), append: (id, one) => appendRun(root(), id, one) } }, routine, event, stance);
+export function routineHost({ root, wake, ask, now = Date.now, changed = () => undefined }: RoutineHostDeps) {
+  const working = new Set<string>();
+  const marks = {
+    began: (id: string) => void (working.add(id), changed()),
+    ended: (id: string) => working.delete(id) && changed()
+  };
+  const runWith = (routine: Routine, event: RoutineEvent, stance: Stance) => runRoutine({ wake: wake(), ask, now, runs: { load: (id) => loadRuns(root(), id), append: (id, one) => appendRun(root(), id, one) }, working: marks }, routine, event, stance);
   const run = (routine: Routine, event: RoutineEvent) => runWith(routine, event, stanceOf(routine, event));
   const dispatch = dispatcher({ load: () => loadRoutines(root()), now, run });
   let ticking = false;
@@ -66,10 +71,12 @@ export function routineHost({ root, wake, ask, now = Date.now }: RoutineHostDeps
         (await loadRoutines(root())).map(async (routine) => {
           const runs = await loadRuns(root(), routine.id);
 
-          return { routine, next: next[routine.id] ?? null, runsToday: usedToday(runs, now()).runs, hook: hooks[routine.id] ?? null, history: runs.slice(-HISTORY_SHOWN).reverse() };
+          return { routine, next: next[routine.id] ?? null, runsToday: usedToday(runs, now()).runs, hook: hooks[routine.id] ?? null, history: runs.slice(-HISTORY_SHOWN).reverse(), running: working.has(routine.id) };
         })
       );
     },
+
+    running: (): string[] => [...working],
 
     problems: () => loadProblems(root()),
 

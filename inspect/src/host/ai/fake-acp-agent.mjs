@@ -124,6 +124,21 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk(answer.outcome.outcome === 'selected' && answer.outcome.optionId === 'allow' ? 'ran' : 'denied'));
     return 'end_turn';
   },
+  subagents: async (cx, step) => {
+    const pause = () => new Promise((resolve) => setTimeout(resolve, Number(step)));
+    const subs = [['Audit headings', 'Read app.css'], ['Check contrast', 'Grep contrast'], ['Find dead links', 'Fetch /about']];
+    const note = (update) => cx.client.notify(methods.client.session.update, { sessionId: SESSION, update });
+    for (const [i, [name, child]] of subs.entries()) {
+      await note({ sessionUpdate: 'tool_call', toolCallId: `task-${i + 1}`, title: name, kind: 'think', status: 'in_progress', rawInput: { description: name, subagent_type: 'general-purpose' }, _meta: { claudeCode: { toolName: 'Task' } } });
+      await note({ sessionUpdate: 'tool_call', toolCallId: `child-${i + 1}`, title: child, kind: 'read', status: 'in_progress', _meta: { claudeCode: { toolName: 'Read', parentToolUseId: `task-${i + 1}` } } });
+    }
+    await pause();
+    await note({ sessionUpdate: 'tool_call_update', toolCallId: 'task-1', status: 'completed' });
+    await pause();
+    await note({ sessionUpdate: 'tool_call_update', toolCallId: 'task-2', status: 'completed' });
+    await note({ sessionUpdate: 'tool_call_update', toolCallId: 'task-3', status: 'completed' });
+    return 'end_turn';
+  },
   hello: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk('Hel'));
     await cx.client.notify(methods.client.session.update, chunk('lo'));

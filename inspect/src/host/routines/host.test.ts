@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Offer } from '../ask-first/starters';
 import type { Proposal } from '../proposals/proposal';
 import { DEFAULTS } from '../wake/settings';
@@ -14,7 +14,7 @@ const at = (d: number, h: number) => new Date(2026, 0, d, h, 0).getTime();
 
 const daily: Routine = { id: 'daily', name: 'Daily', enabled: true, trigger: { kind: TriggerKind.Cron, schedule: '0 9 * * *' }, agent: 'growth', prompt: 'p', scope: ['/'], limits: { runsPerDay: 5, tokensPerDay: 1000 } };
 
-function host(root: string, clock: { now: number }) {
+function host(root: string, clock: { now: number }, extra: { work?: () => Promise<string>; changed?: () => void } = {}) {
   const offers: Offer[] = [];
   const jobs: Job[] = [];
   const wake = {
@@ -23,7 +23,7 @@ function host(root: string, clock: { now: number }) {
     server: { start: async () => () => undefined },
     variants: { create: async () => 'v1', changed: async () => true, discard: async () => undefined },
     tree: async () => 'clean',
-    agent: { run: async (job: Job) => (jobs.push(job), 'Done.') },
+    agent: { run: async (job: Job) => (jobs.push(job), extra.work ? extra.work() : 'Done.') },
     run: { set: async () => undefined },
     save: async (_proposal: Proposal) => undefined,
     now: () => new Date(clock.now).toISOString(),
@@ -31,7 +31,7 @@ function host(root: string, clock: { now: number }) {
     settings: { load: async () => DEFAULTS, save: async () => undefined }
   } as unknown as WakePorts;
 
-  return { routines: routineHost({ root: () => root, wake: () => wake, ask: async (offer) => void offers.push(offer), now: () => clock.now }), jobs, offers };
+  return { routines: routineHost({ root: () => root, wake: () => wake, ask: async (offer) => void offers.push(offer), now: () => clock.now, changed: extra.changed }), jobs, offers };
 }
 
 describe('routine host', () => {
@@ -95,5 +95,37 @@ describe('routine host', () => {
     await routines.setEnabled('daily', false);
 
     expect((await routines.list())[0].routine.enabled).toBe(false);
+  });
+
+  it('lists a routine as running while its agent works, and tells the host when that changes', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'routines-'));
+    await saveRoutine(root, daily);
+    let finish: (reply: string) => void = () => undefined;
+    const changes: string[][] = [];
+    const ref: { routines?: ReturnType<typeof host>['routines'] } = {};
+    const slow = host(root, { now: at(5, 12) }, { work: () => new Promise<string>((resolve) => (finish = resolve)), changed: () => changes.push(ref.routines!.running()) });
+    ref.routines = slow.routines;
+
+    const done = slow.routines.runNow('daily');
+    await vi.waitFor(() => expect(slow.routines.running()).toEqual(['daily']));
+    expect((await slow.routines.list())[0].running).toBe(true);
+    finish('Done.');
+    await done;
+
+    expect(slow.routines.running()).toEqual([]);
+    expect((await slow.routines.list())[0].running).toBe(false);
+    expect(changes).toEqual([['daily'], []]);
+  });
+
+  it('does not list a routine as running when the run was only asked about', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'routines-'));
+    await saveRoutine(root, daily);
+    const changes: number[] = [];
+    const { routines } = host(root, { now: at(9, 15) }, { changed: () => changes.push(1) });
+
+    await routines.tick();
+
+    expect(routines.running()).toEqual([]);
+    expect(changes).toEqual([]);
   });
 });

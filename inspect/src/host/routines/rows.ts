@@ -18,11 +18,12 @@ export type RoutineRow = {
   hook: Hook | null;
   needsHost: boolean;
   history: RoutineRun[];
+  running: boolean;
 };
 
 const runOf = ({ at, trigger, outcome, tokens, proposals, note }: Run): RoutineRun => ({ at, trigger, outcome, proposals, ...(tokens !== undefined && { tokens }), ...(note && { note }) });
 
-export const rowOf = ({ routine, next, runsToday, hook, history }: RoutineView): RoutineRow => ({
+export const rowOf = ({ routine, next, runsToday, hook, history, running }: RoutineView): RoutineRow => ({
   id: routine.id,
   name: routine.name,
   enabled: routine.enabled,
@@ -34,5 +35,6 @@ export const rowOf = ({ routine, next, runsToday, hook, history }: RoutineView):
   runsPerDay: routine.limits.runsPerDay,
   hook,
   needsHost: TRIGGERS[routine.trigger.kind].fed && hook === null,
-  history: history.map(runOf)
+  history: history.map(runOf),
+  running
 });
