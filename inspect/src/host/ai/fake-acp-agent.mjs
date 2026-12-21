@@ -12,7 +12,7 @@ const MODES = [
   ...(AUTO_START ? [{ id: 'auto', name: 'Auto', description: 'The agent decides' }, { id: 'bypassPermissions', name: 'Bypass', description: 'No questions' }] : [])
 ];
 const START_MODE = AUTO_START ? 'auto' : 'default';
-const MODELS = [
+const MODELS = process.env.FAKE_MODELS ? JSON.parse(process.env.FAKE_MODELS) : [
   { value: 'sonnet', name: 'Sonnet', description: 'Balanced' },
   { value: 'haiku', name: 'Haiku', description: 'Fast' }
 ];
@@ -37,6 +37,19 @@ const EDIT_PAUSE_MS = Number(process.env.FAKE_EDIT_PAUSE_MS ?? 2500);
 const chunk = (text) => ({ sessionId: SESSION, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } });
 
 let cancelled = null;
+let cancelNow = false;
+let wakeOnCancel = null;
+
+const pause = (ms) =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, Number(ms));
+    wakeOnCancel = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+  });
+
+const endOf = () => (cancelNow ? 'cancelled' : 'end_turn');
 
 const announce = (cx, toolCallId, path) =>
   cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId, title: `Edit ${path}`, kind: 'edit', status: 'in_progress', locations: [{ path: join(process.cwd(), path) }] } });
@@ -56,6 +69,8 @@ const put = (full) => {
 };
 
 const LINKS_REPLY = 'I checked the numbers and put the findings on a board.\n\nThe signups are in [posts](feega:table/posts), the weekly trend is in [Launch week](feega:view/launch), and the card to review is [the promo card](feega:element/pricing-redesign/promo). The whole thread is on [Pricing redesign](feega:board/pricing-redesign).';
+
+const STREAMED_REPLY = 'The **pricing page** has three plans and one problem.\n\nThe header sits at `24px` while the cards use `32px`:\n\n```css\n.plan {\n  padding: 32px;\n\n  gap: 16px;\n}\n```\n\n| Plan | Price |\n| --- | --- |\n| Free | 0 |\n| Pro | 12 |\n\nI will align both to the 32px scale.';
 
 const handlers = {
   links: async (cx) => {
@@ -153,6 +168,17 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk(readFileSync(file, 'utf8')));
     return 'end_turn';
   },
+  delegate: async (cx, encoded) => {
+    const [title, task] = encoded.split('|').map((part) => part.replaceAll('+', ' '));
+    const reply = await fetch(`http://${flagValue('bridge')}/delegate`, { method: 'POST', headers: { authorization: `Bearer ${flagValue('token')}`, 'content-type': 'application/json' }, body: JSON.stringify({ chat: flagValue('chat'), title, task }) }).then((response) => response.json());
+    await cx.client.notify(methods.client.session.update, chunk(reply.ok ? `Started ${title} in the background. Carrying on.` : `Refused: ${reply.error}`));
+    return 'end_turn';
+  },
+  report: async (cx, ms) => {
+    await new Promise((resolve) => setTimeout(resolve, Number(ms)));
+    await cx.client.notify(methods.client.session.update, chunk('Audited the footer: two contrast issues and one dead link.'));
+    return 'end_turn';
+  },
   hello: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk('Hel'));
     await cx.client.notify(methods.client.session.update, chunk('lo'));
@@ -207,12 +233,55 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk('end'));
     return 'end_turn';
   },
+  stream: async (cx, gap) => {
+    const pieces = (text) => text.match(/[\s\S]{1,3}/g);
+    const pause = () => new Promise((resolve) => setTimeout(resolve, Number(gap ?? 12)));
+    for (const piece of pieces('Checking the pricing page before I touch it.')) {
+      await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: piece } } });
+      await pause();
+    }
+    for (const piece of pieces(STREAMED_REPLY)) {
+      await cx.client.notify(methods.client.session.update, chunk(piece));
+      await pause();
+    }
+    return 'end_turn';
+  },
   later: async (cx, ms) => {
     await cx.client.notify(methods.client.session.update, chunk('start'));
     await new Promise((resolve) => setTimeout(resolve, Number(ms)));
     put(join(process.cwd(), 'later.txt'));
     await cx.client.notify(methods.client.session.update, chunk('end'));
     return 'end_turn';
+  },
+  steps: async (cx, ms) => {
+    for (const word of ['one', 'two', 'three']) {
+      await cx.client.notify(methods.client.session.update, chunk(word));
+      await pause(ms);
+      if (cancelNow) {
+        break;
+      }
+    }
+    return endOf();
+  },
+  slowwrite: async (cx, ms) => {
+    await announce(cx, 'disk-1', 'w.txt');
+    await pause(ms);
+    if (!cancelNow) {
+      put(join(process.cwd(), 'w.txt'));
+    }
+    await finish(cx, 'disk-1');
+    await cx.client.notify(methods.client.session.update, chunk('after'));
+    await pause(ms);
+    return endOf();
+  },
+  subagent: async (cx, ms) => {
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'task-1', title: 'Audit', kind: 'think', status: 'in_progress', rawInput: { description: 'Audit', subagent_type: 'general-purpose' }, _meta: { claudeCode: { toolName: 'Task' } } } });
+    await cx.client.notify(methods.client.session.update, chunk('working'));
+    await pause(ms);
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call_update', toolCallId: 'task-1', status: cancelNow ? 'failed' : 'completed' } });
+    await cx.client.notify(methods.client.session.update, chunk('joined'));
+    await pause(ms);
+    return endOf();
   },
   park: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk('parked'));
@@ -274,6 +343,7 @@ const CAN_LOAD = process.argv.includes('load');
 const PROMPT_LOG = process.argv.find((arg) => arg.startsWith('log='))?.slice('log='.length);
 const TAKES_IMAGES = process.argv.includes('images');
 const STEERS = process.argv.includes('steering');
+const REFUSES_STEER = process.argv.includes('refuse-steer');
 let running = 0;
 let mcpServers = [];
 let directories = [];
@@ -316,7 +386,7 @@ if (flagValue('received')) {
 const app = agent({ name: 'fake' })
   .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { additionalDirectories: {} }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
   .onRequest('_session/steering', (params) => params, async (cx) => {
-    if (running === 0) {
+    if (running === 0 || REFUSES_STEER) {
       return { outcome: 'promptRequired', reason: 'noRunningTurn' };
     }
     await cx.client.notify(methods.client.session.update, chunk(`steered: ${textOf(cx.params.prompt).split('\n').pop()}`));
@@ -376,12 +446,17 @@ const app = agent({ name: 'fake' })
     const [name, arg] = text.split('\n').pop().replace(PEER_PREFIX, '').split(' ');
     const handler = text.includes(REVIEW_MARK) ? handlers.review : (handlers[name] ?? handlers.hello);
     running += 1;
+    cancelNow = false;
     try {
       return { stopReason: await handler(cx, arg) };
     } finally {
       running -= 1;
     }
   })
-  .onNotification(methods.agent.session.cancel, () => cancelled?.('cancelled'));
+  .onNotification(methods.agent.session.cancel, () => {
+    cancelNow = true;
+    wakeOnCancel?.();
+    cancelled?.('cancelled');
+  });
 
 app.connect(ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)));

@@ -67,6 +67,7 @@
     bar?: Snippet;
     zoomControls?: ZoomControls;
     panMode?: boolean;
+    onempty?: (event: PointerEvent) => void;
     editing?: string | null;
     onhover?: (frame: F | null) => void;
     onaim?: (frame: F, event: PointerEvent) => void;
@@ -79,7 +80,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, editing = null, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, editing = null, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -637,7 +638,7 @@
       return;
     }
     if (e.button === PRIMARY_BUTTON && grabbable(e.target)) {
-      pendingDrag(e);
+      onempty ? onempty(e) : pendingDrag(e);
     }
   }
 

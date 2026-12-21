@@ -98,9 +98,19 @@ describe('inline artifacts in the chat', () => {
     expect(document.querySelector('video')?.getAttribute('src')).toMatch(/^data:video\/mp4;base64,/);
   });
 
-  it('keeps Add to board disabled until boards exist', () => {
+  it('offers the boards on an image and lists New board', () => {
     artifactHeard('/o/a.png', { mimeType: 'image/png', data: PNG });
     open([{ path: '/o/a.png', kind: FileKind.Image }]);
+
+    document.querySelector<HTMLButtonElement>('[data-testid=artifact-board]')!.click();
+    flushSync();
+
+    expect(document.querySelector('[data-testid=artifact-board-menu]')?.textContent).toContain('New board');
+  });
+
+  it('keeps Add to board disabled for a video', () => {
+    artifactHeard('/o/c.mp4', { mimeType: 'video/mp4', data: 'AAAA' });
+    open([{ path: '/o/c.mp4', kind: FileKind.Video }]);
 
     expect(document.querySelector<HTMLButtonElement>('[data-testid=artifact-board]')?.disabled).toBe(true);
   });

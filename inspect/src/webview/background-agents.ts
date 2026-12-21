@@ -6,6 +6,7 @@ import type { SubagentView } from '../host/ai/subagents';
 export enum BackgroundKind {
   Subagent = 'subagent',
   Run = 'run',
+  Delegate = 'delegate',
   Routine = 'routine',
   Team = 'team'
 }
@@ -24,14 +25,21 @@ const firstLine = (text: string): string => text.split('\n')[0].trim();
 
 const titleOf = (chats: ChatRow[], id: string | null): string => firstLine(chats.find((one) => one.id === id)?.title ?? UNTITLED);
 
+const delegatedIds = (chats: ChatRow[]): Set<string | null> => new Set(chats.filter((one) => one.parent).map((one) => one.id));
+
 const COLLECTORS: Record<BackgroundKind, (sources: Sources) => Candidate[]> = {
   [BackgroundKind.Subagent]: ({ subagents, chats }) =>
     subagents.map((one) => ({ id: `${BackgroundKind.Subagent}:${one.chat}:${one.id}`, kind: BackgroundKind.Subagent, title: one.name, parent: titleOf(chats, one.chat), chat: one.chat, startedAt: one.startedAt, status: one.status, ref: one.id })),
 
   [BackgroundKind.Run]: ({ runs, chats, names }) =>
     runs
-      .filter((one) => one.status === RunStatus.Working)
+      .filter((one) => one.status === RunStatus.Working && !delegatedIds(chats).has(one.chat))
       .map((one) => ({ id: `${BackgroundKind.Run}:${one.id}`, kind: BackgroundKind.Run, title: firstLine(one.prompt), parent: one.chat ? titleOf(chats, one.chat) : (names[one.agent] ?? one.agent), chat: one.chat, status: one.summary || WORKTREE, ref: one.id })),
+
+  [BackgroundKind.Delegate]: ({ chats }) =>
+    chats
+      .filter((one) => one.running && one.parent)
+      .map((one) => ({ id: `${BackgroundKind.Delegate}:${one.id}`, kind: BackgroundKind.Delegate, title: one.title, parent: titleOf(chats, one.parent!), chat: one.id, status: one.last || WORKING, ref: one.id })),
 
   [BackgroundKind.Routine]: ({ routines }) =>
     routines.filter((one) => one.running).map((one) => ({ id: `${BackgroundKind.Routine}:${one.id}`, kind: BackgroundKind.Routine, title: one.name, parent: one.agent, chat: null, status: one.trigger, ref: one.id })),

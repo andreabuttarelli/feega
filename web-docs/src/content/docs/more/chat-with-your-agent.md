@@ -25,9 +25,17 @@ The same findings are not asked again. Feega waits 7 days after asking, a day af
 
 ## See what works in the background
 
-A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents the current agent started (Claude Code's Task and Agent calls), runs in a worktree, running routines, and team agents working in a chat you are not looking at.
+A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents the current agent started (Claude Code's Task and Agent calls), runs in a worktree, delegated agents, running routines, and team agents working in a chat you are not looking at.
 
-Click it for the list. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs and team agents; subagents and routines cannot be stopped one by one.
+Click it for the list. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs, delegated agents and team agents; subagents and routines cannot be stopped one by one.
+
+## Keep working while a subagent runs
+
+A Claude Code subagent (its Task or Agent call) runs inside the agent's turn, so the agent is busy until the subagent finishes. To keep the agent free, ask it to hand long or independent work to a delegated agent. Feega gives agents the `feega_delegate` tool and tells them to prefer it.
+
+A delegated agent is another chat of the same agent, started in the background in its own worktree. The call returns at once, so the main agent answers you, or ends its turn, while the delegated one works. It shows in the background count as a delegated agent, and its chat is in the list.
+
+When it finishes, its summary arrives in the chat that started it as a message with an **Open run** chip. If that agent is idle, the message becomes a new turn and it carries on with the result. If it is busy, the message waits for the end of its turn. The delegated agent's changes stay in its worktree for you to review, as for any worktree run. A delegated agent cannot delegate again, and at most three run at once.
 
 ## Supported agents
 
@@ -58,6 +66,12 @@ Feega talks to agents over the [Agent Client Protocol](https://agentclientprotoc
 Claude Code, Codex and Pi need a small open-source adapter. Feega downloads it once from npm, at an exact pinned version, with your own `npm install` into its own storage folder (the extension's storage in VS Code, the `feega` cache folder for `npx feega`). Nothing is installed globally and no `npx` runs later: the adapter starts directly with Node.
 
 The download happens in the **connect Feega to your agents** onboarding step, which shows "Feega downloads the Claude Code connector from npm" with its progress, or the first time you open a chat with that agent, which shows **Connecting…**. It needs Node.js with `npm` and a network connection once. If either is missing, the chat shows the reason with a **Retry** button. When Feega updates an adapter version, the old one is deleted.
+
+### Which Claude Code and Codex it runs
+
+For Claude Code and Codex, Feega runs **your own installed command line tool**, found on your `PATH`, whenever it is at least as new as the copy Feega would install (Claude Code 2.1.354, Codex 0.177.4) and a short start-up check passes: Feega starts the agent, initializes it and reads its model list, without sending a prompt. Your login, settings, MCP servers, skills and saved sessions are the ones your terminal uses, and the models offered are the ones your tool offers, so updating the tool updates the models.
+
+Only when you have none, or yours is too old or fails the check, Feega installs its own copy of the tool next to the adapter, in the same storage folder. That copy is a few hundred megabytes. When your own tool is used, Feega skips that download. Feega never changes your install and never runs an update for you.
 
 ## Talk to the website
 
@@ -90,7 +104,7 @@ Images go straight from the editor to your own agent, the same way as screenshot
 - Drag the right edge of the chat to resize it, pinned or floating. Feega remembers each width.
 - The footer under the message box shows where the agent works, "main checkout" or "worktree 1e91", with the branch. Click a worktree to open it. On the right are the model and, when the agent reports it, a ring with the share of its context window used. Click the ring for the Context panel.
 - **Stop** cancels the current turn. Messages you queued stay queued and go out once it has stopped.
-- The message box stays open while the agent works. A message sent mid-turn shows as a dashed **Queued** bubble under the thread. Pencil edits it and **×** removes it, until it is delivered. An agent that takes input mid-turn, such as Claude Code and Codex, gets it into the running turn at once. For any other agent, Feega waits for the turn to end and sends everything queued, in order, as one prompt.
+- The message box stays open while the agent works. A message sent mid-turn reaches the agent at its next step, not at the end of the turn. An agent that takes input mid-turn, such as Claude Code and Codex, gets it into the running turn at once. For any other agent, Feega cancels the turn at its next message or tool call, then resumes it with your messages, in order, as one prompt. It never cancels in the middle of a file write or while a subagent runs. Until then the message shows as a dashed **Sending at next step…** bubble under the thread; pencil edits it and **×** removes it. Once delivered it sits in the thread where the agent received it. An agent that cannot be cancelled gets a **Queued** bubble and the messages go out when the turn ends.
 - Files the agent writes land in the **Changes** tab as one change each, marked with the agent's name. [Undo them](/editing/undo-and-changes/) like any other change.
 
 Agent replies render Markdown: tables, headings, lists, links, quotes, inline code and code blocks with a copy button. Raw HTML is shown as text, never run.
@@ -121,7 +135,7 @@ Images a tool returns, such as a screenshot tool, show the same way.
 
 Feega serves only the files the agent referenced in its messages, and only if the file exists, is under its size limit (images 8 MB, video 24 MB, HTML and Markdown 2 MB) and its content matches its extension. HTML previews run in a sandbox with scripts, forms and same-origin access turned off, so a page cannot reach Feega or your project. Feega also tells each agent to write the absolute path of what it creates, and to save it in the project (`.feega/` or another project folder) instead of `/tmp`.
 
-Each card has an **Add to board** button. It is disabled until boards exist.
+Each card has an **Add to board** button. For an image or a Markdown note it lists your boards and **New board**, and adds the file there as an image or a doc. Other kinds keep the button disabled.
 
 ## Notifications
 

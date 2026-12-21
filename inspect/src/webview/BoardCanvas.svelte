@@ -1,23 +1,33 @@
 <script lang="ts">
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
+  import FileText from '@lucide/svelte/icons/file-text';
+  import ImageIcon from '@lucide/svelte/icons/image';
+  import LinkIcon from '@lucide/svelte/icons/link';
+  import Maximize from '@lucide/svelte/icons/maximize';
+  import TypeIcon from '@lucide/svelte/icons/type';
+  import { untrack } from 'svelte';
+  import { extOfImage } from '../../../packages/boards/src/kinds';
+  import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
   import CanvasShell from './CanvasShell.svelte';
   import type { Bounds } from './canvas-layout';
   import type { Placed } from './canvas-live';
-  import { BOARD_MESSAGE, BoardEvent, boardPage } from './board-page';
   import { GRIPS, Grip, dragged, type Resize } from './board-drag';
-  import { boardFile, type Board, type BoardItem } from './boards-mock';
-  import { pickOnBoard } from './boards-state.svelte';
-  import type { Pick } from '../messages';
-  import { untrack } from 'svelte';
+  import { inside, rectOf } from './board-edit';
+  import { VIEWS } from './board-kinds';
+  import { KeyAction, keyActionOf, pastedItem } from './board-keys';
+  import { addItem, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, undo } from './boards-state.svelte';
+  import { isTyping } from './canvas-view';
 
   type Props = { board: Board; focus: string | null };
 
   let { board, focus }: Props = $props();
 
-  const FOCUS_PAD = 220;
-  const REM = 16;
   const NO_FRAMES: Placed[] = [];
   const PRIMARY_BUTTON = 0;
+  const FOCUS_PAD = 220;
+  const FIT_PAD = 80;
+  const EMPTY_WORLD: Bounds = { x: 0, y: 0, width: 1200, height: 700 };
+  const MOVE_THRESHOLD_PX = 3;
   const GRIP_AT: Record<Resize, [number, number]> = {
     [Grip.N]: [50, 0],
     [Grip.NE]: [100, 0],
@@ -29,106 +39,220 @@
     [Grip.NW]: [0, 0]
   };
 
-  const whole = $derived<Bounds>({ x: -40, y: -60, width: board.width + 80, height: board.height + 140 });
-  const focused = $derived(board.items.find((one) => one.id === focus) ?? null);
-  const start = $derived<Bounds>(focused ? { x: focused.x - FOCUS_PAD, y: focused.y - FOCUS_PAD, width: focused.w + 2 * FOCUS_PAD, height: focused.h + 2 * FOCUS_PAD } : whole);
-  const page = boardPage(untrack(() => board));
-  let frame = $state<HTMLIFrameElement | null>(null);
-  let layer = $state<HTMLDivElement | null>(null);
-  let selected = $state<string | null>(null);
-  let editing = $state(false);
+  let shell = $state<{ focusOn: (target: Bounds) => void; fitAll: () => void } | null>(null);
+  let plane = $state<HTMLDivElement | null>(null);
+  let canvasEl = $state<HTMLElement | null>(null);
+  let editingId = $state<string | null>(null);
+  let marquee = $state<Box | null>(null);
+  let adding = $state<'link' | null>(null);
+  let pointer: { x: number; y: number } | null = null;
+  let picker = $state<HTMLInputElement | null>(null);
 
-  const pickOf = (raw: Record<string, any>, viewport: number): Pick => {
-    const line = raw.line as number;
-    const source = { file: raw.file ?? boardFile(board), line, col: 1 };
+  $effect(() => {
+    canvasEl = plane?.closest<HTMLElement>('[data-scale]') ?? null;
+  });
 
-    return {
-      source,
-      component: { ...source, col: 1 },
-      tag: raw.tag,
-      rect: raw.rect,
-      styles: raw.styles,
-      classes: raw.classes,
-      rem: REM,
-      viewport,
-      ownText: raw.ownText,
-      inlineText: raw.ownText,
-      elements: 1,
-      name: raw.name,
-      parentWidth: raw.parentWidth,
-      instances: 1,
-      instanceIndex: 0,
-      usage: { index: 0, count: 1 },
-      classCount: 0,
-      ancestors: raw.component ? [{ source, name: raw.component }] : []
-    };
-  };
+  const selected = $derived(new Set(boards.selected));
+  const spread = $derived(hull(board.items));
+  const pad = (box: Box, by: number): Bounds => ({ x: box.x - by, y: box.y - by, width: box.w + 2 * by, height: box.h + 2 * by });
+  const whole = $derived<Bounds>(spread ? pad(spread, FIT_PAD) : EMPTY_WORLD);
+  const start = $derived.by<Bounds>(() => {
+    const one = board.items.find((it) => it.id === untrack(() => focus));
 
-  const HEARD: Partial<Record<BoardEvent, (data: Record<string, any>) => void>> = {
-    [BoardEvent.Pick]: (data) => pickOnBoard(data.pick ? pickOf(data.pick, board.width) : null),
-    [BoardEvent.Edited]: () => (editing = false)
-  };
+    return one ? pad(one, FOCUS_PAD) : whole;
+  });
 
-  function heard(event: MessageEvent) {
-    const data = event.data;
-    if (event.source !== frame?.contentWindow || data?.source !== BOARD_MESSAGE) {
-      return;
-    }
-    HEARD[data.event as BoardEvent]?.(data);
+  const scaleOf = (): number => Number(canvasEl?.dataset.scale ?? 1);
+
+  function worldOf(e: { clientX: number; clientY: number }): { x: number; y: number } {
+    const origin = plane!.getBoundingClientRect();
+    const scale = scaleOf();
+
+    return { x: (e.clientX - origin.left) / scale, y: (e.clientY - origin.top) / scale };
   }
 
-  const post = (payload: Record<string, unknown>) => frame?.contentWindow?.postMessage({ source: BOARD_MESSAGE, ...payload }, '*');
+  function centre(): { x: number; y: number } {
+    const box = canvasEl!.getBoundingClientRect();
 
-  function select(id: string | null) {
-    selected = id;
-    post({ event: BoardEvent.Select, id });
-    if (id === null) {
-      pickOnBoard(null);
-    }
+    return worldOf({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
   }
 
-  const scaleOf = (): number => Number(layer?.closest<HTMLElement>('[data-scale]')?.dataset.scale ?? 1);
+  const landing = () => pointer ?? centre();
 
-  function grab(item: BoardItem, grip: Grip, e: PointerEvent) {
-    if (e.button !== PRIMARY_BUTTON) {
+  function choose(id: string, additive: boolean) {
+    if (additive) {
+      boards.selected = selected.has(id) ? boards.selected.filter((one) => one !== id) : [...boards.selected, id];
       return;
     }
+    selected.has(id) || (boards.selected = [id]);
+  }
 
+  function grab(item: Item, grip: Grip, e: PointerEvent) {
+    if (e.button !== PRIMARY_BUTTON || editingId === item.id) {
+      return;
+    }
+    if (boards.locked.includes(item.id)) {
+      e.stopPropagation();
+      choose(item.id, e.shiftKey);
+
+      return;
+    }
     e.stopPropagation();
-    if (selected !== item.id) {
-      select(item.id);
-    }
-
+    choose(item.id, e.shiftKey && grip === Grip.Move);
+    const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
+    const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map(({ id, x, y, w, h }) => ({ id, x, y, w, h })) };
     const target = e.currentTarget as HTMLElement;
-    const from = { x: e.clientX, y: e.clientY, box: { x: item.x, y: item.y, w: item.w, h: item.h }, scale: scaleOf() };
+    let moved = false;
     const move = (ev: PointerEvent) => {
-      Object.assign(item, dragged(from.box, grip, (ev.clientX - from.x) / from.scale, (ev.clientY - from.y) / from.scale));
-      post({ event: BoardEvent.Place, id: item.id, x: item.x, y: item.y, w: item.w, h: item.h });
+      const dx = (ev.clientX - from.x) / from.scale;
+      const dy = (ev.clientY - from.y) / from.scale;
+      if (!moved && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      if (!moved) {
+        checkpoint(board.id);
+        moved = true;
+      }
+      from.boxes.forEach((box) => Object.assign(board.items.find((one) => one.id === box.id) ?? {}, grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : dragged(box, grip, dx, dy)));
     };
     const end = () => {
-      post({ event: BoardEvent.Select, id: item.id });
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', end);
       target.removeEventListener('pointercancel', end);
+      moved && place(board.id, moving.map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
     };
-
     target.setPointerCapture(e.pointerId);
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', end);
     target.addEventListener('pointercancel', end);
   }
 
-  function editAt(e: MouseEvent) {
-    const box = layer!.getBoundingClientRect();
-    const scale = scaleOf();
-    editing = true;
-    post({ event: BoardEvent.EditAt, x: (e.clientX - box.left) / scale, y: (e.clientY - box.top) / scale });
+  function sweep(e: PointerEvent) {
+    const base = e.shiftKey ? boards.selected : [];
+    const from = worldOf(e);
+    const origin = { x: e.clientX, y: e.clientY };
+    let moved = false;
+    editingId = null;
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - origin.x, ev.clientY - origin.y) < MOVE_THRESHOLD_PX) {
+        return;
+      }
+      moved = true;
+      marquee = rectOf(from, worldOf(ev));
+      boards.selected = [...new Set([...base, ...inside(board.items, marquee)])];
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      marquee = null;
+      moved || (boards.selected = base);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
+
+  const edit = (item: Item) => VIEWS[item.kind].editable && ((boards.selected = [item.id]), (editingId = item.id));
+
+  function readFile(file: File, at: { x: number; y: number }) {
+    const ext = extOfImage(file.name) ?? file.type.replace('image/', '').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === 'string' && addItem(board.id, { kind: ItemKind.Image, content: reader.result, ext, at });
+    reader.readAsDataURL(file);
+  }
+
+  function dropped(e: DragEvent) {
+    if (!(e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]')) {
+      return;
+    }
+    e.preventDefault();
+    const at = worldOf(e);
+    [...(e.dataTransfer?.files ?? [])].filter((file) => file.type.startsWith('image/')).forEach((file) => readFile(file, at));
+    const text = e.dataTransfer?.getData('text/plain') ?? '';
+    text && addPasted(text, at);
+  }
+
+  function addPasted(text: string, at: { x: number; y: number }) {
+    const made = pastedItem(text);
+    made && addItem(board.id, { ...made, at });
+  }
+
+  function tracked(e: PointerEvent) {
+    const over = e.target as HTMLElement | null;
+    pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=board-adder]') ? worldOf(e) : null;
+  }
+
+  function pasted(e: ClipboardEvent) {
+    if (isTyping(e.target as HTMLElement | null)) {
+      return;
+    }
+    const image = [...(e.clipboardData?.files ?? [])].find((file) => file.type.startsWith('image/'));
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (!image && !text.trim()) {
+      return;
+    }
+    e.preventDefault();
+    image ? readFile(image, landing()) : addPasted(text, landing());
+  }
+
+  const KEY_RUN: Record<KeyAction, () => void> = {
+    [KeyAction.Delete]: () => removeItems(board.id, boards.selected),
+    [KeyAction.Duplicate]: () => duplicate(board.id, boards.selected),
+    [KeyAction.Undo]: () => undo(board.id),
+    [KeyAction.Redo]: () => redo(board.id),
+    [KeyAction.All]: () => (boards.selected = board.items.map((one) => one.id)),
+    [KeyAction.Clear]: () => (boards.selected = [])
+  };
+
+  const NEEDS_SELECTION = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Clear]);
+
+  function keys(e: KeyboardEvent) {
+    if (isTyping(e.target as HTMLElement | null)) {
+      return;
+    }
+    const action = keyActionOf(e);
+    if (!action || (NEEDS_SELECTION.has(action) && boards.selected.length === 0)) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    KEY_RUN[action]();
+  }
+
+  $effect(() => {
+    window.addEventListener('keydown', keys, true);
+
+    return () => window.removeEventListener('keydown', keys, true);
+  });
+
+  $effect(() => {
+    const target = boards.reveal;
+    const one = target && untrack(() => board.items.find((it) => it.id === target.id));
+    one && shell?.focusOn(pad(one, FOCUS_PAD));
+  });
+
+  function pick(e: Event) {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    file && readFile(file, landing());
+    (e.currentTarget as HTMLInputElement).value = '';
+  }
+
+  function submitLink(e: SubmitEvent) {
+    e.preventDefault();
+    const field = (e.currentTarget as HTMLFormElement).elements.namedItem('url') as HTMLInputElement;
+    const url = /^https?:\/\//i.test(field.value.trim()) ? field.value.trim() : `https://${field.value.trim()}`;
+    field.value.trim() && addLink(board.id, url, landing());
+    adding = null;
+  }
+
+  const open = (item: Item) => item.kind === ItemKind.Link && !editingId && openUrl(JSON.parse(item.content).url);
 </script>
 
-<svelte:window onmessage={heard} />
+<svelte:window onpointermove={tracked} onpaste={pasted} ondragover={(e) => (e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]') && e.preventDefault()} ondrop={dropped} />
 
 <CanvasShell
+  bind:this={shell}
   frames={NO_FRAMES}
   bounds={whole}
   startBounds={start}
@@ -137,93 +261,110 @@
   frameLabel={() => ''}
   hitOf={() => ({ enabled: false, title: '', label: '' })}
   onopen={() => undefined}
-  onclose={() => select(null)}
+  onclose={() => (boards.selected = [])}
+  onempty={sweep}
 >
   {#snippet card()}{/snippet}
   {#snippet world()}
-    <span class="name" style={`left:0;top:-44px`}>{board.title}<em>{boardFile(board)}</em></span>
-    <iframe bind:this={frame} class="page" class:editing title={board.title} srcdoc={page} data-testid="board-page" style={`width:${board.width}px;height:${board.height}px`} onload={() => focus && select(focus)}></iframe>
-    {#if !editing}
-      <div bind:this={layer} class="hit" role="presentation" data-testid="board-layer" style={`width:${board.width}px;height:${board.height}px`} onclick={(e) => e.target === e.currentTarget && select(null)}>
-        {#each board.items as item (item.id)}
-          <div class="box" class:on={selected === item.id} role="button" tabindex="-1" aria-label={`${item.component} ${item.id}`} data-testid="board-box" data-item={item.id} style={`left:${item.x}px;top:${item.y}px;width:${item.w}px;height:${item.h}px`} onpointerdown={(e) => grab(item, Grip.Move, e)} ondblclick={editAt}>
-            {#if selected === item.id}
-              {#each GRIPS as grip (grip)}
-                <span class="grip" role="slider" aria-label={`Resize ${grip}`} aria-valuenow={item.w} tabindex="-1" data-grip={grip} style={`left:${GRIP_AT[grip][0]}%;top:${GRIP_AT[grip][1]}%;cursor:${grip}-resize`} onpointerdown={(e) => grab(item, grip, e)}></span>
-              {/each}
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {/if}
+    <div class="plane" bind:this={plane}>
+      {#each board.items as item (item.id)}
+        {@const kind = VIEWS[item.kind]}
+        {@const Body = kind.view}
+        <div
+          class="item"
+          class:on={selected.has(item.id)}
+          class:lit={boards.hover === item.id}
+          class:editing={editingId === item.id}
+          class:gone={boards.hidden.includes(item.id)}
+          role="button"
+          tabindex="-1"
+          aria-label={`${item.kind} ${item.id}`}
+          data-testid="board-item"
+          data-item={item.id}
+          data-kind={item.kind}
+          style={`left:${item.x}px;top:${item.y}px;width:${item.w}px;height:${item.h}px`}
+          onpointerdown={(e) => grab(item, Grip.Move, e)}
+          onpointerenter={() => (boards.hover = item.id)}
+          onpointerleave={() => (boards.hover = null)}
+          ondblclick={(e) => (e.metaKey || e.ctrlKey ? open(item) : edit(item))}
+        >
+          <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
+          {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null}
+            {#each GRIPS as grip (grip)}
+              <span class="grip" role="slider" aria-label={`Resize ${grip}`} aria-valuenow={item.w} tabindex="-1" data-grip={grip} style={`left:${GRIP_AT[grip][0]}%;top:${GRIP_AT[grip][1]}%;cursor:${grip}-resize`} onpointerdown={(e) => grab(item, grip, e)}></span>
+            {/each}
+          {/if}
+        </div>
+      {/each}
+      {#if marquee}<div class="marquee" data-testid="board-marquee" style={`left:${marquee.x}px;top:${marquee.y}px;width:${marquee.w}px;height:${marquee.h}px`}></div>{/if}
+    </div>
   {/snippet}
   {#snippet hud()}
     {#if board.items.length === 0}
-      <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Agents place notes, images and docs here.</span></div>
+      <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Paste, drop or add text, images, links and docs.</span></div>
     {/if}
+    <div class="adder" role="toolbar" aria-label="Add to board" data-testid="board-adder">
+      <button type="button" title="Add text" aria-label="Add text" data-testid="board-add-text" onclick={() => addItem(board.id, { kind: ItemKind.Text, content: 'Text', at: landing() })}><TypeIcon size={15} /></button>
+      <button type="button" title="Add image" aria-label="Add image" data-testid="board-add-image" onclick={() => picker?.click()}><ImageIcon size={15} /></button>
+      <button type="button" title="Add link" aria-label="Add link" data-testid="board-add-link" onclick={() => (adding = adding ? null : 'link')}><LinkIcon size={15} /></button>
+      <button type="button" title="Add doc" aria-label="Add doc" data-testid="board-add-doc" onclick={() => addItem(board.id, { kind: ItemKind.Doc, content: '# Untitled\n\n', at: landing() })}><FileText size={15} /></button>
+      <span class="sep"></span>
+      <button type="button" title="Zoom to fit" aria-label="Zoom to fit" data-testid="board-fit" onclick={() => shell?.fitAll()}><Maximize size={15} /></button>
+      {#if adding}
+        <form class="url" onsubmit={submitLink}><input name="url" type="text" placeholder="Paste a link" aria-label="Link address" data-testid="board-link-input" /></form>
+      {/if}
+      <input bind:this={picker} class="file" type="file" accept="image/*" aria-label="Choose an image" data-testid="board-image-input" onchange={pick} />
+    </div>
   {/snippet}
 </CanvasShell>
 
 <style>
-  .page {
+  .plane {
     position: absolute;
     left: 0;
     top: 0;
-    border: 0;
-    border-radius: 12px;
-    background: #18181b;
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, transparent),
-      0 4px 18px color-mix(in srgb, #000 12%, transparent);
+    width: 0;
+    height: 0;
   }
 
-  .page:not(.editing) {
-    pointer-events: none;
-  }
-
-  .hit {
+  .item {
     position: absolute;
-    left: 0;
-    top: 0;
+    cursor: default;
+    outline-offset: calc(3px / var(--zoom));
+    user-select: none;
   }
 
-  .box {
-    position: absolute;
-    outline-offset: 0;
+  .item.gone {
+    display: none;
   }
 
-  .box:hover {
-    outline: calc(1px / var(--zoom)) solid #ff6a1a;
+  .item.editing {
+    user-select: text;
   }
 
-  .box.on {
-    outline: calc(2px / var(--zoom)) solid #ff6a1a;
+  .item.lit {
+    outline: calc(1px / var(--zoom)) solid var(--ui-accent);
+  }
+
+  .item.on {
+    outline: calc(2px / var(--zoom)) solid var(--ui-accent);
   }
 
   .grip {
     position: absolute;
     width: calc(10px / var(--zoom));
     height: calc(10px / var(--zoom));
-    border: calc(1.5px / var(--zoom)) solid #ff6a1a;
+    border: calc(1.5px / var(--zoom)) solid var(--ui-accent);
     border-radius: calc(2px / var(--zoom));
     background: #fff;
     transform: translate(-50%, -50%);
   }
 
-  .name {
+  .marquee {
     position: absolute;
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    color: var(--ui-text-2);
-    font-size: 24px;
-    white-space: nowrap;
-  }
-
-  .name em {
-    color: var(--ui-text-3, var(--ui-text-2));
-    font-size: 18px;
-    font-style: normal;
+    border: calc(1px / var(--zoom)) solid var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    pointer-events: none;
   }
 
   .empty {
@@ -236,11 +377,69 @@
     gap: 6px;
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
+    pointer-events: none;
     transform: translate(-50%, -50%);
   }
 
   .empty b {
     color: var(--ui-text);
     font-weight: 600;
+  }
+
+  .adder {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, transparent), 0 4px 18px color-mix(in srgb, #000 12%, transparent);
+    transform: translateX(-50%);
+    pointer-events: auto;
+  }
+
+  .adder button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .adder button:hover {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--ui-divider);
+  }
+
+  .url input {
+    width: 200px;
+    height: 28px;
+    margin-left: 4px;
+    padding: 0 8px;
+    border: 1px solid var(--ui-accent);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+  }
+
+  .file {
+    display: none;
   }
 </style>

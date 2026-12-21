@@ -24,6 +24,10 @@ import { localeInfo, translationTable } from './content/translations';
 import { seoRead } from './content/seo';
 import { auditedPaths } from '../audit';
 import { collectionsHost } from './collections/collections-host';
+import { answer as answerBoards } from '../../../packages/boards/src/files';
+import { BOARDS_DIR } from '../../../packages/boards/src/model';
+
+const BOARD_SETTLE_MS = 1200;
 import { WRITING_OPS } from '../../../packages/md-collections/src/types';
 import { MediaAttribute } from './content/agency-types';
 import { contentHost } from './content/content-host';
@@ -185,7 +189,8 @@ import { HintSurface, SKILL_COMMAND, hintDue, installedAfterHint } from './skill
 import { install } from './dev-server';
 import { terminalLine } from '../source-missing';
 import { SUPPORT_ITEMS } from '../support';
-import { adapters, runNpm } from './ai/adapters';
+import { adapters, npmVersions, runNpm } from './ai/adapters';
+import { smokeTest } from './ai/adapter-smoke';
 import { aiChat, type ChatRecord, type RoleStart } from './ai/ai-chat';
 import { importHost } from './import-chat/import-host';
 import { talkHost } from './talk/talk-host';
@@ -655,7 +660,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     confirm: (question, yes) => platform.confirm(question, yes),
     view: () => (viewNow ? viewBlock(viewNow) : null),
     where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
-    adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm }),
+    adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm, smoke: smokeTest, published: npmVersions, updates: () => platform.settings()[SettingKey.AutoUpdateAgents] !== false }),
     post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
@@ -1161,6 +1166,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let routinesWatching = watchUnder(ROUTINES_DIR)(root, () => void routinesShown());
   const routinesStop = routinesNow.start();
   let proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
+  const boardsMoved = () => void post({ kind: ToView.BoardsChanged });
+  let boardsWatching = watchUnder(BOARDS_DIR)(root, boardsMoved);
   let asksWatching = watchUnder(SIGNALS_DIR)(root, () => void asks.deliver().catch(() => undefined));
   void asks.deliver().catch(() => undefined);
   const pageVariantsMoved = async () => {
@@ -1772,11 +1779,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         return { png: reply?.png ?? null, note: reply ? reply.text : NO_PANEL };
       },
       flows: { save: flowsNow.saveForAgent },
+      boards: { show: async (board, item) => (post({ kind: ToView.BoardOpen, board, item }), void (await new Promise((done) => setTimeout(done, BOARD_SETTLE_MS)))) },
       swarm: { next: swarmBox.next, act: swarmBox.act, command: swarmCmds.ask },
       team: { list: ai.team, message: ai.message, reply: ai.reply },
       memory: { write: agentMemory.write, list: agentMemory.list, search: chatsOnDisk.search },
       notify: { send: agentNotify },
       worktree: { add: worktreeFor },
+      delegate: { start: ai.delegate },
       apps: platform.teams?.apps,
       loop: designLoop.loop,
       score: designScore.ask,
@@ -2066,6 +2075,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     variantsWatching = pageVariantsNow.watch(() => void pageVariantsMoved());
     proposalsWatching.dispose();
     proposalsWatching = watchUnder(PROPOSALS_DIR)(root, () => void proposalsShown());
+    boardsWatching.dispose();
+    boardsWatching = watchUnder(BOARDS_DIR)(root, boardsMoved);
     routinesWatching.dispose();
     routinesWatching = watchUnder(ROUTINES_DIR)(root, () => void routinesShown());
     asksWatching.dispose();
@@ -2700,6 +2711,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.FormMessages, items: await formMessagesIn(root) });
     },
     [ToHost.CollectionsList]: async () => post({ kind: ToView.Collections, collections: await collectionsNow.list() }),
+    [ToHost.Boards]: async (m) => post({ kind: ToView.BoardsReply, id: m.id, ...(await answerBoards(root, m.ask, fetch)) }),
     [ToHost.Entry]: async (m) => {
       const reply = await collectionsNow.answer(m.ask);
       await post({ kind: ToView.EntryReply, id: m.id, ...reply });
@@ -2746,7 +2758,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ImportSession]: (m) => void chatImport.session(m),
     [ToHost.ImportText]: (m) => void chatImport.text(m),
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
-    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent, await roleOf(m.slug))),
+    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
     [ToHost.AiSwitch]: (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat)),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider()), await saveAgent(root, m.agent), sendAgentDefs()),
@@ -2800,7 +2812,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId, m.chat)),
     [ToHost.AiMode]: (m) => void ai.setMode(m.id, m.chat),
     [ToHost.AiConfig]: (m) => void ai.setConfig(m.id, m.value, m.chat),
-    [ToHost.AiOpen]: (m) => ai.open(m.chat),
+    [ToHost.AiOpen]: (m) => ai.open(m.chat, m.request),
     [ToHost.FileRefs]: async (m) => {
       const found = await Promise.all(m.paths.map((path) => referencedFile(root, path)));
       found.forEach((file) => file !== null && referenced.add(file));
@@ -2937,6 +2949,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       classes.dispose();
       variantsWatching.dispose();
       proposalsWatching.dispose();
+      boardsWatching.dispose();
       agentSourcesWatching.dispose();
       clearInterval(signalsTimer);
       routinesStop();

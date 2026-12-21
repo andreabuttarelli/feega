@@ -17,6 +17,15 @@ describe('agent status', () => {
     expect(statusOf('a', [chat('1', 'a', true)], {}, 'a')).toBe(AgentStatus.NeedsReply);
   });
 
+  it('needs a reply when any chat of that agent waits, open or not', () => {
+    expect(statusOf('a', [{ ...chat('1', 'a', true), waiting: true }], {}, null)).toBe(AgentStatus.NeedsReply);
+    expect(statusOf('b', [{ ...chat('1', 'a', true), waiting: true }], {}, null)).toBe(AgentStatus.Idle);
+  });
+
+  it('counts nothing for any chat that is being read, however many are on screen', () => {
+    expect(tally({}, ['a', 'b', 'c'], ['a', 'c'])).toEqual({ b: 1 });
+  });
+
   it('is idle otherwise', () => {
     expect(statusOf('a', [chat('1', 'a', false)], {}, null)).toBe(AgentStatus.Idle);
     expect(statusOf('b', [chat('1', 'a', true)], {}, null)).toBe(AgentStatus.Idle);
@@ -33,7 +42,7 @@ describe('agent status', () => {
   });
 
   it('adds one unread per finished run and skips the agent being read', () => {
-    expect(tally({ a: 1 }, ['a', 'b', 'a'], 'b')).toEqual({ a: 3 });
+    expect(tally({ a: 1 }, ['a', 'b', 'a'], ['b'])).toEqual({ a: 3 });
   });
 
   it('keeps only positive whole counts from saved prefs', () => {

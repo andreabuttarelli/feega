@@ -4,7 +4,7 @@ import type { Picture } from './agent-session';
 
 export type Queued = { id: string; text: string; context: string | null; images: Picture[]; files: Attached[]; by?: Sender; brief?: string };
 
-export type QueuedView = { id: string; text: string; images: number; files: number };
+export type QueuedView = { id: string; text: string; images: number; files: number; atNextStep: boolean };
 
 export type Merged = { text: string; context: string | null; images: Picture[]; files: Attached[]; by?: Sender; brief?: string };
 
@@ -39,4 +39,4 @@ export const merged = (queue: Queued[]): Merged | null => {
   };
 };
 
-export const viewOf = (queue: Queued[]): QueuedView[] => queue.map(({ id, text, images, files }) => ({ id, text, images: images.length, files: files.length }));
+export const viewOf = (queue: Queued[], atNextStep: boolean): QueuedView[] => queue.map(({ id, text, images, files }) => ({ id, text, images: images.length, files: files.length, atNextStep }));

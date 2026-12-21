@@ -1,25 +1,78 @@
-import { BOARDS, type Board } from './boards-mock';
-import type { Pick } from '../messages';
+import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
+import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
+import { ItemKind, nextSlot, type Board, type Box, type Item } from '../../../packages/boards/src/model';
+import { ToHost, type HostMessage } from '../messages';
+import { cascade, diffItems, snapshots, type Snapshots } from './board-edit';
 
-const NEW_BOARD_TITLE = 'Untitled board';
+type Send = (message: HostMessage) => void;
 
-export const boards = $state({ list: [...BOARDS] as Board[], open: null as string | null, item: null as string | null, tick: 0, pick: null as Pick | null, pickTick: 0 });
+const SAVE_DELAY_MS = 250;
+const CONTENT_DELAY_MS = 400;
+const DEFAULT_TITLE = 'Untitled board';
+
+export const boards = $state({ list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false });
+
+let send: Send = () => undefined;
+let counter = 0;
+const waiting = new Map<number, (reply: Reply) => void>();
+const history = new Map<string, Snapshots>();
+const placeTimers = new Map<string, Map<string, Box>>();
+const contentTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let placeTimer: ReturnType<typeof setTimeout> | null = null;
+let inflight = 0;
+let stale = false;
+
+export function connectBoards(to: Send) {
+  send = to;
+  void refresh();
+}
+
+function ask(request: Ask): Promise<Reply> {
+  const id = ++counter;
+  inflight++;
+
+  return new Promise((resolve) => {
+    waiting.set(id, (reply) => {
+      inflight--;
+      resolve(reply);
+      inflight === 0 && stale && void refresh();
+    });
+    send({ kind: ToHost.Boards, id, ask: request });
+  });
+}
+
+export function heardBoards(id: number, reply: Reply) {
+  waiting.get(id)?.(reply);
+  waiting.delete(id);
+}
+
+const pending = (): boolean => inflight > 0 || placeTimer !== null || contentTimers.size > 0;
+
+export async function refresh() {
+  if (pending()) {
+    stale = true;
+
+    return;
+  }
+  stale = false;
+  const reply = await ask({ op: 'list' });
+  if (reply.ok && reply.boards && !pending()) {
+    boards.list = reply.boards;
+    boards.loaded = true;
+  }
+}
+
+export const boardsChanged = () => void refresh();
+
+export const boardOf = (id: string | null): Board | null => boards.list.find((one) => one.id === id) ?? null;
+
+export const noteCount = (board: Board): number => board.items.filter((item) => item.kind === ItemKind.Doc || item.kind === ItemKind.Text).length;
 
 export function openBoard(id: string | null, item: string | null = null) {
   boards.open = id;
   boards.item = item;
+  boards.selected = item ? [item] : [];
   boards.tick++;
-}
-
-export function newBoard() {
-  const id = `board-${boards.list.length + 1}`;
-  boards.list = [...boards.list, { id, title: NEW_BOARD_TITLE, width: 1200, height: 700, items: [] }];
-  openBoard(id);
-}
-
-export function pickOnBoard(pick: Pick | null) {
-  boards.pick = pick;
-  boards.pickTick++;
 }
 
 export const linkNav = $state({ data: null as { kind: string; id: string } | null, tick: 0 });
@@ -28,3 +81,207 @@ export function openData(kind: string, id: string) {
   linkNav.data = { kind, id };
   linkNav.tick++;
 }
+
+const historyOf = (board: string): Snapshots => {
+  if (!history.has(board)) {
+    history.set(board, snapshots());
+  }
+
+  return history.get(board)!;
+};
+
+const copyItems = (board: Board): Item[] => board.items.map((one) => ({ ...one }));
+
+function mutate(board: Board, change: () => void) {
+  historyOf(board.id).push(copyItems(board));
+  change();
+}
+
+function flushPlacements(board: string) {
+  const pendingBoxes = placeTimers.get(board);
+  if (!pendingBoxes) {
+    return;
+  }
+  placeTimers.delete(board);
+  void ask({ op: 'place', board, boxes: [...pendingBoxes].map(([id, box]) => ({ id, ...box })) });
+}
+
+function savePlacements(board: string, boxes: Map<string, Box>) {
+  const queued = placeTimers.get(board) ?? new Map<string, Box>();
+  boxes.forEach((box, id) => queued.set(id, box));
+  placeTimers.set(board, queued);
+  placeTimer && clearTimeout(placeTimer);
+  placeTimer = setTimeout(() => {
+    placeTimer = null;
+    [...placeTimers.keys()].forEach(flushPlacements);
+  }, SAVE_DELAY_MS);
+}
+
+export function place(boardId: string, boxes: ({ id: string } & Box)[], record: boolean) {
+  const board = boardOf(boardId);
+  if (!board) {
+    return;
+  }
+  const apply = () => boxes.forEach(({ id, ...box }) => Object.assign(board.items.find((one) => one.id === id) ?? {}, box));
+  record ? mutate(board, apply) : apply();
+  savePlacements(boardId, new Map(boxes.map(({ id, x, y, w, h }) => [id, { x, y, w, h }])));
+}
+
+export function checkpoint(boardId: string) {
+  const board = boardOf(boardId);
+  board && historyOf(boardId).push(copyItems(board));
+}
+
+export function writeContent(boardId: string, id: string, content: string) {
+  const board = boardOf(boardId);
+  const item = board?.items.find((one) => one.id === id);
+  if (!item || item.content === content) {
+    return;
+  }
+  item.content = content;
+  const key = `${boardId}/${id}`;
+  clearTimeout(contentTimers.get(key));
+  contentTimers.set(
+    key,
+    setTimeout(() => {
+      contentTimers.delete(key);
+      void ask({ op: 'update', board: boardId, id, patch: { content } });
+    }, CONTENT_DELAY_MS)
+  );
+}
+
+export const idOf = (kind: ItemKind): string => `${kind}-${Math.random().toString(36).slice(2, 8)}`;
+
+export type Fresh = { kind: ItemKind; content: string; at?: { x: number; y: number }; ext?: string; author?: string | null };
+
+export function addItem(boardId: string, fresh: Fresh): string | null {
+  const board = boardOf(boardId);
+  if (!board || !KINDS[fresh.kind].valid(fresh.content)) {
+    return null;
+  }
+  const spec = KINDS[fresh.kind];
+  const id = idOf(fresh.kind);
+  const slot = fresh.at ? cascade(board.items, { x: Math.round(fresh.at.x - spec.size.w / 2), y: Math.round(fresh.at.y - spec.size.h / 2) }) : nextSlot(board.items);
+  const item: Item = { id, kind: fresh.kind, ...slot, ...spec.size, author: fresh.author ?? null, source: `${id}.${fresh.ext ?? spec.ext}`, content: fresh.content };
+  const input: NewItem = { kind: fresh.kind, content: fresh.content, id, ...slot, ...spec.size, ext: fresh.ext, author: item.author };
+  mutate(board, () => board.items.push(item));
+  void ask({ op: 'add', board: boardId, item: input }).then((reply) => fresh.kind === ItemKind.Link && reply.ok && unfurl(boardId, id));
+  boards.selected = [id];
+
+  return id;
+}
+
+async function unfurl(boardId: string, id: string) {
+  const reply = await ask({ op: 'unfurl', board: boardId, id });
+  const item = boardOf(boardId)?.items.find((one) => one.id === id);
+  if (reply.ok && reply.item && item) {
+    item.content = reply.item.content;
+  }
+}
+
+export const addLink = (boardId: string, url: string, at?: { x: number; y: number }): string | null => addItem(boardId, { kind: ItemKind.Link, content: linkContent(url), at });
+
+export function removeItems(boardId: string, ids: string[]) {
+  const board = boardOf(boardId);
+  if (!board || ids.length === 0) {
+    return;
+  }
+  mutate(board, () => (board.items = board.items.filter((one) => !ids.includes(one.id))));
+  boards.selected = boards.selected.filter((id) => !ids.includes(id));
+  void ask({ op: 'remove', board: boardId, ids });
+}
+
+const OFFSET = 32;
+
+export function duplicate(boardId: string, ids: string[]) {
+  const board = boardOf(boardId);
+  const sources = board?.items.filter((one) => ids.includes(one.id)) ?? [];
+  const made = sources.flatMap((one) => {
+    const id = addItem(boardId, { kind: one.kind, content: one.content, at: { x: one.x + one.w / 2 + OFFSET, y: one.y + one.h / 2 + OFFSET }, ext: one.source.split('.').pop(), author: one.author });
+    id && place(boardId, [{ id, x: one.x + OFFSET, y: one.y + OFFSET, w: one.w, h: one.h }], false);
+
+    return id ? [id] : [];
+  });
+  boards.selected = made;
+}
+
+export function reorder(boardId: string, ids: string[]) {
+  const board = boardOf(boardId);
+  if (!board) {
+    return;
+  }
+  mutate(board, () => (board.items = [...ids.flatMap((id) => board.items.filter((one) => one.id === id)), ...board.items.filter((one) => !ids.includes(one.id))]));
+  void ask({ op: 'order', board: boardId, ids });
+}
+
+export async function newBoard(title: string = DEFAULT_TITLE) {
+  const reply = await ask({ op: 'create', title });
+  if (reply.ok && reply.board) {
+    boards.list = [...boards.list, reply.board];
+    openBoard(reply.board.id);
+  }
+}
+
+export async function addToBoard(boardId: string | null, fresh: Fresh) {
+  const target = boardId ?? (await newBoard(), boards.open);
+  if (!target) {
+    return;
+  }
+  addItem(target, fresh);
+  openBoard(target);
+}
+
+export function renameBoard(id: string, title: string) {
+  const board = boardOf(id);
+  if (!board || !title.trim()) {
+    return;
+  }
+  board.title = title.trim();
+  void ask({ op: 'rename', board: id, title });
+}
+
+export function deleteBoard(id: string) {
+  boards.list = boards.list.filter((one) => one.id !== id);
+  boards.open === id && openBoard(null);
+  void ask({ op: 'delete', board: id });
+}
+
+function restore(board: Board, items: Item[] | null) {
+  if (!items) {
+    return;
+  }
+  const asks = diffItems(board.id, board.items, items);
+  board.items = items;
+  boards.selected = boards.selected.filter((id) => items.some((one) => one.id === id));
+  asks.forEach((one) => void ask(one));
+}
+
+export const undo = (boardId: string) => {
+  const board = boardOf(boardId);
+  board && restore(board, historyOf(boardId).undo(copyItems(board)));
+};
+
+export const redo = (boardId: string) => {
+  const board = boardOf(boardId);
+  board && restore(board, historyOf(boardId).redo(copyItems(board)));
+};
+
+export const openUrl = (url: string) => send({ kind: ToHost.External, url });
+
+export async function setLink(boardId: string, id: string, url: string) {
+  const item = boardOf(boardId)?.items.find((one) => one.id === id);
+  if (!item || item.kind !== ItemKind.Link) {
+    return;
+  }
+  const content = linkContent(url);
+  checkpoint(boardId);
+  item.content = content;
+  await ask({ op: 'update', board: boardId, id, patch: { content } });
+  await unfurl(boardId, id);
+}
+
+export function toggleFlag(flag: 'hidden' | 'locked', id: string) {
+  boards[flag] = boards[flag].includes(id) ? boards[flag].filter((one) => one !== id) : [...boards[flag], id];
+}
+
+export const revealItem = (id: string) => (boards.reveal = { id, tick: (boards.reveal?.tick ?? 0) + 1 });

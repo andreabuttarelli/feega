@@ -996,9 +996,10 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     audience = Audience.Client;
   };
 
+  const delegateBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, delegate: { start: (ask) => ai!.delegate(ask) } });
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, peer, startAs };
+  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

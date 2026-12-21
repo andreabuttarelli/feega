@@ -1,6 +1,7 @@
 export enum CanvasTarget {
   Flows = 'flows',
-  Page = 'page'
+  Page = 'page',
+  Board = 'board'
 }
 
 export type CanvasShotAsk = { target: CanvasTarget; focus?: string };

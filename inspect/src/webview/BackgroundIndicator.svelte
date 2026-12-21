@@ -83,7 +83,7 @@
     background: none;
     color: var(--ui-text-2);
     font: inherit;
-    font-size: var(--ui-text-md);
+    font-size: var(--chat-text-aux);
     font-weight: 400;
     cursor: pointer;
   }

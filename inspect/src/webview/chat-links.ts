@@ -1,5 +1,4 @@
-import { boardOf, noteCount } from './boards-mock';
-import { boards, openBoard, openData } from './boards-state.svelte';
+import { boardOf, noteCount, openBoard, openData } from './boards-state.svelte';
 
 export enum ChatLink {
   Table = 'table',
@@ -15,7 +14,7 @@ type LinkSpec = { icon: string; detail: (target: Target) => string; open: (id: s
 const svg = (paths: string): string => `<svg class="file-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
 const boardDetail = ({ id }: Target): string => {
-  const board = boardOf(boards.list, id);
+  const board = boardOf(id);
   const notes = board ? noteCount(board) : 0;
 
   return `${notes} ${notes === 1 ? 'note' : 'notes'}`;

@@ -1,6 +1,6 @@
 import { SettingKey, type Settings } from '../../settings';
 import { AgentErrorClass, agentErrorClass } from './agent-error';
-import { AgentEventKind, type AgentEvent } from './agent-session';
+import { AgentEventKind, INTERRUPTED, type AgentEvent } from './agent-session';
 
 export enum AlertKind {
   Finished = 'finished',
@@ -24,6 +24,7 @@ const SILENT = '';
 const STOPS: Record<string, string> = {
   end_turn: 'finished',
   cancelled: SILENT,
+  [INTERRUPTED]: SILENT,
   refusal: 'was refused',
   max_tokens: 'ran out of room',
   max_turn_requests: 'hit its turn limit'

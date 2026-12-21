@@ -208,7 +208,40 @@ export const markdown = (text: string, lookup?: FileLookup): string => {
   }
 };
 
-export type ArtifactRef = { path: string; kind: FileKind };
+const splitBlocks = (lines: string[]): { finished: string[][]; live: string[] } => {
+  const finished: string[][] = [];
+  let current: string[] = [];
+  let inFence = false;
+  for (const [at, line] of lines.entries()) {
+    inFence = FENCE_OPEN.test(line) ? !inFence : inFence;
+    const endsBlock = !inFence && !line.trim() && at < lines.length - 1;
+    if (!endsBlock) {
+      current.push(line);
+      continue;
+    }
+    if (current.length) {
+      finished.push(current);
+    }
+    current = [];
+  }
+
+  return { finished, live: current };
+};
+
+export type MarkdownParts = { stable: string[]; tail: string };
+
+export const markdownParts = (text: string, lookup?: FileLookup): MarkdownParts => {
+  files = lookup;
+  try {
+    const { finished, live } = splitBlocks(text.split('\n'));
+
+    return { stable: finished.map(blocks), tail: blocks(live) };
+  } finally {
+    files = undefined;
+  }
+};
+
+export type ArtifactRef ={ path: string; kind: FileKind };
 
 export function messageArtifacts(text: string, lookup: FileLookup): ArtifactRef[] {
   const found = new Map<string, ArtifactRef>();

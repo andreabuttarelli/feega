@@ -6,6 +6,7 @@ export enum Op {
   Attach = 'attach',
   Send = 'send',
   Cancel = 'cancel',
+  Steer = 'steer',
   Answer = 'answer',
   Mode = 'mode',
   Config = 'config',
@@ -32,6 +33,7 @@ export type Command =
   | { op: Op.Attach; from: number; policy: Stance; relay: boolean }
   | { op: Op.Send; rid: number; prompt: string; images: Picture[]; policy: Stance }
   | { op: Op.Cancel; rid: number }
+  | { op: Op.Steer; rid: number; prompt: string; images: Picture[] }
   | { op: Op.Answer; id: string; optionId: string | null }
   | { op: Op.Mode; rid: number; id: string }
   | { op: Op.Config; rid: number; id: string; value: string }
@@ -40,12 +42,12 @@ export type Command =
   | { op: Op.Stop }
   | { op: Op.FileResult; id: number; content?: string; error?: string };
 
-export type Hello = { pid: number; id: string; resumed: boolean; images: boolean; working: boolean; last: number };
+export type Hello = { pid: number; id: string; resumed: boolean; images: boolean; steers: boolean; working: boolean; last: number };
 
 export type Message =
   | ({ frame: Frame.Hello } & Hello)
   | { frame: Frame.Record; n: number; event: AgentEvent }
-  | { frame: Frame.Reply; rid: number; error?: string }
+  | { frame: Frame.Reply; rid: number; error?: string; injected?: boolean }
   | { frame: Frame.File; id: number; call: FileCall; path: string; from?: number; count?: number; content?: string }
   | { frame: Frame.Failed; reason: string };
 

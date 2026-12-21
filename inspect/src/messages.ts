@@ -57,6 +57,7 @@ import type { CellWrite, Table as TranslationTable } from '@feega/site-text/i18n
 import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
 import type { BlockKind } from './host/content/blocks';
 import type { CollectionView, EntryAsk, EntryReply } from '../../packages/md-collections/src/types';
+import type { Ask as BoardAsk, Reply as BoardReply } from '../../packages/boards/src/files';
 import type { AuditScope, DesignAuditResult } from './host/design-audit/design-audit';
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
@@ -563,6 +564,7 @@ export enum ToHost {
   DesignAuditInstall = 'design-audit-install',
   CollectionsList = 'collections-list',
   Entry = 'entry',
+  Boards = 'boards',
   ContentInsert = 'content-insert',
   ContentMedia = 'content-media',
   ContentUpload = 'content-upload',
@@ -856,7 +858,7 @@ export type ChangeRow = { project?: string; id: number; at: string; prop: string
 
 export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession };
 
-export type ChatRow = { id: string; agent: AcpId; slug: string | null; title: string; last?: string; updatedAt: number; running: boolean; cwd?: string };
+export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; cwd?: string };
 
 export enum AgentAsk {
   Screenshot = 'screenshot',
@@ -1087,6 +1089,9 @@ export enum ToView {
   DesignFindings = 'design-findings',
   Collections = 'collections',
   EntryReply = 'entry-reply',
+  BoardsReply = 'boards-reply',
+  BoardsChanged = 'boards-changed',
+  BoardOpen = 'board-open',
   Routes = 'routes',
   Components = 'components',
   ComponentExamples = 'componentExamples',
@@ -1323,6 +1328,7 @@ export type HostMessage =
   | { kind: ToHost.DesignAuditInstall }
   | { kind: ToHost.CollectionsList }
   | { kind: ToHost.Entry; id: number; ask: EntryAsk }
+  | { kind: ToHost.Boards; id: number; ask: BoardAsk }
   | { kind: ToHost.ContentInsert; at: string; block: BlockKind; placement: Placement }
   | { kind: ToHost.ContentMedia; at: string; attribute: MediaAttribute; value: string }
   | { kind: ToHost.ContentUpload; at: string; name: string; data: string }
@@ -1363,8 +1369,8 @@ export type HostMessage =
   | { kind: ToHost.View; at: ViewState }
   | { kind: ToHost.AiList }
   | { kind: ToHost.ImportList }
-  | { kind: ToHost.ImportSession; source: ImportSource; id: string; picked: AcpId | null }
-  | { kind: ToHost.ImportText; text: string; name: string | null; origin: Origin; picked: AcpId | null }
+  | { kind: ToHost.ImportSession; source: ImportSource; id: string; picked: AcpId | null; request?: string }
+  | { kind: ToHost.ImportText; text: string; name: string | null; origin: Origin; picked: AcpId | null; request?: string }
   | { kind: ToHost.ApprovalsList }
   | { kind: ToHost.AgentDefsList }
   | { kind: ToHost.AgentDefSave; agent: AgentDef }
@@ -1374,7 +1380,7 @@ export type HostMessage =
   | { kind: ToHost.AgentImportIgnore; refs: string[] }
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
-  | { kind: ToHost.AiStart; agent: AcpId; slug?: string }
+  | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; offer: string; connect?: ConnectAction[] }[] }
@@ -1403,7 +1409,7 @@ export type HostMessage =
   | { kind: ToHost.MemoryAsk; slug: string }
   | { kind: ToHost.MemorySave; slug: string; scope: MemoryScope; text: string; base: string }
   | { kind: ToHost.MemoryDecide; slug: string; id: string; approve: boolean }
-  | { kind: ToHost.AiOpen; chat: string }
+  | { kind: ToHost.AiOpen; chat: string; request?: string }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
   | { kind: ToHost.ArtifactGet; file: string }
@@ -1538,6 +1544,9 @@ export type ViewMessage =
   | ({ kind: ToView.DesignFindings; scope: AuditScope; by?: string; route?: string } & DesignAuditResult)
   | { kind: ToView.Collections; collections: CollectionView[] }
   | ({ kind: ToView.EntryReply; id: number } & EntryReply)
+  | ({ kind: ToView.BoardsReply; id: number } & BoardReply)
+  | { kind: ToView.BoardsChanged }
+  | { kind: ToView.BoardOpen; board: string; item: string | null }
   | { kind: ToView.Routes; routes: PageRoute[] }
   | { kind: ToView.Components; components: ComponentRow[] }
   | { kind: ToView.ComponentExamples; file: string; name: string; examples: ComponentExample[] }
@@ -1617,7 +1626,7 @@ export type ViewMessage =
   | { kind: ToView.TreePreview; previews: TreePreview[] }
   | { kind: ToView.TreeActivity; activity: TreeActivity }
   | { kind: ToView.GitPr; view: PrView }
-  | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[] };
+  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[] };
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';

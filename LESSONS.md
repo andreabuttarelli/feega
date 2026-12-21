@@ -2,6 +2,11 @@
 
 Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa riconoscere, e la mossa che li risolve. Una sezione per tema. Una lezione nova entra qui nel commit che l'ha pagata.
 
+## Agenti e adapter
+
+### A new model is in the CLI, not in the adapter
+**Signal:** a model exists (Opus 5.6) and the picker still says the old one. **Cause:** the model list and the `opus` alias come from the Claude Code that the adapter runs, which is the SDK's bundled copy unless `CLAUDE_CODE_EXECUTABLE` names another. The adapter pin and the bundled CLI move apart, and the exact id (`claude-opus-5-6`) works on old CLIs while the alias does not. **Move:** check with a raw ACP `session/new` which `configOptions` model values a given CLI reports (`own-claude-live.mts` shows the real path), prefer the user's own CLI through the env var in `acp-agents.ts`, and treat the bundled one as a fallback. Replacing the CLI file mid-turn (unlink, in-place write, remove) did not break a running turn on macOS.
+
 ## Ambiente e worktree
 
 ### Un bundle esbuild che arriva a `react-docgen` muore su `@babel/preset-typescript`
@@ -2222,3 +2227,19 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 ## A real-session e2e of the agent worktrees sees no page cards, then no agent
 
 **Signal:** `[data-testid=pages-canvas] [data-key^="/::"] iframe` never appears, or the new worktree fails with "the agent supervisor did not start". **Cause:** starting an agent task puts the editor in Flows (placeholder cards only), and the default `feega.agents.keepRunning` is `always`, which needs the detached supervisor. **Move:** click `design-mode` before reading frames; write `feega.agents.keepRunning: whileOpen` into `FEEGA_SETTINGS_FILE`; put a fake `opencode` script on a PATH that still has `node` (`inspect/test/live-worktrees-e2e.mts`).
+
+### Chat replies arrive in big blocks, or jump while they grow
+Signal: the agent reply appears in lumps, or a code block or table flickers and repaints on every chunk. Check the adapter first: `claude-agent-acp` sets `includePartialMessages: true` itself and `codex-acp` forwards `item/agentMessage/delta`, so the chunks arrive small. The loss is in Feega: one `postMessage` and one whole-message `{@html}` per chunk. Move: `chunk-coalescer.ts` joins Text/Thought chunks within one frame (16 ms) and flushes before any other event; `markdownParts` splits at blank lines outside fences so finished blocks keep their DOM and only the live tail repaints. Guards: `chunk-coalescer.test.ts`, `does not touch a finished paragraph while the next one grows` in `ai-stream.dom.test.ts`, shots in `inspect/test/ai-stream-shots.mts`.
+
+## The main agent waits for its subagent, and the chat looks stuck
+**Signal:** the chat stays Busy and the composer waits while a Task or Agent call runs. **Cause:** not Feega. The ACP `session/prompt` of Claude Code returns only when the turn ends, and a foreground Task call is part of the turn; Feega hears its calls live (`keeps the turn open while a foreground Task call runs, and still hears the calls it makes`). **Move:** work that should not hold the turn goes through `feega_delegate`, which starts another chat (own worktree by default) and returns at once; its result comes back through `converse`, so an idle parent gets a new prompt and a busy one gets it after its turn. A run in flight counts as `running` from the call (`delegating`), not from the first `busy`, or the indicator and the limit miss the gap while the agent connects.
+
+## Steering never reached Claude Code or Codex: chats run behind the detached supervisor
+**Signal:** a message sent mid-turn shows as queued and arrives only at turn end, although `claude-agent-acp` and `codex-acp` both advertise `_meta.steering.supported` and answer `injected` in flight. **Cause:** `keepRunning` defaults to `always`, so every chat opens through `detached/client.ts`, whose session had no `steer` and whose wire had no steer op; the in-process tests passed because they open `openAcpAgent` directly. **Move:** a delivery feature is tested through `detachedRuns` as well (`steers a running turn through the supervisor`). Mid-turn delivery for non-steering agents interrupts at the next step (`step.ts`), never inside a file write or while a subagent runs.
+
+## Opening a second Feega window killed the first one agent run
+**Signal:** a chat fails mid-turn with `the agent supervisor stopped` while another Feega, desktop or editor, was just opened on a different project. **Cause:** `~/.feega/runs` is shared by every project; `reattach()` stopped any live run whose chat it did not know, so the second window stopped the first window run. **Move:** only stop a run whose `cwd` is inside this project (`leaves alone the run of a chat that belongs to another project`). Tests that open two hosts give them different roots.
+
+## A board in one iframe freezes the canvas, and its script is dead in the panel
+
+**Signal:** after one click on a board item, wheel and pinch no longer pan or zoom the canvas (the first version), or items never move and nothing reaches Properties in VS Code and the desktop app (#4071). **Cause:** the board was one `srcdoc` iframe. Once the pointer is over an iframe, wheel and pointer events go to its own document and never reach the canvas listener; and a `srcdoc` iframe inherits the panel CSP (`script-src 'nonce-…'`, `panel-html.ts`), so its inline `<script>` never runs while `test/harness.mts`, which has no CSP, passes. **Move:** render items as native canvas nodes, and give only a real app view or graphic frame its own iframe with `pointer-events: none` until it is entered; never put a script in a srcdoc page. Test: `desktop/test/boards-e2e.mts` clicks every item kind in the built desktop app and asserts pan and zoom still work with the pointer over it. Credit: the CSP diagnosis comes from #4071.

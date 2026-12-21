@@ -8,6 +8,8 @@
   import { markdown } from './ai-markdown';
   import { ARTIFACT_VIEWS, FRAME_ASPECT, FRAME_WIDTH_PX, Full, Inline, dataUrl, lightboxOf, nameOf, previewOf, stepped, textOf, titleOf, type ArtifactCard } from './artifact-view';
   import { artifactBytes } from './file-refs.svelte';
+  import { addToBoard, boards } from './boards-state.svelte';
+  import { BOARDABLE, boardItemOf } from './artifact-board';
 
   type Picture = { key: string; name: string; mimeType: string; data: string };
 
@@ -23,6 +25,15 @@
 
   let opened = $state<string | null>(null);
   let frameWidth = $state(0);
+  let choosing = $state<string | null>(null);
+
+  function put(card: ArtifactCard, boardId: string | null) {
+    const fresh = boardItemOf(card);
+    choosing = null;
+    if (fresh) {
+      void addToBoard(boardId, fresh);
+    }
+  }
 
   const openCard = $derived(cards.find((card) => card.key === opened) ?? null);
   const lightbox = $derived(lightboxOf(cards));
@@ -52,7 +63,21 @@
 {#snippet head(card: ArtifactCard)}
   <div class="head">
     <button type="button" class="name" title={card.path ?? card.name} disabled={!card.path} onclick={() => card.path && onshow(card.path, FileShow.Reveal)}>{card.name}</button>
-    <button type="button" class="board" disabled title="Boards are coming soon" data-testid="artifact-board">Add to board</button>
+    {#if BOARDABLE.has(card.kind)}
+      <span class="boardwrap">
+        <button type="button" class="board" onclick={() => (choosing = choosing === card.key ? null : card.key)} data-testid="artifact-board">Add to board</button>
+        {#if choosing === card.key}
+          <span class="boards" role="menu" data-testid="artifact-board-menu">
+            {#each boards.list as one (one.id)}
+              <button type="button" role="menuitem" onclick={() => put(card, one.id)}>{one.title}</button>
+            {/each}
+            <button type="button" role="menuitem" onclick={() => put(card, null)}>New board</button>
+          </span>
+        {/if}
+      </span>
+    {:else}
+      <button type="button" class="board" disabled title="Only images and notes go on a board" data-testid="artifact-board">Add to board</button>
+    {/if}
   </div>
 {/snippet}
 
@@ -197,8 +222,51 @@
     border-radius: var(--ui-radius-xs);
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .board:hover:not(:disabled) {
+    color: var(--ui-text-1);
+    background: var(--ui-bg-hover);
+  }
+
+  .board:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+
+  .boardwrap {
+    position: relative;
+    flex: none;
+  }
+
+  .boards {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    min-width: 140px;
+    padding: 4px;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-bg-2);
+  }
+
+  .boards button {
+    all: unset;
+    padding: 4px 8px;
+    border-radius: var(--ui-radius-xs);
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .boards button:hover {
+    background: var(--ui-bg-hover);
+    color: var(--ui-text-1);
   }
 
   .body {

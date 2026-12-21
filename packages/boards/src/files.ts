@@ -1,0 +1,241 @@
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { IMAGE_MIME, KINDS, extOfImage, parseLink } from './kinds';
+import { unfurl, type Fetch } from './unfurl';
+import { BOARDS_DIR, ItemKind, LAYOUT_FILE, isSafeId, nextSlot, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
+
+export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string };
+
+export type Patch = Partial<Box> & { content?: string; author?: string | null };
+
+export type Ask =
+  | { op: 'list' }
+  | { op: 'create'; title: string }
+  | { op: 'rename'; board: string; title: string }
+  | { op: 'delete'; board: string }
+  | { op: 'add'; board: string; item: NewItem }
+  | { op: 'update'; board: string; id: string; patch: Patch }
+  | { op: 'place'; board: string; boxes: ({ id: string } & Box)[] }
+  | { op: 'order'; board: string; ids: string[] }
+  | { op: 'remove'; board: string; ids: string[] }
+  | { op: 'unfurl'; board: string; id: string };
+
+export type Reply = { ok: true; boards?: Board[]; board?: Board; item?: Item } | { ok: false; reason: string };
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
+const UNKNOWN_BOARD = 'This board does not exist';
+const UNSAFE = 'Unsafe id';
+
+const fail = (reason: string): Reply => ({ ok: false, reason });
+
+const dirOf = (root: string, board: string) => join(root, BOARDS_DIR, board);
+
+const writeAtomic = async (file: string, data: string | Buffer) => {
+  const temp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  await mkdir(join(file, '..'), { recursive: true });
+  await writeFile(temp, data);
+  await rename(temp, file);
+};
+
+const queues = new Map<string, Promise<unknown>>();
+
+function serial<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const next = (queues.get(key) ?? Promise.resolve()).then(run, run);
+  queues.set(key, next.catch(() => undefined));
+
+  return next;
+}
+
+async function readLayout(root: string, board: string): Promise<Layout | null> {
+  try {
+    return parseLayout(await readFile(join(dirOf(root, board), LAYOUT_FILE), 'utf8'), board);
+  } catch {
+    return null;
+  }
+}
+
+const saveLayout = (root: string, board: string, layout: Layout) => writeAtomic(join(dirOf(root, board), LAYOUT_FILE), serializeLayout(layout));
+
+function imageBytes(content: string, ext?: string): { bytes: Buffer; ext: string } | null {
+  const match = DATA_URL.exec(content);
+  if (!match) {
+    return null;
+  }
+  const mimeExt = Object.entries(IMAGE_MIME).find(([, mime]) => mime === match[1])?.[0];
+  const chosen = ext && extOfImage(`x.${ext}`) ? ext : mimeExt;
+  const bytes = Buffer.from(match[2], 'base64');
+
+  return chosen && bytes.length <= MAX_IMAGE_BYTES ? { bytes, ext: chosen } : null;
+}
+
+async function contentOf(root: string, board: string, placed: Placement): Promise<string> {
+  try {
+    const file = join(dirOf(root, board), placed.source);
+    if (placed.kind !== ItemKind.Image) {
+      return await readFile(file, 'utf8');
+    }
+    const ext = placed.source.split('.').pop()!;
+
+    return `data:${IMAGE_MIME[ext] ?? 'image/png'};base64,${(await readFile(file)).toString('base64')}`;
+  } catch {
+    return '';
+  }
+}
+
+async function loadBoard(root: string, id: string): Promise<Board | null> {
+  const layout = await readLayout(root, id);
+  if (!layout) {
+    return null;
+  }
+  const items = await Promise.all(layout.items.map(async (placed) => ({ ...placed, content: await contentOf(root, id, placed) })));
+
+  return { id, title: layout.title, items };
+}
+
+async function list(root: string): Promise<Board[]> {
+  const entries = await readdir(join(root, BOARDS_DIR), { withFileTypes: true }).catch(() => []);
+  const boards = await Promise.all(entries.filter((one) => one.isDirectory() && isSafeId(one.name)).map((one) => loadBoard(root, one.name)));
+
+  return boards.filter((one): one is Board => one !== null).sort((a, b) => a.title.localeCompare(b.title));
+}
+
+async function create(root: string, title: string): Promise<Reply> {
+  const taken = new Set((await readdir(join(root, BOARDS_DIR)).catch(() => [])) as string[]);
+  const id = slug(title, (one) => taken.has(one));
+  await saveLayout(root, id, { title: title.trim() || 'Untitled board', items: [] });
+
+  return { ok: true, board: { id, title: title.trim() || 'Untitled board', items: [] } };
+}
+
+async function add(root: string, board: string, input: NewItem): Promise<Reply> {
+  const layout = await readLayout(root, board);
+  if (!layout) {
+    return fail(UNKNOWN_BOARD);
+  }
+  const spec = KINDS[input.kind];
+  if (!spec || !spec.valid(input.content)) {
+    return fail(`Invalid ${input.kind} content`);
+  }
+  const id = input.id ?? `${input.kind}-${Math.random().toString(36).slice(2, 8)}`;
+  if (!isSafeId(id) || layout.items.some((one) => one.id === id)) {
+    return fail(isSafeId(id) ? 'This item id is taken' : UNSAFE);
+  }
+  const image = input.kind === ItemKind.Image ? imageBytes(input.content, input.ext) : null;
+  if (input.kind === ItemKind.Image && !image) {
+    return fail('Image must be a png, jpg, webp, gif or svg data url under 8 MB');
+  }
+  const size = { w: input.w ?? spec.size.w, h: input.h ?? spec.size.h };
+  const slot = nextSlot(layout.items);
+  const placed: Placement = { id, kind: input.kind, x: input.x ?? slot.x, y: input.y ?? slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? spec.ext}` };
+  await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? input.content);
+  await saveLayout(root, board, { ...layout, items: [...layout.items, placed] });
+
+  return { ok: true, item: { ...placed, content: input.content } };
+}
+
+async function update(root: string, board: string, id: string, patch: Patch): Promise<Reply> {
+  const layout = await readLayout(root, board);
+  const placed = layout?.items.find((one) => one.id === id);
+  if (!layout || !placed) {
+    return fail(layout ? 'This item does not exist' : UNKNOWN_BOARD);
+  }
+  const next: Placement = { ...placed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author };
+  if (patch.content !== undefined) {
+    if (!KINDS[placed.kind].valid(patch.content)) {
+      return fail(`Invalid ${placed.kind} content`);
+    }
+    const image = placed.kind === ItemKind.Image ? imageBytes(patch.content, placed.source.split('.').pop()) : null;
+    if (placed.kind === ItemKind.Image && !image) {
+      return fail('Image must keep its format and stay under 8 MB');
+    }
+    await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? patch.content);
+  }
+  await saveLayout(root, board, { ...layout, items: layout.items.map((one) => (one.id === id ? next : one)) });
+
+  return { ok: true, item: { ...next, content: patch.content ?? (await contentOf(root, board, next)) } };
+}
+
+async function edit(root: string, board: string, change: (layout: Layout) => Layout | Promise<Layout>): Promise<Reply> {
+  const layout = await readLayout(root, board);
+  if (!layout) {
+    return fail(UNKNOWN_BOARD);
+  }
+  await saveLayout(root, board, await change(layout));
+
+  return { ok: true };
+}
+
+async function removeItems(root: string, board: string, ids: string[]): Promise<Reply> {
+  return edit(root, board, async (layout) => {
+    const gone = layout.items.filter((one) => ids.includes(one.id));
+    await Promise.all(gone.map((one) => rm(join(dirOf(root, board), one.source), { force: true })));
+
+    return { ...layout, items: layout.items.filter((one) => !ids.includes(one.id)) };
+  });
+}
+
+const orderedBy = (items: Placement[], ids: string[]): Placement[] => [...ids.flatMap((id) => items.filter((one) => one.id === id)), ...items.filter((one) => !ids.includes(one.id))];
+
+const boardOf = (ask: Ask): string | null => ('board' in ask ? ask.board : null);
+
+async function unfurled(root: string, board: string, id: string, fetcher: Fetch): Promise<Reply> {
+  const read = await loadBoard(root, board);
+  const item = read?.items.find((one) => one.id === id);
+  const link = item && parseLink(item.content);
+  if (!link) {
+    return fail('This item is not a link');
+  }
+
+  return update(root, board, id, { content: JSON.stringify(await unfurl(fetcher, link)) });
+}
+
+const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
+  switch (ask.op) {
+    case 'list':
+      return { ok: true, boards: await list(root) };
+    case 'create':
+      return create(root, ask.title);
+    case 'rename':
+      return edit(root, ask.board, (layout) => ({ ...layout, title: ask.title.trim() || layout.title }));
+    case 'delete':
+      await rm(dirOf(root, ask.board), { recursive: true, force: true });
+
+      return { ok: true };
+    case 'add':
+      return add(root, ask.board, ask.item);
+    case 'update':
+      return update(root, ask.board, ask.id, ask.patch);
+    case 'place':
+      return edit(root, ask.board, (layout) => {
+        const boxes = new Map(ask.boxes.map((box) => [box.id, pickBox(box)]));
+
+        return { ...layout, items: layout.items.map((one) => ({ ...one, ...boxes.get(one.id) })) };
+      });
+    case 'order':
+      return edit(root, ask.board, (layout) => ({ ...layout, items: orderedBy(layout.items, ask.ids) }));
+    case 'remove':
+      return removeItems(root, ask.board, ask.ids);
+    case 'unfurl':
+      return unfurled(root, ask.board, ask.id, fetcher);
+  }
+};
+
+const pickBox = ({ x, y, w, h }: Box): Box => ({ x, y, w, h });
+
+const noNetwork: Fetch = () => Promise.reject(new Error('offline'));
+
+export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork): Promise<Reply> {
+  const board = boardOf(ask);
+  if (board !== null && !isSafeId(board)) {
+    return fail(UNSAFE);
+  }
+  if (ask.op === 'add' && ask.item.id !== undefined && !isSafeId(ask.item.id)) {
+    return fail(UNSAFE);
+  }
+  if (ask.op === 'list') {
+    return run(root, ask, fetcher);
+  }
+
+  return serial(`${root}:${board ?? 'boards'}`, () => run(root, ask, fetcher)).catch((error) => fail(error instanceof Error ? error.message : String(error)));
+}

@@ -22,6 +22,8 @@ export enum AgentEventKind {
   Failed = 'failed'
 }
 
+export const INTERRUPTED = 'interrupted';
+
 export type Picture = { mimeType: string; data: string };
 
 export type ImageRef = { hash: string; mimeType: string };

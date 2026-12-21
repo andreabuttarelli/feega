@@ -7,7 +7,7 @@ export const focus = $state<{ slug: string | null; overlay: boolean; pinned: boo
 let before: Record<string, boolean> = {};
 
 export function track(chats: ChatRow[]) {
-  focus.unread = untrack(() => tally(focus.unread, finished(before, chats), focus.overlay ? focus.slug : null));
+  focus.unread = untrack(() => tally(focus.unread, finished(before, chats), focus.overlay && focus.slug ? [focus.slug] : []));
   before = runningOf(chats);
 }
 

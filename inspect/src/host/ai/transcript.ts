@@ -20,7 +20,7 @@ export enum PeerKind {
 
 export type ConnectAction = { label: string; toolkit: string };
 
-export type PeerFrom = { slug: string; name: string; provider: string };
+export type PeerFrom = { slug: string; name: string; provider: string; chat?: string };
 
 export type Item =
   | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; imported?: true }
@@ -33,7 +33,7 @@ export type Item =
   | { kind: ItemKind.Note; text: string }
   | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string };
 
-const CANCELLED = 'cancelled';
+export const CANCELLED = 'cancelled';
 export const STOPPED = 'Stopped';
 
 const grown = (items: Item[], kind: ItemKind.Agent | ItemKind.Thought, text: string): Item[] => {
