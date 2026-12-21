@@ -67,6 +67,12 @@ Claude Code, Codex and Pi need a small open-source adapter. Feega downloads it o
 
 The download happens in the **connect Feega to your agents** onboarding step, which shows "Feega downloads the Claude Code connector from npm" with its progress, or the first time you open a chat with that agent, which shows **Connecting…**. It needs Node.js with `npm` and a network connection once. If either is missing, the chat shows the reason with a **Retry** button. When Feega updates an adapter version, the old one is deleted.
 
+### Which Claude Code and Codex it runs
+
+For Claude Code and Codex, Feega runs **your own installed command line tool**, found on your `PATH`, whenever it is recent enough (Claude Code 2.1.327 or newer, Codex 0.177.4 or newer) and a short start-up check passes: Feega starts the agent, initializes it and reads its model list, without sending a prompt. Your login, settings, MCP servers, skills and saved sessions are the ones your terminal uses, and the models offered are the ones your tool offers, so updating the tool updates the models.
+
+Only when you have none, or yours is too old or fails the check, Feega installs its own copy of the tool next to the adapter, in the same storage folder. That copy is a few hundred megabytes. When your own tool is used, Feega skips that download. Feega never changes your install and never runs an update for you.
+
 ## Talk to the website
 
 Select an element in the preview, then write. The element is attached to your message as a chip with its file, line and selector, and how widely it is shared. Remove the chip with the **×** to send the message without it.

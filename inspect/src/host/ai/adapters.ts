@@ -3,11 +3,16 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { ADAPTED, adapterOf, type AcpId } from './acp-agents';
 import type { Launch } from './agent-session';
+import { badKey, pathDirs, findOwnCli, usableOwn, type OwnCli, type OwnCliSpec } from './own-cli';
 
 export const NPM_MISSING = 'npm was not found. Install Node.js from nodejs.org, then retry.';
 export const OFFLINE = 'Could not reach npm. Check your connection, then retry.';
 
 const READY_MARKER = '.feega-ready';
+const BAD_FILE = 'own-cli-bad.json';
+const LEAN = 'lean';
+const FULL = 'full';
+const NO_BINARY_FLAG = '--omit=optional';
 const NETWORK_CODES = ['ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNREFUSED', 'ECONNRESET', 'network'];
 const NPM_FLAGS = ['--no-audit', '--no-fund', '--no-progress', '--loglevel=error'];
 
@@ -15,11 +20,16 @@ export type Adapters = {
   ready: (id: AcpId) => boolean;
   install: (id: AcpId) => Promise<void>;
   launch: (id: AcpId) => Launch;
+  runtime: (id: AcpId) => Runtime;
 };
+
+export type Runtime = ({ kind: 'own' } & OwnCli) | { kind: 'private' };
 
 export type NodeRuntime = { command: string; env: Record<string, string> };
 
-export type AdapterDeps = { dir: string; node: NodeRuntime; npm: (args: string[]) => Promise<void> };
+export type AdapterDeps = { dir: string; node: NodeRuntime; npm: (args: string[]) => Promise<void>; own?: (spec: OwnCliSpec) => OwnCli | null; smoke?: (launch: Launch) => Promise<boolean> };
+
+export const ownFromPath = (spec: OwnCliSpec): OwnCli | null => findOwnCli(spec, pathDirs(process.env.PATH));
 
 export const explain = (code: number | string | null, stderr: string): string => {
   if (code === 'ENOENT') {
@@ -41,7 +51,7 @@ export const runNpm = (args: string[]): Promise<void> =>
     child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(explain(code, stderr)))));
   });
 
-export const adapters = ({ dir, node, npm }: AdapterDeps): Adapters => {
+export const adapters = ({ dir, node, npm, own = ownFromPath, smoke }: AdapterDeps): Adapters => {
   const installing = new Map<AcpId, Promise<void>>();
 
   const spec = (id: AcpId) => {
@@ -60,7 +70,38 @@ export const adapters = ({ dir, node, npm }: AdapterDeps): Adapters => {
 
   const prefixOf = (id: AcpId): string => join(dir, folderOf(id));
 
-  const ready = (id: AcpId): boolean => existsSync(join(prefixOf(id), READY_MARKER));
+  const badPath = join(dir, BAD_FILE);
+
+  const bad = (): string[] => {
+    try {
+      return JSON.parse(readFileSync(badPath, 'utf8')) as string[];
+    } catch {
+      return [];
+    }
+  };
+
+  const remember = (cli: OwnCli) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(badPath, JSON.stringify([...bad(), badKey(cli)]));
+  };
+
+  const usable = (id: AcpId): OwnCli | null => {
+    const spec = adapterOf(id)?.own;
+
+    return spec ? usableOwn(own(spec), spec, bad()) : null;
+  };
+
+  const markerOf = (id: AcpId): string | null => {
+    const file = join(prefixOf(id), READY_MARKER);
+
+    return existsSync(file) ? readFileSync(file, 'utf8') : null;
+  };
+
+  const ready = (id: AcpId): boolean => {
+    const marker = markerOf(id);
+
+    return marker !== null && (marker !== LEAN || usable(id) !== null);
+  };
 
   const prune = () => {
     const pinned = new Set(ADAPTED.map(folderOf));
@@ -69,15 +110,27 @@ export const adapters = ({ dir, node, npm }: AdapterDeps): Adapters => {
       .forEach((name) => rmSync(join(dir, name), { recursive: true, force: true }));
   };
 
-  const run = async (id: AcpId) => {
-    mkdirSync(dir, { recursive: true });
-    prune();
+  const put = async (id: AcpId, mode: typeof LEAN | typeof FULL) => {
     rmSync(prefixOf(id), { recursive: true, force: true });
     const { pkg, version, overrides } = spec(id);
     mkdirSync(prefixOf(id), { recursive: true });
     writeFileSync(join(prefixOf(id), 'package.json'), JSON.stringify({ name: 'feega-adapter', private: true, dependencies: { [pkg]: version }, ...(overrides && { overrides }) }));
-    await npm(['install', '--prefix', prefixOf(id), ...NPM_FLAGS]);
-    writeFileSync(join(prefixOf(id), READY_MARKER), '');
+    await npm(['install', '--prefix', prefixOf(id), ...NPM_FLAGS, ...(mode === LEAN ? [NO_BINARY_FLAG] : [])]);
+    writeFileSync(join(prefixOf(id), READY_MARKER), mode);
+  };
+
+  const run = async (id: AcpId) => {
+    mkdirSync(dir, { recursive: true });
+    prune();
+    const cli = usable(id);
+    if (!cli) {
+      return put(id, FULL);
+    }
+    await put(id, LEAN);
+    if (smoke && !(await smoke(launch(id)))) {
+      remember(cli);
+      await put(id, FULL);
+    }
   };
 
   const install = (id: AcpId): Promise<void> => {
@@ -86,12 +139,21 @@ export const adapters = ({ dir, node, npm }: AdapterDeps): Adapters => {
     return running;
   };
 
-  const launch = (id: AcpId): Launch => {
+  function launch(id: AcpId): Launch {
     const root = join(prefixOf(id), 'node_modules', spec(id).pkg);
     const { bin } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { bin: string | Record<string, string> };
     const entry = typeof bin === 'string' ? bin : Object.values(bin)[0];
-    return { command: node.command, args: [join(root, entry)], env: node.env };
+    const cli = usable(id);
+    const own = adapterOf(id)?.own;
+
+    return { command: node.command, args: [join(root, entry)], env: cli && own ? { ...node.env, [own.env]: cli.path } : node.env };
+  }
+
+  const runtime = (id: AcpId): Runtime => {
+    const cli = usable(id);
+
+    return cli ? { kind: 'own', ...cli } : { kind: 'private' };
   };
 
-  return { ready, install, launch };
+  return { ready, install, launch, runtime };
 };

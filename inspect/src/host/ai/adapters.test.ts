@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AcpId, adapterOf } from './acp-agents';
-import { adapters, explain, NPM_MISSING, OFFLINE } from './adapters';
+import { adapters, explain, NPM_MISSING, OFFLINE, type AdapterDeps } from './adapters';
 
 const NODE = { command: '/node', env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-function setup(fail?: Error) {
+function setup(fail?: Error, extra: Partial<AdapterDeps> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'adapters-'));
   const calls: string[][] = [];
   const npm = async (args: string[]) => {
@@ -22,7 +22,7 @@ function setup(fail?: Error) {
     mkdirSync(join(root, 'dist'), { recursive: true });
     writeFileSync(join(root, 'package.json'), JSON.stringify({ bin: { tool: 'dist/index.js' } }));
   };
-  return { dir, calls, store: adapters({ dir, node: NODE, npm }) };
+  return { dir, calls, store: adapters({ dir, node: NODE, npm, own: () => null, ...extra }) };
 }
 
 describe('the adapter store', () => {
@@ -96,5 +96,69 @@ describe('what an install failure tells the user', () => {
 
   it('keeps the last line of npm otherwise', () => {
     expect(explain(1, 'npm error first\nnpm error E404 not found')).toBe('npm error E404 not found');
+  });
+});
+
+const OWN = { path: '/home/me/.local/bin/claude', version: '2.1.354' };
+const OWN_ENV = 'CLAUDE_CODE_EXECUTABLE';
+
+describe('the user\'s own Claude Code', () => {
+  it('is used when it is recent enough, and the private copy is not downloaded', async () => {
+    const t = setup(undefined, { own: () => OWN, smoke: async () => true });
+
+    await t.store.install(AcpId.Claude);
+
+    expect(t.calls[0]).toContain('--omit=optional');
+    expect(t.store.ready(AcpId.Claude)).toBe(true);
+    expect(t.store.launch(AcpId.Claude).env).toMatchObject({ [OWN_ENV]: OWN.path });
+    expect(t.store.runtime(AcpId.Claude)).toEqual({ kind: 'own', ...OWN });
+  });
+
+  it('falls back to the private copy when it is older than the minimum', async () => {
+    const t = setup(undefined, { own: () => ({ ...OWN, version: '2.1.100' }), smoke: async () => true });
+
+    await t.store.install(AcpId.Claude);
+
+    expect(t.calls[0]).not.toContain('--omit=optional');
+    expect(t.store.launch(AcpId.Claude).env).not.toHaveProperty(OWN_ENV);
+    expect(t.store.runtime(AcpId.Claude)).toEqual({ kind: 'private' });
+  });
+
+  it('falls back when there is none, and installs the private copy', async () => {
+    const t = setup(undefined, { own: () => null, smoke: async () => true });
+
+    await t.store.install(AcpId.Claude);
+
+    expect(t.calls[0]).not.toContain('--omit=optional');
+    expect(t.store.launch(AcpId.Claude).env).not.toHaveProperty(OWN_ENV);
+  });
+
+  it('falls back and remembers the version when the smoke test fails', async () => {
+    const t = setup(undefined, { own: () => OWN, smoke: async (launch) => !launch.env?.[OWN_ENV] });
+
+    await t.store.install(AcpId.Claude);
+
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[1]).not.toContain('--omit=optional');
+    expect(t.store.launch(AcpId.Claude).env).not.toHaveProperty(OWN_ENV);
+    expect(t.store.ready(AcpId.Claude)).toBe(true);
+  });
+
+  it('is no longer ready when the own copy goes away and only a lean install exists', async () => {
+    let own: typeof OWN | null = OWN;
+    const t = setup(undefined, { own: () => own, smoke: async () => true });
+    await t.store.install(AcpId.Claude);
+
+    own = null;
+
+    expect(t.store.ready(AcpId.Claude)).toBe(false);
+  });
+
+  it('is not used for an agent that has no own binary rule', async () => {
+    const t = setup(undefined, { own: () => OWN, smoke: async () => true });
+
+    await t.store.install(AcpId.Pi);
+
+    expect(t.calls[0]).not.toContain('--omit=optional');
   });
 });
