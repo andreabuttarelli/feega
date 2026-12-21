@@ -25,8 +25,6 @@
   import { ElementState } from '@feega/live-edit/element-state';
   import type { Styles } from './controls';
   import X from '@lucide/svelte/icons/x';
-  import PanelLeft from '@lucide/svelte/icons/panel-left';
-  import PanelRight from '@lucide/svelte/icons/panel-right';
   import { onMount, tick, untrack } from 'svelte';
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
