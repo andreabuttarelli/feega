@@ -26,7 +26,9 @@ type Project = { files: ProjectFiles; collections: Collection[] };
 
 const refused = (reason: string): EntryReply => ({ ok: false, reason });
 
-const clean = (path: string): boolean => !path.split('/').includes('..') && !path.startsWith('/');
+const ESCAPING_PATH = /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^[a-zA-Z]:|\\/;
+
+const clean = (path: string): boolean => !ESCAPING_PATH.test(path);
 
 export function collectionsHost({ root, appRoot, today, saveImage, showImage }: Deps) {
   let known: { at: number; project: Promise<Project> } | null = null;

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('./App.svelte', import.meta.url), 'utf8');
 
-const NOTICE_TEST_IDS = ['no-source', 'skill-hint', 'font-notice', 'remote-write', 'status'];
+const NOTICE_TEST_IDS = ['no-source', 'skill-hint', 'telemetry-notice', 'font-notice', 'remote-write', 'status'];
 const STACK = /<div class="notices"[^>]*>([\s\S]*?)\n      <\/div>\n    <\/div>\n    \{#if bottomPanel/;
 const NOTICE_BOTTOM_RULE = /\.notice(?!s)[\w.]*\s*\{[^}]*\bbottom:/;
 const STACK_RULE = /\n  \.notices\s*\{([^}]*)\}/;

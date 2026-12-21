@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type OpenAgent } from '../../ai/agent-session';
-import type { Policy } from '../../ai/permission-policy';
+import type { Stance } from '../../ai/permission-policy';
 import { directFiles } from './direct-files';
 import type { RunFiles } from './run-files';
 import { appendRecord, eventsOf, lastOf, readRecords } from './run-log';
@@ -35,7 +35,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
 
   let meta: RunMeta = { chat: spec.chat, pid: process.pid, cwd: spec.cwd, startedAt: now(), phase: RunPhase.Starting, endedAt: null, sessionId: null };
   let last = lastOf(files.log);
-  let policy: Policy = spec.policy;
+  let policy: Stance = spec.policy;
   let host: Host | null = null;
   let session: AgentSession | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;

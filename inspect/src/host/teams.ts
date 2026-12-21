@@ -4,6 +4,7 @@ import type { AppsApi } from './apps-host';
 import type { GithubApi } from './github-account';
 import type { ProfileApi } from './onboarding-profile';
 import type { InviteApi } from './invite/invite-api';
+import type { PageShareApi } from './data/page-share';
 
 export const TEAM_PAGE_PATH = '/app/team';
 
@@ -17,6 +18,7 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   siteEdit?: TeamApi;
   figma?: FigmaApi;
   apps?: AppsApi;
+  pageShares?: PageShareApi;
 };
 
 export const teamPageUrl = (base: string): string => `${base}${TEAM_PAGE_PATH}`;

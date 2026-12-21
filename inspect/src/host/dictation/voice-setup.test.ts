@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DictationState, ToView, type ViewMessage } from '../../messages';
 import { voiceSetup, type SetupPort } from './voice-setup';
+import type { VoiceDownload } from '../../messages';
 
 const HOME = '/home/u';
 const MODEL_DIR = `${HOME}/.feega/whisper`;
@@ -9,16 +10,17 @@ const CLI = '/opt/homebrew/bin/whisper-cli';
 const BREW = '/opt/homebrew/bin/brew';
 const MODEL_PATH = `${MODEL_DIR}/ggml-base.bin`;
 
-type Options = { platform?: NodeJS.Platform; files?: string[]; binding?: 'present' | 'installs' | 'fails'; brew?: boolean; download?: { bytes: number; sha256: string }; installs?: boolean; auto?: boolean; locked?: boolean; hold?: Promise<void>; apple?: boolean };
+type Options = { platform?: NodeJS.Platform; files?: string[]; binding?: 'present' | 'installs' | 'fails'; brew?: boolean; download?: { bytes: number; sha256: string }; installs?: boolean; consent?: boolean; locked?: boolean; hold?: Promise<void>; apple?: boolean };
 
 function rig(options: Options = {}) {
-  const { platform = 'darwin', files = [], binding = 'fails', brew = true, download = { bytes: MODEL.bytes, sha256: MODEL.sha256 }, installs = true, auto = true, locked = false, hold, apple = false } = options;
+  const { platform = 'darwin', files = [], binding = 'fails', brew = true, download = { bytes: MODEL.bytes, sha256: MODEL.sha256 }, installs = true, consent = true, locked = false, hold, apple = false } = options;
   const lock = { held: locked, taken: 0, released: 0 };
   const engine = { loadable: binding === 'present', installs: 0 };
   const present = new Set(files);
   const posted: ViewMessage[] = [];
   const calls: string[][] = [];
   const downloads: string[] = [];
+  const offers: VoiceDownload[][] = [];
   const port: SetupPort = {
     platform,
     whisper: {
@@ -31,7 +33,7 @@ function rig(options: Options = {}) {
       remove: async (path) => void present.delete(path)
     },
     apple: async () => apple,
-    autoSetup: auto,
+    offer: (downloads) => void offers.push(downloads),
     lock: {
       take: async () => {
         if (lock.held) {
@@ -47,6 +49,7 @@ function rig(options: Options = {}) {
       }
     },
     model: MODEL,
+    engineSource: { what: 'npm packages @fugood/whisper.node', bytes: 5_000_000 },
     binding: {
       ready: async () => engine.loadable,
       install: async () => {
@@ -80,7 +83,21 @@ function rig(options: Options = {}) {
   const last = () => posted.at(-1) as Extract<ViewMessage, { kind: ToView.Dictation }>;
   const keptModel = () => [...present].some((path) => path.includes('ggml-base'));
 
-  return { setup: voiceSetup(port), posted, calls, engine, downloads, lock, states, percents, last, keptModel };
+  const raw = voiceSetup(port);
+  const setup = {
+    ...raw,
+    ready: async () => {
+      const ready = await raw.ready();
+      if (ready || !consent || offers.length === 0) {
+        return ready;
+      }
+      await raw.accept();
+
+      return false;
+    }
+  };
+
+  return { setup, raw, offers, posted, calls, engine, downloads, lock, states, percents, last, keptModel };
 }
 
 const READY_FILES = [CLI, MODEL_PATH];
@@ -178,52 +195,71 @@ describe('the one-time setup', () => {
 
 });
 
-describe('the background setup at session start', () => {
+describe('the download that needs a yes', () => {
   const notices = (t: ReturnType<typeof rig>) => t.posted.flatMap((m) => (m.kind === ToView.Dictation && m.notice ? [m.notice] : []));
 
-  it('starts by itself when setup is needed, and ends ready without a notice', async () => {
+  it('offers the model before it downloads anything, naming what, where and how big', async () => {
     const t = rig({ files: [CLI] });
-    await t.setup.auto();
 
-    expect(t.downloads).toEqual([MODEL.url]);
-    expect(t.last().state).toBe(DictationState.Ready);
-    expect(notices(t)).toEqual([]);
-  });
+    expect(await t.raw.ready()).toBe(false);
 
-  it('shows the progress while it runs', async () => {
-    const t = rig({ files: [CLI] });
-    await t.setup.auto();
-
-    expect(t.percents()).toEqual([0, 50, 100]);
-  });
-
-  it('does nothing when voice is already ready', async () => {
-    const t = rig({ files: READY_FILES });
-    await t.setup.auto();
-
-    expect(t.posted).toEqual([]);
+    expect(t.offers).toEqual([[{ what: 'Whisper model', source: 'models.test', bytes: MODEL.bytes }]]);
+    expect(t.downloads).toEqual([]);
     expect(t.lock.taken).toBe(0);
   });
 
-  it('does nothing when auto setup is disabled', async () => {
-    const t = rig({ files: [CLI], auto: false });
-    await t.setup.auto();
+  it('offers the npm packages when the engine is missing', async () => {
+    const t = rig({ files: [MODEL_PATH], platform: 'linux', binding: 'installs' });
+    await t.raw.ready();
 
-    expect(t.downloads).toEqual([]);
-    expect(t.calls).toEqual([]);
-    expect(t.posted).toEqual([]);
+    expect(t.offers).toEqual([[{ what: 'Voice engine', source: 'npm packages @fugood/whisper.node', bytes: 5_000_000 }]]);
   });
 
-  it('runs once when Talk is clicked while it runs', async () => {
+  it('names Homebrew as the fallback on a Mac', async () => {
+    const t = rig({ files: [MODEL_PATH] });
+    await t.raw.ready();
+
+    expect(t.offers[0][0].source).toContain('Homebrew');
+  });
+
+  it('downloads once the user accepts, and is ready after', async () => {
     const t = rig({ files: [CLI] });
-    await Promise.all([t.setup.auto(), t.setup.ready()]);
+    await t.raw.ready();
+
+    await t.raw.accept();
 
     expect(t.downloads).toEqual([MODEL.url]);
+    expect(await t.raw.ready()).toBe(true);
   });
 
-  it('runs once when started twice', async () => {
+  it('downloads nothing and takes no lock while the card is not answered', async () => {
+    const t = rig({ files: [CLI], consent: false });
+
+    expect(await t.setup.ready()).toBe(false);
+    expect(t.downloads).toEqual([]);
+    expect(t.calls).toEqual([]);
+    expect(t.engine.installs).toBe(0);
+    expect(t.lock.taken).toBe(0);
+  });
+
+  it('does not ask when voice is ready', async () => {
+    const t = rig({ files: READY_FILES });
+    await t.setup.ready();
+
+    expect(t.offers).toEqual([]);
+  });
+
+  it('never downloads just because the view asked how the button looks', async () => {
     const t = rig({ files: [CLI] });
-    await Promise.all([t.setup.auto(), t.setup.auto()]);
+    await t.setup.readiness();
+
+    expect(t.offers).toEqual([]);
+    expect(t.downloads).toEqual([]);
+  });
+
+  it('runs once when Talk is clicked twice at the same time', async () => {
+    const t = rig({ files: [CLI] });
+    await Promise.all([t.setup.ready(), t.setup.ready()]);
 
     expect(t.downloads).toEqual([MODEL.url]);
   });
@@ -231,7 +267,7 @@ describe('the background setup at session start', () => {
   it('reports setting up to a view that opens mid-run', async () => {
     let release = () => {};
     const t = rig({ files: [CLI], hold: new Promise<void>((resolve) => (release = resolve)) });
-    const running = t.setup.auto();
+    const running = t.setup.ready();
     await vi.waitFor(() => expect(t.downloads.length).toBe(1));
 
     expect(await t.setup.readiness()).toBe(DictationState.SettingUp);
@@ -239,61 +275,24 @@ describe('the background setup at session start', () => {
     await running;
   });
 
-  it('stays quiet when brew is missing', async () => {
+  it('explains what is missing when brew is missing', async () => {
     const t = rig({ files: [MODEL_PATH], brew: false });
-    await t.setup.auto();
-
-    expect(notices(t)).toEqual([]);
-    expect(t.last().state).toBe(DictationState.NeedsSetup);
-  });
-
-  it('stays quiet when the download fails', async () => {
-    const t = rig({ files: [CLI], download: { bytes: 10, sha256: 'nope' } });
-    await t.setup.auto();
-
-    expect(notices(t)).toEqual([]);
-    expect(t.keptModel()).toBe(false);
-  });
-
-  it('explains what is missing on the click after a quiet failure', async () => {
-    const t = rig({ files: [MODEL_PATH], brew: false });
-    await t.setup.auto();
     await t.setup.ready();
 
-    expect(t.last().notice).toContain('brew install whisper-cpp');
+    expect(notices(t).join(' ')).toContain('brew install whisper-cpp');
   });
 
-  it('explains a failure that ends after the click joined the run', async () => {
-    const t = rig({ files: [MODEL_PATH], brew: false });
-    await Promise.all([t.setup.auto(), t.setup.ready()]);
+  it('takes the lock and releases it when the run ends or fails', async () => {
+    const ok = rig({ files: [CLI] });
+    await ok.setup.ready();
+    const failed = rig({ files: [CLI], download: { bytes: 10, sha256: 'nope' } });
+    await failed.setup.ready();
 
-    expect(t.last().notice).toContain('brew install whisper-cpp');
+    expect([ok.lock.taken, ok.lock.released, failed.lock.taken, failed.lock.released]).toEqual([1, 1, 1, 1]);
+    expect(failed.keptModel()).toBe(false);
   });
 
-  it('does not run when another window holds the lock', async () => {
-    const t = rig({ files: [CLI], locked: true });
-    await t.setup.auto();
-
-    expect(t.downloads).toEqual([]);
-    expect(notices(t)).toEqual([]);
-  });
-
-  it('takes the lock and releases it when the run ends', async () => {
-    const t = rig({ files: [CLI] });
-    await t.setup.auto();
-
-    expect(t.lock.taken).toBe(1);
-    expect(t.lock.released).toBe(1);
-  });
-
-  it('releases the lock when the run fails', async () => {
-    const t = rig({ files: [CLI], download: { bytes: 10, sha256: 'nope' } });
-    await t.setup.auto();
-
-    expect(t.lock.released).toBe(1);
-  });
-
-  it('does not download when a click finds another window setting up', async () => {
+  it('does not download when another window is setting up', async () => {
     const t = rig({ files: [CLI], locked: true });
     await t.setup.ready();
 
@@ -308,7 +307,7 @@ describe('Apple speech instead of Whisper', () => {
 
   it('downloads and installs nothing at startup when Apple speech works', async () => {
     const t = rig({ apple: true });
-    await t.setup.auto();
+    await t.setup.ready();
 
     expect(t.engine.installs).toBe(0);
     expect(t.downloads).toEqual([]);
@@ -326,7 +325,7 @@ describe('Apple speech instead of Whisper', () => {
 
   it('still sets Whisper up when Apple speech is not available', async () => {
     const t = rig({ apple: false, binding: 'installs' });
-    await t.setup.auto();
+    await t.setup.ready();
 
     expect(t.downloads).toEqual([MODEL.url]);
   });

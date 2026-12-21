@@ -6,13 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AdapterState, AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
-import { aiChat, MAX_LIVE, type ChatRecord, type ChatRuns } from './ai-chat';
+import { chatFiles, type ChatFiles } from '../chats/chat-files';
+import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type ChatRuns } from './ai-chat';
 import { imageStore } from './image-store';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ItemKind } from './transcript';
+import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
 import { Policy } from './permission-policy';
 import { basename } from 'node:path';
 import type { Alert } from './agent-alert';
@@ -36,9 +38,11 @@ const eventually = async (check: () => boolean) => {
 
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; projects?: string[] };
+type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number };
 
-function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, projects, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+let runnerAutos = 0;
+
+function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -92,7 +96,9 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     write: async (path) => void writes.push(path),
     record: async (path) => void recorded.push(path),
     runs,
-    policy: { get: () => Policy.Ask, set: () => undefined },
+    policy: { get: () => Policy.Ask, set: () => undefined, runnerAuto: () => void (runnerAutos += 1) },
+    spend,
+    approvalExpiryMs: approvalMs === undefined ? undefined : () => approvalMs,
     store: { load: () => stored, save: (records) => void (stored = records) },
     now: () => ++clock,
     newId: () => `chat-${++ids}`,
@@ -104,13 +110,15 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     mcp: (_chat, agent) => (mcpFor.push(agent), [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]),
     agents: async () => [],
     skills,
+    memory,
+    archive,
     projects: projects ? () => [root, ...projects] : undefined,
     idleMs
   });
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -166,6 +174,58 @@ describe('switching the provider mid-chat', () => {
     const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
     expect(reply).toContain('make the title shorter');
     expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});
+
+describe('chats that outlive the list', () => {
+  const said = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+  const old = (i: number): ChatRecord => ({ id: `old-${i}`, agent: AcpId.OpenCode, title: `old ${i}`, createdAt: i, updatedAt: i, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.User, text: `question ${i}`, context: null }] });
+
+  it('keeps the raw transcript of a chat on disk once the turn ends', async () => {
+    const t = setup({ archive: chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-'))) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    const kept = await t.archive!.read('chat-1');
+    expect(kept.some((item) => item.kind === ItemKind.User && item.text === 'echo')).toBe(true);
+    t.chat.close();
+  });
+
+  it('hands the new provider a summary that points to the raw transcript', async () => {
+    const t = setup({ archive: chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-'))) });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('make the title shorter', null);
+    await done(t, 1);
+
+    await t.chat.switchAgent(AcpId.Grok);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+
+    expect(said(t)).toContain('.feega/chats/chat-1.jsonl');
+    expect(said(t)).toContain('make the title shorter');
+    t.chat.close();
+  });
+
+  it('moves the chats past the live limit to the archive instead of dropping them', async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-')));
+    const t = setup({ archive: files, saved: Array.from({ length: LIVE_CHATS + 2 }, (_, i) => old(i)) });
+    t.chat.list();
+
+    await t.chat.start(AcpId.OpenCode);
+    await eventually(() => t.saved().length > 0);
+    const archived = async () => Object.values(await files.index()).filter((row) => row.archived);
+    for (let tries = 0; tries < 500 && (await archived()).length < 3; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    expect(t.saved()).toHaveLength(LIVE_CHATS);
+    const index = await files.index();
+    expect(Object.values(index).filter((row) => row.archived).map((row) => row.id).sort()).toEqual(['old-0', 'old-1', 'old-2']);
+    expect(await files.read('old-0')).toHaveLength(1);
+    expect((await files.search('question 1', 100)).map((hit) => [hit.id, hit.archived])).toContainEqual(['old-1', true]);
     t.chat.close();
   });
 });
@@ -297,6 +357,36 @@ describe('what the agent can see', () => {
     await done(t, 2);
 
     expect(said(t).split('SKILLS FOR opencode')).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('gives the agent its memory on the first message and again only when the memory changed', async () => {
+    let memory = 'MEMORY ONE';
+    const t = setup({ memory: async () => memory });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+    memory = 'MEMORY TWO';
+    await t.chat.send('echo', null);
+    await done(t, 3);
+
+    expect(said(t).split('MEMORY ONE')).toHaveLength(2);
+    expect(said(t).split('MEMORY TWO')).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('asks for the memory of the agent the chat belongs to', async () => {
+    const asked: (string | null)[] = [];
+    const t = setup({ memory: async (slug) => (asked.push(slug), null) });
+
+    await t.chat.start(AcpId.OpenCode, { slug: 'designer', prompt: 'You are Designer', team: '' });
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(asked).toEqual(['designer']);
     t.chat.close();
   });
 
@@ -941,5 +1031,103 @@ describe('messages Feega wrote', () => {
     const user = reopened.snapshot()!.items.find((i) => i.kind === ItemKind.User);
     expect(user).toMatchObject({ text: 'Fix a problem on the page /', origin: MessageOrigin.Feega, task });
     expect(reopened.rows()[0]!.title).toBe('Fixing 2 problems on /');
+  });
+});
+
+const guardOf = (limits: Limits): SpendGuard => spendGuard({ limits: () => limits, now: () => Date.parse('2026-12-20T10:00:00Z'), load: () => undefined, save: () => undefined });
+
+const noticesOf = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Notice ? [e.text] : []));
+
+describe('spending caps', () => {
+  it('pauses an agent past its daily runs and shows a notice', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, agents: { [AcpId.OpenCode]: { runs: 1 } } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    const second = await t.chat.send('echo again', null);
+
+    expect(second).toEqual({ error: expect.stringMatching(/Daily cap reached.*1 of 1 runs/) });
+    expect(noticesOf(t)).toHaveLength(1);
+    expect(t.events().filter((e) => e.kind === AgentEventKind.Done)).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('stops counting against an agent that has no cap', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, agents: { other: { runs: 1 } } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await t.chat.send('echo', null);
+
+    expect(noticesOf(t)).toEqual([]);
+    t.chat.close();
+  });
+
+  it('shows a notice when a turn spends more tokens than the project cap', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, project: { tokens: 50_000 } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('usage', null);
+
+    expect(noticesOf(t)).toEqual([expect.stringMatching(/the project used 53000 of 50000 tokens/)]);
+    expect(await t.chat.send('echo', null)).toEqual({ error: expect.stringMatching(/Daily cap reached/) });
+    t.chat.close();
+  });
+});
+
+describe('approvals', () => {
+  const asked = (t: ReturnType<typeof setup>) => t.events().some((e) => e.kind === AgentEventKind.Permission);
+
+  it('lists a permission the agent is waiting on, with the options it offered', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+
+    expect(t.chat.approvals()).toEqual([expect.objectContaining({ chat: 'chat-1', agent: AcpId.OpenCode, allowId: 'allow', denyId: 'reject' })]);
+    t.chat.close();
+  });
+
+  it('tells the policy when the runner started in its own auto mode, and shows the policy again', async () => {
+    runnerAutos = 0;
+    const t = setup({ flags: ['auto-start'] });
+    await t.chat.start(AcpId.OpenCode);
+
+    expect(runnerAutos).toBe(1);
+    expect(t.sent.some((m) => m.kind === ToView.AiPolicy)).toBe(true);
+    t.chat.close();
+  });
+
+  it('denies a permission nobody answered in time, says so, and stops listing it', async () => {
+    const t = setup({ approvalMs: 60 });
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'denied'));
+
+    expect(noticesOf(t)).toEqual([expect.stringMatching(/expired.*denied/i)]);
+    expect(t.chat.approvals()).toEqual([]);
+    expect(readFileSync(join(t.root, 'a.txt'), 'utf8')).toBe('x');
+    t.chat.close();
+  });
+
+  it('does not deny what the user allowed before the time ran out', async () => {
+    const t = setup({ approvalMs: 200 });
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission);
+    if (ask?.kind === AgentEventKind.Permission) {
+      t.chat.answer(ask.id, 'allow');
+    }
+    await done(t, 1);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(noticesOf(t)).toEqual([]);
+    expect(t.chat.approvals()).toEqual([]);
+    t.chat.close();
   });
 });

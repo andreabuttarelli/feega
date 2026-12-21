@@ -241,7 +241,7 @@ try {
     await page.locator('[data-field="breakpoint"]').waitFor({ timeout: 10_000 });
     await page.locator('[data-field="breakpoint"]').click();
     await page.locator('[data-breakpoint-item="md"]').click();
-    assert.equal(await page.getByTestId('breakpoint-badge').innerText(), 'editing: md ≥ 768px');
+    assert.match(await page.getByTestId('breakpoint-badge').innerText(), /^editing: (.+ · )?md ≥ 768px$/);
     const field = page.locator('[data-row="padding"] input[aria-label="padding-all"]');
     await field.fill('20');
     await field.press('Enter');

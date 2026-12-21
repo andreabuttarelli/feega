@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_READY, CAPTURED, EXTERNAL_LINK, FOCUSED, KEY, LINKS, MODE, OPEN_EXTERNAL, PREVIEW, PREVIEW_SETTLE, TEXT_CANCEL, TRACKED, TREE_RESULT } from '../messages';
+import { BRIDGE_READY, CAPTURED, EXTERNAL_LINK, FOCUSED, KEY, LINKS, MODE, OPEN_EXTERNAL, PREVIEW, PREVIEW_SETTLE, TEXT_CANCEL, TRACKED, TREE, TREE_PATCH, TREE_RESULT } from '../messages';
 import { CAPTURE_TIMEOUT_MS, pageBridge } from './page-bridge';
 
 const ORIGIN = 'http://localhost:5173';
@@ -111,6 +111,29 @@ describe('the page tab and the focus tab share one frame', () => {
     post({ type: TREE_RESULT, tree: 'focus again', focus: true });
 
     expect(trees).toEqual(['page', 'focus again']);
+  });
+
+  it('rebuilds the tree from a full tree and the patch that follows', () => {
+    const post = pageWindow();
+    const trees: unknown[] = [];
+    pageBridge(() => null, { tree: (tree: unknown) => trees.push(tree) } as never);
+
+    post({ type: TREE_RESULT, tree: [{ name: 'a', seen: { text: '1' } }], seq: 1 });
+    post({ type: TREE_PATCH, ops: [{ at: [0, 'seen', 'text'], set: '2' }], seq: 2 });
+
+    expect(trees).toEqual([[{ name: 'a', seen: { text: '1' } }], [{ name: 'a', seen: { text: '2' } }]]);
+  });
+
+  it('asks the page for the whole tree when a patch has no base', () => {
+    const post = pageWindow();
+    const asked: unknown[] = [];
+    const frame = { src: `${ORIGIN}/`, contentWindow: { postMessage: (message: unknown) => asked.push(message) } } as unknown as HTMLIFrameElement;
+    const trees: unknown[] = [];
+    pageBridge(() => frame, { tree: (tree: unknown) => trees.push(tree) } as never);
+
+    post({ type: TREE_PATCH, ops: [{ at: [0], set: 1 }], seq: 5 });
+
+    expect({ trees, asked }).toEqual({ trees: [], asked: [{ type: TREE }] });
   });
 
   it('tells a page that is ready from a focus tab that is ready', () => {
@@ -297,6 +320,46 @@ describe('a style preview shown in every device frame', () => {
     bridge.settle(source);
 
     expect(sibling.map((m) => (m as { type: string }).type)).toEqual([PREVIEW, PREVIEW_SETTLE]);
+  });
+});
+
+describe('a message to a frame whose page lives on another origin', () => {
+  it('goes to the origin that frame answered from, not the active one', () => {
+    pageWindow();
+    const OTHER = 'http://127.0.0.1:4800';
+    const targets: string[] = [];
+    const sibling = { postMessage: (_: unknown, origin: string) => targets.push(origin) };
+    const active = { postMessage: (_: unknown, origin: string) => targets.push(origin) };
+    const frameOf = (win: unknown) => ({ src: `${ORIGIN}/`, contentWindow: win }) as unknown as HTMLIFrameElement;
+    const desktop = frameOf(active);
+    const tablet = frameOf(sibling);
+    const bridge = pageBridge(() => desktop, {} as never, undefined, () => [desktop, tablet]);
+    const source = { file: 'src/routes/+page.svelte', line: 3, col: 2 };
+
+    dispatchFrom(active, { type: BRIDGE_READY, path: '/' });
+    (window as unknown as EventTarget).dispatchEvent(Object.assign(new Event('message'), { data: { type: BRIDGE_READY, path: '/' }, origin: OTHER, source: sibling }));
+    bridge.preview(source, { 'padding-left': '80px' });
+
+    expect(targets).toEqual([ORIGIN, OTHER]);
+  });
+});
+
+describe('a frame that has not loaded its page yet', () => {
+  it('is not sent a message, so the browser has no origin to refuse', () => {
+    pageWindow();
+    const OTHER = 'http://127.0.0.1:4800';
+    const sent: unknown[] = [];
+    const blank = { location: { protocol: 'about:' }, postMessage: (message: unknown) => sent.push(message) };
+    const frame = { src: `${OTHER}/`, contentWindow: blank } as unknown as HTMLIFrameElement;
+    const bridge = pageBridge(() => frame, {} as never);
+    const source = { file: 'src/routes/+page.svelte', line: 3, col: 2 };
+
+    bridge.preview(source, { 'padding-left': '80px' });
+    expect(sent).toEqual([]);
+
+    Object.defineProperty(blank, 'location', { get: () => { throw new Error('cross-origin'); } });
+    bridge.preview(source, { 'padding-left': '80px' });
+    expect(sent).toHaveLength(1);
   });
 });
 

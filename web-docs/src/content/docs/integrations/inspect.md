@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Feega Inspect is a small editor extension, separate from the Feega canvas. No account, no cloud.
+Feega Inspect is a small editor extension, separate from the Feega canvas. Works without an account; sign in to unlock sync and sharing.
 
 1. Open the folder of your web app.
 2. Run **Feega: Open from current workspace** from the command palette. The extension starts the

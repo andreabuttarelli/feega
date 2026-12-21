@@ -133,9 +133,9 @@ describe('the supervisor lifecycle', () => {
   });
 
   it('writes a file the agent asks for itself when nobody is attached', async () => {
-    const { files, cwd } = await start(60_000, Policy.All);
-    const first = await attach(files, 0, Policy.All);
-    send(first.socket, { op: Op.Send, rid: 1, prompt: 'write auto.txt', images: [], policy: Policy.All });
+    const { files, cwd } = await start(60_000, Policy.Auto);
+    const first = await attach(files, 0, Policy.Auto);
+    send(first.socket, { op: Op.Send, rid: 1, prompt: 'write auto.txt', images: [], policy: Policy.Auto });
     await eventually(() => first.frames.some((frame) => frame.frame === Frame.Record && frame.event.kind === AgentEventKind.Done));
 
     expect(readFileSync(join(cwd, 'auto.txt'), 'utf8')).toContain('written by the agent');

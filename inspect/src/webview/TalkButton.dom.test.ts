@@ -1,8 +1,9 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DictationState, TalkState, ToHost, ToView, type HostMessage } from '../messages';
+import { DictationState, TalkState, ToHost, ToView, type HostMessage, type ViewMessage } from '../messages';
 import { TalkKind } from '../talk/timeline';
 import { dictation, dictationHeard } from './dictation.svelte';
+import { closeVoiceOffer, voiceOfferHeard } from './voice-offer.svelte';
 import { clearLive, liveHeard } from './live-text.svelte';
 import { noteTalk, talk, talkHeard } from './talk.svelte';
 import TalkButton from './TalkButton.svelte';
@@ -20,6 +21,7 @@ const heard = (state: TalkState) => {
 beforeEach(() => {
   sent = [];
   Object.assign(dictation, { state: DictationState.Unavailable, text: '', level: 0, heard: 0 });
+  closeVoiceOffer();
   talk.state = TalkState.Idle;
   clearLive();
   mounted = mount(TalkButton, { target: document.body, props: { tohost: (m: HostMessage) => void sent.push(m), ask: (m: HostMessage) => (sent.push(m), Promise.resolve({} as never)) } });
@@ -31,6 +33,50 @@ afterEach(() => {
   mounted && unmount(mounted);
   mounted = null;
   document.body.innerHTML = '';
+});
+
+describe('the voice download offer', () => {
+  const OFFER: ViewMessage = { kind: ToView.VoiceOffer, downloads: [{ what: 'Whisper model', source: 'huggingface.co', bytes: 488_000_000 }] };
+  const id = (name: string) => document.querySelector(`[data-testid="${name}"]`) as HTMLButtonElement | null;
+
+  it('shows the card next to the button when the host offers a download', () => {
+    voiceOfferHeard(OFFER);
+    flushSync();
+
+    expect(id('voice-consent')?.textContent).toContain('huggingface.co');
+  });
+
+  it('asks the host to download on Download, and closes the card', () => {
+    voiceOfferHeard(OFFER);
+    flushSync();
+
+    id('voice-consent-download')!.click();
+    flushSync();
+
+    expect(sent).toContainEqual({ kind: ToHost.VoiceAccept });
+    expect(id('voice-consent')).toBeNull();
+  });
+
+  it('closes the card and tells the host nothing on Cancel', () => {
+    voiceOfferHeard(OFFER);
+    flushSync();
+
+    id('voice-consent-cancel')!.click();
+    flushSync();
+
+    expect(sent).not.toContainEqual({ kind: ToHost.VoiceAccept });
+    expect(id('voice-consent')).toBeNull();
+  });
+
+  it('closes the card when the setup starts', () => {
+    voiceOfferHeard(OFFER);
+    flushSync();
+
+    dictationHeard({ kind: ToView.Dictation, state: DictationState.SettingUp });
+    flushSync();
+
+    expect(id('voice-consent')).toBeNull();
+  });
 });
 
 describe('the Talk button', () => {

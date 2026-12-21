@@ -9,6 +9,20 @@ sidebar:
 
 It works in the VS Code extension and in `npx feega`.
 
+## Agents ask first
+
+Anything an agent starts without you typing it is a proposal, never work. That covers the problems found when the project opens, the team's first steps after onboarding, [wakeups](/editing/proactive-agents/) and [routines](/editing/routines/) that fire on a schedule, a signal, a webhook or a GitHub event.
+
+Feega only looks, with what it already has: the page checks, the cached facts, no model run. Then the agent leaves one short message in its own chat, and on Telegram if you linked it:
+
+> Found 3 things on /pricing: CTA contrast low, mobile header overflows, two different blues. Fix them? About 40k tokens.
+
+It is a normal chat message, with no card or permission prompt. Answer in plain words: `yes`, `sì`, `go`, `only the first`, `no`, `later`. A clear yes, no or later is read by Feega and costs nothing; anything else goes to the agent as a normal turn, with its own proposal attached, so it does what you named. After a yes the work stays within the stated budget and the agent warns you before it would go past it. After a no, or no answer, nothing runs.
+
+The estimate comes from your own history: the token counts of the agent's past routine runs and the usage of its chats. With no history it starts from a conservative number, and it says when the estimate is a large share of what is left of your daily token limit in `.feega/governance.json`.
+
+The same findings are not asked again. Feega waits 7 days after asking, a day after a later and 30 days after a no, and keeps one open question per agent. Things you type yourself run directly, as always.
+
 ## Supported agents
 
 Feega talks to agents over the [Agent Client Protocol](https://agentclientprotocol.com). The agent picker lists the ones it finds on your machine; the others appear dimmed under **Not installed** inside the picker, with the command to install them.
@@ -64,7 +78,7 @@ Images go straight from the editor to your own agent, the same way as screenshot
 
 - Replies stream in as the agent writes them, with its plan and tool calls.
 - Before a tool that changes something, the agent asks: **Allow** or **Reject**. A file write shows its diff first.
-- The picker at the bottom left of the message box sets how much it may do without asking. It lists the modes the agent itself offers (for Claude Code: Default, Accept edits, Plan and so on), and Feega's own choice: **Ask every time**, **Allow edits, ask for commands** or **Allow all**. Each project remembers its choice, and the `feegaInspect.aiPermissions` setting sets the default. **Allow all** is tinted as a warning.
+- The picker at the bottom left of the message box sets how much it may do without asking. It lists the modes the agent itself offers (for Claude Code: Default, Accept edits, Plan and so on), and Feega's own choice: **Ask every time**, **Allow edits, ask for commands** or **Auto**. Each project remembers its choice, and the `feegaInspect.aiPermissions` setting sets the default, **Auto** unless you change it. A choice you made is kept. Feega's own tools (pointing, screenshots, reading the selection) never ask, and read-only commands such as `git status` count as reads. An answered permission leaves the chat. Feega starts the agent in its mode that asks, so these rules always apply. If the agent was set to its own auto mode, Feega switches it back and picks **Auto** for the project: no prompts in normal work, and hard blocks, your rules and untrusted content still apply. Pick the agent's own auto or bypass mode in the picker to turn the rules off; the chat then says so. A project that saved **Allow all** now shows **Auto**.
 - Next to it, the **Model** and **Effort** pickers show the choices the agent advertises, with its own names (for Codex, "Reasoning effort"). Agents that list their models separately, such as Gemini CLI, still get the **Model** picker; their effort picker appears only if they offer one. They are hidden when the agent offers none. Each chat remembers its choice and restores it when you reopen the chat; a new chat starts with what you last picked for that agent.
 - **Pin to side** docks the chat as a column next to the rail; drag its edge to resize it. Click another agent while pinned to open a second column, up to three. Clicking an agent that is already open focuses its column. Columns share the window with the page preview, so on a narrow window they get narrower and then the oldest one closes. Closing a column ends its session.
 - Drag the right edge of the chat to resize it, pinned or floating. Feega remembers each width.
@@ -79,6 +93,12 @@ Agent replies render Markdown: tables, headings, lists, links, quotes, inline co
 By default the chat shows the conversation: your messages, the agent's replies, messages between agents, permission prompts and errors. While the agent works, one line under the last message says what it is doing, such as "Editing +page.svelte…", and files it changed appear as one "Changed 2 files" chip that opens the diff. Messages from other agents collapse to one line; click it to read them.
 
 Change it with **Chat detail** in the agent settings (the gear in the chat header) or with `feegaInspect.chatDetail`: **Conversation**, **Steps** (adds one collapsed row per tool call, without output) or **Full** (everything the agent does, with its output).
+
+## File links
+
+A file the agent mentions shows as a blue file chip: a link to a file, a path in backticks, or a path in plain text such as `src/lib/Button.svelte:42`. The chip shows the path and the line range. Click it to open the file in your editor at that line. Feega draws a chip only for a file that exists in your project. Paths outside the project, with `..`, or through a symlink that leaves it stay plain text and never open.
+
+A small avatar of the agent sits beside the status line (Working, Thinking, Stopped). It moves while the agent works, stays still once it stops, and reacts when the status changes or you hover it.
 
 ## Notifications
 
@@ -137,7 +157,7 @@ The language is detected from your voice, so you can speak Italian, English or a
 
 On a Mac, Feega uses Apple speech recognition and the words come from it as you speak. macOS 26 uses its newer speech engine when your language is installed, older systems use the built-in recognizer. The small helper that listens ships inside the desktop app and the VS Code extension, so there is nothing to download and Xcode command line tools are not needed. With `npx feega` the helper is compiled on first use. Feega sets up Whisper on a Mac only when Apple speech is not available for your language.
 
-On Windows and Linux, setup runs once, in the background as soon as Feega opens, so Talk is usually ready before you click it (set `FEEGA_NO_AUTO_SETUP=1` to turn this off). Problems are only explained when you click Talk. The button shows "Setting up" with a percentage while Feega:
+Nothing is downloaded until you click Talk. A card then lists what will be downloaded, from where and how big it is. Click Download to agree or Cancel to leave it. On Windows and Linux (and on a Mac without Apple speech) the button then shows "Setting up" with a percentage while Feega:
 
 1. installs the speech engine, [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as a prebuilt npm package, into `~/.feega/whisper/npm`. On Windows and Linux the same install adds the microphone package. It needs Node's `npm`, no Homebrew and no admin rights. If that fails, Feega uses a `whisper-cli` already on your PATH, or installs `whisper-cpp` with Homebrew. Without Homebrew it shows the command to run.
 2. downloads the multilingual `ggml-small.bin` model (about 470 MB) into `~/.feega/whisper/` and checks its size and hash. A larger model already in that folder, or the file named by `FEEGA_WHISPER_MODEL`, is used instead.

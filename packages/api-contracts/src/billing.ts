@@ -85,6 +85,7 @@ export const CHECKOUT_LINK = {
     ...BILLING_FAILURES,
     { error: 'unknown_plan', status: 400 },
     { error: 'already_subscribed', status: 409 },
+    { error: 'managed_in_store', status: 409 },
     { error: 'subscriptions_not_configured', status: 409 }
   ],
   destructive: false

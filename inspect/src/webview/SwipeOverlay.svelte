@@ -9,10 +9,11 @@
     children: Snippet;
     summary: Snippet;
     flowsPanel?: Snippet;
+    routinesPanel?: Snippet;
     widgets?: OverviewWidget[];
   };
 
-  let { onclose, children, summary, flowsPanel, widgets = [] }: Props = $props();
+  let { onclose, children, summary, flowsPanel, routinesPanel, widgets = [] }: Props = $props();
 
   function key(event: KeyboardEvent) {
     if (event.key === 'Escape') {
@@ -39,6 +40,9 @@
       <div class="panel">{@render flowsPanel()}</div>
     {/if}
     <div class="panel">{@render summary()}</div>
+    {#if routinesPanel}
+      <div class="panel">{@render routinesPanel()}</div>
+    {/if}
     {#each widgets as widget (widget.id)}
       <section
         class="panel widget"

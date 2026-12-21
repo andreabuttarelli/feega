@@ -1,4 +1,5 @@
-import type { Policy } from './permission-policy';
+import type { Reviewer } from '../governance/auto-reviewer';
+import type { Stance } from './permission-policy';
 
 export enum ToolStatus {
   Pending = 'pending',
@@ -16,6 +17,7 @@ export enum AgentEventKind {
   Modes = 'modes',
   Config = 'config',
   Usage = 'usage',
+  Notice = 'notice',
   Done = 'done',
   Failed = 'failed'
 }
@@ -26,7 +28,7 @@ export type ImageRef = { hash: string; mimeType: string };
 
 export type DiffView = { path: string; before: string | null; after: string };
 
-export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[] };
+export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[] };
 
 export type PlanEntryView = { content: string; status: string };
 
@@ -48,10 +50,11 @@ export type AgentEvent =
   | { kind: AgentEventKind.Thought; text: string }
   | { kind: AgentEventKind.Tool; tool: ToolView }
   | { kind: AgentEventKind.Plan; entries: PlanEntryView[] }
-  | { kind: AgentEventKind.Permission; id: string; tool: ToolView; options: OptionView[] }
+  | { kind: AgentEventKind.Permission; id: string; tool: ToolView; options: OptionView[]; reason?: string }
   | { kind: AgentEventKind.Modes; available: ModeView[]; current: string }
   | { kind: AgentEventKind.Config; options: ConfigView[] }
   | { kind: AgentEventKind.Usage; used: number; size: number }
+  | { kind: AgentEventKind.Notice; text: string }
   | { kind: AgentEventKind.Done; reason: string }
   | { kind: AgentEventKind.Failed; reason: string };
 
@@ -79,6 +82,10 @@ export type Launch = { command: string; args: string[]; env?: Record<string, str
 
 export type McpServerSpec = { name: string; command: string; args: string[]; env: Record<string, string> } | { name: string; type: 'http' | 'sse'; url: string; headers: Record<string, string> };
 
-export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Policy; emit: (event: AgentEvent, at?: number) => void };
+export const RULES_OFF_MODES = new Set(['auto', 'bypassPermissions']);
+
+export const ASKING_MODE = 'default';
+
+export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; emit: (event: AgentEvent, at?: number) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

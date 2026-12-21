@@ -1,11 +1,18 @@
 <script lang="ts">
+  import DataEmpty from './DataEmpty.svelte';
   import { EMPTY_HINT, EMPTY_LINE } from './data-mode';
+
+  let { empty, onagent }: { empty: boolean; onagent: (prompt: string) => void } = $props();
 </script>
 
-<div class="home" data-testid="data-home">
-  <p class="line">{EMPTY_LINE}</p>
-  <p class="hint" data-testid="data-home-hint">{EMPTY_HINT}</p>
-</div>
+{#if empty}
+  <DataEmpty {onagent} />
+{:else}
+  <div class="home" data-testid="data-home">
+    <p class="line">{EMPTY_LINE}</p>
+    <p class="hint" data-testid="data-home-hint">{EMPTY_HINT}</p>
+  </div>
+{/if}
 
 <style>
   .home {

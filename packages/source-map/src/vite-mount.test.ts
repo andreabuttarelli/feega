@@ -9,7 +9,8 @@ import { feegaSource } from './vite.ts';
 
 const CARD = "export function Card({ size = 'sm', label }: { size?: 'sm' | 'lg'; label: string }) { return <h2>{label}</h2>; }\n";
 const MAIN = "import { createRoot } from 'react-dom/client';\nimport { Theme } from './theme';\nimport { App } from './App';\ncreateRoot(document.body).render(<Theme><App /></Theme>);\n";
-const INDEX = '<!doctype html><html><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>';
+const FONTS_LINK = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400">';
+const INDEX = '<!doctype html><html><head>' + FONTS_LINK + '</head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>';
 
 let root: string;
 let vite: ViteDevServer;
@@ -62,6 +63,12 @@ describe('the mount route', () => {
 
     expect(html).toContain('/@vite/client');
     expect(html).toContain('/__feega/mount-module.js?file=src/Card.tsx');
+  });
+
+  it('inherits the head links of the real page, so its fonts load', async () => {
+    const html = await (await fetch(`${base}/__feega/mount?file=src/Card.tsx&name=Card`)).text();
+
+    expect(html).toContain(FONTS_LINK);
   });
 
   it('serves the module that mounts it with the props asked for', async () => {

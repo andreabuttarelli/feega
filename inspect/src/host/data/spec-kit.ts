@@ -6,7 +6,9 @@ export enum BlockSourceKind {
   Analytics = 'analytics',
   Composio = 'composio',
   Http = 'http',
-  Mcp = 'mcp'
+  Mcp = 'mcp',
+  Fn = 'fn',
+  Markdown = 'markdown'
 }
 
 export type Raw = Record<string, unknown>;
@@ -20,3 +22,7 @@ export const count = (raw: Raw, key: string) => (Number.isInteger(raw[key]) && (
 export const strings = (value: unknown) => (Array.isArray(value) && value.every((c) => typeof c === 'string') ? (value as string[]) : undefined);
 export const oneOf = <T extends string>(values: T[], raw: unknown): T | undefined => values.find((v) => v === raw);
 export const list = (values: string[]) => values.join(', ');
+
+const ABSOLUTE = /^([\\/]|[A-Za-z]:)/;
+
+export const insideRepository = (path: string) => !ABSOLUTE.test(path) && !path.split(/[\\/]/).includes('..');

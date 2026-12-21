@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Everything works without an account. Signing in connects Feega to your account, for the cloud features that come later.
+Everything works without an account. Sign in to unlock sync across devices, live share and Feega Cloud.
 
 Sign in from the Feega logo menu in the editor: **Sign in to Feega** opens your browser. You can cancel while it waits. **Sign out** clears the session.
 

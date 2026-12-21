@@ -14,7 +14,7 @@ import { Channel, TabStatus, type TabInfo, type ViewInfo } from './types';
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
 const MAX_LOG_LINES = 200;
 const VIEW_PRELOAD = join(__dirname, 'view-preload.cjs');
-const OPAQUE_BACKGROUND = '#121212';
+const OPAQUE_BACKGROUND = '#0e0e0e';
 const PAINT_TIMEOUT_MS = 250;
 const AFTER_TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
 const NO_APP = 'no web app (package.json) found in this folder';

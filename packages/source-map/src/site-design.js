@@ -1,4 +1,5 @@
 import { SOURCE_ATTR } from './runtime.js';
+import { viewportTiedOf } from './site-viewport.js';
 
 const SCAN_CAP = 4000;
 const LIST_CAP = 8;
@@ -100,5 +101,5 @@ function smallTargetsOf(win) {
 }
 
 export function designFactsOf(win) {
-  return { titles: titlesOf(win.document), crowded: crowdedOf(win), ...typeOf(win), slop: slopOf(win.document), noAlt: noAltOf(win.document), smallTargets: smallTargetsOf(win) };
+  return { titles: titlesOf(win.document), crowded: crowdedOf(win), ...typeOf(win), slop: slopOf(win.document), noAlt: noAltOf(win.document), smallTargets: smallTargetsOf(win), viewportTied: viewportTiedOf(win) };
 }

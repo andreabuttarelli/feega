@@ -84,3 +84,16 @@ describe('dashboardStore', () => {
     expect(await store.list()).toEqual([]);
   });
 });
+
+describe('pages in the list', () => {
+  it('marks a page and whether agents may update it alone', async () => {
+    const store = dashboardStore(root);
+    await store.save('report', { ...markdown('# Q4'), kind: 'page', autoUpdate: true });
+    await store.save('plain', markdown('x'));
+
+    expect(await store.list()).toEqual([
+      { id: 'plain', title: 'Notes', description: '', blocks: 1 },
+      { id: 'report', title: 'Notes', description: '', blocks: 1, page: true, autoUpdate: true }
+    ]);
+  });
+});

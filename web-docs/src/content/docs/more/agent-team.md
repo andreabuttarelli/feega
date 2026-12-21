@@ -7,6 +7,8 @@ sidebar:
 
 Each agent in the rail is one markdown file in `.feega/agents/<slug>.md`, with a name, a role and a provider. Agents form a team: each one knows the others, and can send them a message and get an answer, without you relaying it.
 
+The default team (Designer, Developer, Growth, SEO & GEO) exists in memory until you save, edit or remove an agent. Only then Feega writes the files into your project.
+
 It runs on the coding agent and login you already use. Feega adds no model and no billing.
 
 ## The default team
@@ -22,7 +24,7 @@ Every project starts with four agents, on the coding agent you have installed:
 
 New projects get them, and so do projects with no agents or only the single agent Feega added before. Agents you create or edit are never touched. If you remove them all, they do not come back.
 
-When the project opens, the Designer starts on the worst problems Feega finds, within the daily limit of automatic fixes. Each problem goes to the agent for its kind: design problems to the Designer, errors and phone layout to the Developer, links to SEO & GEO.
+When the project opens, the agents only look. Feega checks the pages and, when it finds problems, the agent for each kind leaves one short message in its chat: design problems for the Designer, errors and phone layout for the Developer, links for SEO & GEO. Nothing is edited and no model runs until you answer yes. See [Agents ask first](/more/chat-with-your-agent/#agents-ask-first).
 
 ## What an agent knows
 

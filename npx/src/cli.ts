@@ -9,7 +9,9 @@ import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
 import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
 import { friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
+import type { Platform } from '../../inspect/src/host/platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
+import { NoticeSurface, TERMINAL_NOTICE, noticeOnce } from '../../inspect/src/host/telemetry-notice';
 import { killOrphans } from '../../inspect/src/host/orphans';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
 import { Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
@@ -64,6 +66,8 @@ import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
 import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
+import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
+import { hostNotifier } from './host/host-notifier';
 import { installService, uninstallService } from './host/service';
 import { CLOUD_BASE } from '../../inspect/src/host/cloud-api';
 import { hostname } from 'node:os';
@@ -228,7 +232,7 @@ const HEARTBEAT_MS = 60_000;
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function hostEditor(root: string) {
+async function hostEditor(root: string, notifyUser: Platform['notifyUser']) {
   const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
@@ -238,7 +242,7 @@ async function hostEditor(root: string) {
   const accountApi = cloudApiOf(hostEnv, account);
   const ports = cloudShare({ api: shareApiOf(null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
   const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
-  const platform = { ...host, chooseApp: async (apps: string[]) => apps[0] ?? null, chooseScript: async (scripts: string[]) => scripts[0] ?? null, projectChoice: ProjectChoice.Switcher };
+  const platform = { ...host, notifyUser, chooseApp: async (apps: string[]) => apps[0] ?? null, chooseScript: async (scripts: string[]) => scripts[0] ?? null, projectChoice: ProjectChoice.Switcher };
   await killOrphans(memoOf(platform));
   const editing = inspectSession(platform, root, null);
   const started = await editing.start();
@@ -247,7 +251,7 @@ async function hostEditor(root: string) {
     say(`feega host: the dev server did not start (${friendlyReason(started)}). The editor still opens.`);
   }
 
-  return { editorUrl: editor.url, appUrl, close: async () => (await editing.stop(), await editor.close()) };
+  return { editorUrl: editor.url, appUrl, routines: editing.routines, close: async () => (await editing.stop(), await editor.close()) };
 }
 
 async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number> {
@@ -284,8 +288,13 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         return LinkEnd.Refused;
       }
 
-      const editor = await hostEditor(root);
+      const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }));
       say(`feega host: serving ${root}`);
+      const feeding = new AbortController();
+      abort.signal.addEventListener('abort', () => feeding.abort());
+      if (!operated) {
+        void runRoutineFeed({ id: config.id, privateKey, root, api: routineFeedApi(config.web, fetch), fire: editor.routines.event, now: Date.now }, feeding.signal, pause);
+      }
       const end = await keepLinked({
         id: config.id,
         privateKey,
@@ -299,6 +308,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         sleep: pause,
         connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) } })
       });
+      feeding.abort();
       await editor.close();
 
       return end;
@@ -437,6 +447,9 @@ async function main(): Promise<number> {
       say(`feega: preview of ${started.upstream} on ${started.url}`);
     }
     say(readyLine(editor.url));
+    if (await noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env })) {
+      say(TERMINAL_NOTICE);
+    }
     const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
     if (tip) {
       say(tip);

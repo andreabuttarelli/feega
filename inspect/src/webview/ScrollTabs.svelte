@@ -146,13 +146,13 @@
     left: 0;
     justify-content: flex-start;
     padding-left: 4px;
-    background: linear-gradient(to right, var(--ui-panel, #1b1b1b) 55%, transparent);
+    background: linear-gradient(to right, var(--ui-panel) 55%, transparent);
   }
 
   .end {
     right: 0;
     justify-content: flex-end;
     padding-right: 4px;
-    background: linear-gradient(to left, var(--ui-panel, #1b1b1b) 55%, transparent);
+    background: linear-gradient(to left, var(--ui-panel) 55%, transparent);
   }
 </style>

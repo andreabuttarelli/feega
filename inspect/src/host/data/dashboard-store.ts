@@ -7,7 +7,7 @@ const VIEW_FILE = '.json';
 const SAFE_ID = /^[A-Za-z0-9][\w-]*$/;
 const JSON_INDENT = 2;
 
-export type DashboardRow = { id: string; title: string; description: string; blocks: number; problem?: string };
+export type DashboardRow = { id: string; title: string; description: string; blocks: number; problem?: string; page?: true; autoUpdate?: boolean };
 
 export type Saved = { ok: true; id: string } | { ok: false; problem: string };
 export type Read = { ok: true; dashboard: Dashboard } | { ok: false; problem: string };
@@ -30,7 +30,7 @@ export function dashboardStore(root: string) {
         }
         const parsed = parseDashboard(text);
 
-        return parsed.ok ? { id, title: parsed.dashboard.title, description: parsed.dashboard.description, blocks: parsed.dashboard.blocks.length } : { id, title: id, description: '', blocks: 0, problem: parsed.problem };
+        return parsed.ok ? { id, title: parsed.dashboard.title, description: parsed.dashboard.description, blocks: parsed.dashboard.blocks.length, ...(parsed.dashboard.page && { page: true as const, autoUpdate: parsed.dashboard.autoUpdate }) } : { id, title: id, description: '', blocks: 0, problem: parsed.problem };
       })
     );
 
@@ -80,5 +80,15 @@ export function dashboardStore(root: string) {
     return true;
   }
 
-  return { list, has, read, save, remove };
+  async function setAutoUpdate(id: string, on: boolean): Promise<Saved> {
+    const text = SAFE_ID.test(id) ? await textOf(id) : null;
+    const read = text === null ? null : parseDashboard(text);
+    if (text === null || !read?.ok || !read.dashboard.page) {
+      return { ok: false, problem: `No page named "${id}"` };
+    }
+
+    return save(id, { ...(JSON.parse(text) as Record<string, unknown>), autoUpdate: on });
+  }
+
+  return { list, has, read, save, remove, setAutoUpdate };
 }

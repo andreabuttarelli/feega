@@ -2,7 +2,7 @@ import { AgentId, AiState, type ChatRow } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
-import { ConfigCategory, type ConfigView, type ModeView } from '../host/ai/agent-session';
+import { ConfigCategory, RULES_OFF_MODES, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
 
 export enum Dot {
@@ -75,6 +75,10 @@ export const isThinking = (busy: boolean, items: Item[]): boolean => {
   const last = items.at(-1);
   return busy && (last === undefined || last.kind === ItemKind.User || last.kind === ItemKind.Peer || last.kind === ItemKind.Thought || last.kind === ItemKind.Tool);
 };
+
+export const RULES_OFF_NOTICE = 'Rules off: this agent runs in its own auto mode.';
+
+export const rulesOff = (mode: string | null): boolean => mode !== null && RULES_OFF_MODES.has(mode);
 
 export const isDanger = (policy: Policy): boolean => POLICY_ROWS.find((row) => row.id === policy)?.danger ?? false;
 

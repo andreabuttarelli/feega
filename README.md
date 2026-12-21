@@ -22,7 +22,7 @@
 
 Feega is a VS Code extension, also available for Cursor, Windsurf and VSCodium, a standalone `npx feega` for any browser, and a desktop app for macOS, Windows and Linux. It opens your running app, lets you select any element and edit size, spacing, colour, type and layout from a design panel. Feega finds the source of the element and writes the change as Tailwind classes or real CSS.
 
-It runs on macOS, Windows and Linux. Everything is local: no account, and nothing about your code or your app leaves your machine unless you share a live link.
+It runs on macOS, Windows and Linux. Everything works without an account (sign in to unlock sync and sharing). Your code and file contents stay on your machine unless you share a live link. Feega sends anonymous usage stats; [what is sent and how to turn it off](https://docs.feega.app/integrations/telemetry/) (`FEEGA_TELEMETRY=0`).
 
 | Select | Edit | Review |
 |---|---|---|

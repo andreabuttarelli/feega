@@ -69,10 +69,12 @@
   import { sendBlock } from './ai-view';
   import type { HandoffFacts } from '../host/handoff-facts';
   import DataEmpty from './DataEmpty.svelte';
+  import { DataEmptyKind } from './data-agent-prompt';
+  import { hasNoRows } from './dashboard-empty';
   import DataBar from './DataBar.svelte';
   import DataHome from './DataHome.svelte';
   import DashboardView from './DashboardView.svelte';
-  import { DataKind, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
+  import { DataKind, isEmpty, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
   import type { DashboardResult } from '../host/data/dashboard-run';
   import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
   import type { DashboardRow } from '../host/data/dashboard-store';
@@ -101,7 +103,7 @@
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, PREVIEW_MIN_PX, canTogglePreview, previewFits, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
   import { FormKind, Patch, Viewer, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
-  import { AiState, Hold, MessageOrigin, type EditAsk } from '../messages';
+  import { AiState, Hold, type EditAsk } from '../messages';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import type { Layout as WorkspaceLayout, Project } from '../host/workspace-model';
   import { formMessageEdits, formMessageItems } from './form-message-items';
@@ -115,6 +117,9 @@
   import { isRunTake } from './run-card';
   import { runMessage } from './run-verdict';
   import type { ProposalOverview } from '../host/proposals/overview';
+  import type { RoutineRow } from '../host/routines/rows';
+  import type { RoutineProblem } from '../host/routines/store';
+  import RoutinesPanel from './RoutinesPanel.svelte';
   import type { Proposal } from '../host/proposals/proposal';
   import type { VariantsView } from '../host/page-variants';
   import ForcedStateFrame from './ForcedStateFrame.svelte';
@@ -134,7 +139,7 @@
   import { DEFAULT_CHAT_PX, columnsFit } from './chat-columns';
   import { viewContext } from './view-context';
   import { viewFacts } from './view-facts.svelte';
-  import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
+  import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { BottomItem, PAGE_VIEW_ITEMS, bottomItemsOf } from './bottom-bar';
   import EditDestinationMenu from './EditDestinationMenu.svelte';
@@ -184,6 +189,7 @@
   import { TASKS, taskTextOf } from './onboarding-tasks';
   import StarPrompt from './StarPrompt.svelte';
   import { STAR_URL, starVisible } from '../star-prompt';
+  import { TELEMETRY_DOCS_URL } from '../telemetry-docs';
   import ServerPopover from './ServerPopover.svelte';
   import SignInDialog from './SignInDialog.svelte';
   import SignInMenu from './SignInMenu.svelte';
@@ -342,7 +348,7 @@ import { canvasSurface } from './canvas-surface';
   import { frameworkName } from '@feega/dev-run/run-plan';
   import { partialReport, projectReport, reportSummary, type ProjectReport } from './project-report';
   import { fixBatch, ledgerAfter, ledgerOf, nextRuns, providerOf, type Ledger } from './proactive';
-  import { runPrompt, taskOf } from './fix-run';
+  import { FixStart, fixMessages } from './fix-start';
   import type { Entered } from '../host/agent-runs/entry';
   import WorktreeFrame from './WorktreeFrame.svelte';
   import SwitchVeil from './SwitchVeil.svelte';
@@ -371,7 +377,9 @@ import { canvasSurface } from './canvas-surface';
   import { MATCHED_NOTICE, clickMiss, noticeOf } from '../source-missing';
   import { answerAsk, fileAsker } from './agent-ask';
   import { ai, aiHeard, aiRun, aiSaid } from './ai-state.svelte';
+  import { fileRefsHeard } from './file-refs.svelte';
   import { dictationHeard } from './dictation.svelte';
+  import { voiceOfferHeard } from './voice-offer.svelte';
   import { liveHeard } from './live-text.svelte';
   import { noteTalk, talk, talkHeard } from './talk.svelte';
   import TalkButton from './TalkButton.svelte';
@@ -508,6 +516,7 @@ import { canvasSurface } from './canvas-surface';
   let phase = $state<string | null>(null);
   let mode = $state(Mode.Design);
   let editing = $state(false);
+  let canvasPointerAt = $state(0);
   let textPending: string | null = null;
   let afterSave: (() => void) | null = null;
 
@@ -711,7 +720,7 @@ import { canvasSurface } from './canvas-surface';
   const working = $derived(ai.chats.filter((chat) => chat.running).length);
   const localDay = () => new Date().toLocaleDateString('sv');
 
-  function startFixes(source: ProjectReport | null) {
+  function startFixes(source: ProjectReport | null, start: FixStart) {
     const provider = providerOf(ai.agent, ai.agents);
     if (!source || !prefsHeard || settings === null || role === Role.Client || provider === null || fixesHeld) {
       return;
@@ -723,13 +732,11 @@ import { canvasSurface } from './canvas-surface';
     }
     ledger = ledgerAfter(ledger, runs, today);
     savePrefs();
-    for (const run of runs) {
-      toHost({ kind: ToHost.AiSend, text: runPrompt(run, fileOfRoute), context: null, images: [], run: provider as AcpId, slug: run.agent, origin: MessageOrigin.Feega, task: taskOf(run) });
-    }
+    fixMessages(runs, start, { provider: provider as AcpId, fileOfRoute }).forEach((message) => toHost(message));
   }
 
   $effect(() => {
-    startFixes(fullReport);
+    startFixes(fullReport, FixStart.Ask);
   });
 
   $effect(() => {
@@ -795,6 +802,7 @@ import { canvasSurface } from './canvas-surface';
   let layers = $state<LayerNode[]>([]);
   let palette = $state<Palette>({ document: [], tokens: [], fonts: [], missing: [] });
   let skillHint = $state<string | null>(null);
+  let telemetryNotice = $state<string | null>(null);
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let contentState = $state<ContentState | null>(null);
   let editorMode = $state<EditorMode>(DEFAULT_EDITOR_MODE);
@@ -866,6 +874,7 @@ import { canvasSurface } from './canvas-surface';
     [
       noSource && !noSourceDismissed && CanvasNotice.NoSource,
       skillHint && CanvasNotice.SkillHint,
+      telemetryNotice && CanvasNotice.TelemetryNotice,
       fontNotice && CanvasNotice.MissingFont,
       remoteWrite && CanvasNotice.RemoteWrite,
       (problem || saved || warning) && CanvasNotice.Status
@@ -1153,6 +1162,10 @@ import { canvasSurface } from './canvas-surface';
   let inviteOpen = $state(false);
   let inviteRequest = $state<{ site: string; emails: string[]; uploadKeys: boolean } | null>(null);
   let handoffFacts = $state<HandoffFacts | null>(null);
+  function draftForAgent(prompt: string) {
+    openAgents();
+    aiDraft(prompt);
+  }
   function askAgentToHandoff(prompt: string) {
     openAgents();
     if (agentRoute(sendBlock({ agent: ai.agent, detected: ai.agents.filter((one) => one.installed).length, state: ai.state })) === AgentRoute.Connect) {
@@ -1170,6 +1183,15 @@ import { canvasSurface } from './canvas-surface';
     hold === Hold.Held ? next.add(item.at) : next.delete(item.at);
     fieldHolds = next;
     toHost({ kind: ToHost.FieldHold, at: item.at, hold });
+  }
+
+  function copyLink(text: string) {
+    if (inVscode) {
+      toHost({ kind: ToHost.Copy, text });
+    } else {
+      void navigator.clipboard?.writeText(text);
+    }
+    showToast('Link copied');
   }
 
   function copyPrompt(text: string) {
@@ -1358,7 +1380,7 @@ import { canvasSurface } from './canvas-surface';
     setMode(Mode.Navigate);
     fixesHeld = false;
     if (providerOf(ai.agent, ai.agents) !== null && role !== Role.Client) {
-      toHost({ kind: ToHost.AgentTasks, tasks: TASKS.map(({ slug, connect }) => ({ slug, text: taskTextOf(slug), connect })) });
+      toHost({ kind: ToHost.AgentTasks, tasks: TASKS.map(({ slug, offer, connect }) => ({ slug, text: taskTextOf(slug), offer, connect })) });
     }
     touring = true;
   }
@@ -1372,7 +1394,7 @@ import { canvasSurface } from './canvas-surface';
 
   function approveFixes() {
     fixesHeld = false;
-    startFixes(liveReport);
+    startFixes(liveReport, FixStart.Run);
     openDesigner();
   }
 
@@ -2749,7 +2771,7 @@ import { canvasSurface } from './canvas-surface';
 
   const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && (sessionSnaps.clear(), (layers = []), (projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList })),
+    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && (sessionSnaps.clear(), (layers = []), (projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
     [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
@@ -2773,6 +2795,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.PageCreated]: (m) => go(m.route),
     [ToView.PageVariants]: (m) => ((pageVariantView = m.view), (pageVariantRefused = m.refused ?? null)),
     [ToView.Proposals]: (m) => ((proposals = m.proposals), (proposalRefused = m.refused ?? null), (proposalOverview = m.overview ?? null)),
+    [ToView.Routines]: (m) => ((routineRows = m.routines), (routineProblems = m.problems ?? []), (routineNote = m.note ?? null)),
     [ToView.Impact]: (m) => (m.id === impactId ? (impact = m.impact) : impact),
     [ToView.Preview]: (m) => (held = heldOf(m)),
     [ToView.PropsPreview]: (m) => (held = heldOf(m)),
@@ -2904,6 +2927,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Visual]: visualHeard,
     [ToView.AiAgents]: aiHeard,
     [ToView.Dictation]: (m) => (liveHeard(m), dictationHeard(m)),
+    [ToView.VoiceOffer]: voiceOfferHeard,
     [ToView.Partial]: liveHeard,
     [ToView.Talk]: talkHeard,
     [ToView.TalkDone]: (m) => sendTalk(m.text),
@@ -2916,10 +2940,13 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiState]: aiHeard,
     [ToView.AiEvent]: aiHeard,
     [ToView.AiPolicy]: aiHeard,
+    [ToView.FileRefs]: (m) => fileRefsHeard(m.resolved),
     [ToView.SkillProposals]: aiHeard,
     [ToView.AgentTools]: aiHeard,
+    [ToView.Memory]: aiHeard,
     [ToView.Adapters]: (m) => (adapters = m.rows),
     [ToView.AiChats]: aiHeard,
+    [ToView.Approvals]: () => undefined,
     [ToView.Git]: gitHeard,
     [ToView.SettingsBackups]: settingsHeard,
     [ToView.GitResult]: gitHeard,
@@ -2943,6 +2970,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask), replayFlow: flows.replayWhenFree }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
+    [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
     [ToView.DevStopped]: (m) => (devStop = m.stop),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
     [ToView.ExternalShot]: (m) => externalShots.answer(m.id, m.shot),
@@ -2957,7 +2985,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.DataResult]: (m) => ((dataResults = { ...dataResults, [m.result.id]: m.result }), (dataBusy = false)),
     [ToView.DashboardList]: (m) => (dashboards = m.dashboards),
     [ToView.NavState]: (m) => (nav = m.nav),
-    [ToView.ActionPreview]: (m) => (actionPreview = { token: m.token, id: m.id, block: m.block, label: m.label, target: m.target, payload: m.payload, enabled: m.enabled }),
+    [ToView.ActionPreview]: (m) => (actionPreview = { token: m.token, id: m.id, block: m.block, label: m.label, target: m.target, payload: m.payload, enabled: m.enabled, muteFn: m.muteFn }),
     [ToView.ActionDone]: (m) => ((actionPreview = null), (actionNote = { ok: m.ok, message: m.message })),
     [ToView.DashboardResult]: (m) => ((dashboardResults = { ...dashboardResults, [m.result.id]: m.result }), (dashboardControls = { ...dashboardControls, [m.result.id]: m.result.state })),
     [ToView.DataWritten]: (m) => (dataOutcomes = { ...dataOutcomes, [changeKey(m.key, m.column)]: { ok: m.ok, reason: m.reason } }, m.ok && noteWritten(m.id, m.column)),
@@ -3002,7 +3030,7 @@ import { canvasSurface } from './canvas-surface';
   function pickSwitch(next: SwitchMode) {
     modePicked = true;
     opensOnFlows = false;
-    pageFocus = next === SwitchMode.Design ? pagedRoute() : null;
+    pageFocus = landingOfPick(next, pagedRoute(), shownRoute);
     agentFocus.overlay = dockShown;
     modeSwitching = true;
     requestAnimationFrame(() => requestAnimationFrame(() => (modeSwitching = false)));
@@ -3090,7 +3118,7 @@ import { canvasSurface } from './canvas-surface';
 
   const dataLists = $derived<DataLists>({
     tables: collectionSets.map((set) => ({ id: set.id, title: set.name })),
-    views: orderedBy([...dashboards.map((d) => ({ kind: DataKind.Dashboard as const, id: d.id, title: d.title })), ...dataViews.map((v) => ({ kind: DataKind.View as const, id: v.id, title: v.title }))], nav.views, (v) => v.id)
+    views: orderedBy([...dashboards.map((d) => ({ kind: DataKind.Dashboard as const, id: d.id, title: d.title, ...(d.page && { page: true as const }) })), ...dataViews.map((v) => ({ kind: DataKind.View as const, id: v.id, title: v.title }))], nav.views, (v) => v.id)
   });
   const dataSet = $derived(dataAt?.kind === DataKind.Table ? collectionSets.find((set) => set.id === dataAt?.id) : undefined);
 
@@ -3285,6 +3313,9 @@ import { canvasSurface } from './canvas-surface';
   let proposals = $state<Proposal[]>([]);
   let proposalRefused = $state<string | null>(null);
   let proposalOverview = $state<ProposalOverview | null>(null);
+  let routineRows = $state<RoutineRow[]>([]);
+  let routineProblems = $state<RoutineProblem[]>([]);
+  let routineNote = $state<string | null>(null);
   let summaryPeriod = $state(Period.Today);
   let deckFocus = $state<string | null>(null);
   const SWIPE_CODE = 'KeyS';
@@ -3353,6 +3384,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function openProposal(proposal: Proposal) {
+    if (proposal.data) {
+      return;
+    }
     toHost({ kind: ToHost.PageVariantUse, id: proposal.variant });
     if (proposal.route !== route) {
       go(proposal.route);
@@ -4715,7 +4749,7 @@ import { canvasSurface } from './canvas-surface';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if shown === ViewKind.PagesCanvas && url}{#key project}<PagesCanvas bind:this={flowsCanvas} warm={warmRoute} focus={pageFocus} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
+    {#if shown === ViewKind.PagesCanvas && url}{#key project}<PagesCanvas bind:this={flowsCanvas} warm={warmRoute} focus={pageFocus} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
@@ -4750,7 +4784,7 @@ import { canvasSurface } from './canvas-surface';
         {#if cms && bridged}
           <ContentEditor scale={fit.scale} base={url ?? ''} {editing} writing={contentWriting} focusing={contentFocus} slash={contentSlash} at={bridge.at} again={(source) => bridge.again(source)} {probe} onedit={editContent} oninsert={insertBlock} onmedia={(at, attribute, value) => toHost({ kind: ToHost.ContentMedia, at, attribute, value })} onupload={uploadImage} ondone={() => ((contentFocus = null), (contentSlash = null))} seen={cms && seeing && picked && !lostSlots[Slot.Selected] ? picked.rect : null} onscroll={(dx, dy) => bridge.scroll(dx, dy)} followed={cmsHover} ontrack={(source) => ((cmsHover = null), bridge.track(CMS_HOVER_SLOT, source))} />
         {:else if mode === Mode.Design && bridged && !editing}
-          <div class="overlay" role="presentation" onpointerdown={pressOverlay} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragstart={(e) => e.preventDefault()} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
+          <div class="overlay" role="presentation" onpointerdown={(e) => ((canvasPointerAt = Date.now()), pressOverlay(e))} onpointermove={(e) => (pointed(e), dragOverlay(e))} onpointerleave={() => ((hover = null), toHost({ kind: ToHost.Cursor, at: null }))} onclick={onPick} oncontextmenu={onMenu} ondragstart={(e) => e.preventDefault()} ondragover={overAdd} ondragleave={() => (addSpot = null)} ondrop={dropAdd} ondblclick={onDouble} onwheel={wheelOnFocus}>
             {#if hover && !lostSlots[Slot.Hovered]}<div class="outline hover" style={box(hover)}>{#if hoverTranslation}<div class="tags"><TranslationBadge name={hoverTranslation.key} /></div>{/if}</div>{/if}
             {#if addSpot}
               <div class="drop-line box" data-testid="add-outline" style={`left:${addSpot.outline.x * fit.scale - 1}px;top:${addSpot.outline.y * fit.scale - 1}px;width:${Math.max(2, addSpot.outline.w * fit.scale)}px;height:${Math.max(2, addSpot.outline.h * fit.scale)}px`}></div>
@@ -4841,6 +4875,13 @@ import { canvasSurface } from './canvas-surface';
             <button type="button" class="link" data-action="skill-hint-never" onclick={() => (toHost({ kind: ToHost.SkillHintNever }), (skillHint = null))}>Don't show again</button>
             <button type="button" class="link" data-action="skill-hint-dismiss" onclick={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))}>Dismiss</button>
             <CloseButton onclose={() => (toHost({ kind: ToHost.SkillHintDismiss }), (skillHint = null))} />
+          </div>
+        {/if}
+        {#if id === CanvasNotice.TelemetryNotice}
+          <div class="notice telemetrynotice" data-testid="telemetry-notice">
+            <span>{telemetryNotice}</span>
+            <button type="button" class="link" data-action="telemetry-notice-learn" onclick={() => external.link(TELEMETRY_DOCS_URL)}>Turn off</button>
+            <CloseButton onclose={() => (telemetryNotice = null)} />
           </div>
         {/if}
         {#if id === CanvasNotice.MissingFont && fontNotice}
@@ -5015,11 +5056,11 @@ import { canvasSurface } from './canvas-surface';
       <div class="cms-body">
         {#if cmsAt.kind === CollectionKind.Data}
           {#if dataResults[cmsAt.id]}
-            <DataPanel result={dataResults[cmsAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={role !== Role.Client && dataResults[cmsAt.id].highlight ? showRow : null} />
+            <DataPanel result={dataResults[cmsAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={role !== Role.Client && dataResults[cmsAt.id].highlight ? showRow : null} onagent={draftForAgent} />
           {:else if dataViews.length}
             <p class="data-hint" data-testid="data-pick">Loading…</p>
           {:else}
-            <DataEmpty onlink={(link) => external.link(link)} />
+            <DataEmpty onlink={(link) => external.link(link)} onagent={draftForAgent} />
           {/if}
         {:else if cmsAt.kind === CollectionKind.Entries}
           {#if openSet}
@@ -5043,14 +5084,16 @@ import { canvasSurface } from './canvas-surface';
   {:else if row.centre === Centre.Data}
     <div class="agents-main" data-testid="data-main">
       {#if dataAt?.kind === DataKind.Dashboard}
-        {#if dashboardResults[dataAt.id]}
-          <DashboardView result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} preview={actionPreview} note={actionNote} onact={(request) => dataAt && prepareAction(dataAt.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token) => toHost({ kind: ToHost.ActionConfirm, token })} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
+        {#if dashboardResults[dataAt.id] && hasNoRows(dashboardResults[dataAt.id])}
+          <DataEmpty kind={DataEmptyKind.NoRows} title={dashboardResults[dataAt.id].title} onagent={draftForAgent} />
+        {:else if dashboardResults[dataAt.id]}
+          <DashboardView onlink={(link) => external.link(link)} result={dashboardResults[dataAt.id]} onrefresh={() => dataAt && runDashboard(dataAt.id)} oncontrols={(next) => dataAt && runDashboard(dataAt.id, next)} preview={actionPreview} note={actionNote} onact={(request) => dataAt && prepareAction(dataAt.id, request)} onenable={(id) => toHost({ kind: ToHost.ActionEnable, id })} onconfirm={(token, quiet) => toHost({ kind: ToHost.ActionConfirm, token, ...(quiet && { quiet }) })} onedit={(request) => dataAt && toHost({ kind: ToHost.TableEdit, id: dataAt.id, ...request })} onapprove={(key) => dataAt && toHost({ kind: ToHost.FnApprove, id: dataAt.id, key })} onviewsource={(file) => toHost({ kind: ToHost.Open, at: { file, line: 1, col: 1 } })} onshare={(html) => dataAt && toHost({ kind: ToHost.PageShare, id: dataAt.id, html })} onunshare={() => dataAt && toHost({ kind: ToHost.PageUnshare, id: dataAt.id })} onauto={(on) => dataAt && toHost({ kind: ToHost.PageAuto, id: dataAt.id, on })} oncopy={copyLink} oncancel={() => (actionPreview = null)} ondismiss={() => (actionNote = null)} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}
       {:else if dataAt?.kind === DataKind.View}
         {#if dataResults[dataAt.id]}
-          <DataPanel result={dataResults[dataAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={null} />
+          <DataPanel result={dataResults[dataAt.id]} busy={dataBusy} outcomes={dataOutcomes} onrefresh={refreshView} onmore={moreRows} onsave={saveCells} onshow={null} onagent={draftForAgent} />
         {:else}
           <p class="data-hint" data-testid="data-pick">Loading…</p>
         {/if}
@@ -5061,7 +5104,7 @@ import { canvasSurface } from './canvas-surface';
           <CollectionSkeleton shape={SkeletonShape.Rows} />
         {/if}
       {:else}
-        <DataHome />
+        <DataHome empty={isEmpty(dataLists)} onagent={draftForAgent} />
       {/if}
     </div>
   {:else if row.centre === Centre.DesignSystem}
@@ -5114,8 +5157,11 @@ import { canvasSurface } from './canvas-surface';
         {/if}
       </section>
     {/snippet}
+    {#snippet routinesPanel()}
+      <RoutinesPanel routines={routineRows} problems={routineProblems} note={routineNote} now={Date.now()} onrun={(id) => toHost({ kind: ToHost.RoutineRun, id })} onenable={(id, enabled) => toHost({ kind: ToHost.RoutineEnable, id, enabled })} oncopy={(text) => void navigator.clipboard?.writeText(text)} />
+    {/snippet}
     {#snippet summary()}
-      <AgentSummary rows={agentRows} period={summaryPeriod} now={Date.now()} onperiod={(next) => (summaryPeriod = next)} onopen={summaryOpened} />
+      <AgentSummary rows={agentRows} sources={proposalOverview?.sources ?? []} period={summaryPeriod} now={Date.now()} onperiod={(next) => (summaryPeriod = next)} onopen={summaryOpened} />
     {/snippet}
   </SwipeOverlay>
 {/if}
@@ -5139,8 +5185,8 @@ import { canvasSurface } from './canvas-surface';
 {#if onboarding === Onboarding.Pending}
   <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} plan={onboardingPlan} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} oncontinue={startTeam} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
-<AgentImportAsk found={agentImport.found} asked={agentImport.asked} blocked={onboarding === Onboarding.Pending || reopened || !!profileView?.ask} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
-<ProfileAsk view={onboarding === Onboarding.Pending || reopened ? null : profileView} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
+<AgentImportAsk found={agentImport.found} asked={agentImport.asked} blocked={onboarding === Onboarding.Pending || reopened || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
+<ProfileAsk view={onboarding === Onboarding.Pending || reopened ? null : profileView} edited={changes.length > 0} editing={editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
 {#if touring}
   <AgentTour ondismiss={() => (touring = false)} />
 {/if}
@@ -5412,6 +5458,12 @@ import { canvasSurface } from './canvas-surface';
 
   main.bare .backdrop {
     visibility: hidden;
+  }
+
+  main.bare .backdrop .notices {
+    visibility: visible;
+    z-index: 30;
+    bottom: 96px;
   }
 
   .view {

@@ -103,6 +103,8 @@ const MODE_AFTER_VIEW: Record<ViewKind, (mode: EditorMode, paged: boolean) => Ed
   [ViewKind.Focus]: () => EditorMode.Design
 };
 
+export const landingOfPick = (next: SwitchMode, paged: string | null, current: string): string | null => (next === SwitchMode.Design ? (paged ?? current) : null);
+
 export const modeAfterView = (view: ViewKind, mode: EditorMode, paged = false): EditorMode => MODE_AFTER_VIEW[view](mode, paged);
 
 export const tabsOfSwitch = (mode: EditorMode): Tab[] => MODES[switchOf(mode)].tabs;

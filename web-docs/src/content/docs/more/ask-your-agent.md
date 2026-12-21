@@ -15,7 +15,7 @@ The agent you talk to edits your project folder, the same files the canvas shows
 
 Every Feega agent is an orchestrator. It answers questions, plans and reviews, but it hands the building to its own subagents. Only those subagents work in separate git worktrees. When one finishes, the agent merges or brings its result back into your project folder and removes the worktree. How a subagent is isolated is the agent's call.
 
-The fixes Feega starts on its own begin one at a time: the next one waits until no agent is busy.
+Feega never starts a fix on its own. It proposes one in the agent's chat and waits for your yes, see [Agents ask first](/more/chat-with-your-agent/#agents-ask-first). The fixes you approve begin one at a time: the next one waits until no agent is busy.
 
 A green dot blinks beside an agent in the rail and the chat header while it works. A count on the avatar (up to 9+) shows finished runs you have not read; opening that agent's chat clears it, and it survives a reload.
 

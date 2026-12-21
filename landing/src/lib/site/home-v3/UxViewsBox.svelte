@@ -11,6 +11,7 @@
   import Type from '@lucide/svelte/icons/type';
   import PersonaAvatar from '../../../../../inspect/src/webview/PersonaAvatar.svelte';
   import { Idle } from '../../../../../inspect/src/webview/avatar-motion';
+  import { EDITOR_CLASS, EDITOR_CSS } from './hero/editor-theme';
 
   type ViewId = 'teams' | 'funnel' | 'billing';
 
@@ -88,15 +89,30 @@
     }
   };
 
+  const WINDOW_WIDTH = 840;
+  const WINDOW_HEIGHT = 500;
+  const STAGE_INSET = 28;
+  const CROP_OVERSHOOT = 1.06;
+
   let mounted = $state(false);
+  let stageWidth = $state(WINDOW_WIDTH);
+  let stageHeight = $state(WINDOW_HEIGHT);
   let active = $state<ViewId>('teams');
 
   const meta = $derived(VIEW_META[active]);
+  const fitScale = $derived(
+    Math.max(
+      ((stageWidth - STAGE_INSET) / WINDOW_WIDTH) * CROP_OVERSHOOT,
+      ((stageHeight - STAGE_INSET) / WINDOW_HEIGHT) * CROP_OVERSHOOT
+    )
+  );
 
   onMount(() => {
     mounted = true;
   });
 </script>
+
+<svelte:head>{@html `<style data-feega-editor-css>${EDITOR_CSS}</style>`}</svelte:head>
 
 <article class="views-box">
   <header class="head">
@@ -104,8 +120,8 @@
     <p>agents build custom database views, charts, and dashboards inside your editor.</p>
   </header>
 
-  <div class="stage">
-    <div class="window">
+  <div class="stage" bind:clientWidth={stageWidth} bind:clientHeight={stageHeight} style:--scale={fitScale}>
+    <div class="window {EDITOR_CLASS}">
       <div class="titlebar" aria-hidden="true">
         <i class="r"></i><i class="y"></i><i class="g"></i>
         <span class="win-title">feega / data views</span>
@@ -303,22 +319,27 @@
   }
 
   .stage {
-    display: grid;
-    padding: 24px 0 0 24px;
+    position: relative;
+    aspect-ratio: 840 / 500;
     overflow: hidden;
     border-radius: 16px;
-    background: #111;
+    background-color: var(--ux-stage-color);
+    background-image: var(--ux-stage-dots);
+    background-size: var(--ux-stage-dot-size) var(--ux-stage-dot-size);
   }
 
   .window {
+    position: absolute;
+    inset: 28px auto auto 28px;
     display: grid;
     grid-template-rows: 26px minmax(0, 1fr);
-    width: calc(100% + 96px);
-    min-height: calc(100% + 28px);
+    width: 840px;
+    height: 500px;
     overflow: hidden;
+    transform: scale(var(--scale));
+    transform-origin: top left;
     border-radius: 10px 0 0 0;
-    background: #181818;
-    box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62);
+    background: var(--ui-panel);
   }
 
   .titlebar {
@@ -328,7 +349,7 @@
     gap: 6px;
     padding: 0 11px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    background: #222222;
+    background: var(--ui-menu);
   }
 
   .titlebar i {
@@ -349,8 +370,7 @@
 
   .chrome {
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: 164px minmax(0, 1fr);
     min-height: 0;
     overflow: hidden;
   }
@@ -361,7 +381,7 @@
     justify-content: space-between;
     gap: 14px;
     padding: 12px;
-    background: #141414;
+    background: var(--ui-bg);
   }
 
   .sb-group {
@@ -400,7 +420,7 @@
   }
 
   .sb-item.on {
-    background: #242424;
+    background: var(--ui-input);
     color: var(--site-ink);
     font-weight: 500;
   }
@@ -463,12 +483,6 @@
     padding: 14px;
   }
 
-  .panel-top,
-  .kpis,
-  .funnel {
-    margin-right: 104px;
-  }
-
   .panel-top {
     display: flex;
     flex-wrap: wrap;
@@ -523,7 +537,7 @@
   .count {
     padding: 3px 7px;
     border-radius: 6px;
-    background: #222222;
+    background: var(--ui-input);
     color: rgba(240, 238, 233, 0.72);
   }
 
@@ -545,7 +559,7 @@
     gap: 3px;
     padding: 10px 11px;
     border-radius: 9px;
-    background: #1f1f1f;
+    background: var(--ui-input);
   }
 
   .kpi span {
@@ -567,7 +581,7 @@
   .table-wrap {
     overflow-x: auto;
     border-radius: 9px;
-    background: #1c1c1c;
+    background: var(--ui-bg);
   }
 
   table {
@@ -675,7 +689,7 @@
     gap: 14px;
     padding: 14px;
     border-radius: 9px;
-    background: #1c1c1c;
+    background: var(--ui-bg);
   }
 
   .funnel-head {
@@ -746,43 +760,30 @@
     background: #ff5100;
   }
 
-  @media (min-width: 720px) {
-    .chrome {
-      grid-template-columns: 164px minmax(0, 1fr);
-      gap: 0;
+  .sidebar {
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  @media (max-width: 719px) {
+    .stage {
+      aspect-ratio: 370 / 270;
     }
 
-    .sidebar {
-      border-right: 1px solid rgba(255, 255, 255, 0.06);
-    }
-
-    .panel-top,
-    .kpis,
-    .funnel {
-      margin-right: 104px;
+    .window {
+      inset: 24px auto auto 20px;
+      transform: scale(0.55);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5);
     }
   }
 
   @media (min-width: 1100px) {
+    .stage {
+      aspect-ratio: auto;
+    }
+
     .views-box {
       grid-row: span 2;
       grid-template-rows: subgrid;
-    }
-
-    .stage {
-      padding: 32px 0 0 32px;
-    }
-
-    .window {
-      width: calc(100% + 112px);
-      min-height: calc(100% + 32px);
-      border-radius: 12px 0 0 0;
-    }
-
-    .panel-top,
-    .kpis,
-    .funnel {
-      margin-right: 120px;
     }
   }
 </style>

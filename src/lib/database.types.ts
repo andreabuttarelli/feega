@@ -1029,6 +1029,67 @@ export type Database = {
           },
         ]
       }
+      billing_store_subscriptions: {
+        Row: {
+          billing_issue_at: string | null
+          cancel_at_period_end: boolean
+          expires_at: string | null
+          last_event_at_ms: number
+          last_event_id: string
+          org_id: string
+          original_transaction_id: string
+          period_type: string
+          product_id: string
+          status: string
+          store: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          billing_issue_at?: string | null
+          cancel_at_period_end?: boolean
+          expires_at?: string | null
+          last_event_at_ms: number
+          last_event_id: string
+          org_id: string
+          original_transaction_id: string
+          period_type?: string
+          product_id: string
+          status: string
+          store: string
+          updated_at?: string
+        }
+        Update: {
+          billing_issue_at?: string | null
+          cancel_at_period_end?: boolean
+          expires_at?: string | null
+          last_event_at_ms?: number
+          last_event_id?: string
+          org_id?: string
+          original_transaction_id?: string
+          period_type?: string
+          product_id?: string
+          status?: string
+          store?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_store_subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "billing_store_subscriptions_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: true
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       blocked_email_domains: {
         Row: {
           created_at: string
@@ -3651,9 +3712,12 @@ export type Database = {
           name: string
           org_id: string
           owner_user_id: string
+          paired_at: string | null
+          pairing_code: string | null
           platform: string | null
           project_id: string | null
           public_key: string | null
+          remote_enabled: boolean
           revoked_at: string | null
           shared: boolean
           version: string | null
@@ -3667,9 +3731,12 @@ export type Database = {
           name: string
           org_id: string
           owner_user_id: string
+          paired_at?: string | null
+          pairing_code?: string | null
           platform?: string | null
           project_id?: string | null
           public_key?: string | null
+          remote_enabled?: boolean
           revoked_at?: string | null
           shared?: boolean
           version?: string | null
@@ -3682,9 +3749,12 @@ export type Database = {
           name?: string
           org_id?: string
           owner_user_id?: string
+          paired_at?: string | null
+          pairing_code?: string | null
           platform?: string | null
           project_id?: string | null
           public_key?: string | null
+          remote_enabled?: boolean
           revoked_at?: string | null
           shared?: boolean
           version?: string | null
@@ -5094,6 +5164,55 @@ export type Database = {
           },
         ]
       }
+      page_shares: {
+        Row: {
+          created_at: string
+          html: string
+          id: string
+          org_id: string
+          owner_user_id: string
+          revoked_at: string | null
+          title: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          html: string
+          id?: string
+          org_id: string
+          owner_user_id: string
+          revoked_at?: string | null
+          title: string
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          html?: string
+          id?: string
+          org_id?: string
+          owner_user_id?: string
+          revoked_at?: string | null
+          title?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "page_shares_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "page_shares_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       post_sources: {
         Row: {
           created_at: string
@@ -6139,6 +6258,128 @@ export type Database = {
           },
         ]
       }
+      routine_events: {
+        Row: {
+          action: string | null
+          dedupe_key: string
+          delivered_at: string | null
+          event: string | null
+          hook_id: string
+          host_id: string
+          id: string
+          kind: string
+          org_id: string
+          payload: NonNullable<Json>
+          received_at: string
+          routine_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action?: string | null
+          dedupe_key: string
+          delivered_at?: string | null
+          event?: string | null
+          hook_id: string
+          host_id: string
+          id?: string
+          kind: string
+          org_id: string
+          payload?: NonNullable<Json>
+          received_at?: string
+          routine_id: string
+        }
+        Update: {
+          action?: string | null
+          dedupe_key?: string
+          delivered_at?: string | null
+          event?: string | null
+          hook_id?: string
+          host_id?: string
+          id?: string
+          kind?: string
+          org_id?: string
+          payload?: NonNullable<Json>
+          received_at?: string
+          routine_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "routine_events_hook_id_fkey"
+            columns: ["hook_id"]
+            isOneToOne: false
+            referencedRelation: "routine_hooks"
+            referencedColumns: ["hook_id"]
+          },
+          {
+            foreignKeyName: "routine_events_host_id_fkey"
+            columns: ["host_id"]
+            isOneToOne: false
+            referencedRelation: "hosts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routine_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "routine_events_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      routine_hooks: {
+        Row: {
+          created_at: string
+          hook_id: string
+          host_id: string
+          org_id: string
+          routine_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          hook_id: string
+          host_id: string
+          org_id: string
+          routine_id: string
+        }
+        Update: {
+          created_at?: string
+          hook_id?: string
+          host_id?: string
+          org_id?: string
+          routine_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "routine_hooks_host_id_fkey"
+            columns: ["host_id"]
+            isOneToOne: false
+            referencedRelation: "hosts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "routine_hooks_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "routine_hooks_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       share_comments: {
         Row: {
           author_id: string
@@ -6999,6 +7240,89 @@ export type Database = {
           },
           {
             foreignKeyName: "techniques_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      telegram_link_tokens: {
+        Row: {
+          created_at: string
+          expires_at: string
+          org_id: string
+          token_hash: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          expires_at: string
+          org_id: string
+          token_hash: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          org_id?: string
+          token_hash?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "telegram_link_tokens_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "telegram_link_tokens_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      telegram_links: {
+        Row: {
+          chat_id: number
+          created_at: string
+          org_id: string
+          state: NonNullable<Json>
+          telegram_user_id: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          chat_id: number
+          created_at?: string
+          org_id: string
+          state?: NonNullable<Json>
+          telegram_user_id: number
+          user_id: string
+        }
+        Update: {
+          chat_id?: number
+          created_at?: string
+          org_id?: string
+          state?: NonNullable<Json>
+          telegram_user_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "telegram_links_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "billing_subscriptions"
+            referencedColumns: ["org_id"]
+          },
+          {
+            foreignKeyName: "telegram_links_org_id_fkey"
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "orgs"

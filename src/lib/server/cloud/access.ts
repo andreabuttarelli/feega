@@ -21,6 +21,7 @@ export enum Http {
   NotFound = 404,
   Conflict = 409,
   Gone = 410,
+  TooManyRequests = 429,
   ServerError = 500,
   BadGateway = 502,
   Unavailable = 503

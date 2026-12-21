@@ -4,6 +4,12 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 
 ## Ambiente e worktree
 
+### Un pacchetto nuovo in `packages/` senza lockfile rompe `npm ci` per tutti
+Segnale: dopo un pull, `npm ci` muore con `EUSAGE` e `Missing: @feega/<nome>@0.0.0 from lock file`.
+Il workspace `packages/*` raccoglie la cartella nuova, il lockfile no. Mossa: nella stessa PR che
+aggiunge il pacchetto, `npm install --package-lock-only` e commit di `package-lock.json`; verifica con
+`npm ci --dry-run`.
+
 ### `corepack pnpm` senza versione fissata muore in `verifySignature`
 Segnale: l'install di un progetto pnpm cade con uno stack di `corepack.cjs` (`fetchLatestStableVersion`
 → `verifySignature`) invece che con un errore di pnpm. Corepack vecchio non conosce le chiavi
@@ -233,6 +239,26 @@ Segnale: dopo aver copiato `.env` per un e2e `@real`, `ai-models-sync`, `canvas-
 o liste con un modello in più, e in CI sono verdi. Causa: i test leggono la configurazione vera
 (chiavi Kie, Stripe) invece dei default vuoti. Mossa: sposta `.env` fuori dal worktree prima di
 `vitest`, rimettilo solo per l'e2e.
+
+### `npm ci` rifiuta un lock fuori sync, e macOS non ha `timeout`
+Segnale: `npm ci` in un worktree nuovo cade con `Missing: @feega/host-client@0.0.0 from lock file`.
+Mossa: `npm install --ignore-scripts`, poi `git checkout -- package-lock.json` così il lock non
+finisce nel commit. Un `timeout 300 npx tsc ... | grep errore` su macOS non esegue tsc
+(`command not found`, scartato dal grep) e il silenzio sembra un controllo pulito: lancia tsc senza
+`timeout`, salva il log, e controlla che abbia righe prima di fidarti del filtro.
+
+### Un'attesa breve su una promessa che si risolve da sola è un test che sfarfalla
+Segnale: un test con `waitMs: 20` su una conferma che si risolve subito passa da solo e diventa
+rosso quando la suite gira in parallelo (la gara con il timer la perde la promessa). Mossa: attesa
+lunga (secondi) dove la promessa deve risolversi, attesa corta solo nel test della promessa che non
+si risolve mai.
+
+### Una pagina alta quanto il viewport non smette mai di crescere in un frame a tutta altezza
+Segnale: in focus il frame Desktop si allunga a ogni report di altezza e mostra solo l'header;
+in un browser normale la pagina è stabile. Una sezione `min-h-[100svh]` segue l'iframe, e
+l'iframe segue lo `scrollHeight`. Mossa: misurare con `heightMeter` (`paint-signal.js`), che
+scarta la crescita uguale a quella del viewport; per riprodurre, Playwright che ridimensiona il
+viewport allo `scrollHeight` misurato, sul dev server del progetto (il build può differire).
 
 ## Test: distinguere il tuo difetto dal rumore
 
@@ -2140,3 +2166,25 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## The relay e2e needs its own install and its own cwd
 **Signal:** `Could not resolve vitest.e2e.config.ts` from the repo root, or `wrangler` not found. **Move:** `npm ci --prefix relay`, then `npm run test:e2e --prefix relay -- e2e/<file>`. The relay config aliases only `$lib`, so a test that imports server code mocks `$env/dynamic/private` with `vi.mock`.
+
+## `inspect` tests will not start in a fresh worktree
+**Signal:** `vitest` fails on `@vivari/core/dist/assets` or `./.svelte-kit/tsconfig.json`, or `Unknown file extension ".svelte"` for `@lucide/svelte`. **Cause:** the root `vite.config.ts` needs a built `@vivari/core` and the root `tsconfig.json` extends a generated file. **Move:** `npm ci`, then `npx svelte-kit sync`, and run from `inspect/` with an untracked config that only sets `include` (`src/**/*.test.ts`), and for DOM tests the `svelte()` plugin, `environment: 'jsdom'` and `server.deps.inline: [/@lucide/]`.
+
+
+## Root `npm ci` fails on the lock, or half-installs on a full disk
+**Signal:** `npm ci` exits with `Missing: @feega/host-client@0.0.0 from lock file`, or `npm install` prints `TAR_ENTRY_ERROR ENOSPC` and `node_modules/@vivari/core/dist` is missing. **Move:** for the first, `npm install --ignore-scripts --no-package-lock` (the lock stays untouched). For the second, `df -h /System/Volumes/Data`, `npm cache clean --force`, `rm -rf node_modules`, install again; a partial tree never repairs itself.
+
+## Play mode stutters on a page that mutates all the time
+**Signal:** play mode scrolls at 4 fps at 4x CPU while the same page in plain Chromium holds 30 to 60, and a trace shows `TimerFire` of 160 ms from `bridge.js` plus hundreds of `feega:tree:result` messages of ~440 KB. **Move:** the layers tree was rebuilt every 150 ms on an animated page and posted to the panel, from frames at rest too. Rest frames (`feega:rest`) hold the animation loop, the tree and the link scan, and the tree wait grows with its build time. Reproduce with `inspect/test/landing-perf.mts` (`ONLY=play,canvas`, `THROTTLES=1,4`, set `PANEL_PORT` when other agents run the harness) and `landing-play-frames.mts` for the frame strip.
+
+## The webview bundle pulls in a node module through a shared file
+**Signal:** `node build.mjs` in `inspect/` fails with `"mkdir" is not exported by "__vite-browser-external"`. **Cause:** a webview file imports an enum from a host file that also imports `node:fs`, and the bundler follows the whole file. **Move:** put the enum in a node-free file and re-export it from the host one. `bundle-node-free.test.ts` walks relative, `@feega/*` and dynamic imports and flags bare builtins (`fs/promises`) as well as `node:` ones. In a worktree, `npm ci` fails on dev when the lock is out of sync: use `npm install --no-package-lock --ignore-scripts`, then `npx svelte-kit sync`.
+
+## A session-ai test lists extra "agent" changes about one run in three
+**Signal:** `lists a file created straight on disk` gets 3 changes instead of 1, the extras summarised "agent → OpenCode". **Cause:** the turn watch counts every file that changes while the agent works, and listing the agents made the editor write `.feega/agents/*.md` and `.team` into the project at that moment. **Move:** a read that the view repeats never writes; the team is written only on a save or a remove. `session-ai.test.ts` holds it.
+
+## A multi-second stall in play mode at 4x that the main thread cannot explain
+**Signal:** `landing-perf.mts` play at x4 shows a 2 to 10 s gap with the main-thread profile 85 to 98% `(program)`, and the trace's heaviest tasks are `RasterTask` / `DisplayItemList::Raster` (1 to 2 s each). **Cause:** headless Chromium rasterises in software, and CPU throttling only slows the main thread. The page's own `city-cycle.ts` animation and blend-mode frames make the raster tasks long, and a tile that is not ready paints blank. **Move:** read the trace's `heavy` list before blaming JS; snapshot encoding (`toDataURL`, `a.onload` in `flow-image`) was a real second source, now held while a card plays (`snapQueue.rest`). Run the bench between sessions of the same size: node counts at x1 went 48k, 65k, 87k across runs while a gate-probe frame and captures were still alive, and stayed at 48k to 51k once the probe frame is blanked.
+
+## The canvas frames and the editor share one renderer, and the panel's fps hides it
+**Signal:** `landing-perf.mts` canvas pan holds 60 fps p50 in the panel while 27 long tasks (1.8 s) pile up at x4 and one renderer process holds 2.2 GB and all the CPU; the heaviest tasks are `TimerFire` from `bridge.js`. **Cause:** the panel and its same-site frames run in one renderer, the hovered frame was never at rest, and rest held only `requestAnimationFrame`. **Move:** read the long tasks and the per-process CPU (`cpu`, `cpuTotalS`, `rssTotalMb` in the results), not just the panel fps. A frame rests while the canvas moves and pauses its animations. `PANEL_HOST=localhost` serves the panel from another site than the frames, to try them in separate processes.

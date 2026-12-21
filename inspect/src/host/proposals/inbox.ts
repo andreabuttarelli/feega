@@ -1,4 +1,5 @@
 import type { Applied } from '../page-variants';
+import { applyDataProposal } from './data-apply';
 import { ProposalState, moveTo, type Proposal } from './proposal';
 import { listProposals, saveProposal } from './proposal-store';
 
@@ -13,7 +14,7 @@ const GONE = 'The proposal is gone';
 export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString()) {
   async function ready(): Promise<Proposal[]> {
     const open = (await listProposals(root())).filter((p) => p.state === ProposalState.Ready);
-    const present = await Promise.all(open.map((p) => variants.has(p.variant)));
+    const present = await Promise.all(open.map((p) => (p.data ? true : variants.has(p.variant))));
 
     return open.filter((_, index) => present[index]);
   }
@@ -31,7 +32,7 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
     if (!found) {
       return { ok: false, reason: GONE };
     }
-    const out = await variants.apply(found.variant);
+    const out = found.data ? await applyDataProposal(root(), found) : await variants.apply(found.variant);
     if (out.ok) {
       await settle(id, ProposalState.Accepted);
     }
@@ -41,7 +42,7 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
 
   async function discard(id: string): Promise<void> {
     const found = (await listProposals(root())).find((p) => p.id === id);
-    if (found && (await variants.has(found.variant))) {
+    if (found && !found.data && (await variants.has(found.variant))) {
       await variants.discard(found.variant);
     }
     await settle(id, ProposalState.Discarded);

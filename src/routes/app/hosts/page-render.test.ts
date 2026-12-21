@@ -38,6 +38,14 @@ describe('the /app/hosts page', () => {
     expect(body).toContain('name="code"');
   });
 
+  it('lets you open a host through a relay you run, with the link feega relay token prints', () => {
+    const body = page([]);
+
+    expect(body).toContain('Use my relay');
+    expect(body).toContain('npx feega relay token');
+    expect(body).toContain('name="relayLink"');
+  });
+
   it('shows name, owner, kind, state, platform, version and people of each machine', () => {
     const body = page([MAC]);
 

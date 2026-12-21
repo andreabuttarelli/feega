@@ -7,7 +7,7 @@ import { DictationState, ToView } from '../../messages';
 import { macSupported, type MacPort } from './dictation-macos';
 import { MIC_PACKAGE } from './engine';
 import { captureSpawn, type LiveTakes } from './capture';
-import { bindingOf, installArgsOf, isWav, nativeLoader, pcmOfWav, platformPackageOf, prefixOf } from './engine';
+import { bindingOf, engineSourceOf, installArgsOf, isWav, nativeLoader, pcmOfWav, platformPackageOf, prefixOf } from './engine';
 import { macSpawn } from './dictation-macos';
 import { micLoader, nodeMic } from './mic-source';
 import { childEnvOf } from '../child-env';
@@ -21,8 +21,6 @@ const BREW_PATHS = ['/opt/homebrew/bin/brew', '/usr/local/bin/brew'];
 const BREW_OUTPUT_MAX_BYTES = 64 * 1024 * 1024;
 const LOCK_FILE = 'whisper.lock';
 const LOCK_STALE_MS = 30 * 60 * 1000;
-const NO_AUTO_SETUP_ENV = 'FEEGA_NO_AUTO_SETUP';
-const FLAG_ON = '1';
 const EXISTS = 'EEXIST';
 
 function lockOf(whisper: WhisperPort) {
@@ -132,7 +130,8 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
     download: fetchTo,
     place,
     post,
-    autoSetup: whisper.env[NO_AUTO_SETUP_ENV] !== FLAG_ON,
+    engineSource: engineSourceOf(mac.platform, process.arch),
+    offer: (downloads) => post({ kind: ToView.VoiceOffer, downloads }),
     lock: lockOf(whisper)
   });
 
@@ -140,8 +139,6 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
   const captureReady = async () => mac.platform !== 'darwin' || (await macSupported(mac));
 
   return {
-    auto: async () => ((await apple()) || !supported || !(await captureReady()) ? undefined : setup.auto()),
-
     readiness: async () => {
       if (await apple()) {
         return DictationState.Ready;
@@ -166,6 +163,8 @@ export const machineSetup = (whisper: WhisperPort, mac: MacPort, post: (message:
       post({ kind: ToView.Dictation, state: DictationState.NeedsSetup, notice: TOOLS_NOTICE });
 
       return false;
-    }
+    },
+
+    accept: setup.accept
   };
 };

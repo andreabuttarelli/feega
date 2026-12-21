@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { listProposals } from '../proposals/proposal-store';
 import { loadSignals, saveSignals } from '../signals/signal-store';
+import { fileBook } from '../ask-first/book';
 import { WakeResult } from './wake';
 import { DEFAULTS } from './settings';
 import { settingsStore, wakeOnce } from './wake-host';
@@ -40,13 +41,14 @@ describe('wakeOnce on a real project', () => {
     expect(await listProposals(root)).toEqual([]);
   });
 
-  it('records a failed proposal, not a crash, when the agent cannot start', async () => {
+  it('asks in the book instead of starting an agent, and settles the request', async () => {
     const root = project();
     await saveSignals(root, { baseline: { head: 'old', routes: [] }, requested: [], pending: [] });
 
-    expect(await wakeOnce(host(root))).toBe(WakeResult.Worked);
-    expect((await listProposals(root)).map((p) => p.state)).toEqual(['failed']);
+    expect(await wakeOnce(host(root))).toBe(WakeResult.Asked);
+    expect(await listProposals(root)).toEqual([]);
     expect((await loadSignals(root)).pending).toEqual([]);
+    expect((await fileBook(() => root).load()).pending).toEqual([expect.objectContaining({ agent: 'developer', delivered: false, open: true })]);
   });
 
   it('keeps a waiting request, and says why, while paused', async () => {

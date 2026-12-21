@@ -60,7 +60,7 @@ describe('parseDashboard', () => {
   });
 
   it('rejects an unknown source kind', () => {
-    expect(problem({ title: 'x', blocks: [{ kind: 'table', source: { kind: 'postgres' } }] })).toMatch(/collection, file, flows, checks, analytics, composio, http or mcp/);
+    expect(problem({ title: 'x', blocks: [{ kind: 'table', source: { kind: 'postgres' } }] })).toMatch(/collection, file, flows, checks, analytics, composio, http, mcp, fn or markdown/);
   });
 
   it('rejects a file path that leaves the repository', () => {
@@ -93,5 +93,28 @@ describe('parseDashboard', () => {
 
   it('requires markdown to carry text or a path', () => {
     expect(problem({ title: 'x', blocks: [{ kind: 'markdown' }] })).toMatch(/text or path/);
+  });
+});
+
+describe('a page view', () => {
+  const page = { kind: 'page', title: 'Q4 report', blocks: [{ kind: 'markdown', text: '# Q4\n\n> Watch churn\n\n---' }, { kind: 'metric', source: posts, agg: 'count' }] };
+
+  it('is a dashboard that says it is a page, and is not auto-updated by default', () => {
+    const dashboard = ok(page);
+
+    expect(dashboard.page).toBe(true);
+    expect(dashboard.autoUpdate).toBeFalsy();
+  });
+
+  it('keeps a mark that lets agents update it without a proposal', () => {
+    expect(ok({ ...page, autoUpdate: true })).toMatchObject({ page: true, autoUpdate: true });
+  });
+
+  it('is not a page unless the spec says so', () => {
+    expect(ok({ title: 'Plain', blocks: page.blocks }).page).toBeUndefined();
+  });
+
+  it('refuses a kind it does not know', () => {
+    expect(problem({ ...page, kind: 'poster' })).toMatch(/kind must be page/);
   });
 });

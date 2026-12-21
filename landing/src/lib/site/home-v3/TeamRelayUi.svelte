@@ -86,7 +86,7 @@
 <svelte:head>{@html `<style data-feega-editor-css>${EDITOR_CSS}</style>`}</svelte:head>
 
 <div class="bleed">
-  <div class="window">
+  <div class="window {EDITOR_CLASS}">
     <div class="titlebar" aria-hidden="true">
       <i class="r"></i><i class="y"></i><i class="g"></i>
       <span class="win-title">feega / studio-mac</span>
@@ -203,10 +203,10 @@
     display: grid;
     grid-template-rows: 24px minmax(0, 1fr);
     width: calc(100% + 120px);
-    min-height: calc(100% + 22px);
+    margin-bottom: -22px;
     overflow: hidden;
     border-radius: 12px 0 0 0;
-    background: #181818;
+    background: var(--ui-panel);
     box-shadow: 0 22px 56px rgba(0, 0, 0, 0.58);
   }
 
@@ -216,7 +216,7 @@
     align-items: center;
     gap: 6px;
     padding: 0 10px;
-    background: #222222;
+    background: var(--ui-menu);
   }
 
   .titlebar i {

@@ -1,8 +1,10 @@
 import { flushSync, mount, unmount, createRawSnippet } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import CanvasShell from './CanvasShell.svelte';
 import { PATIENCE_MS, type Geometry } from './canvas-geometry';
 import { PAINTED } from '../messages';
+
+vi.mock('./canvas-shot', async (original) => ({ ...(await original<typeof import('./canvas-shot')>()), stillBlank: () => false }));
 
 class FakeObserver {
   observe() {}

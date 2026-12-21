@@ -9,22 +9,28 @@ import { AcpId, acpAgents, launchOf } from '../ai/acp-agents';
 import { adapters, runNpm } from '../ai/adapters';
 import { openAcpAgent } from '../ai/acp-session';
 import { editorMcp } from '../ai/editor-mcp';
+import { memoryFor } from '../memory/memory-files';
 import { Attach, startDev } from '../dev-server';
 import { runnerOf } from '../git-runner';
 import { InstallPolicy } from '../install-policy';
 import { adapterDirOf } from '../node-platform';
-import { saveProposal } from '../proposals/proposal-store';
+import { dataAgent } from '../data/data-agent';
+import { dataFacts } from '../data/data-agent-host';
+import { listProposals, saveProposal } from '../proposals/proposal-store';
 import { signalKey, type ProposalRequest } from '../signals/gate';
 import { scan } from '../signals/scan';
 import { projectFacts } from '../signals/signal-facts';
 import { loadSignals, saveSignals } from '../signals/signal-store';
 import { parseSettings, type WakeSettings } from './settings';
-import { wake, type WakePorts, type WakeResult } from './wake';
+import { approve, wake, type WakePorts, type WakeResult, type WorkRequest } from './wake';
+import { EDITOR_ONLY, askHost, signalOffer } from '../ask-first/ask-host';
 import { execFile } from 'node:child_process';
 import { announce } from './announce';
 import { Os, type Exec } from './scheduler';
 import { runStatus } from './run-status';
 import { RUN_LIMIT_MS, fileLock } from './wake-lock';
+import { ROUTINE_WAKE } from '../governance/spend';
+import { storedSpend } from '../governance/spend-store';
 import { promptOf, runAgent } from './wake-agent';
 
 const NO_AGENT = (slug: string) => `No agent ${slug} in this project.`;
@@ -99,6 +105,7 @@ async function launchFor(provider: AcpId, env: NodeJS.ProcessEnv) {
 
 export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): WakePorts {
   const git = runnerOf('git');
+  const budget = storedSpend(() => root, now);
 
   return {
     project: root.split(/[\\/]/).pop() ?? root,
@@ -106,7 +113,13 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
     run: runStatus(root),
     announce: (proposal, delivery) => announce({ os: process.platform as Os, root, exec: execProgram }, proposal, delivery).catch(() => undefined),
     lock: fileLock(root, now),
+    data: () => {
+      const facts = dataFacts(root);
+
+      return dataAgent({ project: root.split(/[\\/]/).pop() ?? root, ...facts, existing: () => listProposals(root), save: (proposal) => saveProposal(root, proposal), now: () => new Date(now()).toISOString(), newId: () => randomUUID().slice(0, 8) });
+    },
     due: () => due(root),
+    ask: async (request) => void (await askHost({ root: () => root, run: EDITOR_ONLY, now }).propose(signalOffer(request))),
     settle: (request) => settle(root, request),
     server: { start: () => startServer(root, launcher) },
     variants: {
@@ -115,12 +128,13 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
       discard: (id) => discardVariant(root, id)
     },
     tree: async () => `${(await git.run(root, ['rev-parse', 'HEAD'])).out.toString('utf8')}${(await git.run(root, ['status', '--porcelain'])).out.toString('utf8')}`,
+    spend: { admit: async (role, routine = ROUTINE_WAKE) => budget.admit({ agent: (await agentOf(root, role)).provider, routine }) },
     agent: {
       run: async (job) => {
         const def = await agentOf(root, job.request.agent);
         const launch = await launchFor(def.provider as AcpId, env);
 
-        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap }, promptOf(def.instructions, job));
+        return runAgent({ open: openAcpAgent, launch, mcp: [editorMcp(launcher, root, 'wake')], root, timeoutMs: RUN_LIMIT_MS, tokenCap: job.tokenCap, spent: (tokens) => budget.spent({ agent: def.provider, routine: job.routine ?? ROUTINE_WAKE }, tokens), onUsage: job.onUsage }, promptOf(def.instructions, job, await memoryFor(root, def.slug)));
       }
     },
     save: (proposal) => saveProposal(root, proposal),
@@ -130,3 +144,5 @@ export function wakePorts({ root, launcher, env, now = Date.now }: WakeHost): Wa
 }
 
 export const wakeOnce = (host: WakeHost): Promise<WakeResult> => wake(wakePorts(host));
+
+export const approveWake = (host: WakeHost, request: WorkRequest): Promise<unknown> => approve(wakePorts(host), request);

@@ -45,6 +45,7 @@
   import Breadcrumb from './Breadcrumb.svelte';
   import { BRIDGE_READY, KEY, Mode, REST, type HostMessage, type Pick } from '../messages';
   import { restsNow } from './frame-rest';
+  import { DoubleClick, afterDoubleClick } from './double-click-edit';
   import ExampleField from './ExampleField.svelte';
   import { FocusKind, landingOf, type FlowsFocus } from './flows-focus';
   import RecordedFlows from './RecordedFlows.svelte';
@@ -99,9 +100,9 @@
   import type { Proposal } from '../host/proposals/proposal';
   import SpacingBars from './SpacingBars.svelte';
 
-  type Props = { warm?: string | null; focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; analyzing?: boolean; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
+  type Props = { warm?: string | null; focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; analyzing?: boolean; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; editing?: boolean; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
 
-  let { warm = null, focus = null, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, flows = [], analyzing = false, results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, onedit = () => undefined, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
+  let { warm = null, focus = null, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, flows = [], analyzing = false, results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, onedit = () => undefined, editing = false, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const placeholderRow = (route: string): PageRow => ({ route, dynamic: false, current: true, kind: ExampleKind.Found, examples: [], notFound: null });
@@ -1202,6 +1203,8 @@
   const pickIn = (frame: CanvasFrame, e: MouseEvent, mode: PickMode): Promise<boolean> =>
     picks.choose(frame.key, pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width), mode);
 
+  let pointerActions = 0;
+
   async function clicked(frame: CanvasFrame, e: MouseEvent) {
     if (heldClick || tool === Mode.Navigate) {
       return;
@@ -1214,8 +1217,9 @@
       return;
     }
     selected = frame.key;
+    const action = ++pointerActions;
     const found = await pickIn(frame, e, e.shiftKey ? PickMode.Toggle : PickMode.Replace);
-    if (!found && !e.shiftKey) {
+    if (!found && !e.shiftKey && action === pointerActions) {
       picks.clear();
     }
   }
@@ -1242,15 +1246,15 @@
       return;
     }
     const at = pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width);
-    if (!(await picks.choose(frame.key, at, e.shiftKey ? PickMode.Add : PickMode.Replace))) {
-      openFrame(frame);
-      return;
-    }
-    if (focus !== null) {
-      selected = frame.key;
-      await tick();
-      onedit(at);
-    }
+    pointerActions++;
+    await afterDoubleClick({
+      target: focus === null ? DoubleClick.Overview : DoubleClick.Page,
+      select: () => (selected = frame.key),
+      choose: () => picks.choose(frame.key, at, e.shiftKey ? PickMode.Add : PickMode.Replace),
+      settle: tick,
+      edit: () => onedit(at),
+      open: () => openFrame(frame)
+    });
   }
 
   type Reorder = { frame: CanvasFrame; box: DOMRect; pick: Pick; active: boolean };
@@ -1370,7 +1374,7 @@
   const WAKE_AFTER_CHANGE_MS = 3000;
   let hoveredKey = $state<string | null>(null);
   let waking = $state(false);
-  const awake = $derived({ active: focus === null ? null : focusedKey(focus, selected, extraByRoute), hovered: hoveredKey, waking });
+  const awake = $derived({ active: focus === null ? null : focusedKey(focus, selected, extraByRoute), hovered: hoveredKey, waking, playing: playing !== null, moving });
   const liveCards = () => [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')].flatMap((el) => (el.contentWindow && el.src ? [{ key: el.closest('[data-key]')!.getAttribute('data-key')!, win: el.contentWindow, origin: new URL(el.src).origin }] : []));
   const tellRest = (card: { key: string; win: Window; origin: string }) => card.win.postMessage({ type: REST, on: restsNow(card.key, awake) }, card.origin);
 
@@ -1378,6 +1382,8 @@
     void awake;
     untrack(() => liveCards().forEach(tellRest));
   });
+
+  $effect(() => queue.rest(playing !== null));
 
   $effect(() => {
     if (!changed) {
@@ -1475,6 +1481,7 @@
   {unrendered}
   {refreshing}
   panMode={tool === Mode.Navigate}
+  editing={editing ? selected : null}
   startView={restored.view}
   onview={watch}
   {hitOf}

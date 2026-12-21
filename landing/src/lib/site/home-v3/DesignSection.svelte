@@ -2,6 +2,10 @@
   import Head from './Head.svelte';
   import ManualEditBox from './ManualEditBox.svelte';
   import AgentEditBox from './AgentEditBox.svelte';
+  import FixedFit from './FixedFit.svelte';
+
+  const BOX_WIDTH = 720;
+  const BOX_HEIGHT = 640;
 </script>
 
 <section class="design" id="design" data-hides-ask-ai aria-labelledby="design-title">
@@ -9,8 +13,8 @@
     <Head id="design" align="center" title="an IDE focused on what matters: your product" lead="design by hand, or with your agents. direct visual control for precision, proactive agents for speed." />
 
     <div class="grid">
-      <ManualEditBox />
-      <AgentEditBox />
+      <FixedFit width={BOX_WIDTH} height={BOX_HEIGHT}><ManualEditBox /></FixedFit>
+      <FixedFit width={BOX_WIDTH} height={BOX_HEIGHT}><AgentEditBox /></FixedFit>
     </div>
   </div>
 </section>

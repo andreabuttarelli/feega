@@ -1,8 +1,10 @@
 import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import CanvasShell from './CanvasShell.svelte';
 import { liveProps } from './live-props.svelte';
 import { BRIDGE_READY, NAVIGATE, NAVIGATED, PREFETCH } from '../messages';
+
+vi.mock('./canvas-shot', async (original) => ({ ...(await original<typeof import('./canvas-shot')>()), stillBlank: () => false }));
 
 const ORIGIN = 'http://localhost:5173';
 const SIDE = 400;

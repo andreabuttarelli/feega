@@ -35,7 +35,8 @@ export enum IssueKind {
   SizesMany = 'sizes-many',
   CopySlop = 'copy-slop',
   ImageNoAlt = 'image-no-alt',
-  TapSmall = 'tap-small'
+  TapSmall = 'tap-small',
+  ViewportTied = 'viewport-tied'
 }
 
 export type Rule = { severity: Severity; group: Group; label: string; threshold: number | null };
@@ -58,7 +59,8 @@ export const RULES: Record<IssueKind, Rule> = {
   [IssueKind.SizesMany]: { severity: Severity.Info, group: Group.Design, label: 'Too many text sizes', threshold: 8 },
   [IssueKind.CopySlop]: { severity: Severity.Info, group: Group.Design, label: 'Filler words', threshold: null },
   [IssueKind.ImageNoAlt]: { severity: Severity.Warning, group: Group.Design, label: 'Image without a description', threshold: null },
-  [IssueKind.TapSmall]: { severity: Severity.Warning, group: Group.Design, label: 'Tap target smaller than a finger', threshold: 44 }
+  [IssueKind.TapSmall]: { severity: Severity.Warning, group: Group.Design, label: 'Tap target smaller than a finger', threshold: 44 },
+  [IssueKind.ViewportTied]: { severity: Severity.Error, group: Group.Design, label: 'Height tied to the screen height', threshold: null }
 };
 
 export const LIMITS = { phoneWidth: 480, elements: 5, links: 200, linkConcurrency: 3 };
@@ -66,6 +68,10 @@ export const LIMITS = { phoneWidth: 480, elements: 5, links: 200, linkConcurrenc
 const SEVERITY_RANK: Record<Severity, number> = { [Severity.Error]: 2, [Severity.Warning]: 1, [Severity.Info]: 0 };
 
 export const severityRank = (severity: Severity): number => SEVERITY_RANK[severity];
+
+export const worstFirst = <T extends { severity: Severity }>(items: T[]): T[] => [...items].sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
+
+export const worstOnTop = <T>(items: T[], severityOf: (item: T) => Severity): T[] => [...items].sort((a, b) => severityRank(severityOf(a)) - severityRank(severityOf(b)));
 
 const SERVER_STATUS = 500;
 const FAILED_STATUS = 400;

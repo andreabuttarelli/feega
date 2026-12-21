@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { Dot, SendBlock, agoOf, defaultAgent, isDanger, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { Dot, SendBlock, agoOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the agent status', () => {
@@ -54,9 +54,21 @@ describe('the thinking indicator', () => {
   });
 });
 
+describe('the rules-off notice', () => {
+  it.each([
+    ['auto', true],
+    ['bypassPermissions', true],
+    ['default', false],
+    ['plan', false],
+    [null, false]
+  ])('mode %s -> %s', (mode, off) => {
+    expect(rulesOff(mode)).toBe(off);
+  });
+});
+
 describe('the permission danger', () => {
-  it('warns only for Allow all', () => {
-    expect(isDanger(Policy.All)).toBe(true);
+  it('does not warn for Auto, whose hard blocks and rules still apply', () => {
+    expect(isDanger(Policy.Auto)).toBe(false);
     expect(isDanger(Policy.Edits)).toBe(false);
   });
 });

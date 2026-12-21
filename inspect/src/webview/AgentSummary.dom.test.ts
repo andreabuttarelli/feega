@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import AgentSummary from './AgentSummary.svelte';
+import { SourceState, sourcesOf } from '../host/signals/sources';
 import { Period, type AgentRow } from './agent-summary';
 
 let mounted: ReturnType<typeof mount> | null = null;
@@ -30,5 +31,16 @@ describe('agent summary', () => {
     expect(items[0]?.textContent).toContain('/pricing');
     expect(items[1]?.textContent).toContain('tight padding');
     expect(items[1]?.textContent).toContain('/pricing');
+  });
+
+  it('says which signal sources are not connected', () => {
+    mounted = mount(AgentSummary, { target: document.body, props: { rows: [], sources: sourcesOf({}), period: Period.Today, now: Date.now(), onperiod: () => undefined, onopen: () => undefined } });
+    flushSync();
+
+    const kinds = [...document.querySelectorAll('[data-testid="signal-source"]')].map((one) => one.getAttribute('data-kind'));
+
+    expect(kinds).toContain('broken-flow');
+    expect(kinds).not.toContain('new-commits');
+    expect(sourcesOf({}).some((one) => one.state === SourceState.Connected)).toBe(true);
   });
 });

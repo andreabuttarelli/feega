@@ -38,6 +38,14 @@ const overlay = (pinned = false, width?: number) => {
 
 const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
+const openSettings = () => {
+  q('ai-agent-chip')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
+  q('ai-agent-chip')!.click();
+  flushSync();
+  q('overlay-settings')!.click();
+  flushSync();
+};
+
 describe('the agent overlay', () => {
   it('shows the agent name and its chat', () => {
     overlay();
@@ -46,11 +54,13 @@ describe('the agent overlay', () => {
     expect(q('ai-panel')).not.toBeNull();
   });
 
-  it('has one header, with the provider picker inside it', () => {
+  it('has one floating header, with the provider picker in the input box', () => {
     overlay();
 
     expect(document.querySelectorAll('header')).toHaveLength(1);
     expect(document.querySelectorAll('[data-testid="ai-agent"]')).toHaveLength(1);
+    expect(document.querySelector('header [data-testid="ai-agent"]')).toBeNull();
+    expect(q('ai-agent')!.closest('.send')).not.toBeNull();
     expect(q('overlay-provider')).toBeNull();
   });
 
@@ -86,8 +96,7 @@ describe('the agent overlay', () => {
   it('opens the settings as a card beside the chat, which stays visible', () => {
     overlay();
 
-    q('overlay-settings')!.click();
-    flushSync();
+    openSettings();
 
     expect(q('settings-card')).not.toBeNull();
     expect(q('settings-card')!.textContent).toContain('Settings · Developer');
@@ -98,8 +107,7 @@ describe('the agent overlay', () => {
   it('opens one card at a time, history after settings', () => {
     overlay();
 
-    q('overlay-settings')!.click();
-    flushSync();
+    openSettings();
     q('ai-history')!.click();
     flushSync();
 
@@ -111,8 +119,7 @@ describe('the agent overlay', () => {
   it('closes only the card on Escape and on its close button, then the panel', () => {
     const { onclose } = overlay();
 
-    q('overlay-settings')!.click();
-    flushSync();
+    openSettings();
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     flushSync();
     expect(q('settings-card')).toBeNull();
@@ -132,10 +139,8 @@ describe('the agent overlay', () => {
   it('toggles the settings card from the gear', () => {
     overlay();
 
-    q('overlay-settings')!.click();
-    flushSync();
-    q('overlay-settings')!.click();
-    flushSync();
+    openSettings();
+    openSettings();
 
     expect(q('settings-card')).toBeNull();
   });
@@ -200,7 +205,9 @@ describe('the header icons and the pinned column', () => {
 
     expect(await tipOf('ai-history')).toContain('History');
     document.body.querySelectorAll('[data-testid=rail-tip]').forEach((tip) => tip.remove());
-    expect(await tipOf('overlay-settings')).toContain('Agent settings');
+    expect(await tipOf('overlay-pin')).toContain('Pin to side');
+    document.body.querySelectorAll('[data-testid=rail-tip]').forEach((tip) => tip.remove());
+    expect(await tipOf('overlay-close')).toContain('Close');
   });
 
   it('says Pin to side, then Unpin', () => {

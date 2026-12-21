@@ -86,7 +86,7 @@ function machine(lingerMs = 60_000) {
         restored: async () => undefined,
         working: (id) => working.has(id)
       },
-      policy: { get: () => Policy.All, set: () => undefined },
+      policy: { get: () => Policy.Auto, set: () => undefined },
       store: { load: () => stored, save: (records) => void (stored = records) },
       now: Date.now,
       newId: () => 'chat1',

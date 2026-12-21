@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { loadFlows } from '../flow-files';
 import type { Runner } from '../git-runner';
+import { loadReadings } from './readings';
 import type { Baseline, Facts } from './signal';
 
 export type FactsDeps = { root: string; routes: () => Promise<string[]>; git: Runner; now: () => number };
@@ -34,6 +35,7 @@ export async function projectFacts({ root, routes, git, now }: FactsDeps, baseli
   const flows = await loadFlows(root);
   const docAt = await mtimeOf(join(root, DESIGN_DOC));
   const codeAt = await newest(root, linesOf(styles.out));
+  const readings = await loadReadings(root);
 
   return {
     project: basename(root),
@@ -43,11 +45,11 @@ export async function projectFacts({ root, routes, git, now }: FactsDeps, baseli
     routes: await routes(),
     flowRoutes: flows.flatMap((f) => [f.flow.start, ...f.flow.steps.map((s) => s.url)]).map(pathOf),
     lastEditAt: await newest(root, linesOf(changed.out).map((line) => line.slice(3))),
-    flows: [],
-    failing: [],
-    scores: [],
+    flows: readings.flows?.value ?? [],
+    failing: readings.failing?.value ?? [],
+    scores: readings.scores?.value ?? [],
     design: docAt !== null && codeAt !== null ? { docAt, codeAt } : null,
-    offSystem: [],
-    untracked: []
+    offSystem: readings.offSystem?.value ?? [],
+    untracked: readings.untracked?.value ?? []
   };
 }

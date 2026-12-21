@@ -35,6 +35,7 @@ import { accountToken } from './account';
 import { cloudApi } from './cloud-api';
 import { editorServer } from './editor-server';
 import type { Platform } from './platform';
+import { SettingKey } from '../settings';
 import { RELAY_URL } from './share/share-host';
 import { cloudShare } from './share/share-port-factory';
 import { policyOf } from './share/p2p/candidates';
@@ -80,10 +81,12 @@ const WEB_URL_VAR = 'FEEGA_WEB_URL';
 const RELAY_URL_VAR = 'FEEGA_RELAY_URL';
 const ANY_PORT = 0;
 
+const relayUrlSetting = (): string => vscode.workspace.getConfiguration().get<string>(SettingKey.RelayUrl, '').trim();
+
 function cloudPlatform(context: vscode.ExtensionContext, base: Platform): { platform: Platform; stopRemote: () => Promise<void> } {
   const remote = withRemoteEditor(base, () => editorServer(vscode.Uri.joinPath(mediaOf(context)).fsPath, ANY_PORT));
   const token = () => accountToken(base.account);
-  const ports = cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: process.env[RELAY_URL_VAR] ?? RELAY_URL, webUrl: process.env[WEB_URL_VAR], send: fetch, editorUrl: remote.editorUrl, peers: () => loadRuntime(policyOf(process.env), process.env) });
+  const ports = cloudShare({ api: cloudApi({ base: process.env[WEB_URL_VAR], token }), relayUrl: relayUrlSetting() || (process.env[RELAY_URL_VAR] ?? RELAY_URL), webUrl: process.env[WEB_URL_VAR], send: fetch, editorUrl: remote.editorUrl, peers: () => loadRuntime(policyOf(process.env), process.env) });
   return { platform: { ...base, ...remote.transport, share: ports.share, cloud: ports.cloud }, stopRemote: remote.stop };
 }
 

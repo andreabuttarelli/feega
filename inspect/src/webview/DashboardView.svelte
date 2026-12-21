@@ -11,7 +11,13 @@
   import { label, text } from './data-view';
   import { SortDir, nextSorting, sortedRows, type Sorting } from './sorted-rows';
   import ActionDialog from './ActionDialog.svelte';
-  import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
+  import type { ActionNote, ActionPreview, ActionRequest, EditRequest } from './dashboard-actions';
+  import { inputOf } from '../host/data/column-types';
+  import { ColumnType, type Row } from '../host/data/data-model';
+  import { FnOp } from '../host/data/fn-spec';
+  import type { Display } from '../host/data/display-spec';
+  import { CellView, EditorKind, cellView, editorOf } from './display-cell';
+  import { snapshotOf } from './page-snapshot';
 
   type Props = {
     result: DashboardResult;
@@ -21,14 +27,24 @@
     note?: ActionNote | null;
     onact?: (request: ActionRequest) => void;
     onenable?: (id: string) => void;
-    onconfirm?: (token: string) => void;
+    onconfirm?: (token: string, quiet: boolean) => void;
+    onedit?: (request: EditRequest) => void;
+    onapprove?: (key: string) => void;
+    onviewsource?: (file: string) => void;
     oncancel?: () => void;
     ondismiss?: () => void;
+    onlink?: (url: string) => void;
+    onshare?: (html: string) => void;
+    onunshare?: () => void;
+    onauto?: (on: boolean) => void;
+    oncopy?: (text: string) => void;
   };
 
   const nothing = () => undefined;
 
-  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, oncancel = nothing, ondismiss = nothing }: Props = $props();
+  let { result, onrefresh, oncontrols = nothing, preview = null, note = null, onact = nothing, onenable = nothing, onconfirm = nothing, onedit = nothing, onapprove = nothing, onviewsource = nothing, oncancel = nothing, ondismiss = nothing, onlink, onshare = nothing, onunshare = nothing, onauto = nothing, oncopy = nothing }: Props = $props();
+
+  let view = $state<HTMLElement>();
 
   let typed = $state<Record<number, Record<string, string>>>({});
 
@@ -36,8 +52,45 @@
   const SPARK = { w: 100, h: 24 };
   const DONUT = { radius: 60, inner: 38 };
   const PERCENT = 100;
+  const DATE_CHARS = 10;
+  const now = Date.now();
 
   let sorting = $state<Record<number, Sorting>>({});
+  let editing = $state<{ block: number; row: number; column: string } | null>(null);
+  let draft = $state('');
+  let adding = $state<number | null>(null);
+  let fresh = $state<Record<string, string>>({});
+
+  type Cell = ReturnType<typeof cellView>;
+
+  type Writes = NonNullable<Extract<DashboardResult['blocks'][number], { kind: ResultKind.Table }>['writable']>;
+
+  const typeOf = (writes: Writes, column: string) => writes.types[column] ?? ColumnType.Text;
+
+  function startEdit(block: number, row: number, column: string, current: unknown, editor: EditorKind) {
+    editing = { block, row, column };
+    const plain = current === null || current === undefined ? '' : String(current);
+    draft = editor === EditorKind.Date ? plain.slice(0, DATE_CHARS) : plain;
+  }
+
+  const alignOf = (shape: Display | undefined, value: unknown) => shape?.align ?? (typeof value === 'number' ? 'right' : undefined);
+
+  function commitEdit(writes: Writes, rows: Row[], index: number) {
+    const at = editing;
+    editing = null;
+    if (!at) {
+      return;
+    }
+    const value = inputOf(typeOf(writes, at.column), draft);
+    value !== rows[at.row][at.column] && onedit({ block: index, op: FnOp.Update, row: at.row, changes: { [at.column]: value } });
+  }
+
+  function addRow(writes: Writes, index: number) {
+    const changes = Object.fromEntries(writes.columns.filter((column) => (fresh[column] ?? '') !== '').map((column) => [column, inputOf(typeOf(writes, column), fresh[column])]));
+    adding = null;
+    fresh = {};
+    onedit({ block: index, op: FnOp.Create, changes });
+  }
 
   const numberOf = (value: number | null) => (value === null ? NO_VALUE : Number.isInteger(value) ? value.toLocaleString() : value.toLocaleString(undefined, { maximumFractionDigits: 1 }));
   const deltaOf = (delta: number) => `${delta > 0 ? '+' : ''}${delta}%`;
@@ -46,7 +99,23 @@
   const ariaSort = (sort: Sorting | undefined, column: string) => (sort?.column === column ? (sort.dir === SortDir.Asc ? 'ascending' : 'descending') : 'none');
 </script>
 
-<div class="dash" data-testid="dashboard-view">
+{#snippet drawn(cell: Cell)}
+  {#if cell.kind === CellView.Chip}
+    <span class="chip" data-color={cell.color} data-testid="cell-chip">{cell.text}</span>
+  {:else if cell.kind === CellView.Check}
+    <span class="check" data-on={cell.on} title={cell.text} aria-label={cell.text} data-testid="cell-check">{cell.on ? '✓' : '–'}</span>
+  {:else if cell.kind === CellView.Link}
+    <a href={cell.href} rel="noopener noreferrer" data-testid="cell-link" onclick={(event) => (event.preventDefault(), onlink?.(cell.href))}>{cell.text}</a>
+  {:else if cell.kind === CellView.Initials}
+    <span class="avatar" title={cell.name} data-testid="cell-avatar">{cell.text}</span>
+  {:else if cell.kind === CellView.Bar}
+    <span class="meter" title={cell.text} data-testid="cell-bar"><i style:width={`${cell.share * PERCENT}%`}></i></span>
+  {:else}
+    <span class:mono={cell.mono} title={cell.tooltip} data-testid="cell-text">{cell.text}</span>
+  {/if}
+{/snippet}
+
+<div class="dash" data-testid="dashboard-view" data-page={result.page ? 'true' : undefined} bind:this={view}>
   <header>
     <div class="titles">
       <h2 data-testid="dashboard-title">{result.title}</h2>
@@ -55,11 +124,38 @@
     <button type="button" class="refresh" title="Refresh" aria-label="Refresh" data-testid="dashboard-refresh" onclick={onrefresh}><RefreshCw size={14} /></button>
   </header>
 
+  {#if result.page}
+    <div class="page-bar" data-testid="page-bar">
+      {#if result.share}
+        <span class="link" data-testid="page-link">{result.share.url}</span>
+        <button type="button" class="act small" data-testid="page-copy" onclick={() => oncopy(result.share!.url)}>Copy link</button>
+        <button type="button" class="act small" data-testid="page-unshare" onclick={onunshare}>Stop sharing</button>
+      {:else}
+        <button type="button" class="act small" data-testid="page-share" onclick={() => view && onshare(snapshotOf(view, result.title, new Date()))}>Share link</button>
+      {/if}
+      <label class="auto" title="Let agents change this page without asking you first"><input type="checkbox" data-testid="page-auto" checked={result.autoUpdate === true} onchange={(event) => onauto(event.currentTarget.checked)} />Auto-update</label>
+    </div>
+  {/if}
+
   {#if note}
     <div class="note" class:bad={!note.ok} role="status" data-testid="action-note">
       <span>{note.message}</span>
       <button type="button" aria-label="Dismiss" data-testid="action-note-dismiss" onclick={ondismiss}>×</button>
     </div>
+  {/if}
+
+  {#if result.functions}
+    {@const fns = result.functions}
+    {#if fns.problem}
+      <div class="note bad" role="status" data-testid="fn-problem"><span>{fns.problem}</span></div>
+    {:else if !fns.approved}
+      <div class="approval" data-testid="fn-approval">
+        <h3>Approve the functions of this view</h3>
+        <p>This view runs code from <button type="button" class="link" data-testid="fn-source" onclick={() => onviewsource(fns.file)}>{fns.file}</button>. Nothing in it runs until you approve this version. A change to the file, or to a file it imports, asks again.</p>
+        <ul>{#each fns.names as name (name)}<li data-testid="fn-name"><code>{name}</code> <span class="sub">{fns.reads.includes(name) ? 'reads data, runs without asking' : 'may change data, asks every time'}</span></li>{/each}</ul>
+        <button type="button" class="act" data-testid="fn-approve" onclick={() => onapprove(fns.key)}>Approve this version</button>
+      </div>
+    {/if}
   {/if}
 
   {#if result.controls}
@@ -81,7 +177,7 @@
           {/if}
         </section>
       {:else}
-        <section class="card" style={`--span: ${block.span}`} data-testid={`block-${block.kind}`}>
+        <section class="card" class:prose={block.kind === ResultKind.Markdown} style={`--span: ${block.span}`} data-testid={`block-${block.kind}`}>
           {#if block.title}<h3>{block.title}</h3>{/if}
           {#if block.kind === ResultKind.Error}
             <div class="error" role="alert"><strong>Could not load this block</strong><span>{block.problem}</span></div>
@@ -105,19 +201,59 @@
               {/each}
             </ul>
           {:else if block.kind === ResultKind.Table}
+            {@const writes = block.writable}
+            {@const editable = writes ? block.columns.filter((column) => writes.columns.includes(column)) : []}
+            {@const canDelete = writes?.ops.includes(FnOp.Remove) === true}
             {#if block.rows.length}
               <div class="scroll">
                 <table>
-                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions}<th></th>{/if}</tr></thead>
+                  <thead><tr>{#each block.columns as column (column)}<th class="sortable" aria-sort={ariaSort(sorting[index], column)} data-testid="table-head" onclick={() => (sorting[index] = nextSorting(sorting[index] ?? null, column))}>{label(column)}{arrow(sorting[index], column)}</th>{/each}{#if block.rowActions || canDelete}<th></th>{/if}</tr></thead>
                   <tbody>
                     {#each sortedRows(block.rows, sorting[index] ?? null) as row, i (i)}
-                      <tr>{#each block.columns as column (column)}<td>{column === 'Change' && typeof row[column] === 'number' ? deltaOf(row[column] as number) : text(row[column])}</td>{/each}{#if block.rowActions}<td class="acts">{#each block.rowActions as action, a (a)}<button type="button" class="act small" data-testid="row-action" onclick={() => onact({ block: index, rowAction: a, row: block.rows.indexOf(row) })}>{action}</button>{/each}</td>{/if}</tr>
+                      {@const at = block.rows.indexOf(row)}
+                      <tr>
+                        {#each block.columns as column (column)}
+                          {@const shape = block.display?.[column]}
+                          {@const editor = editorOf(shape, writes ? typeOf(writes, column) : ColumnType.Text)}
+                          {#if writes && editable.includes(column) && editing?.block === index && editing.row === at && editing.column === column && editor.kind !== EditorKind.Toggle}
+                            <td class="editing" data-align={shape?.align} data-width={shape?.width}>
+                              {#if editor.kind === EditorKind.Select}
+                                <select data-testid="cell-select" aria-label={label(column)} bind:value={draft} onchange={() => commitEdit(writes, block.rows, index)} onblur={() => (editing = null)} onkeydown={(event) => event.key === 'Escape' && (editing = null)}>
+                                  {#each editor.options as option (option)}<option value={option}>{(shape && 'values' in shape && shape.values[option]?.label) || option}</option>{/each}
+                                </select>
+                              {:else}
+                                <input data-testid="cell-input" type={editor.kind === EditorKind.Number ? 'number' : editor.kind === EditorKind.Date ? 'date' : 'text'} aria-label={label(column)} bind:value={draft} onkeydown={(event) => (event.key === 'Enter' ? commitEdit(writes, block.rows, index) : event.key === 'Escape' && (editing = null))} onblur={() => (editing = null)} />
+                              {/if}
+                            </td>
+                          {:else if editable.includes(column) && editor.kind === EditorKind.Toggle}
+                            <td class="editable" data-align={shape?.align} data-width={shape?.width}><button type="button" class="toggle" role="switch" aria-checked={row[column] === true} aria-label={label(column)} data-testid="cell-toggle" onclick={() => onedit({ block: index, op: FnOp.Update, row: at, changes: { [column]: row[column] !== true } })}>{@render drawn(cellView(shape, row[column], now))}</button></td>
+                          {:else if editable.includes(column)}
+                            <td class="editable" role="button" tabindex="0" data-testid="cell-editable" title="Click to edit" data-align={shape?.align ?? alignOf(shape, row[column])} data-width={shape?.width} onclick={() => startEdit(index, at, column, row[column], editor.kind)} onkeydown={(event) => event.key === 'Enter' && startEdit(index, at, column, row[column], editor.kind)}>{@render drawn(cellView(shape, row[column], now))}</td>
+                          {:else}
+                            <td data-align={shape?.align ?? alignOf(shape, row[column])} data-width={shape?.width}>{#if column === 'Change' && typeof row[column] === 'number'}{deltaOf(row[column] as number)}{:else if shape}{@render drawn(cellView(shape, row[column], now))}{:else}{text(row[column])}{/if}</td>
+                          {/if}
+                        {/each}
+                        {#if block.rowActions || canDelete}<td class="acts">{#each block.rowActions ?? [] as action, a (a)}<button type="button" class="act small" data-testid="row-action" onclick={() => onact({ block: index, rowAction: a, row: at })}>{action}</button>{/each}{#if canDelete}<button type="button" class="act small" data-testid="row-delete" onclick={() => onedit({ block: index, op: FnOp.Remove, row: at })}>Delete</button>{/if}</td>{/if}
+                      </tr>
                     {/each}
                   </tbody>
                 </table>
               </div>
             {:else}
               <p class="none">No rows.</p>
+            {/if}
+            {#if writes?.ops.includes(FnOp.Create)}
+              {#if adding === index}
+                <form class="adding" onsubmit={(event) => (event.preventDefault(), addRow(writes, index))}>
+                  {#each writes.columns as column (column)}
+                    <label><span>{label(column)}</span><input data-testid="new-cell" value={fresh[column] ?? ''} oninput={(event) => (fresh = { ...fresh, [column]: event.currentTarget.value })} /></label>
+                  {/each}
+                  <button type="submit" class="act" data-testid="row-add-submit">Add</button>
+                  <button type="button" class="act small" onclick={() => ((adding = null), (fresh = {}))}>Cancel</button>
+                </form>
+              {:else}
+                <button type="button" class="act small add" data-testid="row-add" onclick={() => (adding = index)}>Add row</button>
+              {/if}
             {/if}
           {:else if block.kind === ResultKind.Chart}
             <DashChart labels={block.labels} series={block.series} chart={block.chart} title={block.title || result.title} />
@@ -189,6 +325,51 @@
     box-sizing: border-box;
     color: var(--ui-text);
     font-size: var(--ui-text-sm);
+  }
+
+  .dash[data-page] {
+    align-items: center;
+  }
+
+  .dash[data-page] > * {
+    width: 100%;
+    max-width: 780px;
+  }
+
+  .dash[data-page] h2 {
+    font-size: 30px;
+    letter-spacing: -0.03em;
+  }
+
+  .dash[data-page] .card.prose {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .page-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-text-3);
+  }
+
+  .page-bar .link {
+    overflow: hidden;
+    max-width: 320px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--ui-mono, monospace);
+    font-size: 12px;
+  }
+
+  .page-bar .auto {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    cursor: pointer;
   }
 
   header {
@@ -489,6 +670,28 @@
     letter-spacing: -0.01em;
   }
 
+  .md :global(blockquote) {
+    margin: 12px 0;
+    padding: 10px 14px;
+    border-left: 3px solid var(--ui-accent);
+    border-radius: 0 var(--ui-radius-md, 8px) var(--ui-radius-md, 8px) 0;
+    background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
+  }
+
+  .md :global(blockquote p) {
+    margin: 0;
+  }
+
+  .md :global(a) {
+    color: var(--ui-accent);
+  }
+
+  .md :global(hr) {
+    margin: 16px 0;
+    border: 0;
+    border-top: 1px solid var(--ui-border, rgba(128, 128, 128, 0.3));
+  }
+
   .md :global(p) {
     margin: 0 0 8px;
     color: var(--ui-text-2);
@@ -533,6 +736,78 @@
 
   .acts {
     text-align: right;
+  }
+
+  .editable {
+    cursor: text;
+  }
+
+  .editable:hover {
+    background: var(--ui-hover);
+  }
+
+  .editing input,
+  .adding input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--ui-accent);
+    border-radius: var(--ui-radius-md, 8px);
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .adding {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .adding label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--ui-text-3);
+  }
+
+  .add {
+    margin-top: 10px;
+  }
+
+  .approval {
+    margin-bottom: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--ui-orange);
+    border-radius: var(--ui-radius-lg, 10px);
+    background: color-mix(in srgb, var(--ui-orange) 8%, transparent);
+  }
+
+  .approval h3 {
+    margin: 0 0 6px;
+  }
+
+  .approval p {
+    margin: 0 0 8px;
+    color: var(--ui-text-2);
+  }
+
+  .approval ul {
+    margin: 0 0 10px;
+    padding-left: 18px;
+  }
+
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-accent);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   .form {
@@ -598,5 +873,108 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 11.5px;
     word-break: break-word;
+  }
+
+  td[data-align='right'] {
+    text-align: right;
+  }
+
+  td[data-align='center'] {
+    text-align: center;
+  }
+
+  td[data-width='narrow'] {
+    width: 90px;
+  }
+
+  td[data-width='medium'] {
+    width: 200px;
+  }
+
+  td[data-width='wide'] {
+    width: 420px;
+  }
+
+  .chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--chip, var(--ui-text-3)) 18%, transparent);
+    color: var(--chip, var(--ui-text-2));
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .chip[data-color='orange'] {
+    --chip: #f97316;
+  }
+
+  .chip[data-color='blue'] {
+    --chip: #3b82f6;
+  }
+
+  .chip[data-color='green'] {
+    --chip: #22c55e;
+  }
+
+  .chip[data-color='red'] {
+    --chip: #ef4444;
+  }
+
+  .chip[data-color='yellow'] {
+    --chip: #eab308;
+  }
+
+  .check {
+    color: var(--ui-text-2);
+  }
+
+  .check[data-on='true'] {
+    color: #22c55e;
+  }
+
+  .avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--ui-radius-full);
+    background: color-mix(in srgb, var(--ui-accent) 20%, transparent);
+    color: var(--ui-accent);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .meter {
+    display: inline-block;
+    width: 80px;
+    height: 6px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-border);
+    vertical-align: middle;
+    overflow: hidden;
+  }
+
+  .meter i {
+    display: block;
+    height: 100%;
+    background: var(--ui-accent);
+  }
+
+  .mono {
+    font-family: var(--ui-mono, ui-monospace, monospace);
+    font-size: 12px;
+  }
+
+  .toggle {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    font: inherit;
+  }
+
+  td a {
+    color: var(--ui-accent);
   }
 </style>

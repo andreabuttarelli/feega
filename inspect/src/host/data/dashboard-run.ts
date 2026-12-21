@@ -1,7 +1,10 @@
+import type { Display } from './display-spec';
 import { Interval, initialControls, type ControlState, type ControlsSpec } from './dashboard-controls';
 import { groupedValues, rowsIn, spansOf, timeSeries, valueOf, withFilters, type Series, type Spans } from './dashboard-query';
 import { BlockKind, ChartStyle, type Block, type BlockSource, type Dashboard, type Field, type Metric } from './dashboard-spec';
-import type { Cell, Row } from './data-model';
+import { columnTypeOf } from './column-types';
+import type { Cell, ColumnType, Row } from './data-model';
+import type { FnOp } from './fn-spec';
 
 export enum ResultKind {
   Metric = 'metric',
@@ -27,7 +30,7 @@ type Body =
   | { kind: ResultKind.Metric; title: string; value: number | null; delta: number | null; spark: number[] | null }
   | { kind: ResultKind.Chart; title: string; chart: ChartStyle; labels: string[]; series: ChartSeries[] }
   | { kind: ResultKind.Funnel; title: string; steps: FunnelStep[] }
-  | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[]; rowActions?: string[] }
+  | { kind: ResultKind.Table; title: string; columns: string[]; rows: Row[]; rowActions?: string[]; writable?: TableWrites; display?: Record<string, Display> }
   | { kind: ResultKind.Cohort; title: string; periods: string[]; rows: CohortRow[] }
   | { kind: ResultKind.Top; title: string; items: Ranked[] }
   | { kind: ResultKind.Donut; title: string; slices: { label: string; value: number }[] }
@@ -37,13 +40,19 @@ type Body =
   | { kind: ResultKind.Form; title: string; fields: Field[]; submit: string }
   | { kind: ResultKind.Error; title: string; problem: string };
 
-export type BlockResult = Body & { span: number; section?: string };
+export type TableWrites = { key: string[]; columns: string[]; ops: FnOp[]; types: Record<string, ColumnType> };
 
-export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number };
+export type BlockRun = { rows: number | null; ms: number; error?: string };
+
+export type BlockResult = Body & { span: number; section?: string; ran: BlockRun };
+
+export type DashboardResult = { id: string; title: string; description: string; controls: ControlsSpec | null; state: ControlState; options: Record<string, string[]>; blocks: BlockResult[]; at: number; functions?: FnView; page?: true; autoUpdate?: boolean; share?: { url: string } };
+
+export type FnView = { file: string; names: string[]; reads: string[]; key: string; approved: boolean; writes: boolean; problem?: string };
 
 export type RunDeps = { read: (source: BlockSource) => Promise<Row[]>; readText: (path: string) => Promise<string>; now: () => number };
 
-type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText'] };
+type Context = { state: ControlState; spans: Spans; now: number; readText: RunDeps['readText']; clock: () => number };
 
 const DAY_MS = 86_400_000;
 const PERCENT = 100;
@@ -186,7 +195,7 @@ const BLOCKS: { [K in BlockKind]: Run<K> } = {
     const { now } = scope(block, rows, ctx);
     const ordered = block.sort ? sortedBy(now, block.sort) : now;
 
-    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit), ...(block.rowActions && { rowActions: block.rowActions.map((one) => one.label) }) };
+    return { kind: ResultKind.Table, title: block.title ?? '', columns: block.columns ?? Object.keys(now[0] ?? {}), rows: ordered.slice(0, block.limit), ...(block.rowActions && { rowActions: block.rowActions.map((one) => one.label) }), ...(block.display && { display: block.display }), ...(block.writable && { writable: { ...block.writable, types: Object.fromEntries(block.writable.columns.map((column) => [column, columnTypeOf(undefined, now, column)])) } }) };
   },
   [BlockKind.List]: (block, rows, ctx) => ({
     kind: ResultKind.List,
@@ -214,13 +223,18 @@ function reader(read: RunDeps['read']) {
 
 async function runBlock(block: Block, read: (source: BlockSource) => Promise<Row[]>, ctx: Context): Promise<BlockResult> {
   const layout = { span: block.span ?? SPAN[block.kind], ...(block.section && { section: block.section }) };
+  const started = ctx.clock();
+  let rowCount: number | null = null;
   try {
     const rows = 'source' in block ? await read(block.source) : [];
+    rowCount = 'source' in block ? rows.length : null;
     const body = await (BLOCKS[block.kind] as (b: Block, r: Row[], c: Context) => Body | Promise<Body>)(block, rows, ctx);
 
-    return { ...body, ...layout };
+    return { ...body, ...layout, ran: { rows: rowCount, ms: ctx.clock() - started } };
   } catch (error) {
-    return { kind: ResultKind.Error, title: block.title ?? '', problem: (error as Error).message, ...layout };
+    const problem = (error as Error).message;
+
+    return { kind: ResultKind.Error, title: block.title ?? '', problem, ...layout, ran: { rows: rowCount, ms: ctx.clock() - started, error: problem } };
   }
 }
 
@@ -229,10 +243,10 @@ const optionsOf = (fields: string[], rows: Row[]): Record<string, string[]> => O
 export async function runDashboard(id: string, dashboard: Dashboard, deps: RunDeps, asked?: ControlState): Promise<DashboardResult> {
   const state = asked ?? initialControls(dashboard.controls);
   const now = deps.now();
-  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText };
+  const ctx: Context = { state, spans: spansOf(state, now), now, readText: deps.readText, clock: deps.now };
   const source = reader(deps.read);
   const blocks = await Promise.all(dashboard.blocks.map((block) => runBlock(block, source.read, ctx)));
   const options = optionsOf(dashboard.controls?.filters ?? [], await source.loaded());
 
-  return { id, title: dashboard.title, description: dashboard.description, controls: dashboard.controls, state, options, blocks, at: now };
+  return { id, title: dashboard.title, description: dashboard.description, controls: dashboard.controls, state, options, blocks, at: now, ...(dashboard.page && { page: true as const, autoUpdate: dashboard.autoUpdate === true }) };
 }

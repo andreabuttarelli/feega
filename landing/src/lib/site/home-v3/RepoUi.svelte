@@ -19,7 +19,7 @@
     <div class="top">
       <div class="tabs">
         <button type="button" class:on={mode === RunMode.Local} onclick={() => (mode = RunMode.Local)}>local · npx</button>
-        <button type="button" class:on={mode === RunMode.SelfHost} onclick={() => (mode = RunMode.SelfHost)}>self-host · docker</button>
+        <button type="button" class:on={mode === RunMode.SelfHost} onclick={() => (mode = RunMode.SelfHost)}>self-host</button>
       </div>
 
       <a class="star" href={starCta.href} {...eventAttrs('github_click', { place: 'bento_open_source_star' })}>
@@ -42,10 +42,10 @@
 <span class="ok">✓</span> editor live at <span class="hl">http://localhost:4173</span>
 <span class="dim">· local-first · edits write directly to your repo</span></code></pre>
       {:else}
-        <pre class="lines"><code><span class="p">$</span> docker compose up -d feega-relay
-<span class="ok">✓</span> self-hosted relay online on <span class="hl">:8443 (TLS)</span>
-<span class="ok">✓</span> E2E keys stay on your infrastructure
-<span class="dim">· zero lock-in · host on Fly, Railway, or bare metal</span></code></pre>
+        <pre class="lines"><code><span class="p">$</span> npx feega host
+<span class="dim">feega host:</span> pairing code <span class="hl">ABCD-2345</span>
+<span class="p">$</span> docker compose up -d feega-relay
+<span class="ok">✓</span> self-hosted relay online on <span class="hl">:8443 (TLS)</span></code></pre>
       {/if}
     </div>
   </div>
@@ -62,7 +62,7 @@
     display: grid;
     grid-template-rows: auto 1fr;
     width: calc(100% + 48px);
-    min-height: calc(100% + 18px);
+    margin-bottom: -18px;
     overflow: hidden;
     border-radius: 12px 0 0 0;
     background: #181818;

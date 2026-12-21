@@ -8,6 +8,7 @@
   import { Idle } from '../../../../../inspect/src/webview/avatar-motion';
   import Backdrop from './Backdrop.svelte';
   import { Scene } from '../home/dither';
+  import { EDITOR_CLASS, EDITOR_CSS } from './hero/editor-theme';
 
   const Verdict = {
     Apply: 'apply',
@@ -215,6 +216,8 @@
   });
 </script>
 
+<svelte:head>{@html `<style data-feega-editor-css>${EDITOR_CSS}</style>`}</svelte:head>
+
 <article class="review-box" bind:this={box}>
   <header class="head">
     <h3>choices as easy as a swipe</h3>
@@ -231,7 +234,7 @@
         {@const progress = Math.round(((active + 1) / PROPOSALS.length) * 100)}
         {@const leftCount = PROPOSALS.length - active}
         <div
-          class="card slot-{slot}"
+          class="card slot-{slot} {EDITOR_CLASS}"
           class:preview-apply={isPreview}
           class:auto-swipe={isAutoSwipe}
           class:leave-apply={isLeaving && leaving === Verdict.Apply}
@@ -348,9 +351,9 @@
     padding: 36px 20px 48px;
     overflow: hidden;
     border-radius: 16px;
-    background-color: #111;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-    background-size: 18px 18px;
+    background-color: var(--ux-stage-color);
+    background-image: var(--ux-stage-dots);
+    background-size: var(--ux-stage-dot-size) var(--ux-stage-dot-size);
   }
 
   .deck {
@@ -369,7 +372,7 @@
     padding: 0 16px 16px;
     overflow: hidden;
     border-radius: 14px;
-    background: #181818;
+    background: var(--ui-panel);
     box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
     transform-origin: 50% 85%;
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
@@ -501,7 +504,7 @@
     gap: 9px;
     padding: 13px;
     border-radius: 11px;
-    background: #1f1f1f;
+    background: var(--ui-input);
   }
 
   .agent-row {
@@ -563,7 +566,7 @@
     overflow: hidden;
     padding: 5px 8px;
     border-radius: 6px;
-    background: #141414;
+    background: var(--ui-bg);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 10.5px;
     color: rgba(240, 238, 233, 0.58);
@@ -600,12 +603,12 @@
   .act.circle {
     flex: none;
     width: 38px;
-    background: #242424;
+    background: var(--ui-input);
     color: color-mix(in srgb, var(--site-ink) 74%, transparent);
   }
 
   .act.circle:hover {
-    background: #2b2b2b;
+    background: color-mix(in srgb, var(--ui-text) 8%, var(--ui-input));
     color: var(--site-ink);
   }
 
@@ -642,6 +645,12 @@
     border-color: #ff7b7e;
     color: #ff7b7e;
     transform: rotate(10deg);
+  }
+
+  @media (max-width: 719px) {
+    .card {
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.45);
+    }
   }
 
   @media (min-width: 1100px) {

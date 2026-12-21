@@ -3,6 +3,7 @@
   import { ai } from './ai-state.svelte';
   import { ChatDetail, DETAIL_RULES } from '../chat-detail';
   import { chatDetail, chooseDetail } from './chat-detail.svelte';
+  import AgentMemory from './AgentMemory.svelte';
   import AgentTools from './AgentTools.svelte';
   import { ToHost, type HostMessage } from '../messages';
 
@@ -35,6 +36,7 @@
     </div>
   </div>
   <AgentTools tools={ai.tools[def.provider]} />
+  <AgentMemory slug={def.slug} name={def.name} view={ai.memory[def.slug]} {tohost} />
   <button type="button" class="del" data-testid="agent-delete" onclick={() => onremove(def)}>Delete agent</button>
 </div>
 

@@ -102,3 +102,26 @@ describe('runDashboard', () => {
     expect(result).toMatchObject({ id: 't', title: 'T', at: NOW });
   });
 });
+
+describe('what each block reports about its run', () => {
+  it('records rows read and time taken', async () => {
+    let tick = 0;
+    const dashboard: Dashboard = { title: 'T', description: '', controls: null, blocks: [{ kind: BlockKind.Metric, source, agg: Agg.Count }] };
+
+    const result = await runDashboard('t', dashboard, { read: async () => rows, readText: async () => '', now: () => (tick += 7) });
+
+    expect(result.blocks[0].ran).toEqual({ rows: 4, ms: 7 });
+  });
+
+  it('records the error of a block that fails', async () => {
+    const result = await run([{ kind: BlockKind.Metric, source, agg: Agg.Count }], async () => Promise.reject(new Error('list timed out')));
+
+    expect(result.blocks[0].ran).toMatchObject({ rows: null, error: 'list timed out' });
+  });
+
+  it('records no rows for a block that reads nothing', async () => {
+    const result = await run([{ kind: BlockKind.Markdown, text: 'Hello' }]);
+
+    expect(result.blocks[0].ran.rows).toBeNull();
+  });
+});

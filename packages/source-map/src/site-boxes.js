@@ -11,7 +11,8 @@ const sourcesOf = (report) => [
   ...(report.design?.crowded ?? []).map((group) => group.src),
   ...(report.design?.slop ?? []).map((copy) => copy.src),
   ...(report.design?.noAlt ?? []),
-  ...(report.design?.smallTargets ?? []).map((target) => target.src)
+  ...(report.design?.smallTargets ?? []).map((target) => target.src),
+  ...(report.design?.viewportTied ?? []).map((tied) => tied.src)
 ];
 
 export function boxesOf(win, report) {

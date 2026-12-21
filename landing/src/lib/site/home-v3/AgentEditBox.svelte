@@ -545,6 +545,8 @@
   }
 
   .chat {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
     min-height: 0;
     height: 100%;
@@ -552,8 +554,15 @@
   }
 
   .chat :global([data-testid='ai-panel']) {
+    flex: 1;
+    min-height: 0;
     height: 100%;
     padding-bottom: 10px;
+  }
+
+  .chat :global(.dock) {
+    flex: none;
+    margin-top: auto;
   }
 
   .chat :global([data-testid='ai-thread']) {
@@ -1191,7 +1200,7 @@
     gap: 12px;
   }
 
-  @media (min-width: 560px) {
+  @container design (min-width: 480px) {
     .nav-btns,
     .share-wrap {
       display: inline-flex;
@@ -1206,7 +1215,7 @@
     }
   }
 
-  @media (min-width: 1100px) {
+  @container design (min-width: 480px) {
     .box {
       padding: 28px 0 28px 28px;
     }

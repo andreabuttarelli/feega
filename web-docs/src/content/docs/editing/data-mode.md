@@ -87,6 +87,7 @@ Each block but `markdown` names a `source`. A source is read once per view, even
 |---|---|
 | `{ "kind": "collection", "id": "posts" }` | The entries of a content collection of the project. A row is the front matter of an entry, plus its file name. |
 | `{ "kind": "file", "path": "data/visits.csv", "format": "csv" }` | A JSON or CSV file inside your repository. `at` picks a list inside a JSON file, for example `data.items`. |
+| `{ "kind": "markdown", "glob": "content/posts/*.md" }` | Markdown files in one folder. A row is the file name as `slug`, plus each front matter key. `"body": true` adds the text as a `body` column. See [Markdown files](#markdown-files). |
 | `{ "kind": "flows" }` | One row per step of the [Flows](/editing/flows-and-review/) of the project: `flow`, `slug`, `start`, `audience`, `step`, `kind`, `label`, `url`. |
 | `{ "kind": "checks" }` | One row per finding the agent made while walking a flow: `flow`, `slug`, `step`, `kind`, `message`, `suggestion`, `route`. |
 | `{ "kind": "analytics", "provider": "posthog", "report": "POSTHOG_RUN_QUERY" }` | Rows from an analytics tool: `posthog`, `plausible` or `ga4`. `report` is the slug of a Composio tool, read through the apps your team connected. |
@@ -117,9 +118,149 @@ Feega runs the action, never the page. Before each run you see the exact target 
 
 Actions are off for every view until you turn them on, once per view, from the dialog of its first action. An agent cannot turn them on. Every run is added to `.feega/views/<id>.log.jsonl` with secrets masked, and the blocks read again after a successful run.
 
+When Data mode has no views, or a view has no rows, **Ask your agent** opens the agent chat with a prompt in the box, not sent. Read it, change it and send it yourself. The prompt asks the agent to inspect the data layer and create views and a functions file, read-only first.
+
+## What the data agent notices
+
+The optional data agent reads facts from the last run of each view, kept in `.feega/cache/view-runs.json`: rows read, time taken and the error of each block. It proposes a fix for a view that has no rows, fails or takes 5 seconds or more, and a view for a data file nobody shows. A folder under `content/` with `*.md` or `*.mdx` files that have frontmatter gets a proposal for a table over its `markdown` source. It follows rules and spends no tokens.
+
+## Pages
+
+A **page** is a view made to be read: a report, a tracker or a doc, full screen, in a narrow reading column. It lives in the same Views list as the dashboards, with a page icon. Ask your agent for one: "write a Q4 report page from `data/mrr.csv`".
+
+A page is a view with `"kind": "page"` at the top. It is made of the blocks above (metric, chart, table, list) and of `markdown` blocks for the text. Inside a markdown block, `# Heading` is a heading, a plain paragraph is a paragraph, `- item` is a list, `> note` is a callout and `---` is a divider.
+
+```json
+{
+  "kind": "page",
+  "title": "Q4 report",
+  "blocks": [
+    { "kind": "markdown", "text": "# Q4\n\n> Churn doubled in November." },
+    { "kind": "metric", "title": "MRR", "source": { "kind": "file", "path": "data/mrr.csv", "format": "csv" }, "agg": "sum", "field": "mrr" }
+  ]
+}
+```
+
+Markdown is drawn as text. Raw HTML and scripts show as the characters that were written, links open only when they start with `http://` or `https://`, and anything else stays plain text.
+
+### Updates
+
+Your agent and your routines change a page with `feega_view` `update`. The page does not change: the new version waits as a proposal in the proposals of the editor, and you accept or discard it. Turn on **Auto-update** in the bar of the page and updates are written straight away. Only you can turn it on, from the page: an agent cannot, and a teammate in a shared session cannot either.
+
+### Share a page
+
+**Share link** in the bar of the page makes a link on `oh.feega.app`. Anyone who has the link can read the page, with no account.
+
+- It is a snapshot of what you see at that moment, drawn as plain HTML. It does not update when the data changes: share again for a newer one.
+- It is read only. Buttons and forms are not in it, and the page of the link runs no script.
+- The link is a secret of 43 characters. Feega keeps only its hash and the snapshot, and the page asks search engines not to index it.
+- **Stop sharing** revokes the link. It answers "not found" from then on. You need to be signed in to share, and your role must allow editing.
+
+## Markdown files
+
+A `markdown` source reads the files of one folder as rows. The glob is a folder and a pattern, such as `content/posts/*.md` or `docs/*.mdx`. Sub folders, `**`, `..` and absolute paths are refused.
+
+Add `writable` to edit them. The key is always `slug`, so you only list the editable `columns` and the `ops`:
+
+```json
+{
+  "kind": "table",
+  "source": { "kind": "markdown", "glob": "content/posts/*.md", "body": true },
+  "writable": { "columns": ["title", "draft", "body"], "ops": ["update", "create", "remove"] }
+}
+```
+
+- Editing a cell changes only that front matter key. Other keys, their order and the text below stay as they were. `body` replaces the text.
+- Adding a row creates a file named from `slug`, or from the title.
+- Deleting a row moves the file into a `.removed` folder beside the others. Git shows it as a rename and nothing is lost.
+
+Markdown changes use the same switch as every other change: the owner turns changes on, each change shows exactly what it does and waits for a click, and at most 30 happen a minute. Every change is logged in `.feega/views/<id>.log.jsonl`. Nothing outside the folder of the glob is ever written.
+
+## Column display
+
+A table block can say how each column is drawn with `display`, and your agent picks it from the data. It infers the values of an enum from the rows or the schema.
+
+```json
+{ "kind": "table", "source": { "fn": "list" }, "display": {
+  "status": { "kind": "enum", "values": { "draft": { "label": "Draft", "color": "gray" }, "live": { "label": "Live", "color": "green" } } },
+  "price": { "kind": "currency", "code": "EUR" },
+  "published": { "kind": "date" },
+  "done": { "kind": "progress" },
+  "site": { "kind": "link", "label": "Open" }
+} }
+```
+
+| Kind | Draws |
+|---|---|
+| `enum` | A chip per value, with a label and a colour. A value you did not list gets a gray chip |
+| `badge` | The text as a gray chip |
+| `boolean` | A check or a dash. A true or false value with no `display` is drawn this way too |
+| `number`, `currency`, `percent` | A formatted number, with `decimals`, a `unit` or a currency `code`. `percent` reads 0.25 as 25% |
+| `date`, `relative` | A date, or "3 days ago" |
+| `link` | A link that opens in your browser. Only `http` and `https` |
+| `avatar` | The initials of a name. Never an image |
+| `progress` | A bar for a value from 0 to 1 |
+| `code`, `longtext` | Monospace text, or text cut short with the full text on hover |
+
+Colours are names from a fixed palette: `gray`, `orange`, `blue`, `green`, `red`, `yellow`. Any kind also takes `align` (`left`, `right`, `center`) and `width` (`narrow`, `medium`, `wide`). A spec cannot carry CSS, HTML or a script, and every value is drawn as text.
+
+In an editable table the display decides the editor: an enum is a select with only the declared values, a boolean is a toggle, a number or currency is a number input and a date is a date input. Each edit still shows its exact input and asks.
+
+## Functions: your own code, your own service
+
+For a database, Supabase, Airtable or an internal API that no source above reaches, your agent writes a **functions file** next to the view: `.feega/views/<id>.functions.ts` (or `.js`, `.mjs`). It uses the clients and the env of your project. Feega ships no adapter for any service: it runs the functions, wires them to the view and keeps them safe.
+
+```ts
+import { db } from '../../src/lib/db';
+
+export async function list(params) {
+  return db.post.findMany({ orderBy: { id: 'asc' } });
+}
+export async function update(key, patch) {
+  await db.post.update({ where: { id: key.id }, data: patch });
+}
+export async function create(row) {
+  await db.post.create({ data: row });
+}
+export async function remove(key) {
+  await db.post.delete({ where: { id: key.id } });
+}
+```
+
+Every function takes plain JSON and returns JSON. `list` returns an array of flat objects, one per row. `create(row)`, `update(key, patch)` and `remove(key)` change one record each. Any other name is a custom action that takes one payload object.
+
+```json
+{
+  "title": "Posts",
+  "functions": { "read": ["search"], "args": { "update": ["object", "object"] } },
+  "blocks": [
+    { "kind": "table", "source": { "fn": "list" }, "columns": ["id", "title", "published"],
+      "writable": { "key": ["id"], "columns": ["title", "published"], "ops": ["update", "create", "remove"] } },
+    { "kind": "button", "label": "Reindex", "action": { "fn": "reindex", "payload": { "full": true } } }
+  ]
+}
+```
+
+- **Table source.** `{ "fn": "list" }`, or another function named in `functions.read`, with optional `params` passed as the only input. A table can only load from a read function.
+- **Editing a table.** `writable` lists the `key` columns of a row, the `columns` that may be edited (never a key) and the `ops` offered, `update`, `create` and `remove`. Click a cell to edit it, press Enter, and Feega calls `update(key, patch)` with the key of that row and the changed value. `Add row` calls `create(row)` and `Delete` calls `remove(key)`. Only columns in the list can change. The table must load from a function.
+- **Buttons, forms and row actions.** `{ "fn": "reindex", "payload": { "id": "{{row.id}}" } }`. A function can never be marked `safe`.
+- **Input shape.** `functions.args` lists the type of each input of a function (`string`, `number`, `boolean`, `object`, `array`, `any`). A call that does not match is refused. Output that is not JSON, or a `list` that is not an array of objects, shows as an error in the block.
+
+### How it stays safe
+
+- **Nothing runs until you approve it.** A view with a functions file shows its path, its function names and a **View source** link. Click **Approve this version** once. This holds for read functions too. Any change to the file, to a local file it imports, or to `functions.read` asks again and also turns changes off.
+- **Reads run, changes ask.** `list` and the names in `functions.read` run without asking once approved. Every other call shows the function, the file and the exact JSON input, and waits for **Run**. You turn changes on for the view once, from the first of those dialogs. Tick **Do not ask again** to skip the dialog for one function in this view until the file changes. One call per click: there are no bulk changes.
+- **A separate process.** Each call runs in a child process in your project folder, never inside the editor, with only `PATH` and the variables your `.env` files declare. No Feega or account token is passed. A call ends after 15 seconds or 1 MB of output, and everything it started is stopped.
+- **Text only.** Rows are drawn as text. Control characters are removed.
+- **A rate limit.** At most 30 changes a minute per view, for functions and for `composio`, `http` and `mcp` actions alike.
+- **A log.** Each call is added to `.feega/views/<id>.log.jsonl` with the time, who, the function, a hash of the input, the outcome and how long it took. Keys that look like credentials are masked.
+- **Only you approve.** Approve and turn on changes work from your own editor. A teammate in a shared session can run what you approved, each change after their own confirmation, and cannot approve or turn on anything. An agent cannot either: the `feega_view` tool only writes view files.
+
+The threat model is in the repository, in `docs/adr/0007-view-functions-threat-model.md`.
+
 ## The agent tools
 
-The `feega_view` tool of the [Feega MCP](/more/connect-your-agent-via-mcp/) has five actions: `list`, `get`, `create`, `update` and `delete`. They check every view against the same rules as above and refuse a bad one with the reason, for example `blocks[1] needs x and y, the column names to draw`. They write files, so they work without the editor open. The same rules check a full dashboard: a funnel with one step, or a default range that the controls do not offer, is refused with the reason.
+The `feega_view` tool of the [Feega MCP](/more/connect-your-agent-via-mcp/) has five actions: `list`, `get`, `create`, `update` and `delete`. They check every view against the same rules as above and refuse a bad one with the reason, for example `blocks[1] needs x and y, the column names to draw`. They write files, so they work without the editor open. They document the functions contract and an example functions file, and they cannot approve, turn on or confirm anything. The same rules check a full dashboard: a funnel with one step, or a default range that the controls do not offer, is refused with the reason.
 
 ## Pin views to the sidebar
 

@@ -118,3 +118,92 @@ describe('the Data list', () => {
     expect(onmove).toHaveBeenCalledWith('b', 'a');
   });
 });
+
+describe('a page', () => {
+  const body = ['# Q4', '<script>window.hacked = 1</script><b onclick="x()">raw</b>', '[bad](javascript:alert(1)) and [good](https://feega.app)', '![x](javascript:alert(2))', '> Watch churn', '---'].join('\n\n');
+  const page = () => result([{ kind: ResultKind.Markdown, title: '', text: body, span: 12, ran: { rows: null, ms: 0 } }], { page: true });
+
+  it('draws as a report, not as a dashboard grid', () => {
+    show(page());
+
+    expect(q('dashboard-view').getAttribute('data-page')).toBe('true');
+    expect(q('dashboard-view').querySelector('h2')?.textContent).toBe('Growth');
+  });
+
+  it('draws a plain dashboard without the page mark', () => {
+    show(result([]));
+
+    expect(q('dashboard-view').getAttribute('data-page')).toBeNull();
+  });
+
+  it('draws markdown as text: no script, no raw html, links only to http and https', () => {
+    show(page());
+    const drawn = q('block-markdown');
+
+    expect(drawn.querySelector('script')).toBeNull();
+    expect(drawn.querySelector('b')).toBeNull();
+    expect(drawn.querySelector('[onclick]')).toBeNull();
+    expect(drawn.textContent).toContain('<script>window.hacked = 1</script>');
+    expect([...drawn.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://feega.app']);
+    expect(drawn.querySelector('img')).toBeNull();
+    expect(drawn.querySelector('blockquote')).not.toBeNull();
+    expect(drawn.querySelector('hr')).not.toBeNull();
+  });
+
+  it('has its own icon in the Views list', () => {
+    mounted = mount(DataBar, { target: document.body, props: { lists: { tables: [], views: [{ kind: DataKind.Dashboard, id: 'q4', title: 'Q4', page: true }, { kind: DataKind.Dashboard, id: 'g', title: 'G' }] }, selection: null, onpick: () => undefined, onmove: () => undefined } });
+    flushSync();
+
+    expect(all('data-view-item').map((row) => row.querySelector('[data-testid="data-view-page"]') !== null)).toEqual([true, false]);
+  });
+});
+
+describe('the bar of a page', () => {
+  const page = (over: Partial<DashboardResult> = {}) => result([{ kind: ResultKind.Markdown, title: '', text: '# Q4', span: 12, ran: { rows: null, ms: 0 } }], { page: true, autoUpdate: false, ...over });
+  const showWith = (res: DashboardResult, handlers: Record<string, unknown>) => {
+    mounted = mount(DashboardView, { target: document.body, props: { result: res, onrefresh: () => undefined, ...handlers } });
+    flushSync();
+  };
+
+  it('is not on a dashboard', () => {
+    show(result([]));
+
+    expect(document.querySelector('[data-testid="page-bar"]')).toBeNull();
+  });
+
+  it('shares what the reader sees as a snapshot of html', () => {
+    const onshare = vi.fn();
+    showWith(page(), { onshare });
+
+    q('page-share').click();
+
+    expect(onshare).toHaveBeenCalledTimes(1);
+    expect(onshare.mock.calls[0][0]).toContain('<!doctype html>');
+    expect(onshare.mock.calls[0][0]).toContain('Growth');
+    expect(onshare.mock.calls[0][0]).not.toContain('page-share');
+  });
+
+  it('shows the link of a shared page, copies it and stops sharing', () => {
+    const onunshare = vi.fn();
+    const oncopy = vi.fn();
+    showWith(page({ share: { url: 'https://oh.feega.app/v/abc' } }), { onunshare, oncopy });
+
+    expect(document.querySelector('[data-testid="page-share"]')).toBeNull();
+    expect(q('page-link').textContent).toBe('https://oh.feega.app/v/abc');
+    q('page-copy').click();
+    q('page-unshare').click();
+
+    expect(oncopy).toHaveBeenCalledWith('https://oh.feega.app/v/abc');
+    expect(onunshare).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns auto-update on and off', () => {
+    const onauto = vi.fn();
+    showWith(page(), { onauto });
+
+    (q('page-auto') as HTMLInputElement).click();
+
+    expect(onauto).toHaveBeenCalledWith(true);
+  });
+});
+

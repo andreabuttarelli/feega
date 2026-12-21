@@ -97,7 +97,7 @@ describe('context limit recovery', () => {
     expect(result).toEqual({ reply: 'Recovered reply' });
     expect(t.opened).toEqual([null, null]);
     expect(t.prompts).toHaveLength(2);
-    expect(t.prompts[1]).toContain('Earlier messages:');
+    expect(t.prompts[1]).toContain('This chat continues a conversation held with');
     expect(t.prompts[1]).toContain('Fix the hero button');
 
     const compactEvents = t.events().filter((e) => e.kind === AgentEventKind.Tool && e.tool.kind === 'compact');

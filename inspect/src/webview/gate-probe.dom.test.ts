@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { BRIDGE_READY, LOCATION } from '../messages';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BRIDGE_READY, LOCATION, REST } from '../messages';
 import { signedOutLanding } from './gate-probe';
 
 const SETTLE_MS = 20;
@@ -50,5 +50,40 @@ describe('signedOutLanding', () => {
     close();
 
     expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('unloads the page once it has answered, so no route stays alive between probes', async () => {
+    const { land, close } = signedOutLanding('http://127.0.0.1:5000/', { settleMs: SETTLE_MS, timeoutMs: 500 });
+    const landed = land('/dashboard');
+    const frame = document.querySelector('iframe')!;
+
+    hear({ type: BRIDGE_READY, path: '/dashboard' });
+    await landed;
+
+    expect(frame.getAttribute('src')).toBe('about:blank');
+    close();
+  });
+
+  it('unloads the page when it never answers', async () => {
+    const { land, close } = signedOutLanding('http://127.0.0.1:5000/', { settleMs: SETTLE_MS, timeoutMs: 40 });
+    const landed = land('/slow');
+    const frame = document.querySelector('iframe')!;
+
+    await landed;
+
+    expect(frame.getAttribute('src')).toBe('about:blank');
+    close();
+  });
+
+  it('puts the page to rest as soon as it answers, so its animations do not run unseen', async () => {
+    const { land, close } = signedOutLanding('http://127.0.0.1:5000/', { settleMs: SETTLE_MS, timeoutMs: 500 });
+    const landed = land('/dashboard');
+    const told = vi.spyOn(document.querySelector('iframe')!.contentWindow!, 'postMessage');
+
+    hear({ type: BRIDGE_READY, path: '/dashboard' });
+    await landed;
+
+    expect(told).toHaveBeenCalledWith({ type: REST, on: true }, 'http://localhost:5000');
+    close();
   });
 });

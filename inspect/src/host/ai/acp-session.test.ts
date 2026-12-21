@@ -1,11 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AgentEventKind, ConfigCategory, type AgentEvent, type AgentSession } from './agent-session';
 import { openAcpAgent } from './acp-session';
-import { Policy } from './permission-policy';
+import { ActionClass } from '../governance/action-class';
+import { Mode, allMode } from '../governance/policy-table';
+import { Policy, type Stance } from './permission-policy';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
 const WAIT_MS = 5000;
@@ -22,7 +24,7 @@ const eventually = async (check: () => boolean) => {
 
 const SHOT_SERVER = { name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: '/work/app' } };
 
-const open = async (policy = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = []) => {
+const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = []) => {
   const dir = mkdtempSync(join(tmpdir(), 'acp-'));
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};
@@ -45,6 +47,16 @@ const open = async (policy = Policy.Ask, flags: string[] = [], resume: string | 
     }
   );
   return { dir, events, written, session };
+};
+
+const openWith = async (flags: string[], leftRulesOff: () => void) => {
+  const dir = mkdtempSync(join(tmpdir(), 'acp-'));
+  const session = await openAcpAgent(
+    { command: process.execPath, args: [FAKE, ...flags] },
+    { chat: 'c1', from: 0, cwd: dir, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: () => undefined, leftRulesOff, files: { read: async (path) => readFileSync(path, 'utf8'), write: async () => undefined } }
+  );
+
+  return { session };
 };
 
 const sessions: AgentSession[] = [];
@@ -170,6 +182,36 @@ describe('the ACP session', () => {
     expect(events.filter((e) => e.kind === AgentEventKind.Modes).at(-1)).toMatchObject({ current: 'plan' });
   });
 
+  describe('an agent that starts in its own auto mode', () => {
+    const AUTO = ['auto-start'];
+    const modeIds = (events: AgentEvent[]) => events.flatMap((e) => (e.kind === AgentEventKind.Modes ? [e.current] : []));
+
+    it('is moved to the mode that asks, so the rules apply', async () => {
+      const { events, session } = await open(Policy.Ask, AUTO);
+      sessions.push(session);
+
+      expect(modeIds(events).at(-1)).toBe('default');
+    });
+
+    it('says it left the mode that skips the rules', async () => {
+      let left = 0;
+      const { session } = await openWith(AUTO, () => (left += 1));
+      sessions.push(session);
+
+      expect(left).toBe(1);
+    });
+
+    it('stays in the mode the user picks afterwards', async () => {
+      const { events, session } = await open(Policy.Ask, AUTO);
+      sessions.push(session);
+
+      await session.setMode('bypassPermissions');
+      await eventually(() => modeIds(events).at(-1) === 'bypassPermissions');
+
+      expect(modeIds(events).at(-1)).toBe('bypassPermissions');
+    });
+  });
+
   const configs = (events: AgentEvent[]) => events.flatMap((e) => (e.kind === AgentEventKind.Config ? [e.options] : []));
 
   it('reports the model and effort options the agent advertises and skips the others', async () => {
@@ -270,6 +312,98 @@ describe('the ACP session', () => {
 
     expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
     expect(written[target]).toBe('written by the agent\n');
+  });
+
+  it('refuses a write on its own when the table blocks edits', async () => {
+    const { dir, events, written, session } = await open({ table: { ...allMode(Mode.Ask), [ActionClass.Edit]: Mode.Block } });
+    sessions.push(session);
+
+    await session.send(`write ${join(dir, 'a.txt')}`);
+
+    expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
+    expect(written).toEqual({});
+    expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'denied')).toBe(true);
+  });
+
+  it('refuses a write into a credentials folder even when everything is allowed', async () => {
+    const { dir, events, written, session } = await open(Policy.Auto);
+    sessions.push(session);
+
+    await session.send(`write ${join(dir, '.ssh', 'config')}`);
+
+    expect(written).toEqual({});
+    expect(events.some((e) => e.kind === AgentEventKind.Notice && /SSH key folder/.test(e.text))).toBe(true);
+  });
+
+  it('refuses to read a credentials file for the agent', async () => {
+    const { dir, events, session } = await open(Policy.Auto);
+    sessions.push(session);
+    const key = join(dir, '.ssh', 'id_rsa');
+    mkdirSync(join(dir, '.ssh'));
+    writeFileSync(key, 'PRIVATE');
+
+    await session.send(`read ${key}`).catch(() => undefined);
+
+    expect(events.some((e) => e.kind === AgentEventKind.Text && e.text.includes('PRIVATE'))).toBe(false);
+    expect(events.some((e) => e.kind === AgentEventKind.Notice)).toBe(true);
+  });
+
+  it('sends on its own under Allow all when the run read nothing untrusted', async () => {
+    const { events, session } = await open(Policy.Auto);
+    sessions.push(session);
+
+    await session.send('send');
+
+    expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
+    expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'sent')).toBe(true);
+  });
+
+  it('marks the run tainted after a fetch and asks before it sends', async () => {
+    const { events, session } = await open(Policy.Auto);
+    sessions.push(session);
+
+    await session.send('ingest');
+    void session.send('send');
+    await eventually(() => events.some((e) => e.kind === AgentEventKind.Permission));
+
+    const notices = events.flatMap((e) => (e.kind === AgentEventKind.Notice ? [e.text] : []));
+    expect(notices[0]).toMatch(/read a web page/);
+    expect(notices[1]).toMatch(/needs your approval/);
+  });
+
+  describe('the auto-reviewer', () => {
+    const runs = { table: allMode(Mode.Allow) };
+
+    it('is off by default: a risky command runs when the table allows it', async () => {
+      const { events, session } = await open(runs);
+      sessions.push(session);
+
+      await session.send('exec git+reset+--hard+HEAD');
+
+      expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
+      expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'ran')).toBe(true);
+    });
+
+    it('asks before a risky command when it is on, and says why', async () => {
+      const { events, session } = await open({ ...runs, review: true });
+      sessions.push(session);
+
+      void session.send('exec git+reset+--hard+HEAD');
+      await eventually(() => events.some((e) => e.kind === AgentEventKind.Permission));
+
+      const ask = events.find((e) => e.kind === AgentEventKind.Permission);
+      expect(ask?.kind === AgentEventKind.Permission && ask.reason).toMatch(/hard reset/);
+    });
+
+    it('lets a harmless command through when it is on', async () => {
+      const { events, session } = await open({ ...runs, review: true });
+      sessions.push(session);
+
+      await session.send('exec ls');
+
+      expect(events.some((e) => e.kind === AgentEventKind.Permission)).toBe(false);
+      expect(events.some((e) => e.kind === AgentEventKind.Text && e.text === 'ran')).toBe(true);
+    });
   });
 
   it('still asks for a write when the policy is Ask every time', async () => {

@@ -34,6 +34,7 @@ import { hostOfEnv } from '../sources';
 import { installOauthCookies, OAUTH_READY_LINE } from './oauth-cookies';
 import { appOf, signInBrowser } from './chrome-session/sign-in-browser';
 import { isLoopback } from './external-origins';
+import { isWebUrl, openStep } from './open-command';
 
 const FEEGA_DIR = '.feega';
 const ADAPTERS_DIR = 'adapters';
@@ -50,8 +51,6 @@ const MAC_OPEN = 'open';
 const MAC_APP_FLAG = '-a';
 const loopbackPage = (url: string): boolean => URL.canParse(url) && new URL(url).protocol === 'http:' && isLoopback(new URL(url).hostname);
 
-const OPENERS: Partial<Record<NodeJS.Platform, string[]>> = { darwin: ['open'], win32: ['cmd', '/c', 'start', ''] };
-const LINUX_OPENER = ['xdg-open'];
 const SESSION_ONLY = new Set<string>([Stored.History]);
 const VSCODE_CLIS = ['code', '/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code'];
 const NO_DIFF_EDITOR = 'VS Code was not found: opened the file instead of the diff';
@@ -140,10 +139,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     return saving;
   };
 
-  const opener = (target: string): Step => {
-    const [command, ...args] = OPENERS[process.platform] ?? LINUX_OPENER;
-    return [command, [...args, target]];
-  };
+  const opener = (target: string): Step => openStep(process.platform, target);
 
   const firstLaunched = async (steps: Step[]) => {
     for (const [command, args] of steps) {
@@ -179,6 +175,10 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
   }
 
   const openExternal = async (url: string) => {
+    if (!isWebUrl(url)) {
+      return false;
+    }
+
     const browser = process.platform === MAC && loopbackPage(url) ? await signInBrowser(homedir()) : null;
     const [command, args] = browser ? ([MAC_OPEN, [MAC_APP_FLAG, appOf(browser), url]] as Step) : opener(url);
     return launch(command, args);

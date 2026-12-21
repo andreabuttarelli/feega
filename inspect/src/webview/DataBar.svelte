@@ -1,8 +1,10 @@
 <script lang="ts">
   import ChartColumn from '@lucide/svelte/icons/chart-column';
+  import FileText from '@lucide/svelte/icons/file-text';
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import Search from '@lucide/svelte/icons/search';
   import Table2 from '@lucide/svelte/icons/table-2';
+  import './tree-rows.css';
   import { DataKind, EMPTY_LINE, isEmpty, matching, type DataLists, type DataSelection } from './data-mode';
 
   type Props = { lists: DataLists; selection: DataSelection | null; onpick: (selection: DataSelection) => void; onmove?: (dragged: string, onto: string) => void };
@@ -28,7 +30,7 @@
         <h3>Tables</h3>
         <ul>
           {#each shown.tables as table (table.id)}
-            <li><button type="button" class:on={isOn(DataKind.Table, table.id)} data-testid="data-table-item" data-id={table.id} onclick={() => onpick({ kind: DataKind.Table, id: table.id })}><Table2 size={14} /><span class="title">{table.title}</span></button></li>
+            <li><button type="button" class="tree-row" class:picked={isOn(DataKind.Table, table.id)} data-testid="data-table-item" data-id={table.id} onclick={() => onpick({ kind: DataKind.Table, id: table.id })}><Table2 size={14} class="tree-icon" /><span class="tree-name">{table.title}</span></button></li>
           {:else}
             <li class="none">{lists.tables.length ? `Nothing matches "${query}"` : 'No tables'}</li>
           {/each}
@@ -40,9 +42,9 @@
         <ul>
           {#each shown.views as view (`${view.kind}:${view.id}`)}
             <li ondragover={(event) => event.preventDefault()} ondrop={(event) => (event.preventDefault(), dragged && onmove(dragged, view.id), (dragged = null))}>
-              <button type="button" class:on={isOn(view.kind, view.id)} draggable="true" ondragstart={() => (dragged = view.id)} data-testid="data-view-item" data-id={view.id} onclick={() => onpick({ kind: view.kind, id: view.id })}>
-                {#if view.kind === DataKind.Dashboard}<LayoutDashboard size={14} />{:else}<ChartColumn size={14} />{/if}
-                <span class="title">{view.title}</span>
+              <button type="button" class="tree-row" class:picked={isOn(view.kind, view.id)} draggable="true" ondragstart={() => (dragged = view.id)} data-testid="data-view-item" data-id={view.id} onclick={() => onpick({ kind: view.kind, id: view.id })}>
+                {#if view.page}<span class="page-icon" data-testid="data-view-page"><FileText size={14} /></span>{:else if view.kind === DataKind.Dashboard}<LayoutDashboard size={14} class="tree-icon" />{:else}<ChartColumn size={14} class="tree-icon" />{/if}
+                <span class="tree-name">{view.title}</span>
               </button>
             </li>
           {:else}
@@ -90,7 +92,7 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 6px 6px 10px;
+    padding: 6px 0 10px;
   }
 
   h3 {
@@ -108,44 +110,20 @@
   }
 
   li button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
     width: 100%;
-    padding: 7px 8px;
+    padding: 0 8px;
     border: 0;
-    border-radius: var(--ui-radius-md, 8px);
     background: none;
-    color: var(--ui-text-2);
     font: inherit;
     text-align: left;
+  }
+
+  li button.tree-row {
     cursor: pointer;
-  }
-
-  li button:hover {
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  li button.on {
-    background: var(--ui-input);
-    color: var(--ui-text);
-    box-shadow: inset 2px 0 0 var(--ui-accent);
   }
 
   li button :global(svg) {
     flex: none;
-  }
-
-  li button.on :global(svg) {
-    color: var(--ui-accent);
-  }
-
-  .title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .none {

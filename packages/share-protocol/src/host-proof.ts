@@ -1,6 +1,8 @@
 export enum HostAction {
   Token = 'token',
-  Revoke = 'revoke'
+  Revoke = 'revoke',
+  Routines = 'routines',
+  Notify = 'notify'
 }
 
 export const PROOF_HEADER = 'x-feega-host-proof';

@@ -42,6 +42,13 @@ describe('mountHtml', () => {
     expect(html.indexOf("addEventListener('error'")).toBeLessThan(html.indexOf('type="module"'));
   });
 
+  it('carries the head links of the app before the component starts', () => {
+    const html = mountHtml('file=a', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">');
+
+    expect(html).toContain('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter">');
+    expect(html.indexOf('fonts.googleapis.com')).toBeLessThan(html.indexOf('type="module"'));
+  });
+
   it('tells the bridge in the page not to install itself in this document', () => {
     expect(mountHtml('file=a')).toContain("Symbol.for('feega.nested-host')");
   });
@@ -100,6 +107,10 @@ describe('mountHtml for SvelteKit', () => {
 
 describe('astroModule', () => {
   const page = { runtimeUrl: RUNTIME, domRuntimeUrl: '/@fs/x/mount-dom.js', componentUrl: '/src/Card.astro', providersUrl: null, styleUrls: [] };
+
+  it('imports the global styles of the app', () => {
+    expect(astroModule({ file: 'src/Card.astro', name: 'Card', props: {} }, { ...page, styleUrls: ['/src/styles.css'] })).toContain('import "/src/styles.css";');
+  });
 
   it('asks the dev server to render the Astro component with the props', () => {
     const code = astroModule({ file: 'src/Card.astro', name: 'Card', props: { size: 'sm' } }, page);

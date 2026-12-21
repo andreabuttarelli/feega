@@ -1,13 +1,21 @@
+import { createHash } from 'node:crypto';
 import type { Row } from './data-model';
+import type { FnResult } from './fn-host';
+import type { MdAction } from './markdown-files';
+import type { AnyAction, FnAction } from './fn-spec';
 import { callRemote, type Call } from './remote-call';
 import type { RemotePorts, Secrets } from './remote-ports';
-import { ActionKind, type Action } from './remote-spec';
-import { isRecord } from './spec-kit';
+import type { Action } from './remote-spec';
+import { BlockSourceKind, isRecord } from './spec-kit';
+
+const ActionKind = BlockSourceKind;
 
 export type Scope = { row?: Row; input: Record<string, string | number> };
 export type Preview = { target: string; payload: unknown };
 export type Outcome = { ok: true; message: string; data: unknown } | { ok: false; message: string };
-export type ActionDeps = { ports: RemotePorts; secrets: Secrets; now: () => number; log: (line: string) => Promise<void> };
+export type ActionDeps = { ports: RemotePorts; secrets: Secrets; now: () => number; log: (line: string) => Promise<void>; actor?: string; fn?: (action: FnAction) => Promise<FnResult>; md?: (action: MdAction) => Promise<unknown> };
+
+export const OWNER = 'owner';
 
 const BINDING = /\{\{\s*(row|input)\.([\w.-]+)\s*\}\}/g;
 const WHOLE = /^\{\{\s*(row|input)\.([\w.-]+)\s*\}\}$/;
@@ -15,6 +23,7 @@ const MASK = '***';
 const CREDENTIAL_KEY = /(secret|token|password|passwd|authorization|api[-_]?key|private[-_]?key)/i;
 const RESULT_LOG_CHARS = 500;
 const DONE = 'Done';
+const INPUT_HASH_CHARS = 16;
 
 enum Encoding {
   Plain,
@@ -56,7 +65,13 @@ function fill(value: unknown, scope: Scope, encoding: Encoding): unknown {
   return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, fill(inner, scope, encoding)])) : value;
 }
 
-export function bindAction(action: Action, scope: Scope): Action {
+export function bindAction(action: AnyAction, scope: Scope): AnyAction {
+  if (action.kind === ActionKind.Fn) {
+    return { ...action, args: fill(action.args, scope, Encoding.Plain) as unknown[] };
+  }
+  if (action.kind === ActionKind.Markdown) {
+    return action;
+  }
   if (action.kind === ActionKind.Http) {
     return { ...action, url: fill(action.url, scope, Encoding.Url) as string, ...(action.body !== undefined && { body: fill(action.body, scope, Encoding.Plain) }) };
   }
@@ -64,7 +79,13 @@ export function bindAction(action: Action, scope: Scope): Action {
   return { ...action, args: fill(action.args, scope, Encoding.Plain) as Record<string, unknown> };
 }
 
-export function previewOf(action: Action): Preview {
+export function previewOf(action: AnyAction): Preview {
+  if (action.kind === ActionKind.Fn) {
+    return { target: `${action.fn}() in ${action.file ?? 'the functions file'}`, payload: action.args };
+  }
+  if (action.kind === ActionKind.Markdown) {
+    return { target: `${action.op}() in ${action.glob}`, payload: action.args };
+  }
   if (action.kind === ActionKind.Composio) {
     return { target: `Composio tool ${action.tool}`, payload: action.args };
   }
@@ -94,18 +115,31 @@ const short = (data: unknown): unknown => {
   return text.length > RESULT_LOG_CHARS ? `${text.slice(0, RESULT_LOG_CHARS)}...` : masked(data);
 };
 
-export async function runAction(action: Action, { ports, secrets, now, log }: ActionDeps): Promise<Outcome> {
+async function viaFn(action: FnAction, fn: ActionDeps['fn']): Promise<unknown> {
+  const reply = await fn?.(action);
+  if (!reply?.ok) {
+    throw new Error(reply?.message ?? 'Functions are not available here');
+  }
+
+  return reply.value;
+}
+
+const viaMd = (action: MdAction, md: ActionDeps['md']): Promise<unknown> => (md ? md(action) : Promise.reject(new Error('Markdown files are not available here')));
+
+export async function runAction(action: AnyAction, { ports, secrets, now, log, actor = OWNER, fn, md }: ActionDeps): Promise<Outcome> {
   const { target, payload } = previewOf(action);
-  const entry = { at: new Date(now()).toISOString(), target, payload: masked(payload) };
+  const entry = { at: new Date(now()).toISOString(), actor, target, input: createHash('sha256').update(JSON.stringify(payload) ?? '').digest('hex').slice(0, INPUT_HASH_CHARS), payload: masked(payload) };
   const writeLog = (extra: object) => log(secrets.scrub(JSON.stringify({ ...entry, ...extra })));
+  const started = performance.now();
+  const took = () => Math.round(performance.now() - started);
   try {
-    const data = await callRemote(callOf(action), ports, secrets);
-    await writeLog({ ok: true, result: short(data) });
+    const data = action.kind === ActionKind.Fn ? await viaFn(action, fn) : action.kind === ActionKind.Markdown ? await viaMd(action, md) : await callRemote(callOf(action), ports, secrets);
+    await writeLog({ ok: true, ms: took(), result: short(data) });
 
     return { ok: true, message: DONE, data };
   } catch (error) {
     const message = (error as Error).message;
-    await writeLog({ ok: false, error: message });
+    await writeLog({ ok: false, ms: took(), error: message });
 
     return { ok: false, message };
   }

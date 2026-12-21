@@ -103,7 +103,8 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(target.path));
       const position = new vscode.Position(target.line, target.col);
-      await vscode.window.showTextDocument(doc, { viewColumn: COLUMNS[target.column], preserveFocus: false, selection: new vscode.Range(position, position) });
+      const end = new vscode.Position(target.endLine, target.endLine === target.line ? target.col : Number.MAX_SAFE_INTEGER);
+      await vscode.window.showTextDocument(doc, { viewColumn: COLUMNS[target.column], preserveFocus: false, selection: new vscode.Range(position, end) });
     } catch {
       void vscode.window.showErrorMessage(`Feega: cannot open ${target.path}`);
     }

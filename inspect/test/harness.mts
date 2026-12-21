@@ -55,10 +55,16 @@ import { navHost } from '../src/host/nav/nav-host.ts';
 import { Audience } from '../src/host/data/data-model.ts';
 import { profileHost, type AnswerInput, type ProfileView } from '../src/host/onboarding-profile.ts';
 import { memoryProfileStore } from '../src/host/profile-store.ts';
+import { memoryHost } from '../src/host/memory/memory-host.ts';
+import { routineHost } from '../src/host/routines/host.ts';
+import { askHost } from '../src/host/ask-first/ask-host.ts';
+import { fixesOffer, panelSend, teamOffers } from '../src/host/ask-first/panel.ts';
+import { rowOf } from '../src/host/routines/rows.ts';
 import { profileChoices } from '../src/host/profile-usage.ts';
 import { startFor } from '../../src/lib/onboarding/profile.ts';
 import { Decision } from '../src/host/content/publish-policy.ts';
 import { realPg } from '../src/host/data/pg-port.ts';
+import type { PageShareApi } from '../src/host/data/page-share.ts';
 import { realHttp } from '../src/host/data/source-http.ts';
 import { previewQueue } from '../src/host/icon-previews.ts';
 import { breakpointsOf } from '../src/host/breakpoints.ts';
@@ -140,7 +146,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]> };
 
-export type PanelOptions = { agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -170,7 +176,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     res.writeHead(200, { 'content-type': name.endsWith('.css') ? 'text/css' : 'text/javascript' }).end(await readFile(join(dist, name)).catch(() => ''));
   }).listen(PANEL_PORT);
 
-  const browser = await chromium.launch({ headless: process.env.HEADED !== '1' });
+  const browser = await chromium.launch({ headless: process.env.HEADED !== '1', args: process.env.CHROME_ARGS?.split(' ').filter(Boolean) });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   if (process.env.PROBE) {
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));
@@ -354,6 +360,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
         policy: { get: () => aiPolicy, set: (next) => (aiPolicy = next) },
         store: { load: () => aiStored, save: (records) => void (aiStored = records) },
         now: Date.now,
+        ...(options.approvalExpiryMs && { approvalExpiryMs: () => options.approvalExpiryMs! }),
         newId: randomUUID,
         created: () => undefined,
         configured: () => undefined,
@@ -361,6 +368,14 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
           await edits.agentWrite(path, content, agent);
           await history();
         }
+      })
+    : null;
+  const asks = ai
+    ? askHost({
+        root: () => appRoot,
+        say: (agent, text) => ai.announce(agent, text),
+        usage: (agent) => ai.usageOf(agent),
+        run: { task: async (agent, text, by) => void (await ai.task(agent, text, by.connect ?? [], by.task)), wake: async () => undefined, routine: async () => undefined }
       })
     : null;
   const previewIcons = previewQueue(fetch, (name, svg) => reply({ kind: ToView.IconPreview, name, svg }));
@@ -374,7 +389,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const agency = agencyContent({ root: appRoot, edits });
   const collections = collectionsHost({ root: () => appRoot, appRoot: () => appRoot, today: () => '2026-12-09', saveImage: copyImage, showImage: previewImage });
   const nav = navHost({ root: () => appRoot, post: reply });
-  const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto, collections: async () => (await collections.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: fakeRemotePorts(Date.now()) } });
+  const data = dataHost({ root: () => appRoot, fence: () => process.env.DATA_FENCE ?? appRoot, appUrl: () => running.url, post: reply, pg: realPg, http: realHttp, writes: async () => Decision.Auto, collections: async () => (await collections.list()).map(({ id, dir }) => ({ id, dir })), connections: { ports: fakeRemotePorts(Date.now()) }, pageShares: options.pageShares });
   const content = contentHost({ root: appRoot, edits, editsAt: (dir) => fileEdits(dir), git: nodeGit(appRoot), post: reply, today: () => '2026-12-07', author: () => ({ name: CLIENT.name, email: 'cleo@client.example' }) });
 
   const swarmBox = mailbox({ send: (persona, action) => void reply({ kind: ToView.SwarmAct, persona, action }), waitMs: 20000 });
@@ -385,12 +400,14 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     reply({ kind: ToView.Design, items: viewOf(await edits.designScan()) });
     await drift.show();
   };
+  const agentMemory = memoryHost({ root: () => appRoot, chat: () => null, confirm: async () => false, now: Date.now, newId: () => randomUUID().slice(0, 8), waitMs: 1 });
+  const routines = routineHost({ root: () => appRoot, wake: () => ({}) as never, ask: async (offer) => void (await asks?.propose(offer)) });
   await page.exposeFunction('toHost', async (m: { kind: ToHost; from?: string; to?: string; google?: boolean; family?: string; ask?: EditAsk; id?: number | string; pick?: Pick | null; query?: string; names?: string[]; text?: string; draft?: CommentDraft; at?: string; place?: string }) => {
     if (visitor && !gate.check(visitor, m).ok) {
       refusals.push(m.kind);
       return;
     }
-    if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun || m.kind === ToHost.ActionPrepare || m.kind === ToHost.ActionEnable || m.kind === ToHost.ActionConfirm) {
+    if (m.kind === ToHost.Data || m.kind === ToHost.DataRun || m.kind === ToHost.DataWrite || m.kind === ToHost.Dashboards || m.kind === ToHost.DashboardRun || m.kind === ToHost.ActionPrepare || m.kind === ToHost.ActionEnable || m.kind === ToHost.ActionConfirm || m.kind === ToHost.FnApprove || m.kind === ToHost.TableEdit || m.kind === ToHost.PageShare || m.kind === ToHost.PageUnshare || m.kind === ToHost.PageAuto) {
       await data.handle(m as unknown as Parameters<typeof data.handle>[0], audience);
       return;
     }
@@ -451,6 +468,20 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       await history();
       await appShown();
       await variantsShown(out.ok ? undefined : out.reason);
+    }
+    const memoryAsk = m as unknown as Extract<HostMessage, { kind: ToHost.MemoryAsk | ToHost.MemorySave | ToHost.MemoryDecide }>;
+    if (memoryAsk.kind === ToHost.MemoryAsk) {
+      reply({ kind: ToView.Memory, memory: await agentMemory.view(memoryAsk.slug) });
+    }
+    if (memoryAsk.kind === ToHost.MemorySave) {
+      reply({ kind: ToView.Memory, memory: await agentMemory.edit(memoryAsk) });
+    }
+    if (memoryAsk.kind === ToHost.MemoryDecide) {
+      await agentMemory.decide(memoryAsk.id, memoryAsk.approve);
+      reply({ kind: ToView.Memory, memory: await agentMemory.view(memoryAsk.slug) });
+    }
+    if (m.kind === ToHost.RoutinesList) {
+      reply({ kind: ToView.Routines, routines: (await routines.list()).map(rowOf) });
     }
     if (m.kind === ToHost.ProposalsList) {
       await proposalsShown();
@@ -622,15 +653,14 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const switching = m as unknown as { agent: AcpId; chat?: string };
       await ai?.switchAgent(switching.agent, switching.chat);
     }
-    if (m.kind === ToHost.AiSend) {
-      const sending = m as unknown as { context: string | null; images: Picture[]; files?: Attached[]; run?: AcpId; chat?: string; origin?: MessageOrigin; task?: TaskCard };
-      const by = sending.origin === MessageOrigin.Feega ? { origin: sending.origin, task: sending.task } : undefined;
-      sending.run && !sending.chat && (await ai?.start(sending.run, null));
-      void ai?.send(m.text!, sending.context, sending.images, sending.chat, by, sending.files);
+    if (m.kind === ToHost.AiSend && ai && asks) {
+      void panelSend({ asks, ai, roleOf: async () => null, authored: ({ origin, task }) => (origin === MessageOrigin.Feega ? { origin, task } : undefined) })(m as unknown as Parameters<ReturnType<typeof panelSend>>[0]);
     }
-    if (m.kind === ToHost.AgentTasks) {
-      const { tasks } = m as unknown as { tasks: { slug: string; text: string; connect?: never[] }[] };
-      await Promise.all(tasks.map((each) => ai?.task(each.slug, each.text, each.connect)));
+    if (m.kind === ToHost.Propose && asks) {
+      await asks.propose(fixesOffer(m as unknown as Parameters<typeof fixesOffer>[0]));
+    }
+    if (m.kind === ToHost.AgentTasks && asks) {
+      await Promise.all(teamOffers(m as unknown as Parameters<typeof teamOffers>[0]).map((offer) => asks.propose(offer)));
     }
     if (m.kind === ToHost.AgentRunApprove) {
       await runs?.approve(m.id as string);
@@ -886,7 +916,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
   });
 
-  await page.goto(`http://127.0.0.1:${PANEL_PORT}/${visitor ? '?content' : ''}`);
+  await page.goto(`http://${process.env.PANEL_HOST ?? '127.0.0.1'}:${PANEL_PORT}/${visitor ? '?content' : ''}`);
   const frame = page.frameLocator('[data-testid=app-frame]');
   if (options.startupSwitch) {
     await page.locator(`[data-testid=${options.startupSwitch}-mode]`).click();

@@ -159,13 +159,13 @@
         },
         "feegaInspect.aiPermissions": {
           "type": "string",
-          "default": "ask",
+          "default": "auto",
           "enum": [
             "ask",
             "edits",
-            "all"
+            "auto"
           ],
-          "description": "Default for the AI tab: Ask every time, Allow edits and ask for commands, or Allow all. Each project remembers its own choice."
+          "description": "Default for the AI tab: Ask every time, Allow edits and ask for commands, or Auto. Each project remembers its own choice."
         },
         "feegaInspect.notifications": {
           "type": "boolean",
@@ -224,6 +224,11 @@
           "type": "boolean",
           "default": true,
           "description": "After an edit, replay the recorded flows it touches in the background and warn when one breaks."
+        },
+        "feegaInspect.relayUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Address of a relay you run, such as wss://relay.example.com. Empty uses the Feega relay."
         },
         "feegaInspect.motion": {
           "type": "boolean",

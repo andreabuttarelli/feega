@@ -7,7 +7,11 @@ export enum ProposalState {
 
 export type ProposalSignal = { kind: string; fingerprint: string };
 
-export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; decidedAt?: string };
+export type ProposedFile = { path: string; content: string };
+
+export type DataProposal = { finding: string; view: string; files: ProposedFile[] };
+
+export type Proposal = { id: string; agent: string; project: string; route: string; line: string; variant: string; signal: ProposalSignal; state: ProposalState; at: string; decidedAt?: string; data?: DataProposal };
 
 const NEXT: Record<ProposalState, ProposalState[]> = {
   [ProposalState.Ready]: [ProposalState.Accepted, ProposalState.Discarded, ProposalState.Failed],
@@ -28,7 +32,8 @@ export function parseProposal(text: string): Proposal | null {
   try {
     const raw = JSON.parse(text) as Partial<Proposal> | null;
     const states = Object.values(ProposalState) as string[];
-    if (!raw || ![raw.id, raw.agent, raw.project, raw.route, raw.line, raw.variant, raw.at].every(isText) || !states.includes(raw.state as string) || !isText(raw.signal?.kind) || !isText(raw.signal?.fingerprint)) {
+    const variant = raw?.data ? 'data' : raw?.variant;
+    if (!raw || ![raw.id, raw.agent, raw.project, raw.route, raw.line, variant, raw.at].every(isText) || !states.includes(raw.state as string) || !isText(raw.signal?.kind) || !isText(raw.signal?.fingerprint)) {
       return null;
     }
 

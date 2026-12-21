@@ -113,3 +113,24 @@ describe('nodePlatform onboarding', () => {
     expect(await platform.onboarding.read()).toBe(Onboarding.Pending);
   });
 });
+
+describe('nodePlatform opening an external link', () => {
+  const calls: string[][] = [];
+  const launch = async (command: string, args: string[]) => (calls.push([command, ...args]), true);
+  const root = mkdtempSync(join(tmpdir(), 'feega-np-'));
+  const platform = nodePlatform({ root, launcher: join(root, 'x.js'), version: '0', transport, print: () => undefined, launch, env: {} });
+
+  it('opens an https link', async () => {
+    calls.length = 0;
+    await platform.openExternal('https://oh.feega.app/login');
+
+    expect(calls.flat()).toContain('https://oh.feega.app/login');
+  });
+
+  it.each(['file:///etc/passwd', 'javascript:alert(1)', 'calc.exe'])('does not launch %s', async (url) => {
+    calls.length = 0;
+
+    expect(await platform.openExternal(url)).toBe(false);
+    expect(calls).toEqual([]);
+  });
+});

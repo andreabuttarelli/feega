@@ -7,6 +7,7 @@
   import Scaled from './Scaled.svelte';
   import { Fit } from './fit';
   import PlatformIcons from './PlatformIcons.svelte';
+  import { EDITOR_CLASS, EDITOR_CSS } from './editor-theme';
   import { LOOP_MS, STILL_FRAME, frameAt, type Frame } from './timeline';
 
   const LEAD = 'design your app visually in code, map every user and agent flow, and let proactive agents handle the rest.';
@@ -62,6 +63,8 @@
   });
 </script>
 
+<svelte:head>{@html `<style data-feega-editor-css>${EDITOR_CSS}</style>`}</svelte:head>
+
 <section class="hero-band" id="hero" bind:this={band} aria-label="feega">
   <div class="panel left">
     <img class="icon" src="/site/apple-touch-icon.png" alt="Feega" width="56" height="56" />
@@ -77,7 +80,7 @@
 
   <div class="panel art" data-hides-ask-ai>
     <PixelCover />
-    <div class="window">
+    <div class="window {EDITOR_CLASS}">
       <div class="titlebar" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></div>
       <div class="content">
         {#if Editor}
@@ -179,7 +182,7 @@
     width: 112%;
     overflow: hidden;
     border-radius: 12px;
-    background: #181818;
+    background: var(--ui-panel);
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 32px 84px rgba(0, 0, 0, 0.68);
     transform: translateY(-50%);
   }
@@ -192,7 +195,7 @@
     height: 24px;
     padding: 0 11px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    background: #222;
+    background: var(--ui-menu);
   }
 
   .titlebar i {
@@ -218,6 +221,24 @@
     aspect-ratio: 16 / 10;
   }
 
+  @media (max-width: 1099px) {
+    .window {
+      top: 8%;
+      transform: none;
+    }
+
+    .titlebar {
+      gap: 3px;
+      height: 14px;
+      padding: 0 6px;
+    }
+
+    .titlebar i {
+      width: 5px;
+      height: 5px;
+    }
+  }
+
   @media (min-width: 1100px) {
     .hero-band {
       grid-template-columns: 1fr 1fr;
@@ -236,6 +257,8 @@
 
     .lead {
       font-size: 17.5px;
+      max-width: 56ch;
+      text-wrap: balance;
     }
 
     .art {

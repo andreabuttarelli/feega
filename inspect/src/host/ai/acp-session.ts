@@ -5,8 +5,14 @@ import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type SessionNotification, type ToolCall, type ToolCallContent, type ToolCallUpdate } from '@agentclientprotocol/sdk';
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
-import { autoAnswer } from './permission-policy';
-import { AgentEventKind, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
+import { CAUTIOUS, Mode, type Caution } from '../governance/policy-table';
+import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
+import { ActionClass, classOf } from '../governance/action-class';
+import { ruleReviewer } from '../governance/auto-reviewer';
+import { isPolicyFile } from '../governance/decide';
+import { taintOf, tainting, type TaintSource } from '../governance/taint';
+import { answerOf, rulesOf } from './permission-policy';
+import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
 
@@ -14,6 +20,12 @@ const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
 const AUTH_REQUIRED = -32000;
 const RESUMED_MODEL_WARNING = /This session was recorded with model \S+ but is resuming with \S+\./;
+const TAINT_GATED_WORDS: Partial<Record<ActionClass, string>> = { [ActionClass.Send]: 'sending', [ActionClass.Memory]: 'writing memory' };
+const RULES_WORDS = 'changing the rules';
+
+const gatedOf = ({ taintAsks, policyFileAsks }: Caution): string => [...taintAsks.map((each) => TAINT_GATED_WORDS[each]), ...(policyFileAsks ? [RULES_WORDS] : [])].join(', ').replace(/, ([^,]*)$/, ' and $1');
+
+const POLICY_REFUSED = 'Blocked: a run that read untrusted content cannot change the rules agents follow.';
 const ALLOWS = new Set(['allow_once', 'allow_always']);
 
 const STATUSES: Record<string, ToolStatus> = {
@@ -25,6 +37,12 @@ const STATUSES: Record<string, ToolStatus> = {
 
 const diffsOf = (content: ToolCallContent[] | null | undefined): DiffView[] =>
   (content ?? []).flatMap((part) => (part.type === 'diff' ? [{ path: part.path, before: part.oldText ?? null, after: part.newText }] : []));
+
+const commandOf = (input: unknown): string | undefined => {
+  const given = (input as { command?: unknown } | null | undefined)?.command;
+
+  return typeof given === 'string' ? given : undefined;
+};
 
 const CATEGORIES = new Set<string>(Object.values(ConfigCategory));
 
@@ -73,6 +91,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
   const tools = new Map<string, ToolView>();
   const asking = new Map<string, (optionId: string | null) => void>();
   let asked = 0;
+  let taint: TaintSource[] = [];
   let sessionId = '';
   let available: ModeView[] = [];
   let configs: ConfigView[] = [];
@@ -134,7 +153,9 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       title: update.title ?? known?.title ?? '',
       kind: update.kind ?? known?.kind ?? 'other',
       status: update.status ? STATUSES[update.status] : (known?.status ?? ToolStatus.Pending),
-      diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? [])
+      diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? []),
+      command: commandOf(update.rawInput) ?? known?.command,
+      paths: update.locations ? update.locations.map((at) => at.path) : known?.paths
     };
     tools.set(next.id, next);
     return next;
@@ -152,7 +173,11 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     } else if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
       deps.emit({ kind: AgentEventKind.Thought, text: update.content.text });
     } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
-      deps.emit({ kind: AgentEventKind.Tool, tool: toolOf(update) });
+      const tool = toolOf(update);
+      deps.emit({ kind: AgentEventKind.Tool, tool });
+      if (tool.status === ToolStatus.Running || tool.status === ToolStatus.Done) {
+        tainted(tool);
+      }
     } else if (update.sessionUpdate === 'current_mode_update') {
       modeChanged(update.currentModeId);
     } else if (update.sessionUpdate === 'config_option_update') {
@@ -164,26 +189,56 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
-  const permitted = (request: RequestPermissionRequest): Promise<typeof CANCELLED | { outcome: { outcome: 'selected'; optionId: string } }> => {
+  const reviewOf = async (tool: ToolView) => {
+    const actionClass = classOf(tool);
+
+    return actionClass === ActionClass.Read ? undefined : await (deps.reviewer ?? ruleReviewer)({ ...tool, actionClass });
+  };
+
+  const permitted = async (request: RequestPermissionRequest): Promise<typeof CANCELLED | { outcome: { outcome: 'selected'; optionId: string } }> => {
     const id = String(++asked);
     const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind) }));
     const tool = toolOf(request.toolCall as ToolCallUpdate);
-    const auto = autoAnswer(deps.policy(), tool.kind, options);
-    if (auto !== null) {
+    const first = answerOf(deps.policy(), tool, options, taint);
+    const review = rulesOf(deps.policy()).review && first.mode === Mode.Allow ? await reviewOf(tool) : undefined;
+    const { mode, optionId, reason } = review ? answerOf(deps.policy(), tool, options, taint, review) : first;
+    reason && deps.emit({ kind: AgentEventKind.Notice, text: reason });
+    if (mode !== Mode.Ask) {
       deps.emit({ kind: AgentEventKind.Tool, tool });
-      return Promise.resolve({ outcome: { outcome: 'selected' as const, optionId: auto } });
+      return Promise.resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected' as const, optionId } });
     }
     return new Promise((resolve) => {
       asking.set(id, (optionId) => resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected', optionId } }));
-      deps.emit({ kind: AgentEventKind.Permission, id, tool, options });
+      deps.emit({ kind: AgentEventKind.Permission, id, tool, options, ...(reason && { reason }) });
     });
+  };
+
+  const tainted = (tool: ToolView) => {
+    const source = taintOf(tool);
+    if (source === null || taint.includes(source)) {
+      return;
+    }
+    taint = tainting(taint, source);
+    deps.emit({ kind: AgentEventKind.Notice, text: `This run read ${source}. Feega now asks before ${gatedOf(rulesOf(deps.policy()).caution ?? CAUTIOUS)}.` });
+  };
+
+  const guarded = (path: string, touch: Touch) => {
+    const reason = blockedPath(path, rulesOf(deps.policy()).blocks ?? NO_BLOCKS, touch) ?? (touch === Touch.Write && taint.length && rulesOf(deps.policy()).caution?.policyFileAsks !== false && isPolicyFile(path) ? POLICY_REFUSED : null);
+    if (reason !== null) {
+      deps.emit({ kind: AgentEventKind.Notice, text: reason });
+      throw new Error(reason);
+    }
   };
 
   const app = client({ name: CLIENT_NAME })
     .onNotification(methods.client.session.update, (cx) => updated(cx.params))
     .onRequest(methods.client.session.requestPermission, (cx) => permitted(cx.params))
-    .onRequest(methods.client.fs.readTextFile, async (cx) => ({ content: await deps.files.read(cx.params.path, cx.params.line ?? undefined, cx.params.limit ?? undefined) }))
+    .onRequest(methods.client.fs.readTextFile, async (cx) => {
+      guarded(cx.params.path, Touch.Read);
+      return { content: await deps.files.read(cx.params.path, cx.params.line ?? undefined, cx.params.limit ?? undefined) };
+    })
     .onRequest(methods.client.fs.writeTextFile, async (cx) => {
+      guarded(cx.params.path, Touch.Write);
       await deps.files.write(cx.params.path, cx.params.content);
       return {};
     });
@@ -244,6 +299,11 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
   if (created.modes?.availableModes.length) {
     available = created.modes.availableModes.map((m) => ({ id: m.id, name: m.name, description: m.description ?? '' }));
     modeChanged(created.modes.currentModeId);
+    if (RULES_OFF_MODES.has(created.modes.currentModeId) && available.some((m) => m.id === ASKING_MODE)) {
+      await alive(connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: ASKING_MODE }));
+      modeChanged(ASKING_MODE);
+      deps.leftRulesOff?.();
+    }
   }
   models = modelsOf((created as { models?: SessionModels }).models);
   configChanged(created.configOptions);

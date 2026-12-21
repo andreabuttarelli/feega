@@ -34,7 +34,7 @@ const LOOKING = "I'm looking at your project.";
 const DESIGNER = 'designer';
 const WHAT_FEEGA = 'Feega is an AI design team that works in your codebase. Every change is real code you approve.';
 const COLLEAGUE_LINES: Line[] = COLLEAGUES.map(({ id, avatar, parts }) => ({ id, avatar: avatar ?? id, text: textOf(parts), parts }));
-const DESIGN_PASS = 'Your team starts on a design pass as soon as you continue.';
+const DESIGN_PASS = 'Your team looks the project over and asks before it changes anything.';
 const INSTALL_AGENT = 'To fix them I need a coding agent on this machine. Install one and I will start.';
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;

@@ -30,7 +30,7 @@ const UNMATCHED = 'the text does not match the source';
 
 const collapse = (text: string) => text.replace(/\s+/g, SPACE);
 
-const marked = (value: string) => value.replace(/\n/g, LINE_BREAK);
+export const marked = (value: string) => value.replace(/\n/g, LINE_BREAK);
 
 function atOffset(text: string, offset: number, file: string): LiveAt {
   const before = text.slice(0, offset).split('\n');
@@ -79,11 +79,11 @@ function rawText(raw: string, dom: string): string {
   return lead + dom.trim().split(LINE_BREAK).join(LINE_BREAK_MARKUP) + trail;
 }
 
-type Shown = { literal: StringLiteral; wrapper: Wrapper };
+export type Shown = { literal: StringLiteral; wrapper: Wrapper };
 
-type Refusal = { reason: string; at?: LiveAt };
+export type Refusal = { reason: string; at?: LiveAt };
 
-type Looked = Shown | Refusal | null;
+export type Looked = Shown | Refusal | null;
 
 const INLINE_LITERAL = /^(['"`])((?:\\.|(?!\1)[^\\])*)\1$/;
 
@@ -101,7 +101,7 @@ function inlineLiteral(file: string, text: string, argument: string, start: numb
 const boundLiteral = async (read: ReadFile, at: LiveAt, text: string, expression: string, instance?: number) =>
   (await stringLiteral(read, at.file, text, expression)) ?? (await loopLiteral(read, at, instance, expression));
 
-async function literalOf(read: ReadFile, at: LiveAt, text: string, expression: string, origin: number, instance?: number): Promise<Looked> {
+export async function literalOf(read: ReadFile, at: LiveAt, text: string, expression: string, origin: number, instance?: number): Promise<Looked> {
   const call = unwrapCall(expression);
   const inline = call ? inlineLiteral(at.file, text, call.argument, origin + call.offset) : null;
   if (call && inline) {

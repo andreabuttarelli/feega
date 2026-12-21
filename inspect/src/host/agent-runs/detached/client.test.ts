@@ -154,7 +154,7 @@ describe('opening an agent through a supervisor', () => {
 
   it('hands file writes to the host while it is attached', async () => {
     const { runs, cwd } = harness();
-    const { session, written } = await open(runs, cwd, 'c1', 0, Policy.All);
+    const { session, written } = await open(runs, cwd, 'c1', 0, Policy.Auto);
 
     await session.send('write note.txt');
 

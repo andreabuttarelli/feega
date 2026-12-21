@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { STRIPE_EXAMPLE, VIEW_INSTRUCTIONS, viewTools } from './view-tools';
+import { DISPLAY_INSTRUCTIONS, FUNCTIONS_EXAMPLE, STRIPE_EXAMPLE, VIEW_INSTRUCTIONS, viewTools } from './view-tools';
 
 const growth = JSON.parse(readFileSync(new URL('../../../inspect/test/fixtures/analytics/dashboard.json', import.meta.url), 'utf8'));
 
@@ -97,3 +97,77 @@ describe('view tools', () => {
     expect(tools.feega_view_create.description).toContain(VIEW_INSTRUCTIONS);
   });
 });
+
+describe('functions in a view', () => {
+  it('teaches the contract and the safety rules, with an example spec the store accepts', async () => {
+    expect(VIEW_INSTRUCTIONS).toContain(JSON.stringify(FUNCTIONS_EXAMPLE));
+    expect(VIEW_INSTRUCTIONS).toMatch(/update\(key, patch\)/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/You cannot approve, turn on or confirm anything/);
+    expect(await tools.feega_view_create.run({ id: 'posts', view: FUNCTIONS_EXAMPLE })).toEqual({ id: 'posts', file: '.feega/views/posts.json' });
+  });
+
+  it('reads a spec back in a form it accepts again', async () => {
+    await tools.feega_view_create.run({ id: 'posts', view: FUNCTIONS_EXAMPLE });
+    const { view } = (await tools.feega_view_get.run({ id: 'posts' })) as { view: unknown };
+
+    expect(await tools.feega_view_update.run({ id: 'posts', view: JSON.parse(JSON.stringify(view)) })).toEqual({ id: 'posts', file: '.feega/views/posts.json' });
+  });
+
+  it('offers no tool that approves, turns on or confirms anything, so an agent cannot', () => {
+    expect(Object.keys(tools).filter((name) => /approve|enable|confirm|trust|allow/i.test(name))).toEqual([]);
+  });
+});
+
+describe('display in a view', () => {
+  it('teaches the kinds, the palette and the safety rule, in the instructions the agent reads', () => {
+    expect(VIEW_INSTRUCTIONS).toContain(DISPLAY_INSTRUCTIONS);
+    expect(DISPLAY_INSTRUCTIONS).toMatch(/gray, orange, blue, green, red, yellow/);
+    expect(DISPLAY_INSTRUCTIONS).toMatch(/infer the values/);
+    expect(DISPLAY_INSTRUCTIONS).toMatch(/No css, html or script/);
+  });
+
+  it('refuses a colour outside the palette with the reason, and accepts the example that uses display', async () => {
+    const view = { ...FUNCTIONS_EXAMPLE, blocks: [{ ...(FUNCTIONS_EXAMPLE.blocks[0] as object), display: { status: { kind: 'enum', values: { a: { color: '#f00' } } } } }] };
+
+    await expect(tools.feega_view_create.run({ id: 'x', view })).rejects.toThrow(/display\.status\.values\.a\.color/);
+    expect(JSON.stringify(FUNCTIONS_EXAMPLE)).toContain('"display"');
+    expect(await tools.feega_view_create.run({ id: 'posts', view: FUNCTIONS_EXAMPLE })).toEqual({ id: 'posts', file: '.feega/views/posts.json' });
+  });
+});
+
+describe('page views', () => {
+  const page = { kind: 'page', title: 'Q4 report', blocks: [{ kind: 'markdown', text: '# Q4' }] };
+
+  it('creates a page, and never lets the agent mark it as auto-update', async () => {
+    await tools.feega_view_create.run({ id: 'q4', view: { ...page, autoUpdate: true } });
+
+    const saved = JSON.parse(await readFile(join(root, '.feega/views/q4.json'), 'utf8'));
+    expect(saved.kind).toBe('page');
+    expect(saved).not.toHaveProperty('autoUpdate');
+    expect(await tools.feega_view_list.run({})).toEqual({ views: [{ id: 'q4', title: 'Q4 report', description: '', blocks: 1, page: true, autoUpdate: false }] });
+  });
+
+  it('proposes an update to a page and keeps the file as it was', async () => {
+    await tools.feega_view_create.run({ id: 'q4', view: page });
+
+    const done = (await tools.feega_view_update.run({ id: 'q4', view: { ...page, blocks: [{ kind: 'markdown', text: '# Q4 final' }] } })) as { proposal: string };
+
+    expect(done).toMatchObject({ id: 'q4', proposed: true, proposal: expect.any(String) });
+    expect(await readFile(join(root, '.feega/views/q4.json'), 'utf8')).toContain('# Q4"');
+    expect(await readFile(join(root, `.feega/proposals/${done.proposal}.json`), 'utf8')).toContain('Q4 final');
+  });
+
+  it('updates a view that is not a page straight away', async () => {
+    await tools.feega_view_create.run({ id: 'notes', view: notes });
+
+    expect(await tools.feega_view_update.run({ id: 'notes', view: { ...notes, title: 'More' } })).toEqual({ id: 'notes', file: '.feega/views/notes.json' });
+  });
+
+  it('tells the agent how to write a page', () => {
+    expect(VIEW_INSTRUCTIONS).toMatch(/"kind": "page"/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/callout/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/proposal/);
+    expect(VIEW_INSTRUCTIONS).toMatch(/share/i);
+  });
+});
+

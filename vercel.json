@@ -41,6 +41,10 @@
     {
       "path": "/api/v1/hosts/reap",
       "schedule": "43 3 * * *"
+    },
+    {
+      "path": "/api/v1/telegram/notify",
+      "schedule": "* * * * *"
     }
   ],
   "git": {

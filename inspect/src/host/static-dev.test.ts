@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { request as httpRequest } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { serveStatic, staticFolderOf, type Served } from './static-dev';
 
@@ -107,5 +108,48 @@ describe('serving a plain site', () => {
     expect((await get('/..%2f..%2fetc%2fpasswd')).status).not.toBe(200);
     expect((await get('/.env')).status).toBe(403);
     expect((await get('/node_modules/p/index.js')).status).toBe(403);
+  });
+});
+
+
+describe('a plain site and the Host header', () => {
+  it('refuses a foreign Host', async () => {
+    const served = await serveStatic(site({ 'index.html': 'x' }));
+    const { port } = served;
+    const status = (host: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = httpRequest({ host: '127.0.0.1', port, path: '/', headers: { host } }, (res) => (res.resume(), resolve(res.statusCode ?? 0)));
+        req.on('error', reject);
+        req.end();
+      });
+
+    expect(await status(`localhost:${port}`)).toBe(200);
+    expect(await status(`rebind.example:${port}`)).toBe(403);
+    served.close();
+  });
+});
+
+
+describe('a plain site and a link that leads out of its folder', () => {
+  it('refuses to serve the file behind the link', async () => {
+    const outside = site({ 'secret.txt': 'private' });
+    const dir = site({ 'index.html': 'x' });
+    symlinkSync(join(outside, 'secret.txt'), join(dir, 'leak.txt'));
+    const served = await serveStatic(dir);
+
+    const leak = await fetch(`${served.url}leak.txt`);
+
+    expect(leak.status).toBe(403);
+    expect(await leak.text()).not.toContain('private');
+    served.close();
+  });
+
+  it('still serves a link that stays inside', async () => {
+    const dir = site({ 'index.html': 'x', 'real.txt': 'fine' });
+    symlinkSync(join(dir, 'real.txt'), join(dir, 'alias.txt'));
+    const served = await serveStatic(dir);
+
+    expect(await (await fetch(`${served.url}alias.txt`)).text()).toBe('fine');
+    served.close();
   });
 });

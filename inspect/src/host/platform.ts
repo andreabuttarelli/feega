@@ -1,3 +1,4 @@
+import type { NotifyOutcome, Outgoing } from './notify/notify-host';
 import type { GitRun } from './git-panel';
 import type { SessionRepo } from './git-session/repo';
 import type { Worktrees } from './agent-runs/worktrees';
@@ -36,6 +37,8 @@ export enum Stored {
   SkillHint = 'feegaInspect.skillHint',
   SkillHintShown = 'feegaInspect.skillHintShown',
   SkillInstalledSent = 'feegaInspect.skillInstalledSent',
+  TelemetryNoticeTerminal = 'feegaInspect.telemetryNoticeTerminal',
+  TelemetryNoticeEditor = 'feegaInspect.telemetryNoticeEditor',
   AiPolicy = 'feegaInspect.aiPolicy',
   AiChats = 'feegaInspect.aiChats',
   SignInChoice = 'feegaInspect.signInChoice',
@@ -44,7 +47,8 @@ export enum Stored {
   EditSession = 'feegaInspect.editSession',
   ReportNudge = 'feegaInspect.reportNudge',
   AgentImports = 'feegaInspect.agentImports',
-  ViewActions = 'feegaInspect.viewActions'
+  ViewActions = 'feegaInspect.viewActions',
+  ViewFunctions = 'feegaInspect.viewFunctions'
 }
 
 import type { EditTrees } from './edit-destination/trees';
@@ -103,6 +107,7 @@ export type Platform = Transport & {
   cloud?: CommentsCloud;
   projects?: ProjectsApi;
   teams?: TeamsApi;
+  notifyUser?: (message: Outgoing) => Promise<NotifyOutcome>;
   share?: SharePort;
   onboarding: OnboardingStore;
   profile?: ProfileStore;
