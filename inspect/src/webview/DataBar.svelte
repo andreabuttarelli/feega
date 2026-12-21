@@ -92,7 +92,7 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 6px 6px 10px;
+    padding: 6px 0 10px;
   }
 
   h3 {
