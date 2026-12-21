@@ -64,7 +64,7 @@
 
   @media (max-width: 719px) {
     .row.bottom {
-      --ux-stage-color: #1e1e1e;
+      --ux-stage-color: #1a1a1a;
     }
   }
 

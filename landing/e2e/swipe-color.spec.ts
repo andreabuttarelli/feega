@@ -68,5 +68,5 @@ test('hero panels are lighter on mobile than on desktop', async ({ page }) => {
   const [desktop, mobile] = [await background(DESKTOP_WIDTH), await background(MOBILE_WIDTH)];
 
   expect(mobile).not.toBe(desktop);
-  expect(mobile).toBe('rgb(30, 30, 30)');
+  expect(mobile).toBe('rgb(26, 26, 26)');
 });

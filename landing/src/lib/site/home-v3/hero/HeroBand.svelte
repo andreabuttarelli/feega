@@ -223,11 +223,11 @@
 
   @media (max-width: 719px) {
     .panel {
-      background: #1e1e1e;
+      background: #1a1a1a;
     }
 
     .left {
-      background: #1e1e1e;
+      background: #1a1a1a;
     }
   }
 
