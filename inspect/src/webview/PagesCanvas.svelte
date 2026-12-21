@@ -1370,7 +1370,7 @@
   const WAKE_AFTER_CHANGE_MS = 3000;
   let hoveredKey = $state<string | null>(null);
   let waking = $state(false);
-  const awake = $derived({ active: focus === null ? null : focusedKey(focus, selected, extraByRoute), hovered: hoveredKey, waking, playing: playing !== null });
+  const awake = $derived({ active: focus === null ? null : focusedKey(focus, selected, extraByRoute), hovered: hoveredKey, waking, playing: playing !== null, moving });
   const liveCards = () => [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')].flatMap((el) => (el.contentWindow && el.src ? [{ key: el.closest('[data-key]')!.getAttribute('data-key')!, win: el.contentWindow, origin: new URL(el.src).origin }] : []));
   const tellRest = (card: { key: string; win: Window; origin: string }) => card.win.postMessage({ type: REST, on: restsNow(card.key, awake) }, card.origin);
 
