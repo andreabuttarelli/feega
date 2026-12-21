@@ -277,7 +277,7 @@ import { canvasSurface } from './canvas-surface';
   import { boardOf, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard } from './boards-state.svelte';
   import { deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
   import PageModeSwitch from './PageModeSwitch.svelte';
-  import { modeFromPrefs, prefsOf, singleOf } from './page-mode';
+  import { customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
