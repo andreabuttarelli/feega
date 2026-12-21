@@ -37,7 +37,7 @@ body{position:relative;background:#18181b;color:#ececf0;font:15px/1.5 -apple-sys
 .ref .route{position:absolute;left:12px;bottom:12px;padding:2px 10px;border-radius:999px;background:#000a;color:#fff;font-size:13px}
 .ref .live{position:absolute;right:12px;top:12px;padding:2px 10px;border-radius:999px;background:#000a;color:#fff;font-size:12px}
 .arrow{overflow:visible}
-.graphic{padding:0;background:linear-gradient(135deg,#ff6a1a,#ff3d6e 55%,#5b3cff);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:0 90px;border-radius:0;box-shadow:0 20px 60px #0008}
+.graphic{padding:0;background:linear-gradient(135deg,#ff4d00,#004dff);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:0 90px;border-radius:0;box-shadow:0 20px 60px #0008}
 .graphic .kicker{font-size:30px;font-weight:600;opacity:.85}
 .graphic h1{margin:10px 0 18px;font-size:120px;line-height:1;font-weight:700;letter-spacing:-.045em}
 .graphic p{margin:0;font-size:36px;max-width:820px;opacity:.9}
