@@ -144,4 +144,25 @@ describe('boards on disk', () => {
 
     expect(await answer(root, { op: 'tree', board: board.id, id: 'a' })).toMatchObject({ ok: false });
   });
+
+  it('keeps the name of an item and lets it be changed', async () => {
+    const board = await created();
+    const frame = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div />', name: 'Pricing poster' } })).item!;
+
+    expect(frame.name).toBe('Pricing poster');
+    expect((await ok({ op: 'list' })).boards![0].items[0].name).toBe('Pricing poster');
+
+    await ok({ op: 'update', board: board.id, id: frame.id, patch: { name: '  Launch  ' } });
+
+    expect((await ok({ op: 'list' })).boards![0].items[0].name).toBe('Launch');
+  });
+
+  it('drops the name when it is cleared', async () => {
+    const board = await created();
+    const frame = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a', name: 'x' } })).item!;
+
+    await ok({ op: 'update', board: board.id, id: frame.id, patch: { name: ' ' } });
+
+    expect((await ok({ op: 'list' })).boards![0].items[0].name).toBeUndefined();
+  });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { ALL_SIZES } from '@feega/live-edit/breakpoints';
-import { frameFileOf, frameUrlOf, insideTarget, tilesOf } from './board-frame';
+import { boardSummaryOf, frameFileOf, frameNameOf, frameShotUrlOf, frameUrlOf, insideTarget, tilesOf } from './board-frame';
 
 const frame: Item = { id: 'poster', kind: ItemKind.Frame, x: 10, y: 20, w: 1080, h: 1350, author: null, source: 'poster.tsx', content: '' };
 const text: Item = { id: 'note', kind: ItemKind.Text, x: 0, y: 0, w: 200, h: 60, author: null, source: 'note.txt', content: 'hi' };
@@ -41,5 +41,27 @@ describe('graphic frames on a board', () => {
 
   it('leaves the target alone outside a frame', () => {
     expect(insideTarget(null, 'lg')).toBe('lg');
+  });
+
+  it('captures a frame from a page without the editor bridge', () => {
+    const url = new URL(frameShotUrlOf('http://127.0.0.1:5173', 'launch', frame)!);
+
+    expect(url.searchParams.get('file')).toBe('.feega/boards/launch/poster.tsx');
+    expect(url.searchParams.get('bare')).toBe('1');
+    expect(url.searchParams.has('live')).toBe(false);
+  });
+
+  it('shows the name the user gave a frame', () => {
+    expect(frameNameOf({ ...frame, name: 'Launch poster', content: '<h1>Other</h1>' })).toBe('Launch poster');
+  });
+
+  it('names a frame after its heading, then after its size', () => {
+    expect(frameNameOf({ ...frame, content: '<h1>Simple pricing</h1>' })).toBe('Simple pricing');
+    expect(frameNameOf(frame)).toBe('Frame 1080×1350');
+  });
+
+  it('sums up what a board holds for the right bar', () => {
+    expect(boardSummaryOf({ id: 'launch', title: 'Launch', items: [] })).toBe('Launch · empty');
+    expect(boardSummaryOf({ id: 'launch', title: 'Launch', items: [{ ...frame, content: '' }, { ...text, content: 'hi' }] })).toBe('Launch · 1 frame, 1 other item');
   });
 });

@@ -281,7 +281,7 @@ import { canvasSurface } from './canvas-surface';
   import { boardOf, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, revealItem, saveExport, setFrameSize } from './boards-state.svelte';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
-  import { insideTarget } from './board-frame';
+  import { boardSummaryOf, frameShotUrlOf, insideTarget } from './board-frame';
   import FrameSizeBox from './FrameSizeBox.svelte';
   import { deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
   import PageModeSwitch from './PageModeSwitch.svelte';
@@ -4443,6 +4443,11 @@ import { canvasSurface } from './canvas-surface';
   };
 
   async function frameImage(item: Item, scale: number): Promise<string | null> {
+    const page = boards.open ? frameShotUrlOf(url || null, boards.open, item) : null;
+    const real = page ? await desktopShell?.capturePage?.({ url: page, width: item.w, height: item.h, scale }).catch(() => null) : null;
+    if (real) {
+      return real;
+    }
     shotFrame = item.id;
     const png = await bridge.capture(null, 0, { selector: COMPONENT_ROOT, fit: exportScaleFit(item, scale) });
     shotFrame = null;
@@ -5256,6 +5261,8 @@ import { canvasSurface } from './canvas-surface';
           <ElementTabs value={tabShown} issues={0} changes={changes.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
           {#if tabShown === ElementTab.Changes}
             {@render changesTab()}
+          {:else if shown === ViewKind.PagesCanvas && boardOf(boards.open)}
+            <p class="empty" data-testid="board-state">{boardSummaryOf(boardOf(boards.open)!)}</p>
           {:else if previewState === Preview.Ready}
             <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipe.open = true)}>{deckCards.length > 0 ? `${deckCards.length} to review in Swipe` : 'Open Swipe'}</button>
             <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />

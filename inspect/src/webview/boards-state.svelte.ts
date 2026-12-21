@@ -146,6 +146,17 @@ export function resizeFrame(boardId: string, id: string, size: FrameSize) {
   writeContent(boardId, id, withFrameSize(item.content, size));
 }
 
+export function renameItem(boardId: string, id: string, name: string) {
+  const board = boardOf(boardId);
+  const item = board?.items.find((one) => one.id === id);
+  if (!board || !item) {
+    return;
+  }
+  const clean = name.trim();
+  mutate(board, () => (item.name = clean || undefined));
+  void ask({ op: 'update', board: boardId, id, patch: { name: clean } });
+}
+
 export function checkpoint(boardId: string) {
   const board = boardOf(boardId);
   board && historyOf(boardId).push(copyItems(board));

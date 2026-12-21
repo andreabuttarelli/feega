@@ -65,7 +65,6 @@ let closed = false;
 try {
   SKIP_CLAUDE || turn(PROMPT);
   await page.waitForTimeout(2500);
-  SKIP_CLAUDE || turn('Using only the feega MCP tool feega_boards with action screenshot: take a screenshot of the board you just made. Say in two sentences what the poster looks like.');
   const boards = existsSync(boardsRoot) ? readdirSync(boardsRoot) : [];
   console.log('boards', boards, boards.map((one) => readdirSync(join(boardsRoot, one))));
   check(boards.length > 0, 'Claude made a board');

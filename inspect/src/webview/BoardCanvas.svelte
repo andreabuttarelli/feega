@@ -20,7 +20,7 @@
   import { inside, rectOf } from './board-edit';
   import { VIEWS } from './board-kinds';
   import { KeyAction, keyActionOf, pastedItem } from './board-keys';
-  import { addItem, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, undo } from './boards-state.svelte';
+  import { addItem, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, renameItem, undo } from './boards-state.svelte';
   import { isTyping } from './canvas-view';
 
   type Props = { board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void };
@@ -215,6 +215,13 @@
     size && addFrame(size);
   }
 
+  let renamingTile = $state<string | null>(null);
+
+  function finishRename(e: Event, tile: Tile) {
+    renamingTile === null || renameItem(board.id, tile.key, (e.currentTarget as HTMLInputElement).value);
+    renamingTile = null;
+  }
+
   const edit = (item: Item) => VIEWS[item.kind].editable && ((boards.selected = [item.id]), (editingId = item.id));
 
   function readFile(file: File, at: { x: number; y: number }) {
@@ -395,6 +402,14 @@
       {/if}
     {/if}
   {/snippet}
+  {#snippet titleRow(tile: Tile)}
+    {#if renamingTile === tile.key}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="label-rename" value={VIEWS[tile.item.kind].name(tile.item)} aria-label="Frame name" data-testid="label-rename" autofocus onpointerdown={(e) => e.stopPropagation()} onblur={(e) => finishRename(e, tile)} onkeydown={(e) => (e.key === 'Enter' && e.currentTarget.blur()) || (e.key === 'Escape' && ((renamingTile = null), e.stopPropagation()))} />
+    {:else}
+      <span class="label-text" data-testid="label-name" role="presentation" ondblclick={(e) => (e.stopPropagation(), (renamingTile = tile.key))}>{VIEWS[tile.item.kind].name(tile.item)}</span>
+    {/if}
+  {/snippet}
   {#snippet world()}
     <div class="plane" bind:this={plane}>
       {#each board.items as item (item.id)}
@@ -463,6 +478,16 @@
 </CanvasShell>
 
 <style>
+  .label-rename {
+    font: inherit;
+    color: inherit;
+    background: var(--ui-bg, #0f0f0f);
+    border: 1px solid var(--ui-border, #2c2c2c);
+    border-radius: 4px;
+    padding: 0 4px;
+    min-width: 120px;
+  }
+
   .custom {
     display: flex;
     align-items: center;

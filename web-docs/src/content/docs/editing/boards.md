@@ -29,7 +29,9 @@ Click a frame to select it. Double-click to go inside: click an element to selec
 
 A frame has a fixed size, so it has no breakpoints: every edit goes to its base style. With the frame selected, the right bar shows its width and height; change them there and the code follows.
 
-With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder.
+A new frame is named after its main heading. Double-click its row in the tree, or its name above the frame, to rename it.
+
+With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
 
 Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. Frames are React for now.
 

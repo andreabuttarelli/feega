@@ -1,6 +1,6 @@
 import type { Reply } from '../../../packages/boards/src/files';
 import { Inner, KINDS } from '../../../packages/boards/src/kinds';
-import { BOARDS_DIR, type Item } from '../../../packages/boards/src/model';
+import { BOARDS_DIR, ItemKind, type Item } from '../../../packages/boards/src/model';
 import type { Place } from '@feega/live-edit/move-node';
 import { RowState, type LayerNode, type Source } from '../messages';
 
@@ -53,7 +53,7 @@ export function boardNodes(board: { id: string; items: Item[] }, trees: Record<s
     const { name, tag } = describe(item);
     const inner = hasInner(item) ? innerOf(item, trees[item.id] ?? LOADING, live) : { children: [] };
 
-    return { name, tag, display: 'block', direction: '', position: 'static', source: itemSource(board.id, item), component: false, count: 1, instance: 0, ...inner };
+    return { name, tag, ...(item.kind === ItemKind.Frame && { renameId: item.id }), display: 'block', direction: '', position: 'static', source: itemSource(board.id, item), component: false, count: 1, instance: 0, ...inner };
   });
 }
 

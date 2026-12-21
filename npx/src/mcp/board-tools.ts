@@ -17,7 +17,7 @@ const DEFAULT_AUTHOR = 'Agent';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 
-export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written as a React component: content is the whole .tsx file, a default export that renders one root element whose style states its pixel size as `width: <w>, height: <h>` (the frame takes that size). Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame.';
+export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written as a React component: content is the whole .tsx file, a default export that renders one root element whose style states its pixel size as `width: <w>, height: <h>` (the frame takes that size). Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name.';
 
 const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) or frame (content is a React .tsx file with a fixed pixel size)');
 
@@ -52,7 +52,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
     return { content: `data:${IMAGE_MIME[ext]};base64,${bytes.toString('base64')}`, ext };
   }
 
-  const summary = (item: { id: string; kind: string; x: number; y: number; w: number; h: number; author: string | null; source: string; content: string }) => ({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, file: item.source, content: item.kind === ItemKind.Image ? undefined : item.content });
+  const summary = (item: { name?: string; id: string; kind: string; x: number; y: number; w: number; h: number; author: string | null; source: string; content: string }) => ({ id: item.id, name: item.name, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, file: item.source, content: item.kind === ItemKind.Image ? undefined : item.content });
 
   return {
     feega_board_list: {
@@ -89,16 +89,17 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
         w: z.number().optional(),
         h: z.number().optional(),
         author: z.string().optional().describe(`Who adds it, shown to the team. Default ${DEFAULT_AUTHOR}`),
+        name: z.string().optional().describe('The name shown in the layers tree and above a frame. Give every frame one, for example the poster title'),
         project: PROJECT
       },
-      run: async ({ board, kind, content, file, x, y, w, h, author, project }: { board: string; kind: ItemKind; content?: string; file?: string; x?: number; y?: number; w?: number; h?: number; author?: string; project?: string }) => {
+      run: async ({ board, kind, content, file, x, y, w, h, author, name, project }: { board: string; kind: ItemKind; content?: string; file?: string; x?: number; y?: number; w?: number; h?: number; author?: string; name?: string; project?: string }) => {
         const image = kind === ItemKind.Image ? (file ? await imageOf(project, file) : problemOf({ ok: false, reason: 'An image needs file' })) : null;
         if (!image && !content) {
           throw new Error(`A ${kind} needs content`);
         }
         const body = image?.content ?? (kind === ItemKind.Link ? linkContent(content!.startsWith('http') ? content! : `https://${content}`) : content!);
         const stated = kind === ItemKind.Frame ? sizeOfFrameSource(body) : null;
-        const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, w: w ?? stated?.w, h: h ?? stated?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext } })).item!;
+        const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, w: w ?? stated?.w, h: h ?? stated?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext, name } })).item!;
         kind === ItemKind.Link && (await ask(project, { op: 'unfurl', board, id: added.id }).catch(() => undefined));
 
         return summary((await ask(project, { op: 'list' })).boards!.find((one) => one.id === board)!.items.find((one) => one.id === added.id) ?? added);
@@ -106,8 +107,8 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
     },
     feega_board_item_update: {
       description: 'Change the content or the position of an item. Give only what changes.',
-      input: { board: BOARD, id: ITEM, content: z.string().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(), project: PROJECT },
-      run: async ({ board, id, project, ...patch }: { board: string; id: string; project?: string; content?: string; x?: number; y?: number; w?: number; h?: number }) => summary((await ask(project, { op: 'update', board, id, patch })).item!)
+      input: { board: BOARD, id: ITEM, name: z.string().optional().describe('Rename the item'), content: z.string().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(), project: PROJECT },
+      run: async ({ board, id, project, ...patch }: { board: string; id: string; project?: string; content?: string; name?: string; x?: number; y?: number; w?: number; h?: number }) => summary((await ask(project, { op: 'update', board, id, patch })).item!)
     },
     feega_board_item_remove: {
       description: 'Remove items from a board, with their files.',

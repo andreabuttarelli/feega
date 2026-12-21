@@ -14,7 +14,7 @@
   import { VIEWS } from './board-kinds';
   import { boardNodes, frameRowsOf, itemSource, type InnerActions } from './board-tree';
   import { loadTrees, trees } from './board-tree.svelte';
-  import { boardOf, boards, deleteBoard, duplicate, newBoard, openBoard, removeItems, renameBoard, reorder, revealItem, toggleFlag } from './boards-state.svelte';
+  import { boardOf, boards, deleteBoard, duplicate, newBoard, openBoard, removeItems, renameBoard, renameItem, reorder, revealItem, toggleFlag } from './boards-state.svelte';
   import { sourceText } from './page-bridge';
   import { DEFAULT_PAGES_SHARE } from './split';
   import './tree-rows.css';
@@ -179,7 +179,7 @@
     <div class="head"><h3 class="title">{current ? current.title : 'Layers'}</h3></div>
     {#if current}
       <div role="tree" aria-label="Board items" data-testid="board-items">
-        <LayersTree {nodes} {picked} selected={selectedKeys} lit={litKey} {open} onselect={select} onhover={hover} onopen={noop} onmove={move} onusage={noop} {dragging} hidden={hiddenKeys} locked={lockedKeys} ontoggle={toggle} oncontext={context} onadd={noop} onfocus={noop} ondelete={remove} />
+        <LayersTree {nodes} {picked} selected={selectedKeys} lit={litKey} {open} onselect={select} onhover={hover} onopen={noop} onmove={move} onusage={noop} {dragging} hidden={hiddenKeys} locked={lockedKeys} ontoggle={toggle} oncontext={context} onadd={noop} onfocus={noop} ondelete={remove} onrename={(id, name) => renameItem(current.id, id, name)} />
       </div>
     {:else}
       <p class="hint">Open a board to see its items.</p>
