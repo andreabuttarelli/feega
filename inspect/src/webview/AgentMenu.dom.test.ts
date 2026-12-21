@@ -5,6 +5,7 @@ import { App, Scope, type FoundView } from '../agents/agent-import/found';
 import { AgentState } from '../agents/agent-state';
 import type { ChatRow } from '../messages';
 import AgentRail from './AgentRail.svelte';
+import Harness from './AgentMenuHarness.test.svelte';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -303,5 +304,38 @@ describe('to import', () => {
     await toImport();
 
     expect(onimport).not.toHaveBeenCalled();
+  });
+});
+
+describe('a row that changes state', () => {
+  const slugs = () => all('agent-menu-row').map((each) => each.dataset.slug);
+
+  it('stays in place while the pointer is on it, then moves to its group', async () => {
+    mounted = mount(Harness, { target: document.body, props: { start: [def('ana'), def('bo'), def('cy')] } });
+    flushSync();
+    await open();
+
+    press('ana', 'agent-eye');
+    flushSync();
+    expect(rowOf('ana').dataset.state).toBe('hidden');
+    expect(slugs()).toEqual(['ana', 'bo', 'cy']);
+
+    rowOf('bo').closest('li')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    flushSync();
+    expect(slugs()).toEqual(['bo', 'cy', 'ana']);
+  });
+
+  it('moves when the pointer leaves the list', async () => {
+    mounted = mount(Harness, { target: document.body, props: { start: [def('ana'), def('bo')] } });
+    flushSync();
+    await open();
+
+    press('ana', 'agent-power');
+    flushSync();
+    expect(slugs()).toEqual(['ana', 'bo']);
+
+    id('agent-menu-yours')!.dispatchEvent(new MouseEvent('pointerleave'));
+    flushSync();
+    expect(slugs()).toEqual(['bo', 'ana']);
   });
 });

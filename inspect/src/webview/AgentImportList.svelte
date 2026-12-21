@@ -191,6 +191,7 @@
     display: flex;
     flex: none;
     align-items: center;
+    gap: 16px;
     margin-top: 4px;
     padding-top: 4px;
     border-top: 1px solid var(--ui-divider);
@@ -202,6 +203,7 @@
 
   .ignored {
     flex: none;
+    margin-top: 4px;
     max-height: 120px;
     overflow-y: auto;
   }

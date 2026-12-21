@@ -24,11 +24,15 @@
 
   const SLIDE_PX = 14;
   const SLIDE_MS = 160;
+  const EDGE_GAP_PX = 8;
+  const MIN_ROOM_PX = 280;
 
   let { defs, chats, found, ignored, needsReply, onopen, onstate, onimport, onskipimport, onrestore }: Props = $props();
 
   let open = $state(false);
   let content = $state<HTMLElement | null>(null);
+  let trigger = $state<HTMLElement | null>(null);
+  let room = $state(0);
   let view = $state(View.List);
   let slide = $state(1);
   let query = $state('');
@@ -60,6 +64,12 @@
 
     return at > 0 && groupOf(rows[at - 1]) === group ? null : GROUP_LABEL[group];
   };
+
+  $effect(() => {
+    if (open && trigger) {
+      room = Math.max(MIN_ROOM_PX, Math.floor(trigger.getBoundingClientRect().bottom - EDGE_GAP_PX));
+    }
+  });
 
   $effect(() => {
     if (open) {
@@ -113,7 +123,8 @@
 
   const leave = (event: Event) => {
     const next = (event as FocusEvent | PointerEvent).relatedTarget as Node | null;
-    if (!next || !(event.currentTarget as HTMLElement).contains(next)) {
+    const gone = event.type === 'pointerleave' || (next && !(event.currentTarget as HTMLElement).contains(next));
+    if (gone) {
       hold = null;
     }
   };
@@ -170,13 +181,13 @@
 
 <Popover.Root bind:open>
   <RailTip label={MENU.title} detail={found.length > 0 ? appsLine(found) : ''}>
-    <Popover.Trigger class="more-trigger" aria-label={tip} data-testid="rail-agent-more">
+    <Popover.Trigger bind:ref={trigger} class="more-trigger" aria-label={tip} data-testid="rail-agent-more">
       <Ellipsis size={16} />
       {#if found.length > 0}<span class="count" data-testid="agent-import-badge">{found.length}</span>{:else if hiddenAsks}<span class="ask-dot" data-testid="agent-more-dot"></span>{/if}
     </Popover.Trigger>
   </RailTip>
   <Popover.Portal>
-    <Popover.Content bind:ref={content} class="agents-pop" side="right" align="end" sideOffset={8} collisionPadding={8} onEscapeKeydown={escape} onkeydown={arrows} data-testid="agent-menu-popover">
+    <Popover.Content bind:ref={content} class="agents-pop" side="right" align="end" sideOffset={8} collisionPadding={8} updatePositionStrategy="always" onEscapeKeydown={escape} onkeydown={arrows} style="max-height: min(60vh, {room}px)" data-testid="agent-menu-popover">
       {#key view}
         <div class="view" in:fly={{ x: slide * SLIDE_PX, duration: SLIDE_MS }}>
           {#if view === View.Import}
@@ -191,7 +202,7 @@
               <ul class="list" data-testid="agent-menu-yours" onpointerleave={leave} onfocusout={leave} role="presentation">
                 {#each rows as def, at (def.slug)}
                   {@const label = labelAt(at)}
-                  <li animate:flip={{ duration: 220 }} onpointerenter={() => settle(def.slug)}>
+                  <li animate:flip={{ duration: 220 }} onpointermove={() => settle(def.slug)}>
                     {#if label}<p class="group" data-testid="agent-menu-group">{label}</p>{/if}
                     <AgentMenuRow {def} asking={confirming === def.slug ? offAsk(def.slug, chats) : null} waiting={def.slug === needsReply} onopen={() => onopen(def)} ontoggle={(toggle) => pick(def, toggle)} onconfirm={() => change(def, AgentState.Off)} oncancel={() => (confirming = null)} />
                   </li>
@@ -264,9 +275,8 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    width: 320px;
+    width: 380px;
     max-width: calc(100vw - 16px);
-    max-height: min(60vh, calc(100vh - 16px));
     padding: 4px;
     overflow: hidden;
     border-radius: var(--ui-radius-md);

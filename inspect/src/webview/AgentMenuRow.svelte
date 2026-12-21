@@ -5,6 +5,7 @@
   import { AgentState, stateOf } from '../agents/agent-state';
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
+  import RailTip from './RailTip.svelte';
   import { TOGGLE_TIP, Toggle } from './agent-menu';
 
   type Props = { def: AgentDef; asking: string | null; waiting: boolean; onopen: () => void; ontoggle: (toggle: Toggle) => void; onconfirm: () => void; oncancel: () => void };
@@ -34,12 +35,20 @@
       <span class="role">{def.role}</span>
     </button>
     <span class="controls">
-      <button type="button" class="eye" class:quiet-ctl={shown || off} disabled={off} aria-label="{eyeTip}: {def.name}" title={eyeTip} data-testid="agent-eye" onclick={() => ontoggle(Toggle.Eye)}>
-        {#if shown || off}<Eye size={14} />{:else}<EyeOff size={14} />{/if}
-      </button>
-      <button type="button" class="power" class:quiet-ctl={!off} role="switch" aria-checked={!off} aria-label="{powerTip}: {def.name}" title={powerTip} data-testid="agent-power" onclick={() => ontoggle(Toggle.Power)}>
-        <span class="track"><span class="thumb"></span></span>
-      </button>
+      <span class="slot">
+        <RailTip label={eyeTip} side="bottom">
+          <button type="button" class="eye" class:quiet-ctl={shown || off} disabled={off} aria-label="{eyeTip}: {def.name}" data-testid="agent-eye" onclick={() => ontoggle(Toggle.Eye)}>
+            {#if shown || off}<Eye size={14} />{:else}<EyeOff size={14} />{/if}
+          </button>
+        </RailTip>
+      </span>
+      <span class="slot">
+        <RailTip label={powerTip} side="bottom">
+          <button type="button" class="power" class:quiet-ctl={!off} role="switch" aria-checked={!off} aria-label="{powerTip}: {def.name}" data-testid="agent-power" onclick={() => ontoggle(Toggle.Power)}>
+            <span class="track"><span class="thumb"></span></span>
+          </button>
+        </RailTip>
+      </span>
     </span>
   {/if}
 </div>
@@ -133,10 +142,17 @@
     top: 0;
     right: 4px;
     bottom: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: 28px 28px;
     align-items: center;
     gap: 2px;
     padding-left: 14px;
+  }
+
+  .slot {
+    display: grid;
+    place-items: center;
+    width: 28px;
   }
 
   .row:hover .controls,

@@ -104,9 +104,10 @@
     flex: 0 1 auto;
     min-height: 72px;
     overflow-y: auto;
-    padding: 8px 10px;
+    padding: 8px 10px 20px;
     border-radius: var(--ui-radius-sm);
     background: var(--ui-input);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
     line-height: 1.5;

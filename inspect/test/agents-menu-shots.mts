@@ -126,6 +126,29 @@ await more.click();
 await page.mouse.move(1300, 160);
 await crop('1-menu-crop');
 await shot('1-menu');
+const edge = async (label: string) => {
+  const box = (await menu.boundingBox())!;
+  const anchor = (await more.boundingBox())!;
+  console.log('EDGE', label, 'menu bottom', Math.round(box.y + box.height), 'button bottom', Math.round(anchor.y + anchor.height));
+};
+await edge('list');
+await page.evaluate(() => { const w = window as unknown as { toHost: unknown; savedToHost: unknown }; w.savedToHost = w.toHost; w.toHost = () => undefined; });
+const mover = page.locator('[data-testid=agent-menu-row][data-slug=test-writer]');
+const yOf = async () => Math.round((await mover.boundingBox())!.y);
+await mover.hover();
+const before = await yOf();
+await mover.locator('[data-testid=agent-eye]').click();
+await defs(AGENTS.map((agent) => (agent.slug === 'test-writer' ? { ...agent, state: 'hidden' } : agent)));
+await page.waitForTimeout(500);
+const under = await yOf();
+console.log('ORDER', JSON.stringify(await page.locator('[data-testid=agent-menu-row]').evaluateAll((els) => els.map((el) => `${(el as HTMLElement).dataset.slug}:${(el as HTMLElement).dataset.state}`))));
+await page.mouse.move(1300, 160);
+await page.waitForTimeout(700);
+console.log('MOVE before', before, 'while pointer on row', under, 'after leaving', await yOf());
+await defs(AGENTS);
+await page.mouse.move(1300, 160);
+await page.waitForTimeout(700);
+await page.evaluate(() => { const w = window as unknown as { toHost: unknown; savedToHost: unknown }; w.toHost = w.savedToHost; });
 
 const rowBox = page.locator('[data-testid=agent-menu-row][data-slug=test-writer]');
 await rowBox.hover();
@@ -136,6 +159,7 @@ await crop('2b-hidden-hover-crop');
 await page.locator('[data-testid=agent-import-open]').click();
 await page.mouse.move(1300, 160);
 await shot('3-import-list');
+await edge('import');
 await page.locator('[data-testid=agent-import-row]').nth(2).hover();
 await crop('3b-import-hover-crop');
 
@@ -143,6 +167,7 @@ const review = (name: string) => page.locator('[data-testid=agent-import-row]', 
 await review('Code Reviewer').click();
 await page.mouse.move(1300, 160);
 await shot('4-review');
+await edge('review');
 await crop('4-review-crop');
 
 await page.keyboard.press('Escape');
