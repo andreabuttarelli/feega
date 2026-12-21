@@ -221,11 +221,21 @@
     aspect-ratio: 16 / 10;
   }
 
+  @media (max-width: 719px) {
+    .panel {
+      background: #1e1e1e;
+    }
+
+    .left {
+      background: #1e1e1e;
+    }
+  }
+
   @media (max-width: 1099px) {
     .window {
-      top: 12%;
-      left: 8%;
-      width: 104%;
+      top: 16%;
+      left: 10%;
+      width: 100%;
       transform: none;
       box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16);
     }

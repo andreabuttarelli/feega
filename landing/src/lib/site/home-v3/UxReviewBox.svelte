@@ -649,7 +649,7 @@
 
   @media (max-width: 719px) {
     .stage {
-      padding: 32px 36px 44px;
+      padding: 40px 44px 52px;
     }
 
     .card {
