@@ -34,7 +34,8 @@ const panel = await openPanel(prepared(), DARK, undefined, {
   open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps)
 });
 const { page } = panel;
-page.on('pageerror', (error) => console.log('PAGEERROR', error.message));
+const pageErrors: string[] = [];
+page.on('pageerror', (error) => pageErrors.push(error.message));
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.waitForTimeout(800);
 
@@ -189,4 +190,5 @@ assert.equal(await page.locator('[data-testid=expanded-preview]').count(), 0, 't
 await shot('6-expanded-no-app');
 
 await panel.close();
+assert.deepEqual(pageErrors, [], 'no page errors');
 process.exit(0);
