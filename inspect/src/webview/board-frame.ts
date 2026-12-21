@@ -1,4 +1,6 @@
 import { ALL_SIZES } from '@feega/live-edit/breakpoints';
+import { parseComponent, type ComponentSpec } from '../../../packages/boards/src/component';
+import { revOf } from './board-component';
 import { headingOfFrameSource } from '../../../packages/boards/src/frame';
 import { BOARDS_DIR, ItemKind, type Board, type Item } from '../../../packages/boards/src/model';
 import { pageUrlOf } from './app-address';
@@ -11,13 +13,36 @@ export const frameFileOf = (board: string, item: Item): string => `${BOARDS_DIR}
 
 const mountUrlOf = (base: string | null, board: string, item: Item, extra: Record<string, string>): string | null => (base ? pageUrlOf(`${MOUNT_ROUTE}?${new URLSearchParams({ file: frameFileOf(board, item), name: '', bare: '1', ...extra })}`, base) : null);
 
-export const frameUrlOf = (base: string | null, board: string, item: Item): string | null => mountUrlOf(base, board, item, { live: '1' });
+const variantsParam = (spec: ComponentSpec): string => JSON.stringify(spec.variants.map(({ name, props }) => ({ name, props })));
 
-export const frameShotUrlOf = (base: string | null, board: string, item: Item): string | null => mountUrlOf(base, board, item, {});
+export const componentUrlOf = (base: string | null, spec: ComponentSpec, extra: Record<string, string>): string | null => (base ? pageUrlOf(`${MOUNT_ROUTE}?${new URLSearchParams({ file: spec.file, name: spec.export, fit: '1', row: '1', variants: variantsParam(spec), rev: revOf(spec), ...(spec.width && { width: String(spec.width) }), ...extra })}`, base) : null);
 
-const TILED = new Set([ItemKind.Frame, ItemKind.View]);
+const firstTargets = new Map<string, string | null>();
 
-export type Tile =Placed & { item: Item };
+const componentTargetOf = (base: string | null, board: string, item: Item): string | null => {
+  const spec = parseComponent(item.content);
+  const key = `${board}/${item.id}|${base}|${spec?.file}|${spec?.export}`;
+  if (!spec) {
+    return null;
+  }
+  if (!firstTargets.has(key)) {
+    firstTargets.set(key, componentUrlOf(base, spec, { live: '1' }));
+  }
+
+  return firstTargets.get(key) ?? null;
+};
+
+export const frameUrlOf = (base: string | null, board: string, item: Item): string | null => (item.kind === ItemKind.Component ? componentTargetOf(base, board, item) : mountUrlOf(base, board, item, { live: '1' }));
+
+export const frameShotUrlOf = (base: string | null, board: string, item: Item): string | null => {
+  const spec = item.kind === ItemKind.Component ? parseComponent(item.content) : null;
+
+  return spec ? componentUrlOf(base, spec, {}) : mountUrlOf(base, board, item, {});
+};
+
+const TILED = new Set([ItemKind.Frame, ItemKind.View, ItemKind.Component]);
+
+export type Tile = Placed & { item: Item };
 
 export const tilesOf = (items: Item[], board: string, base: string | null, hidden: string[]): Tile[] =>
   items
@@ -26,11 +51,13 @@ export const tilesOf = (items: Item[], board: string, base: string | null, hidde
 
 export const insideTarget = (inside: string | null, outside: string | undefined): string | undefined => (inside === null ? outside : ALL_SIZES);
 
+export const componentNameOf = (item: Item): string => item.name || parseComponent(item.content)?.export || parseComponent(item.content)?.file.split('/').pop()?.replace(/\.\w+$/, '') || 'Component';
+
 export const frameNameOf = (item: Item): string => item.name || headingOfFrameSource(item.content) || `Frame ${item.w}×${item.h}`;
 
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-const KIND_NOUN: Partial<Record<ItemKind, string>> = { [ItemKind.Frame]: 'frame', [ItemKind.View]: 'app view' };
+const KIND_NOUN: Partial<Record<ItemKind, string>> = { [ItemKind.Frame]: 'frame', [ItemKind.View]: 'app view', [ItemKind.Component]: 'component' };
 
 const nounOf = (item: Item): string => KIND_NOUN[item.kind] ?? 'other item';
 

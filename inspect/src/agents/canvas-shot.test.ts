@@ -15,4 +15,11 @@ describe('the canvas screenshot ask', () => {
   it('leaves focus out when empty', () => {
     expect(parseCanvasShot(new URLSearchParams('target=flows&focus=%20'))).toEqual({ target: CanvasTarget.Flows });
   });
+
+  it('carries a request for the measured facts of a board item', () => {
+    const ask = { target: CanvasTarget.Board, focus: 'kit/poster', facts: true };
+
+    expect(parseCanvasShot(new URLSearchParams(canvasShotQuery(ask)))).toEqual(ask);
+    expect(parseCanvasShot(new URLSearchParams('target=board&focus=kit%2Fposter'))).toEqual({ target: CanvasTarget.Board, focus: 'kit/poster' });
+  });
 });

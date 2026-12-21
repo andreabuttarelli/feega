@@ -1,3 +1,4 @@
+import { parseComponent } from './component';
 import { DEFAULT_FRAME, frameSource } from './frame';
 import { ItemKind } from './model';
 import { blankView, parseView, serializeView } from './view';
@@ -50,6 +51,7 @@ export const KINDS: Record<ItemKind, KindSpec> = {
   [ItemKind.Link]: { label: 'Link', inner: Inner.None, ext: 'json', size: { w: 320, h: 120 }, blank: '', valid: (content) => parseLink(content) !== null },
   [ItemKind.Frame]: { label: 'Frame', inner: Inner.Source, ext: 'tsx', size: DEFAULT_FRAME, blank: frameSource(DEFAULT_FRAME), valid: anyText },
   [ItemKind.View]: { label: 'App view', inner: Inner.App, ext: 'json', size: DEFAULT_VIEW_SIZE, blank: serializeView(blankView('/', null)), valid: (content) => parseView(content) !== null },
+  [ItemKind.Component]: { label: 'Component', inner: Inner.Source, ext: 'json', size: { w: 420, h: 200 }, blank: '', valid: (content) => parseComponent(content) !== null },
   [ItemKind.Image]: { label: 'Image', inner: Inner.None, ext: 'png', size: { w: 360, h: 240 }, blank: '', valid: (content) => content.startsWith('data:image/') }
 };
 

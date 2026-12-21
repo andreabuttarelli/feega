@@ -193,7 +193,11 @@ function componentsOf(program: Node): Map<string, Node> {
   return found;
 }
 
-function rootOf(program: Node, components: Map<string, Node>): unknown {
+function rootOf(program: Node, components: Map<string, Node>, name: string): unknown {
+  const named = name ? components.get(name) : undefined;
+  if (named) {
+    return named;
+  }
   const exported = program.body.find((statement: Node) => statement.type === 'ExportDefaultDeclaration')?.declaration;
   if (!exported) {
     return program.body;
@@ -207,7 +211,7 @@ function rootOf(program: Node, components: Map<string, Node>): unknown {
 
 const pluginsOf = (file: string): ('jsx' | 'typescript')[] => (file.endsWith('.tsx') || file.endsWith('.ts') ? ['jsx', 'typescript'] : ['jsx']);
 
-export function readTree(code: string, file: string): Tree {
+export function readTree(code: string, file: string, exportName = ''): Tree {
   try {
     const ast = parse(code, { sourceType: 'module', plugins: pluginsOf(file), errorRecovery: true });
     if (ast.errors.length > 0) {
@@ -217,7 +221,7 @@ export function readTree(code: string, file: string): Tree {
     const components = componentsOf(program);
     const reading: Reading = { file, icons: iconImports(code), components, open: new Set() };
 
-    return { ok: true, rows: collect(rootOf(program, components), reading) };
+    return { ok: true, rows: collect(rootOf(program, components, exportName), reading) };
   } catch (error) {
     return { ok: false, reason: error instanceof Error ? error.message : String(error) };
   }
@@ -227,13 +231,13 @@ export type Stamped = Tree & { stamp: string };
 
 const cache = new Map<string, { code: string; read: Stamped }>();
 
-export function stampedTree(code: string, file: string): Stamped {
-  const hit = cache.get(file);
+export function stampedTree(code: string, file: string, exportName = ''): Stamped {
+  const hit = cache.get(`${file}#${exportName}`);
   if (hit?.code === code) {
     return hit.read;
   }
-  const read = { ...readTree(code, file), stamp: createHash('sha1').update(code).digest('hex') };
-  cache.set(file, { code, read });
+  const read = { ...readTree(code, file, exportName), stamp: createHash('sha1').update(code).digest('hex') };
+  cache.set(`${file}#${exportName}`, { code, read });
 
   return read;
 }

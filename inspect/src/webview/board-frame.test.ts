@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { ALL_SIZES } from '@feega/live-edit/breakpoints';
-import { boardSummaryOf, frameFileOf, frameNameOf, frameShotUrlOf, frameUrlOf, insideTarget, tilesOf } from './board-frame';
+import { boardSummaryOf, componentNameOf, componentUrlOf, frameFileOf, frameNameOf, frameShotUrlOf, frameUrlOf, insideTarget, tilesOf } from './board-frame';
 
 const frame: Item = { id: 'poster', kind: ItemKind.Frame, x: 10, y: 20, w: 1080, h: 1350, author: null, source: 'poster.tsx', content: '' };
 const text: Item = { id: 'note', kind: ItemKind.Text, x: 0, y: 0, w: 200, h: 60, author: null, source: 'note.txt', content: 'hi' };
@@ -74,3 +74,48 @@ describe('graphic frames on a board', () => {
     expect(boardSummaryOf({ id: 'launch', title: 'Launch', items: [{ ...frame, content: '' }, { ...text, content: 'hi' }] })).toBe('Launch · 1 frame, 1 other item');
   });
 });
+
+const specOf = (variants: { name: string; props: Record<string, unknown> }[], width?: number) => JSON.stringify({ file: 'src/Button.tsx', export: 'Button', ...(width && { width }), variants });
+const component = (content: string): Item => ({ id: 'button', kind: ItemKind.Component, x: 0, y: 0, w: 420, h: 200, author: null, source: 'button.json', content });
+const BASE = 'http://127.0.0.1:5173';
+
+describe('component items on a board', () => {
+  it('mounts the app file with every variant in one row', () => {
+    const url = new URL(frameUrlOf(BASE, 'launch', component(specOf([{ name: 'Primary', props: { tone: 'primary' } }], 320)))!);
+
+    expect(url.pathname).toBe('/__feega/mount');
+    expect(url.searchParams.get('file')).toBe('src/Button.tsx');
+    expect(url.searchParams.get('name')).toBe('Button');
+    expect(url.searchParams.get('row')).toBe('1');
+    expect(url.searchParams.get('width')).toBe('320');
+    expect(JSON.parse(url.searchParams.get('variants')!)).toEqual([{ name: 'Primary', props: { tone: 'primary' } }]);
+  });
+
+  it('keeps the address of a live tile when only the variants change, so the page does not reload', () => {
+    const before = frameUrlOf(BASE, 'launch', component(specOf([{ name: 'A', props: {} }])));
+    const after = frameUrlOf(BASE, 'launch', component(specOf([{ name: 'A', props: { size: 'lg' } }, { name: 'B', props: {} }])));
+
+    expect(after).toBe(before);
+  });
+
+  it('shoots the current variants, not the first ones', () => {
+    const url = new URL(frameShotUrlOf(BASE, 'launch', component(specOf([{ name: 'A', props: { size: 'lg' } }])))!);
+
+    expect(JSON.parse(url.searchParams.get('variants')!)[0].props).toEqual({ size: 'lg' });
+    expect(url.searchParams.has('live')).toBe(false);
+  });
+
+  it('turns a component item into a tile and counts it in the summary', () => {
+    const item = component(specOf([{ name: 'A', props: {} }]));
+
+    expect(tilesOf([item], 'launch', BASE, []).map((one) => one.key)).toEqual(['button']);
+    expect(boardSummaryOf({ id: 'launch', title: 'Launch', items: [item, frame] })).toBe('Launch · 1 frame, 1 component');
+  });
+
+  it('is named after the export, and has no address when the file is broken', () => {
+    expect(componentNameOf(component(specOf([{ name: 'A', props: {} }])))).toBe('Button');
+    expect(frameUrlOf(BASE, 'launch', component('nope'))).toBeNull();
+    expect(componentUrlOf(null, { file: 'a.tsx', export: 'A', variants: [] }, {})).toBeNull();
+  });
+});
+

@@ -1,3 +1,4 @@
+import { parseComponent } from '../../../packages/boards/src/component';
 import type { Reply } from '../../../packages/boards/src/files';
 import { Inner, KINDS } from '../../../packages/boards/src/kinds';
 import { BOARDS_DIR, ItemKind, type Item } from '../../../packages/boards/src/model';
@@ -32,6 +33,24 @@ export function frameRowsOf(live: LayerNode[], file: string): LayerNode[] | null
   return mentions(rows, file) ? rows : null;
 }
 
+const FIRST_VARIANT_LINE = 2;
+
+export const innerFileOf = (board: string, item: Item): string => (item.kind === ItemKind.Component ? (parseComponent(item.content)?.file ?? itemSource(board, item).file) : itemSource(board, item).file);
+
+const flatten = (nodes: LayerNode[]): LayerNode[] => nodes.flatMap((node) => (node.source === null ? flatten(node.children) : [node]));
+
+export function componentRowsOf(live: LayerNode[], file: string): LayerNode[] | null {
+  const rows = flatten(live);
+
+  return mentions(rows, file) ? rows : null;
+}
+
+export function variantOfSource(board: string, items: Item[], source: Source): { item: string; variant: number } | null {
+  const host = items.find((item) => item.kind === ItemKind.Component && itemSource(board, item).file === source.file);
+
+  return host && source.line >= FIRST_VARIANT_LINE ? { item: host.id, variant: source.line - FIRST_VARIANT_LINE } : null;
+}
+
 const STATES: Record<Load, { state?: RowState }> = {
   [Load.Loading]: { state: RowState.Loading },
   [Load.Ready]: {},
@@ -48,12 +67,23 @@ function innerOf(item: Item, tree: ItemTree, live: LiveRows | null): Pick<LayerN
 
 const hasInner = (item: Item): boolean => KINDS[item.kind].inner !== Inner.None;
 
+function variantNodes(board: string, item: Item, inner: Pick<LayerNode, 'children'>): LayerNode[] {
+  const spec = parseComponent(item.content);
+  const own = itemSource(board, item);
+  const roots = inner.children;
+  const split = spec !== null && roots.length === spec.variants.length && roots.length > 1;
+
+  return (spec?.variants ?? []).map((variant, at) => ({ name: variant.name, tag: 'variant', display: 'block', direction: '', position: 'static', source: { ...own, line: FIRST_VARIANT_LINE + at }, component: false, count: 1, instance: 0, children: split ? [roots[at]] : roots }));
+}
+
 export function boardNodes(board: { id: string; items: Item[] }, trees: Record<string, ItemTree>, live: LiveRows | null, describe: (item: Item) => Described): LayerNode[] {
   return [...board.items].reverse().map((item) => {
     const { name, tag } = describe(item);
     const inner = hasInner(item) ? innerOf(item, trees[item.id] ?? LOADING, live) : { children: [] };
 
-    return { name, tag, ...(item.kind === ItemKind.Frame && { renameId: item.id }), display: 'block', direction: '', position: 'static', source: itemSource(board.id, item), component: false, count: 1, instance: 0, ...inner };
+    const shown = item.kind === ItemKind.Component ? { ...inner, children: variantNodes(board.id, item, inner) } : inner;
+
+    return { name, tag, ...((item.kind === ItemKind.Frame || item.kind === ItemKind.Component) && { renameId: item.id }), display: 'block', direction: '', position: 'static', source: itemSource(board.id, item), component: false, count: 1, instance: 0, ...shown };
   });
 }
 

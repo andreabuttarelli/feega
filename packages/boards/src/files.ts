@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseComponent, type ComponentSpec } from './component';
 import { stampedTree, type Stamped } from './frame-tree';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { unfurl, type Fetch } from './unfurl';
@@ -201,6 +203,16 @@ async function unfurled(root: string, board: string, id: string, fetcher: Fetch)
   return update(root, board, id, { content: JSON.stringify(await unfurl(fetcher, link)) });
 }
 
+async function componentTree(root: string, spec: ComponentSpec): Promise<Reply> {
+  const code = await readFile(join(root, spec.file), 'utf8').catch(() => null);
+  if (code === null) {
+    return { ok: true, tree: { ok: false, reason: `${spec.file} was not found`, stamp: '' }, stamp: '' };
+  }
+  const tree = JSX_FILE.test(spec.file) ? stampedTree(code, spec.file, spec.export) : { ok: true as const, rows: [], stamp: createHash('sha1').update(code).digest('hex') };
+
+  return { ok: true, tree, stamp: tree.stamp };
+}
+
 async function innerTree(root: string, board: string, id: string): Promise<Reply> {
   const layout = await readLayout(root, board);
   const placed = layout?.items.find((one) => one.id === id);
@@ -209,6 +221,11 @@ async function innerTree(root: string, board: string, id: string): Promise<Reply
   }
   if (KINDS[placed.kind].inner !== Inner.Source) {
     return fail('This item has no inner tree');
+  }
+  if (placed.kind === ItemKind.Component) {
+    const spec = parseComponent(await contentOf(root, board, placed));
+
+    return spec ? componentTree(root, spec) : fail('This component item is not readable');
   }
   const tree = stampedTree(await contentOf(root, board, placed), join(BOARDS_DIR, board, placed.source));
 
@@ -251,6 +268,8 @@ const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
 };
 
 const EXPORTS_DIR = 'exports';
+
+const JSX_FILE = /\.[jt]sx?$/;
 
 async function exported(root: string, board: string, id: string, scale: number, png: string): Promise<Reply> {
   const layout = await readLayout(root, board);

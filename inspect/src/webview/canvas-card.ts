@@ -16,7 +16,7 @@ export type Control = { name: string; kind: string; required: boolean; options?:
 
 export type Controls = Control[] | null;
 
-export type MountStatus = { kind: 'ready'; size: CellSize | null; props: Record<string, unknown>; controls: Controls } | { kind: 'failed'; reason: string } | { kind: 'controls'; controls: Controls };
+export type MountStatus = { kind: 'ready'; size: CellSize | null; props: Record<string, unknown>; controls: Controls; cells?: unknown; rev?: string } | { kind: 'failed'; reason: string } | { kind: 'controls'; controls: Controls };
 
 export const MOUNT_STATUS = 'feega:mount:status';
 export const MOUNT_CONTROLS = 'feega:mount:controls';
@@ -33,7 +33,7 @@ export function reasonOf(raw: unknown): string {
 
 const sizeOf = (size: { width?: number; height?: number } | undefined): CellSize | null => (size && size.width && size.height ? { width: size.width, height: size.height } : null);
 
-export function statusOf(data: { type?: string; status?: string; reason?: string; size?: { width?: number; height?: number }; props?: Record<string, unknown>; controls?: Controls } | null): MountStatus | null {
+export function statusOf(data: { type?: string; status?: string; reason?: string; size?: { width?: number; height?: number }; props?: Record<string, unknown>; controls?: Controls; cells?: unknown; rev?: string } | null): MountStatus | null {
   if (data?.type === MOUNT_CONTROLS) {
     return { kind: 'controls', controls: data.controls ?? null };
   }
@@ -41,7 +41,7 @@ export function statusOf(data: { type?: string; status?: string; reason?: string
     return null;
   }
   if (data.status === READY) {
-    return { kind: 'ready', size: sizeOf(data.size), props: data.props ?? {}, controls: data.controls ?? null };
+    return { kind: 'ready', size: sizeOf(data.size), props: data.props ?? {}, controls: data.controls ?? null, ...(data.cells !== undefined && { cells: data.cells }), ...(data.rev !== undefined && { rev: data.rev }) };
   }
 
   return data.status === FAILED ? { kind: 'failed', reason: reasonOf(data.reason) } : null;

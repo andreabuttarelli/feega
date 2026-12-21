@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BOARD_INSTRUCTIONS, boardTools } from './board-tools';
 
-async function rig() {
+async function rig(note: string | null = null) {
   const root = await mkdtemp(join(tmpdir(), 'boards-mcp-'));
   const shown: string[] = [];
-  const tools = boardTools(async (path) => (path === '/root' ? { root } : (shown.push(path), { png: 'AAAA' })), root);
+  const tools = boardTools(async (path) => (path === '/root' ? { root } : (shown.push(path), path.includes('facts=1') ? { png: null, note } : { png: 'AAAA' })), root);
 
   return { root, tools, shown };
 }
@@ -100,5 +100,88 @@ describe('board tools', () => {
     const { board } = (await tools.feega_board_create.run({ title: 'Views' })) as { board: { id: string } };
 
     await expect(tools.feega_board_view_add.run({ board: board.id, route: '/', device: 'watch' })).rejects.toThrow('device must be one of');
+
+  it('an agent puts a component on a board with its variants, and the item file holds them', async () => {
+    const { root, tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Kit' })) as { board: { id: string } };
+
+    const item = (await tools.feega_board_component_add.run({ board: board.id, file: 'src/Button.tsx', export: 'Button', variants: [{ name: 'Primary', props: { tone: 'primary' } }, { name: 'Ghost', props: { tone: 'ghost' } }], width: 240 })) as { id: string; kind: string; file: string };
+
+    expect(item.kind).toBe('component');
+    const saved = JSON.parse(await readFile(join(root, '.feega/boards', board.id, item.file), 'utf8'));
+    expect(saved).toEqual({ file: 'src/Button.tsx', export: 'Button', width: 240, variants: [{ name: 'Primary', props: { tone: 'primary' } }, { name: 'Ghost', props: { tone: 'ghost' } }] });
+  });
+
+  it('changes the variants of a component that is already on the board', async () => {
+    const { root, tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Kit' })) as { board: { id: string } };
+    const item = (await tools.feega_board_component_add.run({ board: board.id, file: 'src/Button.tsx', export: 'Button' })) as { id: string; file: string };
+
+    await tools.feega_board_component_set.run({ board: board.id, id: item.id, variants: [{ name: 'Large', props: { size: 'lg' } }] });
+
+    const saved = JSON.parse(await readFile(join(root, '.feega/boards', board.id, item.file), 'utf8'));
+    expect(saved.variants).toEqual([{ name: 'Large', props: { size: 'lg' } }]);
+    expect(saved.file).toBe('src/Button.tsx');
+  });
+
+  it('refuses a component outside the project and a set on an item that is not a component', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Kit' })) as { board: { id: string } };
+    const note = (await tools.feega_board_item_add.run({ board: board.id, kind: 'text', content: 'a' })) as { id: string };
+
+    await expect(tools.feega_board_component_add.run({ board: board.id, file: '../secret.tsx', export: 'X' })).rejects.toThrow();
+    await expect(tools.feega_board_component_set.run({ board: board.id, id: note.id, width: 100 })).rejects.toThrow('not a component');
+  });
+
+  describe('facts measured in the rendered frame', () => {
+    const POSTER = 'export default () => <div style={{ width: 1080, height: 1350 }}><p style={{ fontSize: 18 }}>Small</p></div>';
+    const measured = JSON.stringify({ ok: true, width: 1080, height: 1350, facts: [{ kind: 'small-text', text: 'Small', fontPx: 18, minPx: 24 }] });
+
+    it('lists them in the answer when an agent saves a frame', async () => {
+      const { tools, shown } = await rig(measured);
+      const { board } = (await tools.feega_board_create.run({ title: 'Posters' })) as { board: { id: string } };
+
+      const frame = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: POSTER })) as { facts: unknown[] };
+
+      expect(frame.facts).toEqual([{ kind: 'small-text', text: 'Small', fontPx: 18, minPx: 24 }]);
+      expect(shown.some((path) => path.startsWith('/canvas-shot?') && path.includes('facts=1') && path.includes('focus=posters%2Fframe'))).toBe(true);
+    });
+
+    it('lists them again when the frame is updated', async () => {
+      const { tools } = await rig(measured);
+      const { board } = (await tools.feega_board_create.run({ title: 'Posters' })) as { board: { id: string } };
+      const { id } = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: POSTER })) as { id: string };
+
+      const again = (await tools.feega_board_item_update.run({ board: board.id, id, content: POSTER })) as { facts: unknown[] };
+
+      expect(again.facts).toHaveLength(1);
+    });
+
+    it('answers an empty list when nothing is wrong', async () => {
+      const { tools } = await rig(JSON.stringify({ ok: true, width: 1080, height: 1350, facts: [] }));
+      const { board } = (await tools.feega_board_create.run({ title: 'Posters' })) as { board: { id: string } };
+
+      expect(((await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: POSTER })) as { facts: unknown[] }).facts).toEqual([]);
+    });
+
+    it('says why it could not measure instead of inventing facts', async () => {
+      const { tools } = await rig(JSON.stringify({ ok: false, reason: 'Start the app to measure this frame' }));
+      const { board } = (await tools.feega_board_create.run({ title: 'Posters' })) as { board: { id: string } };
+
+      const frame = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: POSTER })) as { facts?: unknown; notMeasured: string };
+
+      expect(frame.facts).toBeUndefined();
+      expect(frame.notMeasured).toBe('Start the app to measure this frame');
+    });
+
+    it('adds nothing for items that are not frames', async () => {
+      const { tools, shown } = await rig(measured);
+      const { board } = (await tools.feega_board_create.run({ title: 'Posters' })) as { board: { id: string } };
+
+      const note = (await tools.feega_board_item_add.run({ board: board.id, kind: 'text', content: 'hi' })) as Record<string, unknown>;
+
+      expect('facts' in note || 'notMeasured' in note).toBe(false);
+      expect(shown).toEqual([]);
+    });
   });
 });

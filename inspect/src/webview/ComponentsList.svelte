@@ -1,5 +1,7 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import ClipboardPlus from '@lucide/svelte/icons/clipboard-list';
+  import { COMPONENT_DRAG } from './component-picker';
   import type { ComponentRow } from '../host/component-list';
   import ActionBanner from './ActionBanner.svelte';
   import { keyOfComponent } from './components';
@@ -9,9 +11,9 @@
   import { ICON_SVG, LayerIcon } from './layer-icons';
   import './tree-rows.css';
 
-  type Props = { rows: ComponentRow[]; listing: Listing; closed: string[]; onopen: (row: ComponentRow) => void; onfolders: (closed: string[]) => void; oncanvas?: () => void };
+  type Props = { rows: ComponentRow[]; listing: Listing; closed: string[]; onopen: (row: ComponentRow) => void; onfolders: (closed: string[]) => void; oncanvas?: () => void; onboard?: (row: ComponentRow) => void };
 
-  let { rows, listing, closed, onopen, onfolders, oncanvas }: Props = $props();
+  let { rows, listing, closed, onopen, onfolders, oncanvas, onboard }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -88,12 +90,15 @@
             data-node={node.id}
             data-testid="component-row"
             data-name={node.row.name}
+            draggable={onboard ? 'true' : undefined}
+            ondragstart={(e) => e.dataTransfer?.setData(COMPONENT_DRAG, JSON.stringify({ file: node.row.file, name: node.row.name }))}
             onclick={() => onopen(node.row)}
             onkeydown={(e) => onKey(e, at)}
           >
             <span class="tree-twist"></span>
             {@render glyph(LayerIcon.Component)}
             <span class="tree-name">{node.row.name}</span>
+            {#if onboard}<button type="button" class="board" data-testid="component-add-to-board" title="Add to board" aria-label={`Add ${node.row.name} to board`} onclick={(e) => (e.stopPropagation(), onboard(node.row))}><ClipboardPlus size={12} /></button>{/if}
             {#if node.row.uses > 0}<span class="uses" data-testid="component-uses" title={`Used in ${node.row.uses} ${node.row.uses === 1 ? 'file' : 'files'}`}>{node.row.uses}</span>{/if}
           </div>
         {/if}
@@ -132,6 +137,25 @@
     from {
       background: color-mix(in srgb, var(--ui-accent) 35%, transparent);
     }
+  }
+
+  .board {
+    display: none;
+    margin-left: auto;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+
+  .component:hover .board,
+  .component:focus-within .board {
+    display: inline-grid;
+  }
+
+  .board + .uses {
+    margin-left: 0;
   }
 
   .uses {

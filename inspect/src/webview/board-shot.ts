@@ -73,7 +73,7 @@ async function paint(context: CanvasRenderingContext2D, item: Item, frameShot: F
 
     return;
   }
-  if (item.kind === ItemKind.Frame || item.kind === ItemKind.View) {
+  if (item.kind === ItemKind.Frame || item.kind === ItemKind.View || item.kind === ItemKind.Component) {
     const png = await frameShot(item);
     const image = png ? await load(png.startsWith('data:') ? png : `${PNG_PREFIX}${png}`) : null;
     image && context.drawImage(image, item.x, item.y, item.w, item.h);

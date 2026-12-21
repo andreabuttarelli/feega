@@ -5,6 +5,7 @@
   import FileText from '@lucide/svelte/icons/file-text';
   import ImageIcon from '@lucide/svelte/icons/image';
   import LayoutTemplate from '@lucide/svelte/icons/layout-template';
+  import ComponentIcon from '@lucide/svelte/icons/component';
   import LinkIcon from '@lucide/svelte/icons/link';
   import Maximize from '@lucide/svelte/icons/maximize';
   import TypeIcon from '@lucide/svelte/icons/type';
@@ -27,12 +28,16 @@
   import { KeyAction, keyActionOf, pastedItem } from './board-keys';
   import { addAppView, addItem, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, renameItem, undo } from './boards-state.svelte';
   import { isTyping } from './canvas-view';
+  import type { ComponentRow } from '../host/component-list';
+  import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
+  import ComponentPicker from './ComponentPicker.svelte';
+  import { draggedComponent } from './component-picker';
 
   type PageChoice = { route: string; label: string };
 
-  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void };
+  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[] };
 
-  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit }: Props = $props();
+  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
   const FRAME_GAP = 120;
@@ -56,7 +61,7 @@
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
   let marquee = $state<Box | null>(null);
-  let adding = $state<'link' | 'frame' | 'view' | null>(null);
+  let adding = $state<'link' | 'frame' | 'view' | 'component' | null>(null);
   let viewRoute = $state('/');
   let viewDevice = $state<Size>(Size.Phone);
   let pointer: { x: number; y: number } | null = null;
@@ -176,6 +181,7 @@
   }
 
   function frameStatus(key: string, report: MountStatus) {
+    heardComponent(board.id, key, report);
     const one = tileOf(key)?.item;
     if (!one || one.kind !== ItemKind.Frame || report.kind !== 'ready' || !report.size) {
       return;
@@ -207,6 +213,21 @@
     }
     const at = worldOf(e);
     onpick({ x: at.x - tile.item.x, y: at.y - tile.item.y });
+    chooseAt(tile.item, { x: at.x - tile.item.x, y: at.y - tile.item.y });
+  }
+
+  function press(tile: Tile, e: PointerEvent) {
+    if (boards.inside === tile.key) {
+      return;
+    }
+    const at = worldOf(e);
+    chooseAt(tile.item, { x: at.x - tile.item.x, y: at.y - tile.item.y });
+    grab(tile.item, Grip.Move, e);
+  }
+
+  function pickComponent(row: ComponentRow) {
+    addComponent(board.id, { file: row.file, name: row.name }, landing());
+    adding = null;
   }
 
   function addFrame(size: FrameSize) {
@@ -292,6 +313,12 @@
     }
     e.preventDefault();
     const at = worldOf(e);
+    const dragged = e.dataTransfer ? draggedComponent(e.dataTransfer) : null;
+    if (dragged) {
+      addComponent(board.id, dragged, at);
+
+      return;
+    }
     [...(e.dataTransfer?.files ?? [])].filter((file) => file.type.startsWith('image/')).forEach((file) => readFile(file, at));
     const text = e.dataTransfer?.getData('text/plain') ?? '';
     text && addPasted(text, at);
@@ -416,7 +443,7 @@
   liveCap={FRAME_LIVE_CAP}
   hitOf={(tile) => ({ enabled: true, title: '', label: `Frame ${tile.item.id}` })}
   onopen={aim}
-  onpress={(tile, e) => boards.inside !== tile.key && grab(tile.item, Grip.Move, e)}
+  onpress={press}
   ondblopen={enter}
   onhover={(tile) => (boards.hover = tile?.key ?? null)}
   onstatus={frameStatus}
@@ -465,6 +492,14 @@
           <button type="button" title="Export PNG at 1x" aria-label="Export PNG at 1x" data-testid="board-export-1" onclick={() => onexport(tile.key, 1)}><Download size={14} />1x</button>
           <button type="button" title="Export PNG at 2x" aria-label="Export PNG at 2x" data-testid="board-export-2" onclick={() => onexport(tile.key, 2)}><Download size={14} />2x</button>
         </div>
+      {/if}
+    {/each}
+    {#each tiles as tile (tile.key)}
+      {#if tile.item.kind === ItemKind.Component && selected.has(tile.key) && componentView.variant !== null}
+        {@const cell = componentView.cells[tile.key]?.find((one) => one.index === componentView.variant)}
+        {#if cell}
+          <div class="pickbox variant" data-testid="board-variant-halo" style={`left:${tile.x + cell.x}px;top:${tile.y + cell.y}px;width:${cell.width}px;height:${cell.height}px`}></div>
+        {/if}
       {/if}
     {/each}
     {#if boards.lit && boards.inside}
@@ -524,7 +559,7 @@
   {/snippet}
   {#snippet hud()}
     {#if board.items.length === 0}
-      <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Paste, drop or add text, images, links and docs.</span></div>
+      <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Paste, drop or add text, images, links, docs and components.</span></div>
     {/if}
     <div class="adder" role="toolbar" aria-label="Add to board" data-testid="board-adder">
       <button type="button" title="Add text" aria-label="Add text" data-testid="board-add-text" onclick={() => addItem(board.id, { kind: ItemKind.Text, content: 'Text', at: landing() })}><TypeIcon size={15} /></button>
@@ -533,6 +568,7 @@
       <button type="button" title="Add doc" aria-label="Add doc" data-testid="board-add-doc" onclick={() => addItem(board.id, { kind: ItemKind.Doc, content: '# Untitled\n\n', at: landing() })}><FileText size={15} /></button>
       <button type="button" title="Add app view" aria-label="Add app view" data-testid="board-add-view" onclick={() => (adding = adding === 'view' ? null : 'view')}><AppWindow size={15} /></button>
       <button type="button" title="Add graphic frame" aria-label="Add graphic frame" data-testid="board-add-frame" onclick={() => (adding = adding === 'frame' ? null : 'frame')}><LayoutTemplate size={15} /></button>
+      <button type="button" title="Add component" aria-label="Add component" data-testid="board-add-component" onclick={() => (adding = adding === 'component' ? null : 'component')}><ComponentIcon size={15} /></button>
       <span class="sep"></span>
       <button type="button" title="Zoom to fit" aria-label="Zoom to fit" data-testid="board-fit" onclick={() => shell?.fitAll()}><Maximize size={15} /></button>
       {#if adding === 'link'}
@@ -548,6 +584,9 @@
           </select>
           <button type="submit" class="go" data-testid="board-view-add">Add</button>
         </form>
+      {/if}
+      {#if adding === 'component'}
+        <ComponentPicker rows={components} onpick={pickComponent} />
       {/if}
       {#if adding === 'frame'}
         <div class="presets" data-testid="board-frame-presets">
@@ -649,6 +688,11 @@
     outline: calc(2px / var(--zoom)) solid var(--ui-accent);
     background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
     pointer-events: none;
+  }
+
+  .pickbox.variant {
+    outline-style: dashed;
+    background: none;
   }
 
   .pickbox.lit {

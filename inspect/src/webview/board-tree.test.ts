@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { RowState, type LayerNode } from '../messages';
-import { LOADING, Load, boardNodes, frameRowsOf, settled, type ItemTree } from './board-tree';
+import { LOADING, Load, boardNodes, componentRowsOf, frameRowsOf, innerFileOf, settled, variantOfSource, type ItemTree } from './board-tree';
 
 const BOARD = 'launch';
 
@@ -147,3 +147,58 @@ describe('reading a frame file', () => {
     expect(settled({ ok: false, reason: 'This item does not exist' }, LOADING)).toMatchObject({ load: Load.Failed, reason: 'This item does not exist' });
   });
 });
+
+describe('component items in the tree', () => {
+  const content = JSON.stringify({ file: 'src/Button.tsx', export: 'Button', variants: [{ name: 'Primary', props: {} }, { name: 'Ghost', props: {} }] });
+  const button: Item = { ...item('button', ItemKind.Component, 'button.json'), content };
+  const BOARD_FILE = `.feega/boards/${BOARD}/button.json`;
+  const element = row('Button', 'src/Button.tsx', 3, 10, [row('Label', 'src/Button.tsx', 4, 12)]);
+
+  it('shows the variants under the component and the elements under each variant', () => {
+    const [node] = boardNodes({ id: BOARD, items: [button] }, { button: ready([element]) }, null, describeItem);
+
+    expect(node.children.map((one) => one.name)).toEqual(['Primary', 'Ghost']);
+    expect(node.children.map((one) => one.children.map((child) => child.name))).toEqual([['Button'], ['Button']]);
+  });
+
+  it('shows the variants as soon as the board opens, before the source has been read', () => {
+    const [node] = boardNodes({ id: BOARD, items: [button] }, {}, null, describeItem);
+
+    expect(node.children.map((one) => one.name)).toEqual(['Primary', 'Ghost']);
+  });
+
+  it('gives each variant a row of its own in the board file', () => {
+    const [node] = boardNodes({ id: BOARD, items: [button] }, {}, null, describeItem);
+
+    expect(node.source).toEqual({ file: BOARD_FILE, line: 1, col: 1 });
+    expect(node.children.map((one) => one.source)).toEqual([{ file: BOARD_FILE, line: 2, col: 1 }, { file: BOARD_FILE, line: 3, col: 1 }]);
+  });
+
+  it('tells which variant a row stands for, and none for the component row', () => {
+    const items = [button];
+
+    expect(variantOfSource(BOARD, items, { file: BOARD_FILE, line: 3, col: 1 })).toEqual({ item: 'button', variant: 1 });
+    expect(variantOfSource(BOARD, items, { file: BOARD_FILE, line: 1, col: 1 })).toBeNull();
+    expect(variantOfSource(BOARD, items, { file: 'src/Button.tsx', line: 3, col: 10 })).toBeNull();
+  });
+
+  it('puts the live root of each variant under its own row when the counts match', () => {
+    const live = [{ ...row('Button', 'src/Button.tsx', 3, 10), instance: 0 }, { ...row('Button', 'src/Button.tsx', 3, 10), instance: 1 }];
+    const [node] = boardNodes({ id: BOARD, items: [button] }, { button: ready([element]) }, { item: 'button', rows: live }, describeItem);
+
+    expect(node.children.map((one) => one.children.map((child) => child.instance))).toEqual([[0], [1]]);
+  });
+
+  it('reads the elements from the app file of the component, not from the board file', () => {
+    expect(innerFileOf(BOARD, button)).toBe('src/Button.tsx');
+    expect(innerFileOf(BOARD, item('post', ItemKind.Frame))).toBe(FILE);
+  });
+
+  it('finds the live rows through the wrappers the page puts around each variant', () => {
+    const wrapped = { ...row('div', '(html)', 1, 1), source: null, children: [{ ...row('div', '(html)', 1, 1), source: null, children: [row('Button', 'src/Button.tsx', 3, 10), row('Button', 'src/Button.tsx', 3, 10)] }] };
+
+    expect(componentRowsOf([wrapped], 'src/Button.tsx')?.map((one) => one.name)).toEqual(['Button', 'Button']);
+    expect(componentRowsOf([wrapped], 'src/Other.tsx')).toBeNull();
+  });
+});
+

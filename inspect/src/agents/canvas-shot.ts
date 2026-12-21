@@ -4,7 +4,7 @@ export enum CanvasTarget {
   Board = 'board'
 }
 
-export type CanvasShotAsk = { target: CanvasTarget; focus?: string };
+export type CanvasShotAsk = { target: CanvasTarget; focus?: string; facts?: true };
 
 export type CanvasShotReply = { png: string | null; note: string | null };
 
@@ -17,13 +17,16 @@ export function parseCanvasShot(query: URLSearchParams): CanvasShotAsk | null {
   }
   const focus = query.get('focus')?.trim();
 
-  return { target: target as CanvasTarget, ...(focus ? { focus } : {}) };
+  return { target: target as CanvasTarget, ...(focus ? { focus } : {}), ...(query.get('facts') === '1' ? { facts: true as const } : {}) };
 }
 
 export function canvasShotQuery(ask: CanvasShotAsk): string {
   const query = new URLSearchParams({ target: ask.target });
   if (ask.focus) {
     query.set('focus', ask.focus);
+  }
+  if (ask.facts) {
+    query.set('facts', '1');
   }
 
   return query.toString();

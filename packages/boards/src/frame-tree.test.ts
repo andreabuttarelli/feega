@@ -117,3 +117,22 @@ export default () => <div><Star /></div>;
     expect(rowsOf(`export const answer = 42;\n`)).toEqual([]);
   });
 });
+
+describe('named export', () => {
+  const CARD = `export const Button = ({ label }) => <button className="btn">{label}</button>;
+export const Card = () => <section><h2>Title</h2></section>;
+`;
+
+  it('reads the tree of the export a component item points at', () => {
+    const tree = readTree(CARD, 'src/Card.tsx', 'Card');
+
+    expect(tree.ok && flat(tree.rows).map((row) => row.tag)).toEqual(['section', 'h2']);
+  });
+
+  it('reads the default export when no name is given', () => {
+    const tree = readTree(`export default function A() { return <p>x</p>; }`, 'src/A.tsx', '');
+
+    expect(tree.ok && tree.rows.map((row) => row.tag)).toEqual(['p']);
+  });
+});
+

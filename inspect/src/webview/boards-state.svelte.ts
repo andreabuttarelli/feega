@@ -181,7 +181,7 @@ export function writeContent(boardId: string, id: string, content: string) {
   );
 }
 
-const ID_SEPARATOR: Record<ItemKind, string> = { [ItemKind.Text]: '-', [ItemKind.Image]: '-', [ItemKind.Link]: '-', [ItemKind.Doc]: '-', [ItemKind.Frame]: '', [ItemKind.View]: '-' };
+const ID_SEPARATOR: Record<ItemKind, string> = { [ItemKind.Text]: '-', [ItemKind.Image]: '-', [ItemKind.Link]: '-', [ItemKind.Doc]: '-', [ItemKind.Frame]: '', [ItemKind.View]: '-', [ItemKind.Component]: '-' };
 
 export const idOf = (kind: ItemKind): string => `${kind}${ID_SEPARATOR[kind]}${Math.random().toString(36).slice(2, 8)}`;
 

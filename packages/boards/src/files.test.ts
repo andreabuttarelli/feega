@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -177,5 +177,44 @@ describe('boards on disk', () => {
     expect(item.source).toBe('v1.json');
     expect(refused).toMatchObject({ ok: false });
     expect(JSON.parse(readFileSync(join(root, '.feega/boards', board.id, 'v1.json'), 'utf8')).scroll.top).toBe(300);
+  });
+});
+
+describe('component items', () => {
+  const spec = (file = 'src/Button.tsx') => JSON.stringify({ file, export: 'Button', variants: [{ name: 'Default', props: {} }] });
+
+  it('stores the variants as the item file', async () => {
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Component, content: spec() } })).item!;
+
+    expect(item.source.endsWith('.json')).toBe(true);
+    expect(JSON.parse(readFileSync(join(root, '.feega/boards/pricing', item.source), 'utf8')).variants).toHaveLength(1);
+  });
+
+  it('refuses a component that points outside the project', async () => {
+    const board = await created();
+    const reply = await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Component, content: spec('../x.tsx') } });
+
+    expect(reply.ok).toBe(false);
+  });
+
+  it('reads the tree from the component own source, not the board file', async () => {
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src/Button.tsx'), 'export const Button = () => <button><span>Go</span></button>;\n');
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Component, content: spec() } })).item!;
+    const reply = await ok({ op: 'tree', board: board.id, id: item.id });
+
+    expect(reply.tree?.ok && reply.tree.rows[0].source?.file).toBe('src/Button.tsx');
+  });
+
+  it('has no static elements for a Vue or Svelte file, the live page shows them once the item is open', async () => {
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src/Button.vue'), '<template><button>Go</button></template>\n');
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Component, content: spec('src/Button.vue') } })).item!;
+    const reply = await ok({ op: 'tree', board: board.id, id: item.id });
+
+    expect(reply.tree).toEqual({ ok: true, rows: [], stamp: expect.any(String) });
   });
 });

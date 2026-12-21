@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { blankComponent, setVariantProps } from '../../../packages/boards/src/component';
+import { cellsFrom, liveMessageOf, revOf, suggestableOf, variantAt } from './board-component';
+
+const cells = [
+  { index: 0, label: 'Primary', x: 16, y: 16, width: 100, height: 60 },
+  { index: 1, label: 'Ghost', x: 164, y: 16, width: 100, height: 60 }
+];
+
+describe('which variant a point on the item is in', () => {
+  it('finds the variant under the point, name included', () => {
+    expect(variantAt(cells, { x: 20, y: 70 })).toBe(0);
+    expect(variantAt(cells, { x: 200, y: 20 })).toBe(1);
+  });
+
+  it('takes the point between two variants as the nearest one on the left', () => {
+    expect(variantAt(cells, { x: 140, y: 30 })).toBe(0);
+  });
+
+  it('has no variant for a point above and left of all of them', () => {
+    expect(variantAt(cells, { x: 2, y: 2 })).toBeNull();
+    expect(variantAt([], { x: 20, y: 20 })).toBeNull();
+  });
+});
+
+describe('what the editor tells a mounted row', () => {
+  it('sends the variants under the label the runtime reads, and the width', () => {
+    const spec = setVariantProps({ ...blankComponent('a.tsx', 'A'), width: 300 }, 0, { tone: 'x' });
+
+    expect(liveMessageOf(spec)).toEqual({ type: 'feega:mount:props', variants: [{ label: 'Default', props: { tone: 'x' } }], row: { width: 300, rev: revOf(spec) } });
+  });
+
+  it('sends a width of zero when none is set', () => {
+    expect(liveMessageOf(blankComponent('a.tsx', 'A')).row.width).toBe(0);
+  });
+});
+
+describe('reading what the mounted page reports', () => {
+  it('keeps well formed cells and drops the rest', () => {
+    expect(cellsFrom([{ index: 0, label: 'A', x: 1, y: 2, width: 3, height: 4 }, { nope: true }, null])).toEqual([{ index: 0, label: 'A', x: 1, y: 2, width: 3, height: 4 }]);
+    expect(cellsFrom(undefined)).toEqual([]);
+  });
+
+  it('hands the variant suggester the kind, options and default of each prop', () => {
+    expect(suggestableOf([{ name: 'tone', kind: 'select', required: false, options: ['a', 'b'], default: 'a' }, { name: 'label', kind: 'text', required: true }])).toEqual([
+      { name: 'tone', kind: 'select', options: ['a', 'b'], default: 'a' },
+      { name: 'label', kind: 'text', options: undefined, default: undefined }
+    ]);
+    expect(suggestableOf(null)).toEqual([]);
+  });
+});
+
+describe('revision of a component item', () => {
+  it('changes with any variant prop or the width, and only then', () => {
+    const base = blankComponent('a.tsx', 'A');
+
+    expect(revOf(base)).toBe(revOf(blankComponent('a.tsx', 'A')));
+    expect(revOf(setVariantProps(base, 0, { x: 1 }))).not.toBe(revOf(base));
+    expect(revOf({ ...base, width: 200 })).not.toBe(revOf(base));
+  });
+});

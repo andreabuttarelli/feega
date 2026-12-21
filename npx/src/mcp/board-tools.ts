@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
 import { z } from 'zod';
+import { blankComponent, parseComponent, serializeComponent, withVariants, withWidth, type Variant } from '../../../packages/boards/src/component';
 import { answer as boardAnswer, type Ask, type Reply } from '../../../packages/boards/src/files';
 import { IMAGE_MIME, extOfImage, linkContent } from '../../../packages/boards/src/kinds';
 import { sizeOfFrameSource } from '../../../packages/boards/src/frame';
@@ -19,9 +20,11 @@ const DEFAULT_AUTHOR = 'Agent';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 
-export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written as a React component: content is the whole .tsx file, a default export that renders one root element whose style states its pixel size as `width: <w>, height: <h>` (the frame takes that size). Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name.';
+export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written as a React component: content is the whole .tsx file, a default export that renders one root element whose style states its pixel size as `width: <w>, height: <h>` (the frame takes that size). Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "width": 320, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON.';
 
-const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) or frame (content is a React .tsx file with a fixed pixel size)');
+const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is a React .tsx file with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
+
+const VARIANTS = z.array(z.object({ name: z.string(), props: z.record(z.unknown()) })).describe('Variants shown side by side, each with a name and the props it changes');
 
 const DEFAULT_DEVICE = 'phone';
 
@@ -53,6 +56,10 @@ function boxOf(device: string): { w: number; h: number } {
 const problemOf = (reply: Reply): never => {
   throw new Error(reply.ok ? 'Unexpected reply' : reply.reason);
 };
+
+type Measured = { facts: unknown[] } | { notMeasured: string };
+
+const NOT_OPEN = 'Feega is not open in this project, so the frame was not measured';
 
 const okOr = (reply: Reply): Extract<Reply, { ok: true }> => (reply.ok ? reply : problemOf(reply));
 
@@ -88,6 +95,20 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
   };
 
   const answerOf = (item: Parameters<typeof summary>[0]) => (item.kind === ItemKind.View ? viewAnswer(item) : summary(item));
+
+  async function measured(project: string | undefined, board: string, id: string): Promise<Measured> {
+    try {
+      await answer(`/boards/show?${new URLSearchParams({ board, item: id })}`, { project });
+      const reply = await answer(`/canvas-shot?${canvasShotQuery({ target: CanvasTarget.Board, focus: `${board}/${id}`, facts: true })}`, { project });
+      const read = typeof reply.note === 'string' ? (JSON.parse(reply.note) as { ok: boolean; facts?: unknown[]; reason?: string }) : null;
+
+      return read?.ok ? { facts: read.facts ?? [] } : { notMeasured: read?.reason ?? NOT_OPEN };
+    } catch {
+      return { notMeasured: NOT_OPEN };
+    }
+  }
+
+  const withFacts = async <T extends { kind: string; id: string }>(project: string | undefined, board: string, saved: T): Promise<T | (T & Measured)> => (saved.kind === ItemKind.Frame ? { ...saved, ...(await measured(project, board, saved.id)) } : saved);
 
   const summary = (item: { name?: string; id: string; kind: string; x: number; y: number; w: number; h: number; author: string | null; source: string; content: string }) => ({ id: item.id, name: item.name, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, file: item.source, content: item.kind === ItemKind.Image ? undefined : item.content });
 
@@ -139,13 +160,41 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
         const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, w: w ?? stated?.w, h: h ?? stated?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext, name } })).item!;
         kind === ItemKind.Link && (await ask(project, { op: 'unfurl', board, id: added.id }).catch(() => undefined));
 
-        return summary((await ask(project, { op: 'list' })).boards!.find((one) => one.id === board)!.items.find((one) => one.id === added.id) ?? added);
+        return withFacts(project, board, summary((await ask(project, { op: 'list' })).boards!.find((one) => one.id === board)!.items.find((one) => one.id === added.id) ?? added));
+      }
+    },
+    feega_board_component_add: {
+      description: 'Put one component of the app on a board, on its own with its variants side by side. Variant props stay in the board file; the app is not changed. The user sees it appear in the open board.',
+      input: { board: BOARD, file: z.string().describe('Source file of the component, relative to the project, for example src/components/Button.tsx'), export: z.string().describe('Name of the export; empty for the default export'), variants: VARIANTS.optional(), width: z.number().optional().describe('Width in pixels for components that stretch'), x: z.number().optional(), y: z.number().optional(), name: z.string().optional(), project: PROJECT },
+      run: async ({ board, file, export: exported, variants, width, x, y, name, project }: { board: string; file: string; export: string; variants?: Variant[]; width?: number; x?: number; y?: number; name?: string; project?: string }) => {
+        const spec = withWidth(variants?.length ? withVariants(blankComponent(file, exported), variants) : blankComponent(file, exported), width ?? null);
+        const added = (await ask(project, { op: 'add', board, item: { kind: ItemKind.Component, content: serializeComponent(spec), x, y, author: DEFAULT_AUTHOR, name } })).item!;
+
+        return summary(added);
+      }
+    },
+    feega_board_component_set: {
+      description: 'Replace the variants of a component on a board, or set its width. Give only what changes.',
+      input: { board: BOARD, id: ITEM, variants: VARIANTS.optional(), width: z.number().optional(), project: PROJECT },
+      run: async ({ board, id, variants, width, project }: { board: string; id: string; variants?: Variant[]; width?: number; project?: string }) => {
+        const item = (await ask(project, { op: 'list' })).boards?.find((one) => one.id === board)?.items.find((one) => one.id === id);
+        const spec = item?.kind === ItemKind.Component ? parseComponent(item.content) : null;
+        if (!spec) {
+          throw new Error('This item is not a component');
+        }
+        const next = withWidth(variants?.length ? withVariants(spec, variants) : spec, width === undefined ? (spec.width ?? null) : width);
+
+        return summary((await ask(project, { op: 'update', board, id, patch: { content: serializeComponent(next) } })).item!);
       }
     },
     feega_board_item_update: {
       description: 'Change the content or the position of an item. Give only what changes.',
       input: { board: BOARD, id: ITEM, name: z.string().optional().describe('Rename the item'), content: z.string().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(), project: PROJECT },
-      run: async ({ board, id, project, ...patch }: { board: string; id: string; project?: string; content?: string; name?: string; x?: number; y?: number; w?: number; h?: number }) => summary((await ask(project, { op: 'update', board, id, patch })).item!)
+      run: async ({ board, id, project, ...patch }: { board: string; id: string; project?: string; content?: string; name?: string; x?: number; y?: number; w?: number; h?: number }) => {
+        const saved = summary((await ask(project, { op: 'update', board, id, patch })).item!);
+
+        return patch.content === undefined ? saved : withFacts(project, board, saved);
+      }
     },
     feega_board_view_add: {
       description: 'Add an app view to a board: a page of the running app in a saved state (route, device, scroll, steps already done). The user sees the live app, replayed to that state. The answer lists steps that are held back: a step that submits a form or deletes, pays or cancels is never run by itself, the view stops before it until the user clicks Run it. A step whose element is not on the page when it replays is named on the view. Take a feega_board_screenshot to see the result.',
