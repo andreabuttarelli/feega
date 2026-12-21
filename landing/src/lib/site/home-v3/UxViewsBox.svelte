@@ -772,7 +772,7 @@
     .window {
       inset: 24px auto auto 20px;
       transform: scale(0.55);
-      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5);
     }
   }
 

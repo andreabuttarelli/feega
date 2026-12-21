@@ -65,7 +65,7 @@
     display: grid;
     align-content: start;
     width: calc(100% + 44px);
-    min-height: calc(100% + 18px);
+    margin-bottom: -18px;
     overflow: hidden;
     border-radius: 12px 0 0 0;
     background: #181818;

@@ -257,6 +257,8 @@
 
     .lead {
       font-size: 17.5px;
+      max-width: 56ch;
+      text-wrap: balance;
     }
 
     .art {
