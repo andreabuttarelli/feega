@@ -686,6 +686,7 @@ export enum ToHost {
   TreeMerge = 'tree-merge',
   TreeDiscard = 'tree-discard',
   TreeCompare = 'tree-compare',
+  TreeWarm = 'tree-warm',
   EmailAnswer = 'email-answer'
 }
 
@@ -806,6 +807,8 @@ export enum PreviewState {
   Ready = 'ready',
   Failed = 'failed'
 }
+
+export type TreeActivity = { chat: string; path: string; what: string; file: string | null; route: string | null; at: number; done: boolean };
 
 export type TreePreview = { path: string; state: PreviewState; url: string | null; port: number | null; reason: string | null };
 
@@ -1057,6 +1060,7 @@ export enum ToView {
   TreeResult = 'tree-result',
   TreeReview = 'tree-review',
   TreePreview = 'tree-preview',
+  TreeActivity = 'tree-activity',
   GitPr = 'git-pr',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
@@ -1435,6 +1439,7 @@ export type HostMessage =
   | { kind: ToHost.TreeMerge; base: string; path: string; mode: MergeMode }
   | { kind: ToHost.TreeDiscard; path: string; force: boolean }
   | { kind: ToHost.TreeCompare; paths: string[] }
+  | { kind: ToHost.TreeWarm; paths: string[] }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.VisualShots; change: number; before: string | null; after: string | null }
   | { kind: ToHost.VisualGet; change: number }
@@ -1610,6 +1615,7 @@ export type ViewMessage =
   | { kind: ToView.TreeResult; outcome: BranchOutcome; text: string; path?: string }
   | { kind: ToView.TreeReview; review: TreeReview }
   | { kind: ToView.TreePreview; previews: TreePreview[] }
+  | { kind: ToView.TreeActivity; activity: TreeActivity }
   | { kind: ToView.GitPr; view: PrView }
   | { kind: ToView.AiChat; chat: string | null; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[] };
 

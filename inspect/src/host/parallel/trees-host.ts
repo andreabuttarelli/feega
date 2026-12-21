@@ -67,6 +67,8 @@ export function treesHost(ports: TreesPorts) {
     return settle(result, path);
   }
 
+  const warm = (paths: string[]) => void Promise.all(paths.map((path) => previews.ensure(path)));
+
   return {
     show: () => inTurn(show),
     task: (prompt: string, agent: string) => inTurn(async () => settle(await ports.task(prompt, agent, show).catch((error: Error) => ({ outcome: BranchOutcome.Failed, text: error.message })))),
@@ -74,7 +76,8 @@ export function treesHost(ports: TreesPorts) {
     review: (base: string, path: string) => inTurn(() => showReview(base, path)),
     merge: (base: string, path: string, mode: MergeMode) => inTurn(() => merge(base, path, mode)),
     discard: (path: string, force: boolean) => inTurn(() => discard(path, force)),
-    compare: (paths: string[]) => void Promise.all(paths.map((path) => previews.ensure(path)))
+    compare: warm,
+    warm
   };
 }
 

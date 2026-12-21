@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
-import { switching } from './tree-switch';
+import { SwitchPhase, switching } from './tree-switch';
 import { prConflicts } from './pr-conflicts';
 import { remoteWatch } from './remote-watch';
 import { branchHost } from './branches/branch-host';
@@ -51,7 +51,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
-import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import type { AppFilter } from './apps-view';
@@ -316,6 +316,7 @@ const ERROR = /error|failed|cannot|exception/i;
 const tailOf = (kept: string, line: string) => [...kept.split('\n'), ...line.trim().split('\n')].filter(Boolean).slice(-ERROR_LINES).join('\n');
 const COMPILE_TIMEOUT_MS = 5000;
 const WARM_COMPILE_TIMEOUT_MS = 60_000;
+const TREE_SERVER_DOWN = 'The dev server of this worktree did not start.';
 const PREVIEW_PORT_FIRST = 5400;
 const PREVIEW_PORT_COUNT = 100;
 const WATCHER_SEES_WRITE_MS = 400;
@@ -541,12 +542,29 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const tipAt = async (project: string): Promise<string | null> => (project === root ? ((await book?.tip()) ?? null) : ((await execGit(['rev-parse', 'HEAD'], project).catch(() => '')).trim() || null));
   const parked = keptServers<Running>();
   const served = new Map<string, Promise<Running | null>>();
+  const refusals = new Map<string, string>();
   const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
+  const previewPorts = portAllocator({ first: PREVIEW_PORT_FIRST, count: PREVIEW_PORT_COUNT, free: async (port) => !(await listening(port)) });
+  const treePreviews = previews({
+    ports: previewPorts,
+    post: (list) => void post({ kind: ToView.TreePreview, previews: list }),
+    start: async (dir) => {
+      const stop = () => void warm.release(dir);
+      if (dir === workspace && running) {
+        return { url: running.url, stop };
+      }
+
+      const server = await warm.ensure(dir);
+
+      return server ? { url: server.url, stop } : { reason: refusals.get(dir) ?? TREE_SERVER_DOWN };
+    }
+  });
   const warmable = (runs: RunView[]) => runs.flatMap((run) => {
     const found = runsNow?.enterable(run.id);
 
     return found ? [{ dir: found.dir, working: run.status === RunStatus.Working }] : [];
   });
+  const showWarm = (runs: { dir: string; working: boolean }[]) => runs.filter((run) => run.working).forEach((run) => void treePreviews.ensure(run.dir));
   const detached = platform.runsDir ? detachedHost(platform.launcher, platform.runsDir) : undefined;
   const keepRunning = () => keepRunningOf(platform.settings()[SettingKey.KeepRunning]);
   const outlivesEditor = (view: RunView) => detached !== undefined && keepRunning() === KeepRunning.Always && (view.status === RunStatus.Working || view.status === RunStatus.Review);
@@ -554,7 +572,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     ? runRouter({
         current: () => root,
         saved: () => (platform.runsDir ? savedProjects(platform.runsDir) : []),
-        post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), warm.listed(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
+        post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), warm.listed(warmable(runs)), showWarm(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
         make: (project, publish) =>
           agentRuns({
             worktrees: worktreesAt(project),
@@ -570,12 +588,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       })
     : undefined;
   void runsNow?.sweep();
+  const previewReady = (dir: string | undefined) => treePreviews.list().some((preview) => preview.path === dir && preview.state === PreviewState.Ready);
+  const quietSwitch = (state: TreeSwitch) => state.phase === SwitchPhase.Moving && state.run !== null && previewReady(runsNow?.enterable(state.run)?.dir);
   const entry = agentEntry({
     find: (id) => runsNow?.enterable(id) ?? null,
     where: () => workspace,
     useRoot: useTree,
     post: (entered) => void post({ kind: ToView.AgentEntered, entered }),
-    moving: (state: TreeSwitch) => void post({ kind: ToView.TreeSwitch, state })
+    moving: (state: TreeSwitch) => void (quietSwitch(state) || post({ kind: ToView.TreeSwitch, state }))
   });
   const destination = platform.editWorktrees && platform.editTrees
     ? editDestination({
@@ -1347,21 +1367,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return { code: done.code, out: done.out.toString('utf8'), err: done.err };
   };
-  const previewPorts = portAllocator({ first: PREVIEW_PORT_FIRST, count: PREVIEW_PORT_COUNT, free: async (port) => !(await listening(port)) });
-  const treePreviews = previews({
-    ports: previewPorts,
-    post: (list) => void post({ kind: ToView.TreePreview, previews: list }),
-    start: async (dir, port) => {
-      if (dir === workspace && running) {
-        return { url: running.url, stop: () => undefined };
-      }
-
-      const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: (pid: number) => remember(pids, pid, dir), declined: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
-      const started = await startDev(dir, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), Attach.Never, app, port);
-
-      return 'refused' in started ? { reason: friendlyReason(started) } : { url: started.url, stop: started.stop };
-    }
-  });
   const treeDirOf = async (path: string) => join(path, (await gitHere(['rev-parse', '--show-prefix'])).out.trim());
   const runAt = (path: string) => runsNow?.list().find((run) => runsNow.enterable(run.id)?.dir === path);
   const treeMoving = (state: TreeSwitch) => void post({ kind: ToView.TreeSwitch, state });
@@ -1391,7 +1396,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
       await entry.leave();
 
-      return switching(treeMoving, null, () => useTree(dir === project ? null : dir));
+      return switching(previewReady(path) ? () => undefined : treeMoving, null, () => useTree(dir === project ? null : dir));
     },
     task: async (prompt, agent, placed) => {
       const text = prompt.trim();
@@ -2085,9 +2090,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const hooks = { log: () => undefined, installing: () => undefined, waiting: () => undefined, spawned: (pid: number) => remember(pids, pid, dir), declined: () => undefined, install: InstallPolicy.Skip, signal: new AbortController().signal };
     const started = await startDev(dir, platform.launcher, hooks, String(platform.settings()[SettingKey.DevCommand]), Attach.Never, app, await previewPorts.take(dir));
     if ('refused' in started) {
+      refusals.set(dir, friendlyReason(started));
+
       return null;
     }
 
+    refusals.delete(dir);
     await fetch(new URL('/', started.upstream), { signal: AbortSignal.timeout(WARM_COMPILE_TIMEOUT_MS) }).then((page) => page.text(), () => undefined);
 
     return started;
@@ -2105,7 +2113,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     ledgers.clear();
     rebind(History.Fresh);
     serving && (await startServer(Attach.Never, Install.Ask, dir ? await previewPorts.take(dir) : null));
-    await Promise.all([personasNow.show(), flowsNow.show()]);
+    await Promise.all([personasNow.show(), flowsNow.show(), routesShown()]);
     await postHistory();
     await destination?.show();
     designRead && void showDesign();
@@ -2614,6 +2622,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.TreeMerge]: (m) => guarded(Reason.Switch, () => treesNow.merge(m.base, m.path, m.mode)),
     [ToHost.TreeDiscard]: (m) => guarded(Reason.Worktree, () => treesNow.discard(m.path, m.force)),
     [ToHost.TreeCompare]: (m) => treesNow.compare(m.paths),
+    [ToHost.TreeWarm]: (m) => treesNow.warm(m.paths),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,

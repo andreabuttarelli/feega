@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { agent, methods, ndJsonStream, PROTOCOL_VERSION, RequestError } from '@agentclientprotocol/sdk';
 
@@ -31,6 +31,8 @@ const configOptions = () => [
 const SESSION_MODELS = process.argv.includes('models');
 const sessionModels = () => ({ currentModelId: chosen.model, availableModels: MODELS.map((m) => ({ modelId: m.value, name: m.name, description: m.description })) });
 const WRITTEN = 'written by the agent\n';
+const EDIT_STEPS = Number(process.env.FAKE_EDIT_STEPS ?? 40);
+const EDIT_PAUSE_MS = Number(process.env.FAKE_EDIT_PAUSE_MS ?? 2500);
 
 const chunk = (text) => ({ sessionId: SESSION, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } });
 
@@ -174,6 +176,17 @@ const handlers = {
     await cx.client.request(methods.client.fs.writeTextFile, { sessionId: SESSION, path, content: WRITTEN });
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' } });
     await cx.client.notify(methods.client.session.update, chunk('done'));
+    return 'end_turn';
+  },
+  edits: async (cx, path) => {
+    const full = join(process.cwd(), path);
+    const who = basename(process.cwd());
+    for (let step = 1; step <= EDIT_STEPS; step++) {
+      await announce(cx, `edits-${step}`, path);
+      writeFileSync(full, readFileSync(full, 'utf8').replace(/<h1[^>]*>.*<\/h1>/, `<h1 style="color:hsl(${step * 70} 80% 45%)">${who} step ${step}</h1>`));
+      await finish(cx, `edits-${step}`);
+      await new Promise((resolve) => setTimeout(resolve, EDIT_PAUSE_MS));
+    }
     return 'end_turn';
   },
   disk: onDisk(put),

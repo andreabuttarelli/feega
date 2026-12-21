@@ -47,9 +47,13 @@
     expanded = expanded.includes(name) ? expanded.filter((each) => each !== name) : [...expanded, name];
   }
 
+  function open(tree: TreeRow) {
+    tree.path && !tree.current && toHost({ kind: ToHost.TreeOpen, path: tree.path });
+  }
+
   function pick(tree: TreeRow) {
     toggle(tree.branch);
-    tree.path && !tree.current && toHost({ kind: ToHost.TreeOpen, path: tree.path });
+    open(tree);
   }
 
   function start() {
@@ -117,10 +121,10 @@
       </div>
       {#if open}
         {#each tree.chats as chat (chat.id)}
-          <div class="chat" data-testid="worktree-chat">
+          <button type="button" class="chat" data-testid="worktree-chat" onclick={() => open(tree)}>
             <span class="chat-title">{chat.title}</span>
             {#if chat.state === TreeChatState.Running}<span class="run"><WorkingDot /></span>{:else}<span class="age">{agoOf(chat.at, Date.now())}</span>{/if}
-          </div>
+          </button>
         {:else}
           <div class="chat none">No chats here</div>
         {/each}
@@ -339,9 +343,14 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    width: 100%;
     height: 26px;
     padding: 0 8px 0 34px;
+    border: 0;
     border-radius: var(--ui-radius-sm);
+    background: none;
+    font: inherit;
+    text-align: left;
     color: var(--ui-text-2);
     font-size: var(--ui-text-sm);
     cursor: pointer;

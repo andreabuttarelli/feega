@@ -32,7 +32,8 @@ export function treeReview(git: GitRun) {
       return null;
     }
 
-    const files = parseNumstat((await git(['diff', '--numstat', '--no-renames', `${base}...${tree.branch}`])).out);
+    const fork = (await git(['merge-base', base, tree.branch])).out.trim();
+    const files = parseNumstat((await at(path, ['diff', '--numstat', '--no-renames', fork])).out);
     const [behind, ahead] = (await git(['rev-list', '--left-right', '--count', `${base}...${tree.branch}`])).out.trim().split(/\s+/).map(Number);
     const clean = !(await hasChanges(path));
 

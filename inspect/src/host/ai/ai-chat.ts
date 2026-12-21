@@ -22,6 +22,7 @@ import { Delivery, deliveryOf } from './delivery';
 import { edited, enqueue, merged, removed, viewOf, type Queued } from './message-queue';
 import { handoffPrompt } from './handoff';
 import { toolPoint } from './tool-point';
+import { activityOf } from '../parallel/activity';
 import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
@@ -430,9 +431,13 @@ export function aiChat(deps: AiChatDeps) {
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
     post({ kind: ToView.AiEvent, event, chat: record.id });
     subagents.heard(record.id, event) && postSubagents();
-    const spot = toolPoint(record.slug ?? labelOf(record.agent), event, deps.root());
-    if (spot) {
+    const spot = toolPoint(record.slug ?? labelOf(record.agent), event, rootOf(chat));
+    if (spot && rootOf(chat) === deps.root()) {
       post({ kind: ToView.AgentPoint, point: spot });
+    }
+    const doing = activityOf(record.id, rootOf(chat), event, deps.now());
+    if (doing) {
+      post({ kind: ToView.TreeActivity, activity: doing });
     }
     const alert = alertOf(event, { agent: labelOf(record.agent), project: basename(deps.root()), chat: record.id });
     if (alert && !silenced(chat, alert)) {

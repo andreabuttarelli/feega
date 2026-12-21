@@ -227,7 +227,10 @@ import { canvasSurface } from './canvas-surface';
   import AgentRail from './AgentRail.svelte';
   import WorktreePanel from './WorktreePanel.svelte';
   import BranchesButton from './BranchesButton.svelte';
-  import { currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
+  import { activity as treeActivity, currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
+  import WorktreeSwitcher from './WorktreeSwitcher.svelte';
+  import LiveStrip from './LiveStrip.svelte';
+  import { followed, isLive, neighbour, stepOf, switchable } from './worktree-switch';
   import CompareView from './CompareView.svelte';
   import GitBranchIcon from '@lucide/svelte/icons/git-branch';
   import { savedUnread } from './agent-status';
@@ -1545,6 +1548,46 @@ import { canvasSurface } from './canvas-surface';
 
     return () => (current = false);
   });
+  const treeNow = $derived(treesState.view?.trees.find((tree) => tree.current)?.path ?? null);
+  const treeItem = $derived(treeNow ? (treeActivity.latest[treeNow] ?? null) : null);
+  const othersLive = $derived(switchable(treesState.view).some((row) => !row.current && isLive(row, ai.chats)));
+  const HMR_SETTLE_MS = 700;
+  let changeSeen = 0;
+  let followSeen = 0;
+
+  async function flashChange(file: string) {
+    await new Promise((done) => setTimeout(done, HMR_SETTLE_MS));
+    const selector = targetSelector({ agent: '', file });
+    const found = liveFrame && selector ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
+    if (!found) {
+      return;
+    }
+
+    agentFlash = { rect: { x: found.x, y: found.y, width: found.w, height: found.h }, id: `tree-${Date.now()}` };
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (agentFlash = null), AGENT_FLASH_MS);
+  }
+
+  $effect(() => {
+    const item = treeItem;
+    if (!item?.file || !item.done || !bridged || item.at <= changeSeen) {
+      return;
+    }
+
+    changeSeen = item.at;
+    const file = item.file;
+    untrack(() => void flashChange(file));
+  });
+
+  $effect(() => {
+    const next = followed(treeItem, worktrees.follow, followSeen);
+    if (!next) {
+      return;
+    }
+
+    followSeen = next.at;
+    untrack(() => next.route !== route && go(next.route));
+  });
   const frameScope = $derived(shown === ViewKind.PagesCanvas ? frameTarget(reach, picked?.viewport ?? null, breakpoints) : null);
   const target = $derived(frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width));
   const reachBadge = $derived(badgeText(breakpoints, target, fit.width, frameScope?.device));
@@ -2793,7 +2836,7 @@ import { canvasSurface } from './canvas-surface';
 
   const fileAsks = fileAsker(toHost);
   const handlers: { [K in ToView]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
-    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && (sessionSnaps.clear(), (layers = []), (projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
+    [ToView.App]: (m) => (m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (m.project !== project && (sessionSnaps.clear(), (layers = []), (projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
     [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
@@ -2983,6 +3026,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.TreeResult]: treesHeard,
     [ToView.TreeReview]: treesHeard,
     [ToView.TreePreview]: treesHeard,
+    [ToView.TreeActivity]: treesHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),
@@ -4601,6 +4645,13 @@ import { canvasSurface } from './canvas-surface';
     if (escapeHeldByLayer(e)) {
       return;
     }
+    const step = stepOf(e);
+    if (step !== null && !typing(e)) {
+      e.preventDefault();
+      const next = neighbour(switchable(treesState.view), step);
+      next?.path && toHost({ kind: ToHost.TreeOpen, path: next.path });
+      return;
+    }
     const cmdEarly = e.metaKey || e.ctrlKey;
     const earlyLetter = letterOf(e);
     if (cmdEarly && (earlyLetter === 'z' || (earlyLetter === 'y' && isRedo(e, isMac)))) {
@@ -4721,7 +4772,10 @@ import { canvasSurface } from './canvas-surface';
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
-    <button type="button" class="branch-pill" title="Branches and worktrees" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.open} onclick={() => (worktrees.open = !worktrees.open)}><GitBranchIcon size={13} /><span>{currentBranch()}</span></button>
+    <div class="pill-wrap">
+    <button type="button" class="branch-pill" title="Switch worktree (⌥[ ⌥])" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.switcher} onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{currentBranch()}</span>{#if othersLive}<i class="pill-live" data-testid="pill-live"></i>{/if}</button>
+    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} />{/if}
+    </div>
     </div>
     {#if shown === ViewKind.PagesCanvas && pageFocus === null && boards.open === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
     <div class="tb-center">
@@ -4808,6 +4862,7 @@ import { canvasSurface } from './canvas-surface';
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view">
+    <LiveStrip item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
     {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
@@ -5627,6 +5682,19 @@ import { canvasSurface } from './canvas-surface';
     font: inherit;
     font-size: 12px;
     cursor: pointer;
+  }
+
+  .pill-wrap {
+    position: relative;
+    display: flex;
+  }
+
+  .pill-live {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ui-success, #30d158);
   }
 
   .branch-pill span {

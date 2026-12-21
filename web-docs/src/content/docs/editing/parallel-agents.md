@@ -19,6 +19,15 @@ Open the panel with the branch icon at the bottom of the rail, or the branch pil
 
 Click a worktree to point the editor at it: the canvas and the source follow, and the same route stays open when it exists there. Each worktree starts its own dev server, on its own port, the first time you view it.
 
+## Watch an agent work
+
+Open a worktree whose agent is running and the canvas shows its app, live. Each running worktree keeps its dev server warm, so switching back and forth does not restart anything.
+
+- A strip at the top of the canvas shows the agent's latest step and the file it is editing. It fades 20 seconds after the last step.
+- Edits land in the preview through hot reload as the agent saves them.
+- **Follow** in the strip moves the canvas to the page the agent is editing.
+- The branch pill at the top left opens a quick switcher: every worktree with a live dot for working agents, the last step, and a small live preview. Press `Alt+[` or `Alt+]` to cycle through the worktrees.
+
 ## New agent task
 
 Press **+**, type what the agent should do and press **Start agent**. Feega creates a worktree on a new branch from the current commit, under `.feega-worktrees/` next to the project, and starts the agent there with your prompt. The agent follows the same permission rules and ask-first questions as any other chat.
@@ -29,7 +38,7 @@ Press the compare icon on a worktree. The canvas shows the base and the worktree
 
 - Route and scroll are synced: navigate or scroll one side and the other follows. Edit the **Route** field to jump both.
 - **Pixel diff** screenshots both sides and marks the changed pixels in red over a faded copy of the worktree, with the share of pixels that changed.
-- The side panel lists the files changed against the base (`git diff --stat base...branch`) and how many commits the branch is ahead and behind.
+- The side panel lists the files changed since the branch left the base, including edits the agent has not committed yet, and how many commits the branch is ahead and behind.
 
 ## Merge and discard
 

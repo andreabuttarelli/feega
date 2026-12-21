@@ -37,6 +37,17 @@ describe('treeReview', () => {
     expect(root).toBeTruthy();
   });
 
+  it('lists the edits an agent has not committed yet', async () => {
+    const { tree, review } = repo();
+    writeFileSync(join(tree, 'a.txt'), 'a\nmore\n');
+    const seen = await review.show('main', tree);
+
+    expect(seen?.files).toEqual([
+      { path: 'a.txt', added: 1, removed: 0 },
+      { path: 'b.txt', added: 2, removed: 0 }
+    ]);
+  });
+
   it('fast-forwards the base', async () => {
     const { root, tree, review } = repo();
     const out = await review.merge('main', tree, MergeMode.FastForward);
