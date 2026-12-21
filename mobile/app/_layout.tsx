@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
-import { brand, color } from '../src/theme';
+import { color } from '../src/theme';
 
 function Routes() {
   const { phase, onboarded, session, demo } = useApp();
@@ -16,7 +16,7 @@ function Routes() {
   const ready = demo || signedIn;
 
   return (
-    <Stack screenOptions={{ headerStyle: { backgroundColor: brand.bg }, headerShadowVisible: false, headerTintColor: brand.ink, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.backdrop } }}>
+    <Stack screenOptions={{ headerStyle: { backgroundColor: color.panel }, headerShadowVisible: false, headerTintColor: color.text, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.backdrop } }}>
       <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
       <Stack.Protected guard={!onboarded && !signedIn && !demo}>
         <Stack.Screen name="onboarding" options={{ headerShown: false }} />

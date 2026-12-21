@@ -3,13 +3,21 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '../src/app-state';
-import { brand, face, font, radius, space } from '../src/theme';
+import { ChevronRight, Cloud, Laptop } from 'lucide-react-native';
+import { color, face, font, radius, space } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
 import { ConnectionKind } from '../src/transport/connect';
 import { parsePairing } from '../src/transport/host-pair';
 import { HostKind, listHosts, type Host } from '../src/transport/relay';
+
+const HOST_LOOK: Record<HostKind, { to: ConnectionKind.Remote | ConnectionKind.Cloud; meta: string; Icon: typeof Laptop }> = {
+  [HostKind.Own]: { to: ConnectionKind.Remote, meta: 'This account', Icon: Laptop },
+  [HostKind.Cloud]: { to: ConnectionKind.Cloud, meta: 'Feega Cloud', Icon: Cloud }
+};
+
+const ICON_SIZE = 16;
 
 enum Mode {
   Pick = 'pick',
@@ -19,12 +27,13 @@ enum Mode {
 function Connect() {
   const { use, tryDemo, api } = useApp();
   const router = useRouter();
+  const { paste } = useLocalSearchParams<{ paste?: string }>();
   const [mode, setMode] = useState(Mode.Pick);
   const [hosts, setHosts] = useState<Host[]>([]);
   const [note, setNote] = useState('');
   const [pasted, setPasted] = useState('');
   const [mine, setMine] = useState('');
-  const { paste } = useLocalSearchParams<{ paste?: string }>();
+  const [more, setMore] = useState(paste === '1');
   const [permission, askPermission] = useCameraPermissions();
 
   useEffect(() => {
@@ -33,7 +42,7 @@ function Connect() {
   }, [api]);
 
   const attach = async (connection: Parameters<typeof use>[0]) => {
-    setNote('connecting…');
+    setNote('name' in connection ? `Connecting to ${connection.name}…` : 'Connecting…');
     try {
       await use(connection);
       router.replace('/');
@@ -70,63 +79,106 @@ function Connect() {
 
   if (mode === Mode.Scan) {
     return (
-      <View style={styles.screen}>
-        {permission?.granted ? <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} /> : <Button label="allow the camera" onPress={() => void askPermission()} />}
-        <Text style={styles.hint}>on your computer, run npx feega, open /phone-pairing and switch on allow phone.</Text>
-        <Button label="back" look={ButtonLook.Outline} onPress={() => setMode(Mode.Pick)} />
+      <View style={[styles.screen, styles.scan]}>
+        {permission?.granted ? <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} /> : <Button label="Allow the camera" onPress={() => void askPermission()} />}
+        <Text style={styles.hint}>On your computer, run npx feega, open /phone-pairing and switch on allow phone.</Text>
+        <Button label="Back" look={ButtonLook.Quiet} onPress={() => setMode(Mode.Pick)} />
       </View>
     );
   }
 
-  const rows = (kind: HostKind, to: ConnectionKind.Remote | ConnectionKind.Cloud) =>
-    hosts
-      .filter((host) => host.kind === kind)
-      .map((host) => (
-        <Pressable key={host.id} disabled={!host.online} onPress={() => void attach({ kind: to, hostId: host.id, name: host.name })} style={[styles.row, !host.online && styles.off]}>
-          <Text style={styles.rowTitle}>{host.name}</Text>
-          <Text style={styles.rowMeta}>{host.online ? 'Online' : 'Offline'}</Text>
-        </Pressable>
-      ));
-
-  const remote = rows(HostKind.Own, ConnectionKind.Remote);
-  const cloud = rows(HostKind.Cloud, ConnectionKind.Cloud);
+  const ordered = [...hosts.filter((host) => host.kind === HostKind.Own), ...hosts.filter((host) => host.kind === HostKind.Cloud)];
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>connect</Text>
+      <Text style={styles.title}>Connect</Text>
+      <Text style={styles.sub}>Pick a machine running Feega.</Text>
 
-      <Text style={styles.section}>this network</Text>
-      <Button label="scan a code" look={ButtonLook.Orange} onPress={() => setMode(Mode.Scan)} />
-      <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="paste a pairing link" placeholderTextColor={brand.ink3} autoCapitalize="none" autoCorrect={false} />
-      <Button label="connect with the link" look={ButtonLook.Outline} disabled={!pasted.trim()} onPress={pastedLink} />
+      {note ? <Text style={styles.status}>{note}</Text> : null}
 
-      <Text style={styles.section}>my computers</Text>
-      {remote.length ? remote : <Text style={styles.hint}>none yet. sign in to feega on your computer.</Text>}
+      <Text style={styles.label}>Your machines</Text>
+      <View style={styles.group}>
+        {ordered.length ? (
+          ordered.map((host, index) => {
+            const look = HOST_LOOK[host.kind];
+            return (
+              <Pressable key={host.id} accessibilityRole="button" accessibilityLabel={host.name} disabled={!host.online} onPress={() => void attach({ kind: look.to, hostId: host.id, name: host.name })} style={[styles.row, index > 0 && styles.divided]}>
+                <View style={styles.tile}>
+                  <look.Icon size={ICON_SIZE} color={color.text2} />
+                </View>
+                <View style={styles.grow}>
+                  <Text style={[styles.name, !host.online && styles.off]}>{host.name}</Text>
+                  <Text style={styles.meta}>{host.online ? look.meta : 'Offline'}</Text>
+                </View>
+                <View style={[styles.dot, host.online ? styles.dotOn : styles.dotOff]} />
+                {host.online ? <ChevronRight size={ICON_SIZE} color={color.text3} /> : null}
+              </Pressable>
+            );
+          })
+        ) : (
+          <View style={styles.emptyRow}>
+            <Text style={styles.name}>No machines yet</Text>
+            <Text style={styles.emptyMeta}>Open Feega on your Mac and sign in with this account. It shows up here.</Text>
+          </View>
+        )}
+      </View>
 
-      <Text style={styles.section}>use my relay</Text>
-      <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="paste the link from feega relay token" placeholderTextColor={brand.ink3} autoCapitalize="none" autoCorrect={false} />
-      <Button label="connect to my relay" look={ButtonLook.Outline} disabled={!mine.trim()} onPress={myRelay} />
+      <Button label="Scan code" onPress={() => setMode(Mode.Scan)} />
+      <Text style={styles.scanHint}>On your computer: Feega → Phone → show code.</Text>
 
-      <Text style={styles.section}>feega cloud</Text>
-      {cloud.length ? cloud : <Text style={styles.hint}>no cloud machines.</Text>}
+      <View style={styles.group}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Other ways" onPress={() => setMore(!more)} style={styles.row}>
+          <Text style={[styles.name, styles.grow]}>Other ways</Text>
+          <ChevronRight size={ICON_SIZE} color={color.text3} style={more ? styles.open : undefined} />
+        </Pressable>
+        {more ? (
+          <View style={[styles.divided, styles.ways]}>
+            <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="Paste a pairing link" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
+            <Button label="Connect with the link" look={ButtonLook.Quiet} disabled={!pasted.trim()} onPress={pastedLink} />
+            <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="Paste the link from feega relay token" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
+            <Button label="Connect to my relay" look={ButtonLook.Quiet} disabled={!mine.trim()} onPress={myRelay} />
+          </View>
+        ) : null}
+      </View>
 
-      <Button label="try the demo" look={ButtonLook.Outline} onPress={() => (tryDemo(), router.replace('/'))} />
-      {note ? <Text style={styles.hint}>{note}</Text> : null}
+      <Pressable accessibilityRole="button" accessibilityLabel="Try the demo" onPress={() => (tryDemo(), router.replace('/'))} style={styles.demo}>
+        <Text style={styles.demoText}>
+          No machine? <Text style={styles.demoLink}>Try the demo</Text>
+        </Text>
+      </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: brand.bg },
-  content: { padding: space.s6, paddingTop: 72, gap: space.s3 },
-  title: { color: brand.ink, fontFamily: face.strong, fontSize: 44, lineHeight: 46, letterSpacing: -2 },
-  section: { color: brand.ink3, fontFamily: face.body, fontSize: 15, marginTop: space.s3 },
-  row: { backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line, borderRadius: radius.card, padding: space.s3, flexDirection: 'row', justifyContent: 'space-between' },
-  off: { opacity: 0.5 },
-  rowTitle: { color: brand.ink, fontFamily: face.strong, fontSize: 17 },
-  rowMeta: { color: brand.accentSoft, fontFamily: face.body, fontSize: 15 },
-  hint: { color: brand.ink2, fontFamily: face.body, fontSize: 15, lineHeight: 22 },
-  input: { height: 52, borderRadius: 999, borderWidth: 1, borderColor: brand.lineStrong, color: brand.ink, paddingHorizontal: space.s5, fontFamily: face.body, fontSize: 17 },
+  screen: { flex: 1, backgroundColor: color.panel },
+  scan: { padding: space.s5, paddingTop: 72, gap: space.s3 },
+  content: { flexGrow: 1, paddingHorizontal: space.s5, paddingTop: 62, paddingBottom: 34 },
+  title: { color: color.text, fontFamily: face.strong, fontSize: font.title, letterSpacing: -0.8, marginBottom: space.s1 },
+  sub: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20, marginBottom: space.s6 },
+  status: { backgroundColor: color.statusBg, color: color.statusInk, fontFamily: face.body, fontSize: font.md, paddingVertical: 10, paddingHorizontal: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.s5 },
+  label: { color: color.text2, fontFamily: face.body, fontSize: font.md, marginHorizontal: space.s1, marginBottom: space.s2 },
+  group: { backgroundColor: color.card, borderRadius: radius.group, overflow: 'hidden', marginBottom: space.s6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s3, paddingHorizontal: 14 },
+  divided: { borderTopWidth: 1, borderTopColor: color.divider },
+  tile: { width: 30, height: 30, borderRadius: radius.tile, backgroundColor: color.tile, alignItems: 'center', justifyContent: 'center' },
+  grow: { flex: 1 },
+  name: { color: color.text, fontFamily: face.body, fontSize: font.body },
+  off: { color: color.text3 },
+  meta: { color: color.text2, fontFamily: face.body, fontSize: font.sm, marginTop: 1 },
+  dot: { width: 7, height: 7, borderRadius: radius.full },
+  dotOn: { backgroundColor: color.online, borderWidth: 2, borderColor: color.onlineRing, width: 11, height: 11 },
+  dotOff: { backgroundColor: color.offline },
+  open: { transform: [{ rotate: '90deg' }] },
+  emptyRow: { paddingVertical: space.s5, paddingHorizontal: 14, gap: space.s1 },
+  emptyMeta: { color: color.text2, fontFamily: face.body, fontSize: font.md, lineHeight: 18 },
+  scanHint: { color: color.text2, fontFamily: face.body, fontSize: font.sm, lineHeight: 17, textAlign: 'center', marginTop: space.s2, marginBottom: space.s6 },
+  hint: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20 },
+  ways: { padding: 14, gap: space.s2 },
+  input: { height: 44, borderRadius: radius.lg, backgroundColor: color.tile, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: font.body },
+  demo: { marginTop: 'auto', alignItems: 'center', paddingTop: space.s4 },
+  demoText: { color: color.text2, fontFamily: face.body, fontSize: font.md },
+  demoLink: { color: color.text },
   camera: { flex: 1, borderRadius: radius.lg }
 });
 

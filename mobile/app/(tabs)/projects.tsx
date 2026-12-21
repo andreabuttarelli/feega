@@ -5,7 +5,7 @@ import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
 import { Home, homeOf, listProjects, type ProjectRow } from '../../src/projects';
 import { Column } from '../../src/layout';
-import { brand, face, radius, space } from '../../src/theme';
+import { color, face, radius, space } from '../../src/theme';
 import { Centered, useLayout } from '../../src/ui/Centered';
 
 const DEMO_NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
@@ -24,11 +24,11 @@ enum Load {
   Failed = 'failed'
 }
 
-const WHERE_LABEL: Record<Home, string> = { [Home.Computer]: 'your computer', [Home.Cloud]: 'feega cloud' };
+const WHERE_LABEL: Record<Home, string> = { [Home.Computer]: 'Your computer', [Home.Cloud]: 'Feega Cloud' };
 
 function Empty({ load, note, retry }: { load: Load; note: string; retry: () => void }) {
   if (load === Load.Loading) {
-    return <ActivityIndicator accessibilityLabel="loading projects" color={brand.accent} style={styles.empty} />;
+    return <ActivityIndicator accessibilityLabel="loading projects" color={color.primary} style={styles.empty} />;
   }
 
   if (load === Load.Failed) {
@@ -36,13 +36,13 @@ function Empty({ load, note, retry }: { load: Load; note: string; retry: () => v
       <View style={styles.failed}>
         <Text style={styles.emptyText}>{note}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="try again" style={styles.retry} onPress={retry}>
-          <Text style={styles.retryText}>try again</Text>
+          <Text style={styles.retryText}>Try again</Text>
         </Pressable>
       </View>
     );
   }
 
-  return <Text style={[styles.empty, styles.emptyText]}>no projects yet.</Text>;
+  return <Text style={[styles.empty, styles.emptyText]}>No projects yet.</Text>;
 }
 
 export default function Projects() {
@@ -61,7 +61,7 @@ export default function Projects() {
     setLoad(Load.Loading);
     listProjects(current).then(
       (found) => (setRows(found), setLoad(Load.Ready)),
-      () => (setNote(deviceOnline() ? 'could not load projects.' : 'no network.'), setLoad(Load.Failed))
+      () => (setNote(deviceOnline() ? 'Could not load projects.' : 'No network.'), setLoad(Load.Failed))
     );
   }, [api]);
 
@@ -101,7 +101,7 @@ export default function Projects() {
             {item.activity}
             {item.by ? ` · ${item.by}` : ''}
           </Text>
-          <Text style={[styles.where, item.where === Home.Cloud && styles.cloud]}>{WHERE_LABEL[item.where]}</Text>
+          <Text style={styles.where}>{WHERE_LABEL[item.where]}</Text>
         </Pressable>
       )}
     />
@@ -112,16 +112,15 @@ export default function Projects() {
 const styles = StyleSheet.create({
   list: { padding: space.s4, gap: space.s3 },
   wrap: { gap: space.s3 },
-  card: { flex: 1, backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line, borderRadius: radius.card, padding: space.s5, gap: 6 },
+  card: { flex: 1, backgroundColor: color.card, borderRadius: radius.group, paddingVertical: space.s3, paddingHorizontal: 14, gap: 2 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  name: { color: brand.ink, fontFamily: face.strong, fontSize: 24, letterSpacing: -0.8, flexShrink: 1 },
-  live: { width: 8, height: 8, borderRadius: 4, backgroundColor: brand.accent },
-  meta: { color: brand.ink3, fontFamily: face.body, fontSize: 15 },
-  where: { color: brand.accentSoft, fontFamily: face.strong, fontSize: 15 },
-  cloud: { color: brand.blue },
+  name: { color: color.text, fontFamily: face.strong, fontSize: 15, flexShrink: 1 },
+  live: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.online },
+  meta: { color: color.text2, fontFamily: face.body, fontSize: 12 },
+  where: { color: color.text3, fontFamily: face.body, fontSize: 12 },
   empty: { marginTop: 48 },
-  emptyText: { color: brand.ink3, fontFamily: face.body, textAlign: 'center' },
+  emptyText: { color: color.text3, fontFamily: face.body, textAlign: 'center' },
   failed: { marginTop: 48, alignItems: 'center', gap: space.s3 },
-  retry: { borderWidth: 1, borderColor: brand.line, borderRadius: radius.card, paddingVertical: space.s2, paddingHorizontal: space.s4 },
-  retryText: { color: brand.accent, fontFamily: face.strong, fontSize: 15 }
+  retry: { backgroundColor: color.card, borderRadius: radius.lg, paddingVertical: space.s2, paddingHorizontal: space.s4 },
+  retryText: { color: color.text, fontFamily: face.strong, fontSize: 15 }
 });

@@ -1,7 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { Column, layoutFor } from '../layout';
-import { brand } from '../theme';
 
 export const useLayout = () => layoutFor(useWindowDimensions().width);
 

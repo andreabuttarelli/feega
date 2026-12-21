@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { brand, face } from '../theme';
+import { color, face } from '../theme';
 
-const TONES = [brand.accent, brand.blue];
+const TONES = [color.primary, color.online];
 
 const toneOf = (name: string): string => TONES[name.length % TONES.length];
 

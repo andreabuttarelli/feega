@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
-import { brand, face, space } from '../theme';
+import { color, face, space } from '../theme';
 import { useTransport } from '../transport/context';
 import { inProject } from '../transport/hub';
 import type { Thread } from '../transport/types';
@@ -55,14 +55,14 @@ export function ChatList({ selected, onPick }: { selected: string | null; onPick
 }
 
 const styles = StyleSheet.create({
-  selected: { backgroundColor: brand.card },
+  selected: { backgroundColor: color.card },
   row: { flexDirection: 'row', gap: space.s3, padding: space.s4 },
   body: { flex: 1, gap: 2 },
   top: { flexDirection: 'row', justifyContent: 'space-between', gap: space.s2 },
-  title: { color: brand.ink, fontFamily: face.strong, fontSize: 18, letterSpacing: -0.3, flex: 1 },
-  time: { color: brand.ink3, fontFamily: face.body, fontSize: 13 },
-  last: { color: brand.ink2, fontFamily: face.body, fontSize: 15 },
-  running: { color: brand.accent, fontFamily: face.body, fontSize: 15 },
-  meta: { color: brand.ink3, fontFamily: face.mono, fontSize: 11 },
-  sep: { height: 1, backgroundColor: brand.line, marginLeft: 68 }
+  title: { color: color.text, fontFamily: face.strong, fontSize: 15, flex: 1 },
+  time: { color: color.text3, fontFamily: face.body, fontSize: 12 },
+  last: { color: color.text2, fontFamily: face.body, fontSize: 14 },
+  running: { color: color.statusInk, fontFamily: face.body, fontSize: 14 },
+  meta: { color: color.text3, fontFamily: face.mono, fontSize: 11 },
+  sep: { height: 1, backgroundColor: color.divider, marginLeft: 68 }
 });

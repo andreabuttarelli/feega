@@ -59,5 +59,5 @@ const styles = StyleSheet.create({
   send: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s2 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   round: { width: ROUND_SIZE, height: ROUND_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },
-  primary: { backgroundColor: color.landingOrange }
+  primary: { backgroundColor: color.primary }
 });

@@ -5,7 +5,7 @@ import { useApp } from '../../src/app-state';
 import { inProject } from '../../src/transport/hub';
 import { useTransport } from '../../src/transport/context';
 import { ProposalState, Verdict, type Proposal } from '../../src/transport/types';
-import { brand, font, radius, space } from '../../src/theme';
+import { color, font, radius, space } from '../../src/theme';
 import { SwipeCard, type CardHandle } from '../../src/ui/SwipeCard';
 import { router } from 'expo-router';
 import { Column } from '../../src/layout';
@@ -108,17 +108,17 @@ function Swipes() {
           </View>
           <View style={styles.actions}>
             <Pressable style={styles.circle} onPress={() => card.current?.fling(Verdict.Discard)} accessibilityLabel="Discard">
-              <X size={18} color={brand.ink} />
+              <X size={18} color={color.text} />
             </Pressable>
             <Pressable style={[styles.circle, queue.length < MIN_TO_DEFER && styles.disabled]} disabled={queue.length < MIN_TO_DEFER} onPress={defer} accessibilityLabel="Decide later">
-              <Clock size={16} color={brand.ink} />
+              <Clock size={16} color={color.text} />
             </Pressable>
             <Pressable style={styles.primary} onPress={() => card.current?.fling(Verdict.Accept)} accessibilityLabel="Accept">
-              <Check size={16} color={brand.bg} />
+              <Check size={16} color={color.primaryInk} />
               <Text style={styles.primaryText}>Apply changes</Text>
             </Pressable>
             <Pressable style={styles.circle} onPress={() => card.current?.fling(Verdict.Redo)} accessibilityLabel="Another version">
-              <RefreshCw size={16} color={brand.ink} />
+              <RefreshCw size={16} color={color.text} />
             </Pressable>
           </View>
         </>
@@ -126,12 +126,12 @@ function Swipes() {
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>Nothing new right now</Text>
           <Text style={styles.emptyHint}>Proposals and agent runs waiting for your review show up here.</Text>
-          {connected ? null : <Button label="connect a computer" look={ButtonLook.Orange} onPress={() => router.push('/connect')} />}
+          {connected ? null : <Button label="Connect a computer" look={ButtonLook.Primary} onPress={() => router.push('/connect')} />}
         </View>
       )}
       {lead ? (
         <Pressable style={styles.undo} onPress={undo}>
-          <Undo2 size={12} color={brand.ink2} />
+          <Undo2 size={12} color={color.text2} />
           <Text style={styles.undoText}>Undo {VERDICT_LABEL[lead.verdict]}</Text>
         </Pressable>
       ) : null}
@@ -140,24 +140,24 @@ function Swipes() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: brand.bg },
+  screen: { flex: 1, backgroundColor: color.panel },
   content: { gap: space.s4, paddingHorizontal: space.s4, paddingTop: space.s1 + space.s3, paddingBottom: space.s6 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
-  track: { flex: 1, height: 4, overflow: 'hidden', borderRadius: radius.full, backgroundColor: brand.line },
-  fill: { height: 4, borderRadius: radius.full, backgroundColor: brand.ink },
-  count: { color: brand.ink2, fontSize: font.sm, fontWeight: '500' },
+  track: { flex: 1, height: 4, overflow: 'hidden', borderRadius: radius.full, backgroundColor: color.divider },
+  fill: { height: 4, borderRadius: radius.full, backgroundColor: color.text },
+  count: { color: color.text2, fontSize: font.sm, fontWeight: '500' },
   stack: { paddingBottom: STACK_FOOT_PX },
-  behind: { position: 'absolute', top: 0, left: 0, right: 0, bottom: STACK_FOOT_PX, borderRadius: radius.card, backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line },
+  behind: { position: 'absolute', top: 0, left: 0, right: 0, bottom: STACK_FOOT_PX, borderRadius: radius.card, backgroundColor: color.card, borderWidth: 1, borderColor: color.divider },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingTop: space.s1 },
-  circle: { width: ACTION_SIZE, height: ACTION_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: brand.card, borderWidth: 1, borderColor: brand.lineStrong },
+  circle: { width: ACTION_SIZE, height: ACTION_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card, borderWidth: 1, borderColor: color.lineStrong },
   disabled: { opacity: 0.4 },
-  primary: { flex: 1, height: ACTION_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: space.s5, borderRadius: radius.full, backgroundColor: brand.ink },
-  primaryText: { color: brand.bg, fontSize: 14, fontWeight: '600', letterSpacing: -0.14 },
-  empty: { alignItems: 'center', gap: 10, paddingVertical: 56, paddingHorizontal: 28, borderRadius: radius.card, backgroundColor: brand.card, borderWidth: 1, borderColor: brand.line },
-  emptyTitle: { color: brand.ink, fontSize: font.body, fontWeight: '600', letterSpacing: -0.15 },
-  emptyHint: { maxWidth: 300, color: brand.ink2, fontSize: font.xs, lineHeight: 16.5, textAlign: 'center' },
-  undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 10, borderWidth: 1, borderColor: brand.line, borderRadius: radius.full, backgroundColor: brand.card },
-  undoText: { color: brand.ink2, fontSize: font.xs }
+  primary: { flex: 1, height: ACTION_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: space.s5, borderRadius: radius.full, backgroundColor: color.primary },
+  primaryText: { color: color.primaryInk, fontSize: 14, fontWeight: '600', letterSpacing: -0.14 },
+  empty: { alignItems: 'center', gap: 10, paddingVertical: 56, paddingHorizontal: 28, borderRadius: radius.card, backgroundColor: color.card, borderWidth: 1, borderColor: color.divider },
+  emptyTitle: { color: color.text, fontSize: font.body, fontWeight: '600', letterSpacing: -0.15 },
+  emptyHint: { maxWidth: 300, color: color.text2, fontSize: font.xs, lineHeight: 16.5, textAlign: 'center' },
+  undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 10, borderWidth: 1, borderColor: color.divider, borderRadius: radius.full, backgroundColor: color.card },
+  undoText: { color: color.text2, fontSize: font.xs }
 });
 
 export default inColumn(Swipes, Column.Form);

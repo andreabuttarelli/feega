@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../src/app-state';
 import { FixtureTransport } from '../src/transport/fixture';
 import { ItemKind, Verdict, type Item, type Proposal } from '../src/transport/types';
-import { brand, face, space } from '../src/theme';
+import { color, face, space } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
@@ -19,17 +19,17 @@ enum Visual {
 }
 
 const STEPS = [
-  { visual: Visual.Chat, seed: 11, title: 'your agents, in your pocket', body: 'chat with the agents working on your project. tap a preview to open the page.' },
-  { visual: Visual.Swipe, seed: 23, title: 'swipe what they made', body: 'right applies it, left discards it, up asks again.' },
-  { visual: Visual.Connect, seed: 37, title: 'connect your computer', body: 'scan a code on your wi-fi, pick a computer you signed in on, or use feega cloud.' }
+  { visual: Visual.Chat, seed: 11, title: 'Your agents, in your pocket', body: 'Chat with the agents working on your project. Tap a preview to open the page.' },
+  { visual: Visual.Swipe, seed: 23, title: 'Swipe what they made', body: 'Right applies it, left discards it, up asks again.' },
+  { visual: Visual.Connect, seed: 37, title: 'Connect your computer', body: 'Scan a code on your wi-fi, pick a computer you signed in on, or use Feega Cloud.' }
 ];
 
 const COVER_HEIGHT = 340;
 const demo = new FixtureTransport();
 
 const COMPUTERS = [
-  { name: 'studio mac', state: 'online' },
-  { name: 'feega cloud', state: 'online' }
+  { name: 'Studio Mac', state: 'Online' },
+  { name: 'Feega Cloud', state: 'Online' }
 ];
 
 function Chat({ items }: { items: Item[] }) {
@@ -92,27 +92,27 @@ function Onboarding() {
         <Text style={styles.body}>{current.body}</Text>
       </View>
       <View style={styles.actions}>
-        <Button label={last ? 'sign in' : 'next'} look={ButtonLook.Orange} onPress={() => (last ? void finishOnboarding() : setStep(step + 1))} />
-        <Button label="skip" look={ButtonLook.Outline} onPress={() => void finishOnboarding()} />
+        <Button label={last ? 'Sign in' : 'Next'} look={ButtonLook.Primary} onPress={() => (last ? void finishOnboarding() : setStep(step + 1))} />
+        <Button label="Skip" look={ButtonLook.Link} onPress={() => void finishOnboarding()} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: brand.bg, paddingHorizontal: space.s5, paddingTop: 64, paddingBottom: 36, gap: space.s5, justifyContent: 'space-between' },
-  sheet: { flex: 1, margin: space.s4, padding: space.s3, gap: space.s2, backgroundColor: 'rgba(0,0,0,0.78)', borderRadius: 18, overflow: 'hidden' },
+  screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.s5, paddingTop: 64, paddingBottom: 36, gap: space.s5, justifyContent: 'space-between' },
+  sheet: { flex: 1, margin: space.s4, padding: space.s3, gap: space.s2, backgroundColor: 'rgba(24,24,24,0.9)', borderRadius: 18, overflow: 'hidden' },
   deck: { flex: 1, margin: space.s4, overflow: 'hidden', justifyContent: 'flex-start' },
-  computer: { flexDirection: 'row', justifyContent: 'space-between', padding: space.s3, borderRadius: 12, backgroundColor: '#1a1a1a' },
-  computerName: { color: brand.ink, fontFamily: face.strong, fontSize: 17 },
-  computerState: { color: brand.accentSoft, fontFamily: face.body, fontSize: 15 },
+  computer: { flexDirection: 'row', justifyContent: 'space-between', padding: space.s3, borderRadius: 12, backgroundColor: color.card },
+  computerName: { color: color.text, fontFamily: face.body, fontSize: 15 },
+  computerState: { color: color.text2, fontFamily: face.body, fontSize: 13 },
   copy: { gap: space.s2 },
   dots: { flexDirection: 'row', gap: 6, marginBottom: space.s2 },
-  dot: { width: 22, height: 4, borderRadius: 2, backgroundColor: brand.line },
-  dotOn: { backgroundColor: brand.accent },
-  title: { color: brand.ink, fontFamily: face.strong, fontSize: 38, lineHeight: 40, letterSpacing: -1.6 },
-  serif: { fontFamily: face.serif, fontSize: 46, lineHeight: 46, letterSpacing: -1.8 },
-  body: { color: brand.ink2, fontFamily: face.body, fontSize: 18, lineHeight: 27, letterSpacing: -0.2 },
+  dot: { width: 22, height: 4, borderRadius: 2, backgroundColor: color.divider },
+  dotOn: { backgroundColor: color.primary },
+  title: { color: color.text, fontFamily: face.strong, fontSize: 28, lineHeight: 32, letterSpacing: -0.8 },
+  serif: { fontFamily: face.serif, fontSize: 34, lineHeight: 36, letterSpacing: -0.8 },
+  body: { color: color.text2, fontFamily: face.body, fontSize: 15, lineHeight: 22 },
   actions: { gap: space.s2 }
 });
 

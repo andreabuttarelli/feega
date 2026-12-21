@@ -7,7 +7,7 @@ import { finish } from '../src/auth/finish';
 import { isCallback, Runtime } from '../src/auth/redirect';
 import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
 import { supabase } from '../src/auth/supabase';
-import { brand, face, space } from '../src/theme';
+import { color, face, radius, space } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
@@ -36,13 +36,13 @@ function Login() {
 
   const magic = async () => {
     const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirectHere() } });
-    setNote(error ? error.message : 'check your email and open the link on this phone.');
+    setNote(error ? error.message : 'Check your email and open the link on this phone.');
   };
 
   const oauth = async (provider: Provider) => {
     const { data, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectHere(), skipBrowserRedirect: runtimeHere() !== Runtime.Web } });
     if (error || !data.url) {
-      setNote(error?.message ?? 'could not start sign-in.');
+      setNote(error?.message ?? 'Could not start sign-in.');
       return;
     }
 
@@ -63,27 +63,27 @@ function Login() {
     <View style={styles.screen}>
       <Wordmark />
       <PixelCover seed={COVER_SEED} height={COVER_HEIGHT} />
-      <Text style={styles.title}>sign in</Text>
+      <Text style={styles.title}>Sign in</Text>
       <View style={styles.group}>
-        <Button label="continue with github" look={ButtonLook.White} icon={<GithubLogo />} onPress={() => void oauth('github')} />
-        <Button label="continue with google" look={ButtonLook.Outline} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
+        <Button label="Continue with GitHub" look={ButtonLook.Primary} icon={<GithubLogo fill={color.primaryInk} />} onPress={() => void oauth('github')} />
+        <Button label="Continue with Google" look={ButtonLook.Quiet} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
       </View>
       <View style={styles.group}>
-        <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={brand.ink3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
-        <Button label="email me a link" look={ButtonLook.Outline} disabled={!email.includes('@')} onPress={() => void magic()} />
+        <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={color.text3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
+        <Button label="Email me a link" look={ButtonLook.Quiet} disabled={!email.includes('@')} onPress={() => void magic()} />
       </View>
-      <Button label="try the demo" look={ButtonLook.Orange} onPress={tryDemo} />
+      <Button label="Try the demo" look={ButtonLook.Link} onPress={tryDemo} />
       {note ? <Text style={styles.note}>{note}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: brand.bg, paddingHorizontal: space.s5, paddingTop: 64, gap: space.s4 },
-  title: { color: brand.ink, fontFamily: face.strong, fontSize: 44, lineHeight: 46, letterSpacing: -2 },
+  screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.s5, paddingTop: 64, gap: space.s4 },
+  title: { color: color.text, fontFamily: face.strong, fontSize: 28, letterSpacing: -0.8 },
   group: { gap: space.s2 },
-  input: { height: 52, borderRadius: 999, borderWidth: 1, borderColor: brand.lineStrong, color: brand.ink, paddingHorizontal: space.s5, fontFamily: face.body, fontSize: 17 },
-  note: { color: brand.ink2, fontFamily: face.body, fontSize: 15 }
+  input: { height: 44, borderRadius: radius.lg, backgroundColor: color.card, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: 15 },
+  note: { color: color.text2, fontFamily: face.body, fontSize: 14 }
 });
 
 export default inColumn(Login, Column.Form);

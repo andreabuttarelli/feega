@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { dash } from '../../src/dashboard';
 import { Nav } from '../../src/layout';
-import { brand, face } from '../../src/theme';
+import { color, face } from '../../src/theme';
 import { useLayout } from '../../src/ui/Centered';
 import { ProjectSwitch } from '../../src/ui/ProjectSwitch';
 import { Sidebar } from '../../src/ui/Sidebar';
@@ -15,7 +15,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const { nav } = useLayout();
   const sidebar = nav === Nav.Sidebar;
-  const bar = { backgroundColor: brand.bg, borderTopColor: brand.line, height: TAB_BAR_HEIGHT + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 16) };
+  const bar = { backgroundColor: color.panel, borderTopColor: color.divider, height: TAB_BAR_HEIGHT + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 16) };
 
   return (
     <View style={styles.root}>
@@ -24,25 +24,25 @@ export default function TabsLayout() {
         <Tabs
           screenOptions={{
             headerShown: !sidebar,
-            headerStyle: { backgroundColor: brand.bg }, headerShadowVisible: false,
-            headerTintColor: brand.ink,
+            headerStyle: { backgroundColor: color.panel }, headerShadowVisible: false,
+            headerTintColor: color.text,
             headerTitle: () => <ProjectSwitch />,
             headerTitleAlign: 'left',
             headerRight: () => (
               <Link href="/settings" style={{ marginRight: 16 }} accessibilityLabel="Settings">
-                <Ionicons name="settings-outline" size={22} color={brand.ink} />
+                <Ionicons name="settings-outline" size={22} color={color.text} />
               </Link>
             ),
             tabBarStyle: sidebar ? { display: 'none' } : bar,
-            tabBarActiveTintColor: brand.accent,
-            tabBarInactiveTintColor: brand.ink3,
+            tabBarActiveTintColor: color.primary,
+            tabBarInactiveTintColor: color.text3,
             tabBarLabelStyle: { fontFamily: face.strong, fontSize: 12, lineHeight: 16 },
-            sceneStyle: { backgroundColor: sidebar ? dash.app : brand.bg }
+            sceneStyle: { backgroundColor: sidebar ? dash.app : color.panel }
           }}
         >
-          <Tabs.Screen name="index" options={{ title: 'chats', tabBarIcon: ({ color: tint, size }) => <Ionicons name="chatbubbles" color={tint as string} size={size} /> }} />
-          <Tabs.Screen name="swipes" options={{ title: 'swipes', tabBarIcon: ({ color: tint, size }) => <Ionicons name="albums" color={tint as string} size={size} /> }} />
-          <Tabs.Screen name="projects" options={{ title: 'projects', tabBarIcon: ({ color: tint, size }) => <Ionicons name="folder" color={tint as string} size={size} /> }} />
+          <Tabs.Screen name="index" options={{ title: 'Chats', tabBarIcon: ({ color: tint, size }) => <Ionicons name="chatbubbles" color={tint as string} size={size} /> }} />
+          <Tabs.Screen name="swipes" options={{ title: 'Swipes', tabBarIcon: ({ color: tint, size }) => <Ionicons name="albums" color={tint as string} size={size} /> }} />
+          <Tabs.Screen name="projects" options={{ title: 'Projects', tabBarIcon: ({ color: tint, size }) => <Ionicons name="folder" color={tint as string} size={size} /> }} />
         </Tabs>
       </View>
     </View>
@@ -50,6 +50,6 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, flexDirection: 'row', backgroundColor: brand.bg },
+  root: { flex: 1, flexDirection: 'row', backgroundColor: color.panel },
   main: { flex: 1 }
 });
