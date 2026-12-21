@@ -45,12 +45,13 @@
 
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
+      event.stopPropagation();
       onclose();
     }
   }
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydowncapture={keydown} />
 
 <button type="button" class="scrim" aria-label="Close worktrees" data-testid="switcher-scrim" onclick={onclose}></button>
 <section class="switcher" data-testid="worktree-switcher" aria-label="Switch worktree">
@@ -64,7 +65,7 @@
       </span>
       <span class="text">
         <span class="line"><span class="name">{row.branch}</span>{#if isLive(row, ai.chats)}<span class="dot" data-testid="switcher-live"><WorkingDot /></span>{/if}</span>
-        <span class="sub">{doing ? doing.what : row.current ? 'You are here' : (row.chats[0]?.title ?? 'No agent')}</span>
+        <span class="sub">{doing ? doing.what : row.current ? 'You are here' : (row.chats[0]?.title ?? (isLive(row, ai.chats) ? 'Agent working' : 'No agent'))}</span>
       </span>
     </button>
   {/each}

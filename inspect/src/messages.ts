@@ -667,6 +667,7 @@ export enum ToHost {
   ReviewRemove = 'review-remove',
   AiRetry = 'ai-retry',
   AiRelease = 'ai-release',
+  Viewing = 'viewing',
   Usage = 'usage',
   GitRefresh = 'git-refresh',
   GitCommit = 'git-commit',
@@ -1423,6 +1424,7 @@ export type HostMessage =
   | { kind: ToHost.AiDelete; chat: string }
   | { kind: ToHost.AiRetry; chat?: string }
   | { kind: ToHost.AiRelease; chat: string }
+  | { kind: ToHost.Viewing; chats: string[]; focused: boolean }
   | { kind: ToHost.GitRefresh }
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
@@ -1673,7 +1675,12 @@ export const TREE_RESULT = 'feega:tree:result';
 export const TREE_PATCH = 'feega:tree:patch';
 
 export type Seen = { display: string; visibility: string; width: number; height: number; ariaHidden: boolean; text: string; src?: string };
-export type LayerNode = { seen?: Seen; name: string; tag: string; display: string; direction: string; position: string; source: Source | null; guessed?: boolean; component: boolean; count: number; instance: number; children: LayerNode[] };
+export enum RowState {
+  Loading = 'loading',
+  Failed = 'failed'
+}
+
+export type LayerNode = { seen?: Seen; state?: RowState; note?: string; name: string; tag: string; display: string; direction: string; position: string; source: Source | null; guessed?: boolean; component: boolean; count: number; instance: number; children: LayerNode[] };
 export const SCROLL = 'feega:scroll';
 export const SCROLLED = 'feega:scrolled';
 export const SCROLL_SYNC = 'feega:scroll-sync';

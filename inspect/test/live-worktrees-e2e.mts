@@ -54,7 +54,7 @@ const env = {
   FAKE_EDIT_PAUSE_MS: EDIT_PAUSE_MS,
   ...(process.env.REAL_CLAUDE ? { FAKE_EDIT_STEPS: '6' } : {})
 };
-writeFileSync(join(scratch, 'settings.json'), JSON.stringify({ 'feegaInspect.autoReplayFlows': false, 'feega.agents.keepRunning': 'whileOpen' }));
+writeFileSync(join(scratch, 'settings.json'), JSON.stringify({ 'feegaInspect.autoReplayFlows': false }));
 
 let cli: ChildProcess | null = null;
 const cliLog: string[] = [];
@@ -140,6 +140,36 @@ try {
   await shot('3-second-agent-started');
   await page.keyboard.press('Escape');
 
+  const EXTRA_TASKS = Number(process.env.EXTRA_TASKS ?? 0);
+  for (let more = 0; more < EXTRA_TASKS; more++) {
+    await startTask('edits index.html');
+    await until('another agent worktree', async () => (await page.locator('[data-testid=worktree-branch][data-branch^="feega/agent-"]').count()) >= 3 + more, 180_000);
+    await page.keyboard.press('Escape');
+  }
+  if (EXTRA_TASKS > 0) {
+    const cdp = await browser.newBrowserCDPSession();
+    const cpu = async () => (await cdp.send('SystemInfo.getProcessInfo')).processInfo.reduce((sum, each) => sum + each.cpuTime, 0);
+    const cores = async (ms: number) => {
+      const from = await cpu();
+      await page.waitForTimeout(ms);
+
+      return ((await cpu()) - from) / (ms / 1000);
+    };
+    await page.waitForTimeout(10_000);
+    const closed = await cores(8000);
+    await page.locator('[data-testid=worktree-indicator]').click();
+    await page.locator('[data-testid=worktree-switcher]').waitFor();
+    await page.waitForTimeout(5000);
+    const opened = await cores(8000);
+    console.log('THUMB FRAMES', await page.locator('[data-testid=switcher-thumb] iframe').count(), 'ROWS', await page.locator('[data-testid=switcher-row]').count());
+    console.log(`CPU cores (browser, all processes): switcher closed ${closed.toFixed(2)}, open ${opened.toFixed(2)}`);
+    await shot('probe-switcher');
+    cli?.stdin?.end();
+    await new Promise((done) => setTimeout(done, 3000));
+    cli?.kill('SIGTERM');
+    process.exit(0);
+  }
+
   const trees = sh(root, 'worktree', 'list', '--porcelain').split('\n\n').flatMap((block) => {
     const dir = block.match(/^worktree (.+)$/m)?.[1];
     const branch = block.match(/^branch refs\/heads\/(.+)$/m)?.[1];
@@ -152,8 +182,6 @@ try {
 
   const switchTo = async (branch: string, want: string, selector = 'h1') => {
     const began = Date.now();
-    await page.getByTestId('design-mode').evaluate((button) => (button as HTMLElement).click());
-    await page.waitForTimeout(500);
     await page.locator('[data-testid=worktree-indicator]').click();
     await page.locator(`[data-testid=switcher-row][data-branch="${branch}"]`).click();
     await until(`the canvas to show ${want}`, async () => ((await frameText(page, selector)) ?? '').includes(want), 60_000);
@@ -161,7 +189,7 @@ try {
     return Date.now() - began;
   };
 
-  await page.getByTestId('design-mode').evaluate((button) => (button as HTMLElement).click());
+  assert.equal(await page.getByTestId('design-mode').getAttribute('aria-checked'), 'true', 'starting tasks keeps the mode');
   await page.waitForTimeout(6000);
   await page.locator('[data-testid=worktree-indicator]').click();
   await page.locator('[data-testid=worktree-switcher]').waitFor();
@@ -174,9 +202,14 @@ try {
   const coldMs = await switchTo(first.branch, first.id);
   console.log(`switch to ${first.branch} (cold): ${coldMs} ms`);
   const seen = new Set<string>();
-  for (let tick = 0; tick < 12; tick++) {
+  let flashed = false;
+  for (let tick = 0; tick < 40; tick++) {
     seen.add((await frameText(page)) ?? '');
-    await page.waitForTimeout(700);
+    if (!flashed && (await page.locator('[data-testid=pages-canvas] [data-testid=agent-flash]').count()) > 0) {
+      flashed = true;
+      await shot('5c-flash');
+    }
+    await page.waitForTimeout(250);
   }
   console.log('HMR headings seen live', [...seen]);
   assert.ok(process.env.REAL_CLAUDE || seen.size >= 2, 'the preview changes live while the agent edits');
@@ -185,7 +218,8 @@ try {
   await strip.waitFor({ timeout: 10_000 });
   console.log('strip:', (await strip.textContent())?.replace(/\s+/g, ' '));
   await page.waitForTimeout(1500);
-  console.log('flash outline shown:', await page.locator('[data-testid=agent-flash]').count());
+  assert.ok(flashed, 'the changed element lights up on its card');
+  console.log('flash outline shown on the canvas card');
 
   if (process.env.REAL_CLAUDE) {
     const realHome = process.env.REAL_HOME!;

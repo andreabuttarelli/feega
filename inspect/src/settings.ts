@@ -17,6 +17,7 @@ export enum SettingKey {
   NotifyFinished = 'feegaInspect.notifyFinished',
   NotifyPermission = 'feegaInspect.notifyPermission',
   NotifyReport = 'feegaInspect.notifyReport',
+  NotifyPhone = 'feegaInspect.notifyPhone',
   RouteGenerators = 'feegaInspect.routeGenerators',
   Motion = 'feegaInspect.motion',
   AutoReplayFlows = 'feegaInspect.autoReplayFlows',
@@ -120,6 +121,7 @@ export const SETTINGS: SettingRow[] = [
   { key: SettingKey.Notifications, group: SettingGroup.Notifications, label: 'Notifications', hint: 'Tell me when an AI agent needs me while I am in another window or tab. Messages name the agent and the project, never code or prompts.', fallback: true },
   { key: SettingKey.NotifyFinished, group: SettingGroup.Notifications, label: 'Notify when an agent finishes', hint: 'Needs Notifications on.', fallback: true },
   { key: SettingKey.NotifyPermission, group: SettingGroup.Notifications, label: 'Notify when an agent needs permission', hint: 'Needs Notifications on.', fallback: true },
+  { key: SettingKey.NotifyPhone, group: SettingGroup.Notifications, label: 'Notify my phone', hint: 'Push to the Feega mobile app when an agent needs an answer, finishes, or a proposal is ready. Names the agent and the chat title, never code or prompts. Off when DO_NOT_TRACK is set.', fallback: true },
   { key: SettingKey.NotifyReport, group: SettingGroup.Notifications, label: 'Daily project report', hint: 'Once a day at most, when Feega finds something new to improve in a project. Needs Notifications on.', fallback: true },
   {
     key: SettingKey.RouteGenerators, group: SettingGroup.DevServer,
@@ -133,6 +135,12 @@ export const SETTINGS: SettingRow[] = [
     hint: 'Conversation: messages only, with one line saying what the agent is doing. Steps: adds one row per tool call. Full: everything the agent does, with its output.',
     fallback: DETAIL_DEFAULT,
     choices: Object.values(ChatDetail).map((level) => ({ value: level, label: DETAIL_RULES[level].label }))
+  },
+  {
+    key: SettingKey.AutoUpdateAgents, group: SettingGroup.Agents,
+    label: 'Update agent components',
+    hint: 'Let Feega fetch newer official Claude Code and Codex components in the background, once a day, so new models show up without a Feega update. Your own installs are never touched.',
+    fallback: true
   },
   {
     key: SettingKey.KeepRunning, group: SettingGroup.Agents,

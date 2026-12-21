@@ -243,7 +243,7 @@ describe('scrolling from the inspector', () => {
     send({ type: 'feega:scroll', dx: 0, dy: 120 });
 
     expect(scrolled).toEqual([120]);
-    expect(replies).toContainEqual({ type: 'feega:scrolled' });
+    expect(replies).toContainEqual({ type: 'feega:scrolled', y: 0 });
   });
 
   it('lands at once even when the page smooths its own scrolling', () => {

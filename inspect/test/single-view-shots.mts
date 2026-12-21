@@ -7,7 +7,7 @@ import { DARK, openPanel } from './harness.mts';
 
 const OUT = process.env.SHOTS_DIR!;
 const SITE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url));
-const MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url));
+const MODULES = process.env.FIXTURE_MODULES ?? fileURLToPath(new URL('../../node_modules', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'single-view-'));
 mkdirSync(OUT, { recursive: true });
 cpSync(SITE, root, { recursive: true });

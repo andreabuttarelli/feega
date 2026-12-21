@@ -23,6 +23,10 @@
   ],
   "crons": [
     {
+      "path": "/api/v1/push/receipts",
+      "schedule": "*/20 * * * *"
+    },
+    {
       "path": "/api/v1/billing/seats/reconcile",
       "schedule": "17 * * * *"
     },

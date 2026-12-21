@@ -1,7 +1,8 @@
 import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
+import { withFrameSize, type FrameSize } from '../../../packages/boards/src/frame';
 import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
 import { ItemKind, nextSlot, type Board, type Box, type Item } from '../../../packages/boards/src/model';
-import { ToHost, type HostMessage } from '../messages';
+import { ToHost, type HostMessage, type Pick } from '../messages';
 import { cascade, diffItems, snapshots, type Snapshots } from './board-edit';
 
 type Send = (message: HostMessage) => void;
@@ -10,7 +11,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null });
+export const boards = $state({ list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -125,6 +126,24 @@ export function place(boardId: string, boxes: ({ id: string } & Box)[], record: 
   const apply = () => boxes.forEach(({ id, ...box }) => Object.assign(board.items.find((one) => one.id === id) ?? {}, box));
   record ? mutate(board, apply) : apply();
   savePlacements(boardId, new Map(boxes.map(({ id, x, y, w, h }) => [id, { x, y, w, h }])));
+}
+
+export function setFrameSize(boardId: string, id: string, size: FrameSize) {
+  const item = boardOf(boardId)?.items.find((one) => one.id === id);
+  if (!item) {
+    return;
+  }
+  place(boardId, [{ id, x: item.x, y: item.y, w: size.w, h: size.h }], true);
+  writeContent(boardId, id, withFrameSize(item.content, size));
+}
+
+export function resizeFrame(boardId: string, id: string, size: FrameSize) {
+  const item = boardOf(boardId)?.items.find((one) => one.id === id);
+  if (!item) {
+    return;
+  }
+  place(boardId, [{ id, x: item.x, y: item.y, w: size.w, h: size.h }], true);
+  writeContent(boardId, id, withFrameSize(item.content, size));
 }
 
 export function checkpoint(boardId: string) {
@@ -293,4 +312,6 @@ export function toggleFlag(flag: 'hidden' | 'locked', id: string) {
   boards[flag] = boards[flag].includes(id) ? boards[flag].filter((one) => one !== id) : [...boards[flag], id];
 }
 
-export const revealItem = (id: string) => (boards.reveal = { id, tick: (boards.reveal?.tick ?? 0) + 1 });
+export const revealItem = (id: string, rect: Box | null = null) => (boards.reveal = { id, rect, tick: (boards.reveal?.tick ?? 0) + 1 });
+
+export const readFrameTree = (board: string, id: string): Promise<Reply> => ask({ op: 'tree', board, id });

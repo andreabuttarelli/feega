@@ -23,13 +23,21 @@ Add an item from the bar above the canvas, or paste or drop onto the canvas: an 
 
 ## Graphic frames
 
-The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920). A frame is a React component in a file of the board folder, rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build.
+The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a React component in a file of the board folder, rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build.
 
 Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to go back to the frame.
+
+A frame has a fixed size, so it has no breakpoints: every edit goes to its base style. With the frame selected, the right bar shows its width and height; change them there and the code follows.
 
 With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder.
 
 Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. Frames are React for now.
+
+## The layers tree
+
+The left bar lists the board, its items, and every element inside each frame, with the same names, icons and nesting as Layers in the page editor. The tree is there as soon as the board opens: frames are read from their files, so nothing needs to be selected or expanded first. A frame that cannot be read (a syntax error, say) shows "Can't read" on its own row, and the others are not affected. Expansion is remembered per board while the app is open.
+
+Click a row to select the element: the frame is brought into view and mounted if needed, and the right bar shows its properties. Selecting on the canvas opens and scrolls to its row. Hover a row to outline the element, and the other way round. Shift or cmd-click selects several, the eye and lock buttons hide and lock, drag reorders, and right-click opens the same menu as in Layers. Long trees scroll smoothly: only the visible rows are drawn. Native items (text, image, link, doc) have no children.
 
 ## Select and move
 

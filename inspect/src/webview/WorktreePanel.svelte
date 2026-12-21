@@ -76,12 +76,13 @@
 
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
+      event.stopPropagation();
       onclose();
     }
   }
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydowncapture={keydown} />
 
 <button type="button" class="scrim" aria-label="Close branches" data-testid="worktree-scrim" onclick={onclose}></button>
 <Tooltip.Provider delayDuration={250}>

@@ -29,8 +29,9 @@ The page view has two modes, switched with the two icons in the top bar. **Canva
 shows the device frames side by side. **Single** (one box) shows the page alone, with no canvas:
 it opens at full size, filling the space left by the bars at 100% scale, and the page scrolls by
 itself. Pick another device from the same menu Play mode uses, next to the switch, and the page
-shows cropped and centred exactly as in Play; choose Full to fill the panel again. A band at the
-bottom keeps the floating bar from covering the end of the page. Selecting, Properties and edits
+shows cropped and centred exactly as in Play; choose Full to fill the panel again. In Single the
+Talk and Ask bar docks to the bottom edge, as wide as the page view, so nothing covers the
+end of the page; Canvas keeps the floating pill. Selecting, Properties and edits
 work the same in both modes. Feega remembers the mode and the device for each project, and Single
 and Play share the device.
 

@@ -8,7 +8,7 @@
   import Maximize from '@lucide/svelte/icons/maximize';
   import TypeIcon from '@lucide/svelte/icons/type';
   import { untrack } from 'svelte';
-  import { FRAME_PRESETS, frameSource, type FrameSize } from '../../../packages/boards/src/frame';
+  import { FRAME_PRESETS, customSize, frameSource, type FrameSize } from '../../../packages/boards/src/frame';
   import { extOfImage } from '../../../packages/boards/src/kinds';
   import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
   import type { Pick } from '../messages';
@@ -23,11 +23,12 @@
   import { addItem, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, undo } from './boards-state.svelte';
   import { isTyping } from './canvas-view';
 
-  type Props = { board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void };
+  type Props = { board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void };
 
-  let { board, focus, base, picked, onpick, onexport, onedit }: Props = $props();
+  let { board, focus, base, picked, onpick, onlit, onexport, onedit }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
+  const FRAME_GAP = 120;
   const FOCUS_PAD = 220;
   const FIT_PAD = 80;
   const EMPTY_WORLD: Bounds = { x: 0, y: 0, width: 1200, height: 700 };
@@ -200,8 +201,18 @@
   }
 
   function addFrame(size: FrameSize) {
-    addItem(board.id, { kind: ItemKind.Frame, content: frameSource(size), at: landing(), size: { w: size.w, h: size.h } });
+    const frames = board.items.filter((one) => one.kind === ItemKind.Frame);
+    const edge = hull(frames);
+    const at = edge ? { x: edge.x + edge.w + FRAME_GAP + size.w / 2, y: edge.y + size.h / 2 } : landing();
+    addItem(board.id, { kind: ItemKind.Frame, content: frameSource(size), at, size: { w: size.w, h: size.h } });
     adding = null;
+  }
+
+  function submitCustom(e: SubmitEvent) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget as HTMLFormElement);
+    const size = customSize(String(form.get('w') ?? ''), String(form.get('h') ?? ''));
+    size && addFrame(size);
   }
 
   const edit = (item: Item) => VIEWS[item.kind].editable && ((boards.selected = [item.id]), (editingId = item.id));
@@ -229,9 +240,30 @@
     made && addItem(board.id, { ...made, at });
   }
 
+  const LIT_THROTTLE_MS = 80;
+  let litAt = 0;
+  let litOn = false;
+
+  function lit(host: Tile | undefined) {
+    const inHost = host && pointer && pointer.x >= host.x && pointer.x <= host.x + host.width && pointer.y >= host.y && pointer.y <= host.y + host.height;
+    if (!inHost) {
+      litOn && onlit(null);
+      litOn = false;
+
+      return;
+    }
+    if (performance.now() - litAt < LIT_THROTTLE_MS) {
+      return;
+    }
+    litAt = performance.now();
+    litOn = true;
+    onlit({ x: pointer!.x - host.x, y: pointer!.y - host.y });
+  }
+
   function tracked(e: PointerEvent) {
     const over = e.target as HTMLElement | null;
     pointer = over?.closest?.('[data-testid=board-canvas]') && !over.closest('[data-testid=board-adder]') ? worldOf(e) : null;
+    boards.inside && lit(tileOf(boards.inside));
   }
 
   function pasted(e: ClipboardEvent) {
@@ -286,7 +318,8 @@
   $effect(() => {
     const target = boards.reveal;
     const one = target && untrack(() => board.items.find((it) => it.id === target.id));
-    one && shell?.focusOn(pad(one, FOCUS_PAD));
+    const box = target?.rect ?? one;
+    box && shell?.focusOn(pad(box, FOCUS_PAD));
   });
 
   function pick(e: Event) {
@@ -349,6 +382,12 @@
         </div>
       {/if}
     {/each}
+    {#if boards.lit && boards.inside}
+      {@const host = tileOf(boards.inside)}
+      {#if host}
+        <div class="pickbox lit" data-testid="board-frame-lit" style={`left:${host.x + boards.lit.rect.x}px;top:${host.y + boards.lit.rect.y}px;width:${boards.lit.rect.width}px;height:${boards.lit.rect.height}px`}></div>
+      {/if}
+    {/if}
     {#if picked && boards.inside}
       {@const host = tileOf(boards.inside)}
       {#if host}
@@ -410,6 +449,12 @@
           {#each FRAME_PRESETS as preset (preset.id)}
             <button type="button" class="preset" data-testid="board-frame-preset" data-preset={preset.id} onclick={() => addFrame(preset)}>{preset.label} <em>{preset.w}×{preset.h}</em></button>
           {/each}
+          <form class="custom" onsubmit={submitCustom} data-testid="board-frame-custom">
+            <input name="w" type="text" inputmode="numeric" placeholder="W" aria-label="Frame width" data-testid="board-frame-w" />
+            <span>×</span>
+            <input name="h" type="text" inputmode="numeric" placeholder="H" aria-label="Frame height" data-testid="board-frame-h" />
+            <button type="submit" class="preset" data-testid="board-frame-custom-add">Add</button>
+          </form>
         </div>
       {/if}
       <input bind:this={picker} class="file" type="file" accept="image/*" aria-label="Choose an image" data-testid="board-image-input" onchange={pick} />
@@ -418,6 +463,16 @@
 </CanvasShell>
 
 <style>
+  .custom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .custom input {
+    width: 60px;
+  }
+
   .plane {
     position: absolute;
     left: 0;
@@ -479,6 +534,11 @@
     outline: calc(2px / var(--zoom)) solid var(--ui-accent);
     background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
     pointer-events: none;
+  }
+
+  .pickbox.lit {
+    outline-width: calc(1px / var(--zoom));
+    background: none;
   }
 
   .export {

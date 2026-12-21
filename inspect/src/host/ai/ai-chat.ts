@@ -12,6 +12,7 @@ import { refusalText, vet, type Run } from '../../agents/team';
 import { Reach, allows, refusalOf } from '../../agents/agent-state';
 import { PeerPrefix, peerPrompt, teamRoster, teamUpdate, type Teammate } from '../../agents/team-roster';
 import { AlertKind, alertOf, type Alert, type AlertSink } from './agent-alert';
+import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
 import { DEFAULT_EXPIRY_MS, approvalKey, approvalRow, waitText, type ApprovalRow } from '../governance/approvals';
 import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
@@ -106,7 +107,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -154,11 +155,14 @@ export type AiChatDeps = {
   memory?: (slug: string | null) => Promise<string | null>;
   archive?: ChatArchive;
   alerts: AlertSink;
+  phone?: (event: PushEvent) => void;
   runs?: ChatRuns;
   detached?: Pick<DetachedRuns, 'survey' | 'collect' | 'stop'>;
   idleMs: number;
   listed?: (agent: AcpId) => string[] | null;
 };
+
+const PUSH_OF: Record<AlertKind, PushKind> = { [AlertKind.Finished]: PushKind.Finished, [AlertKind.Permission]: PushKind.Answer };
 
 const FALLBACK_LOGIN = 'sign in to it in a terminal';
 
@@ -476,6 +480,7 @@ export function aiChat(deps: AiChatDeps) {
     const alert = alertOf(event, { agent: labelOf(record.agent), project: basename(deps.root()), chat: record.id });
     if (alert && !silenced(chat, alert)) {
       void deps.alerts.raise(alert);
+      deps.phone?.({ kind: PUSH_OF[alert.kind], agent: labelOf(record.agent), chat: record.id, ...(record.named ? { title: record.title } : {}) });
     }
     if (event.kind === AgentEventKind.Done || event.kind === AgentEventKind.Failed) {
       settledAll(record.id);
@@ -1302,6 +1307,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     chat.record.title = title.trim();
+    chat.record.named = true;
     persist();
     postChats();
   }
@@ -1422,6 +1428,7 @@ export function aiChat(deps: AiChatDeps) {
 
   return {
     rows: () => (load(), rows()),
+    activeChat: (): string | null => active,
     list: () => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });

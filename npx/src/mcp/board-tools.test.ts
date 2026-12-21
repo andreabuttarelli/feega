@@ -48,4 +48,13 @@ describe('board tools', () => {
     expect(shown[0]).toBe('/boards/show?board=b&item=i1');
     expect(shown[1]).toBe('/canvas-shot?target=board&focus=b%2Fi1');
   });
+
+  it('sizes a frame by the width and height its code states', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Posters' })) as { board: { id: string } };
+
+    const frame = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: 'export default () => <div style={{ width: 1080, height: 1350 }} />' })) as { w: number; h: number };
+
+    expect(frame).toMatchObject({ w: 1080, h: 1350 });
+  });
 });

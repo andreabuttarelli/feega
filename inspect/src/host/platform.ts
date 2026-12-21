@@ -1,4 +1,6 @@
 import type { NotifyOutcome, Outgoing } from './notify/notify-host';
+import type { PushEvent } from '../../../packages/share-protocol/src/push';
+import type { PhoneOutcome } from './push/phone-push';
 import type { GitRun } from './git-panel';
 import type { SessionRepo } from './git-session/repo';
 import type { Worktrees } from './agent-runs/worktrees';
@@ -109,6 +111,7 @@ export type Platform = Transport & {
   projects?: ProjectsApi;
   teams?: TeamsApi;
   notifyUser?: (message: Outgoing) => Promise<NotifyOutcome>;
+  notifyPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;
   share?: SharePort;
   onboarding: OnboardingStore;
   profile?: ProfileStore;

@@ -1,3 +1,4 @@
+import { ALL_SIZES } from '@feega/live-edit/breakpoints';
 import { BOARDS_DIR, ItemKind, type Item } from '../../../packages/boards/src/model';
 import { pageUrlOf } from './app-address';
 import type { Placed } from './canvas-live';
@@ -14,3 +15,5 @@ export const tilesOf = (items: Item[], board: string, base: string | null, hidde
   items
     .filter((item) => item.kind === ItemKind.Frame && !hidden.includes(item.id))
     .map((item) => ({ key: item.id, target: frameUrlOf(base, board, item), x: item.x, y: item.y, width: item.w, height: item.h, item }));
+
+export const insideTarget = (inside: string | null, outside: string | undefined): string | undefined => (inside === null ? outside : ALL_SIZES);

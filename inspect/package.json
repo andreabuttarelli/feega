@@ -182,6 +182,11 @@
           "default": true,
           "description": "Notify when an AI agent needs permission. Needs Notifications on."
         },
+        "feegaInspect.notifyPhone": {
+          "type": "boolean",
+          "default": true,
+          "description": "Push to the Feega mobile app when an agent needs an answer, finishes, or a proposal is ready. Names the agent and the chat title, never code or prompts. Off when DO_NOT_TRACK is set."
+        },
         "feegaInspect.notifyReport": {
           "type": "boolean",
           "default": true,

@@ -121,7 +121,7 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(SHOTS, 'frame-4-props.png') });
 
-  await bar.evaluate((el) => [...el.querySelectorAll('input')].find((i) => i.value.toLowerCase() === '#111111')?.setAttribute('data-probe', 'colour'));
+  await bar.evaluate((el) => [...el.querySelectorAll('input')].find((i) => /^#[0-9a-f]{6}$/i.test(i.value))?.setAttribute('data-probe', 'colour'));
   const colour = bar.locator('[data-probe=colour]');
   await colour.click({ clickCount: 3 });
   await page.keyboard.type('#2F6BFF');
@@ -130,9 +130,39 @@ try {
   const boardFiles = () => { const dir = join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!); return readdirSync(dir).filter((n) => /\.(tsx|css)$/.test(n)).map((n) => readFileSync(join(dir, n), 'utf8')).join('\n'); };
   check(/#2f6bff/i.test(boardFiles()), 'a colour changed from Properties lands in the source files of the frame');
 
+  const layoutOf = () => JSON.parse(readFileSync(join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!, 'board.json'), 'utf8')).items as { kind: string; w: number; h: number; source: string }[];
+  await page.locator('[data-testid=board-add-frame]').click();
+  await page.locator('[data-testid=board-frame-w]').fill('800');
+  await page.locator('[data-testid=board-frame-h]').fill('600');
+  await page.locator('[data-testid=board-frame-custom-add]').click();
+  await page.waitForTimeout(1500);
+  check(layoutOf().some((item) => item.kind === 'frame' && item.w === 800 && item.h === 600), 'a custom W x H adds a frame of that size');
+
+  await page.locator('[data-testid=board-fit]').click();
+  await page.waitForTimeout(700);
+  const small = page.locator('[data-testid=canvas-frame]').nth(1);
+  const smallBox = (await small.boundingBox())!;
+  await page.mouse.click(smallBox.x + smallBox.width / 2, smallBox.y + smallBox.height / 2);
+  await page.waitForTimeout(600);
+  await page.locator('[data-field=frame-width]').fill('1200');
+  await page.locator('[data-field=frame-height]').fill('630');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(2500);
+  const resized = layoutOf().find((item) => item.w === 1200 && item.h === 630);
+  check(Boolean(resized), 'the size of an existing frame changes from Properties');
+  const smallSource = resized ? readFileSync(join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!, resized.source), 'utf8') : '';
+  check(smallSource.includes('width: 1200, height: 630'), 'the code of the frame states the new size');
+  await page.screenshot({ path: join(SHOTS, 'frame-6-resized.png') });
+  await page.locator('[data-testid=board-fit]').click();
+  await page.waitForTimeout(700);
+  const firstBox = (await page.locator('[data-testid=canvas-frame]').first().boundingBox())!;
+  await page.mouse.click(firstBox.x + firstBox.width / 2, firstBox.y + firstBox.height / 2);
+  await page.waitForTimeout(400);
+
   await page.locator('[data-testid=board-fit]').click();
   await page.waitForTimeout(700);
   await page.locator('[data-testid=board-export-1]').click();
+  await page.waitForTimeout(1200);
   await page.locator('[data-testid=board-export-2]').click();
   await page.waitForTimeout(6000);
   const exportsDir = join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'exports')))!, 'exports');

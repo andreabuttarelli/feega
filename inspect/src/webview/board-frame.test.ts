@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
-import { frameFileOf, frameUrlOf, tilesOf } from './board-frame';
+import { ALL_SIZES } from '@feega/live-edit/breakpoints';
+import { frameFileOf, frameUrlOf, insideTarget, tilesOf } from './board-frame';
 
 const frame: Item = { id: 'poster', kind: ItemKind.Frame, x: 10, y: 20, w: 1080, h: 1350, author: null, source: 'poster.tsx', content: '' };
 const text: Item = { id: 'note', kind: ItemKind.Text, x: 0, y: 0, w: 200, h: 60, author: null, source: 'note.txt', content: 'hi' };
@@ -31,5 +32,14 @@ describe('graphic frames on a board', () => {
 
   it('names the file an element edit lands in', () => {
     expect(frameFileOf('launch', frame)).toBe('.feega/boards/launch/poster.tsx');
+  });
+
+  it('writes every edit inside a frame to the base style', () => {
+    expect(insideTarget('poster', 'lg')).toBe(ALL_SIZES);
+    expect(insideTarget('poster', undefined)).toBe(ALL_SIZES);
+  });
+
+  it('leaves the target alone outside a frame', () => {
+    expect(insideTarget(null, 'lg')).toBe('lg');
   });
 });

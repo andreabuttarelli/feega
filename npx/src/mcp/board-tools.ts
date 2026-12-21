@@ -3,6 +3,7 @@ import { extname, isAbsolute, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { answer as boardAnswer, type Ask, type Reply } from '../../../packages/boards/src/files';
 import { IMAGE_MIME, extOfImage, linkContent } from '../../../packages/boards/src/kinds';
+import { sizeOfFrameSource } from '../../../packages/boards/src/frame';
 import { ItemKind } from '../../../packages/boards/src/model';
 import { CanvasTarget, canvasShotQuery } from '../../../inspect/src/agents/canvas-shot';
 import { Picture, type Tool } from './tools';
@@ -16,9 +17,9 @@ const DEFAULT_AUTHOR = 'Agent';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 
-export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links and docs, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y. Positions are in canvas pixels and may be negative.';
+export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written as a React component: content is the whole .tsx file, a default export that renders one root element whose style states its pixel size as `width: <w>, height: <h>` (the frame takes that size). Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame.';
 
-const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address) or image (give file instead of content)');
+const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) or frame (content is a React .tsx file with a fixed pixel size)');
 
 const problemOf = (reply: Reply): never => {
   throw new Error(reply.ok ? 'Unexpected reply' : reply.reason);
@@ -81,7 +82,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
       input: {
         board: BOARD,
         kind: KIND,
-        content: z.string().optional().describe('Text, markdown or the https address of a link'),
+        content: z.string().optional().describe('Text, markdown, the https address of a link, or the React source of a frame'),
         file: z.string().optional().describe('For an image: a path inside the project'),
         x: z.number().optional(),
         y: z.number().optional(),
@@ -96,7 +97,8 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
           throw new Error(`A ${kind} needs content`);
         }
         const body = image?.content ?? (kind === ItemKind.Link ? linkContent(content!.startsWith('http') ? content! : `https://${content}`) : content!);
-        const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, w, h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext } })).item!;
+        const stated = kind === ItemKind.Frame ? sizeOfFrameSource(body) : null;
+        const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, w: w ?? stated?.w, h: h ?? stated?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext } })).item!;
         kind === ItemKind.Link && (await ask(project, { op: 'unfurl', board, id: added.id }).catch(() => undefined));
 
         return summary((await ask(project, { op: 'list' })).boards!.find((one) => one.id === board)!.items.find((one) => one.id === added.id) ?? added);

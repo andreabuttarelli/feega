@@ -105,4 +105,43 @@ describe('boards on disk', () => {
     expect(done.file).toBe('.feega/boards/pricing/exports/poster@2x.png');
     expect(readFileSync(join(root, done.file!), 'utf8')).toBe('png');
   });
+
+  it('reads the element tree of a frame from its file', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div><h1>Hi</h1></div>', id: 'poster' } });
+    const { tree } = await ok({ op: 'tree', board: board.id, id: 'poster' });
+
+    expect(tree).toMatchObject({ ok: true });
+    expect(tree!.ok && tree!.rows[0].children[0]).toMatchObject({ name: 'Hi', source: { file: '.feega/boards/pricing/poster.tsx', line: 1, col: 27 } });
+  });
+
+  it('reads a changed frame again and an unchanged one as the same tree', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div />', id: 'poster' } });
+    const first = await ok({ op: 'tree', board: board.id, id: 'poster' });
+    const same = await ok({ op: 'tree', board: board.id, id: 'poster' });
+    await ok({ op: 'update', board: board.id, id: 'poster', patch: { content: 'export default () => <section />' } });
+    const changed = await ok({ op: 'tree', board: board.id, id: 'poster' });
+
+    expect(same.stamp).toBe(first.stamp);
+    expect(changed.stamp).not.toBe(first.stamp);
+    expect(changed.tree!.ok && changed.tree!.rows[0].tag).toBe('section');
+  });
+
+  it('answers a broken frame with its own reason and keeps the others readable', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div><h1>x</div>', id: 'bad' } });
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div />', id: 'good' } });
+    const [bad, good] = await Promise.all([ok({ op: 'tree', board: board.id, id: 'bad' }), ok({ op: 'tree', board: board.id, id: 'good' })]);
+
+    expect(bad.tree).toMatchObject({ ok: false });
+    expect(good.tree).toMatchObject({ ok: true });
+  });
+
+  it('has no inner tree for a native item', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'one', id: 'a' } });
+
+    expect(await answer(root, { op: 'tree', board: board.id, id: 'a' })).toMatchObject({ ok: false });
+  });
 });

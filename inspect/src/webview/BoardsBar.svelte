@@ -3,41 +3,84 @@
   import Map from '@lucide/svelte/icons/map';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash-2';
+  import { untrack } from 'svelte';
+  import type { AddPlace } from '@feega/live-edit/add-node';
   import { Place } from '@feega/live-edit/move-node';
-  import { BOARDS_DIR, type Item } from '../../../packages/boards/src/model';
-  import type { LayerNode, Source } from '../messages';
+  import { Inner, KINDS } from '../../../packages/boards/src/kinds';
+  import type { Item } from '../../../packages/boards/src/model';
+  import type { LayerNode, Pick, Source } from '../messages';
   import LayersTree from './LayersTree.svelte';
   import PagesAndLayers from './PagesAndLayers.svelte';
   import { VIEWS } from './board-kinds';
+  import { boardNodes, frameRowsOf, itemSource, type InnerActions } from './board-tree';
+  import { loadTrees, trees } from './board-tree.svelte';
   import { boardOf, boards, deleteBoard, duplicate, newBoard, openBoard, removeItems, renameBoard, reorder, revealItem, toggleFlag } from './boards-state.svelte';
   import { sourceText } from './page-bridge';
   import { DEFAULT_PAGES_SHARE } from './split';
   import './tree-rows.css';
 
+  type Props = {
+    live: LayerNode[];
+    picked: Pick | null;
+    selected: Set<string>;
+    hidden: Set<string>;
+    locked: Set<string>;
+    open: Record<string, boolean>;
+    dragging: { source: Source | null; name: string; component: boolean; parentFile: string | null; hint: { id: string; place: AddPlace } | null };
+    inner: InnerActions;
+  };
+
+  let { live, picked, selected: innerSelected, hidden: innerHidden, locked: innerLocked, open, dragging, inner }: Props = $props();
+
   let share = $state(DEFAULT_PAGES_SHARE);
   let renaming = $state<string | null>(null);
   let armed = $state<string | null>(null);
   let menu = $state<{ x: number; y: number; id: string } | null>(null);
-  let open = $state<Record<string, boolean>>({});
-  const dragging = $state({ source: null as Source | null, name: '', component: false, parentFile: null as string | null, hint: null as { id: string; place: any } | null });
 
   const current = $derived(boardOf(boards.open));
-  const sourceOf = (id: string, item: Item): Source => ({ file: `${BOARDS_DIR}/${id}/${item.source}`, line: 1, col: 1 });
-  const nodes = $derived<LayerNode[]>(
-    current
-      ? [...current.items].reverse().map((item) => ({ name: VIEWS[item.kind].name(item), tag: VIEWS[item.kind].tag, display: 'block', direction: '', position: 'static', source: sourceOf(current.id, item), component: false, count: 1, instance: 0, children: [] }))
-      : []
-  );
-  const idOfSource = (source: Source): string | null => current?.items.find((item) => sourceText(sourceOf(current.id, item)) === sourceText(source))?.id ?? null;
-  const selectedKeys = $derived(new Set(current ? current.items.filter((item) => boards.selected.includes(item.id)).map((item) => sourceText(sourceOf(current.id, item))) : []));
-  const hiddenKeys = $derived(new Set(current ? current.items.filter((item) => boards.hidden.includes(item.id)).map((item) => sourceText(sourceOf(current.id, item))) : []));
-  const lockedKeys = $derived(new Set(current ? current.items.filter((item) => boards.locked.includes(item.id)).map((item) => sourceText(sourceOf(current.id, item))) : []));
+  const itemKey = (item: Item): string => sourceText(itemSource(current!.id, item));
+  const frameOf = (item: Item): boolean => KINDS[item.kind].inner === Inner.Source;
+  const liveRows = $derived.by(() => {
+    const host = current?.items.find((item) => item.id === boards.inside);
+
+    return host ? { item: host.id, rows: frameRowsOf(live, itemSource(current!.id, host).file) ?? [] } : null;
+  });
+  const nodes = $derived<LayerNode[]>(current ? boardNodes(current, trees[current.id] ?? {}, liveRows, (item) => ({ name: VIEWS[item.kind].name(item), tag: VIEWS[item.kind].tag })) : []);
+  const idOfSource = (source: Source): string | null => current?.items.find((item) => itemKey(item) === sourceText(source))?.id ?? null;
+  const ownerOf = (source: Source): string | null => current?.items.find((item) => frameOf(item) && itemSource(current.id, item).file === source.file)?.id ?? boards.inside;
+  const keysOf = (ids: string[]): Set<string> => new Set(current ? current.items.filter((item) => ids.includes(item.id)).map(itemKey) : []);
+  const insideKey = $derived(current?.items.find((item) => item.id === boards.inside) ? itemKey(current.items.find((item) => item.id === boards.inside)!) : null);
+  const selectedKeys = $derived.by(() => {
+    const keys = keysOf(boards.selected);
+    picked && insideKey && keys.delete(insideKey);
+
+    return new Set([...keys, ...innerSelected]);
+  });
+  const hiddenKeys = $derived(new Set([...keysOf(boards.hidden), ...innerHidden]));
+  const lockedKeys = $derived(new Set([...keysOf(boards.locked), ...innerLocked]));
+  const litKey = $derived(boards.lit ? sourceText(boards.lit.source) : null);
+
+  $effect(() => {
+    if (!current) {
+      return;
+    }
+    const frames = current.items.filter(frameOf).map((item) => `${item.id}\0${item.source}\0${item.content}`).join('\n');
+    void frames;
+    untrack(() => void loadTrees(current, open));
+  });
+
+  $effect(() => {
+    insideKey && (open[insideKey] = true);
+  });
 
   const show = (id: string | null) => openBoard(id);
 
-  function select(source: Source, _instance: number, e?: MouseEvent) {
+  function select(source: Source, instance: number, e?: MouseEvent) {
     const id = idOfSource(source);
     if (!id) {
+      const owner = ownerOf(source);
+      owner && inner.select(owner, source, instance, e);
+
       return;
     }
     const additive = Boolean(e?.shiftKey || e?.metaKey || e?.ctrlKey);
@@ -45,9 +88,22 @@
     additive || revealItem(id);
   }
 
+  function hover(source: Source | null, instance: number) {
+    const id = source ? idOfSource(source) : null;
+    const owner = source && !id ? ownerOf(source) : null;
+    boards.hover = id ?? owner;
+    owner && inner.hover(owner, source, instance);
+    source || inner.hover(null, null, 0);
+  }
+
   function move(from: Source, to: Source, place: Place) {
     const a = idOfSource(from);
     const b = idOfSource(to);
+    if (!a && !b) {
+      inner.move(from, to, place);
+
+      return;
+    }
     if (!current || !a || !b || a === b) {
       return;
     }
@@ -59,15 +115,24 @@
 
   const toggle = (flag: 'hidden' | 'locked', source: Source) => {
     const id = idOfSource(source);
-    id && toggleFlag(flag, id);
+    id ? toggleFlag(flag, id) : inner.toggle(flag, source);
   };
 
-  function context(source: Source, _instance: number, at: { x: number; y: number }) {
+  function context(source: Source, instance: number, at: { x: number; y: number }) {
     const id = idOfSource(source);
-    if (id) {
-      boards.selected.includes(id) || (boards.selected = [id]);
-      menu = { ...at, id };
+    if (!id) {
+      const owner = ownerOf(source);
+      owner && inner.context(owner, source, instance, at);
+
+      return;
     }
+    boards.selected.includes(id) || (boards.selected = [id]);
+    menu = { ...at, id };
+  }
+
+  function remove(source: Source, instance: number) {
+    const id = idOfSource(source);
+    id ? current && removeItems(current.id, [id]) : inner.remove(source, instance);
   }
 
   const act = (run: () => void) => (run(), (menu = null));
@@ -114,7 +179,7 @@
     <div class="head"><h3 class="title">{current ? current.title : 'Layers'}</h3></div>
     {#if current}
       <div role="tree" aria-label="Board items" data-testid="board-items">
-        <LayersTree {nodes} picked={null} selected={selectedKeys} {open} onselect={select} onhover={(source) => (boards.hover = source ? idOfSource(source) : null)} onopen={noop} onmove={move} onusage={noop} {dragging} hidden={hiddenKeys} locked={lockedKeys} ontoggle={toggle} oncontext={context} onadd={noop} onfocus={noop} ondelete={(source) => current && removeItems(current.id, [idOfSource(source) ?? ''])} />
+        <LayersTree {nodes} {picked} selected={selectedKeys} lit={litKey} {open} onselect={select} onhover={hover} onopen={noop} onmove={move} onusage={noop} {dragging} hidden={hiddenKeys} locked={lockedKeys} ontoggle={toggle} oncontext={context} onadd={noop} onfocus={noop} ondelete={remove} />
       </div>
     {:else}
       <p class="hint">Open a board to see its items.</p>

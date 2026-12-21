@@ -3,6 +3,7 @@ import type { ShareVisibility } from './share-port';
 import { githubMenuOf, githubSettingsUrl, type PullState } from './github-account';
 import type { FigmaApi, FigmaStatus, ImportedTokens } from './figma-import';
 import type { AppToolsApi, AppsApi, AppsListing } from './apps-host';
+import { PhoneOutcome, type PushEvent } from '../../../packages/share-protocol/src/push';
 import { inviteApi } from './invite/invite-api';
 import { Surface } from '@feega/site-text/service';
 import type { TeamApi, TeamDraft } from './content/team-mode';
@@ -179,6 +180,15 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       await call<unknown>(Verb.Post, `/orgs/${orgId}/team`, { op: 'invite', email, role });
 
       return { email, ok: true };
+    },
+    pushPhone: async (events: PushEvent[]): Promise<PhoneOutcome> => {
+      try {
+        const { outcome } = await call<{ outcome?: string }>(Verb.Post, '/me/push', { events });
+
+        return Object.values(PhoneOutcome).find((known) => known === outcome) ?? PhoneOutcome.Unavailable;
+      } catch (error) {
+        return error instanceof CloudError && error.failure === CloudFailure.NotSignedIn ? PhoneOutcome.Muted : PhoneOutcome.Unavailable;
+      }
     },
     teams: async () => (await call<{ orgs: Team[] }>(Verb.Get, '/orgs')).orgs,
     chooseTeam: (orgId: string) => call<unknown>(Verb.Put, '/orgs/active', { org_id: orgId }),

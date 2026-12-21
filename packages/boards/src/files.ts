@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { IMAGE_MIME, KINDS, extOfImage, parseLink } from './kinds';
+import { stampedTree, type Stamped } from './frame-tree';
+import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { unfurl, type Fetch } from './unfurl';
 import { BOARDS_DIR, ItemKind, LAYOUT_FILE, isSafeId, nextSlot, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
 
@@ -19,9 +20,10 @@ export type Ask =
   | { op: 'order'; board: string; ids: string[] }
   | { op: 'remove'; board: string; ids: string[] }
   | { op: 'unfurl'; board: string; id: string }
+  | { op: 'tree'; board: string; id: string }
   | { op: 'export'; board: string; id: string; scale: number; png: string };
 
-export type Reply = { ok: true; boards?: Board[]; board?: Board; item?: Item; file?: string } | { ok: false; reason: string };
+export type Reply = { ok: true; boards?: Board[]; board?: Board; item?: Item; file?: string; tree?: Stamped; stamp?: string } | { ok: false; reason: string };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
@@ -191,6 +193,20 @@ async function unfurled(root: string, board: string, id: string, fetcher: Fetch)
   return update(root, board, id, { content: JSON.stringify(await unfurl(fetcher, link)) });
 }
 
+async function innerTree(root: string, board: string, id: string): Promise<Reply> {
+  const layout = await readLayout(root, board);
+  const placed = layout?.items.find((one) => one.id === id);
+  if (!placed) {
+    return fail(layout ? 'This item does not exist' : UNKNOWN_BOARD);
+  }
+  if (KINDS[placed.kind].inner !== Inner.Source) {
+    return fail('This item has no inner tree');
+  }
+  const tree = stampedTree(await contentOf(root, board, placed), join(BOARDS_DIR, board, placed.source));
+
+  return { ok: true, tree, stamp: tree.stamp };
+}
+
 const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
   switch (ask.op) {
     case 'list':
@@ -219,6 +235,8 @@ const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
       return removeItems(root, ask.board, ask.ids);
     case 'unfurl':
       return unfurled(root, ask.board, ask.id, fetcher);
+    case 'tree':
+      return innerTree(root, ask.board, ask.id);
     case 'export':
       return exported(root, ask.board, ask.id, ask.scale, ask.png);
   }
@@ -249,8 +267,8 @@ export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork)
   if (ask.op === 'add' && ask.item.id !== undefined && !isSafeId(ask.item.id)) {
     return fail(UNSAFE);
   }
-  if (ask.op === 'list') {
-    return run(root, ask, fetcher);
+  if (ask.op === 'list' || ask.op === 'tree') {
+    return run(root, ask, fetcher).catch((error) => fail(error instanceof Error ? error.message : String(error)));
   }
 
   return serial(`${root}:${board ?? 'boards'}`, () => run(root, ask, fetcher)).catch((error) => fail(error instanceof Error ? error.message : String(error)));

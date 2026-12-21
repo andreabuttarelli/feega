@@ -29,14 +29,17 @@ export enum Surface {
   Bare = 'bare'
 }
 
-type ModeSpec = { label: string; layout: Layout; scroll: ScrollBehaviour; frameHeight: FrameHeight; surface: Surface };
+export enum BottomBar {
+  Floating = 'floating',
+  Docked = 'docked'
+}
+
+type ModeSpec = { label: string; layout: Layout; scroll: ScrollBehaviour; frameHeight: FrameHeight; surface: Surface; bar: BottomBar };
 
 export const PAGE_MODES: Record<PageMode, ModeSpec> = {
-  [PageMode.Canvas]: { label: 'Canvas', layout: Layout.SideBySide, scroll: ScrollBehaviour.PansCanvas, frameHeight: FrameHeight.Page, surface: Surface.Canvas },
-  [PageMode.Single]: { label: 'Single', layout: Layout.Staged, scroll: ScrollBehaviour.InsideFrame, frameHeight: FrameHeight.Stage, surface: Surface.Bare }
+  [PageMode.Canvas]: { label: 'Canvas', layout: Layout.SideBySide, scroll: ScrollBehaviour.PansCanvas, frameHeight: FrameHeight.Page, surface: Surface.Canvas, bar: BottomBar.Floating },
+  [PageMode.Single]: { label: 'Single', layout: Layout.Staged, scroll: ScrollBehaviour.InsideFrame, frameHeight: FrameHeight.Stage, surface: Surface.Bare, bar: BottomBar.Docked }
 };
-
-export const BAR_CLEAR_PX = 72;
 
 const DEFAULT_DEVICE = Size.Full;
 
@@ -51,7 +54,7 @@ const staged = (frames: CanvasFrame[], device: Device, area: Stage): Placed => {
   if (!template) {
     return { frames: [], view: null };
   }
-  const stage = { w: area.w, h: Math.max(area.h - BAR_CLEAR_PX, 1) };
+  const stage = { w: area.w, h: Math.max(area.h, 1) };
   const box = stageOf(device.size, device.custom, stage, Immersion.Off);
   const height = stage.h / box.scale;
   const frame: CanvasFrame = { ...template, key: frameKey(template.route, device.size), size: device.size, x: 0, y: 0, width: box.width, height, pageHeight: height };

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
 import { AdapterState, AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
 import { chatFiles, type ChatFiles } from '../chats/chat-files';
@@ -55,6 +56,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
   let clock = 1000;
   let ids = 0;
   const raised: Alert[] = [];
+  const phoned: PushEvent[] = [];
   const cleared: string[] = [];
   const installs: AcpId[] = [];
   const launched: Launch[] = [];
@@ -105,6 +107,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
     created: (chats, live) => void created.push([chats, live]),
     configured: (category, value) => void configured.push([category, value]),
     alerts: { raise: async (alert) => void raised.push(alert), clear: (id) => void cleared.push(id) },
+    phone: (event) => void phoned.push(event),
     images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
     attachments: (dir, id, files) => placeFiles({ root: dir, chat: id, files }),
     mcp: (_chat, agent) => (mcpFor.push(agent), [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]),
@@ -118,7 +121,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -920,6 +923,46 @@ describe('alerts for the user who is away', () => {
     t.chat.answer(ask.kind === AgentEventKind.Permission ? ask.id : '', null);
 
     expect(t.cleared).toEqual(['chat-1']);
+    await done(t, 1);
+    t.chat.close();
+  });
+});
+
+describe('events for the phone', () => {
+  it('names the agent and the chat, never the title taken from the prompt', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('hello secret-prompt', null);
+    await done(t, 1);
+
+    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1' }]);
+    expect(JSON.stringify(t.phoned)).not.toContain('secret-prompt');
+    t.chat.close();
+  });
+
+  it('adds the title once the user named the chat', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode);
+    t.chat.rename('chat-1', 'Header work');
+    await t.chat.send('hello', null);
+    await done(t, 1);
+
+    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1', title: 'Header work' }]);
+    t.chat.close();
+  });
+
+  it('sends an answer event when an agent asks for permission', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode);
+    void t.chat.send(`write ${t.root}/a.txt`, null);
+    await eventually(() => t.phoned.length === 1);
+
+    expect(t.phoned[0]).toMatchObject({ kind: PushKind.Answer, agent: 'OpenCode', chat: 'chat-1' });
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission)!;
+    t.chat.answer(ask.kind === AgentEventKind.Permission ? ask.id : '', null);
     await done(t, 1);
     t.chat.close();
   });
