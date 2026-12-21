@@ -44,11 +44,11 @@ const board = page.frameLocator('[data-testid=board-page]');
 await page.waitForTimeout(2500);
 await page.getByText('skip', { exact: true }).click({ timeout: 2000 }).catch(() => undefined);
 await page.locator('[data-testid=flows-mode]').click();
-await page.locator('[data-testid=boards-switch]').waitFor();
+await page.locator('[data-testid=boards-list]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
 await shot('1-flows-board-list');
 
-await page.locator('[data-testid=board-tab][data-board=pricing-redesign]').click();
+await page.locator('[data-testid=board-row][data-board=pricing-redesign]').click();
 await page.locator('[data-testid=board-page]').waitFor();
 await page.waitForTimeout(SETTLE_MS);
 await shot('2-board-mixed-items');
@@ -64,7 +64,10 @@ await page.waitForTimeout(500);
 await shot('4-board-text-editing');
 await page.keyboard.press('Escape');
 
-await page.locator('[data-testid=board-tab-map]').click();
+await page.locator('[data-testid=board-item-row][data-item=promo]').click();
+await page.waitForTimeout(SETTLE_MS);
+await shot('4b-left-bar-item-focus');
+await page.locator('[data-testid=board-map]').click();
 await page.waitForTimeout(800);
 await page.locator('[data-testid=rail-agent]').first().click();
 await page.locator('[data-testid=ai-state][aria-label=Ready]').waitFor({ timeout: 15_000 });

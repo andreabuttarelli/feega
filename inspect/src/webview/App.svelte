@@ -267,9 +267,9 @@ import { canvasSurface } from './canvas-surface';
   import { canvasShotOf, type ShotWorld } from './canvas-shot-plan';
   import { drawShot } from './canvas-shot-draw';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
-  import BoardSwitch from './BoardSwitch.svelte';
+  import BoardsBar from './BoardsBar.svelte';
   import BoardCanvas from './BoardCanvas.svelte';
-  import { boards, linkNav, newBoard, openBoard, pickOnBoard } from './boards-state.svelte';
+  import { boards, linkNav, openBoard, pickOnBoard } from './boards-state.svelte';
   import { boardOf } from './boards-mock';
   import { deviceChoice, deviceModeOf, pageCommand } from './flow-devices.svelte';
   import SiteChecks from './SiteChecks.svelte';
@@ -1018,6 +1018,7 @@ import { canvasSurface } from './canvas-surface';
   const LEFT_COLUMN: Record<LeftPanel, () => number> = {
     [LeftPanel.Collections]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
     [LeftPanel.Tables]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
+    [LeftPanel.Boards]: () => leftPx,
     [LeftPanel.Editor]: () => (bare && !beside ? 0 : leftPx),
     [LeftPanel.Changes]: () => (bare && !beside ? 0 : leftPx),
     [LeftPanel.None]: () => 0
@@ -1027,6 +1028,7 @@ import { canvasSurface } from './canvas-surface';
     [RightPanel.Preview]: () => previewPx,
     [RightPanel.None]: () => 0
   };
+  const boardsBar = $derived(row.left === LeftPanel.Boards || (boards.open !== null && shown === ViewKind.PagesCanvas && row.left === LeftPanel.Editor));
   const RAIL_PX = 48;
   let agentWidth = $state(DEFAULT_CHAT_PX);
   let overlayWidth = $state(DEFAULT_CHAT_PX);
@@ -4701,7 +4703,7 @@ import { canvasSurface } from './canvas-surface';
     <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
     <button type="button" class="branch-pill" title="Branches and worktrees" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.open} onclick={() => (worktrees.open = !worktrees.open)}><GitBranchIcon size={13} /><span>{worktrees.active}</span></button>
     </div>
-    {#if shown === ViewKind.PagesCanvas && (pageFocus === null || boards.open !== null)}<div class="tb-flows"><BoardSwitch boards={boards.list} open={boards.open} onopen={(id) => (pickOnBoard(null), openBoard(id))} onnew={newBoard} />{#if boards.open === null}<span class="tb-gap"></span><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button>{/if}</div>{/if}
+    {#if shown === ViewKind.PagesCanvas && pageFocus === null && boards.open === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
     <div class="tb-center">
     {#if !hides(Part.TopBar)}
     {#if !hides(Part.Navigation)}
@@ -4744,7 +4746,9 @@ import { canvasSurface } from './canvas-surface';
     </div>
   </header>
   <aside class="left" class:closed={listed ? cmsLeftClosed : leftClosed}>
-    {#if row.left === LeftPanel.Tables}
+    {#if boardsBar}
+      <BoardsBar />
+    {:else if row.left === LeftPanel.Tables}
       <DataBar lists={dataLists} selection={dataAt} onpick={pickData} onmove={(dragged, onto) => writeNav({ ...nav, views: movedBefore(dataLists.views.map((v) => v.id), dragged, onto) })} />
     {:else if row.left === LeftPanel.Collections}
       <CollectionsBar pages={contentPages} views={dataViews} dots={pageDotsNow} selection={cmsAt} sets={collectionSets} onset={(id) => (cmsAt = { kind: CollectionKind.Entries, id })} onpage={pickPage} onview={openView} onlink={(link) => external.link(link)} />
@@ -5554,10 +5558,6 @@ import { canvasSurface } from './canvas-surface';
   .tb-center {
     flex: 0 1 var(--toolbar-center-max);
     min-width: auto;
-  }
-
-  .tb-gap {
-    width: 20px;
   }
 
   .tb-flows {
