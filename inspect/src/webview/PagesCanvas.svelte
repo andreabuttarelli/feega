@@ -45,6 +45,7 @@
   import Breadcrumb from './Breadcrumb.svelte';
   import { BRIDGE_READY, KEY, Mode, REST, type HostMessage, type Pick } from '../messages';
   import { restsNow } from './frame-rest';
+  import { DoubleClick, afterDoubleClick } from './double-click-edit';
   import ExampleField from './ExampleField.svelte';
   import { FocusKind, landingOf, type FlowsFocus } from './flows-focus';
   import RecordedFlows from './RecordedFlows.svelte';
@@ -1202,6 +1203,8 @@
   const pickIn = (frame: CanvasFrame, e: MouseEvent, mode: PickMode): Promise<boolean> =>
     picks.choose(frame.key, pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width), mode);
 
+  let pointerActions = 0;
+
   async function clicked(frame: CanvasFrame, e: MouseEvent) {
     if (heldClick || tool === Mode.Navigate) {
       return;
@@ -1214,8 +1217,9 @@
       return;
     }
     selected = frame.key;
+    const action = ++pointerActions;
     const found = await pickIn(frame, e, e.shiftKey ? PickMode.Toggle : PickMode.Replace);
-    if (!found && !e.shiftKey) {
+    if (!found && !e.shiftKey && action === pointerActions) {
       picks.clear();
     }
   }
@@ -1242,15 +1246,15 @@
       return;
     }
     const at = pointInCard({ x: e.clientX, y: e.clientY }, (e.currentTarget as HTMLElement).getBoundingClientRect(), frame.width);
-    if (!(await picks.choose(frame.key, at, e.shiftKey ? PickMode.Add : PickMode.Replace))) {
-      openFrame(frame);
-      return;
-    }
-    if (focus !== null) {
-      selected = frame.key;
-      await tick();
-      onedit(at);
-    }
+    pointerActions++;
+    await afterDoubleClick({
+      target: focus === null ? DoubleClick.Overview : DoubleClick.Page,
+      select: () => (selected = frame.key),
+      choose: () => picks.choose(frame.key, at, e.shiftKey ? PickMode.Add : PickMode.Replace),
+      settle: tick,
+      edit: () => onedit(at),
+      open: () => openFrame(frame)
+    });
   }
 
   type Reorder = { frame: CanvasFrame; box: DOMRect; pick: Pick; active: boolean };
