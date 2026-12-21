@@ -38,7 +38,9 @@ const connected = (path: string): Promise<Socket | null> =>
     socket.once('error', () => resolve(null));
   });
 
-type Pending = Map<number, (error: string | null) => void>;
+type Answer = { error: string | null; injected: boolean };
+
+type Pending = Map<number, (answer: Answer) => void>;
 
 export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
   const reach = async (files: RunFiles, within: number): Promise<Socket | null> => {
@@ -106,16 +108,24 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
       let counter = 0;
       const pending: Pending = new Map();
 
-      const request = (build: (rid: number) => Command): Promise<string | null> =>
+      const asked = (build: (rid: number) => Command): Promise<Answer> =>
         new Promise((done) => {
           const rid = ++counter;
           pending.set(rid, done);
           send(socket, build(rid));
         });
 
+      const request = async (build: (rid: number) => Command): Promise<string | null> => (await asked(build)).error;
+
       const reported = async (work: Promise<string | null>) => {
         const error = await work;
         error !== null && deps.emit({ kind: AgentEventKind.Failed, reason: error });
+      };
+
+      const steer = async (prompt: string, images: Picture[] = []): Promise<boolean> => {
+        const { error, injected } = await asked((rid) => ({ op: Op.Steer, rid, prompt, images }));
+
+        return error === null && injected;
       };
 
       const served = async (frame: Extract<Message, { frame: Frame.File }>) => {
@@ -135,6 +145,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
         seen: () => seen,
         send: (prompt: string, images: Picture[] = []) => reported(request((rid) => ({ op: Op.Send, rid, prompt, images, policy: deps.policy() }))),
         cancel: () => reported(request((rid) => ({ op: Op.Cancel, rid }))),
+        ...(ready.steers && { steer }),
         answer: (id, optionId) => send(socket, { op: Op.Answer, id, optionId }),
         setMode: (id) => reported(request((rid) => ({ op: Op.Mode, rid, id }))),
         setConfig: (id, value) => reported(request((rid) => ({ op: Op.Config, rid, id, value }))),
@@ -161,7 +172,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
           deps.emit(frame.event, frame.n);
         },
         [Frame.Reply]: (frame) => {
-          pending.get(frame.rid)?.(frame.error ?? null);
+          pending.get(frame.rid)?.({ error: frame.error ?? null, injected: frame.injected === true });
           pending.delete(frame.rid);
         },
         [Frame.File]: (frame) => void served(frame),
@@ -181,7 +192,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
 
         const dropped = 'the agent supervisor stopped';
         hello ? deps.emit({ kind: AgentEventKind.Failed, reason: dropped }) : reject(new Error(dropped));
-        pending.forEach((done) => done(null));
+        pending.forEach((done) => done({ error: null, injected: false }));
         pending.clear();
       });
 
