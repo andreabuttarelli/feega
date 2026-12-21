@@ -232,6 +232,8 @@ import { chatFacts } from './memory/chat-facts';
 import { chatFilesOf } from './chats/chat-files';
 import { memoryHost } from './memory/memory-host';
 import { notifyHost } from './notify/notify-host';
+import { newlyReady, phonePush, phonePushEnabled } from './push/phone-push';
+import { PushKind } from '../../../packages/share-protocol/src/push';
 import { agentRuns, type Applied, type Authorship } from './agent-runs/runs';
 import type { Delta, Worktrees } from './agent-runs/worktrees';
 import { viewAsker } from './view-ask';
@@ -649,9 +651,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const skillsAsked = skillInbox({ root: () => root, show: (skills) => void post({ kind: ToView.SkillProposals, skills }), fail: (text) => void platform.notify(text) });
 
   const chatsOnDisk = chatFilesOf(() => root);
+  const phone = phonePush({
+    deliver: platform.notifyPhone ?? null,
+    enabled: () => phonePushEnabled(process.env, platform.settings()[SettingKey.NotifyPhone] === true),
+    looking: (chat) => platform.alerts?.looking?.() === true && ai.activeChat() === chat,
+    after: (ms, run) => void setTimeout(run, ms).unref(),
+    now: Date.now
+  });
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
     alerts: agentAlerts,
+    phone,
     root: () => root,
     env: platform.ai?.env ?? (() => machineEnv()),
     open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always ? detached.open : openAcpAgent)(launch, deps)),
@@ -1105,8 +1115,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const pageVariantsShown = async (refused?: string) => post({ kind: ToView.PageVariants, view: await pageVariantsNow.view(), refused });
   const proposalsNow = proposalInbox(() => root, { has: async (id) => (await listVariants(root)).some((m) => m.id === id), apply: (id) => pageVariantsNow.apply(id), discard: (id) => pageVariantsNow.discard(id) });
+  const proposalsKnown = new Set<string>();
+  let proposalsPrimed = false;
   const proposalsShown = async (refused?: string) => {
     const proposals = await proposalsNow.ready();
+    newlyReady(proposalsKnown, proposals, proposalsPrimed).forEach((each) => phone({ kind: PushKind.Proposal, agent: each.agent, proposal: each.id }));
+    proposalsPrimed = true;
     post({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(root, proposals, await proposalsNow.decided()) });
   };
   const sessionStart = new Date().toISOString();
