@@ -23,9 +23,11 @@ Add an item from the bar above the canvas, or paste or drop onto the canvas: an 
 
 ## Graphic frames
 
-The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920). A frame is a React component in a file of the board folder, rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build.
+The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a React component in a file of the board folder, rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build.
 
 Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to go back to the frame.
+
+A frame has a fixed size, so it has no breakpoints: every edit goes to its base style. With the frame selected, the right bar shows its width and height; change them there and the code follows.
 
 With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder.
 

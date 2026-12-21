@@ -60,13 +60,22 @@ function write(context: CanvasRenderingContext2D, text: string, x: number, y: nu
   });
 }
 
-async function paint(context: CanvasRenderingContext2D, item: Item) {
+export type FrameShot = (item: Item) => Promise<string | null>;
+
+async function paint(context: CanvasRenderingContext2D, item: Item, frameShot: FrameShot) {
   const inner = { x: item.x + PAD, y: item.y + PAD, w: item.w - PAD * 2, h: item.h - PAD * 2 };
   if (item.kind === ItemKind.Text) {
     return write(context, item.content, item.x, item.y, item.w, item.h, BODY_PX, INK);
   }
   if (item.kind === ItemKind.Image) {
     const image = await load(item.content);
+    image && context.drawImage(image, item.x, item.y, item.w, item.h);
+
+    return;
+  }
+  if (item.kind === ItemKind.Frame) {
+    const png = await frameShot(item);
+    const image = png ? await load(png.startsWith('data:') ? png : `${PNG_PREFIX}${png}`) : null;
     image && context.drawImage(image, item.x, item.y, item.w, item.h);
 
     return;
@@ -88,7 +97,7 @@ async function paint(context: CanvasRenderingContext2D, item: Item) {
   write(context, item.content.replace(/^#+\s*/gm, ''), inner.x, inner.y, inner.w, inner.h, SMALL_PX + 2, INK);
 }
 
-export async function boardShot(board: Board | null, focus: string | null): Promise<CanvasShotReply> {
+export async function boardShot(board: Board | null, focus: string | null, frameShot: FrameShot): Promise<CanvasShotReply> {
   if (!board) {
     return { png: null, note: NO_BOARD };
   }
@@ -113,7 +122,7 @@ export async function boardShot(board: Board | null, focus: string | null): Prom
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
   for (const item of items) {
-    await paint(context, item);
+    await paint(context, item, frameShot);
   }
 
   return { png: canvas.toDataURL('image/png').slice(PNG_PREFIX.length), note: null };

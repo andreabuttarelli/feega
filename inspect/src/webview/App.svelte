@@ -277,9 +277,12 @@ import { canvasSurface } from './canvas-surface';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
   import BoardsBar from './BoardsBar.svelte';
   import BoardCanvas from './BoardCanvas.svelte';
-  import { boardOf, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, revealItem, saveExport } from './boards-state.svelte';
+  import { ItemKind, type Item } from '../../../packages/boards/src/model';
+  import { boardOf, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, revealItem, saveExport, setFrameSize } from './boards-state.svelte';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
+  import { insideTarget } from './board-frame';
+  import FrameSizeBox from './FrameSizeBox.svelte';
   import { deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
   import PageModeSwitch from './PageModeSwitch.svelte';
   import { BottomBar, PAGE_MODES as VIEW_MODES, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
@@ -470,7 +473,11 @@ import { canvasSurface } from './canvas-surface';
   const shownRoute = $derived(withoutLocale(route, localeCodes));
   let pageFocus = $state<string | null>(null);
   let pickedCard = $state<string | null>(null);
+  let shotFrame = $state<string | null>(null);
   const pageFrame = () => {
+    if (shotFrame !== null) {
+      return insideFrameOf(shotFrame);
+    }
     if (boards.inside !== null) {
       return insideFrameOf(boards.inside);
     }
@@ -560,6 +567,12 @@ import { canvasSurface } from './canvas-surface';
   const selectedKeys = $derived(new Set(selection.refs.map((r) => sourceText(r.source))));
   const selectionId = $derived(selection.refs.map(keyOf).join(' '));
   const several = $derived(selection.refs.length > 1);
+  const pickedFrame = $derived.by(() => {
+    const only = boards.selected.length === 1 ? boards.selected[0] : null;
+    const item = boardOf(boards.open)?.items.find((one) => one.id === only);
+
+    return shown === ViewKind.PagesCanvas && boards.inside === null && item?.kind === ItemKind.Frame ? item : null;
+  });
   const barShown = $derived(barSelection(mode, { picked, several }));
 
   function setSingle(pick: Pick | null) {
@@ -1574,7 +1587,7 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => next.route !== route && go(next.route));
   });
   const frameScope = $derived(shown === ViewKind.PagesCanvas ? frameTarget(reach, picked?.viewport ?? null, breakpoints) : null);
-  const target = $derived(frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width));
+  const target = $derived(insideTarget(boards.inside, frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width)));
   const reachBadge = $derived(badgeText(breakpoints, target, fit.width, frameScope?.device));
   const deviceTarget = () => (frameScope && rangeOf(frameScope.target) ? frameScope.target : undefined);
   $effect(() => {
@@ -3032,7 +3045,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Reviews]: (m) => personasShared.noted(m.notes),
     [ToView.DesignFindings]: designFound,
     [ToView.SwarmCmd]: (m) => toHost({ kind: ToHost.SwarmCmdDone, id: m.id, reply: runCmd(swarmDock, m.cmd) }),
-    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => (isTileAsk(ask) ? canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask) : boardShot(boardOf(shotTargetOf(ask.focus).board), shotTargetOf(ask.focus).item)), replayFlow: flows.replayWhenFree }).then(toHost),
+    [ToView.AgentAsk]: (m) => void answerAsk(m, { capture: shoot, context: () => (aiContext === null ? null : withImpact(aiContext, impact)), changes: () => changes, file: fileAsks.ask, sources: sourcesOf, canvasShot: (ask) => (isTileAsk(ask) ? canvasShotOf({ world: () => flowsCanvas?.shotWorld() ?? null, draw: drawShot }, ask) : boardShot(boardOf(shotTargetOf(ask.focus).board), shotTargetOf(ask.focus).item, frameShotOf)), replayFlow: flows.replayWhenFree }).then(toHost),
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
@@ -4403,9 +4416,19 @@ import { canvasSurface } from './canvas-surface';
     }
   };
 
+  async function frameImage(item: Item, scale: number): Promise<string | null> {
+    shotFrame = item.id;
+    const png = await bridge.capture(null, 0, { selector: COMPONENT_ROOT, fit: exportScaleFit(item, scale) });
+    shotFrame = null;
+
+    return png;
+  }
+
+  const frameShotOf = (item: Item) => frameImage(item, 1);
+
   async function exportFrame(id: string, scale: number) {
     const item = boardOf(boards.open)?.items.find((one) => one.id === id);
-    const png = item && boards.open ? await bridge.capture(null, 0, { selector: COMPONENT_ROOT, fit: exportScaleFit(item, scale) }) : null;
+    const png = item && boards.open ? await frameImage(item, scale) : null;
     const file = png && boards.open ? await saveExport(boards.open, id, scale, png) : null;
     showToast(file ? `Exported ${file}` : 'The export failed');
   }
@@ -5148,6 +5171,9 @@ import { canvasSurface } from './canvas-surface';
         {#if mount && viewing === View.Focus && mount.controls.length}
           <ComponentProps controls={mount.controls} values={mount.values} grid={showGrid} {variants} dynamic={mount.dynamic} apply={{ ready: Boolean(applyPlan), usage: Boolean(focus?.usage), skipped: applyPlan?.skipped ?? [] }} onchange={setProp} ongrid={setGrid} onapply={applyToPage} closed={sectionsClosed} ontoggle={toggleSection} touched={mount.touched} env={propEnv} />
         {/if}
+        {#if pickedFrame && !picked}
+          <FrameSizeBox size={{ w: pickedFrame.w, h: pickedFrame.h }} onsize={(size) => setFrameSize(boards.open!, pickedFrame.id, size)} />
+        {/if}
         {#if several}
           <div class="what" data-testid="multi-selection">
             <strong>{selection.refs.length} elements selected</strong>
@@ -5178,7 +5204,7 @@ import { canvasSurface } from './canvas-surface';
             <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · <button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
             {#if authored(picked.classes)}<code class="classes">{authored(picked.classes)}</code>{/if}
           </div>
-          <BreakpointBar badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />
+          {#if boards.inside === null}<BreakpointBar badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />{/if}
           {#if classInfo}
             <div class="scope editing" data-testid="class-editing">
               <span class="editing-label">{editingLabel(classInfo)}</span>

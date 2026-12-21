@@ -10,7 +10,24 @@ export const FRAME_PRESETS: FramePreset[] = [
 
 export const DEFAULT_FRAME: FrameSize = { w: 1080, h: 1350 };
 
+export const MAX_FRAME_EDGE = 8000;
+
 const SIZE = /width:\s*(\d+),\s*height:\s*(\d+)/;
+
+const edgeOf = (text: string): number | null => {
+  const edge = Math.round(Number(text.trim()));
+
+  return text.trim() !== '' && edge >= 1 && edge <= MAX_FRAME_EDGE ? edge : null;
+};
+
+export const customSize = (w: string, h: string): FrameSize | null => {
+  const width = edgeOf(w);
+  const height = edgeOf(h);
+
+  return width === null || height === null ? null : { w: width, h: height };
+};
+
+export const withFrameSize = (code: string, { w, h }: FrameSize): string => code.replace(SIZE, `width: ${w}, height: ${h}`);
 
 export const sizeOfFrameSource = (code: string): FrameSize | null => {
   const found = SIZE.exec(code);

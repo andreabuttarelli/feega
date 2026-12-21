@@ -1,4 +1,5 @@
 import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
+import { withFrameSize, type FrameSize } from '../../../packages/boards/src/frame';
 import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
 import { ItemKind, nextSlot, type Board, type Box, type Item } from '../../../packages/boards/src/model';
 import { ToHost, type HostMessage, type Pick } from '../messages';
@@ -125,6 +126,24 @@ export function place(boardId: string, boxes: ({ id: string } & Box)[], record: 
   const apply = () => boxes.forEach(({ id, ...box }) => Object.assign(board.items.find((one) => one.id === id) ?? {}, box));
   record ? mutate(board, apply) : apply();
   savePlacements(boardId, new Map(boxes.map(({ id, x, y, w, h }) => [id, { x, y, w, h }])));
+}
+
+export function setFrameSize(boardId: string, id: string, size: FrameSize) {
+  const item = boardOf(boardId)?.items.find((one) => one.id === id);
+  if (!item) {
+    return;
+  }
+  place(boardId, [{ id, x: item.x, y: item.y, w: size.w, h: size.h }], true);
+  writeContent(boardId, id, withFrameSize(item.content, size));
+}
+
+export function resizeFrame(boardId: string, id: string, size: FrameSize) {
+  const item = boardOf(boardId)?.items.find((one) => one.id === id);
+  if (!item) {
+    return;
+  }
+  place(boardId, [{ id, x: item.x, y: item.y, w: size.w, h: size.h }], true);
+  writeContent(boardId, id, withFrameSize(item.content, size));
 }
 
 export function checkpoint(boardId: string) {
