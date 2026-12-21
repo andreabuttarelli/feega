@@ -35,6 +35,19 @@ const WRITTEN = 'written by the agent\n';
 const chunk = (text) => ({ sessionId: SESSION, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } });
 
 let cancelled = null;
+let cancelNow = false;
+let wakeOnCancel = null;
+
+const pause = (ms) =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, Number(ms));
+    wakeOnCancel = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+  });
+
+const endOf = () => (cancelNow ? 'cancelled' : 'end_turn');
 
 const announce = (cx, toolCallId, path) =>
   cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId, title: `Edit ${path}`, kind: 'edit', status: 'in_progress', locations: [{ path: join(process.cwd(), path) }] } });
@@ -227,6 +240,36 @@ const handlers = {
     await cx.client.notify(methods.client.session.update, chunk('end'));
     return 'end_turn';
   },
+  steps: async (cx, ms) => {
+    for (const word of ['one', 'two', 'three']) {
+      await cx.client.notify(methods.client.session.update, chunk(word));
+      await pause(ms);
+      if (cancelNow) {
+        break;
+      }
+    }
+    return endOf();
+  },
+  slowwrite: async (cx, ms) => {
+    await announce(cx, 'disk-1', 'w.txt');
+    await pause(ms);
+    if (!cancelNow) {
+      put(join(process.cwd(), 'w.txt'));
+    }
+    await finish(cx, 'disk-1');
+    await cx.client.notify(methods.client.session.update, chunk('after'));
+    await pause(ms);
+    return endOf();
+  },
+  subagent: async (cx, ms) => {
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call', toolCallId: 'task-1', title: 'Audit', kind: 'think', status: 'in_progress', rawInput: { description: 'Audit', subagent_type: 'general-purpose' }, _meta: { claudeCode: { toolName: 'Task' } } } });
+    await cx.client.notify(methods.client.session.update, chunk('working'));
+    await pause(ms);
+    await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'tool_call_update', toolCallId: 'task-1', status: cancelNow ? 'failed' : 'completed' } });
+    await cx.client.notify(methods.client.session.update, chunk('joined'));
+    await pause(ms);
+    return endOf();
+  },
   park: async (cx) => {
     await cx.client.notify(methods.client.session.update, chunk('parked'));
     return new Promise((resolve) => (cancelled = resolve));
@@ -287,6 +330,7 @@ const CAN_LOAD = process.argv.includes('load');
 const PROMPT_LOG = process.argv.find((arg) => arg.startsWith('log='))?.slice('log='.length);
 const TAKES_IMAGES = process.argv.includes('images');
 const STEERS = process.argv.includes('steering');
+const REFUSES_STEER = process.argv.includes('refuse-steer');
 let running = 0;
 let mcpServers = [];
 let directories = [];
@@ -329,7 +373,7 @@ if (flagValue('received')) {
 const app = agent({ name: 'fake' })
   .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { additionalDirectories: {} }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
   .onRequest('_session/steering', (params) => params, async (cx) => {
-    if (running === 0) {
+    if (running === 0 || REFUSES_STEER) {
       return { outcome: 'promptRequired', reason: 'noRunningTurn' };
     }
     await cx.client.notify(methods.client.session.update, chunk(`steered: ${textOf(cx.params.prompt).split('\n').pop()}`));
@@ -389,12 +433,17 @@ const app = agent({ name: 'fake' })
     const [name, arg] = text.split('\n').pop().replace(PEER_PREFIX, '').split(' ');
     const handler = text.includes(REVIEW_MARK) ? handlers.review : (handlers[name] ?? handlers.hello);
     running += 1;
+    cancelNow = false;
     try {
       return { stopReason: await handler(cx, arg) };
     } finally {
       running -= 1;
     }
   })
-  .onNotification(methods.agent.session.cancel, () => cancelled?.('cancelled'));
+  .onNotification(methods.agent.session.cancel, () => {
+    cancelNow = true;
+    wakeOnCancel?.();
+    cancelled?.('cancelled');
+  });
 
 app.connect(ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)));

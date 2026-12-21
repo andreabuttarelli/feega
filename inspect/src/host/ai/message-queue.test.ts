@@ -65,6 +65,6 @@ describe('the message queue', () => {
   it('shows the thread what is queued without the image bytes', () => {
     const png = { mimeType: 'image/png', data: 'a' };
 
-    expect(viewOf([entry('a', 'one', { images: [png], files: [{ name: 'x', path: '/x' }] })])).toEqual([{ id: 'a', text: 'one', images: 1, files: 1 }]);
+    expect(viewOf([entry('a', 'one', { images: [png], files: [{ name: 'x', path: '/x' }] })], true)).toEqual([{ id: 'a', text: 'one', images: 1, files: 1, atNextStep: true }]);
   });
 });

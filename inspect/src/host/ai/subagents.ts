@@ -57,6 +57,8 @@ export function subagentTracker(now: () => number) {
 
     ended,
 
+    running: (chat: string): boolean => [...table.values()].some((one) => one.chat === chat),
+
     list: (): SubagentView[] => [...table.values()].sort((a, b) => a.startedAt - b.startedAt)
   };
 }

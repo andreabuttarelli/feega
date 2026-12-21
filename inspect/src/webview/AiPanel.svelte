@@ -121,6 +121,8 @@
   const COPIED_MS = 1200;
   const STATUS_AVATAR_PX = 18;
   const FALLBACK_AGENT = 'agent';
+  const QUEUED_NEXT_STEP = 'Sending at next step…';
+  const QUEUED_NEXT_TURN = 'Queued';
 
   function copyCode(event: MouseEvent) {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy]');
@@ -741,7 +743,7 @@
     {#if thinking}<div class="thinking" data-testid="ai-thinking" aria-label="Thinking"><span></span><span></span><span></span></div>{/if}
     {#each store.queue as queued (queued.id)}
       <div class="user queued" data-testid="ai-queued">
-        <span class="queued-label">Queued</span>
+        <span class="queued-label">{queued.atNextStep ? QUEUED_NEXT_STEP : QUEUED_NEXT_TURN}</span>
         {#if rewriting === queued.id}
           <textarea class="queued-edit" rows="2" aria-label="Edit queued message" data-testid="ai-queued-input" bind:value={rewritten} onkeydown={(e) => onQueuedKey(e, queued.id)} use:focusOnMount></textarea>
         {:else}

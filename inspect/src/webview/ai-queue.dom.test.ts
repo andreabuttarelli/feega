@@ -15,13 +15,13 @@ import { ai } from './ai-state.svelte';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
-const open = (state: AiState, queue: { id: string; text: string }[] = []) => {
+const open = (state: AiState, queue: { id: string; text: string; atNextStep?: boolean }[] = []) => {
   const tohost = vi.fn<(message: HostMessage) => void>();
   ai.agents = [{ id: 'claude', label: 'Claude Code', installed: true } as never];
   ai.agent = 'claude';
   ai.state = state;
   ai.items = [{ kind: ItemKind.User, text: 'first', context: null }];
-  ai.queue = queue.map((q) => ({ ...q, images: 0, files: 0 }));
+  ai.queue = queue.map((q) => ({ atNextStep: false, ...q, images: 0, files: 0 }));
   mounted = mount(AiPanel, { target: document.body, props: { context: null, tohost, capture: async () => null } });
   flushSync();
 
@@ -53,6 +53,20 @@ afterEach(() => {
   ai.agent = null;
   ai.agents = [];
   ai.state = AiState.Idle;
+});
+
+describe('the queued bubble', () => {
+  it('says it is sending at the next step when the agent takes messages mid-turn', () => {
+    open(AiState.Busy, [{ id: 'a', text: 'also the footer', atNextStep: true }]);
+
+    expect(document.querySelector('[data-testid="ai-queued"] .queued-label')?.textContent).toBe('Sending at next step…');
+  });
+
+  it('says queued when the message waits for the turn to end', () => {
+    open(AiState.Busy, [{ id: 'a', text: 'also the footer' }]);
+
+    expect(document.querySelector('[data-testid="ai-queued"] .queued-label')?.textContent).toBe('Queued');
+  });
 });
 
 describe('the composer while the agent works', () => {

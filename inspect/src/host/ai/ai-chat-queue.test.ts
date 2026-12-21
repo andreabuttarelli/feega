@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { aiChat, type ChatRecord } from './ai-chat';
 import { imageStore } from './image-store';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
-import { AgentEventKind, type OpenAgent } from './agent-session';
+import { AgentEventKind, INTERRUPTED, ToolStatus, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ItemKind } from './transcript';
 import { Policy } from './permission-policy';
@@ -80,7 +80,7 @@ function setup(flags: string[] = []) {
     }
   };
 
-  return { chat, sent, events, queued, queues, said, dones, users, received, saved: () => stored };
+  return { root, chat, sent, events, queued, queues, said, dones, users, received, saved: () => stored };
 }
 
 const busyOn = async (t: ReturnType<typeof setup>, text = TURN) => {
@@ -224,5 +224,130 @@ describe('an agent that takes input mid-turn', () => {
     await eventually(() => t.dones() >= 1);
 
     expect(t.users()).toEqual(['echo idle']);
+  });
+});
+
+const toolsOf = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Tool ? [e.tool] : []));
+
+const interrupted = (t: ReturnType<typeof setup>) => t.events().some((e) => e.kind === AgentEventKind.Done && e.reason === INTERRUPTED);
+
+const stepsAt = (t: ReturnType<typeof setup>, word: string) => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === word);
+
+describe('a steering agent', () => {
+  it('gets the message while the turn runs, with nothing queued and no second prompt', async () => {
+    const t = setup(['steering']);
+    await busyOn(t, 'steps 300');
+
+    await t.chat.send('please also do this', null);
+    await eventually(() => t.said().includes('steered:'));
+
+    expect(t.dones()).toBe(0);
+    expect(t.queues().flat()).toEqual([]);
+    expect(t.received()).toHaveLength(1);
+    await eventually(() => t.dones() >= 1);
+  });
+
+  it('is interrupted at the next step when the steer is refused', async () => {
+    const t = setup(['steering', 'refuse-steer']);
+    await busyOn(t, 'steps 300');
+
+    await t.chat.send('echo late news', null);
+    await eventually(() => t.dones() >= 2);
+
+    expect(t.received()).toHaveLength(2);
+    expect(t.received().at(-1)!).toContain('echo late news');
+    expect(stepsAt(t, 'three')).toBe(false);
+  });
+});
+
+describe('an agent that cannot take input mid-turn', () => {
+  it('is cancelled at the next step and resumed with the merged messages', async () => {
+    const t = setup();
+    await busyOn(t, 'steps 300');
+
+    await t.chat.send('echo first', null);
+    await t.chat.send('and second', null);
+    await eventually(() => t.dones() >= 2);
+
+    const resumed = t.received().at(-1)!;
+    expect(t.received()).toHaveLength(2);
+    expect(resumed).toMatch(/interrupted/i);
+    expect(resumed).toContain('echo first\n\nand second');
+    expect(stepsAt(t, 'three')).toBe(false);
+    expect(t.queued()).toEqual([]);
+  });
+
+  it('puts the delivered messages in the thread where they were delivered, after what the agent had said', async () => {
+    const t = setup();
+    await busyOn(t, 'steps 300');
+    await t.chat.send('echo first', null);
+    await t.chat.send('and second', null);
+    await eventually(() => t.dones() >= 2);
+
+    const items = t.saved()[0]!.items;
+    const kinds = items.map((i) => i.kind);
+    const delivered = items.findIndex((i) => i.kind === ItemKind.User && i.text.includes('and second'));
+
+    expect(interrupted(t)).toBe(true);
+    expect(t.users()).toEqual(['steps 300', 'echo first\n\nand second']);
+    expect(kinds.indexOf(ItemKind.Agent)).toBeLessThan(delivered);
+    expect(items.some((i) => i.kind === ItemKind.Note)).toBe(false);
+  });
+
+  it('does not cut a file write in half, and interrupts once the write is done', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    void t.chat.send('slowwrite 400', null);
+    await eventually(() => toolsOf(t).some((tool) => tool.status === ToolStatus.Running));
+
+    await t.chat.send('echo after the write', null);
+    await eventually(() => t.dones() >= 2);
+
+    expect(interrupted(t)).toBe(true);
+    expect(existsSync(join(t.root, 'w.txt'))).toBe(true);
+    expect(toolsOf(t).at(-1)!.status).toBe(ToolStatus.Done);
+    expect(t.received().at(-1)!).toContain('echo after the write');
+  });
+
+  it('never cancels while a subagent is running in the turn', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    void t.chat.send('subagent 500', null);
+    await eventually(() => t.said().includes('working'));
+
+    await t.chat.send('echo mind the subagent', null);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    expect(t.received()).toHaveLength(1);
+    expect(t.queued().map((q) => q.text)).toEqual(['echo mind the subagent']);
+
+    await eventually(() => t.dones() >= 2);
+    expect(t.said()).toContain('joined');
+    expect(interrupted(t)).toBe(true);
+    expect(toolsOf(t).some((tool) => tool.status === ToolStatus.Failed)).toBe(false);
+    expect(t.received().at(-1)!).toContain('echo mind the subagent');
+  });
+
+  it('delivers in the order the messages were sent', async () => {
+    const t = setup();
+    await busyOn(t, 'steps 300');
+
+    await t.chat.send('b-one', null);
+    await t.chat.send('b-two', null);
+    await t.chat.send('b-three', null);
+    await eventually(() => t.dones() >= 2);
+
+    expect(interrupted(t)).toBe(true);
+    expect(t.received().at(-1)!).toContain('b-one\n\nb-two\n\nb-three');
+  });
+
+  it('shows the queued message as sent at the next step', async () => {
+    const t = setup();
+    await busyOn(t, 'steps 300');
+
+    await t.chat.send('echo first', null);
+
+    expect(t.queued().map((q) => q.atNextStep)).toEqual([true]);
+    await eventually(() => t.dones() >= 2);
   });
 });
