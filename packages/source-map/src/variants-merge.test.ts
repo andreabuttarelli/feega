@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -169,5 +169,26 @@ describe('a proposal is a change from a known base, not a copy of the file', () 
 
     expect(await applyPlan(root, id)).toEqual({ ok: false, conflicts: [CSS] });
     expect((await listVariants(root))[0].base[CSS]).toBeTruthy();
+  });
+
+  it('treats the base as unknown when the file moved after the variant was created', async () => {
+    const root = project({ [CSS]: STYLE });
+    const made = await createVariant(root, { name: 'Late', routes: ['/'] });
+    writeFileSync(join(root, CSS), bolder);
+    const later = new Date(Date.now() + 5000);
+    utimesSync(join(root, CSS), later, later);
+
+    await writeOverride(root, made.id, CSS, softer);
+
+    expect(await applyPlan(root, made.id)).toEqual({ ok: false, conflicts: [CSS] });
+    expect(textOf(root)).toBe(bolder);
+  });
+
+  it('still applies a file nobody touched since the variant was created', async () => {
+    const root = project({ [CSS]: STYLE });
+    const made = await createVariant(root, { name: 'Calm', routes: ['/'] });
+    await writeOverride(root, made.id, CSS, softer);
+
+    expect(await applyPlan(root, made.id)).toMatchObject({ ok: true });
   });
 });

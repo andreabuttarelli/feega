@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { mergeThreeWay } from './three-way.ts';
 
@@ -18,7 +18,7 @@ export enum VariantError {
   Unknown = 'unknown variant'
 }
 
-export type Manifest = { id: string; name: string; routes: string[]; base: Record<string, string | null>; createdAt: number; shared: boolean };
+export type Manifest = { id: string; name: string; routes: string[]; base: Record<string, string | null>; createdAt: number; shared: boolean; unsure?: string[] };
 
 export type PlanChange = { path: string; before: string; after: string };
 
@@ -137,7 +137,8 @@ export async function writeOverride(root: string, id: string, file: string, cont
   }
   if (!(clean in manifest.base)) {
     const began = await read(join(root, clean));
-    await saveManifest(root, { ...manifest, base: { ...manifest.base, [clean]: hashOf(began) } });
+    const moved = Math.floor((await stat(join(root, clean)).catch(() => null))?.mtimeMs ?? 0) > manifest.createdAt;
+    await saveManifest(root, { ...manifest, base: { ...manifest.base, [clean]: hashOf(began) }, unsure: moved ? [...(manifest.unsure ?? []), clean] : manifest.unsure });
     await keepBase(root, id, clean, began);
   }
 
@@ -175,6 +176,9 @@ async function baseOf(root: string, id: string, file: string, hash: string | nul
 async function carryOnto(root: string, manifest: Manifest, file: string): Promise<boolean> {
   const current = await read(join(root, file));
   const began = manifest.base[file] ?? null;
+  if (manifest.unsure?.includes(file)) {
+    return current !== null && current === (await overrideOf(root, manifest.id, file));
+  }
   if (hashOf(current) === began) {
     return true;
   }
