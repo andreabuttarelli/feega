@@ -56,8 +56,8 @@ describe('billing page, Feega credits', () => {
   it('splits the balance into this month and extra when there is a plan', () => {
     const body = html({ ...FREE, credits: subscribed });
 
-    expect(body).toContain('300 this month');
-    expect(body).toContain('1,234 extra');
+    expect(body).toContain('300 left this month');
+    expect(body).toContain('1,234 extra credits');
     expect(body).toContain('Current plan');
     expect(body).toContain('data-testid="credits-plan-cancel"');
   });
