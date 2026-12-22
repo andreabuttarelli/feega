@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MessageOrigin, ToHost, type HostMessage } from '../../messages';
 import { askFirst } from './ask-first';
 import { EMPTY_BOOK, type Book } from './book';
-import { fixesOffer, panelSend, teamOffers } from './panel';
+import { fixesOffer, panelSend } from './panel';
 
 type Sending = Extract<HostMessage, { kind: ToHost.AiSend }>;
 
@@ -50,17 +50,6 @@ describe('opening the editor with problems found', () => {
     expect(tasks).toEqual([]);
   });
 
-  it('the team start asks for each role the same way', async () => {
-    const { asks, said, tasks } = setup();
-    const offers = teamOffers({ kind: ToHost.AgentTasks, tasks: [{ slug: 'designer', text: 'Start.', offer: 'a design pass', connect: [] }, { slug: 'developer', text: 'Check.', offer: 'a check of errors' }] });
-
-    for (const offer of offers) {
-      await asks.propose(offer);
-    }
-
-    expect(said).toEqual(['I would start with a design pass. Go ahead? About 40k tokens.', 'I would start with a check of errors. Go ahead? About 40k tokens.']);
-    expect(tasks).toEqual([]);
-  });
 });
 
 describe('the answer typed in the agent chat', () => {

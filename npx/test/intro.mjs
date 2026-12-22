@@ -4,15 +4,15 @@ const SIGN_IN_WAIT_MS = { darwin: 8000 };
 const SKIP_RETRY_MS = 100;
 
 export async function skipOnboarding(page) {
-  while ((await page.getByRole('alertdialog').count()) > 0) {
-    await page.keyboard.press('Escape');
+  const skip = page.getByTestId('welcome-skip');
+  while ((await skip.count()) > 0) {
+    await skip.click();
     await page.waitForTimeout(SKIP_RETRY_MS);
   }
 }
 
 export async function dismissIntro(page) {
-  await page.getByRole('alertdialog').waitFor({ timeout: ONBOARDING_MS }).then(() => skipOnboarding(page), () => undefined);
-  await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+  await page.getByTestId('welcome').waitFor({ timeout: ONBOARDING_MS }).then(() => skipOnboarding(page), () => undefined);
 
   const signInMs = SIGN_IN_WAIT_MS[process.platform] ?? 0;
   if (signInMs === 0) {

@@ -74,13 +74,17 @@ export function pointTools(show: Show, chat?: string): Record<string, Tool> {
   };
 }
 
+const POINT_WAIT_MS = 150;
+
+const soon = () => new Promise((done) => setTimeout(done, POINT_WAIT_MS));
+
 export function autoPoint(tools: Record<string, Tool>, show: Show, chat?: string): Record<string, Tool> {
   const tell = (spot: Spot, input: Given) => show(pointQuery(spot, chat), named(input.project)).catch(() => undefined);
 
   const shown = (tool: Tool, { before, after }: AutoSpot): Tool => ({
     ...tool,
     run: async (input: Given) => {
-      void tell(before(input), input);
+      await Promise.race([tell(before(input), input), soon()]);
       const reply = await tool.run(input);
       after && void tell(after(input, (reply ?? {}) as Given), input);
 

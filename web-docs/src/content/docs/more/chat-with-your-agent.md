@@ -11,7 +11,7 @@ It works in the VS Code extension and in `npx feega`.
 
 ## Agents ask first
 
-Anything an agent starts without you typing it is a proposal, never work. That covers the problems found when the project opens, the team's first steps after onboarding, [wakeups](/editing/proactive-agents/) and [routines](/editing/routines/) that fire on a schedule, a signal, a webhook or a GitHub event.
+Anything an agent starts without you typing it is a proposal, never work. That covers the problems found when the project opens, [the first setup](/getting-started/first-opening/), [wakeups](/editing/proactive-agents/) and [routines](/editing/routines/) that fire on a schedule, a signal, a webhook or a GitHub event.
 
 Feega only looks, with what it already has: the page checks, the cached facts, no model run. Then the agent leaves one short message in its own chat, and on Telegram if you linked it:
 

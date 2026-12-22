@@ -32,7 +32,7 @@
   import { typingGuard } from './typing-guard';
   import { Click, NONE, Surface, clickOf, contains, extend, keyOf, only, primary, refOf, siblingsOf, toggle, visibleRows, type Selection } from './selection';
   import type { SupportItem } from '../support';
-  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, Onboarding, OnboardingOutcome, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
+  import { DriftScope, IgnoreOp, type Ignored, AccountState, type AgentId, CloudAction, type CloudState, Mode, OnboardingStep, Move, ServerAction, ServerReach, Slot, ShareState, ReviewState, VerdictKind, type ChangeRow, type DesignItem, type DriftView, type TextDriftView, type FontChoice, type LayerNode, type LibraryEntry, type Palette, ServerState, TalkState, type ServerInfo, type SignInView, type DevStop, Styling, TabRow, ToHost, ToView, WebviewUsage, type AdapterRow, type Impact, type ImpactAsk, type Pick, type Prefs, type Source, type ViewMessage } from '../messages';
   import { desktopShell, fromHost, hostKind, inCloud, inVscode, onSessionEnded, onWrite, request, toHost } from './host';
   import { setPendingErrorSink } from './pending';
   import SessionEnded from './SessionEnded.svelte';
@@ -190,7 +190,6 @@
   import type { AppOffer } from '../host/app-offers';
   import { cardsOf } from './plugin-browser';
   import OnboardingDialog from './Onboarding.svelte';
-  import OnboardingFlow from './OnboardingFlow.svelte';
   import ProfileAsk from './ProfileAsk.svelte';
   import WelcomeCard from './WelcomeCard.svelte';
   import { openConnectors } from './connectors.svelte';
@@ -203,8 +202,6 @@
   import type { AgentPoint } from '../agents/agent-point';
   import { Place as WorkPlace } from '../agents/agent-place-kind';
   import { FRESH, GOALS, Goal, Phase as WelcomePhase, type Facts, type Welcome } from '../welcome/welcome';
-  import AgentTour from './AgentTour.svelte';
-  import { TASKS, taskTextOf } from './onboarding-tasks';
   import StarPrompt from './StarPrompt.svelte';
   import { STAR_URL, starVisible } from '../star-prompt';
   import { TELEMETRY_DOCS_URL } from '../telemetry-docs';
@@ -400,7 +397,6 @@ import { canvasSurface } from './canvas-surface';
   import AiPanel from './AiPanel.svelte';
   import { aiDraft } from './ai-state.svelte';
   import { siteChecks } from './site-checks.svelte';
-  import { REPORT_SETTLE_MS, settled } from './onboarding-settle.svelte';
   import { frameworkName } from '@feega/dev-run/run-plan';
   import { partialReport, projectReport, reportSummary, type ProjectReport } from './project-report';
   import { fixBatch, ledgerAfter, ledgerOf, nextRuns, providerOf, type Ledger } from './proactive';
@@ -828,7 +824,6 @@ import { canvasSurface } from './canvas-surface';
   let checksOpen = $state(false);
   const fullReport = $derived(projectReport(siteChecks.problems(pages)));
   const liveReport = $derived(partialReport(siteChecks.problems(pages)));
-  const settledReport = settled(() => liveReport, REPORT_SETTLE_MS);
   let prefsHeard = $state(false);
   let ledger: Ledger = { day: '', runs: {}, keys: [] };
   let fixesHeld = $state(false);
@@ -1430,7 +1425,6 @@ import { canvasSurface } from './canvas-surface';
   let github = $state<GithubMenu | null>(null);
   let profileView = $state<ProfileView | null>(null);
   let teamInvited = $state<InviteResult[] | null>(null);
-  let onboarding = $state(Onboarding.Seen);
   let welcome = $state.raw<Welcome>({ ...FRESH, phase: WelcomePhase.Closed });
   let welcomed = $state(false);
   function accountAction(kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) {
@@ -1475,44 +1469,11 @@ import { canvasSurface } from './canvas-surface';
 
   let reopened = $state(false);
 
-  function finishOnboarding(outcome: OnboardingOutcome) {
-    onboarding = Onboarding.Seen;
-    toHost({ kind: ToHost.OnboardingDone, outcome });
-  }
-
-  const onboardingPlan = $derived(
-    settledReport.value
-      ? nextRuns(settledReport.value, ledger, localDay()).map(({ agent, fixes }) => ({ name: roster.defs.find((def) => def.slug === agent)?.name ?? agent, count: fixes.length }))
-      : []
-  );
-  const onboardingFacts = $derived({ framework: frameworkName(serverInfo?.framework), pages: pages.length, fonts: palette.fonts, colours: palette.tokens.length });
-  const designerAvatar = () => document.querySelector<HTMLElement>(`[data-testid="rail-agent"][data-slug="${QUICK_ASK_SLUG}"]`);
-  const hasProvider = $derived(providerOf(ai.agent, ai.agents) !== null);
-  const DESIGN_PASS_ASK = 'Review the design of this project: spacing, hierarchy, copy and accessibility. Keep the changes small and say what you changed.';
-
-  let touring = $state(false);
-
-  function startTeam() {
-    showView(ViewKind.Editor);
-    setMode(Mode.Navigate);
-    fixesHeld = false;
-    if (providerOf(ai.agent, ai.agents) !== null && role !== Role.Client) {
-      toHost({ kind: ToHost.AgentTasks, tasks: TASKS.map(({ slug, offer, connect }) => ({ slug, text: taskTextOf(slug), offer, connect })) });
-    }
-    touring = true;
-  }
-
   function openDesigner() {
     const designer = roster.defs.find((def) => def.slug === QUICK_ASK_SLUG);
     if (designer) {
       pickRailAgent(designer);
     }
-  }
-
-  function approveFixes() {
-    fixesHeld = false;
-    startFixes(liveReport, FixStart.Run);
-    openDesigner();
   }
 
   function askAgentFromBar() {
@@ -1564,15 +1525,6 @@ import { canvasSurface } from './canvas-surface';
 
     return () => window.removeEventListener('pointerdown', click, true);
   });
-
-  function startDesignPass() {
-    const provider = providerOf(ai.agent, ai.agents);
-    if (provider !== null) {
-      toHost({ kind: ToHost.AiSend, text: DESIGN_PASS_ASK, context: null, images: [], run: provider as AcpId, slug: QUICK_ASK_SLUG });
-    }
-    fixesHeld = false;
-    openDesigner();
-  }
 
   const FACTS_WAIT_MS = 1500;
   let factsDue = $state(false);
@@ -1705,11 +1657,6 @@ import { canvasSurface } from './canvas-surface';
     [WorkPlace.Board]: (made) => (pickSwitch(SwitchMode.Flows), openBoard(made ?? null)),
     [WorkPlace.Data]: (made) => (pickSwitch(SwitchMode.Data), made && pickData({ kind: DataKind.Dashboard, id: made }))
   };
-
-  function heardOnboarding(state: Onboarding) {
-    onboarding = state;
-    fixesHeld = state === Onboarding.Pending;
-  }
 
   let stalled = $state(false);
   let stallReported = false;
@@ -3344,7 +3291,6 @@ import { canvasSurface } from './canvas-surface';
     [ToView.BoardViews]: (m) => adoptViews(m.board, m.entries),
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
-    [ToView.Onboarding]: (m) => heardOnboarding(m.state),
     [ToView.Welcome]: (m) => heardWelcome(m.welcome),
     [ToView.BoardsReply]: (m) => heardBoards(m.id, m),
     [ToView.BoardsChanged]: () => boardsChanged(),
@@ -5852,15 +5798,9 @@ import { canvasSurface } from './canvas-surface';
   </nav>
 {/if}
 
-{#if onboarding === Onboarding.Pending}
-  <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} plan={onboardingPlan} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} oncontinue={startTeam} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
-{/if}
 <AgentImportAsk found={agentImport.found} asked={agentImport.asked} blocked={welcome.phase !== WelcomePhase.Closed || followable.length > 0 || reopened || (shown === ViewKind.PagesCanvas && !!boardOf(boards.open)) || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
-{#if touring}
-  <AgentTour ondismiss={() => (touring = false)} />
-{/if}
 {#if reopened}
-  <OnboardingDialog start={reopened ? OnboardingStep.Agents : OnboardingStep.Welcome} {account} profile={profileView} invited={teamInvited} oninvite={(invite) => toHost({ kind: ToHost.TeamInvite, ...invite })} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind, provider) => toHost(kind === ToHost.SignIn ? { kind, provider } : { kind })} onsupport={external.support} onstep={heardStep} ondone={reopened ? () => (reopened = false) : finishOnboarding} />
+  <OnboardingDialog start={OnboardingStep.Agents} {account} profile={profileView} invited={teamInvited} oninvite={(invite) => toHost({ kind: ToHost.TeamInvite, ...invite })} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind, provider) => toHost(kind === ToHost.SignIn ? { kind, provider } : { kind })} onsupport={external.support} onstep={heardStep} ondone={() => (reopened = false)} />
 {/if}
 
 <style>

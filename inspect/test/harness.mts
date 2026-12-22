@@ -59,7 +59,7 @@ import { memoryProfileStore } from '../src/host/profile-store.ts';
 import { memoryHost } from '../src/host/memory/memory-host.ts';
 import { routineHost } from '../src/host/routines/host.ts';
 import { askHost } from '../src/host/ask-first/ask-host.ts';
-import { fixesOffer, panelSend, teamOffers } from '../src/host/ask-first/panel.ts';
+import { fixesOffer, panelSend } from '../src/host/ask-first/panel.ts';
 import { rowOf } from '../src/host/routines/rows.ts';
 import { profileChoices } from '../src/host/profile-usage.ts';
 import { startFor } from '../../src/lib/onboarding/profile.ts';
@@ -690,9 +690,6 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.Propose && asks) {
       await asks.propose(fixesOffer(m as unknown as Parameters<typeof fixesOffer>[0]));
-    }
-    if (m.kind === ToHost.AgentTasks && asks) {
-      await Promise.all(teamOffers(m as unknown as Parameters<typeof teamOffers>[0]).map((offer) => asks.propose(offer)));
     }
     if (m.kind === ToHost.AgentRunApprove) {
       await runs?.approve(m.id as string);

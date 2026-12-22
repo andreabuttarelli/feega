@@ -17,7 +17,7 @@ The session is stored on your machine in `~/.config/feega/session.json`, readabl
 
 ## Two quick questions
 
-The editor asks everyone, signed in or not, with a card in the corner. **What do you do?** (Developer, Designer, Marketing, Product, Founder or Other) and **Where do you work?** (Freelance, Agency, Startup, Company or Personal project) take one tap each. For an agency or a company a third tap asks the team size. An optional last question asks how you found Feega. The answers decide where you start: freelancers and agencies are pointed to [Invite a client](/more/invite-client/) and Feega Studio, everyone else to the editor basics.
+The editor asks everyone, signed in or not, in the chat with your first agent, after the setup or after your first edit. **What do you do?** (Developer, Designer, Marketing, Product, Founder or Other) and **Where do you work?** (Freelance, Agency, Startup, Company or Personal project) take one tap each. For an agency or a company a third tap asks the team size. An optional last question asks how you found Feega. The answers decide where you start: freelancers and agencies are pointed to [Invite a client](/more/invite-client/) and Feega Studio, everyone else to the editor basics.
 
 Skip is always there. If you skip, Feega asks once more after a week and never again. Answers are saved on your machine in `~/.feega/profile.json`. When you sign in they are sent to your account, unless the account already has answers: those are never overwritten.
 

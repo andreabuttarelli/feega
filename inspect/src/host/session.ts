@@ -57,7 +57,7 @@ import { StructureOp } from '@feega/live-edit/structure';
 import type { SupportItem } from '../support';
 import { starPromptAllowed } from './star-prompt';
 import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
-import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
+import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { findFiles } from './find-files';
@@ -100,7 +100,7 @@ import { eventNamesOf } from './routines/trigger-words';
 import { ROUTINES_DIR } from './routines/store';
 import { approveWake, wakePorts } from './wake/wake-host';
 import { askHost } from './ask-first/ask-host';
-import { fixesOffer, panelSend, teamOffers } from './ask-first/panel';
+import { fixesOffer, panelSend } from './ask-first/panel';
 import { externalOffers } from './external-offers';
 import { externalPages } from './external-pages';
 import { externalFront } from './external-front';
@@ -360,11 +360,6 @@ enum Replay {
   History
 }
 
-const ONBOARDING_OUTCOME: Record<OnboardingOutcome, string> = {
-  [OnboardingOutcome.Finished]: 'completed',
-  [OnboardingOutcome.Skipped]: 'skipped'
-};
-
 const STRUCTURE_TARGETS: Partial<Record<EditKind, string>> = {
   [EditKind.Structure]: 'markup',
   [EditKind.Template]: 'library_insert'
@@ -390,11 +385,6 @@ const IMPACT_CLASS: Partial<Record<ImpactKind, string>> = {
 };
 
 const ONBOARDING_MCP_CHOICE = 'mcp';
-
-const ONBOARDING_END: Record<OnboardingOutcome, UsageKind> = {
-  [OnboardingOutcome.Finished]: UsageKind.OnboardingFinished,
-  [OnboardingOutcome.Skipped]: UsageKind.OnboardingSkipped
-};
 
 const IDLE_AGENT_MS = 10 * 60 * 1000;
 
@@ -820,7 +810,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const profile = profileHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), store: platform.profile ?? memoryProfileStore(), now: Date.now, shown: (view) => post({ kind: ToView.Profile, profile: view }), invited: (results) => post({ kind: ToView.TeamInvited, results }), onanswered: (answers) => profileChoices(answers).forEach((choice) => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'completed', choice })), onskipped: () => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'skipped' }) });
   const github = githubHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (menu) => post({ kind: ToView.Github, menu }), openExternal: platform.openExternal });
   let lastImpact: string | undefined;
-  let onboardingStep: string | undefined;
   let welcomePhase: WelcomePhase | null = null;
   usage?.begin();
 
@@ -2665,8 +2654,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.WelcomeLater]: (m) => void welcome.later(m.ask),
     [ToHost.WelcomeFinish]: () => void welcome.finish(),
     [ToHost.WelcomeClose]: () => void welcome.close(),
-    [ToHost.OnboardingStep]: (m) => ((onboardingStep = m.step), usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
-    [ToHost.OnboardingDone]: (m) => (onboardingStep && usage?.track(UsageKind.OnboardingStep, { step: onboardingStep, outcome: ONBOARDING_OUTCOME[m.outcome] }), usage?.track(ONBOARDING_END[m.outcome]), platform.onboarding.markSeen()),
+    [ToHost.OnboardingStep]: (m) => (usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
     [ToHost.Support]: (m) => supportAct(m.item, m.by),
     [ToHost.SkillHintDismiss]: dismissSkillHint,
     [ToHost.SkillHintNever]: neverSkillHint,
@@ -2869,7 +2857,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentStateSet]: async (m) => (await setAgentState(root, firstProvider(), m.slug, m.state, team), sendAgentDefs()),
     [ToHost.AgentImportAsked]: () => agentImporting.answered(),
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
-    [ToHost.AgentTasks]: (m) => void Promise.all(teamOffers(m).map((offer) => asks.propose(offer))),
     [ToHost.Propose]: (m) => void asks.propose(fixesOffer(m)),
     [ToHost.ConnectApp]: connectApp,
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void welcome.talked().then((brief) => sentFromPanel(m, brief))),

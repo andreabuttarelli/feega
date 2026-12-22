@@ -8,8 +8,6 @@ type Sending = Extract<HostMessage, { kind: ToHost.AiSend }>;
 
 type Proposing = Extract<HostMessage, { kind: ToHost.Propose }>;
 
-type Tasking = Extract<HostMessage, { kind: ToHost.AgentTasks }>;
-
 type Chat = {
   slugOf: (id?: string) => string | null;
   chatIdOf: (slug: string) => string | undefined;
@@ -21,9 +19,6 @@ type Chat = {
 type Deps = { asks: Pick<AskFirst, 'heard'>; ai: Chat; roleOf: (slug: string | undefined) => Promise<RoleStart | null>; authored: (m: Pick<Sending, 'origin' | 'task'>) => Sender | undefined };
 
 export const fixesOffer = (m: Proposing): Offer => ({ starter: Starter.Fixes, agent: m.agent, findings: m.findings, payload: { text: m.text, by: { origin: MessageOrigin.Feega, task: m.task } } });
-
-export const teamOffers = ({ tasks }: Tasking): Offer[] =>
-  tasks.map((each) => ({ starter: Starter.Team, agent: each.slug, findings: [{ key: `team:${each.slug}`, text: each.offer, route: null }], payload: { text: each.text, by: { origin: MessageOrigin.Feega, ...(each.connect?.length && { connect: each.connect }) } } }));
 
 export function panelSend({ asks, ai, roleOf, authored }: Deps): (m: Sending, note?: string) => Promise<void> {
   return async (m, note) => {

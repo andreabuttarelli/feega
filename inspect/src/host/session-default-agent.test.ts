@@ -1,3 +1,4 @@
+import { LEAD } from '../agents/agent-def';
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,12 +54,12 @@ describe('the default sidebar agent', () => {
     expect(t.roster().map((def) => def.provider)).toEqual(Array(4).fill('codex'));
   });
 
-  it('seeds the team, Claude first, in a project with no agents folder', async () => {
+  it('starts a project new to Feega with one agent, on Claude first', async () => {
     const t = setup(['/bin/claude', '/bin/codex'], false);
 
     await t.ask();
 
-    expect(t.roster().map((def) => def.provider)).toEqual(Array(4).fill('claude'));
+    expect(t.roster().map((def) => def.provider)).toEqual(['claude']);
   });
 
   it('takes the next installed provider when Claude is missing, in a project with no agents folder', async () => {
@@ -66,15 +67,15 @@ describe('the default sidebar agent', () => {
 
     await t.ask();
 
-    expect(t.roster().map((def) => def.provider)).toEqual(Array(4).fill('gemini'));
+    expect(t.roster().map((def) => def.provider)).toEqual(['gemini']);
   });
 
-  it('seeds nothing with no folder and no provider', async () => {
+  it('shows that agent before any provider is installed', async () => {
     const t = setup([], false);
 
     await t.ask();
 
-    expect(t.roster()).toEqual([]);
+    expect(t.roster().map((def) => def.name)).toEqual([LEAD.name]);
   });
 
   it('adds nothing when no provider is installed', async () => {

@@ -493,7 +493,6 @@ export enum ToHost {
   WelcomeLater = 'welcome-later',
   WelcomeFinish = 'welcome-finish',
   WelcomeClose = 'welcome-close',
-  OnboardingDone = 'onboarding-done',
   OnboardingStep = 'onboarding-step',
   Support = 'support',
   SkillHintDismiss = 'skill-hint-dismiss',
@@ -639,7 +638,6 @@ export enum ToHost {
   AiStart = 'ai-start',
   AiSwitch = 'ai-switch',
   AiSend = 'ai-send',
-  AgentTasks = 'agent-tasks',
   Propose = 'propose',
   ConnectApp = 'connect-app',
   Where = 'where',
@@ -1005,7 +1003,6 @@ export enum ToView {
   ConnectedApps = 'connected-apps',
   Profile = 'profile',
   TeamInvited = 'team-invited',
-  Onboarding = 'onboarding',
   Welcome = 'welcome',
   StarPrompt = 'star-prompt',
   Support = 'support',
@@ -1184,11 +1181,6 @@ export enum AgentId {
   Gemini = 'gemini'
 }
 
-export enum OnboardingOutcome {
-  Finished = 'finished',
-  Skipped = 'skipped'
-}
-
 export enum Onboarding {
   Pending = 'pending',
   Seen = 'seen'
@@ -1291,7 +1283,6 @@ export type HostMessage =
   | { kind: ToHost.WelcomeLater; ask: SetupAsk }
   | { kind: ToHost.WelcomeFinish }
   | { kind: ToHost.WelcomeClose }
-  | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
   | { kind: ToHost.Support; item: SupportItem; by?: OpensIn }
   | { kind: ToHost.SkillHintDismiss }
@@ -1440,7 +1431,6 @@ export type HostMessage =
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string }
   | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
-  | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; offer: string; connect?: ConnectAction[] }[] }
   | { kind: ToHost.Propose; agent: string; findings: Finding[]; text: string; task: TaskCard }
   | { kind: ToHost.ConnectApp; toolkit: string }
   | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; request?: string; origin?: MessageOrigin; task?: TaskCard }
@@ -1561,7 +1551,6 @@ export type ViewMessage =
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
-  | { kind: ToView.Onboarding; state: Onboarding }
   | { kind: ToView.Welcome; welcome: Welcome }
   | { kind: ToView.StarPrompt; allowed: boolean }
   | { kind: ToView.Support; done: SupportItem[] }

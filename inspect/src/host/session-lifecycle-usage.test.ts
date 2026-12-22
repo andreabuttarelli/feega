@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { AddPlace } from '@feega/live-edit/add-node';
 import type { Catalog, CatalogItem } from '../../../packages/library/src/catalog';
 import { Collection } from '../../../packages/library/src/collections';
-import { OnboardingOutcome, OnboardingStep, ToHost, type HostMessage } from '../messages';
+import { OnboardingStep, ToHost, type HostMessage } from '../messages';
 import { memoryAccountStore } from './account';
 import { memoryOnboardingStore } from './onboarding';
+import { Goal } from '../welcome/welcome';
 import { memoryProfileStore } from './profile-store';
 import { StartCause } from './start-cause';
 import { Stored, type Platform } from './platform';
@@ -94,20 +95,26 @@ function setup(files: Record<string, string> = SVELTEKIT, extra: Record<string, 
 }
 
 describe('onboarding in the usage stream', () => {
-  it('reports started, each step and how it ended', async () => {
-    const t = setup();
-    await t.send({ kind: ToHost.OnboardingStep, step: OnboardingStep.Agent });
-    await t.send({ kind: ToHost.OnboardingDone, outcome: OnboardingOutcome.Finished });
+  const ONBOARDING = /^onboarding_/;
+  const SETTLE_MS = 300;
+  const nothingAsked = { goals: [], steps: [], facts: { framework: null, pages: [], components: [], colours: [], fonts: [], dataFiles: [], running: true }, wish: '' };
 
-    expect(await t.events()).toEqual(['onboarding_step', 'onboarding_step', 'onboarding_finished']);
-    expect(t.sent.filter((e) => e.event === 'onboarding_step').map((e) => [e.step, e.outcome])).toEqual([['agent', 'viewed'], ['agent', 'completed']]);
+  async function after(...messages: HostMessage[]) {
+    const t = setup();
+    for (const message of [{ kind: ToHost.Ready } as HostMessage, ...messages]) {
+      await t.send(message);
+      await new Promise((done) => setTimeout(done, SETTLE_MS));
+    }
+
+    return (await t.events()).filter((event) => ONBOARDING.test(event));
+  }
+
+  it('reports the first opening and that it was skipped', async () => {
+    expect(await after({ kind: ToHost.WelcomeLater, ask: nothingAsked })).toEqual(['onboarding_started', 'onboarding_skipped']);
   });
 
-  it('reports a skip as skipped, not finished', async () => {
-    const t = setup();
-    await t.send({ kind: ToHost.OnboardingDone, outcome: OnboardingOutcome.Skipped });
-
-    expect(await t.events()).toEqual(['onboarding_skipped']);
+  it('reports what the person chose and that the setup finished', async () => {
+    expect(await after({ kind: ToHost.WelcomeStart, ask: { ...nothingAsked, goals: [Goal.Interface] } })).toEqual(['onboarding_started', 'onboarding_step', 'onboarding_finished']);
   });
 
   it('keeps the step ids the server accepts', () => {
