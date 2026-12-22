@@ -1,20 +1,20 @@
 import { PaywallView } from '../purchases/paywall';
 
 export enum CloudStep {
-  Wait = 'wait',
   Checkout = 'checkout',
-  Open = 'open',
-  None = 'none'
+  Open = 'open'
 }
 
 const STEP: Record<PaywallView, CloudStep> = {
-  [PaywallView.Loading]: CloudStep.Wait,
+  [PaywallView.Loading]: CloudStep.Checkout,
   [PaywallView.Sell]: CloudStep.Checkout,
   [PaywallView.SignInToBuy]: CloudStep.Checkout,
   [PaywallView.OwnerOnly]: CloudStep.Checkout,
   [PaywallView.ManagedOnWeb]: CloudStep.Open,
   [PaywallView.ManagedInStore]: CloudStep.Open,
-  [PaywallView.Hidden]: CloudStep.None
+  [PaywallView.Hidden]: CloudStep.Checkout,
+  [PaywallView.NotOpen]: CloudStep.Checkout,
+  [PaywallView.Unreachable]: CloudStep.Checkout
 };
 
 export const cloudStepOf = (view: PaywallView): CloudStep => STEP[view];

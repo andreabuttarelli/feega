@@ -57,6 +57,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.panel },
   fill: { flex: 1 },
   heading: { ...type.large, paddingHorizontal: space.gutter, paddingBottom: space.s4 },
-  content: { paddingHorizontal: space.gutter, paddingTop: space.s2, paddingBottom: space.s8, gap: space.s6 },
+  content: { flexGrow: 1, paddingHorizontal: space.gutter, paddingTop: space.s2, paddingBottom: space.s8, gap: space.s6 },
   footer: { paddingHorizontal: space.gutter, paddingTop: space.s3, gap: space.s2, backgroundColor: color.panel }
 });

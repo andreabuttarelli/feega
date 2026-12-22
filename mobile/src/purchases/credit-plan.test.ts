@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchCreditPlan, hoursOf } from './credit-plan';
+import { PlanFetch, fetchCreditPlan, hoursOf } from './credit-plan';
 
 const api = (status: number, body: unknown) => {
   const calls: { url: string; auth: string | null }[] = [];
@@ -19,17 +19,21 @@ describe('fetchCreditPlan', () => {
     const plan = await fetchCreditPlan(ready, 'o1');
 
     expect(calls).toEqual([{ url: 'https://oh.feega.app/api/v1/billing/credit-plan?org=o1', auth: 'Bearer jwt' }]);
-    expect(plan).toEqual({ orgId: 'o1', canBuy: true, managedOn: 'web' });
+    expect(plan).toEqual({ kind: PlanFetch.Ok, plan: { orgId: 'o1', canBuy: true, managedOn: 'web' } });
   });
 
-  it('is unknown when the server refuses', async () => {
-    expect(await fetchCreditPlan(api(404, { error: 'no_organization' }).api, 'o1')).toBeNull();
+  it('says the route is missing on a 404', async () => {
+    expect(await fetchCreditPlan(api(404, { error: 'no_organization' }).api, 'o1')).toEqual({ kind: PlanFetch.Missing });
   });
 
-  it('is unknown when the network fails', async () => {
+  it('says it failed on any other refusal', async () => {
+    expect(await fetchCreditPlan(api(500, {}).api, 'o1')).toEqual({ kind: PlanFetch.Failed });
+  });
+
+  it('says it failed when the network fails', async () => {
     const broken = { base: 'https://oh.feega.app', token: 'jwt', send: (async () => Promise.reject(new Error('offline'))) as never };
 
-    expect(await fetchCreditPlan(broken, 'o1')).toBeNull();
+    expect(await fetchCreditPlan(broken, 'o1')).toEqual({ kind: PlanFetch.Failed });
   });
 });
 

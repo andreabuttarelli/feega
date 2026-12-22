@@ -9,8 +9,8 @@ describe('cloudStepOf', () => {
     [PaywallView.OwnerOnly, CloudStep.Checkout],
     [PaywallView.ManagedOnWeb, CloudStep.Open],
     [PaywallView.ManagedInStore, CloudStep.Open],
-    [PaywallView.Loading, CloudStep.Wait],
-    [PaywallView.Hidden, CloudStep.None]
+    [PaywallView.Loading, CloudStep.Checkout],
+    [PaywallView.Hidden, CloudStep.Checkout]
   ])('%s leads to %s', (view, step) => {
     expect(cloudStepOf(view)).toBe(step);
   });
