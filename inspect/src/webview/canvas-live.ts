@@ -17,6 +17,8 @@ export const touches = (f: Placed, view: CanvasView, viewport: Viewport, margin:
   return left < viewport.w + margin && left + f.width * view.scale > -margin && top < viewport.h + margin && top + f.height * view.scale > -margin;
 };
 
+export const mayBeLive = <T extends { key: string }>(frames: T[], only: string[] | null, pictured: (key: string) => boolean): T[] => frames.filter((f) => only === null || only.includes(f.key) || !pictured(f.key));
+
 export const visibleKeys = (frames: Placed[], view: CanvasView, viewport: Viewport, margin: number): string[] => frames.filter((f) => touches(f, view, viewport, margin)).map((f) => f.key);
 
 export const gapToCentre = (f: Placed, view: CanvasView, viewport: Viewport) => Math.hypot(view.x + (f.x + f.width / 2) * view.scale - viewport.w / 2, view.y + (f.y + f.height / 2) * view.scale - viewport.h / 2);

@@ -8,7 +8,7 @@ const MAX_SCALE = 4;
 const SETTLE_TIMEOUT_MS = 20_000;
 const CDP_VERSION = '1.3';
 
-const NETWORK_IDLE_MAX_MS = 8000;
+const NETWORK_IDLE_MAX_MS = 3000;
 
 function networkIdle(contents: WebContents): Promise<void> {
   return new Promise((done) => {
@@ -21,7 +21,7 @@ function networkIdle(contents: WebContents): Promise<void> {
 }
 
 const QUIET_MS = 500;
-const QUIET_MAX_MS = 6000;
+const QUIET_MAX_MS = 2000;
 
 const SETTLED_LOADED = `(async () => {
   if (document.readyState !== 'complete') {

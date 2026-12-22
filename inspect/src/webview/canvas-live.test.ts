@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CANVAS_COLUMNS, layoutCanvas } from './canvas-layout';
-import { LIVE_CAP, VISIBLE_MARGIN, liveSet, prefetchMargin, visibleKeys } from './canvas-live';
+import { LIVE_CAP, VISIBLE_MARGIN, liveSet, prefetchMargin, visibleKeys, mayBeLive } from './canvas-live';
 
 const pages = Array.from({ length: 10 }, (_, i) => ({ route: `/p${i}`, dynamic: i === 9 }));
 const { frames } = layoutCanvas(pages, CANVAS_COLUMNS);
@@ -99,5 +99,17 @@ describe('prefetch margin', () => {
 
     expect(liveSet(far, view, viewport, [])).toEqual([]);
     expect(liveSet(near, view, viewport, [])).toEqual(['b']);
+  });
+});
+
+describe('who may be live', () => {
+  const frames = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
+
+  it('allows everyone when nothing is restricted', () => {
+    expect(mayBeLive(frames, null, () => true).map((f) => f.key)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps a restricted frame without a picture live until it has one', () => {
+    expect(mayBeLive(frames, ['a'], (key) => key === 'b').map((f) => f.key)).toEqual(['a', 'c']);
   });
 });

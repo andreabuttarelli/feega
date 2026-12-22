@@ -11,7 +11,7 @@ const project = process.env.PROJECT!;
 const WORK = mkdtempSync(join(tmpdir(), 'df-'));
 const WATCH_MS = 90_000;
 const POLL_MS = 100;
-const DEVICES = 3;
+const DEVICES = 2;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 mkdirSync(join(WORK, 'user'), { recursive: true });
@@ -38,21 +38,23 @@ try {
 
       return { total: frames.length, filled: frames.filter((f) => f.getAttribute('data-live') === 'true' || f.getAttribute('data-snap') === 'true').length, snaps: frames.filter((f) => f.getAttribute('data-snap') === 'true').length };
     }, DEVICES);
-  let log = '';
+  let picturesMs: number | string = 'never';
   while (Date.now() - opened < WATCH_MS) {
     const now = await states();
     const at = Date.now() - opened;
     if (now.total >= DEVICES && !firstSeconds.shown) {
       firstSeconds.shown = at;
     }
-    if (now.total >= DEVICES && now.filled >= DEVICES) {
+    if (now.total >= DEVICES && now.filled >= DEVICES && !firstSeconds.filled) {
       firstSeconds.filled = at;
-      log = `devices ${now.total}, filled ${now.filled}, as pictures ${now.snaps}`;
+    }
+    if (now.total >= DEVICES && now.snaps >= DEVICES) {
+      picturesMs = at;
       break;
     }
     await sleep(POLL_MS);
   }
-  console.log(JSON.stringify({ boxesShownMs: firstSeconds.shown, allFilledMs: firstSeconds.filled || 'never', log }));
+  console.log(JSON.stringify({ boxesShownMs: firstSeconds.shown, filledMs: firstSeconds.filled || 'never', picturesMs }));
 } finally {
   await app.close().catch(() => undefined);
   rmSync(WORK, { recursive: true, force: true });

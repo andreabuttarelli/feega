@@ -6,7 +6,7 @@
   import type { Snippet } from 'svelte';
   import type { Bounds } from './canvas-layout';
   import { calm } from './calm';
-  import { LIVE_CAP, liveSet, touches } from './canvas-live';
+  import { LIVE_CAP, liveSet, mayBeLive, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
   import { labelMetrics, tagScale } from './canvas-labels';
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
@@ -393,7 +393,7 @@
     if (touched && moving) {
       return;
     }
-    const next = liveSet(frames.filter((f) => srcOf(f) !== null && (liveOnly === null || liveOnly.includes(f.key))), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined);
+    const next = liveSet(mayBeLive(frames.filter((f) => srcOf(f) !== null), liveOnly, (key) => imageOf(key) !== undefined), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined);
     if (next.join() !== untrack(() => live).join()) {
       live = next;
     }
