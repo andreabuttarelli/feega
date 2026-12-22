@@ -4,11 +4,15 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, 
 import { firstOf, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { follows } from '../state/follow';
+import type { Choice } from '../state/new-chat';
 import { applyEvent, withFirst } from '../state/thread';
 import { useTransport } from '../transport/context';
 import { EventKind, ItemKind, type Item, type Queued, type Thread } from '../transport/types';
 import { color, font, radius, space } from '../theme';
+import { AgentsSheet } from './AgentsSheet';
+import { ChatBar } from './ChatBar';
 import { Composer } from './Composer';
+import { NewChatSheet } from './NewChatSheet';
 import { ChangesChip } from './ChangesChip';
 import { ItemRow } from './rows/registry';
 import { RowContext } from './rows/env';
@@ -16,6 +20,8 @@ import { ThreadMenu } from './ThreadMenu';
 import { useDetail } from './use-detail';
 
 export const NEW_CHAT = 'new';
+
+let lastChoice: string | null = null;
 
 type Props = { id: string; onThread?: (thread: Thread) => void; onNeedsYou?: (needsYou: boolean) => void };
 
@@ -28,6 +34,10 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
   const screen = useRef<ComponentRef<typeof View>>(null);
   const [top, setTop] = useState(0);
   const [detail] = useDetail();
+  const [info, setInfo] = useState<Thread | null>(null);
+  const [target, setTarget] = useState<Choice | null>(null);
+  const [picking, setPicking] = useState(id === NEW_CHAT);
+  const [managing, setManaging] = useState(false);
   const following = useRef(true);
   useEffect(() => {
     if (id === NEW_CHAT) {
@@ -35,9 +45,9 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     }
 
     setItems([]);
-    onThread && transport.listThreads().then((threads) => {
+    transport.listThreads().then((threads) => {
       const found = threads.find((t) => t.id === id);
-      found && onThread(found);
+      found && (setInfo(found), onThread?.(found));
     });
     transport.history(id).then((history) => setItems(withFirst(history, firstOf(id))));
 
@@ -68,7 +78,7 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     if (id === NEW_CHAT) {
       setItems([{ kind: ItemKind.User, text }]);
       setWorking(true);
-      transport.start(text).then((created) => (rememberFirst(created, text), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
+      transport.start(text, target?.target).then((created) => (rememberFirst(created, text), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
 
       return;
     }
@@ -113,8 +123,17 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
           </Pressable>
         </View>
       ))}
-      <Composer tools={<ThreadMenu />} onSend={send} onStop={() => transport.stop(id)} working={working} placeholder={working ? 'Add a message for the agent' : undefined} />
+      <Composer bar={<ChatBar thread={id === NEW_CHAT ? null : id} info={info} target={target} onPickAgent={() => setPicking(true)} />} tools={<ThreadMenu />} onSend={send} onStop={() => transport.stop(id)} working={working} placeholder={working ? 'Add a message for the agent' : undefined} />
     </KeyboardAvoidingView>
+    {picking && !managing && (
+      <NewChatSheet
+        selected={target?.id ?? lastChoice}
+        onPick={(choice) => ((lastChoice = choice.id), setTarget(choice), setPicking(false))}
+        onManage={() => setManaging(true)}
+        onClose={() => (setPicking(false), target === null && id === NEW_CHAT && router.back())}
+      />
+    )}
+    {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     </View>
   );
 }

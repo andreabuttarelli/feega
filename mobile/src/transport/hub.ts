@@ -1,4 +1,4 @@
-import { ItemKind, Route, type Item, type Proposal, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+import { ItemKind, Route, type AgentState, type ChatSetup, type Item, type Proposal, type Roster, type StartTarget, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; transport: Transport };
 
@@ -46,13 +46,59 @@ export class Hub implements Transport {
     return rows.sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  async start(text: string): Promise<string> {
+  private first(): Source {
     const [source] = this.sources;
     if (!source) {
       throw new Error('Connect a computer first.');
     }
 
-    return join(source.id, await source.transport.start(text));
+    return source;
+  }
+
+  async start(text: string, target?: StartTarget): Promise<string> {
+    const source = this.first();
+
+    return join(source.id, await source.transport.start(text, target));
+  }
+
+  roster(): Promise<Roster> {
+    return this.first().transport.roster();
+  }
+
+  setAgentState(slug: string, state: AgentState): Promise<void> {
+    return this.first().transport.setAgentState(slug, state);
+  }
+
+  policy(onChange: (policy: string) => void): Unsubscribe {
+    return this.first().transport.policy(onChange);
+  }
+
+  setPolicy(policy: string): Promise<void> {
+    return this.first().transport.setPolicy(policy);
+  }
+
+  setup(threadId: string, onChange: (setup: Partial<ChatSetup>) => void): Unsubscribe {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.setup(local, onChange);
+  }
+
+  setConfig(threadId: string, config: string, value: string): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.setConfig(local, config, value);
+  }
+
+  setMode(threadId: string, mode: string): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.setMode(local, mode);
+  }
+
+  upgrade(threadId: string): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.upgrade(local);
   }
 
   async proposals(): Promise<Proposal[]> {

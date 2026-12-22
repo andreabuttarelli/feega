@@ -1,5 +1,8 @@
+import { AgentState } from '../../agents/agent-state';
 import { ChatDetail } from '../../chat-detail';
 import { SettingKey } from '../../settings';
+import { AcpId } from '../ai/acp-agents';
+import { Policy } from '../ai/permission-policy';
 
 export enum PhoneSet {
   Chats = 'chats',
@@ -18,9 +21,17 @@ const PHONE_WRITES: Partial<Record<SettingKey, (value: unknown) => boolean>> = {
   [SettingKey.ChatDetail]: (value) => Object.values(ChatDetail).includes(value as ChatDetail)
 };
 
+const SLUG = /^[a-z0-9-]{1,64}$/;
+
+const TEAM_FIELDS = ['slug', 'name', 'role', 'provider', 'face', 'color', 'state'];
+
 const isText = (value: unknown): value is string => typeof value === 'string';
 
 const isTextOrAbsent = (value: unknown): boolean => value === undefined || isText(value);
+
+const isOneOf = (options: object, value: unknown): boolean => Object.values(options).includes(value);
+
+const isSlug = (value: unknown): boolean => isText(value) && SLUG.test(value);
 
 const pick = (message: Wire, fields: string[]): Wire => Object.fromEntries(fields.filter((field) => field in message).map((field) => [field, message[field]]));
 
@@ -36,7 +47,9 @@ const answer: Said = (message) => (isText(message.id) && (message.optionId === n
 const carriesData = (file: unknown): boolean => typeof file === 'object' && file !== null && isText((file as Wire).name) && isText((file as Wire).data);
 
 const send: Said = (message) => {
-  if (!isText(message.text) || !isTextOrAbsent(message.chat) || !isTextOrAbsent(message.run) || !isTextOrAbsent(message.slug)) {
+  const named = (field: string, ok: (value: unknown) => boolean) => message[field] === undefined || ok(message[field]);
+
+  if (!isText(message.text) || !isTextOrAbsent(message.chat) || !named('run', (value) => isOneOf(AcpId, value)) || !named('slug', isSlug)) {
     return null;
   }
 
@@ -50,6 +63,10 @@ const setting: Said = (message) => {
 
   return accepts?.(message.value) ? pick(message, ['kind', 'key', 'value']) : null;
 };
+
+const policy: Said = (message) => (isOneOf(Policy, message.policy) ? pick(message, ['kind', 'policy']) : null);
+
+const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentState, message.state) ? pick(message, ['kind', 'slug', 'state']) : null);
 
 const SAYS: Record<PhoneSet, Record<string, Said>> = {
   [PhoneSet.Chats]: {
@@ -65,6 +82,12 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'agent-run-approve': textFields(['id']),
     'agent-run-reject': textFields(['id']),
     'ai-retry': textFields([], ['chat']),
+    'ai-mode': textFields(['id'], ['chat']),
+    'ai-config': textFields(['id', 'value'], ['chat']),
+    'ai-policy': policy,
+    'ai-upgrade-switch': textFields([], ['chat']),
+    'agent-defs-list': passing,
+    'agent-state-set': agentState,
     setting,
     'settings-ask': passing
   },
@@ -79,6 +102,8 @@ const readable: Heard = (message) => {
   return { kind: message.kind, values: Object.fromEntries(PHONE_READS.filter((key) => key in values).map((key) => [key, values[key]])) };
 };
 
+const team: Heard = (message) => ({ kind: message.kind, agents: (Array.isArray(message.agents) ? message.agents : []).map((agent: Wire) => pick(agent, TEAM_FIELDS)) });
+
 const HEARS: Record<PhoneSet, Record<string, Heard>> = {
   [PhoneSet.Chats]: {
     'ai-chats': whole,
@@ -87,6 +112,9 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'ai-state': whole,
     'ai-queue': whole,
     'ai-agents': whole,
+    'ai-policy': whole,
+    'ai-upgrade': whole,
+    'agent-defs': team,
     proposals: whole,
     'agent-runs': whole,
     settings: readable

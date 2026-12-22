@@ -118,7 +118,43 @@ export type ThreadEvent =
   | { kind: EventKind.Queue; queue: Queued[] }
   | { kind: EventKind.Finished };
 
-export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean };
+export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; queued?: number };
+
+export enum ConfigCategory {
+  Model = 'model',
+  Effort = 'thought_level'
+}
+
+export type Option = { id: string; name: string; description: string };
+
+export type Config = { id: string; name: string; category: ConfigCategory; current: string; values: Option[] };
+
+export enum UpgradePhase {
+  None = 'none',
+  Offered = 'offered',
+  Waiting = 'waiting',
+  Switching = 'switching',
+  Done = 'done',
+  Failed = 'failed'
+}
+
+export type Upgrade = { phase: UpgradePhase; to?: { id: string; name: string }; reason?: string };
+
+export type ChatSetup = { provider: string; configs: Config[]; modes: Option[]; mode: string | null; upgrade: Upgrade };
+
+export enum AgentState {
+  Active = 'active',
+  Hidden = 'hidden',
+  Off = 'off'
+}
+
+export type TeamAgent = { slug: string; name: string; role: string; provider: string; face?: string; color?: string; state?: AgentState };
+
+export type Provider = { id: string; label: string; installed: boolean; install: string };
+
+export type Roster = { team: TeamAgent[]; providers: Provider[] };
+
+export type StartTarget = { provider: string; slug?: string };
 
 export type Unsubscribe = () => void;
 
@@ -128,7 +164,7 @@ export interface Transport {
   history(threadId: string): Promise<Item[]>;
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
   send(threadId: string, text: string): Promise<void>;
-  start(text: string): Promise<string>;
+  start(text: string, target?: StartTarget): Promise<string>;
   proposals(): Promise<Proposal[]>;
   decide(proposalId: string, verdict: Verdict): Promise<void>;
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
@@ -137,4 +173,12 @@ export interface Transport {
   retry(threadId: string): Promise<void>;
   detail(onChange: (level: string) => void): Unsubscribe;
   setDetail(level: string): Promise<void>;
+  roster(): Promise<Roster>;
+  setAgentState(slug: string, state: AgentState): Promise<void>;
+  policy(onChange: (policy: string) => void): Unsubscribe;
+  setPolicy(policy: string): Promise<void>;
+  setup(threadId: string, onChange: (setup: Partial<ChatSetup>) => void): Unsubscribe;
+  setConfig(threadId: string, config: string, value: string): Promise<void>;
+  setMode(threadId: string, mode: string): Promise<void>;
+  upgrade(threadId: string): Promise<void>;
 }

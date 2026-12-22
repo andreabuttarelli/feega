@@ -4,13 +4,14 @@ import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, font, radius, space } from '../theme';
 
-const ROUND_SIZE = 24;
+const ROUND_SIZE = 36;
+const TAP_SLOP = 4;
 const LINE_HEIGHT = 22.5;
 const MAX_LINES = 6;
 
-type Props = { tools?: React.ReactNode; onSend: (text: string) => void; onStop?: () => void; working?: boolean; placeholder?: string };
+type Props = { bar?: React.ReactNode; tools?: React.ReactNode; onSend: (text: string) => void; onStop?: () => void; working?: boolean; placeholder?: string };
 
-export function Composer({ tools, onSend, onStop, working = false, placeholder = 'Message the agent' }: Props) {
+export function Composer({ bar, tools, onSend, onStop, working = false, placeholder = 'Message the agent' }: Props) {
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(false);
   const [height, setHeight] = useState(LINE_HEIGHT);
@@ -35,6 +36,7 @@ export function Composer({ tools, onSend, onStop, working = false, placeholder =
 
   return (
     <View style={[styles.wrap, { paddingBottom: typing ? space.s2 : Math.max(bottom, space.s2) }]}>
+      {bar}
       <View style={styles.composer}>
         <TextInput
           style={[styles.input, { height: Math.min(Math.max(height, LINE_HEIGHT), LINE_HEIGHT * MAX_LINES) }]}
@@ -50,19 +52,19 @@ export function Composer({ tools, onSend, onStop, working = false, placeholder =
         />
         <View style={styles.send}>
           <View style={styles.tools}>
-            <Pressable style={styles.round} accessibilityLabel="Add context">
-              <Plus size={14} color={color.text} />
+            <Pressable style={styles.round} hitSlop={TAP_SLOP} accessibilityRole="button" accessibilityLabel="Add context">
+              <Plus size={18} color={color.text} />
             </Pressable>
             {tools}
           </View>
           <View style={styles.tools}>
             {working && (
-              <Pressable style={styles.round} onPress={onStop} accessibilityRole="button" accessibilityLabel="Stop">
-                <Square size={12} color={color.text} fill={color.text} />
+              <Pressable style={styles.round} hitSlop={TAP_SLOP} onPress={onStop} accessibilityRole="button" accessibilityLabel="Stop">
+                <Square size={14} color={color.text} fill={color.text} />
               </Pressable>
             )}
-            <Pressable style={[styles.round, styles.primary]} onPress={submit} accessibilityLabel="Send">
-              <ArrowUp size={14} color={color.accentInk} />
+            <Pressable style={[styles.round, styles.primary]} hitSlop={TAP_SLOP} onPress={submit} accessibilityRole="button" accessibilityLabel="Send">
+              <ArrowUp size={18} color={color.accentInk} />
             </Pressable>
           </View>
         </View>
@@ -76,7 +78,7 @@ const styles = StyleSheet.create({
   composer: { gap: 6, padding: space.s2, borderWidth: 1, borderColor: color.fieldBorder, borderRadius: radius.md, backgroundColor: color.input },
   input: { padding: 0, outlineWidth: 0, color: color.text, fontSize: font.body, lineHeight: LINE_HEIGHT, minHeight: LINE_HEIGHT, maxHeight: LINE_HEIGHT * MAX_LINES },
   send: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s2 },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   round: { width: ROUND_SIZE, height: ROUND_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },
   primary: { backgroundColor: color.primary }
 });

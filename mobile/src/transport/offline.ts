@@ -1,5 +1,5 @@
 import type { Outbox } from './outbox';
-import { Route, type Item, type Proposal, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type Item, type Proposal, type Roster, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type SnapshotStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
 
@@ -143,6 +143,38 @@ export class OfflineTransport implements Transport {
   }
 
   async setDetail(): Promise<void> {}
+
+  async roster(): Promise<Roster> {
+    return { team: [], providers: [] };
+  }
+
+  async setAgentState(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  policy(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async setPolicy(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  setup(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async setConfig(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async setMode(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async upgrade(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
 
   async decide(_id: string, _verdict: Verdict): Promise<void> {
     throw new Error(UNREACHABLE);

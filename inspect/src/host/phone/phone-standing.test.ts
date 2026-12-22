@@ -96,3 +96,66 @@ describe('what a phone message may carry', () => {
     expect(phoneSays({ kind: 'ai-cancel', chat: 'c1' })).toEqual({ kind: 'ai-cancel', chat: 'c1' });
   });
 });
+
+describe('what a phone may do with agents, models and approvals', () => {
+  it('starts a chat with a known provider and a team agent', () => {
+    const message = { kind: 'ai-send', text: 'hi', context: null, images: [], run: 'codex', slug: 'designer' };
+
+    expect(phoneSays(message)).toEqual(message);
+  });
+
+  it('refuses to start a chat with a provider the host does not know', () => {
+    expect(phoneSays({ kind: 'ai-send', text: 'hi', context: null, images: [], run: '../../bin/sh' })).toBeNull();
+  });
+
+  it.each(['../x', 'A B', '', 'a/b'])('refuses the team agent slug %j', (slug) => {
+    expect(phoneSays({ kind: 'ai-send', text: 'hi', context: null, images: [], run: 'claude', slug })).toBeNull();
+    expect(phoneSays({ kind: 'agent-state-set', slug, state: 'off' })).toBeNull();
+  });
+
+  it.each(['ask', 'edits', 'auto'])('sets the approvals policy to %s', (policy) => {
+    expect(phoneSays({ kind: 'ai-policy', policy })).toEqual({ kind: 'ai-policy', policy });
+  });
+
+  it.each(['', 'allow', 'none', 3, null, { a: 1 }])('refuses the approvals policy %j', (policy) => {
+    expect(phoneSays({ kind: 'ai-policy', policy })).toBeNull();
+  });
+
+  it.each(['active', 'hidden', 'off'])('sets a team agent to %s', (state) => {
+    expect(phoneSays({ kind: 'agent-state-set', slug: 'designer', state })).toEqual({ kind: 'agent-state-set', slug: 'designer', state });
+  });
+
+  it('refuses an agent state that does not exist', () => {
+    expect(phoneSays({ kind: 'agent-state-set', slug: 'designer', state: 'deleted' })).toBeNull();
+  });
+
+  it('changes the model and the mode of a chat, with text ids only', () => {
+    expect(phoneSays({ kind: 'ai-config', id: 'model', value: 'opus', chat: 'c1' })).toEqual({ kind: 'ai-config', id: 'model', value: 'opus', chat: 'c1' });
+    expect(phoneSays({ kind: 'ai-mode', id: 'plan', chat: 'c1' })).toEqual({ kind: 'ai-mode', id: 'plan', chat: 'c1' });
+    expect(phoneSays({ kind: 'ai-config', id: 'model', value: { a: 1 } })).toBeNull();
+    expect(phoneSays({ kind: 'ai-mode', id: 4 })).toBeNull();
+  });
+
+  it('asks for the team and switches a chat to the newer model', () => {
+    expect(phoneSays({ kind: 'agent-defs-list' })).toEqual({ kind: 'agent-defs-list' });
+    expect(phoneSays({ kind: 'ai-upgrade-switch', chat: 'c1' })).toEqual({ kind: 'ai-upgrade-switch', chat: 'c1' });
+  });
+
+  it('keeps the other agent messages off the phone', () => {
+    expect(phoneMaySay('agent-def-save')).toBe(false);
+    expect(phoneMaySay('agent-def-remove')).toBe(false);
+    expect(phoneMaySay('agent-import-add')).toBe(false);
+    expect(phoneMaySay('ai-switch')).toBe(false);
+  });
+
+  it('sends the phone the team without instructions or file paths', () => {
+    const defs = { kind: 'agent-defs', agents: [{ slug: 'designer', name: 'Designer', role: 'UI', provider: 'claude', instructions: 'secret brief', face: 'wide', color: '#fff', source: '/Users/x/.claude/agents/d.md', synced: '/Users/x', note: 'n', state: 'active' }] };
+
+    expect(JSON.parse(phoneHears(JSON.stringify(defs))!)).toEqual({ kind: 'agent-defs', agents: [{ slug: 'designer', name: 'Designer', role: 'UI', provider: 'claude', face: 'wide', color: '#fff', state: 'active' }] });
+  });
+
+  it('hears the policy and the model upgrade', () => {
+    expect(phoneMayHear('ai-policy')).toBe(true);
+    expect(phoneMayHear('ai-upgrade')).toBe(true);
+  });
+});

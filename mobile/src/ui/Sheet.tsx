@@ -19,7 +19,7 @@ export function Sheet({ title, onClose, size = SheetSize.Short, children }: Prop
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <View style={styles.root}>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Dismiss" />
         <View style={[styles.sheet, { maxHeight: HEIGHT[size], paddingBottom: Math.max(bottom, space.s4) }]}>
           <View style={styles.grabber} />
           <View style={styles.head}>

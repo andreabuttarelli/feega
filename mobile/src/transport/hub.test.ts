@@ -23,7 +23,15 @@ const fake = (threads: Thread[], proposals: Proposal[]) => {
     unqueue: async (id, queued) => void calls.push(`unqueue:${id}:${queued}`),
     retry: async (id) => void calls.push(`retry:${id}`),
     detail: () => () => undefined,
-    setDetail: async (level) => void calls.push(`detail:${level}`)
+    setDetail: async (level) => void calls.push(`detail:${level}`),
+    roster: async () => ({ team: [], providers: [] }),
+    setAgentState: async (slug, state) => void calls.push(`state:${slug}:${state}`),
+    policy: () => () => undefined,
+    setPolicy: async (policy) => void calls.push(`policy:${policy}`),
+    setup: () => () => undefined,
+    setConfig: async (id, config, value) => void calls.push(`config:${id}:${config}:${value}`),
+    setMode: async (id, mode) => void calls.push(`mode:${id}:${mode}`),
+    upgrade: async (id) => void calls.push(`upgrade:${id}`)
   };
 
   return { transport, calls, listeners };
@@ -43,7 +51,15 @@ const failing: Transport = {
   retry: async () => undefined,
   detail: () => () => undefined,
   setDetail: async () => undefined,
-  decide: async () => undefined
+  decide: async () => undefined,
+  roster: async () => ({ team: [], providers: [] }),
+  setAgentState: async () => undefined,
+  policy: () => () => undefined,
+  setPolicy: async () => undefined,
+  setup: () => () => undefined,
+  setConfig: async () => undefined,
+  setMode: async () => undefined,
+  upgrade: async () => undefined
 };
 
 describe('Hub', () => {
@@ -186,5 +202,36 @@ describe('a computer linked to a project', () => {
 describe('projectNames', () => {
   it('lists each project once, in order of first appearance', () => {
     expect(projectNames([thread('a', 'site', 1), thread('b', 'shop', 2), thread('c', 'site', 3)], [proposal('p', 'blog')])).toEqual(['site', 'shop', 'blog']);
+  });
+});
+
+describe('agents, models and approvals across computers', () => {
+  it('sends the model and mode of a chat to the computer that owns it', async () => {
+    const a = fake([], []);
+    const b = fake([], []);
+    const hub = new Hub([
+      { id: 'one', label: 'One', transport: a.transport },
+      { id: 'two', label: 'Two', transport: b.transport }
+    ]);
+    await hub.setConfig('two|c9', 'model', 'haiku');
+    await hub.setMode('one|c1', 'plan');
+    await hub.upgrade('two|c9');
+
+    expect(a.calls).toEqual(['mode:c1:plan']);
+    expect(b.calls).toEqual(['config:c9:model:haiku', 'upgrade:c9']);
+  });
+
+  it('keeps the team and the approvals policy on the first computer', async () => {
+    const a = fake([], []);
+    const b = fake([], []);
+    const hub = new Hub([
+      { id: 'one', label: 'One', transport: a.transport },
+      { id: 'two', label: 'Two', transport: b.transport }
+    ]);
+    await hub.setPolicy('edits');
+    await hub.setAgentState('designer', 'off' as never);
+
+    expect(a.calls).toEqual(['policy:edits', 'state:designer:off']);
+    expect(b.calls).toEqual([]);
   });
 });

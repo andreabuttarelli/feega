@@ -18,8 +18,8 @@ export function ThreadMenu() {
 
   return (
     <>
-      <Pressable style={styles.button} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Chat options" hitSlop={10}>
-        <Ellipsis size={14} color={color.text} />
+      <Pressable style={styles.button} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="Chat options" hitSlop={4}>
+        <Ellipsis size={18} color={color.text} />
       </Pressable>
       {open && (
         <Sheet title="Chat detail" onClose={() => setOpen(false)}>
@@ -38,7 +38,7 @@ export function ThreadMenu() {
 }
 
 const styles = StyleSheet.create({
-  button: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },
+  button: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },
   segments: { flexDirection: 'row', padding: 3, borderRadius: radius.lg, backgroundColor: color.panel },
   segment: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md },
   active: { backgroundColor: color.tile },
