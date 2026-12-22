@@ -2,7 +2,7 @@ import { FolderEntry, MigrateState } from '../../../packages/home-ui/src/host';
 import { migrateProgressView } from '../../../packages/home-ui/src/migrate-view';
 import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, migrateView as homeMigrate, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
-import { desktopHost } from './home-host';
+import { barInset, desktopHost } from './home-host';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
 import { fittedHeight, previewSize } from '../../../packages/library/src/live-preview';
@@ -741,6 +741,7 @@ const renderMain = (state: ShellState) => {
 
 function render(state: ShellState) {
   lastState = state;
+  applyChrome(document.documentElement.style, { titlebarInset: barInset(homeHost, state.fullScreen) });
   syncOverlay();
   renderBar(state);
   renderMain(state);

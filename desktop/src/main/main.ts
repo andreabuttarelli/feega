@@ -45,6 +45,7 @@ import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
 import { platformRow } from './platform';
+import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
 import { Channel, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
@@ -128,6 +129,7 @@ app.whenReady().then(() => {
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true }
   });
 
+  const fullScreen = syncFullScreen(window, () => publish());
   let node: NodeState = { status: NodeStatus.Checking, message: '' };
   let project: ProjectState | null = null;
   let accountProjects: AccountProject[] | null = null;
@@ -156,6 +158,7 @@ app.whenReady().then(() => {
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
     onboarded: true,
+    fullScreen: fullScreen.on(),
     editor: editor.get()
   });
 
