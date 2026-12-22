@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
@@ -384,7 +384,7 @@ describe('stopping a sandbox that holds unsaved changes', () => {
     return { ...world, name: nameOf(ORG, PROJECT) };
   }
 
-  const refusing = [StopCause.User, StopCause.Idle, StopCause.Overdue, StopCause.Swap];
+  const refusing = [StopCause.User, StopCause.Idle, StopCause.Overdue, StopCause.Swap, StopCause.Credits];
   const forcing = [StopCause.Confirmed, StopCause.Expired, StopCause.Capped, StopCause.Restop, StopCause.Stray];
 
   it.each(refusing)('refuses to stop on %s, leaves it running, and counts the changes', async (cause) => {
@@ -462,6 +462,28 @@ describe('stopping with the save-out function', () => {
     expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, StopCause.Confirmed)).toBe(StopResult.Stopped);
     expect(called).toBe(1);
     expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+  });
+
+  it('saves the work out when the credits run out, and a reopen starts from what was saved', async () => {
+    const { deps, store, provider, name } = await running();
+    const saved: string[] = [];
+    deps.saveOut = async (row) => (saved.push(row.providerName), true);
+
+    expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, StopCause.Credits)).toBe(StopResult.Stopped);
+    expect(saved).toEqual([name]);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+
+    await openSandbox(deps, input({ sha: 'abc123', resumeSha: 'def456' }));
+
+    expect(JSON.stringify(provider.calls.filter((call) => call.op === 'run').at(-1)!.args)).toContain('tarball/def456');
+  });
+
+  it('keeps the machine on when the credits run out and the work could not be saved out', async () => {
+    const { deps, store, provider, name } = await running();
+    deps.saveOut = async () => false;
+
+    expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, StopCause.Credits)).toBe(StopResult.Unsaved);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
   });
 
   it('does not call it when nothing is waiting to be saved', async () => {
@@ -667,7 +689,7 @@ describe('the status', () => {
   it('is unknown for a project that never opened one', async () => {
     const { deps } = setup();
 
-    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, saved: null });
+    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null });
   });
 });
 
@@ -725,5 +747,18 @@ describe('the app a sandbox opens', () => {
 
     expect(await switchApp(deps, { projectId: PROJECT, orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.NotRunning);
     expect(mutating(provider.calls)).toEqual([]);
+  });
+});
+
+describe('telling the person their credits are out', () => {
+  it('reports until when the machine stays on, and nothing before', async () => {
+    const { deps, store } = setup();
+    await openSandbox(deps, input());
+    expect((await statusOf(deps, { projectId: PROJECT })).creditsOutUntilMs).toBeNull();
+
+    const row = (await store.byProject(PROJECT))!;
+    await store.patch(row.id, [row.state], { creditsOutAtMs: 5_000 });
+
+    expect((await statusOf(deps, { projectId: PROJECT })).creditsOutUntilMs).toBe(5_000 + CREDITS_GRACE_MS);
   });
 });

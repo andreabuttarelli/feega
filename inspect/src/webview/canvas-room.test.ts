@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { COMFORTABLE_CANVAS_PX, RoomPlan, rightYields, rightToggled, roomPlan } from './canvas-room';
+import { COMFORTABLE_CANVAS_PX, RoomPlan, rightYields, rightToggled, roomPlan, rightIdle } from './canvas-room';
+import { EditorMode } from './editor-mode';
 
 const base = { viewport: 1440, rail: 48, left: 288, right: 288, chat: 0, leftOpen: true, autoClosed: false };
 
@@ -62,5 +63,25 @@ describe('the right panel opened by hand', () => {
   it('toggles like before when nothing gives way', () => {
     expect(rightToggled({ yielding: false, held: false, closed: false })).toEqual({ held: false, closed: true });
     expect(rightToggled({ yielding: false, held: false, closed: true })).toEqual({ held: false, closed: false });
+  });
+});
+
+describe('the right bar with nothing to show', () => {
+  const idle = (place: EditorMode, selected: boolean, opened = false) => rightIdle({ place, selected, opened });
+
+  it.each([EditorMode.Flows, EditorMode.Boards])('closes itself in %s with nothing selected', (place) => {
+    expect(idle(place, false)).toBe(true);
+  });
+
+  it.each([EditorMode.Flows, EditorMode.Boards])('comes back in %s when something is selected', (place) => {
+    expect(idle(place, true)).toBe(false);
+  });
+
+  it('stays open when the person opened it', () => {
+    expect(idle(EditorMode.Flows, false, true)).toBe(false);
+  });
+
+  it.each([EditorMode.Design, EditorMode.DesignSystem, EditorMode.Data])('never closes itself in %s', (place) => {
+    expect(idle(place, false)).toBe(false);
   });
 });

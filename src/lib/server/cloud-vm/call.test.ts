@@ -5,12 +5,16 @@ const grantOf = vi.fn();
 
 const orgVault = { sealedGrantOf: vi.fn(), save: vi.fn(), renew: vi.fn(), remove: vi.fn(), installationIdsOf: vi.fn() };
 const teamOrg = vi.fn();
-const memberships = vi.hoisted(() => ({ role: 'developer' as string }));
+const memberships = vi.hoisted(() => ({ role: 'developer' as string, access: 'full' as string }));
 
 vi.mock('$lib/server/repos/github-connections', () => ({ githubVault: () => vault, orgGithubVault: () => orgVault }));
 vi.mock('$lib/server/github-account/team-live', () => ({ liveTeamDeps: () => ({ secret: 'secret', orgVault, members: async () => [], legacyGrants: async () => [] }) }));
 vi.mock('$lib/server/repos/orgs', () => ({ listMemberships: async () => [{ org: { id: 'org-1' }, role: memberships.role }] }));
 vi.mock('$lib/server/site-edit/team-access', () => ({ teamOrgOf: (...args: unknown[]) => teamOrg(...args) }));
+vi.mock('$lib/server/cloud-sandbox/edit-gate', async (importActual) => ({
+  ...(await importActual<typeof import('$lib/server/cloud-sandbox/edit-gate')>()),
+  refusalOf: async () => (memberships.access === 'full' ? null : Response.json({ error: 'read_only', message: ({ read_only: 'This team has more editors than paid seats, so you can only read. Ask the owner to add seats.', read_and_export: 'Payment for this team needs attention, so projects are read only and can still be exported.' } as Record<string, string>)[memberships.access] }, { status: 403 }))
+}));
 vi.mock('./config', () => ({
   cloudSecret: () => 'secret',
   githubApp: () => ({ clientId: 'cid', secret: 'csecret', slug: 'feega' }),
@@ -23,7 +27,7 @@ vi.mock('./github', async (importOriginal) => ({
 }));
 
 import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
-import { callback, cloudRoute, signIn, signOut } from './call';
+import { Standing, callback, cloudRoute, signIn, signOut } from './call';
 import { sealGrant } from './grant-cookie';
 
 type Jar = Record<string, string>;
@@ -232,5 +236,44 @@ describe('the Cloud routes per role, as the table says', () => {
 
   it('shows a content editor where Studio is', async () => {
     expect(await (await runAs('content_editor', OrgAction.Edit)).json()).toMatchObject({ studio: '/studio' });
+  });
+});
+
+describe('a team that cannot edit, on every Cloud route that writes', () => {
+  const call = (method: string, standing?: Standing) => {
+    const event = { ...(eventOf('https://oh.feega.app/api/cloud/x', {}, 'user-1') as object), request: new Request('https://oh.feega.app/api/cloud/x', { method, ...(method === 'GET' ? {} : { body: '{}' }) }), locals: { safeGetSession: async () => ({ user: { id: 'user-1' }, session: null }), db: async () => ({}) } };
+
+    return cloudRoute(() => Response.json({ ok: true }), OrgAction.Edit, standing)(event as never);
+  };
+
+  beforeEach(() => {
+    memberships.role = 'developer';
+  });
+
+  it.each(['read_only', 'read_and_export'])('refuses a write with the plain sentence when the standing is %s', async (access) => {
+    memberships.access = access;
+
+    const response = await call('POST');
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'read_only', message: expect.stringMatching(/read only|only read/) });
+  });
+
+  it('lets a read through, so projects can still be read and exported', async () => {
+    memberships.access = 'read_and_export';
+
+    expect((await call('GET')).status).toBe(200);
+  });
+
+  it('lets a route declared exempt through, so a machine can always be stopped', async () => {
+    memberships.access = 'read_and_export';
+
+    expect((await call('POST', Standing.Exempt)).status).toBe(200);
+  });
+
+  it('lets a team in good standing write', async () => {
+    memberships.access = 'full';
+
+    expect((await call('POST')).status).toBe(200);
   });
 });

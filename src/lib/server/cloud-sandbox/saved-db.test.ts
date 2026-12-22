@@ -13,7 +13,7 @@ const saved = (over: Partial<SavedWork> = {}): SavedWork => ({
   held: [{ path: '.env', reason: 'env-file' as never }],
   lastError: null,
   visible: { branch: 'feega/shop-20261222-ab12', sha: 'c1', pullUrl: null },
-  copy: { path: 'org-1/p1/1.tgz', expiresAtMs: 5_000 },
+  copy: { path: 'org-1/p1/1.tgz', expiresAtMs: 5_000, downloadedAtMs: 3_000, mailedAtMs: 4_000 },
   alertedAtMs: 2_000,
   ...over
 });
@@ -52,5 +52,14 @@ describe('saved work in the database', () => {
     const broken = { from: () => ({ upsert: async () => ({ error: { code: '23505' } }) }) } as unknown as SupabaseClient;
 
     await expect(supabaseSaved(broken).put('p1', saved())).rejects.toThrow('saved work not kept');
+  });
+
+  it('lists every project that saved, with its repository', async () => {
+    const db = fakeDb({ team_projects: [{ id: 'p1', repo: 'acme/site' }, { id: 'p2', repo: null }] }, { unique: { cloud_saved_work: ['project_id'] } });
+    const store = supabaseSaved(db as unknown as SupabaseClient);
+    await store.put('p1', saved());
+    await store.put('p2', saved());
+
+    expect(await store.list()).toEqual([{ projectId: 'p1', repo: 'acme/site', saved: saved() }]);
   });
 });

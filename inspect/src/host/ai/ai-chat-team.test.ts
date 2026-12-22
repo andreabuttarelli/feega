@@ -14,6 +14,7 @@ import { imageStore } from './image-store';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ItemKind } from './transcript';
+import { Hold, holdOf } from '../../welcome/setup-guard';
 import { Mode } from '../governance/policy-table';
 import { PRESETS, Policy, answerOf } from './permission-policy';
 import type { Alert } from './agent-alert';
@@ -148,7 +149,7 @@ describe('the first setup', () => {
 });
 
 describe('agents Feega cannot hold', () => {
-  const OTHERS = Object.values(AcpId).filter((id) => id !== AcpId.Claude);
+  const OTHERS = Object.values(AcpId).filter((id) => holdOf(id) !== Hold.Proved);
 
   it.each(OTHERS)('never runs the setup with %s', async (agent) => {
     const openings: Opening[] = [];

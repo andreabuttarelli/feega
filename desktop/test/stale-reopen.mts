@@ -47,8 +47,11 @@ const run = async (label: string) => {
       await sleep(POLL_MS);
     }
     let replacedMs: number | string = 'never';
+    let liveMs: number | string = 'never';
+    const liveNow = () => page!.evaluate(() => document.querySelectorAll('[data-testid=pages-canvas] [data-testid=canvas-frame][data-live=true]').length);
     while (label === 'edited' && Date.now() - opened < WATCH_MS) {
       const now = await srcOf();
+      liveMs === 'never' && (await liveNow()) > 0 && (liveMs = Date.now() - opened);
       if (now && now !== first) {
         replacedMs = Date.now() - opened;
         break;
@@ -56,7 +59,7 @@ const run = async (label: string) => {
       await sleep(POLL_MS);
     }
     label === 'first' && (await sleep(SAVE_WAIT_MS));
-    console.log(JSON.stringify({ launch: label, cachedMs, replacedMs }));
+    console.log(JSON.stringify({ launch: label, cachedMs, liveMs, replacedMs }));
     if (label === 'edited' && (cachedMs === 'never' || replacedMs === 'never')) {
       process.exitCode = 1;
     }

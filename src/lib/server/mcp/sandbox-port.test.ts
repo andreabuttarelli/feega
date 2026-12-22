@@ -11,7 +11,7 @@ const ACCOUNT = { emailConfirmed: true, createdAtMs: 0 };
 const ALLOWANCE = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: true };
 const ENGINE = {} as never;
 
-const statusOf = (state: SandboxState | null, over: Partial<Status> = {}): Status => ({ state, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, saved: null, ...over });
+const statusOf = (state: SandboxState | null, over: Partial<Status> = {}): Status => ({ state, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, ...over });
 
 function rig(over: Partial<SandboxPortDeps> = {}) {
   const deps: SandboxPortDeps = {

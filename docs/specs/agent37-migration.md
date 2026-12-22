@@ -174,12 +174,22 @@ The server writes it with the service role (same entry as the sandbox ledger, to
 - `deps.saved` (`saved-db.ts`, table `cloud_saved_work`, migration `20261222140000_cloud_saved_work.sql`, not applied; a missing table reads as "nothing saved" and writes nothing), `deps.github`, `deps.saveOut`.
 - `POST /api/cloud/sandbox/save {project, pull?}`: the editor's save and pull-request buttons; role Edit, repo and base taken from the sandbox row.
 - `openHandler` reopens from `saved.lastSha` and keeps `saved.baseSha` as the diff base.
-- Autosave trigger, chosen: a cron every minute (`/api/v1/cloud/sandbox/autosave`, route present, not yet in `vercel.json`: add it with the switch) plus the reaper's 5-minute run as the safety net. With the setting off, the handler returns before any database call: 1440 invocations a day of a few milliseconds. With it on and no machine running: one query per tick. With machines: one `exec` (`git write-tree`) per machine per minute, and a save only when the tree changed. A host inside the machine telling the server would remove the polling but ships with the extension and `npx` release, so it is left for later; the cron stays as the net either way. Figures: at most 3 minutes lost after a pause, 6 minutes while typing; if only the reaper ran, 7 and 10.
+- Autosave trigger, chosen: a cron every minute (`/api/v1/cloud/sandbox/autosave`, route present, not yet in `vercel.json`: step 8 of the checklist) plus the reaper's 5-minute run as the safety net. With the setting off, the handler returns before any database call: 1440 invocations a day of a few milliseconds. With it on and no machine running: one query per tick. With machines: one `exec` (`git write-tree`) per machine per minute, and a save only when the tree changed. A host inside the machine telling the server would remove the polling but ships with the extension and `npx` release, so it is left for later; the cron stays as the net either way. Figures: at most 3 minutes lost after a pause, 6 minutes while typing; if only the reaper ran, 7 and 10.
 - Trial script for the hidden ref and CI: `bash scripts/autosave-ref-trial.sh` is a dry run; `--yes` creates a private repo in the caller's GitHub account, so it needs the person's approval.
 
-### What is not built yet
+### Built since, still behind the same switch
 
-The backstop when GitHub fails (private copy, then at most six hours past the limit with an email), the private copy and its download link, "stop anyway" after one more try, the status field, the red bar, the "Saved to GitHub" line and the corrected "your changes are lost" sentences, ref cleanup, the PGlite test (no PGlite in the repo; the reopen test runs on fakes). Nothing of this is reachable by a user, and `saveOut` unset keeps today's behaviour.
+- Backstop (`backstop.ts`): GitHub, then the private copy (`copy.ts`, bucket `cloud-work-archives`, 14 days), then the machine stays on and the creator is emailed once; six hours past the limit (`OVERRUN_LIMIT_MS`) one last copy is tried, then it stops and says the work may be lost.
+- `POST /api/cloud/sandbox/copy` (org editors): signed link, the download is recorded.
+- Clean-up (`clean-saved.ts`, `clean-live.ts`, hourly window of the reaper): autosave ref deleted once its commit is on the default branch; a copy goes when downloaded or merged; an unclaimed copy is kept past 14 days, announced once by email, removed at 60 days.
+- Status carries `saved` and `bar`; the cloud page and the editor (`CloudSaveBar.svelte`) draw them. In a cloud machine the editor's Save goes through `POST /api/cloud/sandbox/save` (`cloud-save.ts`), never `git push`.
+- A stop that would lose work answers 409 with the number of files and the sentence to show.
+
+### Not built
+
+- No stop button on the cloud page or in the editor consumes the 409 yet, so "Stop anyway" with the file count exists only as the API answer.
+- The editor's pull-request button still uses `gh`; only Save is rerouted.
+- The editor's bar and the Save wiring were not run in a browser.
 
 ## Migration to apply before the switch (not applied)
 
@@ -241,13 +251,28 @@ Only gitignored files that are not env files are lost, as they already are on ev
 
 ## Switch-on checklist
 
-1. Trial passes (below), with a written answer from Agent37 on resale.
-2. Tarball route built and tested; the trial streams one real private repo through it and one large one, and confirms the codeload link carries a token for five minutes.
-3. Both migrations applied: the provider check and the ticket table.
-4. Dedicated Agent37 workspace for production, automatic top-up off, balance a few days of expected spend.
-5. Wallet alert built (5 and 2 days of average spend) and the empty-wallet message shown to users.
-6. Saving: apply both `cloud_saved_work` migrations, run the ref trial, add the per-minute cron to `vercel.json` (`/api/v1/cloud/sandbox/autosave`, `* * * * *`; it was taken out so 1440 useless calls a day are not made), then `SANDBOX_SAVE_OUT=1`.
-7. `SANDBOX_PROVIDER=agent37` for one org in `SANDBOX_ORG_IDS` first.
+Do it in this order. Each step names how to check it and how to go back.
+
+1. **Trial passes** (section "The founder's trial"), with a written answer from Agent37 on resale. Check: the trial script reports all green. Back: nothing is changed yet.
+2. **Migrations**, applied one at a time (each sets `lock_timeout` and `statement_timeout`; check `pg_stat_activity` first), then `node scripts/schema-drift-check.mjs`:
+   1. the provider check relaxed (`agent37`), below;
+   2. the ticket table `cloud_tarball_tickets`, below;
+   3. `20261222140000_cloud_saved_work.sql` (table and the private bucket `cloud-work-archives`);
+   4. `20261222150000_cloud_saved_work_alert.sql`;
+   5. `20261222160000_cloud_saved_work_copy_state.sql`.
+   Back: the new tables and columns are unused while the variables below are unset; do not drop them.
+3. **Bucket**: confirm `cloud-work-archives` exists and is private (Supabase dashboard, Storage). Check: an unsigned URL answers 400/403.
+4. **Agent37 workspace**: dedicated for production, automatic top-up off, a balance of a few days of expected spend.
+5. **Wallet alert** (5 and 2 days of average spend) and the empty-wallet message shown to users.
+6. **GitHub App**: callback `https://oh.feega.app/api/cloud/github/callback`; permissions Contents and Pull requests write; drop Workflows. Run the CI trial: `bash scripts/autosave-ref-trial.sh` (dry run), then with `--yes` only after the person approves it (it creates a private repo in their account).
+7. **Variables**, in this order, in Vercel (Production):
+   1. `SANDBOX_ARCHIVE_ORIGIN` if the tarball route is not on `https://oh.feega.app`;
+   2. `SANDBOX_SAVE_OUT=1`;
+   3. `SANDBOX_PROVIDER=agent37` and `SANDBOX_ORG_IDS=<one org>` last.
+8. **Cron**: add to `vercel.json` `{"path": "/api/v1/cloud/sandbox/autosave", "schedule": "* * * * *"}` (it was taken out so 1,440 useless calls a day are not made). The reaper (every 5 minutes) also autosaves and runs the clean-up in the first five minutes of each hour.
+9. **Credits and machine billing**: the credits runbook (written by the credits branch) goes here, after the steps above, so machines are never billed before saving works.
+10. **Check with the real case** on a test org: edit, wait three minutes, kill the machine, reopen; the edit is there. Disconnect GitHub: the red bar appears and a private copy is made. Download it.
+11. **Go back**: unset `SANDBOX_PROVIDER` (projects return to Vercel at their next open), unset `SANDBOX_SAVE_OUT` (saving stops, existing rows stay), remove the autosave cron. Copies in the bucket stay until their rule removes them (14 days, 60 if unclaimed).
 
 ## Costs of an hour at 2 vCPU and 4 GB, with a 10 GB state disk
 

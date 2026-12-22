@@ -1,3 +1,4 @@
+import { Zone, clockOf } from '$lib/credits-clock';
 import { GITHUB_CONNECT_ENDPOINT } from '$lib/github-account/status';
 import { envPathOf, sandboxPathOf } from '$lib/projects/paths';
 import type { AppChoice } from '../../../../packages/share-protocol/src/apps';
@@ -28,6 +29,25 @@ export enum Action {
 }
 
 export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; failure?: Failure; app?: AppReport; sid?: string | null };
+
+export type CreditsInput = { state: string | null; creditsOutUntilMs: number | null; nowMs: number; savedBranch?: string | null };
+
+const BRANCH_IN_LINK = /\/tree\/(.+)$/;
+
+export const branchOf = (linkUrl: string | null | undefined): string | null => (linkUrl ? (BRANCH_IN_LINK.exec(linkUrl)?.[1] ?? null) : null);
+
+export function creditsNoticeOf({ state, creditsOutUntilMs, nowMs, savedBranch = null }: CreditsInput): string | null {
+  if (state === null || !SERVING.has(state) || creditsOutUntilMs === null) {
+    return null;
+  }
+
+  const where = savedBranch ? ` Your work is on ${savedBranch}.` : '';
+  if (nowMs >= creditsOutUntilMs) {
+    return `Your credits are out and your work is not saved yet, so this machine stays on. Top up to keep it, or save your work.${where}`;
+  }
+
+  return `Your credits are out. This machine stays on until ${clockOf(creditsOutUntilMs, nowMs, Zone.Local)}, then sleeps once your work is safe. Please top up to keep working.${where}`;
+}
 
 export type Swap = { projectId: string; label: string };
 

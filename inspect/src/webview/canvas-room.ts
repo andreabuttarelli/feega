@@ -1,3 +1,5 @@
+import { EditorMode } from './editor-mode';
+
 export const COMFORTABLE_CANVAS_PX = 640;
 
 export enum RoomPlan {
@@ -32,3 +34,9 @@ export function rightToggled({ yielding, held, closed }: RightState): { held: bo
 
   return { held: held && !nowClosed, closed: nowClosed };
 }
+
+const PLACES_WITHOUT_IDLE_PROPERTIES = new Set([EditorMode.Flows, EditorMode.Boards]);
+
+export type RightIdle = { place: EditorMode; selected: boolean; opened: boolean };
+
+export const rightIdle = ({ place, selected, opened }: RightIdle): boolean => PLACES_WITHOUT_IDLE_PROPERTIES.has(place) && !selected && !opened;

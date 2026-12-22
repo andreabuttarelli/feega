@@ -2,7 +2,7 @@
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
   import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
-  import { setupRefusal } from '../welcome/setup-guard';
+  import { planLine, setupRefusal } from '../welcome/setup-guard';
   import ConnectCard from './ConnectCard.svelte';
   import { Cta, LINKS, cardOf } from './connect-card';
   import { connectors, openConnectors } from './connectors.svelte';
@@ -130,7 +130,7 @@
         {/each}
       </ul>
       {#if !refusal}
-        <p class="detail">I write only there. The code of your app stays as it is.{agent ? ` This runs on your own ${agent.label} plan.` : ''}</p>
+        <p class="detail">I write only there. The code of your app stays as it is.{agent ? ` ${planLine(agent.id, agent.label)}` : ''}</p>
       {/if}
       {#if refusal}
         <p data-testid="welcome-refusal">{refusal}</p>

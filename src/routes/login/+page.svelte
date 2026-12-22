@@ -121,6 +121,8 @@
   const inviteToken = $derived(data.inviteToken ?? '');
   const inviteError = $derived(data.inviteError ? INVITE_ERROR_TEXT[data.inviteError as InviteError] : '');
 
+  const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
   function legalLink(href: string, label: string): string {
     return `<a href="${href}" target="_blank" rel="noopener">${label}</a>`;
   }
@@ -159,9 +161,9 @@
         <p class="err" role="alert">{$_('login.error.' + data.signInError)}</p>
       {/if}
 
-      {#if form?.reset}
-        <PageTitle size={TitleSize.Small} text={$_('login.reset.sentTitle')} />
-        <p class="sub">{@html $_('login.reset.sentSub', { values: { email: '<b>' + (form.email ?? '') + '</b>' } })}</p>
+      {#if form?.reset || form?.confirmSent}
+        <PageTitle size={TitleSize.Small} text={$_(form.confirmSent ? 'login.confirm.sentTitle' : 'login.reset.sentTitle')} />
+        <p class="sub">{@html $_(form.confirmSent ? 'login.confirm.sentSub' : 'login.reset.sentSub', { values: { email: '<b>' + escapeHtml(form.email ?? '') + '</b>' } })}</p>
         <p class="toggle"><a class="textlink" href="/login">{$_('login.forgot.back')}</a></p>
       {:else}
         {#if mode === 'forgot'}
@@ -262,7 +264,7 @@
           {#if inviteToken}<input type="hidden" name="invite_token" value={inviteToken} />{/if}
           {#if startFlow}<input type="hidden" name="next" value="onboarding" />{:else if data.returnTo}<input type="hidden" name="next" value={data.returnTo} />{/if}
           {#if websiteParam}<input type="hidden" name="website" value={websiteParam} />{/if}
-          {#if mode === 'forgot'}<input type="hidden" name="locale" value={$locale ?? ''} />{/if}
+          {#if mode !== 'signin'}<input type="hidden" name="locale" value={$locale ?? ''} />{/if}
           <input
             type="email"
             name="email"
@@ -302,6 +304,13 @@
         </form>
 
         {#if form?.errorCode}<p class="err">{$_('login.error.' + form.errorCode)}</p>{:else if form?.error}<p class="err">{form.error}</p>{/if}
+        {#if form?.errorCode === 'emailNotConfirmed'}
+          <form method="POST" action="?/resend" class="form" use:enhance>
+            <input type="hidden" name="email" value={form.email ?? ''} />
+            <input type="hidden" name="locale" value={$locale ?? ''} />
+            <button type="submit" class="cta" data-testid="resend-confirm">{$_('login.confirm.resend')}</button>
+          </form>
+        {/if}
 
         <p class="toggle">
           {#if mode === 'signin'}

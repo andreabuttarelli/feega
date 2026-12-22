@@ -1,5 +1,5 @@
 import { request } from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { SOCKET_PATH } from '../messages';
 import { editorServer, SocketOrigin, type EditorServer } from './editor-server';
@@ -72,6 +72,24 @@ describe('the editor socket', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(received).toEqual(['ready', 'revert']);
     expect(failures).toEqual(['ready: no such view']);
+    socket.close();
+  });
+
+  it('answers an edit when its handler is done, not before', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    let finish: () => void = () => undefined;
+    server.transport.receive(() => new Promise<void>((resolve) => (finish = resolve)));
+    const socket = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin: server.url.slice(0, -1) });
+    const heard: string[] = [];
+    socket.on('message', (data) => heard.push(String(data)));
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.send(JSON.stringify({ kind: 'edit', editId: 'one' }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(heard).toEqual([]);
+
+    finish();
+
+    await vi.waitFor(() => expect(heard).toEqual(['{"kind":"edit-answered","editId":"one"}']));
     socket.close();
   });
 

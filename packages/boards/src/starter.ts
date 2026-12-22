@@ -94,7 +94,7 @@ const coloursSheet = (colours: StarterColour[]): Node => sheet(HALF, TOP_HEIGHT,
 
 const typeSheet = (font: string): Node =>
   sheet(HALF, TOP_HEIGHT, { display: 'flex', 'flex-direction': 'column', 'justify-content': 'space-between', background: LIGHT, color: DARK, 'font-family': fontOf(font) }, [
-    ...TYPE_SIZES.map(({ size, label }) => ({
+    ...TYPE_SIZES.map(({ size, label }): Node => ({
       tag: 'div',
       style: { 'min-width': 0 },
       children: [

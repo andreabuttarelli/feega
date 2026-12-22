@@ -43,6 +43,16 @@ describe('the adapter store', () => {
     });
   });
 
+  it('shares the Claude adapter with Feega: installed once, ready for both', async () => {
+    const t = setup();
+
+    await Promise.all([t.store.install(AcpId.Claude), t.store.install(AcpId.Feega)]);
+
+    expect(t.calls).toHaveLength(1);
+    expect(t.store.ready(AcpId.Feega)).toBe(true);
+    expect(t.store.launch(AcpId.Feega)).toEqual(t.store.launch(AcpId.Claude));
+  });
+
   it('pins the bundled Claude Code of the Claude adapter through an override', async () => {
     const t = setup();
 

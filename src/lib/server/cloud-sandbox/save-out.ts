@@ -25,6 +25,8 @@ export type GithubWrite = {
   createRef: (repo: string, branch: string, sha: string) => Promise<void>;
   updateRef: (repo: string, branch: string, sha: string) => Promise<void>;
   moveRef: (repo: string, ref: string, sha: string) => Promise<void>;
+  isMerged: (repo: string, sha: string) => Promise<boolean>;
+  deleteRef: (repo: string, ref: string) => Promise<void>;
   openPull: (repo: string, pull: { head: string; base: string; title: string; body: string }) => Promise<string>;
 };
 

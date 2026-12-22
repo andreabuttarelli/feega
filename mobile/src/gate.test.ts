@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Gate, gateOf } from './gate';
+import { Gate, gateOf, landingOf } from './gate';
 
-const base = { onboarded: true, signedIn: false, demo: false, paired: false };
+const base = { onboarded: true, signedIn: false, demo: false, paired: false, machines: 0 };
 
 describe('gateOf', () => {
   it('shows the carousel to someone new', () => {
@@ -17,8 +17,26 @@ describe('gateOf', () => {
     expect(gateOf({ ...base, onboarded: false, paired: true })).toBe(Gate.App);
   });
 
-  it('lets a signed in or demo user in', () => {
-    expect(gateOf({ ...base, signedIn: true })).toBe(Gate.App);
+  it('goes straight to a saved machine', () => {
+    expect(gateOf({ ...base, machines: 1 })).toBe(Gate.App);
+    expect(gateOf({ ...base, signedIn: true, machines: 2 })).toBe(Gate.App);
+  });
+
+  it('asks a signed in person with no machine where they work', () => {
+    expect(gateOf({ ...base, signedIn: true })).toBe(Gate.Pick);
+  });
+
+  it('lets a demo user in', () => {
     expect(gateOf({ ...base, demo: true })).toBe(Gate.App);
+    expect(gateOf({ ...base, demo: true, signedIn: true })).toBe(Gate.App);
+  });
+});
+
+describe('landingOf', () => {
+  it('sends each gate to its first screen', () => {
+    expect(landingOf(Gate.Onboarding)).toBe('/onboarding');
+    expect(landingOf(Gate.Start)).toBe('/login');
+    expect(landingOf(Gate.Pick)).toBe('/connect');
+    expect(landingOf(Gate.App)).toBe('/');
   });
 });

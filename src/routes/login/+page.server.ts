@@ -17,6 +17,10 @@ import { guestHrefOf } from '$lib/server/cloud/guest';
 import { peekReturn } from '$lib/server/cloud/return-path';
 import { visitorDb } from '$lib/server/cloud/visitor-db';
 import { env as publicEnv } from '$env/dynamic/public';
+import { ResendResult, SignupResult, confirmNextPath, resendConfirm, startSignup } from '$lib/server/auth/signup';
+import { authMail, resendAdmin, signupAdmin } from '$lib/server/auth/signup-adapters';
+import { emailUnproven } from '$lib/server/auth/old-account';
+import type { Locale } from '$lib/i18n/locale';
 import { DomainVerdict, signupVerdict } from '$lib/server/email-policy/domain-policy';
 import { TURNSTILE_FIELD, TurnstileOutcome, turnstileConfig, verifyTurnstile } from '$lib/server/email-policy/turnstile';
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
@@ -47,7 +51,7 @@ const autoProviderIn = (url: URL) => {
 };
 
 async function challengeFailed(data: FormData): Promise<boolean> {
-  const outcome = await verifyTurnstile(String(data.get(TURNSTILE_FIELD) ?? ''), turnstileConfig(env));
+  const outcome = await verifyTurnstile(String(data.get(TURNSTILE_FIELD) ?? ''), turnstileConfig({ ...env, ...publicEnv }));
   return outcome === TurnstileOutcome.Failed;
 }
 
@@ -116,9 +120,14 @@ async function routeAfterAuth(
   throw redirect(303, await landingPath(db, user, cookies, invite));
 }
 
+async function askToConfirm(email: string, locale: Locale, base: string): Promise<void> {
+  const deps = { admin: resendAdmin(createAdminClient()), mail: authMail(locale, base), base, now: Date.now };
+  await resendConfirm(deps, email).catch(() => undefined);
+}
+
 export const actions: Actions = {
   // Email + password sign-in. Wrong creds come back as a generic code (no account enumeration).
-  login: async ({ request, cookies, locals }) => {
+  login: async ({ request, url, cookies, locals }) => {
     const data = await request.formData();
     const email = String(data.get('email') ?? '').trim().toLowerCase();
     const password = String(data.get('password') ?? '');
@@ -128,48 +137,54 @@ export const actions: Actions = {
     if (!EMAIL_RE.test(email)) return fail(400, { errorCode: 'invalidEmail', email });
     if (!password) return fail(400, { errorCode: 'invalidCredentials', email });
 
-    const { error } = await locals.supabase.auth.signInWithPassword({ email, password });
+    const { data: signedIn, error } = await locals.supabase.auth.signInWithPassword({ email, password });
     if (error) {
-      // "Invalid login credentials" / "Email not confirmed" → one generic message.
-      const code = /invalid login|not confirmed/i.test(error.message) ? 'invalidCredentials' : null;
+      const code = /not confirmed/i.test(error.message) ? 'emailNotConfirmed' : /invalid login/i.test(error.message) ? 'invalidCredentials' : null;
       return code ? fail(400, { errorCode: code, email }) : fail(400, { error: error.message, email });
+    }
+
+    if (signedIn?.user && emailUnproven(signedIn.user)) {
+      await askToConfirm(email, emailLocale(String(data.get('locale') ?? '')), appBase(url));
     }
 
     return routeAfterAuth(data, cliPort, cliState, cookies, locals);
   },
 
-  // Sign-up. We create an already-confirmed user via the admin API (no confirmation email — the
-  // product decision is instant login) and then sign in on the SSR client to set the session
-  // cookies. This is robust to the dashboard "Confirm email" toggle either way.
-  signup: async ({ request, cookies, locals }) => {
+  signup: async ({ request, url }) => {
     const data = await request.formData();
     const email = String(data.get('email') ?? '').trim().toLowerCase();
     const password = String(data.get('password') ?? '');
-    const cliPort = String(data.get('cli_port') ?? '');
-    const cliState = String(data.get('cli_state') ?? '');
 
     if (!EMAIL_RE.test(email)) return fail(400, { errorCode: 'invalidEmail', email });
     if (password.length < MIN_PASSWORD) return fail(400, { errorCode: 'weakPassword', email });
     if (signupVerdict(email) !== DomainVerdict.Allowed) return fail(400, { errorCode: 'blockedDomain', email });
     if (await challengeFailed(data)) return fail(400, { errorCode: 'captchaFailed', email });
 
-    const admin = createAdminClient();
-    const { error: createErr } = await admin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true
-    });
-    if (createErr) {
-      if (/already|registered|exists|duplicate/i.test(createErr.message)) {
-        return fail(400, { errorCode: 'emailExists', email });
-      }
-      return fail(400, { error: createErr.message, email });
-    }
+    const locale = emailLocale(String(data.get('locale') ?? ''));
+    const base = appBase(url);
+    const result = await startSignup(
+      { admin: signupAdmin(createAdminClient()), mail: authMail(locale, base), base },
+      { email, password, next: confirmNextPath(new URLSearchParams(data as unknown as Record<string, string>)) }
+    );
+    if (typeof result === 'object') return fail(400, { error: result.refused, email });
+    if (result === SignupResult.MailFailed) return fail(503, { errorCode: 'mailFailed', email });
 
-    const { error: signErr } = await locals.supabase.auth.signInWithPassword({ email, password });
-    if (signErr) return fail(400, { error: signErr.message, email });
+    return { confirmSent: true, email };
+  },
 
-    return routeAfterAuth(data, cliPort, cliState, cookies, locals);
+  resend: async ({ request, url }) => {
+    const data = await request.formData();
+    const email = String(data.get('email') ?? '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return fail(400, { errorCode: 'invalidEmail', email });
+    if (await challengeFailed(data)) return fail(400, { errorCode: 'captchaFailed', email });
+
+    const locale = emailLocale(String(data.get('locale') ?? ''));
+    const base = appBase(url);
+    const result = await resendConfirm({ admin: resendAdmin(createAdminClient()), mail: authMail(locale, base), base, now: Date.now }, email);
+    if (result === ResendResult.Wait) return fail(429, { errorCode: 'resendWait', email });
+    if (result === ResendResult.MailFailed) return fail(503, { errorCode: 'mailFailed', email });
+
+    return { confirmSent: true, email };
   },
 
   // Forgot-password. Generate a recovery link server-side (service role) and email it ourselves via

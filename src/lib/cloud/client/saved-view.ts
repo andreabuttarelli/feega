@@ -3,10 +3,11 @@ import { NOT_CONNECTED, NO_WRITE, type SavedSummary } from '../saved-summary';
 export enum BarAction {
   Connect = 'connect',
   Allow = 'allow',
-  Retry = 'retry'
+  Retry = 'retry',
+  Download = 'download'
 }
 
-export type SavedView = { kind: 'saved'; text: string; href: string | null } | { kind: 'bar'; text: string; button: { label: string; action: BarAction } | null };
+export type SavedView = { kind: 'saved'; text: string; href: string | null } | { kind: 'bar'; text: string; button: { label: string; action: BarAction } | null; extra: { label: string; action: BarAction } | null };
 
 const FAILURES_BEFORE_BAR = 3;
 const MINUTE_MS = 60_000;
@@ -29,8 +30,11 @@ const agoOf = (nowMs: number, savedAtMs: number): string => {
 };
 
 const copySentence = (summary: SavedSummary, nowMs: number): string => {
-  if (!summary.copyUntilMs || summary.copyUntilMs <= nowMs) {
+  if (!summary.hasCopy) {
     return '';
+  }
+  if (!summary.copyUntilMs || summary.copyUntilMs <= nowMs) {
+    return ' A private copy is still kept.';
   }
 
   const days = Math.ceil((summary.copyUntilMs - nowMs) / DAY_MS);
@@ -45,7 +49,7 @@ export function savedViewOf(summary: SavedSummary | null, { nowMs, member }: { n
 
   const found = BARS.find((entry) => entry.when(summary))?.bar;
   if (found) {
-    return { kind: 'bar', text: `${found.text(summary)}${copySentence(summary, nowMs)}`, button: member ? { label: found.label, action: found.action } : null };
+    return { kind: 'bar', text: `${found.text(summary)}${copySentence(summary, nowMs)}`, button: member ? { label: found.label, action: found.action } : null, extra: member && summary.hasCopy ? { label: 'Download the copy', action: BarAction.Download } : null };
   }
 
   return summary.savedAtMs ? { kind: 'saved', text: `Saved to GitHub, ${agoOf(nowMs, summary.savedAtMs)}`, href: summary.linkUrl } : null;

@@ -1,0 +1,173 @@
+import type { TokenUsage } from './model-prices';
+
+export type Metered = { model: string; usage: TokenUsage };
+
+export type MeterHooks = {
+  done: (seen: Metered) => unknown;
+  cut: (seen: Metered | null) => unknown;
+  progress?: (seen: Metered) => unknown;
+};
+
+type RawUsage = {
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number };
+};
+
+type StreamEvent = { type?: string; message?: { model?: string; usage?: RawUsage }; usage?: RawUsage; delta?: { text?: string; thinking?: string; partial_json?: string } };
+
+const STREAM_TYPE = 'text/event-stream';
+const DATA_PREFIX = 'data:';
+const EVENT_BREAK = '\n\n';
+const DROPPED_HEADERS = ['content-length', 'content-encoding', 'transfer-encoding'];
+const CHARS_PER_TOKEN_FLOOR = 3;
+
+const usageOf = (raw: RawUsage = {}): TokenUsage => {
+  const split = raw.cache_creation;
+  const written = raw.cache_creation_input_tokens ?? 0;
+  const hourly = split?.ephemeral_1h_input_tokens ?? 0;
+
+  return {
+    input: raw.input_tokens ?? 0,
+    output: raw.output_tokens ?? 0,
+    cacheRead: raw.cache_read_input_tokens ?? 0,
+    cacheWrite5m: split ? (split.ephemeral_5m_input_tokens ?? 0) : written,
+    cacheWrite1h: hourly
+  };
+};
+
+const passedOn = (reply: Response): Headers => {
+  const headers = new Headers(reply.headers);
+  DROPPED_HEADERS.forEach((name) => headers.delete(name));
+
+  return headers;
+};
+
+const eventsIn = (block: string): StreamEvent[] =>
+  block
+    .split('\n')
+    .filter((line) => line.startsWith(DATA_PREFIX))
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line.slice(DATA_PREFIX.length)) as StreamEvent];
+      } catch {
+        return [];
+      }
+    });
+
+const bodyOf = (text: string): { model?: string; usage?: RawUsage } => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+};
+
+async function meterJson(reply: Response, hooks: MeterHooks): Promise<Response> {
+  const text = await reply.text();
+  const body = bodyOf(text);
+  if (body.model && body.usage) {
+    await hooks.done({ model: body.model, usage: usageOf(body.usage) });
+  }
+
+  return new Response(text, { status: reply.status, headers: passedOn(reply) });
+}
+
+const textOf = (event: StreamEvent): string => event.delta?.text ?? event.delta?.thinking ?? event.delta?.partial_json ?? '';
+
+function meterStream(reply: Response, hooks: MeterHooks): Response {
+  const decoder = new TextDecoder();
+  const upstream = reply.body!.getReader();
+  let pending = '';
+  let model = '';
+  let usage: TokenUsage | null = null;
+  let streamedChars = 0;
+  let finished = false;
+  let settled = false;
+
+  const read = (event: StreamEvent) => {
+    if (event.type === 'message_start' && event.message) {
+      model = event.message.model ?? '';
+      usage = usageOf(event.message.usage);
+    }
+    if (event.type === 'content_block_delta') {
+      streamedChars += textOf(event).length;
+    }
+    if (event.type === 'message_delta' && usage && event.usage?.output_tokens !== undefined) {
+      usage = { ...usage, output: event.usage.output_tokens };
+      finished = true;
+    }
+  };
+
+  const feed = (text: string) => {
+    pending += text;
+    const blocks = pending.split(EVENT_BREAK);
+    pending = blocks.pop() ?? '';
+    blocks.flatMap(eventsIn).forEach(read);
+  };
+
+  const estimate = (): Metered | null => {
+    if (!usage || !model) {
+      return null;
+    }
+    const output = Math.max(usage.output, Math.ceil(streamedChars / CHARS_PER_TOKEN_FLOOR));
+
+    return { model, usage: { ...usage, output } };
+  };
+
+  const reportProgress = () => {
+    const seen = estimate();
+    seen && void hooks.progress?.(seen);
+  };
+
+  const settle = async () => {
+    if (settled) {
+      return;
+    }
+    settled = true;
+    feed(`${decoder.decode()}${EVENT_BREAK}`);
+    if (finished && usage && model) {
+      await hooks.done({ model, usage });
+      return;
+    }
+    await hooks.cut(estimate());
+  };
+
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await upstream.read();
+        if (done) {
+          await settle();
+          controller.close();
+          return;
+        }
+        feed(decoder.decode(value, { stream: true }));
+        reportProgress();
+        controller.enqueue(value);
+      } catch {
+        controller.error(new Error('upstream stream failed'));
+        await settle();
+      }
+    },
+    async cancel() {
+      await upstream.cancel().catch(() => undefined);
+      await settle();
+    }
+  });
+
+  return new Response(body, { status: reply.status, headers: passedOn(reply) });
+}
+
+export async function metered(reply: Response, hooks: MeterHooks): Promise<Response> {
+  if (!reply.ok || !reply.body) {
+    return reply;
+  }
+  if (reply.headers.get('content-type')?.includes(STREAM_TYPE)) {
+    return meterStream(reply, hooks);
+  }
+
+  return meterJson(reply, hooks);
+}

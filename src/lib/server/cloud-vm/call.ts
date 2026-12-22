@@ -1,5 +1,7 @@
 import { clientPreviewAllowed } from '$lib/server/cloud/entry';
 import { can, OrgAction } from '$lib/org-roles';
+import { refusalOf } from '$lib/server/cloud-sandbox/edit-gate';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { ensureProfile } from '$lib/server/repos/profiles';
 import { listMemberships } from '$lib/server/repos/orgs';
 import type { Db } from '$lib/server/db/client';
@@ -45,6 +47,13 @@ const NOT_TEAM_ADMIN = 'only an admin connects GitHub for the team';
 const ROLE_FORBIDDEN = 'your role cannot use this';
 const NO_OAUTH = 'sign in unavailable, set GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET and GITHUB_APP_SLUG';
 
+export enum Standing {
+  Enforced = 'enforced',
+  Exempt = 'exempt'
+}
+
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 type Handler = (call: CloudCall, url: URL, body: Record<string, unknown>) => Response | Promise<Response>;
 
 const STUDIOS_PATH = '/app/studios';
@@ -83,7 +92,7 @@ async function membershipOf(event: RequestEvent, userId: string) {
   return db ? chooseOrg(await listMemberships(db, userId), event.cookies.get(ORG_COOKIE) ?? null) : null;
 }
 
-async function openCloud(event: RequestEvent, action: OrgAction): Promise<CloudCall | Response> {
+async function openCloud(event: RequestEvent, action: OrgAction, standing: Standing): Promise<CloudCall | Response> {
   const user = await signedInUser(event);
   if (user instanceof Response) {
     return user;
@@ -92,6 +101,12 @@ async function openCloud(event: RequestEvent, action: OrgAction): Promise<CloudC
   const membership = await membershipOf(event, user.id);
   if (membership && !can(membership.role, action)) {
     return Response.json({ error: ROLE_FORBIDDEN, role: membership.role, studio: STUDIO_PATH }, { status: Http.Forbidden });
+  }
+  if (membership && standing === Standing.Enforced && action === OrgAction.Edit && !READ_METHODS.has(event.request.method)) {
+    const refused = await refusalOf((await event.locals.db()) as unknown as SupabaseClient, membership.org.id, user.id);
+    if (refused) {
+      return refused;
+    }
   }
 
   const { session } = await event.locals.safeGetSession();
@@ -129,9 +144,9 @@ async function openCloud(event: RequestEvent, action: OrgAction): Promise<CloudC
 
 const bodyOf = async (request: Request) => (request.method === 'GET' || request.method === 'DELETE' ? {} : ((await request.json().catch(() => ({}))) as Record<string, unknown>));
 
-export function cloudRoute(handler: Handler, action: OrgAction = OrgAction.Edit): RequestHandler {
+export function cloudRoute(handler: Handler, action: OrgAction = OrgAction.Edit, standing: Standing = Standing.Enforced): RequestHandler {
   return async (event) => {
-    const call = await openCloud(event, action);
+    const call = await openCloud(event, action, standing);
     if (call instanceof Response) {
       return call;
     }

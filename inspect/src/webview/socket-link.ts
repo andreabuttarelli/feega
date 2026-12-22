@@ -13,22 +13,47 @@ export type SocketLike = {
 
 export type LinkState = 'open' | 'closed' | 'ended';
 
-type Deps = { connect: () => SocketLike; after: (run: () => void, ms: number) => void; onState: (state: LinkState) => void };
+export type Receipts<Out, In> = { idOf: (message: Out) => string | null; tagged: (message: Out, id: string, sent: Sent) => Out; answered: (message: In) => string | null };
+
+export enum Sent {
+  First = 'first',
+  Again = 'again'
+}
+
+type Deps<Out, In> = { connect: () => SocketLike; after: (run: () => void, ms: number) => void; onState: (state: LinkState) => void; receipts?: Receipts<Out, In> };
+
+type Kept<Out> = { message: Out; id: string | null; sent: boolean };
 
 export const backoffMs = (attempt: number): number => Math.min(RECONNECT_BASE_MS * 2 ** attempt, RECONNECT_MAX_MS);
 
-export function reconnectingLink<Out, In>({ connect, after, onState }: Deps) {
-  const held: string[] = [];
+export function reconnectingLink<Out, In>({ connect, after, onState, receipts }: Deps<Out, In>) {
+  let kept: Kept<Out>[] = [];
   const handlers: ((message: In) => void)[] = [];
   let socket = connect();
   let attempt = 0;
   let again: (() => void) | null = null;
 
+  function write(current: SocketLike, one: Kept<Out>) {
+    current.send(JSON.stringify(one.id === null ? one.message : receipts!.tagged(one.message, one.id, one.sent ? Sent.Again : Sent.First)));
+    one.sent = true;
+  }
+
+  function hear(text: string) {
+    const message = JSON.parse(text) as In;
+    const answered = receipts?.answered(message) ?? null;
+    if (answered !== null) {
+      kept = kept.filter(({ id }) => id !== answered);
+      return;
+    }
+    handlers.forEach((handle) => handle(message));
+  }
+
   function watch(current: SocketLike) {
     current.addEventListener('open', () => {
       attempt = 0;
       onState('open');
-      held.splice(0).forEach((text) => current.send(text));
+      kept.forEach((one) => write(current, one));
+      kept = kept.filter(({ id }) => id !== null);
     });
     current.addEventListener('close', (event) => {
       if (retryOf(event.code) === Retry.No) {
@@ -47,19 +72,21 @@ export function reconnectingLink<Out, In>({ connect, after, onState }: Deps) {
       again = reconnect;
       after(reconnect, backoffMs(attempt++));
     });
-    current.addEventListener('message', (event) => handlers.forEach((handle) => handle(JSON.parse(String(event.data)) as In)));
+    current.addEventListener('message', (event) => hear(String(event.data)));
   }
 
   watch(socket);
 
   return {
     send(message: Out) {
-      const text = JSON.stringify(message);
-      if (socket.readyState === OPEN) {
-        socket.send(text);
-        return;
+      const one = { message, id: receipts?.idOf(message) ?? null, sent: false };
+      const open = socket.readyState === OPEN;
+      if (!open || one.id !== null) {
+        kept.push(one);
       }
-      held.push(text);
+      if (open) {
+        write(socket, one);
+      }
     },
     listen(handle: (message: In) => void) {
       handlers.push(handle);

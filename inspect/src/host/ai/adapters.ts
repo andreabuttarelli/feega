@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADAPTED, adapterOf, type AcpId } from './acp-agents';
+import { ADAPTED, adapterHome, adapterOf, type AcpId } from './acp-agents';
 import type { Launch } from './agent-session';
 import { due, locked, newest, retained, type SdkState } from './sdk-update';
 import { atLeast } from './versions';
@@ -263,5 +263,11 @@ export const adapters = ({ dir, node, npm, own = ownFromPath, smoke, published, 
     }
   };
 
-  return { ready, install, launch: (id) => launch(id), runtime, update };
+  return {
+    ready: (id) => ready(adapterHome(id)),
+    install: (id) => install(adapterHome(id)),
+    launch: (id) => launch(adapterHome(id)),
+    runtime: (id) => runtime(adapterHome(id)),
+    update: (id) => update(adapterHome(id))
+  };
 };

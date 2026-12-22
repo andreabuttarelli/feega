@@ -91,6 +91,8 @@ const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(fe
 
 export const adapterDirOf = (env: NodeJS.ProcessEnv): string => join(cacheRoot(env), ADAPTERS_DIR);
 
+const EDIT_JOURNAL_FILE = 'edits.json';
+
 const stateDirFor = (root: string, env: NodeJS.ProcessEnv) => {
   const key = createHash('sha256').update(root).digest('hex').slice(0, STATE_KEY_LENGTH);
   return join(cacheRoot(env), key);
@@ -257,6 +259,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     dictationApp: env[DICTATION_APP_ENV],
     backupHome: feegaHome(),
     flowsCacheDir: join(stateDir, FLOWS_CACHE_DIR),
+    editJournalFile: join(stateDir, EDIT_JOURNAL_FILE),
     agents: () => machineAgents(),
     usage: {
       identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), ...hostOfEnv(env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),

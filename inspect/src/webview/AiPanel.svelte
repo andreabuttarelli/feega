@@ -60,7 +60,7 @@
   import FileIcon from '@lucide/svelte/icons/file';
   import Upload from '@lucide/svelte/icons/upload';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { lineOf, loadDismissed, saveDismissed } from './upgrade-line';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
@@ -220,7 +220,11 @@
     }
   });
   const status = $derived(statusOf(store.state));
-  const block = $derived(attempted ? sendBlock({ agent: store.agent, detected: available.length, state: store.state }) : null);
+  const feegaCredits = $derived(store.agent === FEEGA_AGENT ? creditsLineOf(ai.credits) : null);
+  const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
+  const block = $derived(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null);
+  const openOffer = (url: string) => tohost({ kind: ToHost.External, url });
+  const offers = $derived(creditsOffersOf(ai.credits));
   const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
   const rules = $derived(DETAIL_RULES[chatDetail.level]);
@@ -362,7 +366,7 @@
       return;
     }
     attempted = true;
-    if (sendBlock({ agent: store.agent, detected: available.length, state: store.state })) {
+    if (sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits })) {
       return;
     }
     if (!busy) {
@@ -830,9 +834,28 @@
         {#each refusals as message (message)}<p class="refusal">{message}</p>{/each}
       </div>
     {/if}
+    {#if feegaCredits?.notice}
+      <div class="block low" role="status" data-testid="ai-credits-machines">
+        <p>{feegaCredits.notice}</p>
+        <button type="button" class="buy-credits" data-testid="ai-buy-credits-machines" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
+      </div>
+    {/if}
+    {#if feegaCredits?.level === CreditsLevel.Low}
+      <div class="block low" role="status" data-testid="ai-credits-low">
+        <p>Low on Feega credits: {ai.credits?.balance.toLocaleString('en-US')} left.</p>
+        <button type="button" class="buy-credits" data-testid="ai-buy-credits-low" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
+      </div>
+    {/if}
     {#if block}
       <div class="block" role="status" data-testid="ai-block" data-block={block}>
         <p>{BLOCK_MESSAGES[block]}</p>
+        {#if block === SendBlock.OutOfCredits}
+          <div class="offers">
+            {#each offers as offer (offer.action)}
+              <button type="button" class="buy-credits" class:second={offer.action === CreditsAction.TopUp} data-testid={offer.action === CreditsAction.TopUp ? 'ai-buy-credits-block' : 'ai-change-plan-block'} onclick={() => openOffer(offer.url)}>{offer.label}</button>
+            {/each}
+          </div>
+        {/if}
         {#if block === SendBlock.NoAgent}
           {#each installHints as agent (agent.id)}
             <p class="install-row"><span>{agent.label}</span><code class="install" title={agent.install} data-testid="ai-install">{agent.install}</code></p>
@@ -923,9 +946,13 @@
                 <button type="button" class="agent-option" data-testid="ai-agent-option" data-agent={agent.id} onclick={() => pick(agent.id)}>
                   {@render glyph(agent.id, agent.label, PICKER_LOGO_PX)}
                   <span class="agent-name">{agent.label}</span>
+                  {#if agent.id === FEEGA_AGENT}<span class="credits" data-testid="ai-credits">{creditsLineOf(ai.credits).text}</span>{/if}
                   {#if agent.id === store.agent}<Check size={12} />{/if}
                   <span class="dot {agent.id === store.agent ? status.dot : 'green'}"></span>
                 </button>
+                {#if agent.id === FEEGA_AGENT && ai.credits && creditsLineOf(ai.credits).buy}
+                  <button type="button" class="agent-option buy" data-testid="ai-buy-credits" onclick={() => openOffer(ai.credits?.buyUrl ?? '')}>Top up</button>
+                {/if}
               {/each}
               {#if !available.length}<p class="menu-note">No coding agent found on this machine.</p>{/if}
               {#if missing.length}
@@ -1422,6 +1449,26 @@
     font-family: inherit;
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
+  }
+
+  .credits {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .agent-option.buy {
+    padding-left: 27px;
+    color: var(--ui-accent, var(--ui-text));
+  }
+
+  .credits {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .agent-option.buy {
+    padding-left: 27px;
+    color: var(--ui-accent, var(--ui-text));
   }
 
   .menu-label,
@@ -2300,6 +2347,34 @@
 
   .block p {
     margin: 0;
+  }
+
+  .block.low {
+    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+    color: var(--ui-text);
+  }
+
+  .buy-credits {
+    align-self: flex-start;
+    padding: 3px 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-orange);
+    color: var(--ui-bg, #fff);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .offers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .buy-credits.second {
+    background: transparent;
+    color: var(--ui-text);
+    box-shadow: inset 0 0 0 1px var(--ui-border, currentColor);
   }
 
   .install-row {

@@ -67,6 +67,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
       orgId: billing.orgId,
       price: topUp.price,
       credits: topUp.credits,
+      currency: topUp.currency,
       ...checkoutReturnUrls(appBillingUrl)
     });
     return json({ ok: true, url: checkoutUrl, credits: topUp.credits });

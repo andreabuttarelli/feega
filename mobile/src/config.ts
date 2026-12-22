@@ -19,3 +19,5 @@ export function supabaseOf(url: string | undefined, key: string | undefined): Su
 export const SUPABASE = supabaseOf(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
 
 export const API_BASE =apiBaseOf(process.env.EXPO_PUBLIC_API_URL);
+
+export const CLOUD_ENABLED = process.env.EXPO_PUBLIC_CLOUD === 'on';

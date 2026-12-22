@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, backoffMs, bootOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply } from './sandbox-view';
+import { Action, Phase, backoffMs, bootOf, branchOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply } from './sandbox-view';
 
 const member = true;
 const reply = (status: number, body: Record<string, unknown> = {}): Reply => ({ status, body });
@@ -343,5 +343,44 @@ describe('choosing the app of a repository that holds several', () => {
 
     expect(starting).toMatchObject({ phase: Phase.Opening, message: 'starting the app' });
     expect(bootOf(starting, 0)).toEqual({ phase: 'starting the app', problem: null });
+  });
+});
+
+describe('what the person is told when the credits run out', () => {
+  const UNTIL = Date.parse('2026-12-23T15:30:00.000Z');
+
+  it('says nothing while the credits last', () => {
+    expect(creditsNoticeOf({ state: 'running', creditsOutUntilMs: null, nowMs: UNTIL })).toBeNull();
+  });
+
+  it('says until when the machine stays on, and what to do', () => {
+    const text = creditsNoticeOf({ state: 'running', creditsOutUntilMs: UNTIL, nowMs: UNTIL - 60_000 });
+
+    expect(text).toContain('Your credits are out');
+    expect(text).toMatch(/stays on until (tomorrow at )?\d{2}:\d{2},/);
+    expect(text).toContain('top up');
+  });
+
+  it('says the work is not saved and the machine stays on once the hour has passed', () => {
+    const text = creditsNoticeOf({ state: 'running', creditsOutUntilMs: UNTIL, nowMs: UNTIL + 60_000 });
+
+    expect(text).toContain('not saved');
+    expect(text).toContain('stays on');
+  });
+
+  it('says where the work is when it was saved to a branch', () => {
+    const text = creditsNoticeOf({ state: 'running', creditsOutUntilMs: UNTIL, nowMs: UNTIL - 60_000, savedBranch: 'feega/shop-1a2b' });
+
+    expect(text).toContain('Your work is on feega/shop-1a2b.');
+  });
+
+  it('reads the branch from the link to it', () => {
+    expect(branchOf('https://github.com/acme/shop/tree/feega/shop-1a2b')).toBe('feega/shop-1a2b');
+    expect(branchOf(null)).toBeNull();
+    expect(branchOf('https://github.com/acme/shop')).toBeNull();
+  });
+
+  it('says nothing about a machine that is not running', () => {
+    expect(creditsNoticeOf({ state: 'stopped', creditsOutUntilMs: UNTIL, nowMs: UNTIL - 1 })).toBeNull();
   });
 });

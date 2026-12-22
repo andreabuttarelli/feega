@@ -15,6 +15,7 @@ vi.mock('$lib/server/cloud/plan', async (importActual) => ({
 
 vi.mock('./deps', () => ({ sandboxDeps: () => mocks.deps }));
 
+
 import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
@@ -23,7 +24,8 @@ import { createHash } from 'node:crypto';
 import { QUIET_MS, TICK_MS, autosaveTick, freshAutosave, memorySaved } from './autosave';
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
-import { saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
+import { memoryCopies } from './copy';
+import { copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
 
@@ -108,11 +110,89 @@ describe('the status the page reads about saving', () => {
     expect(body.saved).toMatchObject({ failures: 3, error: 'no-write', copyUntilMs: NOW + 1000, linkUrl: 'https://github.com/acme/shop/tree/feega/x' });
   });
 
+  it('points Allow access at the installation page of the App', async () => {
+    const { deps, provider } = world();
+    const store = memorySaved();
+    deps.saved = store;
+    deps.installUrl = async () => 'https://github.com/settings/installations/42';
+    await openHandler(call, { project: PROJECT });
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusHandler(call, { project: PROJECT });
+    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: freshAutosave(null, NOW), ref: '', lastSha: null, held: [], lastError: 'no-write' });
+
+    expect((await (await statusHandler(call, { project: PROJECT })).json()).saved).toMatchObject({ allowUrl: 'https://github.com/settings/installations/42', hasCopy: false });
+  });
+
+  it('carries the bar the editor draws, with the button for an editor of the org', async () => {
+    const { deps, provider } = world();
+    const store = memorySaved();
+    deps.saved = store;
+    await openHandler(call, { project: PROJECT });
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusHandler(call, { project: PROJECT });
+    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: freshAutosave(null, NOW), ref: '', lastSha: null, held: [], lastError: 'github-not-connected' });
+
+    const body = await (await statusHandler(call, { project: PROJECT })).json();
+
+    expect(body.bar).toMatchObject({ kind: 'bar', text: "GitHub isn't connected. Your work isn't saved outside this machine.", button: { label: 'Connect GitHub' } });
+  });
+
   it('has no saved summary when saving is off', async () => {
     world();
     await openHandler(call, { project: PROJECT });
 
     expect((await (await statusHandler(call, { project: PROJECT })).json()).saved).toBeNull();
+  });
+});
+
+describe('stopping when work would be lost', () => {
+  it('says how many files, so the person can choose', async () => {
+    const { deps, provider } = world();
+    await openHandler(call, { project: PROJECT });
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusHandler(call, { project: PROJECT });
+    provider.run = async () => ({ exitCode: 0, stderr: '', stdout: '2' });
+    deps.saveOut = async () => false;
+
+    const response = await stopHandler(call, { project: PROJECT });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ ok: false, error: 'unsaved_changes', files: 2, message: 'Stopping now loses 2 files changed since the last save.' });
+  });
+});
+
+describe('downloading the private copy', () => {
+  async function withCopy(expiresAtMs: number) {
+    const w = world();
+    const store = memorySaved();
+    const copies = memoryCopies();
+    await copies.put('org-1/p/1.tgz', new Uint8Array([1]));
+    w.deps.saved = store;
+    w.deps.copies = copies;
+    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: freshAutosave(null, NOW), ref: '', lastSha: null, held: [], lastError: null, copy: { path: 'org-1/p/1.tgz', expiresAtMs } });
+
+    return { ...w, store };
+  }
+
+  it('gives a link to the org editors and records the download', async () => {
+    const { store } = await withCopy(NOW + 1000);
+
+    const response = await copyHandler(call, { project: PROJECT });
+
+    expect(await response.json()).toEqual({ ok: true, url: 'memory://org-1/p/1.tgz' });
+    expect((await store.get(PROJECT))?.copy?.downloadedAtMs).toBe(NOW);
+  });
+
+  it('says there is no copy when none is kept', async () => {
+    world().deps.saved = memorySaved();
+
+    expect((await copyHandler(call, { project: PROJECT })).status).toBe(404);
+  });
+
+  it('keeps serving a copy past 14 days while it still exists', async () => {
+    await withCopy(NOW - 1000);
+
+    expect((await copyHandler(call, { project: PROJECT })).status).toBe(200);
   });
 });
 

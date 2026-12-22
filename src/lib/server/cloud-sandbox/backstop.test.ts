@@ -94,4 +94,11 @@ describe('the backstop when saving', () => {
 
     expect(await saveOrCopy(deps, row())).toEqual({ stop: true, how: Backstop.Off });
   });
+
+  it('has nothing to record for a machine that never got a base commit', async () => {
+    const { deps, copies } = world({ github: false });
+
+    expect(await saveOrCopy(deps, row({ baseSha: null }))).toEqual({ stop: true, how: Backstop.Off });
+    expect(copies.held.size).toBe(0);
+  });
 });

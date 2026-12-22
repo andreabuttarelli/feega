@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { GitAfter, GitFix, GitScope, GitState, ToHost, ToView, type ChangeRow, type HostMessage } from '../messages';
+  import { GitAction, GitAfter, GitFix, GitScope, GitState, ToHost, ToView, type ChangeRow, type HostMessage } from '../messages';
   import { ai } from './ai-state.svelte';
   import { git } from './git-state.svelte';
+  import { cloudSave } from './cloud-save';
   import { copyOf, expandedOf, fixLabel, gitUi } from './git-view';
   import { request, toHost } from './host';
   import { pending, reportFailure } from './pending';
@@ -72,6 +73,9 @@
       agentFix();
       return;
     }
+    if (kind === GitFix.CloudSave) {
+      return saveInCloud();
+    }
     begin();
     if (kind === GitFix.Pull) {
       return gitRequest({ kind: ToHost.GitPull });
@@ -82,6 +86,17 @@
     if (kind === GitFix.Identity) {
       return gitRequest({ kind: ToHost.GitIdentity, name, email });
     }
+    settled();
+  }
+
+  async function saveInCloud() {
+    const project = git.view?.cloud;
+    if (!project) {
+      return;
+    }
+    begin();
+    const reply = await cloudSave(project);
+    git.result = { action: GitAction.Push, ok: reply.ok, text: reply.text, fix: GitFix.None };
     settled();
   }
 
