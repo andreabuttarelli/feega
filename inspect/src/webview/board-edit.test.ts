@@ -14,6 +14,25 @@ describe('diffItems', () => {
     expect(diffItems('bd', before, after).map((ask) => ask.op)).toEqual(['add', 'place', 'update', 'order']);
   });
 
+  it('turns a hide and a lock into updates and back', () => {
+    const shown = [item('a')];
+    const hidden = [item('a', { hidden: true, locked: true })];
+
+    expect(diffItems('bd', shown, hidden)).toEqual([{ op: 'update', board: 'bd', id: 'a', patch: { hidden: true, locked: true } }]);
+    expect(diffItems('bd', hidden, shown)).toEqual([{ op: 'update', board: 'bd', id: 'a', patch: { hidden: false, locked: false } }]);
+  });
+
+  it('undoes and redoes a hide', () => {
+    const steps = createSteps();
+    const now = [item('a')];
+    steps.begin(now);
+    const hidden = [item('a', { hidden: true })];
+    steps.settle(hidden);
+
+    expect(steps.undo(hidden)!.items[0].hidden).toBeFalsy();
+    expect(steps.redo(now)!.items[0].hidden).toBe(true);
+  });
+
   it('is empty when nothing changed', () => {
     expect(diffItems('bd', [item('a')], [item('a')])).toEqual([]);
   });

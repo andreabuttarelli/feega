@@ -16,7 +16,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0 });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0 });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -419,8 +419,17 @@ export async function setLink(boardId: string, id: string, url: string) {
   await unfurl(boardId, id);
 }
 
-export function toggleFlag(flag: 'hidden' | 'locked', id: string) {
-  boards[flag] = boards[flag].includes(id) ? boards[flag].filter((one) => one !== id) : [...boards[flag], id];
+export const flaggedIds = (board: Board, flag: 'hidden' | 'locked'): string[] => board.items.filter((one) => one[flag]).map((one) => one.id);
+
+export function toggleFlag(flag: 'hidden' | 'locked', boardId: string, id: string) {
+  const board = boardOf(boardId);
+  const item = board?.items.find((one) => one.id === id);
+  if (!board || !item) {
+    return;
+  }
+  const on = !item[flag];
+  mutate(board, () => (item[flag] = on || undefined));
+  void ask({ op: 'update', board: boardId, id, patch: { [flag]: on } });
 }
 
 export const revealItem = (id: string, rect: Box | null = null) => (boards.reveal = { id, rect, tick: (boards.reveal?.tick ?? 0) + 1 });

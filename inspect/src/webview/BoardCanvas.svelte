@@ -41,9 +41,9 @@
   import { inside, rectOf } from './board-edit';
   import { Align, Axis, Layer, align, distribute, isNudgeKey, layered, nudged } from './board-arrange';
   import { VIEWS } from './board-kinds';
-  import { KeyAction, WHOLE_ITEM_ONLY, keyActionOf, pastedItem } from './board-keys';
+  import { KeyAction, KeyFrom, canvasTakes, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
-  import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
+  import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
   import { isTyping } from './canvas-view';
   import { SHELF_MARK } from './board-shelf';
   import type { ComponentRow } from '../host/component-list';
@@ -93,7 +93,7 @@
 
   const selected = $derived(new Set(boards.selected));
   const restsFrame = (key: string) => restsNow(key, { active: selected.has(key) || views.using === key || boards.inside === key ? key : null, hovered: boards.hover, waking: views.runs[key]?.phase === Phase.Replaying, playing: false, moving: false });
-  const tiles = $derived(tilesOf(board.items, board.id, base, boards.hidden));
+  const tiles = $derived(tilesOf(board.items, board.id, base, flaggedIds(board, 'hidden')));
   const tileOf = (key: string): Tile | undefined => tiles.find((one) => one.key === key);
   const SIZE_EPSILON = 0.5;
   const FRAME_LIVE_CAP = 6;
@@ -150,7 +150,7 @@
     if (e.button !== PRIMARY_BUTTON || editingId === item.id) {
       return;
     }
-    if (boards.locked.includes(item.id)) {
+    if (item.locked) {
       e.stopPropagation();
       choose(item.id, e.shiftKey);
 
@@ -229,6 +229,9 @@
   }
 
   function enter(tile: Tile, e: MouseEvent) {
+    if (tile.item.locked) {
+      return;
+    }
     if (boards.inside === tile.key) {
       const at = worldOf(e);
       onedit({ x: at.x - tile.item.x, y: at.y - tile.item.y });
@@ -424,10 +427,13 @@
   }
 
   function pasted(e: ClipboardEvent) {
-    if (isTyping(e.target as HTMLElement | null)) {
+    const image = [...(e.clipboardData?.files ?? [])].find((file) => file.type.startsWith('image/'));
+    const field = e.target as HTMLElement | null;
+    const inTitle = Boolean(image) && field?.matches?.(BOARD_TITLE_FIELD);
+    if (isTyping(field) && !inTitle) {
       return;
     }
-    const image = [...(e.clipboardData?.files ?? [])].find((file) => file.type.startsWith('image/'));
+    inTitle && field?.blur();
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (text === SHELF_MARK) {
       e.preventDefault();
@@ -442,6 +448,8 @@
     image ? readFile(image, landing()) : addPasted(text, landing());
   }
 
+  const BOARD_TITLE_FIELD = '[data-testid=board-rename]';
+
   const KEY_RUN: Record<KeyAction, () => void> = {
     [KeyAction.Delete]: () => removeItems(board.id, boards.selected),
     [KeyAction.Duplicate]: () => duplicate(board.id, boards.selected),
@@ -455,7 +463,7 @@
 
   const NEEDS_SELECTION = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Clear, KeyAction.Front, KeyAction.Back]);
 
-  const movable = (): Item[] => board.items.filter((one) => selected.has(one.id) && !boards.locked.includes(one.id));
+  const movable = (): Item[] => board.items.filter((one) => selected.has(one.id) && !one.locked);
   const boxOf = ({ id, x, y, w, h }: Item) => ({ id, x, y, w, h });
 
   function arrange(boxes: ({ id: string } & Box)[]) {
@@ -487,7 +495,8 @@
       return;
     }
     const action = keyActionOf(e);
-    if (!action || (NEEDS_SELECTION.has(action) && boards.selected.length === 0) || (boards.inside !== null && WHOLE_ITEM_ONLY.has(action))) {
+    const from = (e.target as HTMLElement | null)?.closest?.('[role=tree]') ? KeyFrom.Tree : KeyFrom.Canvas;
+    if (!action || (NEEDS_SELECTION.has(action) && boards.selected.length === 0) || !canvasTakes(action, { from, inside: boards.inside !== null })) {
       return;
     }
     e.preventDefault();
@@ -648,7 +657,7 @@
           class:on={selected.has(item.id)}
           class:lit={boards.hover === item.id}
           class:editing={editingId === item.id}
-          class:gone={boards.hidden.includes(item.id)}
+          class:gone={item.hidden}
           role="button"
           tabindex="-1"
           aria-label={`${item.kind} ${item.id}`}

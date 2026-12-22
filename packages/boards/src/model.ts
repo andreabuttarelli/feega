@@ -8,7 +8,7 @@ export enum ItemKind {
   Component = 'component'
 }
 
-export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string; name?: string };
+export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string; name?: string; hidden?: true; locked?: true };
 
 export type Item = Placement & { content: string };
 
@@ -44,7 +44,7 @@ function placementOf(raw: any): Placement | null {
 
   const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, MAX_NAME) : '';
 
-  return { id: raw.id, kind: raw.kind, x: raw.x, y: raw.y, w: raw.w, h: raw.h, author: typeof raw.author === 'string' ? raw.author : null, source: raw.source, ...(name && { name }) };
+  return { id: raw.id, kind: raw.kind, x: raw.x, y: raw.y, w: raw.w, h: raw.h, author: typeof raw.author === 'string' ? raw.author : null, source: raw.source, ...(name && { name }), ...(raw.hidden === true && { hidden: true as const }), ...(raw.locked === true && { locked: true as const }) };
 }
 
 export function parseLayout(text: string, fallbackTitle: string): Layout {
@@ -69,7 +69,7 @@ export function parseLayout(text: string, fallbackTitle: string): Layout {
 }
 
 export function serializeLayout(layout: Layout): string {
-  const rows = layout.items.map((item) => `    ${JSON.stringify({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, source: item.source, ...(item.name && { name: item.name }) })}`);
+  const rows = layout.items.map((item) => `    ${JSON.stringify({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, source: item.source, ...(item.name && { name: item.name }), ...(item.hidden && { hidden: true }), ...(item.locked && { locked: true }) })}`);
   const body = rows.length ? `\n${rows.join(',\n')}\n  ` : '';
 
   return `{\n  "title": ${JSON.stringify(layout.title)},\n  "items": [${body}]\n}\n`;

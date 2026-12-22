@@ -53,6 +53,10 @@ const targetOf = (pages: PageRoute[], path: string): string | null => {
   return pages.find((page) => page.dynamic && matchRoute(page.route, path))?.route ?? null;
 };
 
+const INTERNAL_PAGE = new RegExp(`(^|/)(__feega-.*|${NOT_FOUND_VALUE})$`);
+
+export const isInternalRoute = (route: string): boolean => INTERNAL_PAGE.test(route);
+
 export const isErrorPage = (route: string): boolean => ERROR_PAGE.test(route);
 
 type Site = { from: string; to: string; link?: LinkSite };
