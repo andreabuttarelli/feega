@@ -1080,7 +1080,7 @@ import { canvasSurface } from './canvas-surface';
     if (!entry) {
       return;
     }
-    const scoped = shown === ViewKind.PagesCanvas ? frameTarget(reach, pick.viewport, breakpoints)?.target : deviceTarget();
+    const scoped = shown === ViewKind.PagesCanvas ? frameTarget(insideKind === ItemKind.View ? FOLLOW : reach, pick.viewport, breakpoints)?.target : deviceTarget();
     const breakpoint = scoped && rangeOf(scoped) ? scoped : undefined;
     bridge.previewActive(pick.source, { [cssProp]: value }, pick.inner);
     toHost({ kind: ToHost.Edit, ask: { ...handoff(null), at: sourceText(pick.source), prop: entry.prop, side: entry.side, value, css: { [cssProp]: value }, rem: pick.rem, scope, breakpoint } });
@@ -1708,8 +1708,9 @@ import { canvasSurface } from './canvas-surface';
     followSeen = next.at;
     untrack(() => next.route !== route && go(next.route));
   });
-  const frameScope = $derived(shown === ViewKind.PagesCanvas ? frameTarget(reach, picked?.viewport ?? null, breakpoints) : null);
-  const target = $derived(insideTarget(boards.inside, frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width)));
+  const insideKind = $derived(boards.inside === null ? null : (boardOf(boards.open)?.items.find((item) => item.id === boards.inside)?.kind ?? null));
+  const frameScope = $derived(shown === ViewKind.PagesCanvas ? frameTarget(insideKind === ItemKind.View ? FOLLOW : reach, picked?.viewport ?? null, breakpoints) : null);
+  const target = $derived(insideTarget(insideKind, frameScope?.target ?? writeTarget(reach, size !== Size.Full, breakpoints, fit.width)));
   const reachBadge = $derived(badgeText(breakpoints, target, fit.width, frameScope?.device));
   const deviceTarget = () => (frameScope && rangeOf(frameScope.target) ? frameScope.target : undefined);
   $effect(() => {
@@ -1902,7 +1903,7 @@ import { canvasSurface } from './canvas-surface';
       }
       textPending = source;
       afterSave = kind ? () => insertBlock(source, kind, Placement.After) : null;
-      toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk(), breakpoint: deviceTarget() } });
+      toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk(), breakpoint: insideKind === ItemKind.View ? undefined : deviceTarget() } });
     }
   }, Hearing.ActiveFrameOnly, canvasFrames);
 

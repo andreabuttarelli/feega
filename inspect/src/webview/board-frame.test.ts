@@ -44,8 +44,12 @@ describe('graphic frames on a board', () => {
   });
 
   it('writes every edit inside a frame to the base style', () => {
-    expect(insideTarget('poster', 'lg')).toBe(ALL_SIZES);
-    expect(insideTarget('poster', undefined)).toBe(ALL_SIZES);
+    expect(insideTarget(ItemKind.Frame, 'lg')).toBe(ALL_SIZES);
+    expect(insideTarget(ItemKind.Frame, undefined)).toBe(ALL_SIZES);
+  });
+
+  it('writes an edit inside an app view to the breakpoint of its width', () => {
+    expect(insideTarget(ItemKind.View, 'max-sm')).toBe('max-sm');
   });
 
   it('leaves the target alone outside a frame', () => {

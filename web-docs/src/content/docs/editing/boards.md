@@ -102,7 +102,8 @@ An app view is the running app on the board, in a specific state: a page on a de
 - While a view replays its steps, the last picture stays on screen.
 - If a step cannot run because the app changed, the view names that step and keeps the last good picture.
 - A step that submits a form, or whose label deletes or pays, is never replayed by itself. The view stops before it and offers **Run it**.
-- Replay needs the page bridge of the current extension. A project whose `feega-source-map` plugin is older cannot replay steps.
+- Replay works with the `feega-source-map` plugin your project already has. On Vite projects Feega runs its own bridge in place of the plugin's, so there is nothing to update.
+- Double-click a view to edit inside it: click an element and change its text or colour in the right bar. The change is written to your source. Other views of the same page update and keep their own state. An edit follows the width of the view you made it in, so a phone view writes a phone breakpoint.
 
 ## Agents
 
