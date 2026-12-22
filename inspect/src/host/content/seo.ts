@@ -1,10 +1,10 @@
-import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LiteralWritten } from '@feega/live-edit/literal-text';
 import type { Source } from '@feega/site-text/match';
 import type { PageContext } from '@feega/site-text/i18n-locale';
 import { seoEdits, seoOf, type Changes, type Seo } from '@feega/site-text/seo/index';
 import { filesIn } from '../wiring';
+import { sourceCache } from '../source-cache';
 import { dependenciesOf } from './translations';
 
 export type SeoAsk = { route: string; changes: Changes; context: PageContext };
@@ -14,13 +14,15 @@ const SKIPPED = /(?:^|\/)(?:package-lock\.json|tsconfig[^/]*\.json)$/;
 const MANIFEST = 'package.json';
 const MAX_BYTES = 300_000;
 
+const held = sourceCache();
+
 export async function sourcesOf(root: string): Promise<Source[]> {
   const paths = (await filesIn(root)).filter((path) => (READABLE.test(path) && !SKIPPED.test(path)) || path === MANIFEST);
   const read = await Promise.all(
     paths.map(async (path) => {
-      const size = (await stat(join(root, path)).catch(() => null))?.size ?? Infinity;
+      const text = await held.read(join(root, path));
 
-      return size <= MAX_BYTES ? { path, text: await readFile(join(root, path), 'utf8') } : null;
+      return text !== null && text.length <= MAX_BYTES ? { path, text } : null;
     })
   );
 

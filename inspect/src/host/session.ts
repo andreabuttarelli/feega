@@ -95,6 +95,8 @@ import { overviewOf } from './proposals/overview';
 import { fileBook } from './ask-first/book';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
+import { sourceStamp } from './source-stamp';
+import { versioned } from './versioned';
 import { factsMemo, projectFacts } from './signals/signal-facts';
 import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record-sources';
 import { routineHost } from './routines/host';
@@ -1392,12 +1394,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await post({ kind: ToView.Routes, routes });
     }
   });
-  const routesNow = async () => runtime.overlay(await listRoutes(appRootNow()));
+  const routesListed = versioned<Awaited<ReturnType<typeof listRoutes>>>({ version: () => projectVersion(), scope: appRootNow, stamp: () => sourceStamp(appRootNow()) });
+  const routesNow = async () => runtime.overlay(await routesListed(() => listRoutes(appRootNow())));
   const usersOfFile = async (file: string) => {
     const appDir = running?.plan.appDir ?? '';
     return (await usages.usersOf(posix.join(appDir, file))).map((site) => posix.relative(appDir, site.file));
   };
-  const componentsNow = () => listComponents(appRootNow(), usersOfFile);
+  const componentsListed = versioned<Awaited<ReturnType<typeof listComponents>>>({ version: () => projectVersion(), scope: appRootNow, stamp: () => sourceStamp(appRootNow()) });
+  const componentsNow = () => componentsListed(() => listComponents(appRootNow(), usersOfFile));
   let componentScans = 0;
   const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => void runtime.touched(files).catch(() => undefined) });
   projectVersion = live.version;
@@ -1419,14 +1423,26 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     void runtime.run(routes).catch(() => undefined);
   }
 
+  const componentsScanned = versioned<Awaited<ReturnType<typeof scanComponents>>>({ version: () => projectVersion(), scope: appRootNow, stamp: () => sourceStamp(appRootNow()) });
+  const examplesHeld = new WeakMap<object, Map<string, ReturnType<Awaited<ReturnType<typeof scanComponents>>['examplesOf']>>>();
+  const examplesCached = (scan: Awaited<ReturnType<typeof scanComponents>>, row: Parameters<Awaited<ReturnType<typeof scanComponents>>['examplesOf']>[0]) => {
+    const held = examplesHeld.get(scan) ?? new Map();
+    examplesHeld.set(scan, held);
+    const key = `${row.file}\0${row.name}`;
+    held.has(key) || held.set(key, scan.examplesOf(row));
+
+    return held.get(key)!;
+  };
+
   async function componentsShown() {
     const mine = ++componentScans;
-    const { rows, examplesOf } = await scanComponents(appRootNow(), usersOfFile);
+    const scan = await componentsScanned(() => scanComponents(appRootNow(), usersOfFile));
+    const { rows } = scan;
     live.componentsSent(rows);
     live.watch();
     await post({ kind: ToView.Components, components: rows });
     for (const row of rows) {
-      const examples = await examplesOf(row);
+      const examples = await examplesCached(scan, row);
       if (mine !== componentScans) {
         return;
       }
