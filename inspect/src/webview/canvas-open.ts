@@ -38,4 +38,4 @@ export function openOf(frame: CanvasFrame): CanvasOpen | null {
   return { ...open, ...(path ? { path } : {}), ...(state ? { state } : {}) };
 }
 
-export type Hit = { label: string; title: string; enabled: boolean };
+export type Hit = { label: string; description?: string; enabled: boolean };

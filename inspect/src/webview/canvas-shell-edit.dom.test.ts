@@ -36,7 +36,7 @@ function show() {
     testid: 'shell',
     frameLabel: () => '',
     srcOf: () => 'http://localhost:5173/pricing',
-    hitOf: () => ({ label: '', title: '', enabled: true }),
+    hitOf: () => ({ label: '', enabled: true }),
     onopen: () => undefined,
     onclose: () => undefined,
     card: createRawSnippet(() => ({ render: () => '<i></i>' })),

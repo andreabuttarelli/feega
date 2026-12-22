@@ -114,8 +114,59 @@ describe('connecting GitHub for the team', () => {
     expect(orgVault.save).not.toHaveBeenCalled();
   });
 
-  it('a signed-out visitor stores nothing', async () => {
-    expect((await callback(eventOf('https://oh.feega.app/api/cloud/github/callback?code=c&state=x', {}, null))).status).toBe(401);
+  it('sends a signed-out visitor to sign in and back to finish the connection, storing nothing', async () => {
+    const moved = await redirectOf(callback(eventOf('https://oh.feega.app/api/cloud/github/callback?code=c&state=x', {}, null)));
+
+    expect(moved.status).toBe(302);
+    expect(moved.location).toBe(`/login?next=${encodeURIComponent('/api/cloud/github/callback?code=c&state=x')}`);
+    expect(orgVault.save).not.toHaveBeenCalled();
+  });
+
+  it('sends a signed-out visitor who starts the connection to sign in first', async () => {
+    const moved = await redirectOf(signIn(eventOf(SETTINGS, {}, null)));
+
+    expect(moved.location).toMatch(/^\/login\?next=/);
+  });
+
+  it('shows a page, not bare text, when the sign-in expired', async () => {
+    const answer = await callback(eventOf('https://oh.feega.app/api/cloud/github/callback?code=c&state=bad', {}));
+    const html = await answer.text();
+
+    expect(answer.status).toBe(400);
+    expect(answer.headers.get('content-type')).toContain('text/html');
+    expect(html).toContain('took too long');
+    expect(html).toContain('href="/api/cloud/github');
+  });
+
+  it('shows a page naming what to do when the person is not a team admin', async () => {
+    const jar: Jar = {};
+    await redirectOf(signIn(eventOf(SETTINGS, jar, 'admin-1')));
+    const { state } = JSON.parse(jar.feega_cloud_oauth);
+    teamOrg.mockResolvedValue(null);
+    const answer = await callback(eventOf(`https://oh.feega.app/api/cloud/github/callback?code=c&state=${state}`, jar, 'admin-1'));
+    const html = await answer.text();
+
+    expect(answer.status).toBe(403);
+    expect(html).toContain('Ask an admin');
+    expect(html).toContain('<a ');
+  });
+
+  it('says the install waits for approval when an organisation admin must approve it', async () => {
+    const answer = await callback(eventOf('https://oh.feega.app/api/cloud/github/callback?setup_action=request', {}));
+
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).toContain('Waiting for approval');
+    expect(orgVault.save).not.toHaveBeenCalled();
+  });
+
+  it('after an install returns to the project the person came from, and to New project when that is not ours', async () => {
+    const held = { userId: 'org-1', grant: GRANT, user: { login: 'ada', avatar: '' } };
+    orgVault.sealedGrantOf.mockResolvedValue(sealGrant(held, 'secret'));
+    const back = (next: string) => redirectOf(callback(eventOf('https://oh.feega.app/api/cloud/github/callback?setup_action=install', { feega_cloud_oauth: JSON.stringify({ state: 's', next, userId: 'user-1', orgId: 'org-1' }) })));
+
+    expect((await back('/app/studios')).location).toBe('/app/studios');
+    expect((await back('//evil.example/x')).location).toBe('/app/p/new');
+    expect((await back('https://evil.example')).location).toBe('/app/p/new');
   });
 
   it('refuses the callback when the admin lost the role meanwhile', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CanvasFrame } from './canvas-layout';
-import { BottomBar, FrameHeight, PAGE_MODES, PageMode, ScrollBehaviour, Surface, customOf, modeFromPrefs, placeFor, prefsOf, singleOf } from './page-mode';
+import { BottomBar, FrameHeight, PAGE_MODES, PageMode, ScrollBehaviour, Surface, cardOf, customOf, modeFromPrefs, placeFor, prefsOf, singleOf } from './page-mode';
 import { Size, SIZES } from './sizes';
 
 const frame = (size: Size, x: number, height = 3000): CanvasFrame => ({ key: `/::${size}`, route: '/', size, dynamic: false, target: '/', x, y: 10, width: SIZES[size].width!, height, pageHeight: height });
@@ -65,5 +65,18 @@ describe('page modes', () => {
     expect(singleOf({ singleDevice: 'toaster' })).toBe(Size.Full);
     expect(singleOf(undefined)).toBe(Size.Full);
     expect(customOf(undefined)).toBeNull();
+  });
+
+  it('names the card the page is on in each mode, so the editor waits for one that exists', () => {
+    const card = (mode: PageMode, device: Size, picked: string | null) => cardOf({ mode, device }, '/', picked);
+
+    expect(card(PageMode.Canvas, Size.Full, null)).toBe('/::desktop');
+    expect(card(PageMode.Canvas, Size.Full, '/::phone')).toBe('/::phone');
+
+    for (const device of [Size.Full, Size.Phone]) {
+      const [frame] = placeFor(PageMode.Single, all, { size: device, custom: null }, AREA).frames;
+      expect(card(PageMode.Single, device, null)).toBe(frame.key);
+      expect(card(PageMode.Single, device, '/::desktop')).toBe(frame.key);
+    }
   });
 });

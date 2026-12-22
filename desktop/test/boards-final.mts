@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { _electron, type ElectronApplication, type Page } from 'playwright';
 import { STEPS, type Ctx } from './boards-final-steps.mts';
+import { isEditorUrl } from './editor-url.ts';
 
 const DESKTOP = process.env.DESKTOP ?? fileURLToPath(new URL('..', import.meta.url));
 const STEPS_FILE = fileURLToPath(new URL('./boards-final-steps.mts', import.meta.url));
@@ -60,7 +61,7 @@ async function launch(): Promise<{ app: ElectronApplication; p: Page }> {
   await app.firstWindow();
   let page: Page | undefined;
   for (let i = 0; i < 120 && !page; i++) {
-    page = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
+    page = app.context().pages().find((one) => isEditorUrl(one.url()));
     page ?? (await new Promise((resolve) => setTimeout(resolve, 500)));
   }
   const p = page!;

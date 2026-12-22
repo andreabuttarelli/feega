@@ -25,7 +25,7 @@ export function githubRepoAccess({ team, app, send = fetch, now = Date.now }: Op
       return Access.None;
     }
 
-    const onRenew = (grant: typeof held.grant) => void keepRenewed({ vault: team.orgVault, secret: team.secret, held, grant }).catch((error) => console.error('github grant not kept', error));
+    const onRenew = (grant: typeof held.grant) => keepRenewed({ vault: team.orgVault, secret: team.secret, held, grant }).catch((error) => console.error('github grant not kept', error));
     const hub = github(keeperOf({ grant: held.grant, app, send, now, onRenew }), { send });
     const permissions = await hub.permissionsOf(repo);
     if (!permissions) {

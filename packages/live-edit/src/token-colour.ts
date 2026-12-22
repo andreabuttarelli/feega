@@ -87,16 +87,44 @@ function toHsl(c: Rgba): [number, number, number] {
 const toLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const toGamma = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 
+const fromLinear = (linear: number[], a: number): Rgba => {
+  const [r, g, b] = linear.map((v) => toGamma(clamp(v, 1)) * BYTE);
+
+  return { r, g, b, a };
+};
+
 function fromOklch(lightness: number, chroma: number, hue: number, a: number): Rgba {
   const rad = (hue * Math.PI) / (DEGREES / 2);
-  const [L, A, B] = [lightness, chroma * Math.cos(rad), chroma * Math.sin(rad)];
+
+  return fromOklab(lightness, chroma * Math.cos(rad), chroma * Math.sin(rad), a);
+}
+
+function fromOklab(L: number, A: number, B: number, a: number): Rgba {
   const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
   const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
   const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
   const linear = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
-  const [r, g, b] = linear.map((v) => toGamma(clamp(v, 1)) * BYTE);
-  return { r, g, b, a };
+
+  return fromLinear(linear, a);
 }
+
+const LAB_KAPPA = 24389 / 27;
+const LAB_EPSILON = 6 / 29;
+const D50 = [0.9642956764, 1, 0.8251046025];
+
+function fromLab(L: number, A: number, B: number, a: number): Rgba {
+  const fy = (L + 16) / 116;
+  const cube = (f: number) => (f > LAB_EPSILON ? f ** 3 : (116 * f - 16) / LAB_KAPPA);
+  const [x, y, z] = [fy + A / 500, fy, fy - B / 200].map((f, i) => cube(f) * D50[i]);
+
+  return fromLinear([3.1341358529 * x - 1.6173863321 * y - 0.4906619460 * z, -0.9787954765 * x + 1.9162543774 * y + 0.0334427360 * z, 0.0719553917 * x - 0.2289768264 * y + 1.4053860346 * z], a);
+}
+
+const fromP3 = (channels: number[], a: number): Rgba => {
+  const [r, g, b] = channels.map(toLinear);
+
+  return fromLinear([1.2249401763 * r - 0.2249401763 * g, -0.0420569547 * r + 1.0420569547 * g, -0.0196375546 * r - 0.0786360456 * g + 1.0982736001 * b], a);
+};
 
 function toOklch(c: Rgba): [number, number, number] {
   const [r, g, b] = [c.r, c.g, c.b].map((v) => toLinear(v / BYTE));
@@ -140,6 +168,30 @@ export const colourOf = (raw: string): string | null => {
   const got = read(raw);
   return got ? hexOf(got.rgba) : null;
 };
+
+const valueOf = ({ value, unit }: Part) => (unit === '%' ? value / PERCENT : value);
+
+const COMPUTED: Record<string, (parts: Part[], alpha: number) => Rgba> = {
+  lab: (p, a) => fromLab(p[0].value, p[1].value, p[2].value, a),
+  oklab: (p, a) => fromOklab(valueOf(p[0]), p[1].value, p[2].value, a),
+  'color srgb': (p, a) => ({ r: valueOf(p[0]) * BYTE, g: valueOf(p[1]) * BYTE, b: valueOf(p[2]) * BYTE, a }),
+  'color srgb-linear': (p, a) => fromLinear(p.map(valueOf), a),
+  'color display-p3': (p, a) => fromP3(p.map(valueOf), a)
+};
+const COMPUTED_COLOUR = /^(lab|oklab|color)\(\s*(srgb-linear|srgb|display-p3)?\s*([^)]*)\)$/;
+
+export function shownColour(raw: string): string | null {
+  const text = raw.trim().toLowerCase().replace(/\bnone\b/g, '0');
+  const known = colourOf(text);
+  if (known !== null) {
+    return known;
+  }
+  const [, name, space, body] = COMPUTED_COLOUR.exec(text) ?? [];
+  const parsed = body === undefined ? null : partsOf(body);
+  const convert = COMPUTED[[name, space].filter(Boolean).join(' ')];
+
+  return parsed && convert ? hexOf(convert(parsed.parts, parsed.alpha)) : null;
+}
 
 const alphaSuffix = (a: number) => (a < OPAQUE ? ` / ${trimmed(a, 3)}` : '');
 

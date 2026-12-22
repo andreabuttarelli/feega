@@ -7,12 +7,12 @@ type Ask = (path: string, project?: string, body?: unknown) => Promise<Record<st
 const OUTSIDE_CHAT = 'feega_delegate works only inside a Feega agent chat. Open the agent from the Feega rail.';
 const LATER = 'Started in the background. Its result arrives in this chat as a message starting with Reply from. Carry on, or end your turn.';
 
-export const DELEGATE_INSTRUCTIONS = 'For a long or independent subtask, call feega_delegate: it returns at once and the result arrives in this chat when the run finishes, so you stay free.\nIn Claude Code, start your own subagents with run_in_background true when the tool offers it.';
+export const DELEGATE_INSTRUCTIONS = 'For a long or independent subtask, never a small edit, call feega_delegate: its result arrives in this chat.\nIn Claude Code, start subagents with run_in_background true when offered.';
 
 export function delegateTools(ask: Ask, chat: string | undefined): Record<string, Tool> {
   return {
     feega_delegate: {
-      description: 'Start a long or independent subtask as a background Feega agent and return at once with its id. You stay free to answer the user. When the run finishes, its summary arrives in this chat as a message "Reply from <title>: ..." and, if you are idle, wakes you with it. By default it works in its own worktree and the user reviews its changes; isolation project makes it edit the project folder, for read-only or small work. A delegated run cannot delegate again, and a few run at once.',
+      description: 'Start a long or independent subtask, never a small edit, as a background agent; returns its id at once. Its summary arrives here. Isolation worktree (default): the user reviews its changes. project: edits the project folder, for a read-only review. It cannot delegate again.',
       input: {
         task: z.string().describe('The whole task, with the context the agent lacks: it sees none of this conversation'),
         title: z.string().optional().describe('A few words that name the run in the chat list'),

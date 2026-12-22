@@ -1,5 +1,6 @@
 import type { CloudComment } from '../host/cloud-api';
 import type { Pick, Source } from '../messages';
+import { Scope } from '@feega/live-edit/scoped-rule';
 import { targetLines, targetOfSelector } from './snapshot-target';
 
 export type FocusedComponent = { name: string; source: Source };
@@ -43,7 +44,13 @@ const stylesBlock = (pick: Pick): string[] => {
   return rows.length ? ['styles:', ...rows.map(([prop, value]) => `  ${prop}: ${value}`)] : [];
 };
 
-export const askAgentContext = (pick: Pick, view: AgentView): string => [agentContext(pick, view), pathLine(pick), ...stylesBlock(pick)].join('\n');
+const scopeLine = (pick: Pick, scope: Scope): string => {
+  const first = pick.classes.split(/\s+/).find(Boolean);
+
+  return scope === Scope.Class && first ? `scope: every element with the class ${first}` : 'scope: this element only';
+};
+
+export const askAgentContext = (pick: Pick, view: AgentView, scope: Scope = Scope.Element): string => [agentContext(pick, view), scopeLine(pick, scope), pathLine(pick), ...stylesBlock(pick)].join('\n');
 
 const numbered = (pick: Pick, i: number): string => elementLines(pick).map((line, at) => (at === 0 ? `${i + 1}. ${line}` : `   ${line}`)).join('\n');
 

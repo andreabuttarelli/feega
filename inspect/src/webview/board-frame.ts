@@ -1,6 +1,7 @@
 import { ALL_SIZES } from '@feega/live-edit/breakpoints';
 import { parseComponent, type ComponentSpec } from '../../../packages/boards/src/component';
-import { revOf } from './board-component';
+import type { Sides } from './board-area';
+import { persistedSides, rowRevOf } from './board-component';
 import { headingOfFrameSource } from '../../../packages/boards/src/frame';
 import { BOARDS_DIR, ItemKind, type Board, type Item } from '../../../packages/boards/src/model';
 import { pageUrlOf } from './app-address';
@@ -15,7 +16,17 @@ const mountUrlOf = (base: string | null, board: string, item: Item, extra: Recor
 
 const variantsParam = (spec: ComponentSpec): string => JSON.stringify(spec.variants.map(({ name, props }) => ({ name, props })));
 
-export const componentUrlOf = (base: string | null, spec: ComponentSpec, extra: Record<string, string>): string | null => (base ? pageUrlOf(`${MOUNT_ROUTE}?${new URLSearchParams({ file: spec.file, name: spec.export, fit: '1', row: '1', variants: variantsParam(spec), rev: revOf(spec), ...(spec.width && { width: String(spec.width) }), ...extra })}`, base) : null);
+const FIXED_PARAMS = { w: 'fixw', h: 'fixh' };
+
+const fixedParams = (sides: Sides): Record<string, string> => ({ ...(sides.w && { [FIXED_PARAMS.w]: '1' }), ...(sides.h && { [FIXED_PARAMS.h]: '1' }) });
+
+export const componentUrlOf = (base: string | null, spec: ComponentSpec, extra: Record<string, string>): string | null => (base ? pageUrlOf(`${MOUNT_ROUTE}?${new URLSearchParams({ file: spec.file, name: spec.export, fit: '1', row: '1', variants: variantsParam(spec), rev: rowRevOf(spec, persistedSides(spec)), ...(spec.width && { width: String(spec.width) }), ...fixedParams(persistedSides(spec)), ...extra })}`, base) : null);
+
+export const probeUrlOf = (base: string | null, spec: ComponentSpec): string | null => {
+  const { width: _width, area: _area, ...rest } = spec;
+
+  return base ? pageUrlOf(`${MOUNT_ROUTE}?${new URLSearchParams({ file: spec.file, name: spec.export, fit: '1', row: '1', variants: variantsParam({ ...rest, variants: spec.variants.slice(0, 1) }), rev: 'probe', probe: '1', ...fixedParams({ w: true, h: true }) })}`, base) : null;
+};
 
 const firstTargets = new Map<string, string | null>();
 

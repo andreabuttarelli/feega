@@ -14,6 +14,12 @@ import { Skipped, signIn, type Choice } from './sign-in';
 
 const open: Array<{ close: () => void }> = [];
 
+const memoryKeys = (): KeyCache => {
+  const held = new Map<string, string>();
+
+  return { get: async (service) => held.get(service) ?? null, set: async (service, key) => void held.set(service, key), drop: async (service) => void held.delete(service) };
+};
+
 afterEach(() => open.splice(0).forEach((s) => s.close()));
 
 const sessionApp = () => createServer((req, res) => ((req.headers.cookie ?? '').includes('sid=chrome-session') ? res.writeHead(200).end('dashboard') : res.writeHead(401).end('sign in')));
@@ -323,6 +329,7 @@ describe('signIn never leaves a click without an answer', () => {
       home,
       appDirs: [apps],
       password: async () => FIXTURE_PASSWORD,
+      keys: memoryKeys(),
       target: () => null,
       choice: { get: () => choice, set: async (value) => void (choice = value) },
       post: (view) => views.push(view),

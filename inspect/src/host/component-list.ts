@@ -1,8 +1,8 @@
-import { readFile } from 'node:fs/promises';
 import { posix, relative, sep } from 'node:path';
 import { isEntry, isPage } from './entry-files';
 import { nameOf } from './impact';
 import { scanProject } from './project-scan';
+import { textOf } from './project-text';
 import { componentNames } from './usages';
 import { examplesOf, type ComponentExample } from './component-examples';
 import { Scopes } from './module-scope';
@@ -49,7 +49,7 @@ export async function scanComponents(appRoot: string, usersOf: (file: string) =>
   const sources = await Promise.all(
     scan.sources.map(async (full) => {
       const path = posixOf(relative(appRoot, full));
-      return { path, text: await readFile(full, 'utf8').catch(() => '') };
+      return { path, text: await textOf(full) };
     })
   );
   const found = componentsOf(sources);

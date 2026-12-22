@@ -59,13 +59,13 @@ describe('the queued bubble', () => {
   it('says it is sending at the next step when the agent takes messages mid-turn', () => {
     open(AiState.Busy, [{ id: 'a', text: 'also the footer', atNextStep: true }]);
 
-    expect(document.querySelector('[data-testid="ai-queued"] .queued-label')?.textContent).toBe('Sending at next step…');
+    expect(document.querySelector('[data-testid="ai-queued"] .queued-label')?.textContent).toBe('Next');
   });
 
   it('says queued when the message waits for the turn to end', () => {
     open(AiState.Busy, [{ id: 'a', text: 'also the footer' }]);
 
-    expect(document.querySelector('[data-testid="ai-queued"] .queued-label')?.textContent).toBe('Queued');
+    expect(document.querySelector('[data-testid="ai-queued"] .queued-label')?.textContent).toBe('Next');
   });
 });
 
@@ -113,7 +113,7 @@ describe('queued messages in the thread', () => {
     const bubbles = [...document.querySelectorAll('[data-testid="ai-queued"]')];
 
     expect(bubbles.map((b) => b.querySelector('p')!.textContent)).toEqual(['one', 'two']);
-    expect(bubbles[0]!.textContent).toContain('Queued');
+    expect(bubbles[0]!.textContent).toContain('Next');
   });
 
   it('removes one on request', () => {

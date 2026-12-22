@@ -11,6 +11,7 @@ import { openDesign, skipOnboarding } from '../../npx/test/intro.mjs';
 import { createVariant, writeOverride } from '../../packages/source-map/src/variants-store.ts';
 import { ProposalState } from '../../inspect/src/host/proposals/proposal.ts';
 import { saveProposal } from '../../inspect/src/host/proposals/proposal-store.ts';
+import { isEditorUrl } from './editor-url.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -72,7 +73,7 @@ try {
   await app.firstWindow();
   let editor: Page | null = null;
   await until('the editor view', async () => {
-    editor = app.context().pages().find((each) => each.url().startsWith('http://127.0.0.1')) ?? null;
+    editor = app.context().pages().find((each) => isEditorUrl(each.url())) ?? null;
 
     return editor !== null;
   }, 120_000);

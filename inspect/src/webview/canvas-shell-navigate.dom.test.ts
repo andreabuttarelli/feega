@@ -34,7 +34,7 @@ function show(route: string) {
     frameLabel: () => '',
     srcOf: (f: Frame) => `${ORIGIN}${f.target}`,
     slotOf: (f: Frame) => f.size,
-    hitOf: () => ({ label: '', title: '', enabled: true }),
+    hitOf: () => ({ label: '', enabled: true }),
     onopen: () => undefined,
     onclose: () => undefined,
     card,

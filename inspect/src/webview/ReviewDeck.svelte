@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canvasFrame } from '../page-effects';
   import { onDestroy, onMount } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -251,8 +252,8 @@
                 {#if afterSrc}
                   <div class="preview" bind:clientWidth={previewW}>
                     <div class="frames" style:width="{DESKTOP_WIDTH}px" style:height="{DESKTOP_HEIGHT}px" style:transform="scale({scale})">
-                      {#if beforeSrc}<iframe class="shot" title="Before" src={beforeSrc} tabindex="-1" data-testid="review-before"></iframe>{/if}
-                      {#if !staleNote}<iframe class="shot" class:hidden={holdBefore} title="After" src={afterSrc} tabindex="-1" data-testid="review-after"></iframe>{/if}
+                      {#if beforeSrc}<iframe {...canvasFrame} class="shot" title="Before" src={beforeSrc} tabindex="-1" data-testid="review-before"></iframe>{/if}
+                      {#if !staleNote}<iframe {...canvasFrame} class="shot" class:hidden={holdBefore} title="After" src={afterSrc} tabindex="-1" data-testid="review-after"></iframe>{/if}
                     </div>
                     <span class="tag" data-testid="review-which">{staleNote ? 'Current page' : holdBefore ? 'Before' : 'After'}</span>
                     {#if !staleNote}<button type="button" class="hold" aria-label="Hold to see before" data-testid="review-hold" onpointerdown={() => (holdBefore = true)} onpointerup={() => (holdBefore = false)} onpointerleave={() => (holdBefore = false)}>Hold for before</button>{/if}

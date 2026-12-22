@@ -19,8 +19,13 @@ import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { fakeProvider } from './testing/fake-provider';
-import { activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
+import { createHash } from 'node:crypto';
+import { QUIET_MS, TICK_MS, autosaveTick, memorySaved } from './autosave';
+import { fakeBox } from './testing/fake-box';
+import { fakeGithub } from './testing/fake-github-write';
+import { saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
+import { SandboxState } from './states';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -64,6 +69,78 @@ beforeEach(() => {
   mocks.deps = null;
   mocks.user = { id: 'ada', email_confirmed_at: CREATED_LONG_AGO, created_at: CREATED_LONG_AGO };
   mocks.plan = 'team_paid';
+});
+
+describe('reopening after the machine was killed', () => {
+  it('starts from the commit of the last autosave and keeps the edit that was saved', async () => {
+    const { deps, provider } = world();
+    const box = fakeBox({ 'a.txt': 'one' });
+    const gh = fakeGithub();
+    const store = memorySaved();
+    deps.saved = store;
+    const project = { id: PROJECT, orgId: ORG, repo: 'acme/shop', baseSha: 'base0', name: 'shop' };
+    const context = (nowMs: number) => ({ run: box.run, gh: { ...gh, baseEntries: async () => [{ path: 'a.txt', mode: '100644', sha: createHash('sha1').update('one').digest('hex') }] }, store, busy: new Set<string>(), nowMs, project });
+    await autosaveTick(context(NOW));
+    box.edit('a.txt', 'the sentence that was not saved by hand');
+    await autosaveTick(context(NOW + TICK_MS));
+    await autosaveTick(context(NOW + TICK_MS + QUIET_MS));
+    const savedSha = (await store.get(PROJECT))!.lastSha;
+
+    await openHandler(call, { project: PROJECT });
+
+    expect(JSON.stringify(provider.calls.find((entry) => entry.op === 'run')!.args)).toContain(`tarball/${savedSha}`);
+    expect([...gh.blobs.values()]).toContain(Buffer.from('the sentence that was not saved by hand').toString('base64'));
+  });
+});
+
+describe('the editor save and pull request buttons', () => {
+  async function running() {
+    const world_ = world();
+    await openHandler(call, { project: PROJECT });
+    const row = (await world_.store.byProject(PROJECT))!;
+    const box = fakeBox({ 'a.txt': 'one' });
+    const gh = fakeGithub();
+    world_.deps.saved = memorySaved();
+    world_.deps.github = async () => ({ ...gh, baseEntries: async () => [{ path: 'a.txt', mode: '100644', sha: createHash('sha1').update('one').digest('hex') }] });
+    world_.provider.run = async (_name, command) => ({ exitCode: 0, stderr: '', stdout: await box.run(command.args!.join(' ')) });
+    await world_.store.move(row.id, [row.state], SandboxState.Running, { baseSha: 'abc123' });
+    box.edit('a.txt', 'two');
+
+    return { ...world_, gh, box };
+  }
+
+  it('saves to a feega branch and answers with where it is', async () => {
+    await running();
+    const answer = await saveHandler(call, { project: PROJECT });
+    const body = await answer.json();
+
+    expect(answer.status).toBe(200);
+    expect(body).toMatchObject({ ok: true, branch: expect.stringMatching(/^feega\/shop-/), branchUrl: expect.stringContaining('https://github.com/acme/shop/tree/feega/shop-'), pullUrl: null });
+  });
+
+  it('opens a pull request when asked', async () => {
+    const { gh } = await running();
+    const body = await (await saveHandler(call, { project: PROJECT, pull: true })).json();
+
+    expect(body.pullUrl).toBe('https://github.com/acme/site/pull/1');
+    expect(gh.pulls).toHaveLength(1);
+  });
+
+  it('says plainly why it could not save, with the status of a conflict', async () => {
+    const { deps } = await running();
+    deps.github = async () => null;
+    const answer = await saveHandler(call, { project: PROJECT });
+
+    expect(answer.status).toBe(409);
+    expect(await answer.json()).toMatchObject({ ok: false, error: 'no-write', message: expect.stringContaining('GitHub isn\'t connected') });
+  });
+
+  it('is refused for a viewer', async () => {
+    await running();
+    (mocks.db as { tables: Record<string, Record<string, unknown>[]> }).tables.orgs_members[0].role = 'viewer';
+
+    expect((await saveHandler(call, { project: PROJECT })).status).toBe(403);
+  });
 });
 
 describe('opening past the per-user limit', () => {

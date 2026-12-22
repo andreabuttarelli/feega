@@ -9,6 +9,7 @@
   import { Input } from '$lib/components/ui/input';
   import AppHead from '$lib/components/app/AppHead.svelte';
   import { apiCall } from '$lib/api/client';
+  import { inviteOutcome } from '$lib/team/invite-outcome';
   import { dotenvOf, varsFor } from '$lib/studio/dotenv';
 
   type Site = { origin: string; slug: string; orgId: string; repo?: string; branch?: string; root?: string };
@@ -41,6 +42,7 @@
   let menuHost = $state<HTMLElement | null>(null);
   let inviteEmail = $state('');
   let inviteNote = $state('');
+  let inviteLink = $state<string | null>(null);
   const feegaOrigin = $derived(typeof location === 'undefined' ? 'https://oh.feega.app' : location.origin);
   const snippet = $derived(snippetOf(feegaOrigin));
   let origin = $state('');
@@ -85,14 +87,17 @@
 
   async function invite(event: SubmitEvent, site: Site) {
     event.preventDefault();
-    const { status, body } = await apiCall<{ error?: string; email_sent?: boolean }>(`/api/v1/orgs/${site.orgId}/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'invite', email: inviteEmail.trim(), role: CONTENT_EDITOR }) });
-    inviteNote = status === OK ? `Invite sent to ${inviteEmail.trim()}` : (body.error ?? 'Could not send the invite');
+    const { status, body } = await apiCall<{ error?: string; email_sent?: boolean; accept_url?: string }>(`/api/v1/orgs/${site.orgId}/team`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'invite', email: inviteEmail.trim(), role: CONTENT_EDITOR }) });
+    const outcome = inviteOutcome(status, body, inviteEmail.trim());
+    inviteNote = outcome.note;
+    inviteLink = outcome.link;
     inviteEmail = status === OK ? '' : inviteEmail;
     status === OK && void countPeople(site);
   }
 
   function openInvite(site: Site) {
     inviteNote = '';
+    inviteLink = null;
     panel = { kind: 'invite', site };
   }
 
@@ -309,6 +314,7 @@
         <Field label="Client email" for="studio-email-1"><Input id="studio-email-1" type="email" required bind:value={inviteEmail} /></Field>
         <button type="submit" class="primary">Send invite</button>
         {#if inviteNote}<p class="note" data-testid="invite-note">{inviteNote}</p>{/if}
+        {#if inviteLink}<p class="note"><code data-testid="invite-link">{inviteLink}</code></p>{/if}
       </form>
     {:else if panel?.kind === 'settings'}
       {@const site = panel.site}

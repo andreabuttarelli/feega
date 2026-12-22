@@ -13,11 +13,11 @@ export enum Stage {
 
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
-const GENERATED_DIRS = ['node_modules', '.git', '.next', '.svelte-kit', '.turbo', '.cache', '.vite', '.output', '.nuxt', 'dist', 'build', '.feega'];
+export const GENERATED_DIRS = ['node_modules', '.git', '.next', '.svelte-kit', '.turbo', '.cache', '.vite', '.output', '.nuxt', 'dist', 'build', '.feega'];
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
-const APP_DIR = '/vercel/app';
+export const APP_DIR = '/vercel/app';
 const HOST_DIR = '/vercel/feegahost';
 const HOST_MARK = `${HOST_DIR}/.package`;
 const HOST_ENTRY = `${HOST_DIR}/node_modules/feega/cli.cjs`;
@@ -58,13 +58,17 @@ const NOT_A_REASON = ['feega: editing', 'feega: starting its dev server', 'feega
 
 const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 const SHA = /^[0-9a-f]{6,64}$/;
+const TICKET = /^[A-Za-z0-9_-]{20,128}$/;
+const ARCHIVE_URL = /^https:\/\/[a-z0-9.-]+(:[0-9]+)?\/[A-Za-z0-9/_.-]*$/;
 const HOST_PACKAGE = /^(feega@[0-9A-Za-z.-]+|\/vercel\/[A-Za-z0-9._-]+\.tgz)$/;
 
 const PINNED_HOST = /^feega@[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 
 const STAGES: readonly string[] = Object.values(Stage);
 
-export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null };
+export type Archive = { url: string; ticket: string };
+
+export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; archive?: Archive | null };
 
 export type Failure = { stage: string; reason: string };
 
@@ -171,7 +175,18 @@ export function bunInstall(): string {
   return `command -v bun > /dev/null || if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
 }
 
-export function bootstrapScript({ repo, sha, hostPackage, appDir = null }: Bootstrap): string {
+function fetchLine(repo: string, sha: string, archive: Archive | null): string {
+  if (!archive) {
+    return `curl -fsSL -o ${REPO_ARCHIVE} https://api.github.com/repos/${repo}/tarball/${sha}`;
+  }
+
+  const url = plain(ARCHIVE_URL, archive.url, 'archive url');
+  const ticket = plain(TICKET, archive.ticket, 'archive ticket');
+
+  return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${REPO_ARCHIVE} "${url}?repo=${repo}&sha=${sha}"`;
+}
+
+export function bootstrapScript({ repo, sha, hostPackage, appDir = null, archive = null }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
@@ -189,7 +204,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null }: Boots
     'HOST_JOB=$!',
     `step ${Step.Tarball}`,
     `cd ${APP_DIR}`,
-    `curl -fsSL -o ${REPO_ARCHIVE} https://api.github.com/repos/${name}/tarball/${commit}`,
+    fetchLine(name, commit, archive),
     `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
     `rm -f ${REPO_ARCHIVE}`,
     seedEnv(),

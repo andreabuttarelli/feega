@@ -42,7 +42,7 @@ export function teamTools(ask: Ask, chat: string | undefined): Record<string, To
       }
     },
     feega_message_agent: {
-      description: 'Send a message to another agent of this project, by slug from feega_team. It continues that agent\'s latest chat, or starts one, and the agent works on it with your name on the message. With wait true this returns its reply. Otherwise it returns at once and the reply arrives later in your thread as "Reply from <name>: ...". Limited per request: no messaging yourself, no messaging back along the chain, at most 4 agents deep and 8 messages.',
+      description: 'Message another agent of this project, by slug from feega_team. It continues that agent\'s latest chat, or starts one, with your name on the message. With wait true this returns its reply; otherwise the reply arrives later as "Reply from <name>: ...". Limits: not yourself, not back along the chain, 4 deep, 8 messages.',
       input: {
         to: z.string().describe('Slug of the agent, from feega_team'),
         message: z.string().describe('What you need from it, with the context it lacks'),

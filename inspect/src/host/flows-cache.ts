@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { StoredSnap } from '../webview/canvas-snaps';
 
 export const CACHE_LIMIT = 400;
+export const CACHE_BYTES = 100 * 1024 * 1024;
 const CACHE_VERSION = 1;
 const HASH_LENGTH = 24;
 const RENDERER_FILES = ['capture.js', 'capture-lib.js', 'freeze.js'];
@@ -69,8 +70,15 @@ export function flowsCache({ dir, root, renderer = '', head = '' }: { dir: strin
   const names = async () => (await readdir(folder).catch(() => [] as string[])).filter((name) => name.endsWith(JSON_SUFFIX));
 
   async function prune() {
-    const found = await Promise.all((await names()).map(async (name) => ({ name, at: (await stat(join(folder, name)).catch(() => null))?.mtimeMs ?? 0 })));
-    const surplus = found.sort((a, b) => b.at - a.at).slice(CACHE_LIMIT);
+    const found = await Promise.all((await names()).map(async (name) => {
+      const info = await stat(join(folder, name)).catch(() => null);
+
+      return { name, at: info?.mtimeMs ?? 0, bytes: info?.size ?? 0 };
+    }));
+    const newest = found.sort((a, b) => b.at - a.at);
+    let used = 0;
+    const kept = newest.slice(0, CACHE_LIMIT).filter((one) => (used += one.bytes) <= CACHE_BYTES);
+    const surplus = newest.filter((one) => !kept.includes(one));
     await Promise.all(surplus.map(({ name }) => rm(join(folder, name), { force: true })));
   }
 
@@ -85,6 +93,34 @@ export function flowsCache({ dir, root, renderer = '', head = '' }: { dir: strin
         await rename(file + TEMP_SUFFIX, file);
       }
       await prune();
+    },
+    async loadFirst() {
+      const stored: Stored[] = [];
+      for (const name of await names()) {
+        const one = await readStored(join(folder, name));
+        if (!one) {
+          continue;
+        }
+        if (one.renderer !== renderer) {
+          await rm(join(folder, name), { force: true });
+          continue;
+        }
+        stored.push(one);
+      }
+      const entries: CachedSnap[] = stored.map(({ key, target, files, snap }) => ({ key, target, files, snap }));
+
+      async function stale(): Promise<string[]> {
+        const moved = stored.filter((one) => one.head !== head);
+        const rest = stored.filter((one) => one.head === head);
+        const known = rest.filter((one) => one.files.length > 0);
+        const unknown = rest.filter((one) => one.files.length === 0);
+        const changed = await Promise.all(known.map(async (one) => ({ key: one.key, newer: (await Promise.all(one.files.map(async (file) => ((await stat(join(root, file)).catch(() => null))?.mtimeMs ?? 0) > one.savedAt))).some(Boolean) })));
+        const walked = unknown.length > 0 ? await newestSourceMs(root) : 0;
+
+        return [...moved.map((one) => one.key), ...changed.filter((one) => one.newer).map((one) => one.key), ...unknown.filter((one) => walked > one.savedAt).map((one) => one.key)];
+      }
+
+      return { entries, stale };
     },
     async load(): Promise<CachedSnap[]> {
       const loaded: CachedSnap[] = [];

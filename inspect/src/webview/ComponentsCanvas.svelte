@@ -54,7 +54,7 @@
   frameLabel={(f) => f.name}
   frameBadge={(f) => props.badgeOf(rowOf(f))}
   srcOf={(f) => mountUrlOf(base, rowOf(f), props.propsOf(rowOf(f)))}
-  hitOf={(f) => ({ label: `Open ${f.name}`, title: `Open ${f.name} on its own`, enabled: true })}
+  hitOf={(f) => ({ label: `Open ${f.name}`, description: `Open ${f.name} on its own`, enabled: true })}
   onopen={(f) => onopen(rowOf(f))}
   onstatus={status}
   {onclose}

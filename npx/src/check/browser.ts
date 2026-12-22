@@ -53,7 +53,7 @@ export async function openProbe(playwright: Playwright, distDir: string): Promis
   const script = readFileSync(join(distDir, CHECK_SCRIPT), 'utf8');
 
   const look = async (url: string, screen: Screen): Promise<CheckReport> => {
-    const page = await browser.newPage({ viewport: SCREENS[screen] });
+    const page = await browser.newPage({ viewport: SCREENS[screen], acceptDownloads: false });
     const entries = watch(page);
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForTimeout(SETTLE_MS);

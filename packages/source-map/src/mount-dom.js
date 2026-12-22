@@ -1,4 +1,5 @@
 import { reviveProps, runMount } from './mount-runtime.js';
+import { HOST_ATTR } from './mount-area.js';
 import { gridOf } from './variant-grid.js';
 import { CELL_ATTR, INDEX_ATTR, ROW_CSS } from './variant-row.js';
 
@@ -19,6 +20,7 @@ function rowCells(doc, container, current) {
   return current.variants.map((variant, at) => {
     const cell = element(doc, 'div', ROW_CSS.cell(current.row.width));
     const host = element(doc, 'div', '');
+    host.setAttribute(HOST_ATTR, '');
     cell.setAttribute(CELL_ATTR, variant.label);
     cell.setAttribute(INDEX_ATTR, String(at));
     cell.append(host, element(doc, 'span', ROW_CSS.name, variant.label));

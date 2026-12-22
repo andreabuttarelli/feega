@@ -13,6 +13,7 @@
   import { ai } from './ai-state.svelte';
   import { agoOf } from './page-trail';
   import { trees, worktrees } from './worktree-panel.svelte';
+  import { ROW_PX, rowRange, WINDOW_FROM_ROWS } from './tree-window';
   import { BranchOutcome, ClosedReason, GitState, RunPhase, ToHost, TreeChatState, type TreeRow } from '../messages';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -22,6 +23,18 @@
   let composing = $state(false);
   let prompt = $state('');
   let sending = $state(false);
+
+  const SKELETON_ROWS = [0, 1, 2, 3];
+
+  let list = $state<HTMLElement | null>(null);
+  let closedBlock = $state<HTMLElement | null>(null);
+  let scrolled = $state(0);
+  let listHeight = $state(0);
+
+  const closedRows = $derived(view?.closed ?? []);
+  const windowed = $derived(closedRows.length > WINDOW_FROM_ROWS);
+  const range = $derived(windowed ? rowRange({ top: scrolled - (closedBlock?.offsetTop ?? 0), height: listHeight }, closedRows.length) : { first: 0, last: closedRows.length });
+  const shownClosed = $derived(closedRows.slice(range.first, range.last));
 
   const view = $derived(trees.view);
   const base = $derived(view?.trees.find((tree) => tree.primary) ?? null);
@@ -101,9 +114,14 @@
   {#if trees.note && trees.note.outcome !== BranchOutcome.Done}
     <p class="note" data-testid="worktree-note">{trees.note.text}</p>
   {/if}
-  <div class="list" data-testid="worktree-list">
+  <div class="list" data-testid="worktree-list" bind:this={list} bind:clientHeight={listHeight} onscroll={() => (scrolled = list?.scrollTop ?? 0)}>
     {#if view && view.state !== GitState.Ready}
       <p class="empty">This folder is not a git repository.</p>
+    {/if}
+    {#if view === null}
+      {#each SKELETON_ROWS as at (at)}
+        <div class="skeleton" data-testid="worktree-skeleton" aria-hidden="true"></div>
+      {/each}
     {/if}
     {#each view?.trees ?? [] as tree (tree.branch)}
       {@const open = expanded.includes(tree.branch)}
@@ -136,15 +154,32 @@
       <span class="name plain">Closed {view?.closed.length ?? 0}</span>
     </button>
     {#if closedOpen}
-      {#each view?.closed ?? [] as row (row.name + row.reason)}
-        <div class="chat" data-testid="worktree-closed-row"><span class="chat-title">{row.name}</span><span class="age">{row.reason === ClosedReason.Merged ? 'merged' : 'removed'}</span></div>
-      {/each}
+      <div class="closed-rows" bind:this={closedBlock}>
+        <div style:height="{range.first * ROW_PX}px" aria-hidden="true"></div>
+        {#each shownClosed as row (row.name + row.reason)}
+          <div class="chat" data-testid="worktree-closed-row"><span class="chat-title">{row.name}</span><span class="age">{row.reason === ClosedReason.Merged ? 'merged' : 'removed'}</span></div>
+        {/each}
+        <div style:height="{(closedRows.length - range.last) * ROW_PX}px" aria-hidden="true"></div>
+      </div>
     {/if}
   </div>
 </section>
 </Tooltip.Provider>
 
 <style>
+  .closed-rows {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .skeleton {
+    height: 12px;
+    width: 55%;
+    margin: 10px 14px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-md);
+  }
+
   .scrim {
     position: fixed;
     z-index: 30;

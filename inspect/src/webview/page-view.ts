@@ -44,7 +44,7 @@ export const pageDevices = (route: string, extraDevices: ExtraDevices = {}): Dev
 
 export const focusedKey = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string => (selected !== null && pageKeys(route, extraDevices).includes(selected) ? selected : frameKey(route, Size.Desktop));
 
-export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string[] => [...new Set([focusedKey(route, selected, extraDevices), ...loadKeys(route, extraDevices)])];
+export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string[] => [focusedKey(route, selected, extraDevices)];
 
 export function nextPages(routes: string[], route: string): string[] {
   const at = routes.indexOf(route);
@@ -142,3 +142,7 @@ export function pageHeights(snaps: Record<string, Measured>, live: Record<string
 
   return heights;
 }
+
+export const wokenKey = (woken: string | null, hovered: string | null, moving: boolean, focused: string): string | null => (moving || hovered === null || hovered === focused ? woken : hovered);
+
+export const liveWith = (keys: string[], woken: string | null): string[] => (woken === null || keys.includes(woken) ? keys : [...keys, woken]);

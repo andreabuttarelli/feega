@@ -10,7 +10,7 @@ export const LINKS_CHECKED = 'feega:links-checked';
 
 const FAILED_STATUS = 400;
 
-export function checkReport(win, rules, errors) {
+export function checkReport(win, rules, errors, { tied = true } = {}) {
   const report = {
     path: win.location.pathname,
     viewport: { w: win.innerWidth, h: win.innerHeight },
@@ -18,7 +18,7 @@ export function checkReport(win, rules, errors) {
     links: linkSitesOf(win.document, win.location.origin, rules.linkCap),
     overflow: overflowOf(win, rules),
     clipped: clippedOf(win, rules),
-    design: designFactsOf(win)
+    design: designFactsOf(win, { tied })
   };
 
   return { ...report, boxes: boxesOf(win, report) };

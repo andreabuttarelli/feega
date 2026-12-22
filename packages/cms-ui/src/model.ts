@@ -59,12 +59,31 @@ export function setDraft(fields: Field[], drafts: Drafts, id: string, value: str
   return next;
 }
 
+export function savesOf() {
+  const counts = new Map<string, number>();
+  let started = 0;
+
+  return {
+    start(ids: string[]) {
+      ids.forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
+      started++;
+    },
+    done(ids: string[]) {
+      ids.forEach((id) => ((counts.get(id) ?? 1) > 1 ? counts.set(id, counts.get(id)! - 1) : counts.delete(id)));
+    },
+    ids: (): Set<string> => new Set(counts.keys()),
+    busy: (): boolean => counts.size > 0,
+    mark: (): number => started,
+    startedSince: (mark: number): boolean => started !== mark
+  };
+}
+
 export function remoteDrafts(fields: Field[], local: Drafts, remote: Remote[], busy: Set<string>): Drafts {
   const next: Drafts = {};
   for (const field of fields) {
     const saved = remote.find((draft) => draft.original === field.text && draft.status !== PUBLISHED);
-    if (busy.has(field.id) && local[field.id] !== undefined) {
-      next[field.id] = local[field.id];
+    if (busy.has(field.id)) {
+      local[field.id] !== undefined && (next[field.id] = local[field.id]);
     } else if (saved && field.verdict !== Verdict.Locked) {
       next[field.id] = saved.text;
     }

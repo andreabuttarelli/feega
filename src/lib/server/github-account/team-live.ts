@@ -40,7 +40,7 @@ export async function teamGithubOf(orgId: string): Promise<ReturnType<typeof git
   }
 
   const vault = orgGithubVault();
-  const onRenew = (grant: typeof held.grant) => void keepRenewed({ vault, secret: cloudSecret(), held, grant }).catch(() => undefined);
+  const onRenew = (grant: typeof held.grant) => keepRenewed({ vault, secret: cloudSecret(), held, grant }).catch(() => undefined);
 
   return github(keeperOf({ grant: held.grant, app: { clientId: app.clientId, secret: app.secret }, onRenew }), { installUrl: installUrlOf(app.slug) });
 }

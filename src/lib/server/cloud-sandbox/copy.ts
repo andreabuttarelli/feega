@@ -1,0 +1,92 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { APP_DIR, GENERATED_DIRS } from './bootstrap';
+import type { Run } from './collect';
+
+export const COPY_BUCKET = 'cloud-work-archives';
+export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+export const COPY_MAX_BYTES = 100_000_000;
+export const COPY_CHUNK_CHARS = 340_000;
+
+const ARCHIVE_FILE = '/tmp/feega-copy.tgz';
+const LINK_TTL_S = 7 * 24 * 60 * 60;
+const SECRET_PATHS = '(^|/)\\.env(\\.[^/]+)?$|\\.(pem|key|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)$';
+
+export type CopyStore = {
+  put: (path: string, bytes: Uint8Array) => Promise<void>;
+  link: (path: string) => Promise<string>;
+  remove: (path: string) => Promise<void>;
+};
+
+export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number } | { ok: false; message: string };
+
+export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number };
+
+const excludes = (): string => GENERATED_DIRS.map((dir) => `':(exclude)**/${dir}' ':(exclude)${dir}'`).join(' ');
+
+const buildScript = (): string =>
+  [`cd ${APP_DIR}`, `git add -A -- . ${excludes()} > /dev/null 2>&1 || true`, `git ls-files -z | grep -zvE '${SECRET_PATHS}' | tar czf ${ARCHIVE_FILE} --null -T -`, `stat -c %s ${ARCHIVE_FILE}`].join('\n');
+
+const chunkScript = (index: number): string => `base64 -w0 ${ARCHIVE_FILE} | cut -c${index * COPY_CHUNK_CHARS + 1}-${(index + 1) * COPY_CHUNK_CHARS}`;
+
+const failed = (message: string): CopyResult => ({ ok: false, message });
+
+async function readArchive(run: Run): Promise<string> {
+  let joined = '';
+
+  for (let index = 0; ; index++) {
+    const part = (await run(chunkScript(index))).trim();
+    joined += part;
+    if (part.length < COPY_CHUNK_CHARS) {
+      return joined;
+    }
+  }
+}
+
+export async function copyOut({ run, store, orgId, projectId, nowMs }: CopyAsk): Promise<CopyResult> {
+  try {
+    const bytes = Number((await run(buildScript())).trim().split('\n').at(-1));
+    if (!Number.isFinite(bytes) || bytes <= 0) {
+      return failed('The copy could not be built in the machine.');
+    }
+    if (bytes > COPY_MAX_BYTES) {
+      return failed(`The copy would be ${Math.round(bytes / 1_000_000)} MB, over the ${COPY_MAX_BYTES / 1_000_000} MB limit.`);
+    }
+
+    const archive = Buffer.from(await readArchive(run), 'base64');
+    await run(`rm -f ${ARCHIVE_FILE}`);
+    const path = `${orgId}/${projectId}/${nowMs}.tgz`;
+    await store.put(path, archive);
+
+    return { ok: true, path, bytes: archive.length, expiresAtMs: nowMs + COPY_TTL_MS };
+  } catch {
+    return failed('The copy could not be made.');
+  }
+}
+
+export function memoryCopies(): CopyStore & { held: Map<string, Uint8Array> } {
+  const held = new Map<string, Uint8Array>();
+
+  return { held, put: async (path, bytes) => void held.set(path, bytes), link: async (path) => `memory://${path}`, remove: async (path) => void held.delete(path) };
+}
+
+export function supabaseCopies(supabase: SupabaseClient): CopyStore {
+  const bucket = () => supabase.storage.from(COPY_BUCKET);
+
+  return {
+    put: async (path, bytes) => {
+      const { error } = await bucket().upload(path, bytes, { contentType: 'application/gzip', upsert: false });
+      if (error) {
+        throw new Error('copy not stored');
+      }
+    },
+    link: async (path) => {
+      const { data, error } = await bucket().createSignedUrl(path, LINK_TTL_S);
+      if (error || !data) {
+        throw new Error('copy link not made');
+      }
+
+      return data.signedUrl;
+    },
+    remove: async (path) => void (await bucket().remove([path]))
+  };
+}

@@ -1,3 +1,4 @@
+import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
 import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow } from './ledger-db';
@@ -241,6 +242,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));
   await reapIdle(deps, tally, nowMs);
   await attempt(tally, 'snapshots', () => reapSnapshots(deps, tally, nowMs));
+  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
   tally.flagged = await flagWhereReady(deps);
 
   return tally;

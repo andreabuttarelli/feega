@@ -1,0 +1,74 @@
+import type { BaseEntry } from './collect';
+import { AUTOSAVE_REF_PREFIX, GithubRefusal, GithubRefused, type Entry, type GithubWrite } from './save-out';
+
+type Options = { token: () => Promise<string>; send?: typeof fetch };
+
+export type GithubSave = GithubWrite & { baseEntries: (repo: string, commit: string) => Promise<BaseEntry[]> };
+
+enum Http {
+  Forbidden = 403,
+  NotFound = 404,
+  Unprocessable = 422
+}
+
+const API = 'https://api.github.com';
+const HEADERS = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'content-type': 'application/json' };
+const PROTECTED = /protect/i;
+const EXISTS = /already exists/i;
+const NOT_FAST_FORWARD = /fast forward/i;
+
+type Rule = { when: (status: number, message: string) => boolean; refusal: GithubRefusal };
+
+const RULES: Rule[] = [
+  { when: (_status, message) => PROTECTED.test(message), refusal: GithubRefusal.Protected },
+  { when: (_status, message) => NOT_FAST_FORWARD.test(message), refusal: GithubRefusal.Moved },
+  { when: (status, message) => status === Http.Unprocessable && EXISTS.test(message), refusal: GithubRefusal.Exists },
+  { when: (status) => status === Http.Forbidden || status === Http.NotFound, refusal: GithubRefusal.NoWrite }
+];
+
+const refusalOf = (status: number, message: string): GithubRefusal => RULES.find((rule) => rule.when(status, message))?.refusal ?? GithubRefusal.Other;
+
+export function githubWrite({ token, send = fetch }: Options): GithubSave {
+  async function call(method: string, path: string, body?: object): Promise<Record<string, any>> {
+    const response = await send(`${API}${path}`, { method, headers: { ...HEADERS, authorization: `Bearer ${await token()}` }, ...(body && { body: JSON.stringify(body) }) });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new GithubRefused(refusalOf(response.status, String(payload?.message ?? '')));
+    }
+
+    return payload;
+  }
+
+  return {
+    defaultBranch: async (repo) => (await call('GET', `/repos/${repo}`)).default_branch,
+    blob: async (repo, base64) => (await call('POST', `/repos/${repo}/git/blobs`, { content: base64, encoding: 'base64' })).sha,
+    baseTree: async (repo, commit) => (await call('GET', `/repos/${repo}/git/commits/${commit}`)).tree.sha,
+    tree: async (repo, base, entries: Entry[]) => (await call('POST', `/repos/${repo}/git/trees`, { base_tree: base, tree: entries })).sha,
+    commit: async (repo, made) => (await call('POST', `/repos/${repo}/git/commits`, { message: made.message, tree: made.tree, parents: [made.parent] })).sha,
+    createRef: async (repo, branch, sha) => void (await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha })),
+    updateRef: async (repo, branch, sha) => void (await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: false })),
+    moveRef: async (repo, ref, sha) => {
+      if (!ref.startsWith(AUTOSAVE_REF_PREFIX)) {
+        throw new GithubRefused(GithubRefusal.Other);
+      }
+
+      try {
+        await call('PATCH', `/repos/${repo}/git/${ref}`, { sha, force: true });
+      } catch (error) {
+        if (!(error instanceof GithubRefused) || error.refusal !== GithubRefusal.NoWrite) {
+          throw error;
+        }
+        await call('POST', `/repos/${repo}/git/refs`, { ref, sha });
+      }
+    },
+    openPull: async (repo, pull) => (await call('POST', `/repos/${repo}/pulls`, pull)).html_url,
+    baseEntries: async (repo, commit) => {
+      const listed = await call('GET', `/repos/${repo}/git/trees/${commit}?recursive=1`);
+      if (listed.truncated) {
+        throw new GithubRefused(GithubRefusal.Other);
+      }
+
+      return listed.tree.filter((entry: { type: string }) => entry.type === 'blob').map((entry: BaseEntry) => ({ path: entry.path, mode: entry.mode, sha: entry.sha }));
+    }
+  };
+}

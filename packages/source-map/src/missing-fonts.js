@@ -1,3 +1,4 @@
+import { whole } from './in-pieces.js';
 import { SOURCE_ATTR } from './runtime.js';
 
 const SYSTEM_FAMILIES = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-sans-serif', 'ui-serif', 'ui-monospace', 'ui-rounded', '-apple-system', 'blinkmacsystemfont', 'inherit', 'initial']);
@@ -76,7 +77,7 @@ function walked(stack, resolves) {
   return { missing, fallback: DEFAULT_FALLBACK };
 }
 
-export function missingFontsOf(doc, measure = canvasMeasure(doc)) {
+export function* missingPieces(doc, measure = canvasMeasure(doc)) {
   if (!measure) {
     return [];
   }
@@ -91,6 +92,7 @@ export function missingFontsOf(doc, measure = canvasMeasure(doc)) {
   };
   const found = new Map();
   for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
+    yield;
     if (!hasText(element)) {
       continue;
     }
@@ -103,3 +105,5 @@ export function missingFontsOf(doc, measure = canvasMeasure(doc)) {
   }
   return [...found.values()];
 }
+
+export const missingFontsOf = (doc, measure) => whole(missingPieces(doc, measure));

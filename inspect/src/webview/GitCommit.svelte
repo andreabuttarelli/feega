@@ -151,9 +151,15 @@
       <button type="button" class="icon" class:open={expanded} aria-expanded={expanded} aria-label={expanded ? 'Collapse commit area' : 'Expand commit area'} data-testid="git-toggle" disabled={forced} onclick={toggle}><ChevronDown size={14} /></button>
     </div>{/if}
   </section>
+{:else if git.view === null}
+  <section class="git skeleton" data-testid="git-skeleton" aria-hidden="true"></section>
 {/if}
 
 <style>
+  .skeleton {
+    height: 36px;
+  }
+
   .git {
     border-top: 1px solid var(--ui-divider);
     font-size: var(--ui-text-sm);

@@ -1,9 +1,19 @@
-import { SOURCE_ATTR, pageElementOf, rectOf } from './runtime.js';
+import { GLUED_ATTR, SOURCE_ATTR, pageElementOf, rectOf } from './runtime.js';
 import { nextFrame } from './rest.js';
 
 const FRAME_MS = 16;
+const ELEMENT_NODE = 1;
+const UNGLUE_MS = 50;
 
 const sameRect = (a, b) => a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+const lineOf = (source) => source.slice(0, source.lastIndexOf(':') + 1);
+
+const add = (map, key, element) => (map.has(key) ? map.get(key).push(element) : map.set(key, [element]));
+
+const holdsSource = (node) => node.nodeType === ELEMENT_NODE && (node.hasAttribute(SOURCE_ATTR) || node.querySelector(`[${SOURCE_ATTR}]`) !== null);
+
+export const movesSource = ({ type, attributeName, addedNodes, removedNodes }) => (type === 'attributes' ? attributeName === SOURCE_ATTR : [...addedNodes, ...removedNodes].some(holdsSource));
 
 export function trackRects(win, send) {
   const doc = win.document;
@@ -12,22 +22,29 @@ export function trackRects(win, send) {
   let queued = false;
   let sizes = null;
   let watched = new Set();
+  let known = null;
+  let held = false;
+  let gluedSheet = null;
 
-  const matching = (source) => {
-    const page = pageElementOf(doc, source);
-    if (page) {
-      return [page];
-    }
-    const exact = doc.querySelectorAll(`[${SOURCE_ATTR}=${JSON.stringify(source)}]`);
-    if (exact.length > 0) {
-      return exact;
+  function readPage() {
+    const page = { exact: new Map(), line: new Map() };
+    for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
+      const source = element.getAttribute(SOURCE_ATTR);
+      add(page.exact, source, element);
+      add(page.line, lineOf(source), element);
     }
 
-    return doc.querySelectorAll(`[${SOURCE_ATTR}^=${JSON.stringify(source.slice(0, source.lastIndexOf(':') + 1))}]`);
-  };
+    return page;
+  }
 
   const elementOf = ({ source, index }) => {
-    const found = matching(source);
+    const root = pageElementOf(doc, source);
+    if (root) {
+      return root;
+    }
+    known ??= readPage();
+    const found = known.exact.get(source) ?? known.line.get(lineOf(source)) ?? [];
+
     return found[index] ?? found[0] ?? null;
   };
 
@@ -51,6 +68,10 @@ export function trackRects(win, send) {
 
   function measure() {
     queued = false;
+    forget(changes.takeRecords());
+    if (held) {
+      return;
+    }
     const elements = new Set();
     for (const [slot, target] of followed) {
       const element = elementOf(target);
@@ -68,27 +89,72 @@ export function trackRects(win, send) {
   }
 
   function schedule() {
-    if (queued) {
+    if (queued || held) {
       return;
     }
     queued = true;
     (nextFrame(win) ?? ((run) => win.setTimeout(run, FRAME_MS)))(measure);
   }
 
-  new win.MutationObserver(schedule).observe(doc.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
+  function forget(records) {
+    if (known && records.some(movesSource)) {
+      known = null;
+    }
+  }
+
+  const changes = new win.MutationObserver((records) => {
+    forget(records);
+    schedule();
+  });
+  changes.observe(doc.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
+
+  function paintGlue(outline) {
+    if (!gluedSheet) {
+      gluedSheet = new win.CSSStyleSheet();
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, gluedSheet];
+    }
+    gluedSheet.replaceSync(`[${GLUED_ATTR}]{outline:${outline}!important;outline-offset:0!important}`);
+  }
+
+  function glue() {
+    forget(changes.takeRecords());
+    const outlined = [...followed.values()].filter((target) => target.outline);
+    const elements = outlined.map(elementOf).filter((element) => element !== null);
+    if (elements.length === 0) {
+      return;
+    }
+    paintGlue(outlined[0].outline);
+    elements.forEach((element) => element.setAttribute(GLUED_ATTR, ''));
+  }
+
+  function unglue() {
+    win.setTimeout(() => held || doc.querySelectorAll(`[${GLUED_ATTR}]`).forEach((element) => element.removeAttribute(GLUED_ATTR)), UNGLUE_MS);
+  }
+
   win.addEventListener('scroll', schedule, { capture: true, passive: true });
   win.addEventListener('resize', schedule);
   win.addEventListener('load', schedule, { capture: true });
 
   return {
-    follow(slot, source, index = 0) {
+    follow(slot, source, index = 0, outline = null) {
       if (source) {
-        followed.set(slot, { source, index });
+        followed.set(slot, { source, index, outline });
       } else {
         followed.delete(slot);
       }
       last.delete(slot);
       schedule();
+    },
+
+    hold() {
+      held = true;
+      glue();
+    },
+
+    release() {
+      held = false;
+      measure();
+      unglue();
     }
   };
 }

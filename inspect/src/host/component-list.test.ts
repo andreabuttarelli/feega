@@ -139,7 +139,7 @@ describe('scanComponents', () => {
     expect((await scan.examplesOf(scan.rows[0])).map((e) => e.props)).toEqual([{ title: 'x' }]);
   });
 
-  it('reads what a page imports once, however many of its components are asked for', async () => {
+  it('reads nothing again for what a page imports, however many of its components are asked for', async () => {
     const root = project({
       'src/lib/Card.svelte': '<div />',
       'src/lib/Hero.svelte': '<div />',
@@ -152,6 +152,6 @@ describe('scanComponents', () => {
     const found = await Promise.all(scan.rows.map((row) => scan.examplesOf(row)));
 
     expect(found.map((examples) => examples[0].props)).toEqual([{ item: { id: 1 } }, { item: { id: 1 } }]);
-    expect(reads.paths.filter((path) => path.endsWith('data.ts'))).toHaveLength(1);
+    expect(reads.paths.filter((path) => path.endsWith('data.ts'))).toHaveLength(0);
   });
 });

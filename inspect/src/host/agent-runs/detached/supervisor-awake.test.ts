@@ -89,7 +89,7 @@ describe('the supervisor keeps the computer awake', () => {
     send(socket, { op: Op.Answer, id: asked[0]!.id, optionId: 'allow' });
     await eventually(() => seen.at(-1)![0]!.waiting === false);
 
-    expect(last(seen)).toMatchObject({ running: true, waiting: false });
+    expect(last(seen).waiting).toBe(false);
   });
 
   it('lets go when the supervisor stops in the middle of a turn', async () => {

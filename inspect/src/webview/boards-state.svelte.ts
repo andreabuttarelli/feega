@@ -12,6 +12,7 @@ import { distinctName } from './board-name';
 import { settledBox } from './board-picture';
 import type { Natural } from '../../../packages/boards/src/picture';
 import { arrivedItem } from './board-arrival';
+import { mergeBoards, type Known } from './board-merge';
 import { viewName } from './board-view';
 import type { CanvasView } from './canvas-view';
 
@@ -21,18 +22,30 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, exporting: null as string | null, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null, unsaved: false });
 
 let send: Send = () => undefined;
 let counter = 0;
 const waiting = new Map<number, (reply: Reply) => void>();
 const history = new Map<string, Steps>();
-const placeTimers = new Map<string, Map<string, Box>>();
+const placeTimers = new Map<string, Map<string, Partial<Box>>>();
 const contentTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const contentBases = new Map<string, string>();
 let placeTimer: ReturnType<typeof setTimeout> | null = null;
 let inflight = 0;
 let stale = false;
+let reading = false;
+let writes = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let attempts = 0;
+const known: Known = new Map();
+const owed = new Map<string, Partial<Box>>();
+
+const RETRY_DELAY_MS = 1000;
+const MAX_RETRY_STEPS = 5;
+const MAX_RETRIES = 12;
+
+const WRITES = new Set<Ask['op']>(['create', 'rename', 'delete', 'add', 'update', 'place', 'order', 'remove', 'unfurl']);
 
 export function connectBoards(to: Send) {
   send = to;
@@ -41,11 +54,15 @@ export function connectBoards(to: Send) {
 
 function ask(request: Ask): Promise<Reply> {
   const id = ++counter;
+  const writing = WRITES.has(request.op);
   inflight++;
+  writing && writes++;
 
   return new Promise((resolve) => {
     waiting.set(id, (reply) => {
       inflight--;
+      writing && writes++;
+      writing && confirm(request, reply);
       resolve(reply);
       inflight === 0 && stale && void refresh();
     });
@@ -60,25 +77,169 @@ export function heardBoards(id: number, reply: Reply) {
 
 const pending = (): boolean => inflight > 0 || placeTimer !== null || contentTimers.size > 0;
 
-export async function refresh() {
+const knownItems = (board: string): Item[] => known.get(board)?.items ?? [];
+
+function confirm(request: Ask, reply: Reply) {
+  if (!reply.ok) {
+    unsavedNow();
+
+    return;
+  }
+  confirmed(request, reply);
+  request.op === 'add' && reply.item && replace(request.board, reply.item);
+  boards.unsaved && retrySoon();
+}
+
+function confirmed(request: Ask, reply: Extract<Reply, { ok: true }>) {
+  if (request.op === 'create' && reply.board) {
+    known.set(reply.board.id, { title: reply.board.title, items: [] });
+  }
+  if (request.op === 'rename' && reply.board) {
+    const was = known.get(request.board);
+    known.delete(request.board);
+    known.set(reply.board.id, { title: reply.board.title, items: was?.items ?? [] });
+  }
+  if (request.op === 'delete') {
+    known.delete(request.board);
+  }
+  const at = 'board' in request ? known.get(request.board) : undefined;
+  if (!at) {
+    return;
+  }
+  if (request.op === 'add' && reply.item) {
+    at.items = [...at.items.filter((one) => one.id !== reply.item!.id), { ...reply.item }];
+  }
+  if ((request.op === 'update' || request.op === 'unfurl') && reply.item) {
+    at.items = at.items.map((one) => (one.id === reply.item!.id ? { ...reply.item! } : one));
+  }
+  if (request.op === 'place') {
+    const boxes = new Map(request.boxes.map(({ id, ...box }) => [id, box]));
+    at.items = at.items.map((one) => (boxes.has(one.id) ? { ...one, ...boxes.get(one.id) } : one));
+    settleOwed(request.board, request.boxes);
+  }
+  if (request.op === 'remove') {
+    at.items = at.items.filter((one) => !request.ids.includes(one.id));
+  }
+  if (request.op === 'order') {
+    at.items = [...request.ids.flatMap((id) => at.items.filter((one) => one.id === id)), ...at.items.filter((one) => !request.ids.includes(one.id))];
+  }
+}
+
+function replace(board: string, made: Item) {
+  const mine = boardOf(board)?.items.find((one) => one.id === made.id);
+  mine && queuePlacements(board, [{ id: mine.id, x: mine.x, y: mine.y, w: mine.w, h: mine.h }]);
+}
+
+function unsavedNow() {
+  boards.unsaved = true;
+  retrySoon();
+}
+
+function retrySoon() {
+  if (retryTimer) {
+    return;
+  }
+  if (attempts >= MAX_RETRIES) {
+    return;
+  }
+  attempts++;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    resync();
+  }, RETRY_DELAY_MS * Math.min(attempts, MAX_RETRY_STEPS));
+}
+
+function unsavedAsks(): Ask[] {
+  const gone = [...known.keys()].filter((id) => !boardOf(id)).map((board): Ask => ({ op: 'delete', board }));
+  const edits = boards.list.flatMap((one) => {
+    const at = known.get(one.id);
+
+    return at ? diffItems(one.id, at.items, one.items).map((one) => partial(one, at.items)) : [];
+  });
+  const titles = boards.list.flatMap((one): Ask[] => (known.has(one.id) && known.get(one.id)!.title !== one.title ? [{ op: 'rename', board: one.id, title: one.title }] : []));
+
+  return [...gone, ...titles, ...edits];
+}
+
+function partial(request: Ask, disk: Item[]): Ask {
+  if (request.op !== 'place') {
+    return request;
+  }
+  const boxes = request.boxes.map(({ id, ...box }) => {
+    const was = disk.find((one) => one.id === id);
+
+    return { id, ...Object.fromEntries(BOX_FIELDS.filter((field) => !was || was[field] !== box[field as keyof Box]).map((field) => [field, box[field as keyof Box]])) };
+  });
+
+  return { ...request, boxes };
+}
+
+function resync() {
   if (pending()) {
+    retrySoon();
+
+    return;
+  }
+  const asks = unsavedAsks();
+  if (asks.length === 0) {
+    boards.unsaved = false;
+    attempts = 0;
+
+    return;
+  }
+  asks.forEach((one) => void ask(one));
+}
+
+export async function refresh() {
+  if (reading) {
     stale = true;
 
     return;
   }
+  reading = true;
   stale = false;
+  const at = writes;
   const reply = await ask({ op: 'list' });
-  if (reply.ok && reply.boards && !pending()) {
-    boards.list.forEach((one) => history.get(one.id)?.settle(copyItems(one)));
-    const open = boards.open;
-    const known = boardOf(open)?.items.map((one) => one.id) ?? null;
-    boards.list = reply.boards;
-    const arrived = arrivedItem(known, boardOf(open)?.items.map((one) => one.id) ?? []);
-    arrived && (boards.arrival = { id: arrived, tick: (boards.arrival?.tick ?? 0) + 1 });
-    boards.frames = reply.frames ?? null;
-    boards.loaded = true;
-    forgetMissing(reply.boards.map((one) => one.id));
+  reading = false;
+  if (reply.ok && reply.boards) {
+    writes === at ? take(reply.boards, reply.frames) : (stale = true);
   }
+  stale && inflight === 0 && void refresh();
+}
+
+function adopted(next: Board): Board {
+  const own = boardOf(next.id);
+  if (!own) {
+    return next;
+  }
+  const items = next.items.map((made) => {
+    const mine = own.items.find((one) => one.id === made.id);
+    if (!mine) {
+      return made;
+    }
+    (Object.keys(mine) as (keyof Item)[]).forEach((key) => key in made || delete mine[key]);
+
+    return Object.assign(mine, made);
+  });
+  own.title = next.title;
+  own.items = items;
+
+  return own;
+}
+
+function take(remote: Board[], frames: FrameSupport | undefined) {
+  const open = boards.open;
+  const before = boardOf(open)?.items.map((one) => one.id) ?? null;
+  const merged = mergeBoards(boards.list, known, remote);
+  boards.list = merged.boards.map(adopted);
+  known.clear();
+  remote.forEach((one) => known.set(one.id, { title: one.title, items: one.items.map((it) => ({ ...it })) }));
+  const arrived = arrivedItem(before, boardOf(open)?.items.map((one) => one.id) ?? []);
+  arrived && (boards.arrival = { id: arrived, tick: (boards.arrival?.tick ?? 0) + 1 });
+  boards.frames = frames ?? null;
+  boards.loaded = true;
+  forgetMissing(boards.list.map((one) => one.id));
+  merged.resend && unsavedNow();
 }
 
 export const boardsChanged = () => void refresh();
@@ -156,15 +317,40 @@ function flushPlacements(board: string) {
   void ask({ op: 'place', board, boxes: [...pendingBoxes].map(([id, box]) => ({ id, ...box })) });
 }
 
-function savePlacements(board: string, boxes: Map<string, Box>) {
-  const queued = placeTimers.get(board) ?? new Map<string, Box>();
-  boxes.forEach((box, id) => queued.set(id, box));
+function savePlacements(board: string, boxes: Map<string, Partial<Box>>) {
+  const queued = placeTimers.get(board) ?? new Map<string, Partial<Box>>();
+  boxes.forEach((box, id) => queued.set(id, { ...queued.get(id), ...box }));
   placeTimers.set(board, queued);
   placeTimer && clearTimeout(placeTimer);
   placeTimer = setTimeout(() => {
     placeTimer = null;
     [...placeTimers.keys()].forEach(flushPlacements);
   }, SAVE_DELAY_MS);
+}
+
+const BOX_FIELDS = ['x', 'y', 'w', 'h'] as const;
+
+function deltaOf(board: string, id: string, box: Box): Partial<Box> {
+  const owing = owed.get(`${board}/${id}`);
+  const disk = knownItems(board).find((one) => one.id === id);
+  const delta: Partial<Box> = {};
+  BOX_FIELDS.forEach((field) => box[field] !== (owing?.[field] ?? disk?.[field]) && (delta[field] = box[field]));
+
+  return delta;
+}
+
+function owe(board: string, id: string, delta: Partial<Box>) {
+  const key = `${board}/${id}`;
+  owed.set(key, { ...owed.get(key), ...delta });
+}
+
+function settleOwed(board: string, boxes: ({ id: string } & Partial<Box>)[]) {
+  boxes.forEach(({ id, ...sent }) => {
+    const key = `${board}/${id}`;
+    const left = { ...owed.get(key) };
+    BOX_FIELDS.forEach((field) => left[field] === sent[field] && delete left[field]);
+    Object.keys(left).length ? owed.set(key, left) : owed.delete(key);
+  });
 }
 
 export function place(boardId: string, boxes: ({ id: string } & Box)[], record: boolean) {
@@ -174,7 +360,17 @@ export function place(boardId: string, boxes: ({ id: string } & Box)[], record: 
   }
   const apply = () => boxes.forEach(({ id, ...box }) => Object.assign(board.items.find((one) => one.id === id) ?? {}, box));
   record ? mutate(board, apply) : apply();
-  savePlacements(boardId, new Map(boxes.map(({ id, x, y, w, h }) => [id, { x, y, w, h }])));
+  queuePlacements(boardId, boxes);
+}
+
+function queuePlacements(boardId: string, boxes: ({ id: string } & Box)[]) {
+  const deltas = new Map<string, Partial<Box>>();
+  boxes.forEach(({ id, x, y, w, h }) => {
+    const delta = deltaOf(boardId, id, { x, y, w, h });
+    Object.keys(delta).length && deltas.set(id, delta);
+    owe(boardId, id, delta);
+  });
+  deltas.size && savePlacements(boardId, deltas);
 }
 
 export function setFrameSize(boardId: string, id: string, size: FrameSize) {
@@ -403,7 +599,8 @@ export function renameBoard(id: string, title: string) {
     if (!reply.ok || !reply.board || reply.board.id === id) {
       return;
     }
-    Object.assign(board, reply.board);
+    board.id = reply.board.id;
+    board.title = reply.board.title;
     boards.open === id && openBoard(reply.board.id);
   });
 }
@@ -435,10 +632,10 @@ export const redo = (boardId: string) => {
   board && restore(board, historyOf(boardId).redo(copyItems(board)));
 };
 
-export async function saveExport(board: string, id: string, scale: number, png: string): Promise<string | null> {
-  const reply = await ask({ op: 'export', board, id, scale, png });
+export async function saveExport(board: string, id: string, scale: number, png: string, downloads: boolean): Promise<{ file: string | null; saved: string | null } | null> {
+  const reply = await ask({ op: 'export', board, id, scale, png, downloads });
 
-  return reply.ok ? (reply.file ?? null) : null;
+  return reply.ok ? { file: reply.file ?? null, saved: reply.saved ?? null } : null;
 }
 
 export const openUrl = (url: string) => send({ kind: ToHost.External, url });

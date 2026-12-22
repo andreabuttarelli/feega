@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -40,6 +40,18 @@ describe('settings backup', () => {
     expect(list.map((s) => s.place).sort()).toEqual([Place.Home, Place.Project]);
     expect(await readdir(join(root, '.git', 'feega-backup'))).toHaveLength(1);
     expect(list.every((s) => s.files === 2 && s.reason === Reason.Discard)).toBe(true);
+  });
+
+  it('saves the other files when one can no longer be read, like a temporary file already renamed', async () => {
+    const { root, home } = await project();
+    const backup = settingsBackup({ root, home, now: clock() });
+    const gone = join(root, '.feega', 'swarm.json.41.1.tmp');
+    await writeFile(gone, '{}');
+    await chmod(gone, 0);
+
+    await backup.snapshot(Reason.Change);
+
+    expect((await backup.list()).map((s) => s.files)).toEqual([2, 2]);
   });
 
   it('keeps the home copy when the repo and its .git are gone', async () => {

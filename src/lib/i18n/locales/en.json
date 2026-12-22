@@ -175,6 +175,7 @@
         "deleteConfirmLabel": "Type DELETE or your email to confirm",
         "deleteConfirmError": "Type DELETE or your email exactly.",
         "deleteReauth": "For safety, sign in again (within the last 15 minutes) and retry.",
+        "deleteReauthButton": "Sign in again",
         "deleteTransfer": "You are the only owner of a workspace with other members. Make someone else owner, or remove the members, first."
       },
       "github": {
