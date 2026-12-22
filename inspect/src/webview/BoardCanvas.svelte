@@ -80,7 +80,9 @@
   });
 
   const selected = $derived(new Set(boards.selected));
-  const restsFrame = (key: string) => restsNow(key, { active: selected.has(key) || views.using === key || boards.inside === key ? key : null, hovered: boards.hover, waking: views.runs[key]?.phase === Phase.Replaying, playing: false, moving: false });
+  const MOVING_PICTURE = 'data-feega-shader';
+  const moves = (key: string): boolean => board.items.find((one) => one.id === key)?.content.includes(MOVING_PICTURE) === true;
+  const restsFrame = (key: string) => !moves(key) && restsNow(key, { active: selected.has(key) || views.using === key || boards.inside === key ? key : null, hovered: boards.hover, waking: views.runs[key]?.phase === Phase.Replaying, playing: false, moving: false });
   const tiles = $derived(tilesOf(board.items, board.id, base, flaggedIds(board, 'hidden')));
   const tileOf = (key: string): Tile | undefined => tiles.find((one) => one.key === key);
   const SIZE_EPSILON = 0.5;
@@ -628,6 +630,7 @@
   maxLoading={PAGES_LOADING}
   ondrawn={(all) => (pagesDrawn ||= all)}
   rests={restsFrame}
+  {moves}
   hitOf={(tile) => ({ enabled: true, label: `Frame ${tile.item.id}` })}
   onopen={aim}
   onpress={press}

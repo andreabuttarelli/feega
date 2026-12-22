@@ -143,7 +143,7 @@ export const FAMILIES: Family[] = [
     actions: {
       list: { tool: 'feega_board_list', hint: 'every board with its items: id, kind, position, size, author, content' },
       read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },
-      start: { tool: 'feega_board_start', hint: 'the first board of a project, laid out by Feega from what you choose; needs title, colours, font, card and components' },
+      start: { tool: 'feega_board_start', hint: 'the first board of a project, laid out by Feega from what you choose; needs title, name, mood, accent, posts, colours, font and components' },
       create: { tool: 'feega_board_create', hint: 'an empty board; needs title' },
       add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the source in the framework of the project, see feega_board_list, sized by its width and height), or file for an image; optional x, y, w, h, author, nextTo (ids of items to sit beside: lands to their right). A saved frame answers with measured facts (small, cut or low contrast text): fix them and save again' },
       add_view: { tool: 'feega_board_view_add', hint: 'an app view: the running app in a state; needs board and route; optional device (phone, tablet, laptop, desktop), scroll (pixels, or {text} to scroll to the element with that text), steps ({kind, name} clicked or typed in order), name, nextTo (ids to sit beside). The answer lists steps held back because they submit a form or delete' },

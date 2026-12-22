@@ -1,6 +1,7 @@
 import { CANVAS_CSS, CANVAS_ID } from './focus.js';
 import { gridOf } from './variant-grid.js';
 import { measureFrame } from './frame-facts.js';
+import { watchPosts } from './post-shader.js';
 import { AREA_ID, PROBE_PARAM, areaCss, extentOf, fixedOf } from './mount-area.js';
 import { CELL_ATTR, INDEX_ATTR, NAME_INK, NAME_PX, ROW_CSS, cellRects, rowExtent, rowOf } from './variant-row.js';
 
@@ -82,6 +83,7 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
   doc.head.append(areaStyle);
   const markFill = () => container.toggleAttribute(FILL_ATTR, fillsWidth(win, container));
   new win.MutationObserver(markFill).observe(container, { childList: true });
+  watchPosts(win, container);
 
   const send = (message) => win.parent.postMessage(message, '*');
   const askedControls = () => Promise.resolve().then(() => win.fetch(controlsUrl)).then((r) => r.json()).then((body) => body.controls).catch(() => null);
