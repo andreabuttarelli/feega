@@ -79,11 +79,23 @@ const diffOf = (file) => execFileSync('git', ['-C', APP, 'diff', '--relative', '
 
 const shot = (page, name) => SHOTS && page.screenshot({ path: join(SHOTS, `${name}.png`) });
 
+async function reportFailure(page) {
+  if (!page) {
+    return;
+  }
+  const frames = await page.locator('[data-testid=pages-canvas] iframe').evaluateAll((els) => els.map((el) => `${el.getAttribute('data-ready')} ${el.getAttribute('src')}`)).catch(() => []);
+  console.log(`FAILED_FRAMES ${JSON.stringify(frames)}`);
+  await shot(page, 'failure');
+}
+
 const { cli, url } = await started();
 const browser = await chromium.launch();
 let restore = null;
+let openPage = null;
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  openPage = page;
+  page.on('console', (message) => console.log(`BROWSER ${message.type()} ${message.text()}`));
   await page.goto(url);
   const frame = pageFrame(page);
   await page.getByTestId('design-mode').click({ timeout: DESIGN_CLICK_MS }).catch(async () => {
@@ -128,6 +140,9 @@ try {
   assert.deepEqual(changedFiles(), [], 'undo restores the file');
   restore = null;
   console.log(`FEEGA_NPX_E2E_OK ${changed.join(',')} ${written.trim()}`);
+} catch (error) {
+  await reportFailure(openPage);
+  throw error;
 } finally {
   restore?.();
   dropEditorState();
