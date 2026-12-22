@@ -3,7 +3,12 @@ title: Boards
 description: Keep notes, images, links and docs next to your app on an infinite canvas. Every item is a file in your project, so agents and teammates edit them too.
 sidebar:
   order: 28
+  badge:
+    text: Beta
+    variant: note
 ---
+
+Boards are in beta. They work, some details will change, and we want to hear what is missing: support@feega.app.
 
 A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail (its tooltip reads "Flows and boards"). With no board yet, the left bar explains what a board is and offers New board. The left bar lists your boards above their items.
 
