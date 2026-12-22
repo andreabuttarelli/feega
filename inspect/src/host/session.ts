@@ -91,6 +91,9 @@ import { runnerOf } from './git-runner';
 import { scan } from './signals/scan';
 import { chatProposals } from './proposals/chat-route';
 import { overviewOf } from './proposals/overview';
+import { fileBook } from './ask-first/book';
+import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
+import { swipesSession } from './swipes/session';
 import { projectFacts } from './signals/signal-facts';
 import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record-sources';
 import { routineHost } from './routines/host';
@@ -1244,6 +1247,68 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
     return post({ kind: ToView.Routines, routines, problems: await routinesNow.problems(), note });
   };
+  const outgoing = outboxOf({
+    root: () => root,
+    deliver: gmailDelivery(async (tool, args) => (platform.teams?.apps ? platform.teams.apps.runTool(tool, args) : { successful: false, error: 'Gmail is not connected' })),
+    now: Date.now,
+    newId: () => randomUUID().slice(0, EDIT_ID_CHARS)
+  });
+  void outgoing.recover().catch(() => undefined);
+  const swipesNow = swipesSession({
+    root: () => root,
+    now: Date.now,
+    proposals: {
+      ready: () => proposalsNow.ready(),
+      shapes: async (ready) => (await overviewOf(root, ready, [])).shape,
+      accept: async (id) => {
+        const out = await proposalsNow.accept(id);
+        await showApp();
+        await pageVariantsShown();
+        await proposalsShown();
+
+        return out;
+      },
+      discard: async (id) => {
+        await proposalsNow.discard(id);
+        await showApp();
+        await pageVariantsShown();
+        await proposalsShown();
+      },
+      undo: async (id) => {
+        const out = await proposalsNow.undo(id);
+        await showApp();
+        await pageVariantsShown();
+        await proposalsShown();
+
+        return out;
+      }
+    },
+    runs: { list: () => runsNow?.list() ?? [], approve: async (id) => void (await runsNow?.approve(id)), reject: async (id) => void (await runsNow?.reject(id)) },
+    offers: { pending: async () => (await fileBook(() => root).load()).pending, heard: (agent, text) => asks.heard(agent, text) },
+    routines: async () => (await routinesNow.list()).map((view) => rowOf(view)),
+    outgoing,
+    task: async (agent, text) => void (await ai.task(agent, text, [], undefined)),
+    openChat: (card) => post({ kind: ToView.SwipesChange, card })
+  });
+  const swipesShown = async () => post({ kind: ToView.Swipes, cards: await swipesNow.deck() });
+  const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
+    const out = await work();
+    post({ kind: ToView.SwipesOutcome, rid, ok: out.ok, ...(out.ok ? {} : { reason: out.reason }) });
+    await swipesShown();
+  };
+  const outboxPrepared = async (ask: { chat: string; app: string; title: string; to: string; subject: string; body: string }) => {
+    if (ask.app !== OutboxApp.Gmail) {
+      return { outcome: 'refused' as const, note: 'Only Gmail messages can be prepared for now.' };
+    }
+    try {
+      await outgoing.prepare({ app: OutboxApp.Gmail, title: ask.title, to: ask.to, subject: ask.subject, body: ask.body, agent: (await ai.nameOf(ask.chat)) ?? 'agent' });
+    } catch (error) {
+      return { outcome: 'refused' as const, note: (error as Error).message };
+    }
+    void swipesShown();
+
+    return { outcome: 'prepared' as const, note: 'Ready for the user to approve in Swipe. It is not sent.' };
+  };
   const routineRan = async (id: string) => {
     const run = await routinesNow.runNow(id);
     await routinesShown(run ? undefined : 'Another agent run is in progress. Try again in a minute.');
@@ -1894,6 +1959,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       team: { list: ai.team, message: ai.message, reply: ai.reply },
       memory: { write: agentMemory.write, list: agentMemory.list, search: chatsOnDisk.search },
       notify: { send: agentNotify },
+      outbox: { prepare: outboxPrepared },
       worktree: { add: worktreeFor },
       delegate: { start: ai.delegate },
       apps: platform.teams?.apps,
@@ -2864,6 +2930,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
+    [ToHost.SwipesList]: () => swipesShown(),
+    [ToHost.SwipesRun]: (m) => swipesDecided(m.rid, () => swipesNow.run(m.card, m.decision)),
+    [ToHost.SwipesRevert]: (m) => swipesDecided(m.rid, () => swipesNow.revert(m.card, m.decision)),
+    [ToHost.SwipesChange]: (m) => swipesNow.change(m.card),
+    [ToHost.SwipesHush]: async (m) => {
+      await swipesNow.hush({ agent: m.agent, kind: m.cardKind });
+      await swipesShown();
+    },
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.PhoneShow]: async (m) => {
       const file = await showable(root, m.path);

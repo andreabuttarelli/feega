@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CardKind, Decision, type SwipeCard } from '../../../../packages/swipe-model/src';
 import { HeardKind } from '../ask-first/ask-first';
 import { RunStatus, type RunView } from '../agent-runs/run-view';
+import { Source } from './cards';
 import { offerHandler, problemHandler, runHandler } from './handlers';
 
 const view = (over: Partial<RunView> = {}) => ({ id: 'r1', status: RunStatus.Review, note: null, conflicts: [], ...over }) as RunView;
@@ -76,7 +77,7 @@ describe('the problem handler', () => {
     const task = vi.fn(async () => undefined);
     const dismiss = vi.fn(async () => undefined);
 
-    const out = await problemHandler({ cardOf: () => card, task, dismiss, restore: vi.fn() }, 'flow').yes('x');
+    const out = await problemHandler({ cardOf: () => card, task, dismiss, restore: vi.fn() }, Source.Flow).yes('x');
 
     expect(out).toEqual({ ok: true });
     expect(task).toHaveBeenCalledWith('Checkout', expect.stringContaining('Show a loading state'));
@@ -87,7 +88,7 @@ describe('the problem handler', () => {
     const task = vi.fn();
     const dismiss = vi.fn(async () => undefined);
     const restore = vi.fn(async () => undefined);
-    const handler = problemHandler({ cardOf: () => card, task, dismiss, restore }, 'flow');
+    const handler = problemHandler({ cardOf: () => card, task, dismiss, restore }, Source.Flow);
 
     await handler.no('x');
     await handler.undo('x', Decision.No);
@@ -98,6 +99,6 @@ describe('the problem handler', () => {
   });
 
   it('a yes fails when the card is no longer there', async () => {
-    expect((await problemHandler({ cardOf: () => undefined, task: vi.fn(), dismiss: vi.fn(), restore: vi.fn() }, 'flow').yes('x')).ok).toBe(false);
+    expect((await problemHandler({ cardOf: () => undefined, task: vi.fn(), dismiss: vi.fn(), restore: vi.fn() }, Source.Flow).yes('x')).ok).toBe(false);
   });
 });

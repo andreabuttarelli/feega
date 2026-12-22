@@ -15,7 +15,6 @@ export enum Source {
   Run = 'run',
   RunProblem = 'run-problem',
   Offer = 'offer',
-  Content = 'content',
   Flow = 'flow',
   Finding = 'finding',
   Routine = 'routine',
@@ -125,5 +124,5 @@ export function fromOutgoing(message: OutgoingMessage): SwipeCard | null {
   const app = APP_NAMES[message.app];
   const why = message.reason ? `It did not go out: ${message.reason}` : `${message.agent} wrote it, nothing is sent until you say yes`;
 
-  return { ...base(idOf(Source.Outbox, message.id), CardKind.Outside, message.agent, message.subject, why, message.at, message.id), yesLabel: `Send with ${app}`, preview: { kind: CardKind.Outside, app, to: message.to, subject: message.subject, body: message.body } };
+  return { ...base(idOf(Source.Outbox, message.id), CardKind.Outside, message.agent, message.title, why, message.at, message.id), yesLabel: `Send with ${app}`, preview: { kind: CardKind.Outside, app, to: message.to, subject: message.subject, body: message.body } };
 }

@@ -69,7 +69,7 @@ describe('cards from the host', () => {
   });
 
   it('a prepared message is an outside card that names the act and the app', () => {
-    const message = { id: 'm1', app: 'gmail', to: 'maya@northwind.studio', subject: 'Re: teams', body: 'Hi', agent: 'Designer', at: 4, state: MessageState.Prepared } as never;
+    const message = { id: 'm1', app: 'gmail', title: 'Answer Maya about teams', to: 'maya@northwind.studio', subject: 'Re: teams', body: 'Hi', agent: 'Designer', at: 4, state: MessageState.Prepared } as never;
 
     expect(fromOutgoing(message)).toMatchObject({ id: 'outbox:m1', kind: CardKind.Outside, yesLabel: 'Send with Gmail', preview: { app: 'Gmail', to: 'maya@northwind.studio', body: 'Hi' } });
   });
