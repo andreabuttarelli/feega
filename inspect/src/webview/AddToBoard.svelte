@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ClipboardPlus from '@lucide/svelte/icons/clipboard-plus';
   import type { Snippet } from 'svelte';
   import { MenuSide } from './board-capture';
   import { Landing, addToBoard, boardToast, boards, viewFresh, type NewView } from './boards-state.svelte';
@@ -32,7 +33,7 @@
 {#if trigger}
   {@render trigger(toggle)}
 {:else}
-  <button type="button" class="add" data-testid={testid} onclick={toggle}>{label}</button>
+  <button type="button" class="add" title={label} aria-label={label} aria-haspopup="menu" aria-expanded={at !== null} data-testid={testid} onclick={toggle}><ClipboardPlus size={14} /></button>
 {/if}
 {#if at}
   <span class="menu" use:portal role="menu" data-testid="view-add-menu" style={`right:${at.right}px;${side === MenuSide.Above ? `bottom:${at.bottom}px` : `top:${at.top}px`}`}>
@@ -45,16 +46,21 @@
 
 <style>
   .add {
-    all: unset;
-    padding: 4px 8px;
-    border-radius: var(--ui-radius-xs);
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--topbar-control-h, 28px);
+    height: var(--topbar-control-h, 28px);
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
     cursor: pointer;
   }
 
   .add:hover {
-    color: var(--ui-text);
     background: var(--ui-input-hover);
   }
 
@@ -63,19 +69,19 @@
     z-index: 1000;
     display: flex;
     flex-direction: column;
-    min-width: 140px;
+    min-width: 160px;
     padding: 4px;
-    border-radius: var(--ui-radius-sm);
+    border-radius: var(--ui-radius-md);
     background: var(--ui-float);
     box-shadow: 0 0 0 1px var(--ui-divider), 0 4px 12px rgb(0 0 0 / 0.15);
   }
 
   .menu button {
     all: unset;
-    padding: 4px 8px;
-    border-radius: var(--ui-radius-xs);
+    padding: 6px 10px;
+    border-radius: var(--ui-radius-sm);
     color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
+    font-size: var(--ui-text-sm);
     white-space: nowrap;
     cursor: pointer;
   }

@@ -78,6 +78,7 @@
     onhover?: (frame: F | null) => void;
     onaim?: (frame: F, event: PointerEvent) => void;
     onlabeldown?: (frame: F, event: PointerEvent) => void;
+    labelRoom?: ((frame: F) => number | null) | null;
     ondblopen?: (frame: F, event: MouseEvent) => void;
     onuser?: () => void;
     onpaint?: (key: string, frame: HTMLIFrameElement, geometry: Geometry) => void;
@@ -87,7 +88,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -175,6 +176,8 @@
   }
 
   export const pictured = (key: string): boolean => imageOf(key) !== undefined;
+
+  export const topOf = (worldY: number): number => view.y + worldY * view.scale;
 
   export function seed(key: string, picture: string) {
     shots[key] ??= picture;
@@ -530,6 +533,7 @@
 
   const TIMER_SLACK_MS = 50;
   const PAGE_BACKING = '#fff';
+  let backdrops = $state<Record<string, string>>({});
 
   function onpageheight(event: MessageEvent) {
     if (event.data?.type !== PAGE_HEIGHT || !(event.data.documentHeight > 0)) {
@@ -738,6 +742,7 @@
     if (!status || !key) {
       return;
     }
+    status.kind === 'ready' && (backdrops[key] = status.backdrop ?? PAGE_BACKING);
     onstatus?.(key, status);
     if (status.kind === 'failed' && !failed.includes(key)) {
       failed = [...failed, key];
@@ -768,13 +773,13 @@
     {#each frames as frame (slotOf(frame))}
       {@const hit = hitOf(frame)}
       <div class="frame" class:snug style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-testid="canvas-frame" data-key={frame.key} data-live={live.includes(frame.key)} data-rendered={!cannotRender(frame.key)} data-snap={Boolean(imageOf(frame.key))}>
-        {#if titleRow}<div class="frame-label row" data-testid="frame-title">{@render titleRow(frame)}</div>{:else}<span class="frame-label" class:onhover={frameLabels === 'hover'} class:grab={onlabeldown !== undefined} data-testid="frame-title" onpointerdown={(e) => onlabeldown?.(frame, e)}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>{/if}
+        {#if titleRow}<div class="frame-label row" class:free={labelRoom !== null} style:max-width={labelRoom?.(frame) != null ? `${labelRoom(frame)}px` : null} title={frameLabel(frame)} data-testid="frame-title">{@render titleRow(frame)}</div>{:else}<span class="frame-label" class:onhover={frameLabels === 'hover'} class:grab={onlabeldown !== undefined} data-testid="frame-title" onpointerdown={(e) => onlabeldown?.(frame, e)}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>{/if}
         {#if imageOf(frame.key)}<img class="shot" class:refreshing={revalidating(frame)} src={imageOf(frame.key)} alt="" draggable="false" decoding="async" />{#if revalidating(frame)}<span class="refreshing-badge" data-testid="canvas-refreshing" role="status" aria-label="Updating picture"></span>{/if}{:else}
           <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={stateOf(frame.key)}>{@render card(frame, stateOf(frame.key), reasons[frame.key] ?? '')}</div>
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? PAGE_BACKING : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? (backdrops[frame.key] ?? PAGE_BACKING) : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
         {#if flash?.key === frame.key}{#key flash.id}<div class="agent-flash" data-testid="agent-flash" style={`left:${flash.rect.x}px;top:${flash.rect.y}px;width:${flash.rect.w}px;height:${flash.rect.h}px`}></div>{/key}{/if}
         {#if !snug && still === null}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
@@ -986,6 +991,8 @@
   }
 
   .card[data-state='loading']:not([data-covered='true']) {
+    outline: calc(1px / var(--zoom, 1)) dashed color-mix(in srgb, var(--ui-accent) 55%, transparent);
+    outline-offset: calc(-1px / var(--zoom, 1));
     animation: shimmer 1.4s linear infinite;
   }
 
@@ -1051,6 +1058,12 @@
     width: 100%;
     gap: 0.5em;
     overflow: hidden;
+  }
+
+  .frame-label.row.free {
+    width: max-content;
+    min-width: 100%;
+    max-width: none;
   }
 
   .frame-label.grab {

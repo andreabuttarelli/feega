@@ -33,11 +33,15 @@ export function rowOf(search) {
 }
 
 export function cellRects(container) {
-  const origin = container.getBoundingClientRect();
-
   return [...container.querySelectorAll(`[${CELL_ATTR}]`)].map((cell, at) => {
-    const box = cell.getBoundingClientRect();
+    const box = (cell.firstElementChild ?? cell).getBoundingClientRect();
 
-    return { index: Number(cell.getAttribute(INDEX_ATTR) ?? at), label: cell.getAttribute(CELL_ATTR), x: Math.round(box.left - origin.left), y: Math.round(box.top - origin.top), width: Math.round(box.width), height: Math.round(box.height) };
+    return { index: Number(cell.getAttribute(INDEX_ATTR) ?? at), label: cell.getAttribute(CELL_ATTR), x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) };
   });
+}
+
+export function rowExtent(container) {
+  const boxes = [...container.querySelectorAll(`[${CELL_ATTR}]`)].map((cell) => cell.getBoundingClientRect());
+
+  return { right: Math.max(0, ...boxes.map((box) => box.right ?? box.left + box.width)), bottom: Math.max(0, ...boxes.map((box) => box.bottom ?? box.top + box.height)) };
 }

@@ -103,8 +103,10 @@ try {
   const box = (await frame.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(500);
+  await page.locator('[data-testid=board-export]').click();
   await page.locator('[data-testid=board-export-1]').click();
   await page.waitForTimeout(8000);
+  await page.locator('[data-testid=board-export]').click();
   await page.locator('[data-testid=board-export-2]').click();
   await page.waitForTimeout(10000);
 

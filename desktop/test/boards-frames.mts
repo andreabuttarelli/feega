@@ -162,8 +162,10 @@ try {
 
   await page.locator('[data-testid=board-fit]').click();
   await page.waitForTimeout(700);
+  await page.locator('[data-testid=board-export]').click();
   await page.locator('[data-testid=board-export-1]').click();
   await page.waitForTimeout(1200);
+  await page.locator('[data-testid=board-export]').click();
   await page.locator('[data-testid=board-export-2]').click();
   await page.waitForTimeout(6000);
   const exportsDir = join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'exports')))!, 'exports');

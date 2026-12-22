@@ -6,6 +6,10 @@ describe('statusOf', () => {
     expect(statusOf({ type: 'feega:mount:status', status: 'ready', size: { width: 200, height: 90 }, props: { a: 1 } })).toEqual({ kind: 'ready', size: { width: 200, height: 90 }, props: { a: 1 }, controls: null });
   });
 
+  it('keeps the page background a ready report carries', () => {
+    expect(statusOf({ type: 'feega:mount:status', status: 'ready', size: { width: 2, height: 2 }, backdrop: 'rgb(11, 11, 16)' })).toMatchObject({ backdrop: 'rgb(11, 11, 16)' });
+  });
+
   it('reads a failed report with a one-line reason', () => {
     expect(statusOf({ type: 'feega:mount:status', status: 'failed', reason: 'Cannot read properties of undefined\n\n\tin <unknown>' })).toEqual({ kind: 'failed', reason: 'Cannot read properties of undefined' });
   });

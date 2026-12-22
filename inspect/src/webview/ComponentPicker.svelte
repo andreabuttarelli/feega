@@ -29,8 +29,9 @@
 <style>
   .picker {
     position: absolute;
-    top: 40px;
+    top: calc(100% + 8px);
     left: 0;
+    z-index: 2;
     display: flex;
     flex-direction: column;
     gap: 4px;
