@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { AvatarFace } from '../agents/avatar-look';

@@ -1,4 +1,4 @@
-import { SOURCE_ATTR } from './runtime.js';
+import { MARK_ATTR, SOURCE_ATTR } from './runtime.js';
 import { geometryOf } from './paint-signal.js';
 
 export const CAPTURE = 'feega:capture';
@@ -21,7 +21,7 @@ const backdropOf = (win) => {
 };
 
 const NOT_CLONEABLE = new Set(['VITE-ERROR-OVERLAY']);
-const cloneable = (node) => !NOT_CLONEABLE.has(node.nodeName);
+const cloneable = (node) => !NOT_CLONEABLE.has(node.nodeName) && node.hasAttribute?.(MARK_ATTR) !== true;
 
 const tabOptions = (win, request) => ({
   filter: cloneable,

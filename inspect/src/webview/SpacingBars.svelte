@@ -1,6 +1,9 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   import type { Rect } from '../messages';
   import { frameBatch } from './frame-batch';
+  import { MarkOrder, ON_ELEMENT, inPage, type DrawingPage, type MarkTarget } from './in-page';
   import { dragValueOf, spacingHandlesOf, type SpacingHandle } from './spacing-bars';
 
   type Props = {
@@ -8,11 +11,13 @@
     styles: Record<string, string>;
     elements?: number;
     scale: number;
+    page: DrawingPage | null;
+    at: MarkTarget;
     onpreview?: (cssProp: string, value: string) => void;
     oncommit: (cssProp: string, value: string) => void;
   };
 
-  let { box, styles, elements = 0, scale, onpreview, oncommit }: Props = $props();
+  let { box, styles, elements = 0, scale, page, at, onpreview, oncommit }: Props = $props();
 
   let hoveredId = $state<string | null>(null);
   let active = $state<{ id: string; value: number; box: Rect } | null>(null);
@@ -21,7 +26,8 @@
   const effective = $derived(
     active ?? (settled && styles[settled.cssProp] === settled.prevRaw ? settled : null)
   );
-  const handles = $derived(spacingHandlesOf(active?.box ?? box, styles, effective, elements));
+  const shape = $derived(active?.box ?? box);
+  const handles = $derived(spacingHandlesOf({ ...shape, x: 0, y: 0 }, styles, effective, elements));
   const lit = $derived(handles.find((h) => h.id === (active?.id ?? hoveredId)) ?? null);
 
   function startDrag(handle: SpacingHandle, event: PointerEvent) {
@@ -78,7 +84,7 @@
   }
 </script>
 
-<div class="spacing-layer" data-testid="spacing-bars">
+<div class="spacing-layer" data-testid="spacing-bars" style={`left:${shape.x}px;top:${shape.y}px;width:${shape.width}px;height:${shape.height}px`} use:inPage={{ page, id: 'spacing', at, place: ON_ELEMENT, order: MarkOrder.Spacing }}>
   {#if lit}
     <div
       class={`area ${lit.kind}`}
@@ -111,7 +117,6 @@
 <style>
   .spacing-layer {
     position: absolute;
-    inset: 0;
     pointer-events: none;
     contain: layout style;
     z-index: 6;

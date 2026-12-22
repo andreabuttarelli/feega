@@ -264,6 +264,7 @@ import { canvasSurface } from './canvas-surface';
   import { QUICK_ASK_SLUG, newAgent, type AgentDef } from '../agents/agent-def';
   import { roster } from './roster.svelte';
   import ReviewPins from './ReviewPins.svelte';
+  import type { CanvasFlash } from './AgentFlash.svelte';
   import { personasShared } from './personas-view.svelte';
   import { reviewTracking } from './review-tracking.svelte';
   import { pinsOnRoute } from '../personas/review-pins';
@@ -530,7 +531,7 @@ import { canvasSurface } from './canvas-surface';
     return card?.querySelector('iframe') ?? null;
   };
   let flowsCanvas = $state<{ shotWorld: () => ShotWorld; locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> }>();
-  let canvasFlash = $state<{ key: string; id: string; rect: { x: number; y: number; w: number; h: number } } | null>(null);
+  let canvasFlash = $state<CanvasFlash | null>(null);
   const canvasFrames = () => (shown === ViewKind.PagesCanvas ? [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')] : []);
   const pagedRoute = () => flowsPages.find((page) => page.route === shownRoute)?.route ?? pageBarOf(listedPages, shownRoute)?.row.route ?? null;
   const closePages = () => (pageFocus = null);
@@ -1875,7 +1876,7 @@ import { canvasSurface } from './canvas-surface';
       return false;
     }
 
-    canvasFlash = { ...found, id: `tree-${Date.now()}` };
+    canvasFlash = { ...found, selector, id: `tree-${Date.now()}` };
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => (canvasFlash = null), AGENT_FLASH_MS);
 
