@@ -38,6 +38,14 @@ describe('what a phone may reach in the project', () => {
     expect(await refuses(root, { kind: 'ai-queue-edit', chat: 'theirs', id: 'q', text: 'x' })).toBe(true);
   });
 
+  it('refuses a viewing report that names a chat of another project', async () => {
+    const root = project();
+
+    expect(await refuses(root, { kind: 'viewing', chats: ['mine'], focused: true })).toBe(false);
+    expect(await refuses(root, { kind: 'viewing', chats: [], focused: false })).toBe(false);
+    expect(await refuses(root, { kind: 'viewing', chats: ['mine', 'theirs'], focused: true })).toBe(true);
+  });
+
   it('needs a chat to delete or rename', async () => {
     const root = project();
 

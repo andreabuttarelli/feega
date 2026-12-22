@@ -245,9 +245,21 @@ export class FixtureTransport implements Transport {
   private setups = new Map<string, ChatSetup>();
   private setuppers = new Map<string, Set<(setup: Partial<ChatSetup>) => void>>();
 
+  private threads: Thread[] = [...THREADS];
+
   async listThreads(): Promise<Thread[]> {
-    return THREADS;
+    return this.threads;
   }
+
+  async rename(threadId: string, title: string): Promise<void> {
+    this.threads = this.threads.map((thread) => (thread.id === threadId ? { ...thread, title } : thread));
+  }
+
+  async remove(threadId: string): Promise<void> {
+    this.threads = this.threads.filter((thread) => thread.id !== threadId);
+  }
+
+  async viewing(): Promise<void> {}
 
   async history(threadId: string): Promise<Item[]> {
     return HISTORY[threadId] ?? [];

@@ -23,6 +23,9 @@ const fake = (threads: Thread[], proposals: Proposal[]) => {
     stop: async (id) => void calls.push(`stop:${id}`),
     unqueue: async (id, queued) => void calls.push(`unqueue:${id}:${queued}`),
     retry: async (id) => void calls.push(`retry:${id}`),
+    rename: async (id, title) => void calls.push(`rename:${id}:${title}`),
+    remove: async (id) => void calls.push(`remove:${id}`),
+    viewing: async (chats, focused) => void calls.push(`viewing:${chats.join(',')}:${focused}`),
     editQueued: async (id, queued, text) => void calls.push(`edit:${id}:${queued}:${text}`),
     subagents: () => () => undefined,
     files: async () => [],
@@ -56,6 +59,9 @@ const failing: Transport = {
   stop: async () => undefined,
   unqueue: async () => undefined,
   retry: async () => undefined,
+  rename: async () => undefined,
+  remove: async () => undefined,
+  viewing: async () => undefined,
   editQueued: async () => undefined,
   subagents: () => () => undefined,
   files: async () => [],
@@ -91,6 +97,26 @@ describe('Hub', () => {
 
     expect(two.calls).toEqual(['retry:c1']);
     expect(one.calls).toEqual([]);
+  });
+
+  it('renames and deletes on the host that owns the chat, never on another', async () => {
+    const one = fake([], []);
+    const two = fake([], []);
+    const hub = new Hub([{ id: 'mac', label: 'Mac', transport: one.transport }, { id: 'cloud', label: 'Cloud', transport: two.transport }]);
+    await hub.rename('cloud|c1', 'Pricing');
+    await hub.remove('cloud|c2');
+
+    expect(two.calls).toEqual(['rename:c1:Pricing', 'remove:c2']);
+    expect(one.calls).toEqual([]);
+  });
+
+  it('tells each host only about the chats it owns', async () => {
+    const one = fake([], []);
+    const two = fake([], []);
+    await new Hub([{ id: 'mac', label: 'Mac', transport: one.transport }, { id: 'cloud', label: 'Cloud', transport: two.transport }]).viewing(['cloud|c1'], true);
+
+    expect(two.calls).toEqual(['viewing:c1:true']);
+    expect(one.calls).toEqual(['viewing::true']);
   });
 
   it('names a delegated run by the host that owns it', async () => {

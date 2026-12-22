@@ -10,6 +10,7 @@ type Wire = { kind?: unknown; [field: string]: unknown };
 const PARENT = '..';
 const CHAT_KINDS = ['ai-open', 'ai-cancel', 'ai-retry', 'ai-answer', 'ai-queue-remove', 'ai-queue-edit', 'ai-send', 'ai-delete', 'ai-rename'];
 const CHAT_REQUIRED = ['ai-delete', 'ai-rename'];
+const VIEWING_KIND = 'viewing';
 const CARD_KINDS = ['proposal-accept', 'proposal-discard', 'agent-run-approve', 'agent-run-reject', 'proposal-pictures'];
 
 export const cameFromPhone = (message: object): boolean => (message as Wire).via === VIA_PHONE;
@@ -29,8 +30,14 @@ const realInside = async (root: string, file: string): Promise<boolean> => {
   return !protectedPath(relative(realRoot, realFile), Access.Read);
 };
 
+const ownsViewedChats = (message: Wire, scope: PhoneScope): boolean => Array.isArray(message.chats) && message.chats.every((chat) => typeof chat === 'string' && scope.ownsChat(chat));
+
 const ownsChosenChat = (message: Wire, scope: PhoneScope): boolean => {
   const kind = String(message.kind);
+  if (kind === VIEWING_KIND) {
+    return ownsViewedChats(message, scope);
+  }
+
   if (!CHAT_KINDS.includes(kind)) {
     return true;
   }

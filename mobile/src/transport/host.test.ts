@@ -483,6 +483,44 @@ describe('everything the desktop thread shows', () => {
     expect(sent).toEqual([{ kind: 'ai-retry', chat: 'c1' }]);
   });
 
+  it('renames a chat through ai-rename', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).rename('c1', 'Pricing');
+
+    expect(sent).toEqual([{ kind: 'ai-rename', chat: 'c1', title: 'Pricing' }]);
+  });
+
+  it('deletes one chat through ai-delete', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).remove('c1');
+
+    expect(sent).toEqual([{ kind: 'ai-delete', chat: 'c1' }]);
+  });
+
+  it('tells the computer which chats are open', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).viewing(['c1'], true);
+
+    expect(sent).toEqual([{ kind: 'viewing', chats: ['c1'], focused: true }]);
+  });
+
+  it('imports with the agent the person picked', async () => {
+    const { link, sent } = fakeLink();
+    void new HostTransport(link).importSession({ source: 'claude-code' as never, id: 'x', title: '', at: 0, count: 0, agent: 'claude' }, 'codex');
+
+    expect(sent[0]).toMatchObject({ kind: 'import-session', picked: 'codex' });
+  });
+
+  it('keeps the imported mark on the messages of an imported conversation', async () => {
+    const { link, sent, hear } = fakeLink();
+    const history = new HostTransport(link).history('c1');
+    hear({ kind: 'ai-chat', request: sent[0].request, chat: 'c1', items: [{ kind: 'user', text: 'old', imported: true }, { kind: 'agent', text: 'new' }] });
+    const [first, second] = await history;
+
+    expect(first).toMatchObject({ kind: ItemKind.User, imported: true });
+    expect(second).not.toHaveProperty('imported');
+  });
+
   it('asks for the chat detail setting and follows it', () => {
     const { link, sent, hear } = fakeLink();
     const levels: string[] = [];

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
 import { firstOf, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
+import { foldImported } from '../state/fold-imported';
 import { follows } from '../state/follow';
 import { backgroundOf } from '../state/background';
 import { attachOf, withChip, withoutChip, type Context } from '../state/context';
@@ -151,7 +152,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     transport.answer(id, permission, option);
   };
 
-  const rows = useMemo(() => shown(items, detail).filter((row) => row.item.kind !== ItemKind.Permission), [items, detail]);
+  const rows = useMemo(() => shown(foldImported(items), detail).filter((row) => row.item.kind !== ItemKind.Permission), [items, detail]);
   const env = useMemo(
     () => ({ detail, lastKey: String(items.length - 1), answer, retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)), openChat: (chat: string) => router.push(`/thread/${chat}`) }),
     [detail, items.length, transport, id]

@@ -6,11 +6,13 @@ import type { Thread } from '../../src/transport/types';
 import { color } from '../../src/theme';
 import { ThreadHeader } from '../../src/ui/ThreadHeader';
 import { ThreadView } from '../../src/ui/ThreadView';
+import { useOpenChat } from '../../src/ui/use-open-chat';
 
 export default function ThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [thread, setThread] = useState<Thread | null>(null);
   const [status, setStatus] = useState(ChatStatus.Idle);
+  useOpenChat(id === 'new' ? null : id);
 
   return (
     <>

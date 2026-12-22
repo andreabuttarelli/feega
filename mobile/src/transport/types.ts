@@ -14,7 +14,8 @@ export enum ItemKind {
   Note = 'note',
   Thought = 'thought',
   Plan = 'plan',
-  Peer = 'peer'
+  Peer = 'peer',
+  Imported = 'imported'
 }
 
 export enum ToolState {
@@ -104,9 +105,9 @@ export type Picture = { uri: string } | { reason: string };
 export type Pictures = { before: Picture; after: Picture };
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context?: string | null }
-  | { kind: ItemKind.Agent; text: string }
-  | { kind: ItemKind.Tool; tool: ToolStep }
+  | { kind: ItemKind.User; text: string; context?: string | null; imported?: true }
+  | { kind: ItemKind.Agent; text: string; imported?: true }
+  | { kind: ItemKind.Tool; tool: ToolStep; imported?: true }
   | { kind: ItemKind.Preview; preview: Preview }
   | { kind: ItemKind.Proposal; proposal: Proposal }
   | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
@@ -114,7 +115,8 @@ export type Item =
   | { kind: ItemKind.Note; text: string }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Plan; entries: PlanEntry[] }
-  | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string };
+  | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string }
+  | { kind: ItemKind.Imported; items: Item[] };
 
 export type ThreadEvent =
   | { kind: EventKind.Said; text: string; context?: string | null }
@@ -208,8 +210,11 @@ export interface Transport {
   files(query: string): Promise<string[]>;
   boards(): Promise<BoardRef[]>;
   sessions(): Promise<Session[]>;
-  importSession(session: Session): Promise<Imported>;
+  importSession(session: Session, picked?: string | null): Promise<Imported>;
   retry(threadId: string): Promise<void>;
+  rename(threadId: string, title: string): Promise<void>;
+  remove(threadId: string): Promise<void>;
+  viewing(chats: string[], focused: boolean): Promise<void>;
   detail(onChange: (level: string) => void): Unsubscribe;
   setDetail(level: string): Promise<void>;
   roster(): Promise<Roster>;

@@ -66,10 +66,12 @@ const optionsOf = (options: Wire[]): PermissionOption[] => options.map((option) 
 
 const queueOf = (queue: Wire[]): Queued[] => queue.map((row) => ({ id: row.id, text: row.text, atNextStep: row.atNextStep }));
 
+const importedOf = (item: Wire): { imported?: true } => (item.imported === true ? { imported: true } : {});
+
 const ITEM: Record<string, (item: Wire) => Item | null> = {
-  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null }),
-  agent: (item) => ({ kind: ItemKind.Agent, text: item.text }),
-  tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool) }),
+  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null, ...importedOf(item) }),
+  agent: (item) => ({ kind: ItemKind.Agent, text: item.text, ...importedOf(item) }),
+  tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool), ...importedOf(item) }),
   permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs) }),
   thought: (item) => ({ kind: ItemKind.Thought, text: item.text }),
   plan: (item) => ({ kind: ItemKind.Plan, entries: planOf(item.entries) }),
@@ -290,16 +292,28 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'import-list' }, (message) => (message.kind === 'import-sessions' ? sessionsOf(message.rows) : undefined));
   }
 
-  importSession(session: Session): Promise<Imported> {
+  importSession(session: Session, picked: string | null = null): Promise<Imported> {
     const request = nextRequest();
 
-    return this.ask({ kind: 'import-session', source: session.source, id: session.id, picked: null, request }, (message): Imported | undefined => {
+    return this.ask({ kind: 'import-session', source: session.source, id: session.id, picked, request }, (message): Imported | undefined => {
       if (message.kind === 'import-result' && message.error) {
         return { error: message.error };
       }
 
       return message.kind === 'ai-chat' && message.request === request && message.chat ? { chat: message.chat } : undefined;
     });
+  }
+
+  async rename(threadId: string, title: string): Promise<void> {
+    this.link.send({ kind: 'ai-rename', chat: threadId, title });
+  }
+
+  async remove(threadId: string): Promise<void> {
+    this.link.send({ kind: 'ai-delete', chat: threadId });
+  }
+
+  async viewing(chats: string[], focused: boolean): Promise<void> {
+    this.link.send({ kind: 'viewing', chats, focused });
   }
 
   async retry(threadId: string): Promise<void> {
