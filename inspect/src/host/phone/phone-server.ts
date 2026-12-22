@@ -209,7 +209,10 @@ export function phoneServer(ports: PhonePorts): PhoneServer {
     devices: () => ports.book.devices(),
     remove: async (id) => {
       ports.book.remove(id);
-      idle() && (await stopListening());
+      if (idle()) {
+        await new Promise((resolve) => setTimeout(resolve, CLOSE_AFTER_REFUSAL_MS * 2));
+        idle() && (await stopListening());
+      }
     },
     close: async () => {
       ports.pairing.close();
