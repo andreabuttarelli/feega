@@ -16,5 +16,5 @@ export const POST: RequestHandler = async ({ request, params }) => {
     return reject('relay_not_configured', Http.ServerError);
   }
 
-  return json({ url: attached.url, role, expiresIn: CLIENT_TOKEN_TTL_S, hostKey: attached.hostKey }, { status: Http.Ok });
+  return json({ url: attached.url, role, expiresIn: CLIENT_TOKEN_TTL_S, hostKey: attached.hostKey, ownerGrant: attached.ownerGrant }, { status: Http.Ok });
 };

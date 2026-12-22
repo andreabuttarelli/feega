@@ -34,6 +34,8 @@ function setup(options: Options = {}) {
     },
     delta: async (): Promise<Delta[]> => [],
     remove: async (left) => void calls.push(`remove ${left.id}`),
+    held: async () => null,
+    ignored: async () => [],
     leftovers: async () => found
   };
   const trees: EditTrees = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAGE_GAP, focusedKey, liveKeys, loadKeys, nextPages, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage } from './page-view';
+import { PAGE_GAP, focusedKey, liveKeys, liveWith, wokenKey, loadKeys, nextPages, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage, reportsTarget, withReport } from './page-view';
 import { columnsOfPages, layoutFlows } from './flow-layout';
 import { placedFrames } from './flow-boxes';
 import { Size } from './sizes';
@@ -55,11 +55,10 @@ describe('page view', () => {
     expect(focusedKey('/pricing', '/pricing::xl', { '/pricing': [Size.Xl] })).toBe('/pricing::xl');
   });
 
-  it('keeps every active device of the page live, the focused one first', () => {
-    expect(liveKeys('/pricing', null)).toEqual(['/pricing::desktop', '/pricing::phone']);
-    expect(liveKeys('/pricing', '/pricing::phone')).toEqual(['/pricing::phone', '/pricing::desktop']);
-    expect(liveKeys('/pricing', null, { '/pricing': [Size.Tablet] })).toEqual(['/pricing::desktop', '/pricing::phone', '/pricing::tablet']);
-    expect(liveKeys('/pricing', null, { '/pricing': [Size.Tablet, Size.Xl] })).toEqual(['/pricing::desktop', '/pricing::phone', '/pricing::tablet', '/pricing::xl']);
+  it('keeps only the focused device live, the others rest as pictures', () => {
+    expect(liveKeys('/pricing', null)).toEqual(['/pricing::desktop']);
+    expect(liveKeys('/pricing', '/pricing::phone')).toEqual(['/pricing::phone']);
+    expect(liveKeys('/pricing', null, { '/pricing': [Size.Tablet] })).toEqual(['/pricing::desktop']);
   });
 
   it('loads enabled extra frames after Desktop and Phone', () => {
@@ -70,9 +69,9 @@ describe('page view', () => {
     expect(loadKeys('/other', { '/pricing': [Size.Tablet, Size.Xl] })).toEqual(['/other::desktop', '/other::phone']);
   });
 
-  it('keeps a focused extra frame first among the live ones when enabled', () => {
-    expect(liveKeys('/pricing', '/pricing::xl', { '/pricing': [Size.Tablet, Size.Xl] })).toEqual(['/pricing::xl', '/pricing::desktop', '/pricing::phone', '/pricing::tablet']);
-    expect(liveKeys('/pricing', '/pricing::tablet', { '/pricing': [Size.Tablet] })).toEqual(['/pricing::tablet', '/pricing::desktop', '/pricing::phone']);
+  it('keeps a focused extra frame as the only live one', () => {
+    expect(liveKeys('/pricing', '/pricing::xl', { '/pricing': [Size.Tablet, Size.Xl] })).toEqual(['/pricing::xl']);
+    expect(liveKeys('/pricing', '/pricing::tablet', { '/pricing': [Size.Tablet] })).toEqual(['/pricing::tablet']);
   });
 
   it('prefetches the pages next to the open one in the list, the following one first', () => {
@@ -148,5 +147,58 @@ describe('devices row', () => {
     expect(new Set(bySize.map((f) => f.y)).size).toBe(1);
     expect(bySize.map((f) => f.x)).toEqual([...bySize.map((f) => f.x)].sort((a, b) => a - b));
     bySize.slice(1).forEach((f, i) => expect(f.x - (bySize[i].x + bySize[i].width)).toBe(PAGE_GAP));
+  });
+
+  it('wakes a resting device the pointer dwells on, and never while the canvas moves', () => {
+    expect(wokenKey(null, '/p::phone', false, '/p::desktop')).toBe('/p::phone');
+    expect(wokenKey(null, '/p::phone', true, '/p::desktop')).toBeNull();
+    expect(wokenKey('/p::phone', null, false, '/p::desktop')).toBe('/p::phone');
+    expect(wokenKey(null, '/p::desktop', false, '/p::desktop')).toBeNull();
+  });
+
+  it('adds the woken device to the live ones once', () => {
+    expect(liveWith(['/p::desktop'], '/p::phone')).toEqual(['/p::desktop', '/p::phone']);
+    expect(liveWith(['/p::desktop'], '/p::desktop')).toEqual(['/p::desktop']);
+    expect(liveWith(['/p::desktop'], null)).toEqual(['/p::desktop']);
+  });
+});
+
+describe('a height report belongs to the route it measured', () => {
+  it('is taken from the page the frame shows', () => {
+    expect(reportsTarget('/plugins', '/plugins')).toBe(true);
+    expect(reportsTarget('/plugins', '/plugins?tab=a#top')).toBe(true);
+  });
+
+  it('is refused from another route, such as a page left behind by a client-side navigation', () => {
+    expect(reportsTarget('/', '/plugins')).toBe(false);
+  });
+
+  it('is taken when the page did not say which route it measured', () => {
+    expect(reportsTarget(undefined, '/plugins')).toBe(true);
+    expect(reportsTarget('/plugins', null)).toBe(true);
+  });
+});
+
+describe('a height report that arrives before its route is known', () => {
+  const KEY = '/plugins::desktop';
+  const known = (key: string) => key.split('::')[0];
+
+  it('is kept and used once the route resolves', () => {
+    const live = withReport({}, KEY, 4000, '/plugins', null);
+
+    expect(pageHeights({}, live, () => null)).toEqual({ [KEY]: 4000 });
+    expect(pageHeights({}, live, known)).toEqual({ [KEY]: 4000 });
+  });
+
+  it('is ignored once the route resolves to another page', () => {
+    const live = withReport({}, KEY, 4000, '/pricing', null);
+
+    expect(pageHeights({}, live, known)).toEqual({});
+  });
+
+  it('does not replace a good height with a report from another route', () => {
+    const good = withReport({}, KEY, 4000, '/plugins', '/plugins');
+
+    expect(withReport(good, KEY, 900, '/', '/plugins')).toBe(good);
   });
 });

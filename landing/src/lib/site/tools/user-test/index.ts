@@ -57,8 +57,7 @@ export const USER_TEST_SIGN_IN_URL = `${SIGN_IN_URL}?next=${encodeURIComponent('
 
 export enum PlaceStatus {
   Works = 'works today',
-  Soon = 'coming soon',
-  Invite = 'invite only'
+  Soon = 'coming soon'
 }
 
 export type RunPlace = { readonly title: string; readonly body: string; readonly status: PlaceStatus; readonly note: string };

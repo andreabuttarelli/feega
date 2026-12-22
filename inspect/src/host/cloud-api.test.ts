@@ -43,6 +43,31 @@ describe('cloud api client pull request line', () => {
   });
 });
 
+describe('cloud api client Feega credits', () => {
+  it('reads a server that does not know the switch as off', async () => {
+    const { api } = recorder(200, { balance: 1, buyUrl: 'https://oh.test/buy' });
+
+    expect((await api.credits()).enabled).toBe(false);
+  });
+
+  it('reads the balance and the buy page of the account with the bearer token', async () => {
+    const { api, calls } = recorder(200, { balance: 420, packs: [], currency: 'eur', buyUrl: 'https://oh.test/app/settings/billing', enabled: true });
+
+    expect(await api.credits()).toEqual({ balance: 420, buyUrl: 'https://oh.test/app/settings/billing', enabled: true });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/credits', method: 'GET', auth: 'Bearer jwt-1' });
+  });
+
+  it('carries the month and the plan page when the account has monthly plans', async () => {
+    const { api } = recorder(200, { balance: 900, monthly: 500, plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
+
+    expect(await api.credits()).toEqual({ balance: 900, monthly: 500, plan: true, buyUrl: 'https://oh.test/b#top-up', planUrl: 'https://oh.test/b#ai-credits-plan', enabled: true });
+  });
+
+  it('points the editor models at the metered gateway of the same web app', () => {
+    expect(recorder(200, {}).api.gatewayUrl).toBe('https://oh.test/api/v1/ai');
+  });
+});
+
 describe('cloud api client team drafts', () => {
   const ORIGIN = 'https://cliente.com';
 
@@ -189,6 +214,13 @@ describe('cloud api client', () => {
 
     expect(await api.closeSession('s1')).toEqual({ snapshotUploadUrl: 'https://store/up' });
     expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/sessions/s1/close', method: 'POST' });
+  });
+
+  it('asks for a short host ticket for a session', async () => {
+    const { api, calls } = recorder(200, { ticket: 't.t', expiresIn: 60 });
+
+    expect(await api.hostTicket('s1')).toEqual({ ticket: 't.t', expiresIn: 60 });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/sessions/s1/ticket', method: 'POST' });
   });
 
   it('lists live sessions', async () => {

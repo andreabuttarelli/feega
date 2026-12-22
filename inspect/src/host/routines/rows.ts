@@ -1,5 +1,6 @@
 import type { RoutineView } from './host';
 import { TRIGGERS, TriggerKind } from './routine';
+import { triggerWords, type EventNames } from './trigger-words';
 import type { Hook } from './hooks';
 import type { Outcome, Run } from './store';
 
@@ -18,15 +19,16 @@ export type RoutineRow = {
   hook: Hook | null;
   needsHost: boolean;
   history: RoutineRun[];
+  running: boolean;
 };
 
 const runOf = ({ at, trigger, outcome, tokens, proposals, note }: Run): RoutineRun => ({ at, trigger, outcome, proposals, ...(tokens !== undefined && { tokens }), ...(note && { note }) });
 
-export const rowOf = ({ routine, next, runsToday, hook, history }: RoutineView): RoutineRow => ({
+export const rowOf = ({ routine, next, runsToday, hook, history, running }: RoutineView, names: EventNames = {}): RoutineRow => ({
   id: routine.id,
   name: routine.name,
   enabled: routine.enabled,
-  trigger: TRIGGERS[routine.trigger.kind].label(routine.trigger),
+  trigger: triggerWords(routine.trigger, names),
   agent: routine.agent,
   scope: routine.scope,
   next,
@@ -34,5 +36,6 @@ export const rowOf = ({ routine, next, runsToday, hook, history }: RoutineView):
   runsPerDay: routine.limits.runsPerDay,
   hook,
   needsHost: TRIGGERS[routine.trigger.kind].fed && hook === null,
-  history: history.map(runOf)
+  history: history.map(runOf),
+  running
 });

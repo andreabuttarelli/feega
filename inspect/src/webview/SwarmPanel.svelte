@@ -201,7 +201,6 @@
   .quote {
     margin: 2px 0;
     padding-left: var(--ui-space-2);
-    border-left: 2px solid var(--ui-divider);
     font-style: italic;
   }
 

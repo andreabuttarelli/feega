@@ -24,6 +24,24 @@ const PERCENT = 100;
 
 export const CURRENCIES = ['eur', 'usd'];
 
+export const AI_SERVICE_TAX_CODE = 'txcd_10105002';
+export const CREDITS_PRODUCT_ID = 'feega_ai_credits';
+const CREDITS_PER_UNIT = { eur: 100, usd: 90 };
+const CREDIT_PRICES = [20, 50, 100];
+
+const addOnEntry = (product, price, currency) => ({
+  product,
+  currency,
+  price,
+  cents: price * CENTS_PER_UNIT,
+  lookupKey: `feega_credits_${price}_${currency}`,
+  metadata: { app: APP_TAG, kind: 'ai_credits', monthly_credits: String(price * CREDITS_PER_UNIT[currency]) }
+});
+
+export const ADD_ON_CATALOG = CURRENCIES.flatMap((currency) => CREDIT_PRICES.map((price) => addOnEntry(CREDITS_PRODUCT_ID, price, currency)));
+
+const PRODUCT_NAMES = { [CREDITS_PRODUCT_ID]: 'Feega AI credits' };
+
 export const INTERVALS = {
   monthly: { stripe: 'month', centsOf: (perMonth) => perMonth * CENTS_PER_UNIT },
   annual: { stripe: 'year', centsOf: (perMonth) => (perMonth * CENTS_PER_UNIT * MONTHS_PER_YEAR * ANNUAL_PERCENT_PAID) / PERCENT }
@@ -97,6 +115,52 @@ export async function ensurePrices(stripe) {
   return results;
 }
 
+async function ensureAddOnProduct(stripe, id) {
+  try {
+    const product = await stripe.products.retrieve(id);
+
+    return ELIGIBLE_TAX_CODES.includes(product.tax_code) ? product : await stripe.products.update(id, { tax_code: AI_SERVICE_TAX_CODE });
+  } catch (e) {
+    if (e.code !== 'resource_missing') {
+      throw e;
+    }
+
+    return stripe.products.create({ id, name: PRODUCT_NAMES[id], tax_code: AI_SERVICE_TAX_CODE, metadata: { app: APP_TAG } });
+  }
+}
+
+async function ensureAddOnPrice(stripe, entry) {
+  const { data } = await stripe.prices.list({ lookup_keys: [entry.lookupKey], active: true, limit: 1 });
+  if (data[0]) {
+    return { id: data[0].id, created: false };
+  }
+
+  const price = await stripe.prices.create({
+    product: entry.product,
+    currency: entry.currency,
+    unit_amount: entry.cents,
+    recurring: { interval: 'month' },
+    tax_behavior: TAX_EXCLUSIVE,
+    lookup_key: entry.lookupKey,
+    metadata: entry.metadata
+  });
+
+  return { id: price.id, created: true };
+}
+
+export async function ensureAddOnPrices(stripe) {
+  const wanted = ADD_ON_CATALOG;
+  const results = [];
+  for (const product of new Set(wanted.map((entry) => entry.product))) {
+    await ensureAddOnProduct(stripe, product);
+  }
+  for (const entry of wanted) {
+    results.push({ ...entry, ...(await ensureAddOnPrice(stripe, entry)) });
+  }
+
+  return results;
+}
+
 export function refusal(key, args) {
   if (!key) {
     return 'STRIPE_SECRET_KEY is not set';
@@ -117,14 +181,15 @@ async function main() {
   }
 
   const { default: Stripe } = await import('stripe');
-  const results = await ensurePrices(new Stripe(key));
+  const stripe = new Stripe(key);
+  const results = [...(await ensurePrices(stripe)), ...(await ensureAddOnPrices(stripe))];
 
   console.log(`mode: ${LIVE_KEY.test(key) ? 'LIVE' : 'test'}`);
   for (const result of results) {
     console.log(`${result.created ? 'created' : 'exists '} ${result.lookupKey} ${result.id}`);
   }
   console.log('\nSet these env vars:');
-  for (const result of results) {
+  for (const result of results.filter((item) => item.envName)) {
     console.log(`${result.envName}=${result.id}`);
   }
 }

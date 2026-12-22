@@ -21,18 +21,35 @@ describe('inviteApi', () => {
   it('invites with the content editor role', async () => {
     const { api, sent } = recorder({ 'POST /orgs/o1/team': { email_sent: true } });
 
-    expect(await api.invite('o1', 'bea@client.com')).toEqual({ emailSent: true });
+    expect(await api.invite('o1', 'bea@client.com')).toEqual({ emailSent: true, link: null, note: null });
     expect(sent[0].body).toEqual({ op: 'invite', email: 'bea@client.com', role: 'content_editor' });
   });
 
-  it('treats an existing invite as already sent', async () => {
-    const { api } = recorder({ 'POST /orgs/o1/team': Object.assign(new Error('already_invited'), { status: 409 }) });
+  it('does not call an invite sent when the answer does not say so', async () => {
+    const reply = await recorder({ 'POST /orgs/o1/team': {} }).api.invite('o1', 'bea@client.com');
 
-    expect(await api.invite('o1', 'bea@client.com')).toEqual({ emailSent: true });
+    expect(reply.emailSent).toBe(false);
   });
 
-  it('reports an invite whose email failed', async () => {
-    expect(await recorder({ 'POST /orgs/o1/team': { email_sent: false } }).api.invite('o1', 'a@b.com')).toEqual({ emailSent: false });
+  it('hands over the link when the email did not go', async () => {
+    const answer = { email_sent: false, accept_url: 'https://oh.feega.app/invite/abc' };
+
+    const reply = await recorder({ 'POST /orgs/o1/team': answer }).api.invite('o1', 'a@b.com');
+
+    expect(reply).toMatchObject({ emailSent: false, link: 'https://oh.feega.app/invite/abc' });
+    expect(reply.note).toMatch(/email did not go out/);
+  });
+
+  it('says an existing invite is pending instead of calling it sent', async () => {
+    const { api } = recorder({ 'POST /orgs/o1/team': Object.assign(new Error('already_invited'), { status: 409 }) });
+
+    expect(await api.invite('o1', 'bea@client.com')).toEqual({ emailSent: false, link: null, note: 'This email already has a pending invite.' });
+  });
+
+  it('turns a refusal code into a plain sentence', async () => {
+    const { api } = recorder({ 'POST /orgs/o1/team': Object.assign(new Error('seat_limit'), { status: 402 }) });
+
+    await expect(api.invite('o1', 'bea@client.com')).rejects.toThrow('No free seat left. Add a seat in billing first.');
   });
 
   it('builds the Studio link from the site host', () => {

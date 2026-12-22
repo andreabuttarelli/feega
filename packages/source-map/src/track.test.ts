@@ -161,30 +161,64 @@ describe('many followed elements', () => {
     return { win, observed, lookups: () => lookups, flushFrame: () => frames.splice(0).forEach((f) => f()) };
   }
 
-  it('following them one by one looks each up once in the frame, not once per follow', () => {
+  it('finds all of them in one pass over the page', () => {
     const page = crowdedPage();
     const tracker = trackRects(page.win, () => undefined);
 
     sources.forEach((source, i) => tracker.follow(`problem:${i}`, source));
     page.flushFrame();
 
-    expect(page.lookups()).toBeLessThanOrEqual(SLOTS);
+    expect(page.lookups()).toBe(1);
   });
 
-  it('a burst of page mutations costs one lookup per element in the next frame', async () => {
+  it('looks nothing up while an animation changes styles and texts', async () => {
     const page = crowdedPage();
     const tracker = trackRects(page.win, () => undefined);
     sources.forEach((source, i) => tracker.follow(`problem:${i}`, source));
+    tracker.follow('problem:gone', 'src/Gone.svelte:1:1');
     page.flushFrame();
     const before = page.lookups();
 
     for (let i = 0; i < 10; i++) {
       page.win.document.body.setAttribute('data-n', String(i));
+      page.win.document.querySelector('p')!.textContent = String(i);
+      page.win.document.body.append(page.win.document.createElement('i'));
       await Promise.resolve();
+      page.flushFrame();
     }
+
+    expect(page.lookups() - before).toBe(0);
+  });
+
+  it('looks again, once, when a followed element appears or gets its source later', async () => {
+    const page = crowdedPage();
+    const sent: string[] = [];
+    const tracker = trackRects(page.win, (slot, rect) => rect && sent.push(slot));
+    tracker.follow('late', 'src/Late.svelte:1:1');
+    tracker.follow('stamped', 'src/Stamped.svelte:1:1');
+    page.flushFrame();
+    const before = page.lookups();
+
+    page.win.document.body.insertAdjacentHTML('beforeend', '<div><b data-feega-src="src/Late.svelte:1:1">x</b></div><i>y</i>');
+    page.win.document.body.lastElementChild!.setAttribute('data-feega-src', 'src/Stamped.svelte:1:1');
+    await Promise.resolve();
     page.flushFrame();
 
-    expect(page.lookups() - before).toBeLessThanOrEqual(SLOTS);
+    expect({ sent, lookups: page.lookups() - before }).toEqual({ sent: ['late', 'stamped'], lookups: 1 });
+  });
+
+  it('never measures an element that left the page in the same moment', () => {
+    const page = crowdedPage();
+    const sent: (object | null)[] = [];
+    const tracker = trackRects(page.win, (_, rect) => sent.push(rect));
+    tracker.follow('problem:0', sources[0]);
+    page.flushFrame();
+
+    tracker.follow('problem:0', sources[0]);
+    page.win.document.querySelector('p')!.remove();
+    page.flushFrame();
+
+    expect(sent.at(-1)).toBeNull();
   });
 
   it('keeps watching the size of every followed element, also after hot reload', async () => {

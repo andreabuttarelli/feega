@@ -57,7 +57,7 @@ export function findingsOf(health: ViewHealth[], candidates: Candidate[], shown:
 
   for (const candidate of candidates.filter((c) => !shown.has(c.path)).slice(0, MOST_NEW_VIEWS)) {
     const id = shapeOf(candidate).id(candidate.path);
-    found.push({ finding: Finding.NoView, view: id, line: `${candidate.path} has no view yet`, files: [{ path: `${VIEWS}/${id}.json`, content: specOf(candidate, id) }] });
+    found.push({ finding: Finding.NoView, view: id, line: `${candidate.path} has no view yet`, files: [{ path: `${VIEWS}/${id}.json`, content: specOf(candidate, id), base: null }] });
   }
 
   return found;

@@ -2,6 +2,7 @@
   import '$lib/styles/tailwind.css';
   import { page } from '$app/stores';
   import AppShell from '$lib/components/app/AppShell.svelte';
+  import ConfirmNotice from '$lib/components/app/ConfirmNotice.svelte';
   import { isEditorPath } from '$lib/projects/paths';
   import { isAdminPath } from '$lib/admin/pages';
 
@@ -18,6 +19,9 @@
   </div>
 {:else}
   <AppShell profile={data.profile} org={data.org} workspaces={data.workspaces} pathname={$page.url.pathname}>
+    {#if data.emailUnproven}
+      <ConfirmNotice />
+    {/if}
     {@render children()}
   </AppShell>
 {/if}

@@ -4,7 +4,7 @@ import { cardBridge, type CardEvent } from './card-bridge';
 
 const ORIGIN = 'http://localhost:5173';
 
-const inspected = { source: { file: 'src/routes/+page.svelte', line: 5, col: 3 }, component: null, html: '<h1 class="title">', rect: { x: 10, y: 20, width: 100, height: 40 }, styles: {}, classes: 'title', rem: 16, viewport: 1280, ownText: true, inlineText: true, elements: 1, name: 'h1', parentWidth: 1280, instances: 1, instanceIndex: 0, usage: null, classCount: 1, ancestors: [] };
+const inspected = { source: { file: 'src/routes/+page.svelte', line: 5, col: 3 }, component: null, html: '<h1 class="title">', rect: { x: 10, y: 20, width: 100, height: 40 }, styles: {}, classes: 'title', rem: 16, viewport: 1280, ownText: true, inlineText: true, elements: 1, name: 'h1', parentWidth: 1280, instances: 1, instanceIndex: 0, usage: { index: 0, count: 1 }, classCount: 1, ancestors: [] };
 
 function setup(timeoutMs = 1000) {
   const win = { postMessage: vi.fn() };

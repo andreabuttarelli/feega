@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
-const mocks = vi.hoisted(() => ({ addresses: ['93.184.216.34'], serviceDb: {} as unknown, userId: 'bea', hub: null as unknown, db: null as unknown as import('$lib/server/cloud/testing/fake-db').FakeDb, vault: new Map<string, string>() }));
+const mocks = vi.hoisted(() => ({ addresses: ['93.184.216.34'], serviceDb: {} as unknown, userId: 'bea', hub: null as unknown, db: null as unknown as import('$lib/server/cloud/testing/fake-db').FakeDb, vault: new Map<string, string>(), undo: false }));
+
+vi.mock('$lib/server/site-edit/undo-flag', () => ({ undoEnabled: () => mocks.undo }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: { id: mocks.userId, email: `${mocks.userId}@cliente.com` }, orgId: 'org-1' } })
@@ -28,6 +30,7 @@ import { runDue } from '$lib/server/site-edit/schedule-run';
 import { GET as listDrafts, PUT as putDraft } from './drafts/+server';
 import { POST as publish } from './publish/+server';
 import { POST as review } from './review/+server';
+import { GET as listPublishes, POST as undoPublish } from './publishes/+server';
 import { GET as listSchedules, PATCH as changeSchedule, POST as schedule } from './schedules/+server';
 import { GET as listViews, POST as runView } from './views/+server';
 import { GET as listKeys, PUT as putKeys } from './keys/+server';
@@ -54,6 +57,7 @@ const TABLES = () => ({
   profiles: [{ id: 'bea', name: 'Cleo Client' }],
   site_drafts: [],
   site_schedules: [],
+  site_publishes: [],
   team_projects: []
 });
 
@@ -73,6 +77,7 @@ const FUTURE = () => new Date(Date.now() + 3_600_000).toISOString();
 
 beforeEach(() => {
   mocks.userId = 'bea';
+  mocks.undo = false;
   mocks.addresses = ['93.184.216.34'];
   mocks.hub = null;
   mocks.vault.clear();
@@ -202,6 +207,55 @@ describe('publish', () => {
     expect(remote.filesAt(body.sha)['src/routes/+page.svelte']).toContain('<h1>Ship faster</h1>');
     expect(open()).toHaveLength(0);
     expect(mocks.db.tables.site_drafts[0]).toMatchObject({ status: 'published', text: 'Ship faster', original: 'Build faster' });
+  });
+
+  it('records each publish so it can be undone', async () => {
+    mocks.undo = true;
+    connect();
+    await draft('Ship faster');
+
+    await call(publish, { method: 'POST', body: {} });
+
+    expect(mocks.db.tables.site_publishes).toEqual([expect.objectContaining({ org_id: 'org-1', origin: ORIGIN, paths: ['src/routes/+page.svelte'], published_by_name: 'Cleo Client' })]);
+  });
+
+  it('records nothing and hides undo until it is switched on', async () => {
+    connect();
+    await draft('Ship faster');
+    await call(publish, { method: 'POST', body: {} });
+
+    expect(mocks.db.tables.site_publishes).toEqual([]);
+    expect(await (await call(listPublishes)).json()).toMatchObject({ undo: false, publishes: [] });
+    expect((await call(undoPublish, { method: 'POST', body: { id: 'p1' } })).status).toBe(404);
+  });
+
+  it('undoes a publish by committing the old text back on top of the head', async () => {
+    mocks.undo = true;
+    const remote = connect();
+    await draft('Ship faster');
+    await call(publish, { method: 'POST', body: {} });
+    const listed = await (await call(listPublishes)).json();
+
+    const reply = await call(undoPublish, { method: 'POST', body: { id: listed.publishes[0].id } });
+    const body = await reply.json();
+
+    expect(reply.status).toBe(200);
+    expect(remote.filesAt(body.sha)['src/routes/+page.svelte']).toContain('<h1>Build faster</h1>');
+    expect((await (await call(listPublishes)).json()).publishes).toEqual([]);
+  });
+
+  it('refuses to undo over a change made since, and says which file', async () => {
+    mocks.undo = true;
+    const remote = connect();
+    await draft('Ship faster');
+    const sent = await (await call(publish, { method: 'POST', body: {} })).json();
+    remote.advance({ ...remote.filesAt(sent.sha), 'src/routes/+page.svelte': '<h1>Edited by a developer</h1>' });
+    const listed = await (await call(listPublishes)).json();
+
+    const reply = await call(undoPublish, { method: 'POST', body: { id: listed.publishes[0].id } });
+
+    expect(reply.status).toBe(409);
+    expect((await reply.json()).paths).toEqual(['src/routes/+page.svelte']);
   });
 
   it('publishes only the selected pages and leaves the other drafts', async () => {
@@ -343,11 +397,14 @@ describe('the surface that edited', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE(), surface: 'editor' } });
 
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: () => new Date(Date.now() + 7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: () => new Date(Date.now() + 7_200_000) });
 
     expect(trailerOf(remote)).toBe('Edited-with: Feega editor');
   });
 });
+
+const told = vi.fn().mockResolvedValue(undefined);
+beforeEach(() => told.mockClear());
 
 describe('scheduled publish', () => {
   const when = (offset: number) => () => new Date(Date.now() + offset);
@@ -357,7 +414,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
     await draft('Ship even faster');
-    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     const first = await run();
     const second = await run();
@@ -369,19 +426,21 @@ describe('scheduled publish', () => {
     expect(mocks.db.tables.site_schedules[0].status).toBe('published');
   });
 
-  it('runs again a schedule left running by a crash, and only once', async () => {
+  it('never publishes again a schedule left running by a crash, and says so', async () => {
     const remote = connect();
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
     Object.assign(mocks.db.tables.site_schedules[0], { status: 'running', started_at: new Date(Date.now() + 3_600_000).toISOString() });
-    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     const first = await run();
     const second = await run();
 
-    expect(first).toEqual({ published: 1, failed: 0 });
+    expect(first).toEqual({ published: 0, failed: 1 });
     expect(second).toEqual({ published: 0, failed: 0 });
-    expect(remote.filesAt(remote.head())['src/routes/+page.svelte']).toContain('<h1>Ship faster</h1>');
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(remote.filesAt(remote.head())['src/routes/+page.svelte']).not.toContain('<h1>Ship faster</h1>');
+    expect(mocks.db.tables.site_schedules[0].status).toBe('failed');
   });
 
   it('leaves alone a schedule that started running a moment ago', async () => {
@@ -390,7 +449,7 @@ describe('scheduled publish', () => {
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
     Object.assign(mocks.db.tables.site_schedules[0], { status: 'running', started_at: new Date(Date.now() + 7_190_000).toISOString() });
 
-    expect(await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) })).toEqual({ published: 0, failed: 0 });
+    expect(await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) })).toEqual({ published: 0, failed: 0 });
   });
 
   it('shows a failed schedule a plain reason, never the database error', async () => {
@@ -398,7 +457,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
 
-    await runDue({ db: mocks.db, hubFor: async () => Promise.reject(new Error('drafts settle: new row for relation "site_drafts" violates check constraint')), now: when(7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => Promise.reject(new Error('drafts settle: new row for relation "site_drafts" violates check constraint')), now: when(7_200_000), tell: async () => undefined });
 
     expect(mocks.db.tables.site_schedules[0]).toMatchObject({ status: 'failed', error: 'Publishing failed. Try again or publish by hand' });
   });
@@ -408,7 +467,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
 
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     expect(remote.messageAt(remote.head())).toContain('Feega-Editor: Cleo Client <bea@cliente.com>');
   });
@@ -418,7 +477,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
 
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(0) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(0) });
 
     expect(patched(remote)).toBe(false);
   });
@@ -428,7 +487,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
     remote.advance({ ...SITE, 'src/routes/+page.svelte': '<h1>Build slower</h1>' });
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     const listed = (await (await call(listSchedules)).json()).schedules;
 
@@ -446,7 +505,7 @@ describe('scheduled publish', () => {
     const id = mocks.db.tables.site_schedules[0].id;
 
     expect((await call(changeSchedule, { method: 'PATCH', body: { id } })).status).toBe(200);
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     expect(patched(remote)).toBe(false);
   });

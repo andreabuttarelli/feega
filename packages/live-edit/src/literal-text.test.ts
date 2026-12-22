@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { literalText } from './literal-text';
 
+const UNMATCHED_TEXT = 'no longer';
+
 const FILE = 'src/Hero.svelte';
 const SOURCE = `<section class="hero">
   <h1 class="title">
@@ -110,5 +112,19 @@ describe('literalText', () => {
     const out = await literalText(async () => page, { file: FILE, line: 1, col: 1 }, 'One\ntwo');
 
     expect(out.ok && out.changes[0].after).toBe(`<p>One<br />two</p>\n`);
+  });
+  it('refuses a plain text that is no longer what was on screen when typing started', async () => {
+    const poster = `<p>Pricing that stays simple</p>\n`;
+    const out = await literalText(async () => poster, { file: FILE, line: 1, col: 1 }, 'plans and prices', 'pricing');
+
+    expect(out.ok).toBe(false);
+    expect(out.ok ? '' : out.reason).toContain(UNMATCHED_TEXT);
+  });
+
+  it('writes a plain text when the source still holds what was on screen', async () => {
+    const page = `<h1>Fish &amp; chips</h1>\n`;
+    const out = await literalText(async () => page, { file: FILE, line: 1, col: 1 }, 'Fish only', 'Fish & chips');
+
+    expect(out.ok && out.changes[0].after).toBe(`<h1>Fish only</h1>\n`);
   });
 });

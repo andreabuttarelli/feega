@@ -20,6 +20,8 @@ export const isElement = (pick: Pick | null): pick is Pick => pick !== null && !
 
 export const slotOf = (pick: Pick): string => `${sourceText(pick.source)}#${pick.instanceIndex}`;
 
+export const staleAgainst = (held: Pick | undefined, now: Pick): boolean => !held || slotOf(held) !== slotOf(now) || JSON.stringify(held.styles) !== JSON.stringify(now.styles);
+
 export function pointInCard(client: Point, box: { left: number; top: number; width: number }, cardWidth: number): Point {
   const zoom = box.width / cardWidth;
 

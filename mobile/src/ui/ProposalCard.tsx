@@ -28,7 +28,7 @@ export function ProposalCard({ proposal }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>{proposal.title}</Text>
-      <Text style={styles.why}>{proposal.agent} · {proposal.route} · {proposal.paths.length} files</Text>
+      <Text style={styles.why}>{proposal.agent} · {proposal.route} · {proposal.files} {proposal.files === 1 ? 'file' : 'files'}</Text>
       <View style={styles.artifact}>
         <Preview beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} />
       </View>
@@ -50,13 +50,13 @@ export function ProposalCard({ proposal }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 10, padding: space.s4, borderRadius: radius.card, backgroundColor: color.panel, borderWidth: 1, borderColor: color.divider, boxShadow: '0 10px 30px rgba(0,0,0,0.14)' },
-  title: { color: color.text, fontSize: 17, fontWeight: '600', letterSpacing: -0.3 },
-  why: { color: color.text2, fontSize: font.md },
-  artifact: { overflow: 'hidden', borderWidth: 1, borderColor: color.divider, borderRadius: radius.artifact, backgroundColor: color.backdrop },
+  card: { gap: space.s3, padding: space.s4, borderRadius: radius.lg, backgroundColor: color.panel, borderWidth: 1, borderColor: color.divider, boxShadow: '0 10px 30px rgba(0,0,0,0.14)' },
+  title: { color: color.text, fontSize: font.body, fontWeight: '600', letterSpacing: -0.3 },
+  why: { color: color.text2, fontSize: font.label },
+  artifact: { overflow: 'hidden', borderWidth: 1, borderColor: color.divider, borderRadius: radius.lg, backgroundColor: color.backdrop },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   circle: { width: ACTION_SIZE, height: ACTION_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, borderWidth: 1, borderColor: color.divider, backgroundColor: color.panel },
-  primary: { flex: 1, height: ACTION_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: radius.full, backgroundColor: color.text },
-  primaryText: { color: color.panel, fontSize: 14, fontWeight: '600' },
-  settled: { color: color.text2, fontSize: font.sm }
+  primary: { flex: 1, height: ACTION_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s2, borderRadius: radius.full, backgroundColor: color.text },
+  primaryText: { color: color.panel, fontSize: font.body, fontWeight: '600' },
+  settled: { color: color.text2, fontSize: font.small }
 });

@@ -6,7 +6,8 @@ import { seoOriginal, seoTextOf } from '@feega/site-text/seo/drafts';
 import { KEYS } from '@feega/site-text/seo/model';
 import type { CollectionsPort } from '@feega/cms-ui/collections/port';
 import type { CollectionView } from '@feega/md-collections/types';
-import type { Decision, Done, Loaded, Saved, Scheduled, Sent, SitePort, ViewItem, ViewRows } from '@feega/cms-ui/port';
+import { PortFailed } from './port-failed';
+import type { Decision, Done, Loaded, Published, Saved, Scheduled, Sent, SitePort, ViewItem, ViewRows } from '@feega/cms-ui/port';
 
 type Answer = { status: number; body: Record<string, any> };
 
@@ -17,11 +18,14 @@ export type WebDeps = {
   listen: (handler: (data: unknown) => void) => () => void;
   show: (url: string) => void;
   waitMs?: number;
+  signInHref?: string;
   surface?: Surface;
 };
 
 const API = '/api/v1/site-edit';
 const UNREACHABLE = 'Cannot reach Feega';
+const UNAUTHORIZED = 401;
+const OK_BELOW = 300;
 
 const overlayField = ({ id, text, verdict, note }: Field): OverlayField => ({ id, text, verdict, note });
 
@@ -29,7 +33,7 @@ const PAGE_WAIT_MS = 4000;
 
 export type StudioPort = SitePort & { loaded: () => void; follow: (route: string) => void; at: () => string };
 
-export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_MS, surface = Surface.Studio }: WebDeps): StudioPort {
+export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_MS, surface = Surface.Studio, signInHref }: WebDeps): StudioPort {
   let heard: (texts: string[]) => void = () => undefined;
   let texts = Promise.resolve<string[]>([]);
   let ready = false;
@@ -39,6 +43,19 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
   const send = <M extends Omit<ToPage, 'channel'>>(message: M) => post({ channel: CHANNEL, ...message } as ToPage);
   const query = (extra: Record<string, string> = {}) => new URLSearchParams({ origin, ...extra }).toString();
   const json = (body: unknown, method = 'POST'): RequestInit => ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const read = async (path: string, init?: RequestInit): Promise<Record<string, any>> => {
+    const answer = await call(path, init).catch(() => {
+      throw new PortFailed(false);
+    });
+    if (answer.status === UNAUTHORIZED) {
+      throw new PortFailed(true);
+    }
+    if (answer.status >= OK_BELOW || !answer.body) {
+      throw new PortFailed(false);
+    }
+
+    return answer.body;
+  };
   const settled = async (run: () => Promise<Answer>): Promise<Done> => {
     try {
       const { body } = await run();
@@ -48,6 +65,14 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
       return { ok: false, error: UNREACHABLE };
     }
   };
+
+  async function nothingLeft(): Promise<boolean> {
+    try {
+      return (await read(`${API}/drafts?${query()}`)).drafts?.length === 0;
+    } catch {
+      return false;
+    }
+  }
 
   function flush() {
     if (ready && waiting) {
@@ -137,12 +162,13 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
   return {
     collections,
     previewBase: origin,
+    signInHref,
     async pages() {
-      return (await call(`${API}/pages?${query()}`)).body.pages ?? [];
+      return (await read(`${API}/pages?${query()}`)).pages ?? [];
     },
     async fields(route): Promise<Loaded> {
       const found = await texts;
-      const { body } = await call(`${API}/page`, json({ origin, route, texts: found }));
+      const body = await read(`${API}/page`, json({ origin, route, texts: found }));
       waiting = found.length > 0 ? (body.fields ?? []) : null;
       flush();
 
@@ -176,7 +202,7 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
       };
     },
     async drafts(): Promise<Saved[]> {
-      return (await call(`${API}/drafts?${query()}`)).body.drafts ?? [];
+      return (await read(`${API}/drafts?${query()}`)).drafts ?? [];
     },
     saveDraft: (route, original, text) => settled(() => call(`${API}/drafts`, json({ origin, route, original, text }, 'PUT'))),
     async saveSeo(route, changes): Promise<Done> {
@@ -195,20 +221,30 @@ export function webPort({ origin, call, post, listen, show, waitMs = PAGE_WAIT_M
 
         return body.ok ? { ok: true, sha: body.sha ?? '' } : { ok: false, error: body.error ?? UNREACHABLE };
       } catch {
-        return { ok: false, error: UNREACHABLE };
+        return (await nothingLeft()) ? { ok: true, sha: '' } : { ok: false, error: UNREACHABLE };
       }
     },
+    async lastPublish(): Promise<Published | null> {
+      try {
+        const body = await read(`${API}/publishes?${query()}`);
+
+        return body.undo === true ? (body.publishes?.[0] ?? null) : null;
+      } catch {
+        return null;
+      }
+    },
+    undo: (id) => settled(() => call(`${API}/publishes`, json({ origin, id }))),
     async reviewer(): Promise<boolean> {
-      return (await call(`${API}/drafts?${query()}`)).body.reviewer === true;
+      return (await read(`${API}/drafts?${query()}`)).reviewer === true;
     },
     review: (decision: Decision) => settled(() => call(`${API}/review`, json({ origin, decision, surface }))),
     schedule: (runAt) => settled(() => call(`${API}/schedules`, json({ origin, runAt, surface }))),
     async schedules(): Promise<Scheduled[]> {
-      return (await call(`${API}/schedules?${query()}`)).body.schedules ?? [];
+      return (await read(`${API}/schedules?${query()}`)).schedules ?? [];
     },
     changeSchedule: (id, runAt) => settled(() => call(`${API}/schedules`, json({ origin, id, runAt }, 'PATCH'))),
     async views(): Promise<ViewItem[]> {
-      return (await call(`${API}/views?${query()}`)).body.views ?? [];
+      return (await read(`${API}/views?${query()}`)).views ?? [];
     },
     async readView(id): Promise<ViewRows> {
       const { body } = await call(`${API}/views`, json({ origin, id }));

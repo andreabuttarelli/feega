@@ -23,6 +23,8 @@ The host appears in the list with its state, version and last seen time. Until y
 
 `--name` sets the name on the page (default: the computer name). `--root` can be repeated.
 
+A host keeps its computer awake while an agent works, and with **Stay reachable from my phone** (`feega.agents.stayReachable`) on and the computer plugged in, for as long as it runs. See [Keeping the computer awake](/more/ask-your-agent/#keeping-the-computer-awake).
+
 ## Keep it running
 
 ```bash
@@ -45,6 +47,10 @@ The host connects out to the relay. Nothing listens on your network, so no port 
 ## Who can open it
 
 Members of your team open the host from the Hosts page according to their team role: viewers see it, developers edit. On the Hosts page the owner can turn **team sharing** off for a host, so only the owner opens it, and can turn **remote access** off at any time. The owner and team admins can revoke a host.
+
+## Chat from the Feega app
+
+With remote access on, the account that owns the host can chat with its agents from the Feega mobile app, away from home. The host checks with the server that the account on the phone is its owner. Teammates, editors and org admins open the host as before and never see its chats. Turning remote access off, or revoking the host, ends the phone's connection within a minute.
 
 ## Revoke
 

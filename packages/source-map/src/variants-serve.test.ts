@@ -140,4 +140,20 @@ describe('serving a design variant from the same dev server', () => {
     expect(inVariant).toContain('Bold hero');
     expect(inBase).toContain('Base hero');
   });
+
+  it('renders a variant of a page that imports a file with a query like ?raw', async () => {
+    const page = '<script>import Hero from "./Hero.svelte"; import terms from "./terms.html?raw";</script>\n<Hero />\n<div>{terms}</div>\n';
+    const s = await site({ 'src/Page.svelte': page, 'src/Hero.svelte': HERO, 'src/terms.html': '<p>Terms text</p>\n' });
+    const made = await createVariant(s.root, { name: 'bold', routes: ['/'] });
+    await writeOverride(s.root, made.id, 'src/Hero.svelte', VARIANT_HERO);
+
+    const body = await runInVariant(made.id, async () => {
+      const mod = await s.vite.ssrLoadModule('/src/Page.svelte');
+      const { render: out } = await s.vite.ssrLoadModule('svelte/server');
+      return out(mod.default).body;
+    });
+
+    expect(body).toContain('Bold hero');
+    expect(body).toContain('Terms text');
+  });
 });

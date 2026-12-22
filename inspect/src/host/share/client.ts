@@ -1,11 +1,13 @@
+import { randomBytes } from 'node:crypto';
 import type { ClientRequest } from 'node:http';
 import WebSocket from 'ws';
+import { ATTACH_VERSION, AttachKind, DEFAULT_LIMITS, Resume, helloOf, negotiate, seqText, type LogLimits } from '../../../../packages/share-protocol/src/attach';
 import { viewOf, type ViewState } from '../../../../packages/share-protocol/src/view';
 import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame, jsonOf, textFrame, textOf, type AgentPresent, type Frame, type ErrorBody, type Point, type Present, type Presence, type ReqHead, type VisitorInfo, type VisitorRole, type WsClose, type WsOpen, CONTROL_STREAM } from '../../../../packages/share-protocol/src/frame';
 import { Asker, NO_ANSWER, UNKNOWN_QUESTION, isAskKind, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import { CLOUD_BASE } from '../cloud-api';
 import { SHARE_LANE } from '../feega-server';
-import { VISITOR_HEADER, decodeVisitor } from '../../../../packages/share-protocol/src/visitor';
+import { VISITOR_HEADER, decodeVisitor, isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView } from '../../messages';
 import { authorOf } from '../content/content-role';
 import { editGate } from './gate';
@@ -18,9 +20,13 @@ import { peerHost, type HostPeer, type PeerHost } from './p2p/peer-host';
 import type { PeerRuntime } from './p2p/runtime';
 import { Transport } from './p2p/transport';
 import { appMessageAllowed } from './app-socket';
+import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
+import { CLOSE_POLICY, OWNER_MISSED_CHECKS, OWNER_RECHECK_MS, OwnerKind, OwnerRefusal, OwnerReply, deliveryLedger, grantLedger, type OwnerCheck } from './owner-device';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
 import { openWire, sealedWire, type SealOptions, type Wire } from './sealed-wire';
 import { CONTEXT_HEADER, enroll } from './visitor-registry';
+import { attachBook, type Session } from './attach-book';
+import { Scope, scopeOfView } from './state-scope';
 
 const BACKOFF_FIRST_MS = 500;
 const BACKOFF_MAX_MS = 15_000;
@@ -42,6 +48,8 @@ export type ShareClientOptions = {
   relayUrl: string;
   hostToken: string;
   ticket?: () => Promise<string | null>;
+  ticketLifetimeMs?: number;
+  ticketSlackMs?: number;
   editorUrl: string;
   appUrl?: string;
   projectRoot?: string;
@@ -56,6 +64,9 @@ export type ShareClientOptions = {
   onTransport?: (transport: Transport) => void;
   sleep?: (ms: number) => Promise<void>;
   seal?: SealOptions;
+  owner?: OwnerCheck;
+  ownerRecheckMs?: number;
+  attach?: { limits?: LogLimits; now?: () => number };
 };
 
 export type ShareClient = { ready: Promise<void>; appUrl: () => string | null; visitors: () => Present[]; kick: (userId: string) => void; setRole: (userId: string, role: VisitorRole) => void; close: () => void };
@@ -65,6 +76,19 @@ type Signal = { selection?: string; cursor?: Point; view?: ViewState };
 type Stream = { abort: () => void; visitor?: VisitorInfo; request?: ClientRequest };
 
 type Lane = { id: string; send: (frame: Frame) => void };
+
+type Enrolled = { header: string; promote: () => void; leave: () => void };
+
+type Leg = { local: WebSocket; forward: (payload: string | Buffer) => void; enrolled: Enrolled | null; lane: Lane | null; streamId: number; seat: Seat; held: Session | null; retired: boolean };
+
+type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void; leg: Leg };
+
+const DETACHED_PER_USER = 8;
+const TAKEN_OVER = 'replaced by a new connection';
+
+const PHONE_PING = 'phone-ping';
+const PHONE_PONG = 'phone-pong';
+const PHONE_ACK = 'phone-ack';
 
 const RELAY_LANE = 'relay';
 
@@ -86,15 +110,38 @@ const SIGNALS: Record<string, (at: unknown, known: Signal) => Signal> = {
   [ToHost.View]: (view, known) => ({ ...known, view: viewOf(view) ?? undefined })
 };
 
+const kindOf = (text: string): unknown => {
+  try {
+    return (JSON.parse(text) as { kind?: unknown }).kind;
+  } catch {
+    return undefined;
+  }
+};
+
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+enum Refusal {
+  TryLongToken,
+  Final
+}
+
+const TICKET_REFUSED = Symbol('ticket refused');
+const TICKET_LIFETIME_MS = 60_000;
+const TICKET_SLACK_MS = 5000;
+const TICKET_REFUSALS = new Set([401, 403]);
+
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, ownerRecheckMs = OWNER_RECHECK_MS, attach: attachOptions } = options;
+  const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
+  const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
+  const legs = new Map<string, Leg>();
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
   const streams = new Map<string, Stream>();
-  const sockets = new Map<string, { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire }>();
+  const sockets = new Map<string, Seat>();
+  const grants = grantLedger();
+  const deliveries = deliveryLedger();
   let relay: WebSocket | null = null;
   let present: Present[] = [];
   const peerLanes = new Map<string, Lane>();
@@ -144,14 +191,37 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     sendJson(lane, streamId, FrameType.Answer, answer);
   }
 
-  function viewFromLocal(lane: Lane, streamId: number, data: WebSocket.RawData, isBinary: boolean, target: Target, visitor: VisitorInfo, wire: Wire) {
-    if (isBinary) {
-      lane.send(bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(data as Buffer)));
+  const heardByOwner = (text: string): { text: string | null; appUrl?: string } => ({ text: phoneMayHear(kindOf(text)) ? text : null });
+
+  const deliver = ({ lane, streamId, seat }: Leg, line: string) => lane && seat.wire.toVisitor(line, (sealed) => lane.send(textFrame(streamId, sealed)));
+
+  function told(leg: Leg, text: string) {
+    const { held } = leg;
+    if (!held) {
+      deliver(leg, text);
       return;
     }
-    const filtered = target === Target.Editor ? viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName) : { text: String(data), appUrl: undefined };
+
+    const kind = String(kindOf(text));
+    if (scopeOfView(kind) === Scope.Live) {
+      held.live.set(kind, text);
+      deliver(leg, text);
+      return;
+    }
+
+    deliver(leg, seqText(held.log.append(text), text));
+  }
+
+  function viewFromLocal(leg: Leg, data: WebSocket.RawData, isBinary: boolean) {
+    const { target, visitor } = leg.seat;
+    if (isBinary) {
+      leg.lane?.send(bytesFrame(leg.streamId, FrameType.WsBinary, new Uint8Array(data as Buffer)));
+      return;
+    }
+    const seen = leg.seat.owner ? heardByOwner(String(data)) : viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName);
+    const filtered: { text: string | null; appUrl?: string } = target === Target.Editor ? seen : { text: String(data) };
     filtered.appUrl && (app = new URL(filtered.appUrl));
-    filtered.text !== null && wire.toVisitor(filtered.text, (text) => lane.send(textFrame(streamId, text)));
+    filtered.text !== null && told(leg, filtered.text);
   }
 
   const peerPeople = (): Present[] => {
@@ -181,12 +251,95 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     signalled();
   }
 
-  function guarded(lane: Lane, visitor: VisitorInfo, streamId: number, text: string, forward: (text: string) => void, wire: Wire) {
+  const toVisitor = (lane: Lane, streamId: number, seat: Seat, message: object) => seat.wire.toVisitor(JSON.stringify(message), (reply) => lane.send(textFrame(streamId, reply)));
+
+  const ownerRefusal = (seat: Seat, grant: unknown): OwnerRefusal | null => {
+    if (!owner) {
+      return OwnerRefusal.NotConfigured;
+    }
+    if (!seat.wire.sealed()) {
+      return OwnerRefusal.NotSealed;
+    }
+
+    if (isGuest(seat.visitor.userId)) {
+      return OwnerRefusal.Guest;
+    }
+
+    return typeof grant === 'string' && grant !== '' ? null : OwnerRefusal.NotTheOwner;
+  };
+
+  async function claimOwner(lane: Lane, streamId: number, seat: Seat, grant: unknown) {
+    const refuse = (reason: OwnerRefusal) => toVisitor(lane, streamId, seat, { kind: OwnerKind.Refused, reason });
+    const before = ownerRefusal(seat, grant);
+    if (before || !owner) {
+      return refuse(before ?? OwnerRefusal.NotConfigured);
+    }
+
+    const answer = await owner({ grant: grant as string }).catch(() => ({ reply: OwnerReply.Unreachable as const }));
+    if (answer.reply !== OwnerReply.Owner || answer.userId !== seat.visitor.userId) {
+      return refuse(OwnerRefusal.NotTheOwner);
+    }
+    if (!answer.grantId || !grants.firstUse(answer.grantId)) {
+      return refuse(OwnerRefusal.Replayed);
+    }
+    if (sockets.get(keyOf(lane, streamId)) !== seat) {
+      return;
+    }
+
+    seat.owner = true;
+    seat.leg.held && (seat.leg.held.ownerSeen = true);
+    seat.promote();
+    watchOwner(lane, streamId, seat);
+    toVisitor(lane, streamId, seat, { kind: OwnerKind.Ready });
+  }
+
+  function watchOwner(lane: Lane, streamId: number, seat: Seat) {
+    let missed = 0;
+    const timer = setInterval(async () => {
+      const answer = await owner!({ userId: seat.visitor.userId }).catch(() => ({ reply: OwnerReply.Unreachable as const }));
+      missed = answer.reply === OwnerReply.Unreachable ? missed + 1 : 0;
+      const standing = answer.reply === OwnerReply.Owner && answer.userId === seat.visitor.userId;
+      const lost = answer.reply === OwnerReply.Unreachable ? missed >= OWNER_MISSED_CHECKS : !standing;
+      if (seat.owner && lost) {
+        sendJson(lane, streamId, FrameType.WsClose, { code: CLOSE_POLICY, reason: 'owner standing ended' } satisfies WsClose);
+        release(keyOf(lane, streamId));
+      }
+    }, ownerRecheckMs);
+    seat.stopWatch = () => clearInterval(timer);
+  }
+
+  function fromOwner(lane: Lane, streamId: number, seat: Seat, message: { kind?: string; cid?: unknown; [key: string]: unknown }) {
+    const { cid, ...editorMessage } = message;
+    if (message.kind === PHONE_PING) {
+      return toVisitor(lane, streamId, seat, { kind: PHONE_PONG });
+    }
+    if (!phoneMaySay(message.kind)) {
+      return;
+    }
+
+    const fresh = typeof cid !== 'string' || deliveries.firstDelivery(seat.visitor.userId, cid);
+    fresh && seat.forward(JSON.stringify(editorMessage));
+    typeof cid === 'string' && toVisitor(lane, streamId, seat, { kind: PHONE_ACK, cid });
+  }
+
+  function guarded(lane: Lane, seat: Seat, streamId: number, text: string) {
+    const { visitor, wire, forward } = seat;
     let message: { kind?: string; at?: unknown };
     try {
       message = JSON.parse(text) ?? {};
     } catch {
       return;
+    }
+    if (message.kind === AttachKind.Hello) {
+      attached(lane, streamId, seat, message);
+      return;
+    }
+    if (message.kind === OwnerKind.Hello) {
+      seat.owner || void claimOwner(lane, streamId, seat, (message as { grant?: unknown }).grant);
+      return;
+    }
+    if (seat.owner) {
+      return fromOwner(lane, streamId, seat, message);
     }
     const verdict = gate.check(visitor, message);
     if (verdict.ok && message.kind && Object.hasOwn(SIGNALS, message.kind)) {
@@ -220,17 +373,120 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const forward = (payload: string | Buffer) => (local.readyState === WebSocket.OPEN ? local.send(payload) : queued.push(payload));
     local.on('open', () => queued.splice(0).forEach((payload) => local.send(payload)));
     const wire = target === Target.Editor && seal ? sealedWire(seal) : openWire;
-    local.on('message', (data, isBinary) => viewFromLocal(lane, streamId, data, isBinary, target, visitor, wire));
-    local.on('close', (code) => {
-      enrolled?.leave();
-      const live = streams.delete(keyOf(lane, streamId));
-      sockets.delete(keyOf(lane, streamId));
-      live && sendJson(lane, streamId, FrameType.WsClose, { code: code === 1005 ? NORMAL_CLOSE : code, reason: '' } satisfies WsClose);
-      releaseIfGone(visitor);
-    });
+    const key = keyOf(lane, streamId);
+    const leg: Leg = { local, forward, enrolled, lane, streamId, seat: null as unknown as Seat, held: null, retired: false };
+    leg.seat = { target, visitor, forward, wire, owner: false, promote: () => enrolled?.promote(), stopWatch: () => undefined, leg };
+    local.on('message', (data, isBinary) => viewFromLocal(leg, data, isBinary));
+    local.on('close', (code) => lost(leg, code));
     local.on('error', () => local.terminate());
-    streams.set(keyOf(lane, streamId), { abort: () => local.terminate(), visitor });
-    sockets.set(keyOf(lane, streamId), { target, visitor, forward, wire });
+    streams.set(key, { abort: () => leave(leg), visitor });
+    sockets.set(key, leg.seat);
+  }
+
+  function lost(leg: Leg, code: number) {
+    if (leg.retired) {
+      return;
+    }
+
+    const { seat, lane, streamId } = leg;
+    seat.stopWatch();
+    leg.enrolled?.leave();
+    if (leg.held) {
+      leg.held.expire && clearTimeout(leg.held.expire);
+      book.forget(leg.held);
+      legs.delete(leg.held.session);
+    }
+
+    if (lane) {
+      const key = keyOf(lane, streamId);
+      const live = streams.delete(key);
+      sockets.delete(key);
+      live && sendJson(lane, streamId, FrameType.WsClose, { code: code === 1005 ? NORMAL_CLOSE : code, reason: '' } satisfies WsClose);
+    }
+    releaseIfGone(seat.visitor);
+  }
+
+  function leave(leg: Leg) {
+    if (!leg.held || leg.held.ownerSeen) {
+      leg.local.terminate();
+      return;
+    }
+
+    const { held, seat } = leg;
+    seat.stopWatch();
+    leg.lane = null;
+    held.expire = setTimeout(() => leg.local.terminate(), limits.windowMs);
+    releaseIfGone(seat.visitor);
+  }
+
+  function discard(leg: Leg) {
+    leg.retired = true;
+    leg.held?.expire && clearTimeout(leg.held.expire);
+    leg.enrolled?.leave();
+    leg.local.terminate();
+  }
+
+  function evict(leg: Leg, reason: string) {
+    if (leg.lane) {
+      const key = keyOf(leg.lane, leg.streamId);
+      streams.delete(key);
+      sockets.delete(key);
+      sendJson(leg.lane, leg.streamId, FrameType.WsClose, { code: GOING_AWAY, reason } satisfies WsClose);
+    }
+
+    discard(leg);
+    releaseIfGone(leg.seat.visitor);
+  }
+
+  function take(plan: { session: Session }, seat: Seat, lane: Lane, streamId: number): Leg | null {
+    const old = legs.get(plan.session.session);
+    if (!old) {
+      return null;
+    }
+
+    old.held?.expire && clearTimeout(old.held.expire);
+    if (old.lane) {
+      const staleKey = keyOf(old.lane, old.streamId);
+      streams.delete(staleKey);
+      sockets.delete(staleKey);
+      sendJson(old.lane, old.streamId, FrameType.WsClose, { code: GOING_AWAY, reason: TAKEN_OVER } satisfies WsClose);
+    }
+
+    discard(seat.leg);
+    Object.assign(old, { lane, streamId, seat });
+    Object.assign(seat, { leg: old, forward: old.forward, promote: () => old.enrolled?.promote() });
+    streams.set(keyOf(lane, streamId), { abort: () => leave(old), visitor: seat.visitor });
+
+    return old;
+  }
+
+  function attached(lane: Lane, streamId: number, seat: Seat, message: object) {
+    const hello = helloOf(message);
+    if (!hello || seat.leg.held) {
+      return;
+    }
+
+    const agreed = negotiate(hello.version, ATTACH_VERSION);
+    if (!agreed.ok) {
+      toVisitor(lane, streamId, seat, { kind: AttachKind.Refused, reason: agreed.refusal, version: ATTACH_VERSION });
+      return;
+    }
+
+    const plan = book.attach(seat.visitor.userId, hello);
+    seat.owner && (plan.session.ownerSeen = true);
+    plan.dropped.forEach((session) => {
+      const gone = legs.get(session.session);
+      legs.delete(session.session);
+      gone && evict(gone, TAKEN_OVER);
+    });
+
+    const taken = plan.mode === Resume.Events ? take(plan, seat, lane, streamId) : null;
+    const leg = taken ?? seat.leg;
+    leg.held = plan.session;
+    legs.set(plan.session.session, leg);
+    toVisitor(lane, streamId, seat, { kind: AttachKind.Ready, version: agreed.version, session: plan.session.session, mode: taken ? Resume.Events : plan.mode === Resume.Events ? Resume.Snapshot : plan.mode, seq: plan.session.log.head() });
+    taken && plan.events.forEach(({ seq, text }) => deliver(taken, seqText(seq, text)));
+    taken && plan.session.live.forEach((text) => deliver(taken, text));
   }
 
   function releaseIfGone(visitor: VisitorInfo) {
@@ -249,7 +505,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const text = textOf(frame.payload) ?? '';
     if (socket.target === Target.Editor) {
       const reply = (line: string) => lane.send(textFrame(frame.streamId, line));
-      void socket.wire.fromVisitor(text, reply, (plain) => guarded(lane, socket.visitor, frame.streamId, plain, socket.forward, socket.wire));
+      void socket.wire.fromVisitor(text, reply, (plain) => guarded(lane, socket, frame.streamId, plain));
       return;
     }
     if (appMessageAllowed(text)) {
@@ -315,6 +571,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   function release(key: string) {
     const stream = streams.get(key);
+    sockets.get(key)?.stopWatch();
     streams.delete(key);
     sockets.delete(key);
     stream?.abort();
@@ -330,6 +587,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   async function run() {
     let delay = BACKOFF_FIRST_MS;
     while (!stopped) {
+      const wasOnTickets = !longTokenOnly;
       const code = await connectOnce();
       peers?.closeAll('relay lost');
       dropStreams();
@@ -339,13 +597,29 @@ export function shareClient(options: ShareClientOptions): ShareClient {
         onEnded?.(ended ?? Ended.Closed);
         return;
       }
+      if (wasOnTickets && longTokenOnly) {
+        continue;
+      }
       await sleep(delay);
       delay = Math.min(delay * BACKOFF_FACTOR, BACKOFF_MAX_MS);
     }
   }
 
+  let longTokenOnly = false;
+
   async function connectOnce(): Promise<number | null> {
-    const token = (await ticket?.().catch(() => null)) ?? hostToken;
+    const issued = longTokenOnly ? null : ((await ticket?.().catch(() => null)) ?? null);
+    const started = Date.now();
+    const first = await connectWith(issued ?? hostToken, issued === null ? Refusal.Final : Refusal.TryLongToken);
+    const code = first === TICKET_REFUSED ? await connectWith(hostToken, Refusal.Final) : first;
+    if (issued !== null && first !== TICKET_REFUSED && Math.abs(Date.now() - started - ticketLifetimeMs) <= ticketSlackMs) {
+      longTokenOnly = true;
+    }
+
+    return code === TICKET_REFUSED ? null : code;
+  }
+
+  function connectWith(token: string, onRefused: Refusal): Promise<number | null | typeof TICKET_REFUSED> {
     return new Promise((resolve) => {
       const socket = new WebSocket(relayUrl, { headers: { authorization: `Bearer ${token}` } });
       relay = socket;
@@ -355,6 +629,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
         frame && onFrame(relayLane, frame);
       });
       socket.on('unexpected-response', (_request, response) => {
+        if (onRefused === Refusal.TryLongToken && TICKET_REFUSALS.has(response.statusCode ?? 0)) {
+          resolve(TICKET_REFUSED);
+          return;
+        }
         failed(new Error(`the relay refused the connection (${response.statusCode})`));
         stopped = true;
         resolve(null);
@@ -385,6 +663,8 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       send(emptyFrame(CONTROL_STREAM, FrameType.Close));
       relay?.close(NORMAL_CLOSE);
       dropStreams();
+      [...legs.values()].forEach(discard);
+      legs.clear();
     }
   };
 }

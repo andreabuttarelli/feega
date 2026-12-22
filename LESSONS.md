@@ -2,7 +2,43 @@
 
 Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa riconoscere, e la mossa che li risolve. Una sezione per tema. Una lezione nova entra qui nel commit che l'ha pagata.
 
+## Agenti e adapter
+
+### A new model is in the CLI, not in the adapter
+**Signal:** a model exists (Opus 5.6) and the picker still says the old one. **Cause:** the model list and the `opus` alias come from the Claude Code that the adapter runs, which is the SDK's bundled copy unless `CLAUDE_CODE_EXECUTABLE` names another. The adapter pin and the bundled CLI move apart, and the exact id (`claude-opus-5-6`) works on old CLIs while the alias does not. **Move:** check with a raw ACP `session/new` which `configOptions` model values a given CLI reports (`own-claude-live.mts` shows the real path), prefer the user's own CLI through the env var in `acp-agents.ts`, and treat the bundled one as a fallback. Replacing the CLI file mid-turn (unlink, in-place write, remove) did not break a running turn on macOS.
+
+### A direct chat with Claude edits files itself and never makes proposals
+**Signal:** you chat with Claude in Feega, ask for a change, and Overview and the deck stay empty; or a test plan expects a proposal card from a chat turn. **Cause:** a direct chat with Claude runs Claude Code, which writes the files itself, so there is no variant and no proposal. Proposals come from two places only: `feega_proposal_create` (an agent offers a variant it made with `feega_variant_create` and `feega_variant_write`) and the agents that wake on their own (routines, signals, the data agent). **Move:** to get a proposal on screen without a real model, make it with `createVariant`, `writeOverride` and `saveProposal` (what `chat-route.ts` does), never by chatting. Every proposal keeps the file it began from (`base/` next to `files/` in the variant folder); accepting merges its change onto today's file, and a proposal on lines that changed since is refused with the card saying so.
+
+### A test team without the Developer gets the Developer back
+**Signal:** you write `.feega/agents/*.md` for three agents and the Designer still messages `developer`. **Cause:** `withTeam` adds every missing default agent until `.feega/agents/.team` exists. **Move:** write the empty `.team` file next to the agent files before opening the project.
+
+### A `git add` that excludes a path the project ignores fails the whole add
+**Signal:** every agent run in a worktree ends Failed with "The following paths are ignored by one of your .gitignore files: .feega" and its worktree stays. **Cause:** `git add -A -- . ':(exclude).feega/skills-proposed'` treats the excluded path as one you named, and refuses it when `.gitignore` (the project's, a parent's, the global one) ignores it. **Move:** add with `.` only, then `git reset -q -- <links>` the shared links; list ignored files per folder that holds a link, or the folder hides the agent's own ignored file.
+
+### "The agent supervisor stopped" on reopening a chat nobody touched
+**Signal:** reopen the app after a minute or more and a healthy idle chat shows the error with Retry; an in-process test never reproduces it. **Cause:** the supervisor ends itself 60 s after the editor left. A reopen that finds its pid still alive (a slow or frozen process: sleep, App Nap) connects, and the supervisor closes the socket before the greeting. **Move:** reproduce with a real child process stopped with SIGSTOP across its linger time. A socket closed before the greeting attaches again; one closed while no turn runs says nothing and the next message starts the agent with its conversation; only a turn that was cut shows the error.
+
+### An error saved in a chat outlives the fix that stopped writing it
+**Signal:** after a fix the error still shows in old chats, one more copy at each opening (39 in a row). **Cause:** the transcript keeps what `deliver` wrote; the fix only stops new writes. **Move:** clean on load with `reopened` in `transcript.ts` (the one place `ai-chat` loads records), keep one plain "This answer was interrupted" only when the turn was cut, and test with a made-up chat of the same shape, never the real one.
+
+### A run file whose pid is alive is not proof of a supervisor
+**Signal:** a chat can never start; "the agent supervisor did not start" after 20 s. **Cause:** the pid was reused by another process, so the run counts as live but nothing listens on the socket. **Move:** when a live-looking run does not answer within the ready time, erase its files and start a new supervisor.
+
 ## Ambiente e worktree
+
+### Un bundle esbuild che arriva a `react-docgen` muore su `@babel/preset-typescript`
+Segnale: `npm run dev` in `desktop/` (o la build di `inspect/`/`npx/`) cade con `Could not resolve
+"@babel/preset-typescript/package.json"` da `@babel/core/lib/config/files/module-types.js`. `@babel/core`
+lo richiede solo per i config `.cts`, ma esbuild lo segue. Mossa: `'@babel/preset-*'` negli `external`
+di ogni bundle che importa `packages/source-map/src/component-props.ts`; le PR verso dev non hanno CI,
+quindi prova `node desktop/build.mjs` prima del merge.
+
+### Un nuovo `ToView` senza riga in `App.svelte` non arriva alla UI
+Segnale: la suite verde, il host posta il messaggio, la webview non disegna nulla (la coda dei messaggi
+non mostrava i bolle). La tabella dei gestori in `App.svelte` ignora in silenzio un tipo che non conosce.
+Mossa: ogni `ToView` nuovo ha una riga nella tabella di `App.svelte` e in `view-filter.ts`; solo uno
+screenshot del harness (`inspect/test/*-shots.mts`) lo prende.
 
 ### Un pacchetto nuovo in `packages/` senza lockfile rompe `npm ci` per tutti
 Segnale: dopo un pull, `npm ci` muore con `EUSAGE` e `Missing: @feega/<nome>@0.0.0 from lock file`.
@@ -253,12 +289,24 @@ rosso quando la suite gira in parallelo (la gara con il timer la perde la promes
 lunga (secondi) dove la promessa deve risolversi, attesa corta solo nel test della promessa che non
 si risolve mai.
 
+### Headless dpr 2 halves a scaled iframe, and a height report sent before its row resolved is lost
+**Signal:** in a Playwright run with `deviceScaleFactor: 2` the page inside a frame lays out at half the frame's width and fills only its top left quarter, white elsewhere; at dpr 1 it is normal, and the desktop app on a real dpr 2 screen is too. **Move:** check the harness, not the editor: compare the iframe's `innerWidth` with the element's `offsetWidth` (720 against 1440 is the emulation) and run shots at dpr 1. Separately, the bridge sends a height only when it changes, so a report that reached `grew` before its row resolved stayed lost: `withReport` (`page-view.ts`) keeps it by route, and a frame asks for its height once after load (`feega:height-ask`). Guards: `a height report that arrives before its route is known`, `answers a height ask`.
+
+### A page frame that grew once never shrinks, and a new bridge file is not served
+**Signal:** Desktop and Phone frames far taller than the page, black below the footer; the editor's height reports repeat the frame's own height. **Cause:** `scrollHeight` is never below the iframe's `innerHeight`, so a tall frame measures itself. **Move:** in that case `heightMeter` walks the layout (`content-bottom.js`) for the real bottom; the parent never shows less than the device and ignores a report from another route (`path`). A new file imported by the bridge goes in `inspect/src/host/bridge-files.json` and needs `node inspect/build.mjs`, or the dev server answers 500 for the module and no height ever arrives. Guard: `page-height.test.ts`.
+
 ### Una pagina alta quanto il viewport non smette mai di crescere in un frame a tutta altezza
 Segnale: in focus il frame Desktop si allunga a ogni report di altezza e mostra solo l'header;
 in un browser normale la pagina è stabile. Una sezione `min-h-[100svh]` segue l'iframe, e
 l'iframe segue lo `scrollHeight`. Mossa: misurare con `heightMeter` (`paint-signal.js`), che
 scarta la crescita uguale a quella del viewport; per riprodurre, Playwright che ridimensiona il
 viewport allo `scrollHeight` misurato, sul dev server del progetto (il build può differire).
+
+### An editor on another site makes the app's own `document.cookie` third-party
+**Signal:** a page in the preview writes a cookie from its own JavaScript and reads nothing back; the same page works in a normal tab. The idea that caused it: serve the editor from `localhost` and the app from `127.0.0.1` so Chromium gives each its own renderer process (it keys processes by site, not by port). **Cause:** the app frame becomes cross-site, so Chromium rejects the cookies it writes, with or without SameSite; cookies set by the server still work, which hides it. `--disable-features=SameSiteByDefaultCookies` did not help. **Move:** keep editor and app on the same site; `desktop/test/app-frame-cookies.mts` fails if `document.cookie` stops working in the app frame.
+
+### `Origin-Agent-Cluster: ?1` separates the processes while `window.originAgentCluster` reads false
+**Signal:** a heavy script in the app's frame stalls the editor's menus and typing: the editor and the app frames, both on `127.0.0.1`, share one renderer pid (Chromium keys processes by site, not port). **Move:** `desktop/src/main/agent-cluster.ts` adds the header to loopback responses; the processes then split (editor and app in different pids, a 300 ms block stalls the editor 4 to 22 ms instead of 316 to 1571) with cookies still first party. `window.originAgentCluster` stays false in both frames, so never use it to check; use `desktop/test/process-sharing.mts` (pids and lag) and run it at every Electron update, with `desktop/test/app-frame-cookies.mts` and `desktop/test/origin-rows.mts`. `FEEGA_ORIGINS_TOGETHER=1` turns the header off for a control run. With the header a page cannot set `document.domain`; that is expected and listed in the docs' known limits. In Chrome (`npx feega`) the editor server and the dev plugin send the same header (`editor-server.ts`, `vite.ts`); headless Chromium, 400 ms block in the app frame: editor worst frame 383 ms without, 17 ms with; `document.cookie` still works in the frame.
 
 ## Test: distinguere il tuo difetto dal rumore
 
@@ -1827,6 +1875,10 @@ prova si elimina con `deleteOrphanSnapshots`. Lo stato sta in `/app/admin/stats/
 ## A Svelte effect that reads a prop object re-runs on every new object
 
 **Signal:** a panel resets its draft, sort or open sheet each time the host re-posts the same view; or the page freezes (an `$effect` that reads and writes the same `$state` through a function that returns a fresh object each time). **Cause:** `result.id` inside `$effect` tracks `result`, and so does anything else the body reads from it, so a refresh with the same id still re-runs the effect. **Move:** read the id through a `$derived` (it only changes when the value does), wrap the body in `untrack`, and make a settling function return its input when nothing changed.
+## A board reopens empty, or a new item lands thousands of pixels away
+
+**Signal:** after a restart the board shows no item, or an item sits at x=19490 and Zoom to fit shrinks to 2%. **Cause:** `fitView` with a 0x0 viewport clamps to `CANVAS_MIN_ZOOM`. `{#key boards.tick}` remounts `BoardCanvas`, the `boards.reveal` effect refocuses the last reveal before the shell is measured, and that 0.02 view is saved in `resume.views` and applied on the next open. **Move:** no camera move before the first measure, ignore the reveal seen at mount, and replace a restored view that shows no item with the fit (`showsAny`). The e2e step checks the screenshot, not the board file.
+
 ## Inspect harness
 
 ### A landing run where no page frame ever hears the bridge
@@ -2194,3 +2246,290 @@ worktree. Mossa: `reattach` marca `opening` sulle chat con un run vivo prima di 
 
 ## dev goes red between releases because CI runs only on main and release PRs
 **Signal:** the release PR to main fails on tests nobody touched: docs covers missing, a local `undo` shadowing the imported one (stack overflow in every framework e2e), a test that expects the Ask prompt while the default is Auto, `GITHUB_ACTIONS` making the telemetry notice "automated", the agent turn diff listing `.feega/chats`, a billing harness stub without the Stripe Sync columns. **Move:** open the release PR early and read every red job; run `node --experimental-transform-types landing/scripts/docs-covers.ts` after adding docs pages and keep only the new files; a test that depends on a default sets it explicitly; a test that stubs the automation env clears every marker in `AUTOMATION_MARKERS`.
+
+## The background count misses subagents, or counts every tool call
+
+**Signal:** the indicator stays at 0 while Claude Code runs Task calls, or counts reads and greps as agents. **Cause:** a subagent is an ordinary ACP `tool_call` titled with its description (never `Task`), kind `think`; only `_meta.claudeCode.toolName` (`Task`, `Agent`) or `rawInput.subagent_type` marks it, and the calls it makes carry `_meta.claudeCode.parentToolUseId`. A `tool_call_update` repeats none of this. **Move:** `toolOf` in `acp-session.ts` keeps `subagent` and `parent` from the first call; `subagentTracker` counts while the call is pending or running. Test: `marks the Task calls as subagents and their child calls with the parent`.
+
+## A harness shot that picks an element waits 30 s in a fresh worktree
+
+**Signal:** `locator.boundingBox: Timeout 30000ms` on `pickAt(h1)` while the fixture dev server never paints the frame. **Move:** a shot that only needs the agent panel skips `pickAt`; the rail and the chat work without a selection. In a fresh worktree the webview and launcher come from `inspect/build.mjs` (the extension bundle step fails without `@babel/preset-typescript` until dev has the externals fix).
+
+### The webview harness has its own host handlers: a new `ToHost` message does nothing in a screenshot run until `inspect/test/harness.mts` answers it
+**Signal:** a feature works in unit tests and the shots show it missing (paths stay plain text, no reply message). **Move:** add the handler to the harness next to `AiImageGet`. Also: `PANEL_PORT` moves the harness when another agent holds 5999, and `node build.mjs` needs `npm i --no-save @babel/preset-typescript` in a fresh worktree.
+
+## A real-session e2e of the agent worktrees sees no page cards, then no agent
+
+**Signal:** `[data-testid=pages-canvas] [data-key^="/::"] iframe` never appears, or the new worktree fails with "the agent supervisor did not start". **Cause:** starting an agent task puts the editor in Flows (placeholder cards only), and the default `feega.agents.keepRunning` is `always`, which needs the detached supervisor. **Move:** click `design-mode` before reading frames; write `feega.agents.keepRunning: whileOpen` into `FEEGA_SETTINGS_FILE`; put a fake `opencode` script on a PATH that still has `node` (`inspect/test/live-worktrees-e2e.mts`).
+
+### Chat replies arrive in big blocks, or jump while they grow
+Signal: the agent reply appears in lumps, or a code block or table flickers and repaints on every chunk. Check the adapter first: `claude-agent-acp` sets `includePartialMessages: true` itself and `codex-acp` forwards `item/agentMessage/delta`, so the chunks arrive small. The loss is in Feega: one `postMessage` and one whole-message `{@html}` per chunk. Move: `chunk-coalescer.ts` joins Text/Thought chunks within one frame (16 ms) and flushes before any other event; `markdownParts` splits at blank lines outside fences so finished blocks keep their DOM and only the live tail repaints. Guards: `chunk-coalescer.test.ts`, `does not touch a finished paragraph while the next one grows` in `ai-stream.dom.test.ts`, shots in `inspect/test/ai-stream-shots.mts`.
+
+## The main agent waits for its subagent, and the chat looks stuck
+**Signal:** the chat stays Busy and the composer waits while a Task or Agent call runs. **Cause:** not Feega. The ACP `session/prompt` of Claude Code returns only when the turn ends, and a foreground Task call is part of the turn; Feega hears its calls live (`keeps the turn open while a foreground Task call runs, and still hears the calls it makes`). **Move:** work that should not hold the turn goes through `feega_delegate`, which starts another chat (own worktree by default) and returns at once; its result comes back through `converse`, so an idle parent gets a new prompt and a busy one gets it after its turn. A run in flight counts as `running` from the call (`delegating`), not from the first `busy`, or the indicator and the limit miss the gap while the agent connects.
+
+## Steering never reached Claude Code or Codex: chats run behind the detached supervisor
+**Signal:** a message sent mid-turn shows as queued and arrives only at turn end, although `claude-agent-acp` and `codex-acp` both advertise `_meta.steering.supported` and answer `injected` in flight. **Cause:** `keepRunning` defaults to `always`, so every chat opens through `detached/client.ts`, whose session had no `steer` and whose wire had no steer op; the in-process tests passed because they open `openAcpAgent` directly. **Move:** a delivery feature is tested through `detachedRuns` as well (`steers a running turn through the supervisor`). Mid-turn delivery for non-steering agents interrupts at the next step (`step.ts`), never inside a file write or while a subagent runs.
+
+## Opening a second Feega window killed the first one agent run
+**Signal:** a chat fails mid-turn with `the agent supervisor stopped` while another Feega, desktop or editor, was just opened on a different project. **Cause:** `~/.feega/runs` is shared by every project; `reattach()` stopped any live run whose chat it did not know, so the second window stopped the first window run. **Move:** only stop a run whose `cwd` is inside this project (`leaves alone the run of a chat that belongs to another project`). Tests that open two hosts give them different roots.
+
+## A board in one iframe freezes the canvas, and its script is dead in the panel
+
+**Signal:** after one click on a board item, wheel and pinch no longer pan or zoom the canvas (the first version), or items never move and nothing reaches Properties in VS Code and the desktop app (#4071). **Cause:** the board was one `srcdoc` iframe. Once the pointer is over an iframe, wheel and pointer events go to its own document and never reach the canvas listener; and a `srcdoc` iframe inherits the panel CSP (`script-src 'nonce-…'`, `panel-html.ts`), so its inline `<script>` never runs while `test/harness.mts`, which has no CSP, passes. **Move:** render items as native canvas nodes, and give only a real app view or graphic frame its own iframe with `pointer-events: none` until it is entered; never put a script in a srcdoc page. Test: `desktop/test/boards-e2e.mts` clicks every item kind in the built desktop app and asserts pan and zoom still work with the pointer over it. Credit: the CSP diagnosis comes from #4071.
+
+### A Svelte `Map` of stores renders once and never again
+
+**Signal:** a window or column whose chat store is created in an effect never appears, while the model says it is open. **Cause:** the template reads `stores.get(slug)` from a plain `Map`, which is not reactive; the first render sees `null`. **Move:** read a reactive value (the `$state` slug list) in the same getter (`chat-windows.svelte.ts`, `store`). Same file: `claimNext` has one slot, so create chat stores one at a time and wait for `store.chat`.
+
+### A render error in a rarely used branch freezes every later update
+
+**Signal:** after a resize, a docked chat keeps its old size, the page stays responsive, and the console shows an unrelated error such as `PanelLeft is not defined`. **Cause:** the phone layout was keyed off the canvas width, a docked chat narrowed the canvas into it, and its template used an icon nobody imported; Svelte aborts the flush at the first render error. **Move:** read `pageerror` in the Playwright script and key layout switches off the window width, not the space a panel leaves.
+
+## The editor threw while loading after a merge in `App.svelte`
+
+**Signal:** the webview is blank or the page cards never appear, the build is green, and the console shows `ReferenceError: <name> is not defined`. **Cause:** resolving conflicts in `App.svelte` dropped or duplicated an import line (#4089 lost `customOf`); the Svelte build does not report undefined names, so only a runtime load shows them. **Move:** after resolving conflicts in a component, load the editor once (harness or the built app) and look at it. `inspect/check-names.mjs` now runs inside `inspect/build.mjs`: it compiles every component and fails the build on TypeScript errors 2304, 2552 and 18004. It found the three missing ones (`driftFixPrompt`, `PanelLeft`, `PanelRight`) on first run.
+### `x ??= {}` on a `$state` record returns the raw object, and writes through it are not reactive
+
+**Signal:** data arrives (the reply is logged) but the rows stay on "Reading…". **Cause:** `const mine = (trees[id] ??= {})` yields the plain object just assigned, not the proxy, so later writes bypass Svelte. **Move:** assign, then read back: `trees[id] ??= {}; const mine = trees[id];`.
+
+### Un cambio di modello via supervisor "riesce" anche quando fallisce
+Segnale: `setConfig` sul client detached non lancia mai, riporta l'errore come evento `Failed`; chi aspetta
+il risultato (es. lo switch al modello nuovo) crede di avercela fatta. Mossa: i comandi di cui serve
+l'esito rifiutano la promise (`refused`), non emettono. Un test con l'agent finto *attraverso* il
+supervisor lo prende; uno diretto su `openAcpAgent` no.
+
+### Un test reale col supervisor in una cartella temporanea lunga non parte, senza errori
+Segnale: la chat nasce e sparisce dopo qualche secondo, "No chats yet". Causa: il socket Unix
+`<FEEGA_RUNS_DIR>/<chat>` supera i 104 caratteri (`/var/folders/...`). Mossa: `FEEGA_RUNS_DIR` sotto `/tmp/xx`.
+
+### Un popover nel portale finisce sotto le finestre chat
+Segnale: un menu (modello, "More models") si apre ma il clic va a `ai-thread`. Causa: `Popover.Portal` lo
+mette in `body`, il `.layer` delle chat ha z-index 44 e il menu aveva 40. Mossa: ogni menu in portale usa
+`var(--ui-z-popover)`; `layer-order.test.ts` lo tiene sopra il layer delle chat.
+
+### Playwright `connectOverCDP` non vede una view creata dopo la connessione
+Segnale: l'editor Electron parte ma lo script non lo trova mai. Mossa: riconnettersi a intervalli finché
+compare la pagina col testid dell'editor.
+
+### Board e2e: read a clean board, and an edit inside a board item is not held for review
+
+**Signal:** `desktop/test/boards-component.mts` fails "the component is an item of the board" although the item is on screen: `boardOf()` read an older `.feega/boards/*` folder left in the temp project. Also: a colour changed inside a component item shows live but never reaches the source. **Cause:** `held()` in `inspect/src/host/session.ts` queued a Preview and waited for a click on edits to shared components. **Move:** the test deletes `.feega/boards` first; edits whose route is the mount page (`fromBoardItem`) skip the hold, since the item bar already says "every variant changes". Real Claude finds the editor only when the project path is the realpath (`/private/tmp`, not `/tmp`).
+
+## A toast in the page editor is invisible
+
+- **Signal**: a toast shows in Flows but never in the page editor, or cannot be clicked.
+- **Move**: the toast lives under `.backdrop` (`visibility: hidden` there). Give it `visibility: visible` and a z-index above the canvas.
+
+### Driving the app socket from Node: `ws` rejects the React Native constructor
+
+**Signal:** `An invalid or duplicated subprotocol was specified` when `mobile/src/transport/socket-link.ts` opens a socket under `ws`. **Cause:** the app calls `new WebSocket(url, null, { headers })`; `ws` reads `null` as a protocol. **Move:** in the test, subclass `ws` and pass `protocols ?? []` (see `relay/e2e/owner-chat.e2e.test.ts`). Also: `expo/tsconfig.base` is missing without `mobile/node_modules`, so Vitest from `relay/` needs `oxc: { tsconfig: false }`.
+
+### A board "at rest" still burns a core: look at the launcher and the rail first
+
+**Signal:** `ps` shows 90-120% CPU for an editor with a board open and nothing moving, mostly in `cli.cjs` (the launcher), the rest in renderer and GPU. **Cause:** the component scan built a new `Scopes` per component and re-resolved every import (80 s of one core on landing); `AgentRail` faces looped `requestAnimationFrame` forever; skeleton cards for frames not yet loading ran an infinite `shimmer`; board views never received `REST`. **Move:** profile every process before touching the webview; one `Scopes` per scan; `still` on idle faces; shimmer only while `loading`; boards post `REST` through `restsNow`. Test: `desktop/test/boards-rest.mts`.
+
+### A second Feega window is not a second connection to the host
+**Signal:** a two-window board test passes or fails for a bare page that has no connection to the host. **Cause:** the desktop app is single-instance with one window and one tab per folder (opening the same folder focuses its tab), and `npx feega` always starts its own host on its own port. Two hosts share a board only through the files and the lock. **Move:** test with the desktop window, a browser tab on the `npx feega` url and a browser tab on the desktop editor url (`desktop/test/boards-twowin.mts`); never a page without the websocket.
+
+## The editor e2e passes locally and fails in CI: the local run restores saved prefs
+
+**Signal:** `editor.e2e.mjs` / `editing.e2e.mjs` green on your machine, red on a fresh runner, around a click or an address typed right after the load. **Cause:** the editor keeps its state (mode, routes) under `~/.cache/<feega dir>/<hash of the app root>`; a second local run starts from a saved Design mode and never meets the race. In the webview, `ToView.Routes` can arrive before `ToView.App`, and `App` used to wipe the routes (`replacesProject`). **Move:** run the e2e with `XDG_CACHE_HOME=$(mktemp -d)`. Before diagnosing, check that `npm ci` did not skip dev dependencies (`node npx/build.mjs` failing on `@babel/preset-typescript` means it did). A fake fifo made of a regular file hides a reader that stops at the end of the file: use a real `mkfifo` and start the fake writer late. A poll that returns at the first sign of a write (the file changed) is not a signal that the webview has re-read it: Remove fill pressed in that gap diffs against the stale pick and writes nothing. After an edit that the next click builds on, wait the settle time, and poll the effect, not the cause (the selected layer row, not only the DOM count). The product no longer loses that click: App sets `rereading` from an edit until the settle re-read, and `afterReread` in `Properties.svelte` holds every handler that diffs against `pick.styles` until then (`Properties.reread.svelte.dom.test.ts`). A new handler that compares with `pick.styles` goes through `afterReread`.
+
+## Two limits on the same phone message end up as two rules that disagree
+
+**Signal:** a phone message passes one check and is refused by another, or a refusal leaves the app waiting with no answer. **Cause:** a second allow-list (`phone-limits.ts`) grew beside `phone-standing.ts`, and the stamp `via` was taken from the phone. **Move:** one validator per kind in `phone-standing.ts` (shape, length, `guardedPath` for files); project-dependent checks (chat ownership, real path inside the project) in `phone-scope.ts`; the host stamps `via` itself and answers every refusal with `message-refused`. Tests: `phone-standing.test.ts`, `phone-scope.test.ts`, `phone-session.test.ts`.
+
+### The simulator shows old code: Metro started through a symlinked folder stops seeing edits
+**Signal:** the app on the simulator ignores a change you made minutes ago, and the bundle from `localhost:8081` has no trace of it (`curl` it and `grep`). **Cause:** Expo was started from a symlink to the worktree, and its file watcher missed later edits. **Move:** start `expo start` from the real path, or kill and restart it after each edit, and grep the bundle before trusting a screenshot.
+**Signal:** `editor.e2e.mjs` / `editing.e2e.mjs` green on your machine, red on a fresh runner, around a click or an address typed right after the load. **Cause:** the editor keeps its state (mode, routes) under `~/.cache/<feega dir>/<hash of the app root>`; a second local run starts from a saved Design mode and never meets the race. In the webview, `ToView.Routes` can arrive before `ToView.App`, and `App` used to wipe the routes (`replacesProject`). **Move:** run the e2e with `XDG_CACHE_HOME=$(mktemp -d)`. Before diagnosing, check that `npm ci` did not skip dev dependencies (`node npx/build.mjs` failing on `@babel/preset-typescript` means it did). A fake fifo made of a regular file hides a reader that stops at the end of the file: use a real `mkfifo` and start the fake writer late. A poll that returns at the first sign of a write (the file changed) is not a signal that the webview has re-read it: Remove fill pressed in that gap diffs against the stale pick and writes nothing. After an edit that the next click builds on, wait the settle time, and poll the effect, not the cause (the selected layer row, not only the DOM count).
+
+### Board views stay on "Rendering..." and Zoom to fit does nothing: an effect restarts the camera every frame
+
+**Signal:** after selecting an item from the layers list, views and frames never go live, Zoom to fit seems dead, `canvas-frame` stays `data-live=false`, and the camera moves a little every frame for seconds. **Cause:** the `boards.reveal` effect in `BoardCanvas.svelte` called `shell.focusOn`, which reads `view` synchronously; the effect subscribed to `view`, so each glide frame re-ran it and restarted the glide. The view never settled, so the live set stayed frozen on the first view. **Move:** read reactive state first, call imperative camera methods inside `untrack`. Test: `desktop/test/boards-final.mts` (step 4 waits for a live view after a list click).
+
+### Resuming an imported chat wrote into the person's own Claude Code or Codex session
+
+**Signal:** the hash or mtime of a file in `~/.claude/projects/` or `~/.codex/sessions/` changes after an import with Resume, a message in Feega, or a reopen. **Cause:** Resume went through `session/load` with the original session id, so every turn was appended to the original. **Move:** `ChatRecord.forkOf` holds the source id until the first open; `openAcpAgent` sends `session/fork` (capability `sessionCapabilities.fork`), and the chat keeps only the copy's id. An agent that cannot fork falls back to the summary. Measure with a temp project and `claude -p`; vitest sets `MODE`, so don't use it as an env switch in a measuring script. Tests: `acp-session.test.ts`, `ai-chat.test.ts`.
+
+### A big board item lands cropped, and a slow view says "Can't read"
+
+**Signal:** a 1080x1350 frame that is pasted, entered from a tree row, or added by Claude sits at 100% half off screen; a view's row is red "Can't read" though the page draws fine. **Cause:** only adds from the bar asked for a reveal (`addItem` did not), a tree click inside a frame revealed the element box instead of the frame, Claude's file write never reached the camera, and a view that missed the tree read was marked failed at once. **Move:** `addItem` reveals on the open board; `revealView` (pure, `canvas-view.ts`) fits the item in the zoom-to-fit insets only when it is not already whole, never past 100%; `boards.arrival` moves the camera for an item that appears in a refresh only if the person has not touched it; a silent view is `Loading…` and is read again on wake, red only after three misses (`unanswered`), with a Retry. In the desktop test script, edit the steps file but not helpers it imports: `import()` caches them, so add `?t=` to the nested import too.
+
+### Esc ended a text edit in a board view and left the view too
+
+**Signal:** after typing in a text inside a board view and pressing Esc, the next click on the heading selects the frame and nothing edits. **Cause:** the bridge's window listener saw the Esc after the edit had already removed `contenteditable`, so it forwarded it to the host as "leave the frame". **Move:** the edit's own key handler stops that Esc (`bridge.js`, test in `bridge-edit.test.ts`). Dev-server errors `ERR_CONNECTION_REFUSED` in a long desktop run mean the project's server was killed from outside (other agents share the machine): rerun before blaming the product. `desktop/test/boards-text-edit.mts` repeats the heading edit in five situations and 12 points.
+
+### A run in a project without a `.gitignore` counted `node_modules` as changes
+
+**Signal:** a worktree run or turn reports thousands of changed files in a project with no `.gitignore`, all under `node_modules`. **Cause:** the change count came from `git status` of the whole tree, and nothing ignored the dependencies. **Move:** judge a run on a project without `.gitignore` knowing `node_modules` is counted; add the `.gitignore` before the run when measuring or testing.
+
+### Stopping a run left its chat "running" on the phone
+
+**Signal:** after Stop, the row is gone but the chat list still shows the chat as working. **Cause:** `ai.halt` stopped the session but never cleared `busy`. **Move:** `halt` by id clears `busy` and posts the state (test `a chat halted by a stopped run is no longer running`). Maestro cannot tap a button by its text when the button has an `accessibilityLabel`; select by that label (`Stop.*`).
+
+### The editor build failed with `"join" is not exported by __vite-browser-external`
+
+**Signal:** `inspect/` build fails after a webview file gained a value import from `host/`. **Cause:** the webview bundle imported a host module that pulls `node:path`, such as `acp-agents`. **Move:** the webview imports only types or string constants from host code (`FEEGA_AGENT`), never values from modules using node builtins.
+
+### A merge from `dev` dropped a message route silently
+
+**Signal:** a host message is posted and the panel never changes, with no error. **Cause:** the merge kept dev's `App.svelte` route table and lost the `[ToView.X]` row. **Move:** after merging, drive the screen once; the screenshot run caught `ToView.AiCredits` missing.
+
+### The Send button ignored taps with the keyboard open in a Debug build
+
+**Signal:** in the simulator, Maestro taps on the orange Send button do nothing while the keyboard is up, though the "+" button beside it works and Send works with the keyboard closed. **Cause:** not the app: the Debug dev client draws a floating grey gear that swallows touches near the right edge, and it is absent from a release build. **Move:** drag the gear to a corner first (then Send by point lands, seen with a visible marker in the field), and do not change the composer.
+
+### A board in a stopped app goes white and every view says "Can't read"
+
+**Signal:** the dev server exits while a board is open; views turn white, the list shows red "Can't read" with no reason. **Cause:** tree reads and replays kept running against a dead page and failed three times, and the dev-server notice (logs and all) sat over the layers list. **Move:** while the app is not Running the board holds the last pictures, skips reads, and shows one line with Start; when it is steady again (2.5 s) the views reload and failed rows are retried. A flapping server in a test (killed in a loop) purges frame pictures on each recovery: space the kills.
+
+### The right bar gave way and nothing could open it
+
+**Signal:** docked chat at 1000 px, the right panel gone, the toggle pushed off the window or hidden on boards. **Cause:** the panel yielded without a manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
+
+**Cause:** the panel yielded with no manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
+
+### Stop on a delegated agent left eight processes and its worktree for eleven minutes
+
+**Signal:** after Stop on a delegated agent, `ps` still shows its supervisor, `claude-agent-acp`, `claude` and the MCP servers (Spline, rea, feega) for about 660 s, and its empty worktree stays in the list. **Cause:** the row's Stop sends `ai-cancel`, which only cancels the turn; the process then waits for the same idle rule as any finished chat (`IDLE_AGENT_MS` 10 min, then the supervisor lingers 60 s). **Move:** `cancel` on a chat with a parent ends its agent (`endAgent`) and tells its run (`runs.stopped`): a worktree with no change and no ignored file is removed, any other stays for review, and one that cannot be inspected stays. A chat whose worktree was removed answers again in the project folder, with its conversation. Tests: `ai-chat-stop.test.ts` (through the supervisor), `runs.test.ts`, `run-router.test.ts`.
+
+**Also measured:** the idle rule already ends a finished normal chat, delegated chat and worktree run after 660 s, and the fifth chat closes the oldest idle one (`MAX_LIVE`). A project that git-ignores `.feega` makes `delta` fail (`git add` refuses the excluded link), so its runs show Failed and are never removed.
+
+## A variant of a page that imports `x.html?raw` shows a Vite parse error
+
+**Signal:** the variant frame is white and prints "Failed to parse source for import analysis ... .html?feega-variant=<id>"; the base page is fine. **Cause:** `variantServing.specifiers` rewrote every import of an own file to `path?feega-variant=<id>`, dropping the query (`?raw`, `?url`), so the HTML was parsed as JS. **Move:** imports that resolve with a query are left alone; test `renders a variant of a page that imports a file with a query like ?raw`.
+
+## A second subscription on the customer changed what every "the subscription" read meant
+
+**Signal:** a team with Pro and a credits plan lost its seats, its Cloud entitlement or its trial, or kept being charged after the account was deleted. **Cause:** `billing_subscriptions`, the org link trigger, the invoice grant trigger, `hadSubscription` and account deletion all assumed one subscription per customer. **Move:** add-ons are recognised in one place (`addon_kind` in SQL, `isAddOnLookupKey` in code); the Pro view leaves them out and `billing_addon_subscriptions` reads them by kind. Every reader of subscriptions is listed in `subscription-readers.test.ts`: a new one fails that test until it says which subscription it means.
+
+## A generated file committed minified fails its own freshness test
+
+**Signal:** `sdk.test.ts` says the committed `sdk-script.ts` is stale right after regenerating it. **Cause:** esbuild `minify` renames identifiers in an order that changes between runs. **Move:** a file that is committed and compared with its build is built without `minify`.
+
+## `vitest --maxWorkers=2` alone crashes here
+
+**Signal:** `RangeError: options.minThreads and options.maxThreads must not conflict`, no test runs. **Move:** pass `--minWorkers=1` with it.
+
+## Two currency spellings: `USD` from Stripe and the request, `usd` in the credit tables
+
+**Signal:** a team billed in dollars sees euro credit packs. **Cause:** `Currency` is `'USD'`, `CreditCurrency` is `'usd'`, and a strict compare fell back to euros. **Move:** go through `creditCurrencyOf`, which lowercases, and test with the uppercase value.
+
+## A non-persistent Vercel sandbox loses its files on stop
+
+**Signal:** a commit made inside the machine before a stop is gone when it reopens. **Cause:** `persistent: false` skips the snapshot, and no token in the machine can push. **Move:** a stop that must not lose work refuses while `changesProbe` is above zero, or waits for the save-out function.
+
+## A feature "off until the secret is set" turns on at the next release
+
+**Signal:** a gate reads an env var such as `COMPOSIO_WEBHOOK_SECRET`; production already has a variable of that name, left months ago by an older product. **Cause:** the name was picked without looking at what production holds, so the gate is open with a wrong value and maybe before its tables exist. **Move:** before writing "off until X is set", list the names already set in production (names only) and pick one that is not there, with no fallback to the old one. Test `old-secret.test.ts`: with only the old variable set, the routes answer 503, the cron skips and the catalog says unavailable.
+
+## A component on a board comes out tiny and cannot be enlarged
+
+**Signal:** a component made of `100%`, `100vh` or absolute parts shows in a small box with no handles, and its text is blurry. **Cause:** the item box followed the content size, and such a component has none: the canvas wrapped its root to fit the content, so a percentage had nothing to resolve against. The resting picture was taken at screen density only, ignoring the zoom, and was not retaken after a resize. **Move:** every component has an area; a side is fixed (the page viewport is the area) or hugs; first size comes from measuring it in two containers (`probeFill`); pictures are taken at `sharpScaleOf` and retaken when `needsRetake`. Tests: `board-area*.test.ts`, `board-probe.test.ts`, `mount-area.test.ts`, `board-sharp.test.ts`.
+## The Save As window opens by itself for a file the page downloads on load
+
+**Signal:** macOS "Save as" for `Feega-mac-arm64.dmg` appears while nobody clicked; the landing's `/download/thanks` is in the app map. **Cause:** Feega opens every project page by itself (canvas frames, pictures, checks, resting-frame wakes) and the page does what a page does: a hidden iframe to the file, `alert`, `window.open`, `mailto:`. **Move:** a page shown for editing is a frame with `canvasFrame` (`inspect/src/page-effects.ts`: `sandbox` without `allow-downloads` and `allow-modals`, `allow` that denies camera, microphone, location, full screen and clipboard); only the Play frame (`name="feega-play"`) is bare. A new `<iframe>` or `createElement('iframe')` of a project page takes `canvasFrame` / `guarded()`. The desktop adds a second wall (`page-guard.ts`: downloads, permissions, windows, schemes held unless the tab is Playing). Probe with `desktop/test/page-effects.mts`; its own `will-download` listener cancels, so no Save window opens.
+
+### The editor is busy at rest: an animation in the page wakes the whole panel
+
+**Signal:** menus and typing in the chat are slow with nobody touching anything, and faster on a page with no animation. **Cause:** the page tree carried the size of every element in pixels, so a blinking dot sent a patch several times a second; App rebuilt its outline, probed every text again and woke a chain of derived values once per answer. **Move:** count before reading code: wrap `update_reaction` in `svelte/src/internal/client/runtime.js` with a Vite plugin, group the runs by `reaction.fn` and list which `deps` have a newer `wv` than the reaction. The first value of the chain is the culprit, not the ones that run most. Send only what someone reads, write a batch in one go, and give back the same reference when the content is the same (`keep-same.ts`). Guards: `outline-probe.test.ts`, `bridge-tree.test.ts`.
+
+
+## Desktop rest, hidden and memory numbers come out 10x too high
+
+**Signal:** a Playwright `_electron` run says the window in front burns 3 cores, the hidden one burns as much, and the renderers hold 2.4 GB; a run with no Playwright says 0.1 to 0.9 of a core in front, 0.12 hidden. **Cause:** an attached CDP session keeps pages visible and busy, so Chromium never throttles them and a hidden window looks awake. **Move:** measure rest, hidden and memory only with `--inspect` on the main process and `ps -o time` plus `footprint`; Playwright is for phases (start, clicks), never for idle numbers. Instrument that works: `process.getBuiltinModule('module').createRequire('/x/y.js')('electron')` through the inspector hides the window.
+
+## A board change that passes its unit tests leaves handles behind
+
+**Signal:** after moving an item, handles or an outline stay where it was, or the bars stop updating, on every kind of item. **Cause:** a snippet passed to a child as an arrow function (`actions={() => itemActions(tile)}`) is called by Svelte with the anchor, so the tile is undefined and every render throws; the selection layer stops updating. Unit tests never render it. **Move:** before any PR on boards, build the desktop app and run `desktop/test/boards-component-box.mts` (`PROJECT=<copy of landing with node_modules> SHOTS_DIR=<dir> FEEGA_HOME=<dir> ELECTRON=<electron binary> npx tsx desktop/test/boards-component-box.mts`): it drags, nudges, undoes, multi-selects, aligns, zooms to 50 and 200 and reopens one item of each kind, compares the outline and handles with the drawn box and fails on any page error.
+## A canvas trace shows freezes that nobody sees
+
+**Signal:** a gesture bench reports gaps of 300 to 1000 ms while every thread is idle, or one page task of 14 s with other tasks nested in it. **Cause:** four traps. (1) Playwright attached to the desktop app pauses each new page frame since `Origin-Agent-Cluster` made it its own target. (2) A zoom sweep that hits the 2 % or 400 % limit moves nothing. (3) A pan past the end of a page still loading (900 px tall) leaves nothing to repaint: the display compositor says `Draw skipped.`. (4) `Display::DrawAndSwap` is only the order; the wait is in `SkiaOutputSurfaceImplOnGpu::SwapBuffers` on the GPU thread. **Move:** `node --experimental-transform-types desktop/test/canvas-120.mts` drives the app from its own main process (`contentTracing`, `sendInputEvent`), counts a gap only if the camera moved, and `STALLS_FOR_MS=60000` lists the long tasks per thread. Alternate builds with `DESKTOP=<other build>/desktop`.
+
+## The canvas stops while Feega photographs a page
+
+**Signal:** right after opening, or 1.5 s after a change, page tasks of 700 to 1200 ms and GPU flushes of 150 to 230 ms with `DoReadbackARGBImagePixels`. **Cause:** `domToPng` clones the page, reads back every `<canvas>` and draws a picture up to 15,000 px tall. **Move:** `calm.ts` is the one place that knows the hand is moving: `await calm.rest()` before anything heavy, `calm.run(work)` for what lands. Pictures, page probes, drift inspections and project reads use it.
+
+## A resting picture lacks what the live page has
+
+**Signal:** the picture of a page is missing an element the live page shows (the smiley in the landing title) on every device. **Cause:** the picture was taken before hydration, and a clone of the DOM cannot copy canvas, video or mid-animation elements anyway. **Move:** on desktop `pageSnap` takes the browser's own capture in a hidden window after `networkIdle`, a quiet DOM and finished animations. `desktop/test/page-snap.mts` checks a fixture with a fixed header, canvas, video, WebGL, an animation, an element added after load and a page past 10,000 px.
+
+### A page inside the editor scrolls in steps, or a box in it does not scroll
+
+**Signal:** a wheel over the live page moves it late and with no momentum; an inner `overflow: auto` box never moves, the whole page does. **Cause:** something in the editor lies over the iframe, takes the wheel and asks the page to `scrollBy`. A blocking `wheel` listener on any ancestor of the iframe has the same cost with no overlay at all: its region covers the iframe too. **Move:** the pointer goes to the iframe (`native` in `CanvasShell.svelte`), the page forwards the events as data (`packages/source-map/src/page-input.js`) and the editor replays them on `.hit`, so the handlers do not change. The listener on the canvas is passive while the page has the pointer. Measure with `--disable-features=MacWebContentsOcclusion`: a covered window drops frames and looks like a bug.
+
+### A Svelte component behaves differently after `use:` is removed from an element
+
+**Signal:** frames never load in `canvas-shell-live.dom.test.ts` after an action became an `$effect`; no other line changed. **Cause:** Svelte runs the `bind:` of an element that has a `use:` later than one that has none, so `bind:clientWidth` arrived before the effects that read it. **Move:** keep the action and give it an `update`.
+
+### A board edit was undone by an answer from the disk
+
+**Signal:** shrink an item, drag it, drag it again, and the last drag is reset; a deleted item comes back; typed text in the SEO panel vanishes. **Cause:** a `list` answer replaced the whole state (`boards.list = reply.boards`) while a gesture was in memory or a save was in flight, and `pending()` did not count gestures. **Move:** the person's state is the truth. Merge answers item by item and field by field against the last disk state known (`board-merge.ts`, `three-way.ts`), drop an answer if a write started or ended since it was asked, send only the fields the person changed, retry a failed save from the difference and say so. Tests: `boards-state.race.test.ts`, `boards-state.property.test.ts`, `flows-state.race.test.ts`.
+
+## The Design icon is lit but the board stays on screen
+
+**Signal:** clicking the first rail icon from Flows with a board open changes the top bar and leaves the board in the main area. **Cause:** the rail and top bar read `editorMode`, the main area read `shown`, `pageFocus` and `boards.open`; an open board won over the mode. **Move:** the place is `editorMode`; the main area, side bars and right bar read `boardUp` (`boardUpAt(editorMode, boards.open)`, table field `boards` in `MODES`). A board left behind stays open in `boards`, unmounted, and returns as it was. Held by `editor-mode.test.ts`.
+## The editor is on screen but nothing answers
+
+**Signal:** menus open, but edits, pages and data never come back; the desktop tab still says ready. `~/Library/Logs/Feega/diagnostics.log` has a `host-exit`, with a `host-crash`, `host-rejection` or `host-handler-failed` before it. **Cause:** the host is its own Node process: one rejected promise or one handler that throws ends it, and the desktop only looked at its exit while starting. **Move:** read the log first. Handlers are awaited and caught in `editor-server.ts`, stray rejections in `host-health.ts`; `tabs.ts` starts the host again on the same port, and the page hands over the messages it held. Held by `host-exit.test.ts` and `editor-server.test.ts`.
+
+
+## A board of many pages stops at "Rendering…" with the computer idle
+
+**Signal:** 11 to 18 pages of 25 or 50 are drawn, the rest wait for ever, and nothing uses the processor. **Cause:** `modern-screenshot` waits for every image and video of the page, up to 30 s each, also outside the picture. An image with `loading="lazy"` below the fold never loads in a frame nobody scrolls. Pictures were taken one at a time and a live place was freed only by a picture, so a few such pages blocked the board. **Move:** the capture makes lazy images eager for its duration and waits 2 s per media (`capture.js`). `picture-lane.ts` gives a page 5 s, then the turn goes to the next. Measure with `npx/test/board-strain.mts`: headless, on a copy of the project marked with `.strain-copy`.
+## A test calls the real Keychain or keeps the Mac awake, and nothing fails
+**Signal:** a Keychain prompt appears while the suite runs, or `caffeinate` is alive after it. **Cause:** a fake left out one port (the key cache in `sign-in.test.ts`), so the default reached `security`. **Move:** `src/test/no-host-side-effects.ts` runs before every test: HOME and FEEGA_HOME point at a temp dir, and `security` or `caffeinate` through `child_process` throws. A test that trips it injects the port; it never allows the command.
+
+## An agent finished work vanishes when the editor closes
+
+**Signal:** a run waiting for review is gone after closing the editor with "Only while the editor is open", or after a start where the store of saved runs read empty; the `feega/agent-*` branch and worktree folder are deleted. **Cause:** `closeAll` and `sweep` removed worktrees with `git worktree remove --force` and `branch -D` without asking whether they held anything. **Move:** automatic paths go through `Worktrees.held`, which keeps anything with commits no other ref has or with changes in the folder, and `sweep` adopts it back as a review row from git. Only `reject` and `approve` (the person) call `remove`. A new place that removes a worktree or branch declares its guard. `unpeek` follows the same rule for compare worktrees: one with edits or its own commits stays. Held by `runs-never-delete.test.ts` and `git-worktrees.test.ts`.
+
+## A recursive remove takes its folder name from outside
+
+**Signal:** `removeOverlay(root, "../..")` removed the project root. **Cause:** the id was joined into a path without checking it is one folder name. **Move:** any `rm -r` on `join(base, name)` first requires `basename(name) === name` and not empty, `.` or `..`. Proposal ids, flow slugs and routine ids read from the repo take the same check (`plainName`). Held by `variant-overlay.test.ts` and `repo-ids.test.ts`.
+
+## An edit that touches several files stops halfway
+
+**Signal:** after a full disk, a permission error or a crash, some files carry the edit, one may be cut short, and undo does not know. **Cause:** `writtenAll` wrote each file in place with `writeFile`, in parallel, and recorded the undo step afterwards. **Move:** `atomic-write-all.ts` stages every file in a temp beside the target (following symlinks, keeping mode and bytes), renames them, and on any failure puts every file back and names the one that refused. `writtenAll` records the step before the write and takes it back on failure. A read-only file is refused before anything is touched. Cost: about 0.3 ms more per single-file write (measured 0.14 to 0.49 ms). A file in a read-only folder, with more than one link or owned by another user is written in place with its old bytes kept in memory. Temporaries are hidden files ending `.feega-tmp`; `stale-temps.ts` removes those older than an hour at start, and the git panel skips them. Held by `atomic-write-all.test.ts`, `file-edits-atomic.test.ts` and `stale-temps.test.ts`.
+## dev stays red because nothing runs on a merge to dev
+**Signal:** a release PR fails on tests a merged PR broke days ago (the branch panel read the old status format; two tools without an action class; 3 real type errors under CI's `.env`). **Cause:** CI runs only on main, so a merge to dev is never checked. **Move:** `npm run check:touched` before every merge to dev: tests of the changed files and of their direct importers, plus svelte-check of the touched project (errors in changed files only), killed at 120 s. It lends `.env.example` as `.env` for the check and removes it.
+
+## A Svelte component declares an enum and the whole page fails to compile
+**Signal:** the page shows the Vite error overlay "TypeScript language features like enums are not natively supported"; unit tests stay green because they never compile the component. **Cause:** `enum` written inside a `.svelte` script (CmsSite `Problem`, ConfirmNotice `Phase`). **Move:** an enum lives in a `.ts` file next to the component and is imported. Open the view once in a browser before merging UI.
+
+## Credits granted per invoice add up inside one billing period
+**Signal:** a team adds a seat mid-month and the monthly bucket shows 1,500 instead of 900; an upgrade from 2,000 to 5,000 shows more than 5,000. **Cause:** `grant_monthly_credits` keyed each grant by invoice, and grants only expire, never replace each other. **Move:** key by billing period (`period_key`): each invoice grants owed minus what the period already holds, never below zero. Test through the real SQL with PGlite (`period-credits-sql.test.ts`).
+## CI took 12 minutes and was red for things nobody needed
+**Signal:** the `test` job ran 2,500 test files (9.5 min), and the editor-on-every-OS workflow failed on every push. **Cause:** every test counted the same. **Move:** CI and the release run only `npm run test:core`, the one list in `scripts/core-tests.mjs` (files, access, money, tenancy, source map, relay, host survival). A new test joins the core only if a break costs people work, money or access; the rest runs by hand (`npm run test:all`) and through `check:touched`. The editor-on-every-OS workflow is dispatch only.
+
+## An App Store upgrade arrives as a renewal, not as PRODUCT_CHANGE
+**Signal:** a store upgrade gave both plans in full. **Cause:** RevenueCat sends PRODUCT_CHANGE as information only. The effective change is a RENEWAL with the new product, dated before the old period ends. **Move:** an early renewal reuses the open store period and grants the difference (`grant_store_credits`). A downgrade arrives as a renewal at period end, in full.
+
+## The whole editor stays on screen and answers nothing, with no error
+
+**Signal:** clicks arrive (`clicks-unanswered` in `diagnostics.log`), nothing changes, one `editor-error` may come before. **Cause:** a `$derived` that keeps throwing. Svelte recomputes it in `is_dirty`, outside every `svelte:boundary`, and each flush stops there. An effect that throws once does no harm. **Move:** find the value from `editor-error` and guard it. `inspect/effect-isolation.mjs` keeps the rest alive; if the build stops with "Svelte changed", read `is_dirty` and `flush_queued_effects` in the new version before touching it.
+
+### A box drawn over the single view lags behind the scroll, but its numbers say it is right
+
+**Signal:** the selection sits on its element at rest and chases it during a fast scroll; `getBoundingClientRect` never shows it. **Cause:** the page scrolls on the compositor and the box waits for a message to the editor. Hiding or swapping it when a scroll starts always comes a frame late. **Move:** give the element `use:inPage` (`inspect/src/webview/in-page.ts`): the page draws a copy of it (`packages/source-map/src/page-marks.js`) with CSS anchor positioning, which follows page scroll, inner scrollers and sticky with no script, and the editor keeps the invisible original for the pointer. Its styles need `<svelte:options css="injected" />` to reach the page. After a scroll the anchored box reads stale until the next frame, so never correct its place in the frame of a scroll. Measure lag from screencast pixels, never from the DOM.
+
+## A file with no importer is not dead until you know who unplugged it
+
+**Signal:** a component or module nothing imports, found by an import graph. **Cause:** it may have been unplugged by accident in a larger change. **Move:** before deleting it, find the commit that removed its last importer (`git log -S<name> --oneline`) and read it. Delete only when that commit meant to retire it; otherwise reconnect it.
+## The host scans the whole project every minute at rest
+**Signal:** the host (`cli.cjs`) stays above 100% CPU with nobody touching the app. **Cause:** the 60 s signals scan listed routes and loaded every flow picture each round, about 2,900 existsSync, 1,800 stat and 580 readFile calls per minute. **Move:** count fs calls per minute at rest with a `--require` wrapper on fs and child_process (by caller) before guessing; a periodic scan keys its expensive part on git HEAD plus status and skips when nothing changed.
+
+## An e2e click in the preview selects a container, or lands beside the element
+**Signal:** the right bar shows only layout rows after `h1.click()`, on some OS cells and not others, and retries never recover. **Cause:** when Chromium gives the preview iframe its own process, Playwright adds the element's unscaled page box to the frame's origin and ignores the CSS scale. At 0.48 the click falls in empty space, and `force: true` hides it. The editor was right. **Move:** click and measure through `pageFrame` / `insideFrame` (`npx/test/aim.mjs`): it finds the real screen point, pans to it, and fails naming what is under the point. Never `force: true` or a raw `frameLocator` box in the preview.
+
+## Single view shows a picture of the page and nothing answers
+**Signal:** after a pan or zoom, Single shows the page but clicks do nothing, there is no iframe, and the canvas keeps the `moving` class. **Cause:** two `$state` views compared by identity. Svelte skips the proxy for a value read from a prop whose default is `null`, so `settledView = view` made a new proxy and `view !== settledView` stayed true. **Move:** values replaced whole and compared by identity are `$state.raw`.
+
+## An edit of the page is refused or loses its place although the element is picked
+**Signal:** typing in a chip or list item ends in "no position of the item given" and the old text comes back. Plain headings work. **Cause:** page messages name an element as `file:line:col` text, and the code compared it with a `Source` object, so the pick never matched. svelte-check said so, in a file nobody touched after. **Move:** compare with `sourceText(pick.source)`. Read the type errors of `App.svelte` before calling them noise.
+## inspect has type errors, so check:touched counts them against a baseline
+**Signal:** `npm run check:touched` reports errors in a file you did not break, or agents merge past it. **Cause:** inspect's svelte-check has about 200 old errors, so "no error in a touched file" can never hold. **Move:** `scripts/type-baseline.json` holds the error count per file; a touched file fails only when its count goes above that number. When you fix errors, lower the count in the baseline in the same commit. A timeout reads "TIMED OUT, not checked" and exits 2; a real failure exits 1.
+
+## A message is sent and nothing happens, with no error shown
+**Signal:** a button posts a `ToHost` or `ToView` message and the host or app does nothing; the console shows `handlers[kind] is not a function`. **Cause:** the handler maps are typed `{ [K in ToHost]: ... }`, but inspect's type errors sit in a baseline, so a missing row compiles in practice. `content-schedule` and `content-draft` had none from 2026-12-08 to 2026-12-22. **Move:** `inspect/src/message-handlers.test.ts` checks every enum member has a row; add the row, never a name to the list of exceptions.

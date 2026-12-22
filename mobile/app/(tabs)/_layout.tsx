@@ -1,21 +1,52 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { dash } from '../../src/dashboard';
+import { Nav } from '../../src/layout';
 import { color } from '../../src/theme';
+import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
+import { DeckProvider, useDeck } from '../../src/ui/DeckProvider';
+import { useLayout } from '../../src/ui/Centered';
+import { TabBar } from '../../src/ui/kit/TabBar';
+import { Sidebar } from '../../src/ui/Sidebar';
+
+const BAR_HEIGHT = 56;
 
 export default function TabsLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        headerStyle: { backgroundColor: color.panel }, headerShadowVisible: false,
-        headerTintColor: color.text,
-        tabBarStyle: { backgroundColor: color.panel, borderTopColor: color.divider },
-        tabBarActiveTintColor: color.accent,
-        tabBarInactiveTintColor: color.text3,
-        sceneStyle: { backgroundColor: color.panel }
-      }}
-    >
-      <Tabs.Screen name="index" options={{ title: 'Chats', tabBarIcon: ({ color: tint, size }) => <Ionicons name="chatbubbles" color={tint as string} size={size} /> }} />
-      <Tabs.Screen name="swipes" options={{ title: 'Swipes', tabBarIcon: ({ color: tint, size }) => <Ionicons name="albums" color={tint as string} size={size} /> }} />
-    </Tabs>
+    <DeckProvider>
+      <TabsWithBadge />
+    </DeckProvider>
   );
 }
+
+function TabsWithBadge() {
+  const { waiting } = useDeck();
+  const insets = useSafeAreaInsets();
+  const { nav } = useLayout();
+  const sidebar = nav === Nav.Sidebar;
+
+  return (
+    <View style={styles.root}>
+      {sidebar ? <Sidebar /> : null}
+      <View style={styles.main}>
+        <Tabs
+          screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: sidebar ? dash.app : color.panel } }}
+          tabBar={({ state, navigateToTab }) =>
+            sidebar ? null : <TabBar routes={state.routes} index={state.index} onPick={navigateToTab} waiting={waiting} />
+          }
+        >
+          <Tabs.Screen name="index" options={{ title: 'Chats' }} />
+          <Tabs.Screen name="swipes" options={{ title: 'Swipes' }} />
+          <Tabs.Screen name="projects" options={{ title: 'Projects' }} />
+        </Tabs>
+        <ConnectionBanner style={{ bottom: sidebar ? 0 : BAR_HEIGHT + insets.bottom }} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, flexDirection: 'row', backgroundColor: color.panel },
+  main: { flex: 1 }
+});

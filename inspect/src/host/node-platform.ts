@@ -1,13 +1,15 @@
 import { runsDirOf } from './agent-runs/detached/run-files';
+import { AWAKE_HOST_ENV, lineHolder } from './awake/line-holder';
 import { publishLocal } from './local-bridge/publish';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
+import { feegaHome } from './feega-home';
 import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ToView } from '../messages';
+import { FileShow, ToView } from '../messages';
 import { SETTINGS_FILE_ENV, settingsWith, type SettingValue } from '../settings';
 import { pluginsRoot } from '@feega/plugin-store/registry';
 import { fileAccountStore, type AccountStore } from './account';
@@ -41,6 +43,7 @@ const ADAPTERS_DIR = 'adapters';
 const CHAT_IMAGES_DIR = 'chat-images';
 const DICTATION_DIR = 'dictation';
 const DICTATION_APP_ENV = 'FEEGA_DICTATION_APP';
+const HOST_HOLDS = '1';
 const FLOWS_CACHE_DIR = 'flows-cache';
 const SETTINGS_FILE = 'settings.json';
 const STATE_FILE = 'state.json';
@@ -84,9 +87,11 @@ const modifiedAt = (path: string): number => {
   }
 };
 
-const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), CACHE_DIR);
+const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(feegaHome(env), '.cache'), CACHE_DIR);
 
 export const adapterDirOf = (env: NodeJS.ProcessEnv): string => join(cacheRoot(env), ADAPTERS_DIR);
+
+const EDIT_JOURNAL_FILE = 'edits.json';
 
 const stateDirFor = (root: string, env: NodeJS.ProcessEnv) => {
   const key = createHash('sha256').update(root).digest('hex').slice(0, STATE_KEY_LENGTH);
@@ -209,6 +214,10 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
       const target = openTarget(from, at, undefined);
       return edit(target.path, target.line, target.col);
     },
+    showFile: (path, how) => {
+      const [command, args] = how === FileShow.Reveal && process.platform === MAC ? ([MAC_OPEN, ['-R', path]] as Step) : opener(how === FileShow.Reveal ? dirname(path) : path);
+      return launch(command, args);
+    },
     showDiff,
     confirm: async () => true,
     remoteWrite: async () => false,
@@ -223,6 +232,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     git: (at) => nodeGit(at, env),
     sessionRepo: (at) => gitRepo(at, env),
     agentWorktrees: (at) => gitWorktrees(at, env),
+    peeks: (at) => gitWorktrees(at, env),
     editWorktrees: (at) => gitWorktrees(at, env, WorktreeKind.Edit),
     editTrees: (at) => gitEditTrees(at, env),
     notify: (text) => print(`feega: ${text}`),
@@ -243,11 +253,13 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     localBridge: publishLocal,
     adapterDir: adapterDirOf(env),
     runsDir: runsDirOf(env),
+    awakeHolder: env[AWAKE_HOST_ENV] === HOST_HOLDS ? lineHolder(print) : undefined,
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     dictationDir: join(cacheRoot(env), DICTATION_DIR),
     dictationApp: env[DICTATION_APP_ENV],
-    backupHome: homedir(),
+    backupHome: feegaHome(),
     flowsCacheDir: join(stateDir, FLOWS_CACHE_DIR),
+    editJournalFile: join(stateDir, EDIT_JOURNAL_FILE),
     agents: () => machineAgents(),
     usage: {
       identity: () => ({ ...installOf(install), version, editor: terminalEditor(env), ...hostOfEnv(env), os: process.platform, arch: process.arch, device: Device.Cli, deviceId: nodeDeviceId() }),

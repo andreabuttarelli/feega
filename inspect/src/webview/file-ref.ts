@@ -1,12 +1,16 @@
+import { REFERENCED_EXTENSIONS } from '../file-kind';
+
 export type FileRef = { path: string; line?: number; endLine?: number };
 
 export type ProseRef = { ref: FileRef; start: number; end: number };
 
-const SOURCE_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'svelte', 'vue', 'astro', 'css', 'scss', 'html', 'json', 'md', 'mdx', 'py', 'rs', 'go', 'rb', 'php', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'sh', 'yml', 'yaml', 'toml', 'sql'];
+const SOURCE_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'svelte', 'vue', 'astro', 'css', 'scss', 'html', 'json', 'md', 'mdx', 'py', 'rs', 'go', 'rb', 'php', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'sh', 'yml', 'yaml', 'toml', 'sql', 'txt', 'csv', ...REFERENCED_EXTENSIONS];
 const EXTENSION = SOURCE_EXTENSIONS.join('|');
 const SEGMENT = '[\\w@.+\\-$\\[\\]]+';
 
-const PROSE = new RegExp(`(?<![\\w/:.@#=\\-\\\\])((?:${SEGMENT}/)+${SEGMENT}?\\.(?:${EXTENSION}))(?![\\w])(?::(\\d+)(?::\\d+)?)?`, 'g');
+const ANY_EXTENSION = '[A-Za-z0-9]{1,8}';
+const ABSOLUTE = new RegExp(`^/(?:${SEGMENT}/)*${SEGMENT}\\.${ANY_EXTENSION}$`);
+const PROSE = new RegExp(`(?<![\\w/:.@#=\\-\\\\])((?:/(?:${SEGMENT}/)*${SEGMENT}\\.${ANY_EXTENSION}|(?:${SEGMENT}/)+${SEGMENT}?\\.(?:${EXTENSION})))(?![\\w])(?::(\\d+)(?::\\d+)?)?`, 'g');
 const BARE_FILE = new RegExp(`^[\\w@+\\-$\\[\\]]+(?:\\.[\\w@+\\-$\\[\\]]+)*\\.(?:${EXTENSION})$`);
 const PATH_SHAPE = new RegExp(`^(?:${SEGMENT}/)*${SEGMENT}$`);
 const SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d)/i;
@@ -59,7 +63,7 @@ export function linkRef(target: string): FileRef | null {
     return null;
   }
 
-  return refOf(target, (path) => PATH_SHAPE.test(path) && looksLikeFile(path));
+  return refOf(target, (path) => ABSOLUTE.test(path) || (PATH_SHAPE.test(path) && looksLikeFile(path)));
 }
 
 export function codeRef(code: string): FileRef | null {
@@ -67,7 +71,7 @@ export function codeRef(code: string): FileRef | null {
     return null;
   }
 
-  return refOf(code, (path) => PATH_SHAPE.test(path) && BARE_FILE.test(path.split('/').pop() ?? ''));
+  return refOf(code, (path) => ABSOLUTE.test(path) || (PATH_SHAPE.test(path) && BARE_FILE.test(path.split('/').pop() ?? '')));
 }
 
 export function proseRefs(text: string): ProseRef[] {

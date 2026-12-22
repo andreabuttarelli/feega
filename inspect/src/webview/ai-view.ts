@@ -1,9 +1,10 @@
-import { AgentId, AiState, type ChatRow } from '../messages';
+import { AgentId, AiState, type AiCredits, type ChatRow } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
 import { ConfigCategory, RULES_OFF_MODES, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
+import { BOARD_CONTEXT_HEAD } from './board-context';
 
 export enum Dot {
   Grey = 'grey',
@@ -24,7 +25,34 @@ const STATUS: Record<AiState, Status> = {
 
 export const statusOf = (state: AiState): Status => STATUS[state];
 
-export const placeholderOf = (label: string | null): string => `Ask ${label ?? 'an agent'} about this element…`;
+const SELECTED_ITEM = /^- \S+ \(\w+\) "([^"]*)"/gm;
+
+const SELECTION = /^Feega selection(: \d+ elements)?/;
+
+function subjectOf(context: string | null): string | null {
+  const selection = context?.match(SELECTION);
+  if (selection) {
+    return selection[1] ? 'these elements' : 'this element';
+  }
+  if (!context?.startsWith(BOARD_CONTEXT_HEAD)) {
+    return null;
+  }
+  const names = [...context.matchAll(SELECTED_ITEM)].map((one) => one[1]);
+
+  return names.length === 1 ? names[0] : 'this board';
+}
+
+export function placeholderOf(name: string | null, context: string | null = null): string {
+  const subject = subjectOf(context);
+
+  return `Ask ${name ?? 'an agent'}${subject ? ` about ${subject}` : ''}…`;
+}
+
+const ROLE_BREAK = /[:,.]/;
+
+export const shortRole = (role: string): string => role.split(ROLE_BREAK)[0].trim();
+
+export const emptyLineOf = (name: string | null, context: string | null): string => `Ask ${name ?? 'an agent'} to change ${subjectOf(context) ?? 'your app'}.`;
 
 const AGENT_PREFERENCE: string[] = ['claude', 'codex', 'opencode', 'gemini', 'antigravity', 'cursor', 'copilot', 'kimi'];
 
@@ -44,25 +72,90 @@ export const defaultAgent = (agents: AcpAgent[], chats: ChatRow[]): string | nul
 export enum SendBlock {
   NoAgent = 'no-agent',
   Choose = 'choose',
-  Connecting = 'connecting'
+  Connecting = 'connecting',
+  OutOfCredits = 'out-of-credits'
 }
 
 export const BLOCK_MESSAGES: Record<SendBlock, string> = {
   [SendBlock.NoAgent]: 'No coding agent found on this computer. Install one (Claude Code, Codex…) to chat',
   [SendBlock.Choose]: 'Choose an agent to send this message.',
-  [SendBlock.Connecting]: 'Connecting to the agent. Your message is kept.'
+  [SendBlock.Connecting]: 'Connecting to the agent. Your message is kept.',
+  [SendBlock.OutOfCredits]: 'Out of Feega credits. Top up or change your plan to send this. Your message is kept.'
 };
 
-type SendContext = { agent: string | null; detected: number; state: AiState };
+type SendContext = { agent: string | null; detected: number; state: AiState; credits?: AiCredits | null };
 
-export const sendBlock = ({ agent, detected, state }: SendContext): SendBlock | null => {
+export const sendBlock = ({ agent, detected, state, credits }: SendContext): SendBlock | null => {
   if (agent === null) {
     return detected > 0 ? SendBlock.Choose : SendBlock.NoAgent;
+  }
+  if (agent === FEEGA_AGENT && credits && credits.balance <= 0) {
+    return SendBlock.OutOfCredits;
   }
   return state === AiState.Ready || state === AiState.Busy || state === AiState.Starting ? null : SendBlock.Connecting;
 };
 
 const LOGO_IDS: Record<string, AgentId> = { claude: AgentId.ClaudeCode, codex: AgentId.Codex, cursor: AgentId.Cursor, copilot: AgentId.Copilot, gemini: AgentId.Gemini };
+
+export const FEEGA_AGENT = 'feega';
+
+export const LOW_CREDITS = 100;
+
+export enum CreditsLevel {
+  Unknown = 'unknown',
+  Plenty = 'plenty',
+  Low = 'low',
+  Out = 'out'
+}
+
+export type CreditsLine = { text: string; buy: boolean; level: CreditsLevel; notice?: string };
+
+const clockOf = (untilMs: number, nowMs: number): string => {
+  const day = (ms: number) => new Date(ms).toDateString();
+  const hour = new Date(untilMs).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+  return day(untilMs) === day(nowMs) ? hour : `tomorrow at ${hour}`;
+};
+
+const machinesNoticeOf = (credits: AiCredits, nowMs: number): { notice?: string } => {
+  const until = credits.machinesStopAt ? Date.parse(credits.machinesStopAt) : Number.NaN;
+
+  return Number.isNaN(until) ? {} : { notice: `Your credits are out. Your machines stay on until ${clockOf(until, nowMs)}, then sleep once your work is safe. Your own computer and your own agents keep working.` };
+};
+
+export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.now()): CreditsLine {
+  if (!credits) {
+    return { text: 'Sign in to use Feega credits', buy: false, level: CreditsLevel.Unknown };
+  }
+
+  const month = credits.monthly ? `, ${credits.monthly.toLocaleString('en-US')} this month` : '';
+  const text = `${credits.balance.toLocaleString('en-US')} credits${month}`;
+  if (credits.balance <= 0) {
+    return { text, buy: true, level: CreditsLevel.Out, ...machinesNoticeOf(credits, nowMs) };
+  }
+
+  return credits.balance <= LOW_CREDITS ? { text, buy: true, level: CreditsLevel.Low } : { text, buy: false, level: CreditsLevel.Plenty };
+}
+
+export const shownBlock = (block: SendBlock | null, machinesNotice: string | undefined): SendBlock | null => (block === SendBlock.OutOfCredits && machinesNotice ? null : block);
+
+export enum CreditsAction {
+  TopUp = 'top-up',
+  ChangePlan = 'change-plan'
+}
+
+export type CreditsOffer = { action: CreditsAction; label: string; url: string };
+
+export function creditsOffersOf(credits: AiCredits | null): CreditsOffer[] {
+  if (!credits) {
+    return [];
+  }
+
+  const topUp = { action: CreditsAction.TopUp, label: 'Top up', url: credits.buyUrl };
+  const planLabel = credits.plan ? 'Change plan' : 'Monthly plans';
+
+  return credits.planUrl ? [{ action: CreditsAction.ChangePlan, label: planLabel, url: credits.planUrl }, topUp] : [topUp];
+}
 
 export type AgentMark = { logo: AgentLogo | null; initial: string };
 

@@ -30,7 +30,7 @@ const show = (frames: ReturnType<typeof frameAt>[], srcOf: (f: ReturnType<typeof
   const snapshots = Object.fromEntries(frames.map((f) => [f.key, { url: 'data:image/png;base64,AA', capped: false }]));
   const card = createRawSnippet(() => ({ render: () => '<i></i>' }));
   const bounds = { x: 0, y: 0, width: 5 * (SIDE + 20), height: 4 * (SIDE + 20) };
-  mounted = mount(CanvasShell as never, { target: document.body, props: { frames, bounds, label: 'Flows', testid: 'shell', frameLabel: () => '', srcOf, hitOf: () => ({ label: '', title: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots, card, ...extra } });
+  mounted = mount(CanvasShell as never, { target: document.body, props: { frames, bounds, label: 'Flows', testid: 'shell', frameLabel: () => '', srcOf, hitOf: () => ({ label: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots, card, ...extra } });
   flushSync();
 };
 
@@ -51,6 +51,33 @@ describe('a canvas drawn from snapshots', () => {
     expect(liveKeys().length).toBeLessThanOrEqual(LIVE_CAP);
     expect(liveKeys()).not.toContain('k18');
     expect(document.querySelectorAll('.shot').length).toBe(20);
+  });
+});
+
+describe('the single view', () => {
+  it('mounts its page after the canvas was panned or zoomed', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 3000 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 3000 });
+    show([frameAt(0, '/p0')], () => 'http://x/p0', { startView: { scale: 2, x: 40, y: 40 }, still: { scale: 1, x: 0, y: 0 }, pinned: ['k0'], liveOnly: ['k0'] });
+    await settleView();
+    flushSync();
+
+    expect(liveKeys()).toEqual(['k0']);
+    expect(document.querySelector('[data-testid=shell]')!.classList.contains('moving')).toBe(false);
+  });
+});
+
+describe('the areas of a canvas', () => {
+  it('carry no title: the browser tooltip would follow the pointer around', () => {
+    const frames = [frameAt(0, '/p0')];
+    show(frames, () => 'http://x/p0', { hitOf: () => ({ label: 'Select /p0', description: 'Select /p0. Double-click to edit it', enabled: true }) });
+
+    const areas = document.querySelectorAll('[data-testid=canvas-frame] [title], [data-testid=canvas-frame][title]');
+    const hit = document.querySelector('[data-testid=canvas-open]')!;
+
+    expect([...areas].map((el) => el.getAttribute('data-testid'))).toEqual([]);
+    expect(hit.getAttribute('aria-label')).toBe('Select /p0');
+    expect(hit.getAttribute('aria-description')).toBe('Select /p0. Double-click to edit it');
   });
 });
 
@@ -113,5 +140,21 @@ describe('a picture being revalidated', () => {
     expect(document.querySelector('[data-key=k0] iframe.shown')).not.toBeNull();
     expect([dimmed('k0'), badged('k0')]).toEqual([false, false]);
     expect([dimmed('k1'), badged('k1')]).toEqual([true, true]);
+  });
+});
+
+describe('a frame with no picture', () => {
+  const cardOf = (key: string) => document.querySelector(`[data-key=${key}] .card`) as HTMLElement;
+
+  it('shimmers only while its page is loading, not while it waits for room to be live', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 3000 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 3000 });
+    const frames = [frameAt(0, '/p0'), { ...frameAt(1, '/p1'), width: 40 }];
+    show(frames, (f) => `http://x${f.target}`, { snapshots: {}, minLiveWidth: 100 });
+    await settleView();
+    flushSync();
+
+    expect(cardOf('k0').dataset.state).toBe('loading');
+    expect(cardOf('k1').dataset.state).toBe('waiting');
   });
 });

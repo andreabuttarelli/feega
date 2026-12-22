@@ -222,3 +222,13 @@ describe('bridge app routes', () => {
     expect(await appsCall('/apps/run', { tool: 'POSTHOG_QUERY', arguments: { q: 1 } })).toEqual({ data: { tool: 'POSTHOG_QUERY', args: { q: 1 } } });
   });
 });
+
+describe('bridge failing route', () => {
+  it('answers 500 with the reason instead of leaving the call open', async () => {
+    open = await startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, canvasShot: async () => Promise.reject(new Error('the board is not drawn')) });
+    const reply = await fetch(`http://127.0.0.1:${open.port}/canvas-shot?target=flows`, { headers: { authorization: `Bearer ${open.token}` } });
+
+    expect(reply.status).toBe(500);
+    expect(await reply.json()).toEqual({ error: 'the board is not drawn' });
+  });
+});

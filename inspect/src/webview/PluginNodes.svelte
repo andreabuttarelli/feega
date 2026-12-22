@@ -21,6 +21,13 @@
         <Field name={node.label} px={node.value} min={node.min} max={node.max} onpreview={(v) => onsend(plugin, id, node.id, Number(v), true)} onchange={(v) => onsend(plugin, id, node.id, Number(v), false)} />
       </div>
     </div>
+  {:else if node.type === Control.Number}
+    <div class="row" data-control={node.id}>
+      <span class="label">{node.label}</span>
+      <div class="control">
+        <Field name={node.label} px={node.value} min={node.min} max={node.max} onpreview={(v) => onsend(plugin, id, node.id, Number(v), true)} onchange={(v) => onsend(plugin, id, node.id, Number(v), false)} />
+      </div>
+    </div>
   {:else if node.type === Control.Colour}
     <div class="row" data-control={node.id}>
       <span class="label">{node.label}</span>

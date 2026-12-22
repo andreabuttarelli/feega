@@ -30,6 +30,10 @@ describe('mountHtml', () => {
     expect(mountHtml('file=src%2FCard.tsx&name=Card')).toContain('<script type="module" src="/__feega/mount-module.js?file=src%2FCard.tsx&name=Card">');
   });
 
+  it('lets the editor bridge in when the page is asked to be live', () => {
+    expect(mountHtml('file=a&live=1', '', true)).not.toContain("Symbol.for('feega.nested-host')");
+  });
+
   it('has the root the component renders into', () => {
     expect(mountHtml('file=a')).toContain('<div id="root">');
   });

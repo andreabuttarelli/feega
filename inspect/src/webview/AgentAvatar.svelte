@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   import PersonaAvatar from './PersonaAvatar.svelte';
   import { Idle } from './avatar-motion';

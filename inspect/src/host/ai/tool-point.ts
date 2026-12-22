@@ -1,4 +1,5 @@
 import { isAbsolute, relative } from 'node:path';
+import { placeOfFile } from '../../agents/agent-place-kind';
 import type { AgentPoint } from '../../agents/agent-point';
 import { AgentEventKind, type AgentEvent } from './agent-session';
 
@@ -13,5 +14,8 @@ export function toolPoint(agent: string, event: AgentEvent, root: string): Agent
     return null;
   }
 
-  return { agent, file: isAbsolute(diff.path) ? relative(root, diff.path) : diff.path, label: EDITING };
+  const file = isAbsolute(diff.path) ? relative(root, diff.path) : diff.path;
+  const kept = placeOfFile(file);
+
+  return kept ? { agent, ...kept, label: EDITING } : { agent, file, label: EDITING };
 }

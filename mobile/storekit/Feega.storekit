@@ -1,0 +1,108 @@
+{
+  "identifier": "FEEGA001",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "en_US",
+    "_storefront": "USA",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [
+    {
+      "id": "6A4E1B20-3C5D-4E8F-9A10-2B7C3D4E5F60",
+      "localizations": [],
+      "name": "Feega credits",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "19.99",
+          "familyShareable": false,
+          "groupNumber": 3,
+          "internalID": "5F1A0001-0000-4000-8000-000000000001",
+          "introductoryOffer": {
+            "displayPrice": "0.00",
+            "internalID": "5F1A0001-0000-4000-8000-000000000002",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "1300 credits a month for AI and machines, shared by the whole team",
+              "displayName": "Feega credits Small",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "app.feega.mobile.credits.s.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Credits Small",
+          "subscriptionGroupID": "6A4E1B20-3C5D-4E8F-9A10-2B7C3D4E5F60",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "49.99",
+          "familyShareable": false,
+          "groupNumber": 2,
+          "internalID": "5F1A0002-0000-4000-8000-000000000001",
+          "introductoryOffer": {
+            "displayPrice": "0.00",
+            "internalID": "5F1A0002-0000-4000-8000-000000000002",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "3250 credits a month for AI and machines, shared by the whole team",
+              "displayName": "Feega credits Medium",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "app.feega.mobile.credits.m.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Credits Medium",
+          "subscriptionGroupID": "6A4E1B20-3C5D-4E8F-9A10-2B7C3D4E5F60",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "99.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "5F1A0003-0000-4000-8000-000000000001",
+          "introductoryOffer": {
+            "displayPrice": "0.00",
+            "internalID": "5F1A0003-0000-4000-8000-000000000002",
+            "numberOfPeriods": 1,
+            "paymentMode": "free",
+            "subscriptionPeriod": "P1W"
+          },
+          "localizations": [
+            {
+              "description": "6500 credits a month for AI and machines, shared by the whole team",
+              "displayName": "Feega credits Large",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "app.feega.mobile.credits.l.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Credits Large",
+          "subscriptionGroupID": "6A4E1B20-3C5D-4E8F-9A10-2B7C3D4E5F60",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

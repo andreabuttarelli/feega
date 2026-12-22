@@ -3,6 +3,7 @@ import { posix, relative, sep } from 'node:path';
 import type { UsageSite } from '../messages';
 import type { Watch } from './file-watch';
 import { scanProject } from './project-scan';
+import { textOf } from './project-text';
 
 type Edge = { from: string; line: number; reexport: boolean; clause: string };
 
@@ -132,19 +133,14 @@ async function graphOf(root: string): Promise<{ graph: Graph; texts: Map<string,
   const scan = await scanProject(root, Infinity);
   const names = scan.sources.map((full) => posixOf(relative(root, full)));
   const resolve = resolver(new Set(names), await aliasesOf(root));
-  const texts = new Map<string, string>();
   const graph: Graph = new Map();
-  await Promise.all(
-    names.map(async (name) => {
-      const text = await readFile(posix.join(posixOf(root), name), 'utf8').catch(() => '');
-      texts.set(name, text);
-    })
-  );
+  const texts = new Map(await Promise.all(names.map(async (name) => [name, await textOf(posix.join(posixOf(root), name))] as const)));
   for (const [from, text] of texts) {
     for (const { spec, edge } of edgesOf(from, text)) {
       const target = resolve(spec, from);
       if (target) {
-        graph.set(target, [...(graph.get(target) ?? []), edge]);
+        const known = graph.get(target);
+        known ? known.push(edge) : graph.set(target, [edge]);
       }
     }
   }

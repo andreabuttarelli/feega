@@ -69,7 +69,8 @@
     grid.querySelector<HTMLButtonElement>('.icon-tile')?.focus();
   }
 
-  const pickHit = (hit: IconHit) => (hit.source === IconSource.Library ? useLibrary(hit.name) : useRemote(hit.name));
+  let replacing = $state(false);
+  const pickHit = (hit: IconHit) => ((replacing = false), hit.source === IconSource.Library ? useLibrary(hit.name) : useRemote(hit.name));
   const useLibrary = (name: string) => toHost({ kind: ToHost.IconSwap, at, name });
   const useRemote = (name: string) => toHost({ kind: ToHost.IconGet, at, name, size: ICON_SIZE, stroke: ICON_STROKE, inner: pick.inner });
   const apply = () => toHost({ kind: ToHost.IconMarkup, at, markup: code, inner: pick.inner });
@@ -83,7 +84,7 @@
 </script>
 
 <div class="actions" data-testid="icon-actions">
-  <Popover.Root onOpenChange={(open) => open && search(query)}>
+  <Popover.Root bind:open={replacing} onOpenChange={(open) => open && search(query)}>
     <Popover.Trigger class="action" data-field="icon-replace">Replace icon…</Popover.Trigger>
     <Popover.Portal>
       <Popover.Content class="picker-popover icon-popover" side="left" sideOffset={8} collisionPadding={8}>

@@ -1,153 +1,146 @@
-import { Check, Clock, RefreshCw, Undo2, X } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useTransport } from '../../src/transport/context';
-import { ProposalState, Verdict, type Proposal } from '../../src/transport/types';
-import { color, font, radius, space } from '../../src/theme';
+import { Check, Clock, Pencil, Undo2, X } from 'lucide-react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { useApp } from '../../src/app-state';
+import { Column } from '../../src/layout';
+import { Feel, feel } from '../../src/haptics';
+import { shortYes } from '../../src/swipes/cards';
+import { Decision } from '../../../packages/swipe-model/src';
+import { color, radius, space, type } from '../../src/theme';
+import { Avatar } from '../../src/ui/Avatar';
+import { Centered } from '../../src/ui/Centered';
+import { Body, Screen } from '../../src/ui/kit/Screen';
+import { HeaderAction, Lead } from '../../src/ui/kit/Header';
+import { EmptyState } from '../../src/ui/kit/States';
+import { UNDO_WINDOW_MS, useDeck } from '../../src/ui/DeckProvider';
 import { SwipeCard, type CardHandle } from '../../src/ui/SwipeCard';
+import { Button, ButtonLook } from '../../src/ui/Button';
+import { TweakSheet } from '../../src/ui/TweakSheet';
 
-const UNDO_WINDOW_MS = 4000;
 const STACK_SHOWN = 3;
-const BEHIND_SCALE_STEP = 0.035;
-const BEHIND_LIFT_PX = 10;
-const STACK_FOOT_PX = 14;
+const BEHIND_LIFT_PX = 8;
+const ICON = 22;
 const MIN_TO_DEFER = 2;
-const ACTION_SIZE = 48;
+const ACTION_SIZE = 56;
+const PRIMARY_SIZE = 56;
 
-const VERDICT_LABEL: Record<Verdict, string> = {
-  [Verdict.Accept]: 'accept',
-  [Verdict.Discard]: 'discard',
-  [Verdict.Redo]: 'request'
-};
-
-type Decision = { proposal: Proposal; verdict: Verdict; timer: ReturnType<typeof setTimeout> };
-
-export default function Swipes() {
-  const transport = useTransport();
-  const [queue, setQueue] = useState<Proposal[]>([]);
-  const [total, setTotal] = useState(0);
-  const [lead, setLead] = useState<Decision | null>(null);
-  const card = useRef<CardHandle>(null);
-  const latest = useRef({ queue, lead });
-  latest.current = { queue, lead };
+function Countdown() {
+  const left = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    transport.proposals().then((all) => {
-      const ready = all.filter((p) => p.state === ProposalState.Ready);
-      setQueue(ready);
-      setTotal(ready.length);
-    });
-  }, [transport]);
+    Animated.timing(left, { toValue: 0, duration: UNDO_WINDOW_MS, easing: Easing.linear, useNativeDriver: false }).start();
+  }, [left]);
 
-  const commit = (proposal: Proposal, verdict: Verdict) => {
-    transport.decide(proposal.id, verdict);
-    setLead((current) => (current?.proposal.id === proposal.id ? null : current));
-  };
+  return <Animated.View style={[styles.countdown, { width: left.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />;
+}
 
-  const decided = (verdict: Verdict) => {
-    const { queue: waiting, lead: previous } = latest.current;
-    const proposal = waiting[0];
-    setQueue((current) => current.slice(1));
-    if (previous) {
-      clearTimeout(previous.timer);
-      transport.decide(previous.proposal.id, previous.verdict);
-    }
+export default function Swipes() {
+  const { connected } = useApp();
+  const deck = useDeck();
+  const card = useRef<CardHandle>(null);
+  const [cramped, setCramped] = useState(false);
+  const { top, behind } = deck;
+  const { done, total } = deck.progress;
+  const decided = (decision: Decision) => deck.decide(decision);
 
-    if (verdict === Verdict.Redo) {
-      commit(proposal, verdict);
-      setLead(null);
-
-      return;
-    }
-
-    setLead({ proposal, verdict, timer: setTimeout(() => commit(proposal, verdict), UNDO_WINDOW_MS) });
-  };
-
-  const undo = () => {
-    if (!lead) {
-      return;
-    }
-
-    clearTimeout(lead.timer);
-    setQueue((current) => [lead.proposal, ...current]);
-    setLead(null);
-  };
-
-  const defer = () => setQueue((current) => [...current.slice(1), current[0]]);
-
-  const top = queue[0];
-  const progress = total > 0 ? Math.min(100, ((total - queue.length + (queue.length > 0 ? 1 : 0)) / total) * 100) : 0;
+  const actions = [
+    <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>
+      <Clock size={ICON} color={behind.length < MIN_TO_DEFER - 1 ? color.text3 : color.text} />
+    </HeaderAction>
+  ];
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.head}>
-        <View style={styles.track}>
-          <View style={[styles.fill, { width: `${progress}%` }]} />
-        </View>
-        {queue.length > 0 ? <Text style={styles.count}>{queue.length} left</Text> : null}
-      </View>
-      {top ? (
-        <>
-          <View style={styles.stack}>
-            {queue
-              .slice(0, STACK_SHOWN)
-              .map((proposal, depth) => ({ proposal, depth }))
-              .slice(1)
-              .reverse()
-              .map(({ proposal, depth }) => (
-                <View key={proposal.id} pointerEvents="none" style={[styles.behind, { transform: [{ translateY: depth * BEHIND_LIFT_PX }, { scale: 1 - depth * BEHIND_SCALE_STEP }] }]} />
-              ))}
-            <SwipeCard key={top.id} ref={card} proposal={top} onDecide={decided} />
+    <Screen title="swipes" lead={Lead.None} actions={top ? actions : []} body={Body.Fixed}>
+      <Centered width={Column.Form} style={styles.screen}>
+        {top ? (
+          <>
+            <View style={styles.head}>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${((done + 1) / total) * 100}%` }]} />
+              </View>
+              <Text style={styles.count}>{done + 1} of {total}</Text>
+            </View>
+            {deck.canUndo ? (
+              <Pressable style={styles.undo} onPress={() => (feel(Feel.Select), deck.undo())} accessibilityRole="button" accessibilityLabel="Undo">
+                <Countdown key={done} />
+                <Undo2 size={14} color={color.text} />
+                <Text style={styles.undoText}>Undo</Text>
+              </Pressable>
+            ) : null}
+            <View style={styles.stack}>
+              {behind
+                .slice(0, STACK_SHOWN - 1)
+                .map((each, at) => ({ each, depth: at + 1 }))
+                .reverse()
+                .map(({ each, depth }) => (
+                  <View key={each.id} pointerEvents="none" style={[styles.behind, { top: -depth * BEHIND_LIFT_PX, left: depth * BEHIND_LIFT_PX, right: depth * BEHIND_LIFT_PX }]} />
+                ))}
+              <SwipeCard key={top.id} ref={card} card={top} proposal={deck.proposalOf(top.id)} onDecide={decided} />
+            </View>
+            <View style={styles.actions}>
+              <Pressable style={styles.round} onPress={() => card.current?.fling(Decision.No)} accessibilityRole="button" accessibilityLabel="No">
+                <X size={ICON} color={color.text} />
+              </Pressable>
+              <Pressable style={styles.primary} onPress={() => card.current?.fling(Decision.Yes)} accessibilityRole="button" accessibilityLabel="Yes">
+                <Check size={ICON} color={color.primaryInk} />
+                <Text style={styles.primaryText} numberOfLines={cramped ? 1 : 2} onTextLayout={(event) => event.nativeEvent.lines.length > 1 && setCramped(true)}>{cramped ? shortYes(top.kind) : top.yesLabel}</Text>
+              </Pressable>
+              <Pressable style={styles.round} onPress={() => card.current?.fling(Decision.Change)} accessibilityRole="button" accessibilityLabel="Change">
+                <Avatar name={top.agent} size={ACTION_SIZE - space.s3} />
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <EmptyState
+            title="Nothing new right now"
+            note="Proposals and agent runs waiting for your review show up here."
+            action={connected ? undefined : { label: 'Connect a computer', onPress: () => router.push('/connect') }}
+          />
+        )}
+        {deck.trouble ? (
+          <Pressable style={styles.trouble} onPress={deck.dismissTrouble} accessibilityRole="alert" accessibilityLabel="Dismiss">
+            <Text style={styles.troubleText}>Could not apply it: {deck.trouble}</Text>
+          </Pressable>
+        ) : null}
+        {deck.confirming && top ? (
+          <View style={styles.confirm}>
+            <Text style={styles.confirmText}>{top.yesLabel}? This leaves your computer.</Text>
+            <View style={styles.confirmRow}>
+              <View style={styles.half}>
+                <Button label="Not now" look={ButtonLook.Secondary} onPress={deck.cancel} />
+              </View>
+              <View style={styles.half}>
+                <Button label="Yes, do it" look={ButtonLook.Primary} onPress={deck.confirm} />
+              </View>
+            </View>
           </View>
-          <View style={styles.actions}>
-            <Pressable style={styles.circle} onPress={() => card.current?.fling(Verdict.Discard)} accessibilityLabel="Discard">
-              <X size={18} color={color.text2} />
-            </Pressable>
-            <Pressable style={[styles.circle, queue.length < MIN_TO_DEFER && styles.disabled]} disabled={queue.length < MIN_TO_DEFER} onPress={defer} accessibilityLabel="Decide later">
-              <Clock size={16} color={color.text2} />
-            </Pressable>
-            <Pressable style={styles.primary} onPress={() => card.current?.fling(Verdict.Accept)} accessibilityLabel="Accept">
-              <Check size={16} color={color.panel} />
-              <Text style={styles.primaryText}>Apply changes</Text>
-            </Pressable>
-            <Pressable style={styles.circle} onPress={() => card.current?.fling(Verdict.Redo)} accessibilityLabel="Another version">
-              <RefreshCw size={16} color={color.text2} />
-            </Pressable>
-          </View>
-        </>
-      ) : (
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>Nothing new right now</Text>
-          <Text style={styles.emptyHint}>Proposals and agent runs waiting for your review show up here.</Text>
-        </View>
-      )}
-      {lead ? (
-        <Pressable style={styles.undo} onPress={undo}>
-          <Undo2 size={12} color={color.text2} />
-          <Text style={styles.undoText}>Undo {VERDICT_LABEL[lead.verdict]}</Text>
-        </Pressable>
-      ) : null}
-    </ScrollView>
+        ) : null}
+        {deck.changing ? <TweakSheet about={deck.changing.title} onClose={deck.closeChange} onSend={deck.say} /> : null}
+      </Centered>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.dialog },
-  content: { gap: space.s4, paddingHorizontal: space.s4, paddingTop: space.s1 + space.s3, paddingBottom: space.s6 },
+  screen: { gap: space.s4, paddingHorizontal: space.gutter, paddingBottom: space.s4 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
-  track: { flex: 1, height: 4, overflow: 'hidden', borderRadius: radius.full, backgroundColor: color.divider },
-  fill: { height: 4, borderRadius: radius.full, backgroundColor: color.text },
-  count: { color: color.text2, fontSize: font.sm, fontWeight: '500' },
-  stack: { paddingBottom: STACK_FOOT_PX },
-  behind: { position: 'absolute', top: 0, left: 0, right: 0, bottom: STACK_FOOT_PX, borderRadius: radius.card, backgroundColor: color.deckBehind, borderWidth: 1, borderColor: color.divider },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingTop: space.s1 },
-  circle: { width: ACTION_SIZE, height: ACTION_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.panel, borderWidth: 1, borderColor: color.divider, boxShadow: '0 2px 8px rgba(0,0,0,0.1)' },
-  disabled: { opacity: 0.4 },
-  primary: { flex: 1, height: ACTION_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: space.s5, borderRadius: radius.full, backgroundColor: color.text, boxShadow: '0 4px 14px rgba(0,0,0,0.2)' },
-  primaryText: { color: color.panel, fontSize: 14, fontWeight: '600', letterSpacing: -0.14 },
-  empty: { alignItems: 'center', gap: 10, paddingVertical: 56, paddingHorizontal: 28, borderRadius: radius.card, backgroundColor: color.panel, borderWidth: 1, borderColor: color.divider },
-  emptyTitle: { color: color.text, fontSize: font.body, fontWeight: '600', letterSpacing: -0.15 },
-  emptyHint: { maxWidth: 300, color: color.text3, fontSize: font.xs, lineHeight: 16.5, textAlign: 'center' },
-  undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 4, height: 24, paddingHorizontal: 10, borderWidth: 1, borderColor: color.divider, borderRadius: radius.full, backgroundColor: color.panel },
-  undoText: { color: color.text2, fontSize: font.xs }
+  track: { flex: 1, height: space.s1, overflow: 'hidden', borderRadius: radius.full, backgroundColor: color.divider },
+  fill: { height: space.s1, borderRadius: radius.full, backgroundColor: color.text },
+  half: { flex: 1 },
+  confirm: { gap: space.s3, padding: space.s4, borderRadius: radius.lg, backgroundColor: color.card },
+  confirmText: type.body,
+  confirmRow: { flexDirection: 'row', gap: space.s3 },
+  count: { ...type.small, color: color.text2 },
+  stack: { flex: 1 },
+  behind: { position: 'absolute', bottom: BEHIND_LIFT_PX, borderRadius: radius.lg, backgroundColor: color.tile },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
+  round: { width: PRIMARY_SIZE, height: PRIMARY_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
+  primary: { flex: 1, height: PRIMARY_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s2, borderRadius: radius.full, backgroundColor: color.primary },
+  primaryText: { ...type.label, color: color.primaryInk },
+  countdown: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: color.lineStrong },
+  undo: { overflow: 'hidden', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.dialog },
+  undoText: type.small,
+  trouble: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.statusBg },
+  troubleText: { ...type.small, color: color.statusInk }
 });

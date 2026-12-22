@@ -1,3 +1,4 @@
+import { numberOf } from '@feega/live-edit/known-values';
 export type Vec = { x: number; y: number };
 
 type Segment = { start: number; end: number; tangentStart: Vec; tangentEnd: Vec };
@@ -19,7 +20,7 @@ const VERTEX_BYTES = 12;
 const SEGMENT_BYTES = 28;
 const DIGITS = 100;
 
-const round = (n: number) => Math.round(n * DIGITS) / DIGITS;
+const round = (n: number) => Math.round(numberOf(n) * DIGITS) / DIGITS;
 
 function networkOf(blob: Uint8Array): Network | null {
   const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength);

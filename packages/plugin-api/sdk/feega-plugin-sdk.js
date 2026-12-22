@@ -7,7 +7,21 @@ function lockdown(scope, names = LOCKED_GLOBALS) {
     }
   }
 }
-var LOCKDOWN_SOURCE = `(${lockdown.toString()})(self, ${JSON.stringify(LOCKED_GLOBALS)});`;
+function instrument(scope) {
+  const send = (notice) => scope.postMessage(notice);
+  const text = (value) => value instanceof Error ? value.message : String(value);
+  for (const level of ["log", "info", "warn", "error"]) {
+    const original = scope.console[level].bind(scope.console);
+    scope.console[level] = (...args) => {
+      send({ type: "log", level, text: args.map(text).join(" ") });
+      original(...args);
+    };
+  }
+  scope.addEventListener("error", (event) => send({ type: "error", text: event.message }));
+  scope.addEventListener("unhandledrejection", (event) => send({ type: "error", text: text(event.reason) }));
+  scope.addEventListener("message", (event) => event.data?.type === "ping" && send({ type: "pong" }));
+}
+var LOCKDOWN_SOURCE = `(${lockdown.toString()})(self, ${JSON.stringify(LOCKED_GLOBALS)});(${instrument.toString()})(self);`;
 
 // src/client.ts
 function createApi(port) {
@@ -15,6 +29,9 @@ function createApi(port) {
   const waiting = /* @__PURE__ */ new Map();
   const listeners = /* @__PURE__ */ new Map();
   port.listen((message) => {
+    if (message.type === "ping") {
+      return;
+    }
     if (message.type === "signal") {
       listeners.get(message.signal)?.forEach((listener) => listener(message.payload));
       return;

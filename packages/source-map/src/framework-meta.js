@@ -152,7 +152,28 @@ const READERS = [
   { read: vueSource, exact: false }
 ];
 
+const watchers = new WeakMap();
+
+function changedSince(doc) {
+  let watch = watchers.get(doc);
+  if (!watch) {
+    watch = { dirty: true, observer: null };
+    watch.observer = new doc.defaultView.MutationObserver(() => (watch.dirty = true));
+    watch.observer.observe(doc.body, { childList: true, subtree: true });
+    watchers.set(doc, watch);
+  }
+
+  const changed = watch.dirty || watch.observer.takeRecords().length > 0;
+  watch.dirty = false;
+
+  return changed;
+}
+
 export function stampSources(doc) {
+  if (!changedSince(doc)) {
+    return;
+  }
+
   for (const element of doc.body.querySelectorAll(`*:not([${SOURCE_ATTR}])`)) {
     if (element.parentElement?.closest(`[${ICON_ATTR}]`)) {
       continue;

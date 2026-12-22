@@ -4,6 +4,7 @@ import { previewStoreOf } from './previews';
 import { memoryBucket } from './memory-bucket';
 import { roomOfCode, tokenExpiry } from './signed';
 import { GitHubStatus, Readability } from './github';
+import { GithubRefusal } from '$lib/server/cloud-sandbox/save-out';
 
 const SECRET = 's';
 const HTTP_OK = 200;
@@ -187,6 +188,45 @@ describe('repo', () => {
 
   it('refuses a name that is not owner/name', async () => {
     expect((await cloudApi.repo(callOf(), at('/api/cloud/repo?repo=../x'))).status).toBe(400);
+  });
+});
+
+describe('pull request', () => {
+  const body = { repo: 'ada/site', ref: 'main', commit: 'c0', files: { 'a.txt': 'x' }, patch: 'diff' };
+
+  function hubOpening(sent: { id: string }[], failure?: Error): Hub {
+    return {
+      ...hubReading(['ada/site']),
+      pullRequest: async ({ id }: { id: string }) => {
+        sent.push({ id });
+        if (failure) {
+          throw failure;
+        }
+
+        return 'https://github.com/ada/site/pull/1';
+      }
+    } as unknown as Hub;
+  }
+
+  it('names the branch after the edit, so a retry finds its own branch', async () => {
+    const sent: { id: string }[] = [];
+    const hub = hubOpening(sent);
+
+    await cloudApi.pull(callOf({ hub }), at('/api/cloud/pull'), body);
+    await cloudApi.pull(callOf({ hub }), at('/api/cloud/pull'), body);
+    await cloudApi.pull(callOf({ hub }), at('/api/cloud/pull'), { ...body, files: { 'a.txt': 'y' } });
+
+    expect(sent[0].id).toBe(sent[1].id);
+    expect(sent[2].id).not.toBe(sent[0].id);
+  });
+
+  it('says plainly when the branch moved, with a way on', async () => {
+    const moved = new GitHubStatus(422, 'GitHub PATCH: 422', GithubRefusal.Moved);
+
+    const response = await cloudApi.pull(callOf({ hub: hubOpening([], moved) }), at('/api/cloud/pull'), body);
+
+    expect(response.status).toBe(409);
+    expect(await response.text()).toMatch(/changed on GitHub.*merge it/);
   });
 });
 

@@ -16,9 +16,9 @@ const NO_ANSWER = 'the page did not answer the capture';
 
 type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
 
-type Answer = { origin?: string; branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; geometry?: Geometry; ok?: boolean; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
+type Answer = { inner?: { selector: string; top: number; left: number }[]; origin?: string; branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; geometry?: Geometry; ok?: boolean; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
 
-export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[]; paths?: string[] };
+export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[]; paths?: string[]; bare?: boolean };
 
 export type FullShot = { snap: Snap } | { reason: string };
 
@@ -65,18 +65,18 @@ function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = 
   });
 }
 
-export async function shotOf(frame: HTMLIFrameElement): Promise<string | null> {
-  const answer = await ask(frame, {}, SHOT_TIMEOUT_MS);
+export async function shotOf(frame: HTMLIFrameElement, scale?: number): Promise<string | null> {
+  const answer = await ask(frame, scale ? { scale } : {}, SHOT_TIMEOUT_MS);
 
   return answer?.png ? `${PNG_PREFIX}${answer.png}` : null;
 }
 
-export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight, sources, paths }: FullShotAsk): Promise<FullShot> {
-  const answer = await ask(frame, { full: true, scale, maxHeight, sources, paths }, FULL_SHOT_TIMEOUT_MS);
+export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight, sources, paths, bare }: FullShotAsk): Promise<FullShot> {
+  const answer = await ask(frame, { full: true, scale, maxHeight, sources, paths, bare }, FULL_SHOT_TIMEOUT_MS);
   if (!answer) {
     return { reason: NO_WINDOW };
   }
-  if (!answer.png) {
+  if (answer.png === undefined || (!answer.png && !bare)) {
     return { reason: answer.error ?? 'the page returned no picture' };
   }
 
@@ -95,5 +95,5 @@ export async function replayOnFrame(frame: HTMLIFrameElement, step: object, time
     return { ok: false, error: NO_WINDOW };
   }
 
-  return { ok: answer.ok !== false, ...(answer.url ? { url: answer.origin ? routeFromFrame(answer.origin, answer.url) : answer.url } : {}), ...(answer.rect ? { rect: answer.rect } : {}), ...(answer.hit ? { hit: answer.hit } : {}), ...(answer.toggle ? { toggle: answer.toggle } : {}), ...(answer.scrollY === undefined ? {} : { scrollY: answer.scrollY }), ...(answer.elements ? { elements: answer.elements, title: answer.title ?? '', text: answer.text ?? '' } : {}) };
+  return { ok: answer.ok !== false, ...(answer.error ? { error: answer.error } : {}), ...(answer.url ? { url: answer.origin ? routeFromFrame(answer.origin, answer.url) : answer.url } : {}), ...(answer.rect ? { rect: answer.rect } : {}), ...(answer.hit ? { hit: answer.hit } : {}), ...(answer.toggle ? { toggle: answer.toggle } : {}), ...(answer.scrollY === undefined ? {} : { scrollY: answer.scrollY }), ...(answer.inner ? { inner: answer.inner } : {}), ...(answer.elements ? { elements: answer.elements, title: answer.title ?? '', text: answer.text ?? '' } : {}) };
 }

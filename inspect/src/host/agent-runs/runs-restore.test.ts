@@ -29,8 +29,9 @@ function project() {
   const saved = join(parent, 'runs');
   const posts: RunView[][] = [];
   let ids = 0;
-  const open = () =>
+  const open = (alive?: (chat: string) => boolean) =>
     agentRuns({
+      alive,
       worktrees: gitWorktrees(root, ENV),
       store: fileRunStore(saved, root),
       base: async () => head,
@@ -80,6 +81,60 @@ describe('runs that outlive the editor', () => {
 
     expect(t.view('run1')).toMatchObject({ status: RunStatus.Review, summary: 'Green.' });
     expect(t.view('run1')!.files).toHaveLength(1);
+  });
+
+  it('comes back interrupted when the agent did not survive the restart, and nothing starts it again', async () => {
+    const t = project();
+    const first = t.open();
+    const checkout = (await first.begin('Claude Code', 'redden'))!;
+    first.attach('run1', 'chat-1');
+    first.began('chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), '.card {\n  color: green;\n}\n');
+    await first.closeAll(everything);
+
+    const second = t.open(() => false);
+    await second.restored();
+
+    expect(t.view('run1')).toMatchObject({ status: RunStatus.Interrupted, chat: 'chat-1', prompt: 'redden', branch: checkout.branch });
+    expect(t.view('run1')!.note).toMatch(/host restarted.*nothing was started again/i);
+    expect(existsSync(checkout.dir)).toBe(true);
+    expect(readFileSync(join(checkout.dir, 'src/card.css'), 'utf8')).toContain('green');
+  });
+
+  it('stays interrupted across a second restart, and can be discarded but not applied', async () => {
+    const t = project();
+    const first = t.open();
+    await first.begin('Claude Code', 'redden');
+    first.attach('run1', 'chat-1');
+    first.began('chat-1');
+    await first.closeAll(everything);
+    const second = t.open(() => false);
+    await second.restored();
+    await second.closeAll(everything);
+
+    const third = t.open(() => true);
+    await third.restored();
+    await third.approve('run1');
+
+    expect(t.view('run1')!.status).toBe(RunStatus.Interrupted);
+
+    await third.reject('run1');
+
+    expect(third.list()).toEqual([]);
+  });
+
+  it('keeps a run working when its agent is still alive after the restart', async () => {
+    const t = project();
+    const first = t.open();
+    await first.begin('Claude Code', 'redden');
+    first.attach('run1', 'chat-1');
+    first.began('chat-1');
+    await first.closeAll(everything);
+
+    const second = t.open((chat) => chat === 'chat-1');
+    await second.restored();
+
+    expect(t.view('run1')!.status).toBe(RunStatus.Working);
   });
 
   it('is not swept away as a leftover worktree', async () => {

@@ -72,6 +72,7 @@ function setup({ git = true, leftover = false } = {}) {
     warn: async () => false,
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
+    awakeHolder: { hold: () => () => undefined },
     chatImagesDir: join(parent, 'images'),
     git: (root: string) => nodeGit(root, ENV),
     ...(git ? { sessionRepo: (root: string) => gitRepo(root, ENV), agentWorktrees: (root: string) => gitWorktrees(root, ENV) } : {}),

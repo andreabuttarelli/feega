@@ -28,3 +28,11 @@ Proposals are JSON files in `.feega/proposals/` in your project. Accepted and di
 An agent that made a variant with `feega_variant create` and `feega_variant write` offers it with `feega_proposal create`: the variant id, its own name and one line. `feega_proposal list` shows every proposal and its state: ready, accepted, discarded or failed.
 
 Agents can also wake on their own and leave a proposal without being asked: see [Proactive agents](/editing/proactive-agents/).
+
+## Undo a decision
+
+After Accept or Discard, Swipe lets you undo it. Undo of Accept puts the files back as they were, only if nobody changed them since. If a file moved, Feega names it and changes nothing. Undo of Discard brings the variant back. Both return the proposal to ready.
+
+## Messages to approve
+
+An agent can write an email for you with `feega_outbox prepare`: a title in plain words, the recipient, the subject and the text. Nothing is sent. The message waits in `.feega/outbox/` and shows in Swipe as a card you can edit. It goes out through your connected Gmail only when you say yes, and once: if the app closes in the middle, the message is marked as unknown and Feega never sends it again on its own. The agent cannot send it.

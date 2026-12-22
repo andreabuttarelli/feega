@@ -15,7 +15,7 @@ export enum Standing {
 
 export type SweepDeps = { alive: (pid: number) => boolean; now: () => number };
 
-export type Survey = { live: RunMeta[]; finished: RunMeta[] };
+export type Survey = { live: RunMeta[]; finished: RunMeta[]; interrupted: RunMeta[] };
 
 export const pidAlive = (pid: number): boolean => {
   try {
@@ -50,7 +50,7 @@ const orphaned = (files: RunFiles, deps: SweepDeps): boolean => {
 };
 
 export const sweepRuns = (dir: string, deps: SweepDeps): Survey => {
-  const survey: Survey = { live: [], finished: [] };
+  const survey: Survey = { live: [], finished: [], interrupted: [] };
 
   for (const chat of chatsIn(dir)) {
     const files = filesOf(dir, chat);
@@ -73,6 +73,7 @@ export const sweepRuns = (dir: string, deps: SweepDeps): Survey => {
       continue;
     }
 
+    meta.phase === RunPhase.Idle || survey.interrupted.push(meta);
     eraseRun(files);
   }
 

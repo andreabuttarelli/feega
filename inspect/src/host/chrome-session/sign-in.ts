@@ -114,7 +114,7 @@ export function signIn(deps: SignInDeps) {
     const mine = ++attempt;
     busy = browser;
     await publish();
-    const found = await raced(readSignIn({ home: deps.home, browser, hostname: url.hostname, password: deps.password, keys: deps.keys })).catch(() => Problem.Failed);
+    const found = await raced(readSignIn({ home: deps.home, browser, hostname: url.hostname, password: deps.password, keys: deps.keys })).catch((): Problem.Failed => Problem.Failed);
     if (mine !== attempt) {
       return;
     }

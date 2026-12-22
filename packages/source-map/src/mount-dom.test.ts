@@ -2,8 +2,8 @@ import { JSDOM } from 'jsdom';
 import { describe, expect, it } from 'vitest';
 import { startDomMount, svelteMount, vueMount } from './mount-dom.js';
 
-function setup() {
-  const win = new JSDOM('<!doctype html><body><div id="root"></div></body>', { pretendToBeVisual: true }).window;
+function setup(url = 'http://localhost/') {
+  const win = new JSDOM('<!doctype html><body><div id="root"></div></body>', { pretendToBeVisual: true, url }).window;
   const posted: Record<string, unknown>[] = [];
   Object.defineProperty(win, 'parent', { value: { postMessage: (data: Record<string, unknown>) => posted.push(data) } });
   const drawn: { html: string; props: unknown }[] = [];
@@ -94,5 +94,20 @@ describe('the framework mounters', () => {
     const lib = { createRawSnippet: () => { throw new Error('no snippet wanted'); }, mount: () => 'instance', unmount: () => undefined };
 
     expect(() => svelteMount(lib, {})(null as unknown as Element, { a: 1 })()).not.toThrow();
+  });
+});
+
+describe('a row of variants asked for in the address', () => {
+  const VARIANTS = encodeURIComponent(JSON.stringify([{ name: 'Primary', props: { label: 'A' } }, { name: 'Ghost', props: { label: 'B' } }]));
+
+  it('mounts one instance for each variant with its name under it', () => {
+    const { start, win, drawn } = setup(`http://localhost/m?variants=${VARIANTS}&row=1&width=300`);
+    start();
+    const cells = [...win.document.querySelectorAll('[data-feega-variant]')];
+
+    expect(cells.map((cell) => cell.getAttribute('data-feega-variant'))).toEqual(['Primary', 'Ghost']);
+    expect(cells.map((cell) => cell.lastElementChild?.textContent)).toEqual(['Primary', 'Ghost']);
+    expect(drawn.map((one) => (one.props as { label: string }).label)).toEqual(['A', 'B']);
+    expect(cells[0].getAttribute('style')).toContain('width: 300px');
   });
 });

@@ -1,3 +1,5 @@
+import { refusalOf } from '$lib/server/cloud-sandbox/github-write';
+import { GithubRefusal } from '$lib/server/cloud-sandbox/save-out';
 import type { Grant } from './grant-cookie';
 
 type Send = typeof fetch;
@@ -56,7 +58,8 @@ export class RepoRefused extends Error {
 export class GitHubStatus extends Error {
   constructor(
     readonly status: number,
-    message: string
+    message: string,
+    readonly refusal: GithubRefusal = GithubRefusal.Other
   ) {
     super(message);
   }
@@ -99,7 +102,7 @@ type GrantRequest = { clientId: string; secret: string; code: string; send?: Sen
 
 export const grantOf = ({ clientId, secret, code, send = fetch, now = Date.now }: GrantRequest): Promise<Grant> => exchange({ client_id: clientId, client_secret: secret, code }, send, now);
 
-type KeeperOptions = { grant: Grant; app: { clientId: string; secret: string }; send?: Send; now?: Clock; onRenew?: (grant: Grant) => void };
+type KeeperOptions = { grant: Grant; app: { clientId: string; secret: string }; send?: Send; now?: Clock; onRenew?: (grant: Grant) => void | Promise<void> };
 
 export function keeperOf({ grant, app, send = fetch, now = Date.now, onRenew = () => {} }: KeeperOptions): Keeper {
   let held = grant;
@@ -107,7 +110,7 @@ export function keeperOf({ grant, app, send = fetch, now = Date.now, onRenew = (
 
   async function refresh() {
     held = await exchange({ client_id: app.clientId, client_secret: app.secret, grant_type: 'refresh_token', refresh_token: held.refreshToken }, send, now);
-    onRenew(held);
+    await onRenew(held);
     return held.token;
   }
 
@@ -170,7 +173,8 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
       return response;
     }
 
-    throw (await refusal(response, installUrl)) ?? new GitHubStatus(response.status, `GitHub ${method} ${path.split('?')[0]}: ${response.status}`);
+    const said = await response.clone().json().catch(() => ({}));
+    throw (await refusal(response, installUrl)) ?? new GitHubStatus(response.status, `GitHub ${method} ${path.split('?')[0]}: ${response.status}`, refusalOf(response.status, String(said?.message ?? '')));
   }
 
   const read = async (path: string): Promise<Payload> => (await call('GET', path)).json();
@@ -196,6 +200,16 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     return (await pages('/user/installations', 'installations')).map((i: Payload) => i.id);
   }
 
+  async function installationPages(): Promise<{ id: number; url: string; owner: string }[]> {
+    return (await pages('/user/installations', 'installations')).map((i: Payload) => ({ id: i.id as number, url: i.html_url as string, owner: (i.account?.login ?? '') as string }));
+  }
+
+  async function ownerId(login: string): Promise<number | null> {
+    const response = await answer('GET', `/users/${encodeURIComponent(login)}`);
+
+    return response.ok ? ((await response.json()).id as number) : null;
+  }
+
   async function account() {
     const { id, login, avatar_url } = await read('/user');
     return { githubUserId: id as number, login: login as string, avatar: (avatar_url ?? '') as string, installationIds: await installationIds() };
@@ -208,8 +222,14 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
   }
 
   async function branches(repo: string) {
-    const list = await read(`/repos/${repo}/branches?per_page=${PAGE_SIZE}`);
-    return list.map((b: Payload) => b.name);
+    const names: string[] = [];
+    for (let page = 1; ; page++) {
+      const batch = await read(`/repos/${repo}/branches?per_page=${PAGE_SIZE}&page=${page}`);
+      names.push(...batch.map((b: Payload) => b.name));
+      if (batch.length < PAGE_SIZE) {
+        return names;
+      }
+    }
   }
 
   async function canRead(repo: string) {
@@ -259,6 +279,19 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     return { path, mode: FILE_MODE, type: 'blob', sha };
   }
 
+  async function branchMade(repo: string, head: string, sha: string): Promise<boolean> {
+    try {
+      await write(`/repos/${repo}/git/refs`, { ref: `refs/heads/${head}`, sha });
+    } catch (error) {
+      if (error instanceof GitHubStatus && error.refusal === GithubRefusal.Exists) {
+        return false;
+      }
+      throw error;
+    }
+
+    return true;
+  }
+
   async function pullRequest({ repo, ref, commit, id, files, title, body }: PullRequest) {
     const base = ref || (await read(`/repos/${repo}`)).default_branch;
     const parent = commit ?? (await headOf(repo, base));
@@ -267,7 +300,12 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     const changed = await write(`/repos/${repo}/git/trees`, { base_tree: tree.sha, tree: entries });
     const made = await write(`/repos/${repo}/git/commits`, { message: title, tree: changed.sha, parents: [parent] });
     const head = `${BRANCH_PREFIX}${id}`;
-    await write(`/repos/${repo}/git/refs`, { ref: `refs/heads/${head}`, sha: made.sha });
+    if (!(await branchMade(repo, head, made.sha))) {
+      const open = await pullOf(repo, head);
+      if (open) {
+        return open.url;
+      }
+    }
     const pull = await write(`/repos/${repo}/pulls`, { title, head, base, body });
 
     return pull.html_url;
@@ -315,5 +353,5 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true });
   }
 
-  return { token: keeper.current, user, account, createRepo, startHistory, repos, canRead, permissionsOf, branches, pullOf, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
+  return { token: keeper.current, user, account, installationPages, ownerId, createRepo, startHistory, repos, canRead, permissionsOf, branches, pullOf, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
 }

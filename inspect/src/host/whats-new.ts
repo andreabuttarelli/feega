@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { feegaHome } from './feega-home';
 
 export const CHANGELOG_URL = 'https://www.feega.app/changelog';
 export const NPM_LATEST_URL = 'https://registry.npmjs.org/feega/latest';
@@ -111,7 +111,7 @@ export const globalStateNoticeStore = (state: { get: (key: string) => unknown; u
   write: (next) => Promise.resolve(state.update(GLOBAL_KEY, next))
 });
 
-export const fileNoticeStore = (path: string = join(homedir(), NOTICES_FILE)): NoticeStore => ({
+export const fileNoticeStore = (path: string = join(feegaHome(), NOTICES_FILE)): NoticeStore => ({
   read: async () => {
     try {
       return JSON.parse(readFileSync(path, 'utf8'));

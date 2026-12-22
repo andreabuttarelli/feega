@@ -44,7 +44,7 @@ export const pageDevices = (route: string, extraDevices: ExtraDevices = {}): Dev
 
 export const focusedKey = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string => (selected !== null && pageKeys(route, extraDevices).includes(selected) ? selected : frameKey(route, Size.Desktop));
 
-export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string[] => [...new Set([focusedKey(route, selected, extraDevices), ...loadKeys(route, extraDevices)])];
+export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string[] => [focusedKey(route, selected, extraDevices)];
 
 export function nextPages(routes: string[], route: string): string[] {
   const at = routes.indexOf(route);
@@ -126,7 +126,23 @@ export function snugPage<T extends Boxed, B extends { x: number; width: number }
   return { frames, bounds: { ...placed.bounds, width: right - placed.bounds.x } };
 }
 
+const pathOf = (target: string) => target.split(/[?#]/)[0];
+
+export const reportsTarget = (path: string | undefined, target: string | null): boolean => path === undefined || target === null || pathOf(target) === path;
+
 export type Measured = { target: string; height: number };
+
+export function withReport(live: Record<string, Measured>, key: string, height: number, path: string | undefined, target: string | null): Record<string, Measured> {
+  if (!reportsTarget(path, target)) {
+    return live;
+  }
+  const route = path ?? target ?? '';
+  if (live[key]?.target === route && live[key].height === height) {
+    return live;
+  }
+
+  return { ...live, [key]: { target: route, height } };
+}
 
 export function pageHeights(snaps: Record<string, Measured>, live: Record<string, Measured>, targetOf: (key: string) => string | null): Record<string, number> {
   const heights: Record<string, number> = {};
@@ -134,7 +150,7 @@ export function pageHeights(snaps: Record<string, Measured>, live: Record<string
   for (const source of [snaps, live]) {
     for (const [key, measured] of Object.entries(source)) {
       const target = targetOf(key);
-      if (measured.height > 0 && (target === null || measured.target === target)) {
+      if (measured.height > 0 && (target === null || pathOf(measured.target) === pathOf(target))) {
         heights[key] = measured.height;
       }
     }
@@ -142,3 +158,7 @@ export function pageHeights(snaps: Record<string, Measured>, live: Record<string
 
   return heights;
 }
+
+export const wokenKey = (woken: string | null, hovered: string | null, moving: boolean, focused: string): string | null => (moving || hovered === null || hovered === focused ? woken : hovered);
+
+export const liveWith = (keys: string[], woken: string | null): string[] => (woken === null || keys.includes(woken) ? keys : [...keys, woken]);

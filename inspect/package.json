@@ -182,6 +182,11 @@
           "default": true,
           "description": "Notify when an AI agent needs permission. Needs Notifications on."
         },
+        "feegaInspect.notifyPhone": {
+          "type": "boolean",
+          "default": true,
+          "description": "Push to the Feega mobile app when an agent needs an answer, finishes, or a proposal is ready. Names the agent and the chat title, never code or prompts. Off when DO_NOT_TRACK is set."
+        },
         "feegaInspect.notifyReport": {
           "type": "boolean",
           "default": true,
@@ -202,6 +207,11 @@
           ],
           "description": "How much of the agent's work the chat shows: Conversation (messages and one activity line), Steps (adds one row per tool call) or Full (everything, with output)."
         },
+        "feega.agents.autoUpdate": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let Feega fetch newer official Claude Code and Codex components in the background, once a day, so new models show up without a Feega update. Your own installs are never touched."
+        },
         "feega.agents.keepRunning": {
           "type": "string",
           "default": "always",
@@ -210,6 +220,16 @@
             "always"
           ],
           "description": "Whether a running AI agent outlives the editor. Always: it carries on after you close the window, reload the extension or quit the app, and the chat picks it up when you reopen. WhileOpen: closing the editor stops it."
+        },
+        "feega.agents.keepAwake": {
+          "type": "boolean",
+          "default": true,
+          "description": "The computer does not fall asleep while an AI agent is in a turn, and may sleep again when the last turn ends or an agent has waited ten minutes for your answer. The display may still turn off. Nothing is held under 20% battery. A closed laptop lid still sleeps the computer."
+        },
+        "feega.agents.stayReachable": {
+          "type": "boolean",
+          "default": false,
+          "description": "While Feega runs with a paired phone and the computer plugged in, keep the computer awake so the phone can always reach it. On battery it can sleep. A closed laptop lid still sleeps the computer."
         },
         "feegaInspect.editDestination": {
           "type": "string",

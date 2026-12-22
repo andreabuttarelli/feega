@@ -47,12 +47,8 @@
   }
 
   .was {
-    border-left: 2px solid var(--ui-orange);
     color: var(--ui-text-2);
     text-decoration: line-through;
   }
 
-  .now {
-    border-left: 2px solid var(--ui-accent);
-  }
 </style>

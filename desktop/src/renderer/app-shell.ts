@@ -32,7 +32,6 @@ export type ShellDeps = {
   go: (item: NavItem) => void;
   team: TeamHomeBridge;
   billing: () => Promise<void>;
-  tour: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -61,7 +60,6 @@ const accountMenuItems = (state: ShellState, deps: ShellDeps) => {
     item('Settings', () => deps.go(NavItem.Settings)),
     item('Team', () => deps.go(NavItem.Team)),
     item('Billing', run(() => deps.billing())),
-    item('Welcome tour', run(() => deps.tour())),
     item('Sign out', run(() => deps.signOut()))
   ];
 };

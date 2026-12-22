@@ -18,7 +18,7 @@ export async function openGrader(say: (line: string) => void, distDir: string): 
   const script = readFileSync(join(distDir, GRADE_SCRIPT), 'utf8');
 
   const grade: OpenGrader['grade'] = async (url, width) => {
-    const context = await browser.newContext({ viewport: { width, height: PAGE_HEIGHT_PX } });
+    const context = await browser.newContext({ viewport: { width, height: PAGE_HEIGHT_PX }, acceptDownloads: false });
     const page = await context.newPage();
 
     try {

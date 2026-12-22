@@ -29,11 +29,11 @@ function repo(sub = '') {
   return { top, root, remote };
 }
 
-function panel(root: string, edited = ['src/Hero.svelte'], run: GitRun = nodeGit(root, ENV)) {
+function panel(root: string, edited = ['src/Hero.svelte'], run: GitRun = nodeGit(root, ENV), cloud: string | null = null) {
   const sent: ViewMessage[] = [];
   const calls: string[][] = [];
   const logged: GitRun = (args) => (calls.push(args), run(args));
-  const p = gitPanel({ opened: () => false, run: logged, post: (m) => void sent.push(m), rows: () => [{ at: `${edited[0]}:1:1`, prop: 'padding', files: edited }] });
+  const p = gitPanel({ cloud, opened: () => false, run: logged, post: (m) => void sent.push(m), rows: () => [{ at: `${edited[0]}:1:1`, prop: 'padding', files: edited }] });
   const view = () => (sent.filter((m) => m.kind === ToView.Git).at(-1) as { view: GitView }).view;
   const result = () => sent.filter((m) => m.kind === ToView.GitResult).at(-1) as Extract<ViewMessage, { kind: ToView.GitResult }>;
   return { p, view, result, calls };
@@ -422,7 +422,7 @@ describe('git panel against a real repository', () => {
 
 describe('git panel with a stubbed command', () => {
   it('knows when the remote is on GitHub', async () => {
-    const run: GitRun = async (args) => ({ code: 0, out: args.includes('get-url') ? 'git@github.com:acme/site.git\n' : args.includes('remote') ? 'origin\n' : '', err: '' });
+    const run: GitRun = async (args) => ({ code: 0, out: args.includes('remote') ? 'origin\tgit@github.com:acme/site.git (fetch)\norigin\tgit@github.com:acme/site.git (push)\n' : '', err: '' });
     const { p, view } = panel('/x', [], run);
     await p.refresh();
 
@@ -442,7 +442,7 @@ describe('git panel with a stubbed command', () => {
     const found = hit?.[1] ?? { code: 0 };
     return { code: found.code, out: found.out ?? '', err: found.err ?? '' };
   };
-  const READY = '# branch.head main\n# branch.upstream origin/main\n# branch.ab +1 -0\n1 .M N... 1 1 1 a b src/Hero.svelte\n';
+  const READY = '# branch.head main\0# branch.upstream origin/main\0# branch.ab +1 -0\u00001 .M N... 1 1 1 a b src/Hero.svelte\0';
 
   it('reports a missing git program', async () => {
     const { p, view } = panel('/x', [], async () => ({ code: GIT_MISSING, out: '', err: '' }));
@@ -459,7 +459,7 @@ describe('git panel with a stubbed command', () => {
   });
 
   it('sends the user to sign in from a terminal when git cannot authenticate', async () => {
-    const run = answer({ '--show-prefix': { code: 0 }, status: { code: 0, out: READY }, remote: { code: 0, out: 'origin\n' }, push: { code: 1, err: 'fatal: Authentication failed for https://github.com/x/y' } });
+    const run = answer({ '--show-prefix': { code: 0 }, status: { code: 0, out: READY }, remote: { code: 0, out: 'origin\thttps://example.test/x.git (fetch)\n' }, push: { code: 1, err: 'fatal: Authentication failed for https://github.com/x/y' } });
     const { p, result } = panel('/x', ['src/Hero.svelte'], run);
     await p.push();
 
@@ -469,11 +469,94 @@ describe('git panel with a stubbed command', () => {
   });
 
   it('asks for a git identity when commit cannot tell who the author is', async () => {
-    const run = answer({ '--show-prefix': { code: 0 }, status: { code: 0, out: READY }, remote: { code: 0, out: 'origin\n' }, commit: { code: 128, err: '*** Please tell me who you are.' } });
+    const run = answer({ '--show-prefix': { code: 0 }, status: { code: 0, out: READY }, remote: { code: 0, out: 'origin\thttps://example.test/x.git (fetch)\n' }, commit: { code: 128, err: '*** Please tell me who you are.' } });
     const { p, result } = panel('/x', ['src/Hero.svelte'], run);
     await p.commit('m', GitScope.Feega, GitAfter.Stay);
 
     expect(result()).toMatchObject({ fix: GitFix.Identity });
     expect(result().text).toContain('name and email');
+  });
+});
+
+describe('git panel process budget', () => {
+  const STATUS_OUT = '# branch.head main\0';
+  const counting = () => {
+    const calls: string[][] = [];
+    const run: GitRun = async (args) => {
+      calls.push(args);
+
+      return { code: 0, out: args.includes('status') ? STATUS_OUT : '', err: '' };
+    };
+
+    return { calls, run };
+  };
+
+  it('opens the changes with three processes started together', async () => {
+    const { calls, run } = counting();
+    const { p } = panel('/x', [], run);
+    await p.refresh();
+
+    expect(calls).toHaveLength(3);
+  });
+
+  it('answers a burst of refreshes with one snapshot', async () => {
+    const { calls, run } = counting();
+    const { p } = panel('/x', [], run);
+    await Promise.all(Array.from({ length: 20 }, () => p.refresh()));
+
+    expect(calls).toHaveLength(3);
+  });
+
+  it('answers a burst during a running refresh with one follow-up', async () => {
+    const { calls, run } = counting();
+    const { p } = panel('/x', [], run);
+    const running = p.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Promise.all([running, ...Array.from({ length: 20 }, () => p.refresh())]);
+
+    expect(calls).toHaveLength(3 * 2);
+  });
+});
+
+describe('git panel inside a cloud machine', () => {
+  const PROJECT = '33333333-3333-4333-8333-333333333333';
+
+  it('hands the project to the view so it can save through Feega', async () => {
+    const { root } = repo();
+    edit(root);
+    const { p, view } = panel(root, ['src/Hero.svelte'], nodeGit(root, ENV), PROJECT);
+    await p.refresh();
+
+    expect(view().cloud).toBe(PROJECT);
+  });
+
+  it('never runs git push: it asks the view to save through Feega', async () => {
+    const { root } = repo();
+    sh(root, 'commit', '--allow-empty', '-m', 'ahead');
+    const { p, result, calls } = panel(root, ['src/Hero.svelte'], nodeGit(root, ENV), PROJECT);
+    await p.push();
+
+    expect(calls.some((args) => args[0] === 'push')).toBe(false);
+    expect(result()).toMatchObject({ ok: false, fix: GitFix.CloudSave });
+    expect(result().text).not.toContain('gh auth login');
+  });
+
+  it('still commits locally, then asks the view to save', async () => {
+    const { root } = repo();
+    edit(root);
+    const { p, result } = panel(root, ['src/Hero.svelte'], nodeGit(root, ENV), PROJECT);
+    await p.commit('Tweak hero', GitScope.Feega, GitAfter.Push);
+
+    expect(result()).toMatchObject({ fix: GitFix.CloudSave });
+    expect(sh(root, 'log', '-1', '--format=%s')).toBe('Tweak hero');
+  });
+
+  it('pushes as before outside a cloud machine', async () => {
+    const { root } = repo();
+    sh(root, 'commit', '--allow-empty', '-m', 'ahead');
+    const { p, result } = panel(root);
+    await p.push();
+
+    expect(result()).toMatchObject({ ok: true });
   });
 });

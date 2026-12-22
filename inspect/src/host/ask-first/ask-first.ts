@@ -1,6 +1,6 @@
 import type { Book, BookStore, Pending } from './book';
 import { Verdict, verdictOf } from './reply';
-import { COPY, startOf, type Offer, type Runners } from './starters';
+import { COPY, listed, startOf, type Offer, type Runners } from './starters';
 import { budgetNote, estimateTokens, tokensText } from './tokens';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -12,6 +12,8 @@ const KEPT_PENDING = 20;
 
 const NOTED_NO = 'Okay, I will leave it.';
 const NOTED_LATER = 'Okay, later.';
+
+const asyncFilter = async <T>(items: T[], keep: (item: T) => Promise<boolean>): Promise<T[]> => (await Promise.all(items.map(keep))).flatMap((kept, at) => (kept ? [items[at]] : []));
 
 export enum Proposed {
   Asked = 'asked',
@@ -33,6 +35,8 @@ export type AskDeps = {
   say?: (agent: string, text: string) => Promise<boolean>;
   notify?: (agent: string, text: string) => Promise<void>;
   run: Runners;
+  mayStart?: (agent: string) => Promise<boolean>;
+  quiet?: () => boolean;
   now: () => number;
   newId: () => string;
 };
@@ -41,7 +45,7 @@ const untilKey = (agent: string, key: string): string => `${agent}\n${key}`;
 
 const live = (one: Pending, now: number): boolean => one.open && now - one.askedAt < OFFER_TTL_MS;
 
-const taskOf = (offer: Offer): string => ('text' in offer.payload ? offer.payload.text : offer.findings.map((one) => one.text).join(', '));
+const taskOf = (offer: Offer): string => ('text' in offer.payload ? offer.payload.text : listed(offer.findings));
 
 const briefOf = (offer: Pending): string =>
   [
@@ -59,6 +63,7 @@ const WAIT: Record<Verdict, number> = {
 };
 
 export function askFirst(deps: AskDeps) {
+  const mayStart = async (agent: string): Promise<boolean> => !deps.mayStart || (await deps.mayStart(agent));
   let line: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(job: () => Promise<T>): Promise<T> => {
     const next = line.then(job, job);
@@ -68,14 +73,15 @@ export function askFirst(deps: AskDeps) {
   };
 
   async function delivering(): Promise<void> {
-    if (!deps.say) {
+    if (!deps.say || deps.quiet?.()) {
       return;
     }
     const book = await deps.book.load();
-    const waiting = book.pending.filter((one) => one.open && !one.delivered);
+    const waiting = await asyncFilter(book.pending.filter((one) => one.open && !one.delivered), (one) => mayStart(one.agent));
     for (const one of waiting) {
       if (await deps.say(one.agent, one.text)) {
         one.delivered = true;
+        one.askedAt = deps.now();
         void deps.notify?.(one.agent, one.text).catch(() => undefined);
       }
     }
@@ -85,6 +91,9 @@ export function askFirst(deps: AskDeps) {
   }
 
   async function proposing(offer: Offer): Promise<Proposed> {
+    if (!(await mayStart(offer.agent))) {
+      return Proposed.Skipped;
+    }
     const book = await deps.book.load();
     const now = deps.now();
     if (book.pending.some((one) => one.agent === offer.agent && live(one, now))) {

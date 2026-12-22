@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { dirname, join, normalize, relative, sep } from 'node:path';
 import { UNRESOLVED, valueAt, type Lookup, type Resolved } from './expression-value';
+import { textOf } from './project-text';
 import { ALIASES } from './usages';
 import type { Json } from '@feega/live-edit/prop-syntax';
 
@@ -15,6 +15,8 @@ const JSON_FILE = /\.json$/;
 const SCRIPTED = /\.(svelte|vue)$/;
 const ASTRO = /\.astro$/;
 const DEFAULT_NAME = 'default';
+const NO_START = -1;
+const DECLARATION = /(?:^|[\s;])(?:export\s+)?(?:const|let|var)\s+([\w$]+)\b\s*(?::[^=\n]+)?=(?!=)\s*/g;
 
 export const escaped = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -59,9 +61,26 @@ export function moduleFile(root: string, from: string, spec: string): string | n
 }
 
 export class Scopes {
+  private readonly looked = new Map<string, Promise<Lookup>>();
+  private readonly values = new Map<string, Promise<Resolved>>();
+  private readonly files = new Map<string, string | null>();
+  private readonly starts = new Map<string, Map<string, number>>();
+
   constructor(private readonly root: string) {}
 
-  async lookup(file: string, text: string, depth: number, seen: string[]): Promise<Lookup> {
+  lookup(file: string, text: string, depth: number, seen: string[]): Promise<Lookup> {
+    const key = [file, depth, ...seen].join('\0');
+    const known = this.looked.get(key);
+    if (known) {
+      return known;
+    }
+    const fresh = this.resolve(file, text, depth, seen);
+    this.looked.set(key, fresh);
+
+    return fresh;
+  }
+
+  private async resolve(file: string, text: string, depth: number, seen: string[]): Promise<Lookup> {
     const script = scriptOf(file, text);
     const bindings = bindingsOf(script);
     const imported = new Map<string, Resolved>();
@@ -69,23 +88,33 @@ export class Scopes {
       imported.set(local, await this.importedValue(file, binding, depth, seen));
     }
 
-    return this.scopeOf(script, imported);
+    return this.scopeOf(file, script, imported);
   }
 
-  private scopeOf(script: string, imported: Map<string, Resolved>): Lookup {
+  private scopeOf(file: string, script: string, imported: Map<string, Resolved>): Lookup {
     const resolving = new Set<string>();
+    const settled = new Map<string, Resolved>();
     const declared = (name: string): Resolved => {
       if (resolving.has(name)) {
         return UNRESOLVED;
       }
-      const pattern = new RegExp(`(?:^|[\\s;])(?:export\\s+)?(?:const|let|var)\\s+${escaped(name)}\\b\\s*(?::[^=\\n]+)?=(?!=)\\s*`).exec(script);
+      const alone = resolving.size === 0;
+      if (alone && settled.has(name)) {
+        return settled.get(name)!;
+      }
+      const start = this.valueStart(file, script, name);
 
-      if (!pattern) {
+      if (start === NO_START) {
         return imported.get(name) ?? UNRESOLVED;
       }
       resolving.add(name);
       try {
-        return valueAt(script, pattern.index + pattern[0].length, declared);
+        const value = valueAt(script, start, declared);
+        if (alone) {
+          settled.set(name, value);
+        }
+
+        return value;
       } finally {
         resolving.delete(name);
       }
@@ -94,15 +123,24 @@ export class Scopes {
     return declared;
   }
 
-  private async importedValue(from: string, { spec, imported }: Binding, depth: number, seen: string[]): Promise<Resolved> {
-    const file = moduleFile(this.root, from, spec);
+  private importedValue(from: string, binding: Binding, depth: number, seen: string[]): Promise<Resolved> {
+    const file = this.fileOf(from, binding.spec);
     if (file === null || depth >= MAX_DEPTH || seen.includes(file)) {
-      return UNRESOLVED;
+      return Promise.resolve(UNRESOLVED);
     }
-    const text = await readFile(join(this.root, file), 'utf8').catch(() => null);
-    if (text === null) {
-      return UNRESOLVED;
+    const key = [file, binding.imported, depth].join('\0');
+    const known = this.values.get(key);
+    if (known) {
+      return known;
     }
+    const fresh = this.valueOfFile(file, binding.imported, depth, seen);
+    this.values.set(key, fresh);
+
+    return fresh;
+  }
+
+  private async valueOfFile(file: string, imported: string, depth: number, seen: string[]): Promise<Resolved> {
+    const text = await textOf(join(this.root, file));
     if (JSON_FILE.test(file)) {
       return this.jsonValue(text, imported);
     }
@@ -113,6 +151,28 @@ export class Scopes {
     const start = DEFAULT_EXPORT.exec(text);
 
     return start ? valueAt(text, start.index + start[0].length, lookup) : UNRESOLVED;
+  }
+
+  private valueStart(file: string, script: string, name: string): number {
+    let known = this.starts.get(file);
+    if (!known) {
+      known = new Map<string, number>();
+      for (const match of script.matchAll(DECLARATION)) {
+        known.has(match[1]) || known.set(match[1], match.index + match[0].length);
+      }
+      this.starts.set(file, known);
+    }
+
+    return known.get(name) ?? NO_START;
+  }
+
+  private fileOf(from: string, spec: string): string | null {
+    const key = `${from}\0${spec}`;
+    if (!this.files.has(key)) {
+      this.files.set(key, moduleFile(this.root, from, spec));
+    }
+
+    return this.files.get(key)!;
   }
 
   private jsonValue(text: string, imported: string): Resolved {

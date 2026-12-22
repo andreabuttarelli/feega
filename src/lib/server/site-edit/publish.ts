@@ -5,7 +5,9 @@ import { Surface, type Editor, type SeoPlan } from '@feega/site-text/service';
 import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
 import { DraftKind, DraftStatus, markAs, settleDrafts, type Change } from './drafts';
 import { Http, readSources, writeEdits, type Reply } from './handlers';
+import { recordPublish, taping, type Taped } from './publishes';
 import type { SiteHub } from './repo-port';
+import { undoEnabled } from './undo-flag';
 import type { Site } from './sites';
 
 export enum Approval {
@@ -30,6 +32,15 @@ const NOTHING = 'There is nothing to publish';
 const NOT_PUBLISHABLE = 'None of these changes can be published here yet';
 
 export type Publisher = { db: SupabaseClient; hub: SiteHub | null; scope: Site & { orgId: string }; editor: Editor; surface?: Surface };
+
+async function remember(db: SupabaseClient, scope: Publisher['scope'], editor: Editor, taped: Taped[]): Promise<void> {
+  if (!undoEnabled()) {
+    return;
+  }
+  for (const one of taped) {
+    await recordPublish(db, scope, { userId: null, name: editor.name }, one).catch((error) => console.error('publish not recorded', error));
+  }
+}
 
 const answer = (status: Http, body: Record<string, unknown>): Reply => ({ status, body });
 
@@ -68,10 +79,12 @@ export async function publishChanges({ db, hub, scope, editor, surface = Surface
     return answer(Http.Conflict, { ok: false, error: NOT_PUBLISHABLE, skipped: direct.length });
   }
 
-  const written = await writeEdits(hub, scope, edits, editor, surface, seo);
+  const taped: Taped[] = [];
+  const written = await writeEdits(taping(hub!, taped), scope, edits, editor, surface, seo);
   if (written.status !== Http.Ok) {
     return written;
   }
+  await remember(db, scope, editor, taped);
   const published = [...seoDirect, ...textDirect.filter((change) => placed.some(({ fields }) => fields.some((field) => field.text === change.original)))];
   await settleDrafts(db, scope, editor.name, published);
   await markAs(db, scope, waiting, DraftStatus.Pending);

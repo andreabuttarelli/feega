@@ -3,6 +3,7 @@ import { declaredIn, dirOf, joined } from './data-source';
 import { elementRange } from './element-range';
 import type { FileChange, ReadFile } from './files';
 import { UNTRACKED_ELEMENT } from './refusal';
+import { safeSvg } from './safe-svg';
 
 export type SvgWritten = { ok: true; changes: FileChange[] } | { ok: false; reason: string; at?: LiveAt };
 
@@ -74,7 +75,8 @@ async function moduleOf(read: ReadFile, base: string): Promise<{ path: string; b
   return null;
 }
 
-export async function svgMarkup(read: ReadFile, at: LiveAt, markup: string, inner?: string): Promise<SvgWritten> {
+export async function svgMarkup(read: ReadFile, at: LiveAt, raw: string, inner?: string): Promise<SvgWritten> {
+  const markup = safeSvg(raw);
   const source = await read(at.file);
   const start = source === null ? -1 : offsetOf(source, at);
   const range = source === null || source[start] !== '<' ? null : elementRange(source, start);

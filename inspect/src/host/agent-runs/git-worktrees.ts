@@ -3,15 +3,18 @@ import { basename, dirname, join } from 'node:path';
 import { runnerOf, type Run } from '../git-runner';
 import { MCP_FILES } from '../ai/mcp/mcp-paths';
 import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
+import { HOME_DIR, isPeekPath, peekIdOf } from './peek-path';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
 
-const HOME_DIR = '.feega-worktrees';
 const FALLBACK_IDENTITY = { GIT_AUTHOR_NAME: 'Feega', GIT_AUTHOR_EMAIL: 'noreply@feega.app', GIT_COMMITTER_NAME: 'Feega', GIT_COMMITTER_EMAIL: 'noreply@feega.app' };
 const COMMIT_FALLBACK = 'Agent changes';
 const HEAD_ROW = 'worktree ';
 const BRANCH_ROW = 'branch ';
 const DEPENDENCIES = 'node_modules';
 const OWN_CACHES = new Set(['.vite']);
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+const STATUS_PREFIX = 3;
+const DEPENDENCY_PATHS = `:(exclude,glob)**/${DEPENDENCIES}/**`;
 
 enum Source {
   Found = 'found',
@@ -37,7 +40,9 @@ export async function linkedShared(home: string, where: string): Promise<string[
   return found;
 }
 
-export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env, kind: WorktreeKind = WorktreeKind.Agent): Worktrees {
+export type Peeks = { peek: (branch: string) => Promise<string>; unpeek: (path: string) => Promise<void> };
+
+export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env, kind: WorktreeKind = WorktreeKind.Agent): Worktrees & Peeks {
   const { run, must, text } = runnerOf('git', base);
   const branchRoot = WORKTREE_KINDS[kind].branchRoot;
   const branchRef = `refs/heads/${branchRoot}`;
@@ -118,10 +123,54 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return { id, home, dir, branch, base: rev };
   }
 
+  async function peek(branch: string): Promise<string> {
+    const home = await homeOf(peekIdOf(branch));
+    if (await exists(home)) {
+      return home;
+    }
+
+    await must(root, ['worktree', 'add', '-q', '--detach', home, branch]);
+    const origin = await top();
+    await linkSiblings(origin, dirname(home));
+    await linkShared(origin, home);
+    for (const path of await dependencyDirs()) {
+      await linkDependencies(origin, home, path);
+    }
+
+    return home;
+  }
+
+  async function changedIn(home: string): Promise<boolean> {
+    const links = await sharedLinks(home);
+    const changed = nul(await must(home, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'])).map((row) => row.slice(STATUS_PREFIX));
+
+    return changed.some((path) => !links.includes(path) && !path.split('/').includes(DEPENDENCIES));
+  }
+
+  async function ownWork(home: string): Promise<boolean> {
+    const commits = Number((await text(home, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags'])).trim());
+
+    return commits > 0 || (await changedIn(home));
+  }
+
+  async function unpeek(path: string) {
+    if (!isPeekPath(path)) {
+      throw new Error(`${path} is not a temporary compare worktree.`);
+    }
+
+    if (await ownWork(path).catch(() => true)) {
+      return;
+    }
+
+    await run(root, ['worktree', 'remove', '--force', path]);
+    await run(root, ['worktree', 'prune']);
+  }
+
   async function delta({ home, dir, base: rev }: Checkout, summary?: string): Promise<Delta[]> {
     const env = await identity(home);
-    const linked = (await sharedLinks(home)).map((path) => `:(exclude)${path}`);
-    await must(home, ['add', '-A', '--', '.', ...linked]);
+    await must(home, ['add', '-A', '--', '.', DEPENDENCY_PATHS]);
+    const linked = await sharedLinks(home);
+    linked.length > 0 && (await must(home, ['reset', '-q', '--', ...linked]));
     if ((await run(home, ['diff', '--cached', '--quiet'])).code !== 0) {
       await must(home, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', summary?.trim() || COMMIT_FALLBACK], env);
     }
@@ -132,12 +181,45 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return Promise.all(paths.map(async (path) => ({ path, before: await blob(home, rev, `${where}${path}`), after: await blob(home, 'HEAD', `${where}${path}`) })));
   }
 
+  const ignoredIn = async (home: string, extra: string[]): Promise<string[]> =>
+    nul(await must(home, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', ...extra])).map((path) => path.replace(/\/$/, ''));
+
+  async function ignored({ home }: Checkout): Promise<string[]> {
+    const links = await sharedLinks(home);
+    const listed = await ignoredIn(home, ['--directory']);
+    const folders = listed.filter((path) => links.some((link) => link.startsWith(`${path}/`)));
+    const opened = (await Promise.all(folders.map((folder) => ignoredIn(home, ['--', folder])))).flat();
+
+    return [...listed.filter((path) => !folders.includes(path)), ...opened].filter((path) => basename(path) !== DEPENDENCIES && !links.includes(path));
+  }
+
   async function remove({ home, branch }: Leftover) {
     if (await exists(home)) {
       await must(root, ['worktree', 'remove', '--force', home]);
     }
     await run(root, ['worktree', 'prune']);
     await run(root, ['branch', '-D', branch]);
+  }
+
+  async function unfinished({ home, branch }: Leftover): Promise<boolean> {
+    const own = `refs/heads/${branch}`;
+    const ahead = Number((await text(root, ['rev-list', '--count', own, '--not', `--exclude=${branch}`, '--branches', '--remotes', '--tags', 'HEAD'])).trim());
+    if (ahead > 0) {
+      return true;
+    }
+
+    if (!(await exists(home))) {
+      return false;
+    }
+
+    return changedIn(home);
+  }
+
+  async function held(left: Leftover): Promise<Checkout | null> {
+    const base = await text(root, ['merge-base', `refs/heads/${left.branch}`, 'HEAD']).then((out) => out.trim(), () => EMPTY_TREE);
+    const keep = { ...left, base: base || EMPTY_TREE };
+
+    return (await unfinished(left).catch(() => true)) ? keep : null;
   }
 
   async function leftovers(): Promise<Leftover[]> {
@@ -156,5 +238,5 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return found;
   }
 
-  return { add, delta, remove, leftovers };
+  return { add, delta, ignored, remove, held, leftovers, peek, unpeek };
 }

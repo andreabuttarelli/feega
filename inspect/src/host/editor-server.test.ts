@@ -1,5 +1,5 @@
 import { request } from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { SOCKET_PATH } from '../messages';
 import { editorServer, SocketOrigin, type EditorServer } from './editor-server';
@@ -51,8 +51,65 @@ describe('the editor socket', () => {
     socket.close();
   });
 
+  it.each([
+    ['throws', () => { throw new Error('no such view'); }],
+    ['rejects', () => Promise.reject(new Error('no such view'))]
+  ])('keeps answering after a message whose handler %s', async (_how, fail) => {
+    const failures: string[] = [];
+    server = await editorServer('.', 0, SocketOrigin.Own, null, undefined, { failed: (kind, error) => failures.push(`${kind}: ${error.message}`), socketClosed: () => undefined });
+    const received: string[] = [];
+    server.transport.receive((message) => {
+      received.push(message.kind);
+
+      return message.kind === 'ready' ? fail() : undefined;
+    });
+    const socket = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin: server.url.slice(0, -1) });
+    await new Promise((resolve) => socket.once('open', resolve));
+
+    socket.send(JSON.stringify({ kind: 'ready' }));
+    socket.send(JSON.stringify({ kind: 'revert' }));
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(received).toEqual(['ready', 'revert']);
+    expect(failures).toEqual(['ready: no such view']);
+    socket.close();
+  });
+
+  it('answers an edit when its handler is done, not before', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    let finish: () => void = () => undefined;
+    server.transport.receive(() => new Promise<void>((resolve) => (finish = resolve)));
+    const socket = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin: server.url.slice(0, -1) });
+    const heard: string[] = [];
+    socket.on('message', (data) => heard.push(String(data)));
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.send(JSON.stringify({ kind: 'edit', editId: 'one' }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(heard).toEqual([]);
+
+    finish();
+
+    await vi.waitFor(() => expect(heard).toEqual(['{"kind":"edit-answered","editId":"one"}']));
+    socket.close();
+  });
+
+  it('keeps what a reconnected page hands over until the session is there to hear it', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    const socket = new WebSocket(`${server.url.replace('http', 'ws')}${SOCKET_PATH.slice(1)}`, { origin: server.url.slice(0, -1) });
+    await new Promise((resolve) => socket.once('open', resolve));
+    socket.send(JSON.stringify({ kind: 'edit' }));
+    socket.send(JSON.stringify({ kind: 'revert' }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const received: string[] = [];
+    server.transport.receive((message) => received.push(message.kind));
+
+    expect(received).toEqual(['edit', 'revert']);
+    socket.close();
+  });
+
   describe('a socket tunneled for a visitor', () => {
-    const viewer = () => ({ userId: 'vera', name: 'Vera', role: 'viewer' as const });
+    const viewer = () => ({ userId: 'vera', name: 'Vera', role: 'viewer' as 'viewer' | 'editor' });
 
     let received: unknown[] = [];
 
@@ -166,6 +223,12 @@ describe('the editor page and framing', () => {
 
     expect(headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
     expect(headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('asks for its own agent cluster, apart from the app', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+
+    expect((await headersOf(server.url)).get('origin-agent-cluster')).toBe('?1');
   });
 
   it('can be framed only by Feega when it is tunneled', async () => {

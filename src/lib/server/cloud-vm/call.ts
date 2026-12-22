@@ -1,5 +1,7 @@
 import { clientPreviewAllowed } from '$lib/server/cloud/entry';
 import { can, OrgAction } from '$lib/org-roles';
+import { refusalOf } from '$lib/server/cloud-sandbox/edit-gate';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { ensureProfile } from '$lib/server/repos/profiles';
 import { listMemberships } from '$lib/server/repos/orgs';
 import type { Db } from '$lib/server/db/client';
@@ -16,6 +18,8 @@ import { teamGrantOf } from '$lib/server/github-account/team-grant';
 import { liveTeamDeps } from '$lib/server/github-account/team-live';
 import { orgGithubVault } from '$lib/server/repos/github-connections';
 import { teamOrgOf } from '$lib/server/site-edit/team-access';
+import { loginPathFor } from '$lib/return-path';
+import { noticePage } from './notice-page';
 import { previewBucket } from './preview-bucket';
 import { previewStoreOf } from './previews';
 import { roomGate } from './room-gate';
@@ -38,9 +42,17 @@ const OAUTH_MAX_AGE_S = 10 * 60;
 const STATE_BYTES = 16;
 const STUDIO_PATH = '/studio';
 const SETUP_ACTION = 'setup_action';
+const REQUEST_ACTION = 'request';
 const NOT_TEAM_ADMIN = 'only an admin connects GitHub for the team';
 const ROLE_FORBIDDEN = 'your role cannot use this';
 const NO_OAUTH = 'sign in unavailable, set GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET and GITHUB_APP_SLUG';
+
+export enum Standing {
+  Enforced = 'enforced',
+  Exempt = 'exempt'
+}
+
+const READ_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 type Handler = (call: CloudCall, url: URL, body: Record<string, unknown>) => Response | Promise<Response>;
 
@@ -50,6 +62,21 @@ const RETURN_PATHS = new Set([GITHUB_SETTINGS_PATH, STUDIOS_PATH]);
 export function returnOf(next: string | null): string {
   return next && (RETURN_PATHS.has(next) || isSandboxPath(next)) ? next : projectReturnOf(next);
 }
+
+async function signedInOrLogin(event: RequestEvent) {
+  const { user } = await event.locals.safeGetSession();
+  if (!user) {
+    redirect(Http.Found, loginPathFor(event.url));
+  }
+
+  return user;
+}
+
+const NOTICES = {
+  expired: { status: Http.BadRequest, title: 'The connection took too long', text: 'GitHub came back after the sign-in had expired. Start again and it will finish.', button: { label: 'Connect GitHub', href: SIGN_IN_PATH } },
+  notAdmin: { status: Http.Forbidden, title: 'Only an admin can connect GitHub', text: 'Ask an admin of your team to connect GitHub, or ask them to make you an admin.', button: { label: 'Back to Feega', href: GITHUB_SETTINGS_PATH } },
+  approval: { status: 200, title: 'Waiting for approval', text: 'Your GitHub organisation needs an owner to approve the Feega app. Once they do, come back here and the connection finishes by itself.', button: { label: 'Back to Feega', href: GITHUB_SETTINGS_PATH } }
+};
 
 async function signedInUser(event: RequestEvent) {
   const { user } = await event.locals.safeGetSession();
@@ -65,7 +92,7 @@ async function membershipOf(event: RequestEvent, userId: string) {
   return db ? chooseOrg(await listMemberships(db, userId), event.cookies.get(ORG_COOKIE) ?? null) : null;
 }
 
-async function openCloud(event: RequestEvent, action: OrgAction): Promise<CloudCall | Response> {
+async function openCloud(event: RequestEvent, action: OrgAction, standing: Standing): Promise<CloudCall | Response> {
   const user = await signedInUser(event);
   if (user instanceof Response) {
     return user;
@@ -74,6 +101,12 @@ async function openCloud(event: RequestEvent, action: OrgAction): Promise<CloudC
   const membership = await membershipOf(event, user.id);
   if (membership && !can(membership.role, action)) {
     return Response.json({ error: ROLE_FORBIDDEN, role: membership.role, studio: STUDIO_PATH }, { status: Http.Forbidden });
+  }
+  if (membership && standing === Standing.Enforced && action === OrgAction.Edit && !READ_METHODS.has(event.request.method)) {
+    const refused = await refusalOf((await event.locals.db()) as unknown as SupabaseClient, membership.org.id, user.id);
+    if (refused) {
+      return refused;
+    }
   }
 
   const { session } = await event.locals.safeGetSession();
@@ -111,9 +144,9 @@ async function openCloud(event: RequestEvent, action: OrgAction): Promise<CloudC
 
 const bodyOf = async (request: Request) => (request.method === 'GET' || request.method === 'DELETE' ? {} : ((await request.json().catch(() => ({}))) as Record<string, unknown>));
 
-export function cloudRoute(handler: Handler, action: OrgAction = OrgAction.Edit): RequestHandler {
+export function cloudRoute(handler: Handler, action: OrgAction = OrgAction.Edit, standing: Standing = Standing.Enforced): RequestHandler {
   return async (event) => {
-    const call = await openCloud(event, action);
+    const call = await openCloud(event, action, standing);
     if (call instanceof Response) {
       return call;
     }
@@ -125,10 +158,7 @@ export function cloudRoute(handler: Handler, action: OrgAction = OrgAction.Edit)
 export const roomRoute: RequestHandler = (event) => (event.url.searchParams.has('code') ? cloudApi.computerRoom({ secret: cloudSecret(), realtime: realtimeOf(), gate: roomGate, mint: roomTokenMinter(roomJwtSecret()) }, event.url) : cloudRoute(cloudApi.room, OrgAction.View)(event));
 
 export async function signIn(event: RequestEvent): Promise<Response> {
-  const user = await signedInUser(event);
-  if (user instanceof Response) {
-    return user;
-  }
+  const user = await signedInOrLogin(event);
 
   const app = githubApp();
   if (!app) {
@@ -137,7 +167,7 @@ export async function signIn(event: RequestEvent): Promise<Response> {
 
   const orgId = await teamOrgOf(event, user.id, OrgAction.ManageGithub);
   if (!orgId) {
-    return text(NOT_TEAM_ADMIN, { status: Http.Forbidden });
+    return noticePage(NOTICES.notAdmin);
   }
 
   const state = randomBytes(STATE_BYTES).toString('hex');
@@ -158,40 +188,47 @@ type Connecting = { orgId: string; grant: HeldGrant['grant']; app: GitHubApp; se
 
 async function connectWith({ orgId, grant, app, secret, connectedBy }: Connecting) {
   let current = grant;
-  const keeper = keeperOf({ grant, app: { clientId: app.clientId, secret: app.secret }, onRenew: (renewed: HeldGrant['grant']) => (current = renewed) });
+  const keeper = keeperOf({
+    grant,
+    app: { clientId: app.clientId, secret: app.secret },
+    onRenew: (renewed: HeldGrant['grant']) => {
+      current = renewed;
+    }
+  });
 
   return connectAccount({ userId: orgId, grant: () => current, secret, hub: github(keeper), vault: orgGithubVault(), extra: connectedBy ? { connected_by: connectedBy } : undefined });
 }
 
 export async function callback(event: RequestEvent): Promise<Response> {
-  const user = await signedInUser(event);
+  const user = await signedInOrLogin(event);
   const app = githubApp();
-  if (user instanceof Response) {
-    return user;
-  }
   if (!app) {
     return text(NO_OAUTH, { status: Http.Unavailable });
   }
 
   const { url, cookies } = event;
   const secret = cloudSecret();
+  if (url.searchParams.get(SETUP_ACTION) === REQUEST_ACTION) {
+    return noticePage(NOTICES.approval);
+  }
   if (url.searchParams.has(SETUP_ACTION)) {
     const orgId = await teamOrgOf(event, user.id, OrgAction.ManageGithub);
     const held = orgId ? await teamGrantOf(liveTeamDeps(), orgId) : null;
     if (orgId && held) {
       await connectWith({ orgId, grant: held.grant, app, secret });
     }
-    redirect(Http.Found, held ? NEW_PROJECT_PATH : SIGN_IN_PATH);
+    const came = pendingOf(cookies);
+    redirect(Http.Found, held ? returnOf(came?.userId === user.id ? came.next : url.searchParams.get('next')) : SIGN_IN_PATH);
   }
 
   const pending = pendingOf(cookies);
   if (!pending?.state || pending.state !== url.searchParams.get('state') || pending.userId !== user.id) {
-    return text('sign-in expired, try again', { status: Http.BadRequest });
+    return noticePage(NOTICES.expired);
   }
 
   cookies.delete(OAUTH_COOKIE, { path: SIGN_IN_PATH });
   if ((await teamOrgOf(event, user.id, OrgAction.ManageGithub)) !== pending.orgId || !pending.orgId) {
-    return text(NOT_TEAM_ADMIN, { status: Http.Forbidden });
+    return noticePage(NOTICES.notAdmin);
   }
 
   const granted = await grantOf({ clientId: app.clientId, secret: app.secret, code: url.searchParams.get('code') ?? '' });

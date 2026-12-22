@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CLOUD_BASE, CloudError, CloudFailure, type CloudApi, type CloudComment } from '../../../inspect/src/host/cloud-api';
 import type { ShareHost, ShareVisibility } from '../../../inspect/src/host/share-port';
 import type { Editors } from './editors';
+import type { Tell } from './point-tools';
 
 export const BILLING_URL = `${CLOUD_BASE}/app/settings/billing`;
 
@@ -14,7 +15,7 @@ export class Picture {
   ) {}
 }
 
-export type Tool = { description: string; input: z.ZodRawShape; run: (input: any) => Promise<unknown>; actions?: Record<string, z.ZodRawShape>; bare?: string };
+export type Tool = { description: string; input: z.ZodRawShape; run: (input: any, tell?: Tell) => Promise<unknown>; actions?: Record<string, z.ZodRawShape>; bare?: string };
 
 const FAILURE_TEXT: Record<CloudFailure, (error: CloudError) => string> = {
   [CloudFailure.NotSignedIn]: () => 'Not signed in to Feega. Run `npx feega` once and sign in, or set FEEGA_API_KEY to a feega_ key.',

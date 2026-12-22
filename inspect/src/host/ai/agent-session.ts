@@ -22,13 +22,21 @@ export enum AgentEventKind {
   Failed = 'failed'
 }
 
+export const INTERRUPTED = 'interrupted';
+
+export const INTERRUPTED_LINE = 'This answer was interrupted';
+
+export const AGENT_UNREACHABLE = 'Feega could not reach the agent. Send your message again, or restart Feega if it keeps happening.';
+
+export const AGENT_NOT_STARTED = 'The agent did not start. Check that it is installed and signed in, then send your message again.';
+
 export type Picture = { mimeType: string; data: string };
 
 export type ImageRef = { hash: string; mimeType: string };
 
 export type DiffView = { path: string; before: string | null; after: string };
 
-export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[] };
+export type ToolView = { id: string; title: string; kind: string; status: ToolStatus; diffs: DiffView[]; command?: string; paths?: string[]; subagent?: string; parent?: string; images?: ImageRef[]; pictures?: Picture[] };
 
 export type PlanEntryView = { content: string; status: string };
 
@@ -56,7 +64,7 @@ export type AgentEvent =
   | { kind: AgentEventKind.Usage; used: number; size: number }
   | { kind: AgentEventKind.Notice; text: string }
   | { kind: AgentEventKind.Done; reason: string }
-  | { kind: AgentEventKind.Failed; reason: string };
+  | { kind: AgentEventKind.Failed; reason: string; covers?: true };
 
 export type AgentSession = {
   id: string;
@@ -66,6 +74,8 @@ export type AgentSession = {
   seen: () => number;
   send: (prompt: string, images?: Picture[]) => Promise<void>;
   cancel: () => Promise<void>;
+  steer?: (prompt: string, images?: Picture[]) => Promise<boolean>;
+  flush?: () => void;
   answer: (id: string, optionId: string | null) => void;
   setMode: (id: string) => Promise<void>;
   setConfig: (id: string, value: string) => Promise<void>;
@@ -86,6 +96,6 @@ export const RULES_OFF_MODES = new Set(['auto', 'bypassPermissions']);
 
 export const ASKING_MODE = 'default';
 
-export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; emit: (event: AgentEvent, at?: number) => void };
+export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; denied?: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; lost?: () => void; emit: (event: AgentEvent, at?: number) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

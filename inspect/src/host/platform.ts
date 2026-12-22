@@ -1,10 +1,14 @@
 import type { NotifyOutcome, Outgoing } from './notify/notify-host';
+import type { Holder } from './awake/keeper';
+import type { PushEvent } from '../../../packages/share-protocol/src/push';
+import type { PhoneOutcome } from './push/phone-push';
 import type { GitRun } from './git-panel';
 import type { SessionRepo } from './git-session/repo';
+import type { Peeks } from './agent-runs/git-worktrees';
 import type { Worktrees } from './agent-runs/worktrees';
 import type { PublishedBridge } from './local-bridge/publish';
 import type { BridgeState } from './local-bridge/server';
-import type { AgentId, Browser, HostMessage, Source, ViewMessage } from '../messages';
+import type { AgentId, Browser, FileShow, HostMessage, Source, ViewMessage } from '../messages';
 import type { Catalog } from '../../../packages/library/src/catalog';
 import type { ProFetch } from './pro-insert';
 import type { AccountStore } from './account';
@@ -48,7 +52,9 @@ export enum Stored {
   ReportNudge = 'feegaInspect.reportNudge',
   AgentImports = 'feegaInspect.agentImports',
   ViewActions = 'feegaInspect.viewActions',
-  ViewFunctions = 'feegaInspect.viewFunctions'
+  ViewFunctions = 'feegaInspect.viewFunctions',
+  Welcome = 'feegaInspect.welcome',
+  Team = 'feegaInspect.team'
 }
 
 import type { EditTrees } from './edit-destination/trees';
@@ -81,6 +87,7 @@ export type Platform = Transport & {
   openSource: (root: string, at: Source) => Promise<unknown>;
   copyText?: (text: string) => Promise<unknown>;
   revealSource?: (root: string, at: Source) => Promise<unknown>;
+  showFile?: (path: string, how: FileShow) => unknown;
   showDiff: (path: string, before: string) => Promise<unknown>;
   confirm: (question: string, yes: string) => Promise<boolean>;
   remoteWrite?: (path: string) => Promise<boolean>;
@@ -92,6 +99,7 @@ export type Platform = Transport & {
   git?: (root: string) => GitRun;
   sessionRepo?: (root: string) => SessionRepo;
   agentWorktrees?: (root: string) => Worktrees;
+  peeks?: (root: string) => Peeks;
   editWorktrees?: (root: string) => Worktrees;
   editTrees?: (root: string) => EditTrees;
   openProject?: (dir: string) => Promise<unknown>;
@@ -108,6 +116,7 @@ export type Platform = Transport & {
   projects?: ProjectsApi;
   teams?: TeamsApi;
   notifyUser?: (message: Outgoing) => Promise<NotifyOutcome>;
+  notifyPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;
   share?: SharePort;
   onboarding: OnboardingStore;
   profile?: ProfileStore;
@@ -121,11 +130,13 @@ export type Platform = Transport & {
   agents?: () => AgentId[];
   adapterDir?: string;
   runsDir?: string;
+  awakeHolder?: Holder;
   chatImagesDir?: string;
   dictationDir?: string;
   dictationApp?: string;
   backupHome?: string;
   flowsCacheDir?: string;
+  editJournalFile?: string;
   alerts?: AlertPort;
   report?: NudgePort;
   ai?: { env: () => AgentEnv; open: OpenAgent; adapters?: Adapters; home?: string };

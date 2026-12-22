@@ -10,6 +10,8 @@ export type ImportsDeps = { root: string; home: string; installed: () => string[
 
 export type AgentImports = {
   found: () => Promise<FoundView[]>;
+  ignored: () => Promise<FoundView[]>;
+  restore: (refs: string[]) => Promise<void>;
   add: (refs: string[]) => Promise<void>;
   ignore: (refs: string[]) => Promise<void>;
   sync: () => Promise<boolean>;
@@ -27,6 +29,18 @@ export function agentImports(deps: ImportsDeps): AgentImports {
     const ignored = new Set(deps.ignored.load());
 
     return (await scan()).filter((each) => !imported.has(each.ref) && !ignored.has(each.ref)).map(viewOf);
+  }
+
+  async function ignored(): Promise<FoundView[]> {
+    const imported = importedRefs(await loadAgents(deps.root));
+    const skipped = new Set(deps.ignored.load());
+
+    return (await scan()).filter((each) => !imported.has(each.ref) && skipped.has(each.ref)).map(viewOf);
+  }
+
+  async function restore(refs: string[]) {
+    const back = new Set(refs);
+    await deps.ignored.save(deps.ignored.load().filter((ref) => !back.has(ref)));
   }
 
   async function add(refs: string[]) {
@@ -66,5 +80,5 @@ export function agentImports(deps: ImportsDeps): AgentImports {
     return stale.length > 0;
   }
 
-  return { found, add, ignore, sync };
+  return { found, ignored, restore, add, ignore, sync };
 }

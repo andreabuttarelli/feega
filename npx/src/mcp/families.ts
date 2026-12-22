@@ -11,7 +11,7 @@ export const FAMILIES: Family[] = [
     actions: {
       context: { tool: 'feega_context', hint: 'the composer block: selected elements with source, selector, component, and the view (page, width, breakpoint, theme, state); answers with nothing selected' },
       selection: { tool: 'feega_selection', hint: 'the selected element: source file, line, selector, component, view; same text as Copy for agent' },
-      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, data, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
+      where: { tool: 'feega_where', hint: 'live mode (design, flows, boards, design-system, data, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
     }
   },
   {
@@ -80,6 +80,18 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_routines',
+    summary: 'Routines: an agent that starts on a schedule, a signal, a webhook or a GitHub event, as a file in .feega/routines that the Routines panel shows. Made from a sentence, always off until the person switches it on, and every run asks first with a token estimate. No editor needed except for try.',
+    actions: {
+      list: { tool: 'feega_routine_list', hint: 'routines with on or off, trigger, agent and next run, and the files that cannot be read' },
+      create: { tool: 'feega_routine_create', hint: 'make one, off; needs name, agent (from feega_team), prompt and trigger (kind cron with a five field schedule, signal, webhook, github with event); answer with the one line it returns' },
+      update: { tool: 'feega_routine_update', hint: 'change name, agent, prompt, trigger, scope or limits; needs id; never switches it on' },
+      apps: { tool: 'feega_routine_apps', hint: 'connected apps and their events for a trigger of kind app; says when app events are not switched on' },
+      try: { tool: 'feega_routine_try', hint: 'leave the question with a token estimate as if it fired; nothing runs before the person says yes; needs id and Feega open' },
+      remove: { tool: 'feega_routine_remove', hint: 'delete a routine and its history; needs id' }
+    }
+  },
+  {
     name: 'feega_swarm',
     summary: 'Test with agents: personas run on the real pages and you decide each turn. Rules are in the server instructions.',
     actions: {
@@ -123,6 +135,47 @@ export const FAMILIES: Family[] = [
       merge: { tool: 'feega_edit_merge', hint: 'merge the worktree into its base and remove it; a conflict changes nothing' },
       open_pr: { tool: 'feega_edit_open_pr', hint: 'push the worktree branch and open a pull request; needs the GitHub CLI' },
       discard_worktree: { tool: 'feega_edit_discard_worktree', hint: 'delete the worktree and its branch with every edit in it' }
+    }
+  },
+  {
+    name: 'feega_boards',
+    summary: 'Boards: free canvases of text, images, links, docs and graphic frames (posters and cards in the framework of the project: React, Svelte or Vue) and components with their variants next to the app, saved as files in .feega/boards. They show live in Boards. Reading and writing need no editor; screenshot needs Feega open in this project.',
+    actions: {
+      list: { tool: 'feega_board_list', hint: 'every board with its items: id, kind, position, size, author, content' },
+      read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },
+      start: { tool: 'feega_board_start', hint: 'the first board of a project, laid out by Feega from what you choose; needs title, name, mood, accent, posts, colours, font and components' },
+      create: { tool: 'feega_board_create', hint: 'an empty board; needs title' },
+      add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the source in the framework of the project, see feega_board_list, sized by its width and height), or file for an image; optional x, y, w, h, author, nextTo (ids of items to sit beside: lands to their right). A saved frame answers with measured facts (small, cut or low contrast text): fix them and save again' },
+      add_view: { tool: 'feega_board_view_add', hint: 'an app view: the running app in a state; needs board and route; optional device (phone, tablet, laptop, desktop), scroll (pixels, or {text} to scroll to the element with that text), steps ({kind, name} clicked or typed in order), name, nextTo (ids to sit beside). The answer lists steps held back because they submit a form or delete' },
+      update_view: { tool: 'feega_board_view_update', hint: 'change route, device, scroll, steps or name of an app view; needs board and id' },
+      component_add: { tool: 'feega_board_component_add', hint: 'one component of the app on its own with variants side by side; needs board, file (the source file) and export; optional variants [{name, props}], width and height of its area in pixels (a side left out hugs the component). Variant props stay in the board file' },
+      component_set: { tool: 'feega_board_component_set', hint: 'replace the variants of a component item or set its area (width, height, 0 hugs); needs board and id' },
+      update: { tool: 'feega_board_item_update', hint: 'change content or position of an item; needs board and id. Saving frame content answers with measured facts' },
+      remove: { tool: 'feega_board_item_remove', hint: 'remove items and their files; needs board and ids' },
+      screenshot: { tool: 'feega_board_screenshot', hint: 'a picture of the board, or of one item with item, as the user sees it' }
+    }
+  },
+  {
+    name: 'feega_props',
+    summary: 'The props of a component, set the way the Props section of the editor does. Needs Feega open in this project.',
+    actions: {
+      controls: { tool: 'feega_prop_controls', hint: 'the settable props of a component with kind, options, range, unit, item and field shapes and defaults; needs component' },
+      set: { tool: 'feega_set_props', hint: 'set or reset props on one instance, validated per control, nothing written when a value is invalid; needs component and usage (file:line:col), then set and or remove' }
+    }
+  },
+  {
+    name: 'feega_plugin',
+    summary: 'Build a tool for the person that shows in their Feega editor: a control in the right bar, a handle on the canvas, a menu entry or a command, written as a plugin in .feega/plugins/<name> so the team gets it with git. It runs in a sandbox with only the permissions the person approves in the editor. Start with guide.',
+    actions: {
+      guide: { tool: 'feega_plugin_guide', hint: 'the loop, the API, the permissions, the rules and two examples; read before the first write' },
+      write: { tool: 'feega_plugin_write', hint: 'create a tool or a new version of it; needs name, manifest (name, permissions, contributions) and script; reloads in place' },
+      read: { tool: 'feega_plugin_read', hint: 'manifest, script and version of a tool; needs name' },
+      check: { tool: 'feega_plugin_check', hint: 'manifest, permissions in words and a dry run in the sandbox against a fake selection; fix what it lists; needs name' },
+      status: { tool: 'feega_plugin_status', hint: 'running, waiting-for-approval, stopped; errors and console; needs name' },
+      screenshot: { tool: 'feega_plugin_screenshot', hint: 'the editor with the tool in place' },
+      versions: { tool: 'feega_plugin_versions', hint: 'every version and which is current; needs name' },
+      revert: { tool: 'feega_plugin_revert', hint: 'go back to an earlier version; needs name and to' },
+      list: { tool: 'feega_plugin_list', hint: 'the tools of the project and their standing' }
     }
   },
   {
@@ -187,6 +240,13 @@ export const FAMILIES: Family[] = [
       forget: { tool: 'feega_memory_forget', hint: 'remove a note you saved; needs match' },
       list: { tool: 'feega_memory_list', hint: 'the notes of a scope as they are in the file now' },
       search: { tool: 'feega_memory_search', hint: 'search past chats of the project, archived ones included; each hit has the transcript file and line to read; needs query' }
+    }
+  },
+  {
+    name: 'feega_outbox',
+    summary: 'Write an email for the user to approve in Swipe. Nothing is sent: it waits as a card and goes out only when the user says yes. Only inside a Feega agent chat.',
+    actions: {
+      prepare: { tool: 'feega_outbox_prepare', hint: 'needs title (plain words for the card, no tool names, paths or ids), to, subject and body; refused with the reason when the title is not plain or the address is wrong' }
     }
   },
   {

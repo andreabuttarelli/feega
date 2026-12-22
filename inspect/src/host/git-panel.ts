@@ -15,14 +15,16 @@ export type GitOut = { code: number; out: string; err: string };
 
 export type GitRun = (args: string[]) => Promise<GitOut>;
 
-export type GitPanelHost = { opened: () => boolean; run: GitRun; post: (message: ViewMessage) => unknown; rows: () => EditedRow[] };
+export type GitPanelHost = { cloud?: string | null; opened: () => boolean; run: GitRun; post: (message: ViewMessage) => unknown; rows: () => EditedRow[] };
 
 type Snapshot = { view: GitView; status: GitStatus };
 
 const DEFAULT_REMOTE = 'origin';
 const TOP = ':(top,literal)';
 const WHOLE_TREE = ':/';
-const STATUS_ARGS = ['-c', 'core.quotepath=off', '-c', 'status.relativePaths=false', 'status', '--porcelain=v2', '--branch', '--untracked-files=all'];
+const STATUS_ARGS = ['-c', 'core.quotepath=off', '-c', 'status.relativePaths=false', 'status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all']
+const REMOTES_ARGS = ['remote', '-v']
+const FETCH_SUFFIX = ' (fetch)';
 const FATAL = /^(fatal|error): /;
 
 const NOTHING = 'Nothing to commit.';
@@ -31,6 +33,7 @@ const DETACHED = 'No branch is checked out: switch to a branch to push.';
 const NO_REMOTE = 'This repository has no remote. Add one in a terminal with `git remote add origin <url>`, then push.';
 const NOTHING_TO_PUSH = 'Nothing to push.';
 const AUTH = 'Git could not sign in to the remote. Sign in to git or GitHub in a terminal (for example `gh auth login`), then try again. Feega does not store credentials.';
+const CLOUD_PUSH = 'This is a Feega Cloud machine. Saving to GitHub goes through Feega.';
 const NEEDS_PULL = 'The remote has commits you do not have. Pull, then push again.';
 const DIVERGED = 'Your branch and the remote have diverged. Feega only fast-forwards: run `git pull --rebase` in a terminal.';
 const IDENTITY = 'Git does not know who you are. Enter a name and email to save for this repository.';
@@ -51,14 +54,28 @@ const reasonOf = (err: string) => {
   return line.replace(FATAL, '').trim();
 };
 
+function remotesOf(out: string): Map<string, string> {
+  const remotes = new Map<string, string>();
+  for (const line of out.split('\n')) {
+    if (!line.endsWith(FETCH_SUFFIX)) {
+      continue;
+    }
+    const [name, url] = line.slice(0, -FETCH_SUFFIX.length).split('\t');
+    remotes.set(name, url);
+  }
+
+  return remotes;
+}
+
 const explain = (err: string) => FAILURE_TEXT[failureOf(err)] ?? reasonOf(err);
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
+export function gitPanel({ cloud = null, opened, run, post, rows }: GitPanelHost) {
   let turn: Promise<unknown> = Promise.resolve();
   let last: GitFailed | null = null;
   let said = '';
+  let waiting: Promise<GitView> | null = null;
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const next = turn.then(work, work);
@@ -66,11 +83,11 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     return next;
   };
 
-  const empty = (state: GitState): GitView => ({ state, branch: null, upstream: null, remote: null, ahead: 0, behind: 0, feega: [], others: [], message: '', open: opened(), host: GitHost.Other });
+  const empty = (state: GitState): GitView => ({ state, branch: null, upstream: null, remote: null, ahead: 0, behind: 0, feega: [], others: [], message: '', open: opened(), host: GitHost.Other, cloud });
 
   async function snapshot(): Promise<Snapshot> {
     const none = { branch: null, upstream: null, ahead: 0, behind: 0, paths: [] };
-    const prefix = await run(['rev-parse', '--show-prefix']);
+    const [prefix, status, remoteList] = await Promise.all([run(['rev-parse', '--show-prefix']), run(STATUS_ARGS), run(REMOTES_ARGS)]);
     if (prefix.code === GIT_DISABLED) {
       return { view: empty(GitState.Off), status: none };
     }
@@ -80,22 +97,35 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     if (prefix.code !== 0) {
       return { view: empty(GitState.NotRepo), status: none };
     }
-    const [status, remotes] = await Promise.all([run(STATUS_ARGS), run(['remote'])]);
-    const parsed = parseStatus(status.out);
-    const names = remotes.out.split('\n').filter(Boolean);
+    const remotes = remotesOf(remoteList.out);
+    const names = [...remotes.keys()];
     const remote = names.includes(DEFAULT_REMOTE) ? DEFAULT_REMOTE : (names[0] ?? null);
-    const url = remote ? await run(['remote', 'get-url', remote]) : null;
+    const parsed = parseStatus(status.out);
     const edited = rows();
     const inRepo = new Set(edited.flatMap((r) => r.files.map((f) => prefix.out.trim() + f)));
     const { feega, others } = splitFiles(parsed.paths, inRepo);
     const message = commitMessage(edited);
-    return { view: { state: GitState.Ready, branch: parsed.branch, upstream: parsed.upstream, remote, ahead: parsed.ahead, behind: parsed.behind, feega, others, message, open: opened(), host: hostOf(url?.out ?? '') }, status: parsed };
+    return { view: { state: GitState.Ready, branch: parsed.branch, upstream: parsed.upstream, remote, ahead: parsed.ahead, behind: parsed.behind, feega, others, message, open: opened(), host: hostOf(remote ? (remotes.get(remote) ?? '') : ''), cloud }, status: parsed };
   }
 
   const show = async () => {
     const { view } = await snapshot();
     await post({ kind: ToView.Git, view });
     return view;
+  };
+
+  const refresh = () => {
+    if (waiting) {
+      return waiting;
+    }
+    const next = inTurn(() => {
+      waiting = null;
+
+      return show();
+    });
+    waiting = next;
+
+    return next;
   };
 
   const say = (action: GitAction, ok: boolean, text: string, fix = GitFix.None) => (said = text, post({ kind: ToView.GitResult, action, ok, text, fix }));
@@ -149,6 +179,10 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     const { view } = await snapshot();
     if (view.state !== GitState.Ready) {
       await show();
+      return;
+    }
+    if (cloud) {
+      await say(GitAction.Push, false, CLOUD_PUSH, GitFix.CloudSave);
       return;
     }
     if (!view.branch) {
@@ -273,7 +307,7 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
   }
 
   return {
-    refresh: () => inTurn(show),
+    refresh,
     commit: (message: string, scope: GitScope, after: GitAfter) => inTurn(() => doCommit(message, scope, after)),
     push: () => inTurn(doPush),
     pull: () => inTurn(doPull),

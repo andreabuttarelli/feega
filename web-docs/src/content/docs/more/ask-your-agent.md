@@ -13,7 +13,11 @@ The problem cards' **Ask agent to fix** buttons use the same entry. They fill th
 
 The agent you talk to edits your project folder, the same files the canvas shows. There is no copy and no worktree for a message, so a question costs nothing extra and every change appears on the canvas and in **Changes**, where you can undo it. The agent's file writes, including those made through the Feega MCP server, go to your folder.
 
-Every Feega agent is an orchestrator. It answers questions, plans and reviews, but it hands the building to its own subagents. Only those subagents work in separate git worktrees. When one finishes, the agent merges or brings its result back into your project folder and removes the worktree. How a subagent is isolated is the agent's call.
+A small, clear change (one element or file: a text, a colour, a spacing) is made at once, in your folder: no worktree, no subagent, no plan, one look at the result and a line or two of answer.
+
+Bigger work, such as a page layout, several files, a flow, or versions and proposals, is reviewed before you see it. The agent does not review itself: it hands the request, the diff and the page to a fresh reviewer, who looks at the page on desktop and phone with `feega_screenshot` and `feega_check` and never sees the author's reasons. The reviewer is the teammate whose role is QA (the Developer in the default team), or else a read-only subagent. If the team has no such teammate and reviews come often, the agent offers once to add a Reviewer and adds it only after your yes.
+
+The reviewer checks that the change does what you asked, what breaks on desktop and phone, the project's style, console errors, contrast and cut text, and names at most three faults, or says "good". The agent fixes them in one round, never a loop, and tells you in one line, such as "Reviewed by Developer, fixed 2 things", plus anything it left. No review when you say you are in a hurry, only ask a question, or the day's budget is nearly used.
 
 Feega never starts a fix on its own. It proposes one in the agent's chat and waits for your yes, see [Agents ask first](/more/chat-with-your-agent/#agents-ask-first). The fixes you approve begin one at a time: the next one waits until no agent is busy.
 
@@ -25,7 +29,7 @@ A running agent survives closing the VS Code window, reloading the extension and
 
 When you reopen the editor and the project, Feega finds the run by its chat, replays what the agent did while you were away and keeps streaming from there. A permission the agent asked for while you were away is still waiting, and shows up for you to answer. A run that finished while you were away keeps its answer. If your system allows notifications, Feega also tells you the agent finished.
 
-The background process exits 10 minutes after its run ends if you have not reopened the editor, and Feega removes leftover files of processes that are gone the next time it opens. Deleting a chat or switching the chat to another agent stops only that run. While nobody is attached, edits the agent makes to your project while the editor is closed are not recorded in **Changes**.
+The background process exits one minute after its run ends if you have not reopened the editor, and Feega removes leftover files of processes that are gone the next time it opens. Deleting a chat or switching the chat to another agent stops only that run. While nobody is attached, edits the agent makes to your project while the editor is closed are not recorded in **Changes**.
 
 The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behavior:
 
@@ -35,6 +39,19 @@ The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behav
 | **Only while the editor is open** (`whileOpen`) | Closing the editor stops the agent, as before. |
 
 The run's transcript is kept in `~/.feega/runs/<chat id>.jsonl` while the run lasts.
+
+## Keeping the computer awake
+
+While at least one agent is in a turn (a chat, a delegated run, a worktree run or a routine), Feega keeps the computer from falling asleep, so you can leave, follow from your phone and find the work done. The screen may still turn off. When the last turn ends, or an agent has waited ten minutes for your answer, the computer may sleep again. Feega holds nothing for the whole day just because it is open. The working line of the chat then says **Keeping your Mac awake** in its details.
+
+Two settings control it:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Keep the computer awake while agents work** (`feega.agents.keepAwake`) | on | Holds the computer awake during turns, as above. |
+| **Stay reachable from my phone** (`feega.agents.stayReachable`) | off | With a phone paired and the computer plugged in, keeps it awake the whole time Feega runs, so the phone can always reach it. On battery it does not. |
+
+Nothing is held on battery under 20%. A closed laptop lid still puts the computer to sleep. In the desktop app the hold goes through Electron. For `npx feega`, `npx feega host`, the VS Code extension and a run that outlives the editor, Feega uses the system's own tool: `caffeinate` on macOS, `SetThreadExecutionState` through PowerShell on Windows, `systemd-inhibit` on Linux. Where that tool is missing, Feega says so and the computer sleeps as usual. The hold is tied to the Feega process: if Feega quits or crashes, the system drops it.
 
 ## Attach files
 

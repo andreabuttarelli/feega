@@ -40,6 +40,9 @@ const FRAMEWORKS: Framework[] = [
 
 const SIZE = "type Size = 'sm' | 'lg';";
 const ITEM = 'interface Item { id: number }';
+const DIRECTION = "enum Direction { Up = 'up', Down = 'down' }";
+const LEVEL = 'enum Level { Low, High = 5, Max }';
+const CARD = 'interface Card { title: string; count?: number; tone: Tone }\ntype Tone = "a" | "b";';
 
 type Case = { label: string; source: Source; expected: Partial<PropControl> };
 
@@ -68,6 +71,13 @@ const CASES: Case[] = [
   { label: 'a date', source: { type: 'Date' }, expected: { kind: PropKind.Date } },
   { label: 'a color by name', source: { name: 'color', type: 'string' }, expected: { kind: PropKind.Color } },
   { label: 'a background by name', source: { name: 'background', type: 'string' }, expected: { kind: PropKind.Color } },
+  { label: 'a string enum', source: { decls: DIRECTION, type: 'Direction' }, expected: { kind: PropKind.Select, options: ['up', 'down'] } },
+  { label: 'a numeric enum', source: { decls: LEVEL, type: 'Level' }, expected: { kind: PropKind.Select, options: [0, 5, 6] } },
+  { label: 'an array of strings', source: { type: 'string[]' }, expected: { kind: PropKind.Array, item: { kind: PropKind.Text } } },
+  { label: 'an array of declared items', source: { decls: CARD, type: 'Card[]' }, expected: { kind: PropKind.Array, item: { kind: PropKind.Object } } },
+  { label: 'declared item fields', source: { decls: CARD, type: 'Card[]' }, expected: { item: { fields: [{ name: 'title', kind: PropKind.Text }, { name: 'count', kind: PropKind.Number }, { name: 'tone', kind: PropKind.Select, options: ['a', 'b'] }] } } },
+  { label: 'an inline object', source: { type: '{ a: string; on: boolean }' }, expected: { kind: PropKind.Object, fields: [{ name: 'a', kind: PropKind.Text }, { name: 'on', kind: PropKind.Toggle }] } },
+  { label: 'a declared interface with fields', source: { decls: CARD, type: 'Card' }, expected: { fields: [{ name: 'title', kind: PropKind.Text }, { name: 'count', kind: PropKind.Number }, { name: 'tone', kind: PropKind.Select }] } },
   { label: 'a required prop', source: { type: 'string' }, expected: { required: true } }
 ];
 

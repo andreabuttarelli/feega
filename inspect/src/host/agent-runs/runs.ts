@@ -1,7 +1,8 @@
+import { mergeThreeWay } from '../../../../packages/source-map/src/three-way';
 import { fileDiffOf } from '../change-diff';
 import type { RunStore, SavedRun } from './run-store';
 import { FileKind, RunStatus, type RunFile, type RunPullRequest, type RunView } from './run-view';
-import type { Checkout, Delta, Worktrees } from './worktrees';
+import type { Checkout, Delta, Leftover, Worktrees } from './worktrees';
 
 export type Applied = { ok: true } | { ok: false; reason: string };
 
@@ -19,6 +20,7 @@ export type RunHost = {
 };
 
 export type RunsDeps = {
+  alive?: (chat: string) => boolean;
   host?: RunHost;
   store?: RunStore;
   branch?: () => Promise<string | null>;
@@ -35,14 +37,19 @@ type Row = { view: RunView; checkout: Checkout };
 const NUL = 0;
 const TITLE_MAX = 72;
 const COMMIT_SUBJECT_MAX = 72;
-const NOT_REVIEWABLE: RunStatus[] = [RunStatus.Working, RunStatus.Applying];
+const IGNORED_SHOWN = 3;
+const NOT_REVIEWABLE: RunStatus[] = [RunStatus.Working, RunStatus.Applying, RunStatus.Interrupted];
+const RECOVERED_AGENT = 'Agent';
+const RECOVERED_NOTE = 'Found again from git. Nothing remembered it, but its changes were kept.';
+const INTERRUPTED_NOTE = 'The host restarted while the agent was working. Nothing was started again.';
 
 const RESTORED_AS: Record<RunStatus, RunStatus> = {
   [RunStatus.Working]: RunStatus.Working,
   [RunStatus.Review]: RunStatus.Review,
   [RunStatus.Applying]: RunStatus.Review,
   [RunStatus.Conflict]: RunStatus.Review,
-  [RunStatus.Failed]: RunStatus.Failed
+  [RunStatus.Failed]: RunStatus.Failed,
+  [RunStatus.Interrupted]: RunStatus.Interrupted
 };
 
 const titleOf = (prompt: string): string => {
@@ -53,9 +60,29 @@ const titleOf = (prompt: string): string => {
 
 const firstLine = (text: string): string => text.split('\n')[0].trim().slice(0, COMMIT_SUBJECT_MAX);
 
+const ignoredNote = (paths: string[]): string | null => {
+  if (paths.length === 0) {
+    return null;
+  }
+
+  const more = paths.length - IGNORED_SHOWN;
+
+  return `Not in the changes, ignored by git: ${paths.slice(0, IGNORED_SHOWN).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`;
+};
+
 const same = (a: Buffer | null, b: Buffer | null) => (a ?? Buffer.alloc(0)).equals(b ?? Buffer.alloc(0));
 
 const binary = (bytes: Buffer | null) => bytes !== null && bytes.includes(NUL);
+
+async function carriedOnto(now: Buffer | null, { path, before, after }: Delta): Promise<Delta | null> {
+  if (now === null || before === null || after === null || [now, before, after].some(binary)) {
+    return null;
+  }
+
+  const merged = await mergeThreeWay(now.toString('utf8'), before.toString('utf8'), after.toString('utf8'));
+
+  return merged === null ? null : { path, before: now, after: Buffer.from(merged, 'utf8') };
+}
 
 const kindOf = ({ before, after }: Delta): FileKind => (before === null ? FileKind.Added : after === null ? FileKind.Deleted : FileKind.Modified);
 
@@ -103,9 +130,22 @@ export function agentRuns(deps: RunsDeps) {
     publish();
   };
 
-  async function adopted(saved: SavedRun): Promise<Row> {
-    const status = RESTORED_AS[saved.status];
-    const row: Row = { checkout: saved.checkout, view: { id: saved.id, chat: saved.chat, agent: saved.agent, branch: saved.checkout.branch, prompt: saved.prompt, status, summary: saved.summary, plan: saved.plan, files: [], conflicts: [], note: saved.note, pr: saved.pr } };
+  const release = async (row: Row) => {
+    if (!(await deps.worktrees.held(row.checkout))) {
+      await drop(row);
+      return;
+    }
+
+    if (row.view.status === RunStatus.Working) {
+      Object.assign(row.view, { status: RunStatus.Interrupted, note: INTERRUPTED_NOTE });
+      publish();
+    }
+  };
+
+  async function adopted(saved: Omit<SavedRun, 'project'>): Promise<Row> {
+    const lost = saved.status === RunStatus.Working && deps.alive?.(saved.chat) === false;
+    const status = lost ? RunStatus.Interrupted : RESTORED_AS[saved.status];
+    const row: Row = { checkout: saved.checkout, view: { id: saved.id, chat: saved.chat, agent: saved.agent, branch: saved.checkout.branch, prompt: saved.prompt, status, summary: saved.summary, plan: saved.plan, files: [], conflicts: [], note: lost ? INTERRUPTED_NOTE : saved.note, pr: saved.pr } };
     if (status !== RunStatus.Review) {
       return row;
     }
@@ -180,14 +220,45 @@ export function agentRuns(deps: RunsDeps) {
     }
 
     const delta = await deps.worktrees.delta(row.checkout, firstLine(summary)).catch((error: Error) => error);
+    const ignored = delta instanceof Error ? [] : await deps.worktrees.ignored(row.checkout).catch((): string[] => []);
     if (!table.has(row.view.id)) {
       return;
     }
 
-    Object.assign(row.view, delta instanceof Error ? { status: RunStatus.Failed, summary, plan, note: delta.message } : { status: RunStatus.Review, summary, plan, files: delta.map(fileOf), conflicts: [], note: null });
+    Object.assign(row.view, delta instanceof Error ? { status: RunStatus.Failed, summary, plan, note: delta.message } : { status: RunStatus.Review, summary, plan, files: delta.map(fileOf), conflicts: [], note: ignoredNote(ignored) });
     publish();
     await offered(row, summary);
   }
+
+  async function stopped(chat: string) {
+    const row = rowOfChat(chat);
+    if (!row) {
+      return;
+    }
+
+    const found = await inspected(row.checkout);
+    if (!found || !table.has(row.view.id)) {
+      return;
+    }
+
+    if (found.delta.length === 0 && found.ignored.length === 0) {
+      await release(row);
+      return;
+    }
+
+    if (row.view.status === RunStatus.Working) {
+      Object.assign(row.view, { status: RunStatus.Review, files: found.delta.map(fileOf), note: ignoredNote(found.ignored) });
+      publish();
+    }
+  }
+
+  const inspected = async (checkout: Checkout): Promise<{ delta: Delta[]; ignored: string[] } | null> => {
+    try {
+      return { delta: await deps.worktrees.delta(checkout), ignored: await deps.worktrees.ignored(checkout) };
+    } catch {
+      return null;
+    }
+  };
 
   const bodyOf = (summary: string, files: RunFile[]): string => [summary, '', ...files.map((file) => `- ${file.kind} ${file.path}`)].join('\n');
 
@@ -219,7 +290,13 @@ export function agentRuns(deps: RunsDeps) {
         continue;
       }
 
-      same(now, change.before) ? clean.push(change) : conflicts.push(change.path);
+      if (same(now, change.before)) {
+        clean.push(change);
+        continue;
+      }
+
+      const carried = await carriedOnto(now, change);
+      carried ? clean.push(carried) : conflicts.push(change.path);
     }
 
     return { clean, conflicts };
@@ -284,7 +361,7 @@ export function agentRuns(deps: RunsDeps) {
   }
 
   async function closeAll(keeping: (view: RunView) => boolean = () => false) {
-    await Promise.all([...table.values()].filter((row) => !keeping(row.view)).map(drop));
+    await Promise.all([...table.values()].filter((row) => !keeping(row.view)).map(release));
     await sweep();
   }
 
@@ -292,10 +369,22 @@ export function agentRuns(deps: RunsDeps) {
     await restoring;
     const known = new Set([...table.keys()]);
     const stale = (await deps.worktrees.leftovers().catch(() => [])).filter((left) => !known.has(left.id));
-    await Promise.all(stale.map((left) => deps.worktrees.remove(left).catch(() => undefined)));
+    await Promise.all(stale.map(recovered));
+    table.size && publish();
   }
 
-  return { begin, attach, began, ended, approve, reject, closeAll, sweep, restored: () => restoring, checkoutOf: (id: string) => table.get(id)?.checkout ?? null, show: publish, dirOf: (chat: string) => rowOfChat(chat)?.checkout.dir ?? null, enterable, list: () => [...table.values()].map((row) => row.view) };
+  async function recovered(left: Leftover) {
+    const checkout = await deps.worktrees.held(left);
+    if (!checkout) {
+      await deps.worktrees.remove(left).catch(() => undefined);
+      return;
+    }
+
+    const saved = { id: left.id, chat: '', agent: RECOVERED_AGENT, prompt: left.branch, status: RunStatus.Review, summary: '', plan: [], note: RECOVERED_NOTE, pr: null, checkout };
+    table.set(left.id, await adopted(saved));
+  }
+
+  return { begin, attach, began, ended, stopped, approve, reject, closeAll, sweep, restored: () => restoring, checkoutOf: (id: string) => table.get(id)?.checkout ?? null, show: publish, dirOf: (chat: string) => rowOfChat(chat)?.checkout.dir ?? null, enterable, list: () => [...table.values()].map((row) => row.view) };
 }
 
 export type AgentRuns = ReturnType<typeof agentRuns>;

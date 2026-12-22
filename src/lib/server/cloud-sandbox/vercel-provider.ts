@@ -1,6 +1,6 @@
-import type { NetworkPolicy, Sandbox } from '@vercel/sandbox';
+import type { Sandbox } from '@vercel/sandbox';
 import { SANDBOX_IMAGE, VCPUS } from './limits';
-import { NotRunning, RunState, type Command, type CreateSpec, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from './provider';
+import { NotRunning, RunState, type Command, type CreateSpec, type NetworkPolicy, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from './provider';
 
 export type SdkSandbox = Pick<Sandbox, 'name' | 'status' | 'expiresAt' | 'currentSession' | 'runCommand' | 'writeFiles' | 'extendTimeout' | 'stop' | 'update' | 'delete' | 'listSessions'>;
 
@@ -161,7 +161,7 @@ export function vercelProvider({ sdk, credentials, region }: Config): SandboxPro
         throw new NotRunning(name, RunState.Missing);
       }
 
-      await box.update({ networkPolicy: policy });
+      await box.update({ networkPolicy: policy as never });
     },
 
     async run(name, command: Command): Promise<RunResult> {

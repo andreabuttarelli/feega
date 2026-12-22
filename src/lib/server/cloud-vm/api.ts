@@ -1,5 +1,6 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { json, text } from '@sveltejs/kit';
+import { GithubRefusal, refusalMessage } from '$lib/server/cloud-sandbox/save-out';
 import { AccessError, GitHubStatus, Readability, github, installUrlOf } from './github';
 import type { GitHubApp } from './config';
 import type { PreviewStore } from './previews';
@@ -25,6 +26,7 @@ enum Http {
   Unauthorized = 401,
   Forbidden = 403,
   NotFound = 404,
+  Conflict = 409,
   BadGateway = 502,
   Unavailable = 503
 }
@@ -70,7 +72,7 @@ const REPO = /^(?!\.{1,2}\/)[\w.-]+\/(?!\.{1,2}$)[\w.-]+$/;
 const DEFAULT_REF = 'HEAD';
 const VERDICT_TTL_MS = 5 * 60 * 1000;
 const PR_TITLE = 'Edit with Feega';
-const PR_ID_BYTES = 4;
+const PR_ID_LENGTH = 8;
 const COMPUTER = 'computer';
 const MAX_NAME = 60;
 const NO_SIGN_IN = 'sign in with GitHub first';
@@ -207,9 +209,17 @@ async function pull(call: CloudCall, _url: URL, body: Record<string, unknown>): 
     return text(BAD_REPO, { status: Http.BadRequest });
   }
 
-  const id = randomBytes(PR_ID_BYTES).toString('hex');
+  const id = createHash('sha256').update(JSON.stringify([name, ref, commit, files])).digest('hex').slice(0, PR_ID_LENGTH);
   const description = `Edited with Feega Cloud.\n\n\`\`\`diff\n${patch}\n\`\`\``;
-  return json({ url: await call.hub.pullRequest({ repo: name, ref, commit, id, files, title: PR_TITLE, body: description }) });
+  try {
+    return json({ url: await call.hub.pullRequest({ repo: name, ref, commit, id, files, title: PR_TITLE, body: description }) });
+  } catch (error) {
+    if (error instanceof GitHubStatus && error.refusal === GithubRefusal.Moved) {
+      return text(refusalMessage(error.refusal), { status: Http.Conflict });
+    }
+
+    throw error;
+  }
 }
 
 async function readable(call: CloudCall, url: URL, then: (repo: string, ref: string) => Response | Promise<Response>): Promise<Response> {

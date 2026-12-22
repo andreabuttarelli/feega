@@ -27,7 +27,6 @@ function setup() {
     usable: async (png) => png !== 'flat',
     record,
     save: (flow, images) => void saved.push({ flow, images }),
-    saveNotes: () => undefined,
     saveLayout: () => undefined,
     signIn: async () => (acts.signedIn = true),
     driver: () => ({ open: async () => undefined, act: async (step) => {
@@ -85,14 +84,14 @@ describe('flowsState', () => {
   it('keeps the test account the project documents', () => {
     const { flows } = setup();
 
-    flows.show([], [], undefined, { email: 'demo@example.com', password: 'pw' });
+    flows.show([], undefined, { email: 'demo@example.com', password: 'pw' });
 
     expect(flows.state.account).toEqual({ email: 'demo@example.com', password: 'pw' });
   });
 
   it('replays a flow, saves the refreshed pictures and passes every step', async () => {
     const { flows, saved } = setup();
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     await flows.replay('f');
 
@@ -103,7 +102,7 @@ describe('flowsState', () => {
 
   it('saves each picture as its step is taken, not only when the replay ends', async () => {
     const { flows, saved } = setup();
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     await flows.replay('f');
 
@@ -115,7 +114,7 @@ describe('flowsState', () => {
   it('saves where the acted element stood on each refreshed picture', async () => {
     const { flows, saved } = setup();
     acts.hit = { x: 128, y: 80, w: 256, h: 40 };
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     await flows.replay('f');
 
@@ -127,7 +126,7 @@ describe('flowsState', () => {
     const box = { x: 0.3, y: 0.3, w: 0.1, h: 0.1 };
     const before = flowOf('f');
     before.steps[0].box = box;
-    flows.show([{ flow: before, images: {} }], []);
+    flows.show([{ flow: before, images: {} }]);
 
     await flows.replay('f');
 
@@ -137,7 +136,7 @@ describe('flowsState', () => {
   it('writes the menu a replay had to open into the flow as a step of its own', async () => {
     const { flows, saved } = setup();
     acts.peeks = [{ toggle: { src: 'nav.svelte:1:1', name: 'Menu' } }];
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     await flows.replay('f');
 
@@ -150,7 +149,7 @@ describe('flowsState', () => {
     const { flows, saved } = setup();
     acts.peeks = [{ toggle: { src: 'nav.svelte:1:1', name: 'Menu' } }];
     const branch = { ...flowOf('g'), from: { flow: 'f', step: 1 } };
-    flows.show([{ flow: flowOf('f'), images: {} }, { flow: branch, images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }, { flow: branch, images: {} }]);
 
     await flows.replay('f');
 
@@ -161,7 +160,7 @@ describe('flowsState', () => {
   it('does not keep a blank picture and names the step that shows it', async () => {
     const { flows, saved } = setup();
     acts.flat = true;
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     const report = await flows.replay('f');
 
@@ -171,7 +170,7 @@ describe('flowsState', () => {
 
   it('retakes the picture of one step and leaves the others and the results alone', async () => {
     const { flows, saved } = setup();
-    flows.show([{ flow: flowOf('f'), images: { 'f/01.webp': 'data:old' } }], []);
+    flows.show([{ flow: flowOf('f'), images: { 'f/01.webp': 'data:old' } }]);
 
     const report = await flows.retake('f', 1);
 
@@ -184,7 +183,7 @@ describe('flowsState', () => {
   it('says why a retake gave no picture', async () => {
     const { flows, saved } = setup();
     acts.flat = true;
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     const report = await flows.retake('f', 0);
 
@@ -195,7 +194,7 @@ describe('flowsState', () => {
   it('gives a path to the pictures of a flow committed without any', async () => {
     const { flows, saved } = setup();
     const bare = flowOf('f');
-    flows.show([{ flow: { ...bare, steps: bare.steps.map((step) => ({ ...step, image: '' })) }, images: {} }], []);
+    flows.show([{ flow: { ...bare, steps: bare.steps.map((step) => ({ ...step, image: '' })) }, images: {} }]);
 
     await flows.replay('f');
 
@@ -206,7 +205,7 @@ describe('flowsState', () => {
   it('signs in with the test account when the replay lands on the login page, then replays again', async () => {
     const { flows, saved } = setup();
     acts.landing = '/login';
-    flows.show([{ flow: flowOf('f'), images: {} }], [], undefined, { email: 'demo@example.com', password: 'pw' });
+    flows.show([{ flow: flowOf('f'), images: {} }], undefined, { email: 'demo@example.com', password: 'pw' });
 
     await flows.replay('f');
 
@@ -219,7 +218,7 @@ describe('flowsState', () => {
     const { flows } = setup();
     const masked = { ...flowOf('f') };
     masked.steps = [{ ...masked.steps[0], kind: StepKind.Input, value: '••••', name: 'Email' }, { ...masked.steps[0], kind: StepKind.Input, value: '••••', name: 'Password' }, masked.steps[1]];
-    flows.show([{ flow: masked, images: {} }], [], undefined, { email: 'demo@example.com', password: 'pw' });
+    flows.show([{ flow: masked, images: {} }], undefined, { email: 'demo@example.com', password: 'pw' });
 
     await flows.replay('f');
 
@@ -229,7 +228,7 @@ describe('flowsState', () => {
   it('leaves the login step broken when the project has no test account', async () => {
     const { flows } = setup();
     acts.landing = '/login';
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     await flows.replay('f');
 
@@ -240,7 +239,7 @@ describe('flowsState', () => {
   it('remembers the broken step and why', async () => {
     const { flows } = setup();
     acts.ok = false;
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     await flows.replay('f');
 
@@ -250,7 +249,7 @@ describe('flowsState', () => {
 
   it('asks for a recheck of the flows that pass through an edited page, until they are replayed', async () => {
     const { flows } = setup();
-    flows.show([{ flow: flowOf('a'), images: {} }, { flow: { ...flowOf('b'), steps: [{ ...flowOf('b').steps[0], url: '/other', src: null }] }, images: {} }], []);
+    flows.show([{ flow: flowOf('a'), images: {} }, { flow: { ...flowOf('b'), steps: [{ ...flowOf('b').steps[0], url: '/other', src: null }] }, images: {} }]);
 
     flows.touch(['src/routes/+page.svelte']);
 
@@ -264,7 +263,7 @@ describe('flowsState', () => {
 
   it('does not replay on its own when a page is edited', async () => {
     const { flows, saved } = setup();
-    flows.show([{ flow: flowOf('a'), images: {} }], []);
+    flows.show([{ flow: flowOf('a'), images: {} }]);
 
     flows.touch(['src/routes/+page.svelte']);
 
@@ -275,7 +274,7 @@ describe('flowsState', () => {
   it('reports the step a replay failed on and why', async () => {
     const { flows } = setup();
     acts.ok = false;
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     const report = await flows.replay('f');
 
@@ -284,14 +283,14 @@ describe('flowsState', () => {
 
   it('reports a clean replay', async () => {
     const { flows } = setup();
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     expect(await flows.replay('f')).toEqual({ failure: null, error: null });
   });
 
   it('hands the running replay of the same flow to a second caller', async () => {
     const { flows, saved } = setup();
-    flows.show([{ flow: flowOf('f'), images: {} }], []);
+    flows.show([{ flow: flowOf('f'), images: {} }]);
 
     const [first, second] = await Promise.all([flows.replay('f'), flows.replayWhenFree('f')]);
 
@@ -301,7 +300,7 @@ describe('flowsState', () => {
 
   it('waits for another flow to finish before replaying', async () => {
     const { flows, saved } = setup();
-    flows.show([{ flow: flowOf('a'), images: {} }, { flow: flowOf('b'), images: {} }], []);
+    flows.show([{ flow: flowOf('a'), images: {} }, { flow: flowOf('b'), images: {} }]);
 
     await Promise.all([flows.replay('a'), flows.replayWhenFree('b')]);
 

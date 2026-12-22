@@ -9,12 +9,6 @@ export enum StepKind {
   Api = 'api'
 }
 
-export enum NoteTone {
-  Neutral = 'neutral',
-  Orange = 'orange',
-  Blue = 'blue'
-}
-
 export enum FlowAudience {
   Human = 'human',
   Agent = 'agent'
@@ -50,8 +44,6 @@ export type FlowImage = { path: string; data: string };
 
 export type LoadedFlow = { flow: Flow; images: Record<string, string> };
 
-export type Note = { id: string; x: number; y: number; w: number; h: number; text: string; tone: NoteTone };
-
 export type Field = { type?: string; name?: string };
 
 const FLOWS_DIR = '.feega/flows';
@@ -59,10 +51,6 @@ const EMPTY_SLUG = 'flow';
 const LABEL_MAX = 40;
 const VALUE_MAX = 60;
 export const MASK = '••••';
-const NOTE_SIZE = { w: 240, h: 160 };
-const NOTE_MIN = { w: 160, h: 112 };
-export const NOTE_CHROME = 64;
-export const NOTE_MAX_H = 480;
 const SECRET_TYPES = new Set(['password', 'email', 'tel']);
 const SECRET_NAME = /pass|email|mail|phone|tel|card|cvv|cvc|iban|ssn|secret|token/i;
 const INDENT = 2;
@@ -104,13 +92,17 @@ export function uniqueSlug(name: string, taken: string[]): string {
 
 export const flowFile = (slug: string) => `${FLOWS_DIR}/${slug}.json`;
 
-export const notesFile = () => `${FLOWS_DIR}/notes.json`;
 
 export const imagePath = (slug: string, index: number) => `${slug}/${String(index + 1).padStart(2, '0')}.webp`;
 
 export const withImagePaths = (flow: Flow): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, image: isHeadlessStep(step) ? (step.image ?? '') : (step.image || imagePath(flow.slug, index)) })) });
 
 export const withBoxes = (flow: Flow, boxes: Record<number, StepBox>): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, box: boxes[index] ?? step.box })) });
+
+export enum PictureStore {
+  Repo = 'repo',
+  Cache = 'cache'
+}
 
 export enum Reveal {
   Hidden = 'hidden',
@@ -174,7 +166,6 @@ export function boxOf(rect: StepRect | null | undefined, viewport: Viewport): St
 }
 
 const KINDS = new Set<string>(Object.values(StepKind));
-const TONES = new Set<string>(Object.values(NoteTone));
 const AUDIENCES = new Set<string>(Object.values(FlowAudience));
 const PROBLEM_KINDS = new Set<string>(Object.values(AgentProblemKind));
 const isText = (value: unknown): value is string => typeof value === 'string';
@@ -265,21 +256,4 @@ export function parseFlow(text: string): Flow | null {
     ...(found.from === undefined ? {} : { from: { flow: found.from.flow, step: found.from.step } }),
     ...(found.findings === undefined ? {} : { findings: found.findings.map(cleanFinding) })
   });
-}
-
-export const newNote = (id: string, at: { x: number; y: number }): Note => ({ id, x: at.x, y: at.y, ...NOTE_SIZE, text: '', tone: NoteTone.Neutral });
-
-export const resizeNote = (note: Note, w: number, h: number): Note => ({ ...note, w: Math.max(w, NOTE_MIN.w), h: Math.max(h, NOTE_MIN.h) });
-
-export const growNote = (note: Note, textHeight: number): Note => ({ ...note, h: Math.max(note.h, Math.min(textHeight + NOTE_CHROME, NOTE_MAX_H)) });
-
-export const serializeNotes = (notes: Note[]): string => `${JSON.stringify(notes, null, INDENT)}\n`;
-
-export function parseNotes(text: string): Note[] {
-  const found = jsonOf(text);
-  if (!Array.isArray(found)) {
-    return [];
-  }
-
-  return found.filter((note: Note) => note && isText(note.id) && isText(note.text) && [note.x, note.y, note.w, note.h].every(isNumber) && TONES.has(note.tone));
 }

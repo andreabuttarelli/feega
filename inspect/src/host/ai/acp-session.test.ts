@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AgentEventKind, ConfigCategory, type AgentEvent, type AgentSession } from './agent-session';
+import { AgentEventKind, ConfigCategory, type AgentEvent, type AgentSession, type McpServerSpec } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ActionClass } from '../governance/action-class';
 import { Mode, allMode } from '../governance/policy-table';
@@ -24,7 +24,7 @@ const eventually = async (check: () => boolean) => {
 
 const SHOT_SERVER = { name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: '/work/app' } };
 
-const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = []) => {
+const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp: McpServerSpec[] = [SHOT_SERVER], directories: string[] = [], fork: string | null = null) => {
   const dir = mkdtempSync(join(tmpdir(), 'acp-'));
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};
@@ -35,6 +35,7 @@ const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: s
       from: 0,
       cwd: dir,
       resume,
+      fork,
       preferred,
       mcp,
       directories,
@@ -81,6 +82,35 @@ describe('the environment of the agent process', () => {
       delete process.env.FEEGA_SHARE_HOST_TOKEN;
       delete process.env.DATABASE_URL;
     }
+  });
+});
+
+describe('steering a running turn', () => {
+  it('injects a message into the turn the agent is running', async () => {
+    const { events, session } = await open(Policy.Ask, ['steering']);
+    sessions.push(session);
+
+    const turn = session.send('slow 300');
+    await eventually(() => events.some((e) => e.kind === AgentEventKind.Text));
+    const taken = await session.steer?.('add a footer');
+    await turn;
+
+    expect(taken).toBe(true);
+    expect(events.flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('steered: add a footer');
+  });
+
+  it('is refused when no turn is running, so the caller prompts instead', async () => {
+    const { session } = await open(Policy.Ask, ['steering']);
+    sessions.push(session);
+
+    expect(await session.steer?.('add a footer')).toBe(false);
+  });
+
+  it('is not offered by an agent that does not advertise it', async () => {
+    const { session } = await open();
+    sessions.push(session);
+
+    expect(session.steer).toBeUndefined();
   });
 });
 
@@ -161,6 +191,32 @@ describe('the ACP session', () => {
     await session.send('plan');
 
     expect(events.find((e) => e.kind === AgentEventKind.Plan)).toEqual({ kind: AgentEventKind.Plan, entries: [{ content: 'step one', status: 'in_progress' }] });
+  });
+
+  it('marks the Task calls as subagents and their child calls with the parent', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('subagents 0');
+
+    const tools = events.flatMap((e) => (e.kind === AgentEventKind.Tool ? [e.tool] : []));
+    expect(tools.filter((t) => t.subagent).map((t) => [t.id, t.subagent])).toEqual(expect.arrayContaining([['task-1', 'Audit headings'], ['task-2', 'Check contrast'], ['task-3', 'Find dead links']]));
+    expect(tools.find((t) => t.id === 'task-1' && t.status === 'done')).toMatchObject({ subagent: 'Audit headings' });
+    expect(tools.find((t) => t.id === 'child-1')).toMatchObject({ parent: 'task-1', title: 'Read app.css' });
+    expect(tools.find((t) => t.id === 'child-1')?.subagent).toBeUndefined();
+  });
+
+  it('keeps the turn open while a foreground Task call runs, and still hears the calls it makes', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+    let ended = false;
+
+    const turn = session.send('subagents 250').then(() => (ended = true));
+    await eventually(() => events.some((e) => e.kind === AgentEventKind.Tool && e.tool.id === 'child-3'));
+
+    expect(ended).toBe(false);
+    await turn;
+    expect(ended).toBe(true);
   });
 
   it('reports the modes the agent advertises', async () => {
@@ -433,6 +489,23 @@ describe('the ACP session', () => {
     expect(events.find((e) => e.kind === AgentEventKind.Modes)).toMatchObject({ current: 'plan' });
   });
 
+  it('continues in a copy of the session and leaves the original alone', async () => {
+    const { events, session } = await open(Policy.Ask, ['fork'], null, {}, [], [], 'old-session');
+    sessions.push(session);
+
+    expect(session.resumed).toBe(true);
+    expect(session.id).toBe('forked-session');
+    expect(events.some((e) => e.kind === AgentEventKind.Text)).toBe(false);
+  });
+
+  it('starts a new session when the agent cannot fork one', async () => {
+    const { session } = await open(Policy.Ask, ['load'], null, {}, [], [], 'old-session');
+    sessions.push(session);
+
+    expect(session.resumed).toBe(false);
+    expect(session.id).toBe('fake-session');
+  });
+
   it('starts a new session when the agent cannot load one', async () => {
     const { session } = await open(Policy.Ask, [], 'old-session');
     sessions.push(session);
@@ -592,5 +665,26 @@ describe('a misbehaving agent', () => {
     await eventually(() => failures(events).length > 0);
 
     expect(failures(events)).toEqual(['the agent exited (SIGKILL)']);
+  });
+});
+
+describe('a streamed reply', () => {
+  it('reaches the chat in frame-sized pieces, in order, before the turn ends', async () => {
+    const { events, session } = await open();
+    sessions.push(session);
+
+    await session.send('stream 2');
+
+    const kinds = events.map((e) => e.kind);
+    const texts = events.flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : []));
+    const thoughts = events.flatMap((e) => (e.kind === AgentEventKind.Thought ? [e.text] : []));
+
+    expect(texts.join('')).toContain('The **pricing page** has three plans');
+    expect(texts.join('')).toContain('I will align both to the 32px scale.');
+    expect(thoughts.join('')).toBe('Checking the pricing page before I touch it.');
+    expect(texts.length).toBeGreaterThan(1);
+    expect(texts.length).toBeLessThan(texts.join('').length / 3);
+    expect(kinds.lastIndexOf(AgentEventKind.Text)).toBeLessThan(kinds.indexOf(AgentEventKind.Done));
+    expect(kinds.lastIndexOf(AgentEventKind.Thought)).toBeLessThan(kinds.indexOf(AgentEventKind.Text));
   });
 });

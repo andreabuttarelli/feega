@@ -438,7 +438,6 @@
 
   .edit.quote {
     padding-left: 14px;
-    border-left: 3px solid var(--ui-line-strong);
     color: var(--ui-text-2);
     font-size: 15px;
   }

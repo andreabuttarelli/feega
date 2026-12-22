@@ -1,42 +1,6 @@
 name: Feega editor on every OS
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'inspect/**'
-      - 'npx/**'
-      - 'packages/dev-run/**'
-      - 'packages/source-map/**'
-      - 'packages/live-edit/**'
-      - 'packages/share-protocol/**'
-      - 'packages/properties-panel/**'
-      - 'packages/library/**'
-      - 'packages/plugin-*/**'
-      - 'examples/**'
-      - 'relay/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/ci-scope.*'
-      - '.github/workflows/inspect-os.yml'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'inspect/**'
-      - 'npx/**'
-      - 'packages/dev-run/**'
-      - 'packages/source-map/**'
-      - 'packages/live-edit/**'
-      - 'packages/share-protocol/**'
-      - 'packages/properties-panel/**'
-      - 'packages/library/**'
-      - 'packages/plugin-*/**'
-      - 'examples/**'
-      - 'relay/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/ci-scope.*'
-      - '.github/workflows/inspect-os.yml'
   workflow_dispatch:
     inputs:
       full:
@@ -98,7 +62,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx svelte-kit sync
-      - run: npx vitest run inspect/src npx/src packages
+      - run: npm run test:core
 
   os:
     name: ${{ matrix.os }} ${{ matrix.fixture }}
@@ -128,6 +92,8 @@ jobs:
         if: contains(fromJSON('["react-css","next-css","next-js","vue-css","sveltekit-css"]'), matrix.fixture)
       - run: node npx/test/editing.e2e.mjs
         if: contains(fromJSON('["react-css","next-css","next-js","vue-css","sveltekit-css"]'), matrix.fixture)
+        env:
+          FEEGA_E2E_ARTIFACTS: ${{ runner.temp }}/e2e-evidence
       - run: node npx/test/frameworks.e2e.mjs
         if: contains(fromJSON('["vite-vanilla","astro-css","nuxt-css","react-router-css"]'), matrix.fixture)
         env:
@@ -166,7 +132,7 @@ jobs:
       - run: npm test
         working-directory: relay
       - run: npm run build
-        working-directory: inspect
+        working-directory: npx
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         working-directory: relay

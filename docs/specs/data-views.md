@@ -52,4 +52,4 @@ Missing env variable (names it), connection refused, non-SELECT, HTTP status or 
 
 ## Tests
 
-`inspect/src/host/data/*.test.ts` (parse, env, guard, literal, files, http, postgres, host), `postgres.integration.test.ts` (starts a temp local Postgres, skips when `initdb` is missing), `column-types.test.ts`, `inspect/src/webview/data-view.test.ts`, `data-edit.test.ts`. Screens: `inspect/test/data-shots.mts` (views list, inline editing, confirm, sheet, empty state; `WIDTH` and `LIGHT` pick the variant; fixture `inspect/test/fixtures/data-landing`) and `data-landing-shots.mts` (this repo's landing).
+`inspect/src/host/data/*.test.ts` (those that remain). Screens: `inspect/test/data-shots.mts` (views list, inline editing, confirm, sheet, empty state; `WIDTH` and `LIGHT` pick the variant; fixture `inspect/test/fixtures/data-landing`) and `data-landing-shots.mts` (this repo's landing).

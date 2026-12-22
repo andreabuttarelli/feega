@@ -1,18 +1,21 @@
+import { insideFrame } from './aim.mjs';
+
 const ONBOARDING_MS = 10_000;
 const SIGN_IN_WAIT_MS = { darwin: 8000 };
 
 const SKIP_RETRY_MS = 100;
+const SKIP_CLICK_MS = 2000;
 
 export async function skipOnboarding(page) {
-  while ((await page.getByRole('alertdialog').count()) > 0) {
-    await page.keyboard.press('Escape');
+  const skip = page.getByTestId('welcome-skip');
+  while ((await skip.count()) > 0) {
+    await skip.click({ timeout: SKIP_CLICK_MS }).catch(() => undefined);
     await page.waitForTimeout(SKIP_RETRY_MS);
   }
 }
 
 export async function dismissIntro(page) {
-  await page.getByRole('alertdialog').waitFor({ timeout: ONBOARDING_MS }).then(() => skipOnboarding(page), () => undefined);
-  await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+  await page.getByTestId('welcome').waitFor({ timeout: ONBOARDING_MS }).then(() => skipOnboarding(page), () => undefined);
 
   const signInMs = SIGN_IN_WAIT_MS[process.platform] ?? 0;
   if (signInMs === 0) {
@@ -39,30 +42,38 @@ export async function openDesign(page) {
   }
 }
 
+export async function openLayers(page) {
+  if (await page.getByTestId('layers').isVisible()) {
+    return;
+  }
+  await page.getByTestId('left-toggle').click();
+  await page.getByTestId('layers').waitFor();
+}
+
 const PAGE_FRAME = '[data-testid=pages-canvas] [data-key$="::desktop"] iframe:not([src*="feega-not-found"])';
 
-const POINTER_ACTIONS = ['click', 'dblclick', 'hover'];
+export const pageFrame = (page) => insideFrame(page, page.locator(PAGE_FRAME));
 
-const throughHitLayer = (target) =>
-  new Proxy(target, {
-    get(owner, key) {
-      const value = owner[key];
-      if (POINTER_ACTIONS.includes(key)) {
-        return (options = {}) => value.call(owner, { force: true, ...options });
-      }
-      if (typeof value !== 'function') {
-        return value;
-      }
+const PATH_ATTEMPT_MS = 5000;
+const PATH_ATTEMPTS = 6;
 
-      return (...args) => {
-        const result = value.apply(owner, args);
+export async function openPath(page, path) {
+  const address = page.getByTestId('address');
+  const onCanvas = page.locator(`[data-testid=pages-canvas] [data-key="${path}::desktop"]`);
 
-        return result && typeof result === 'object' && 'locator' in result ? throughHitLayer(result) : result;
-      };
+  const seen = [];
+  const cardKeys = () => page.locator('[data-testid=pages-canvas] [data-key]').evaluateAll((cards) => cards.map((card) => card.getAttribute('data-key')));
+
+  for (let attempt = 0; attempt < PATH_ATTEMPTS; attempt += 1) {
+    await address.fill(path);
+    await address.press('Enter');
+    if (await onCanvas.first().waitFor({ timeout: PATH_ATTEMPT_MS }).then(() => true, () => false)) {
+      return;
     }
-  });
-
-export const pageFrame = (page) => throughHitLayer(page.frameLocator(PAGE_FRAME));
+    seen.push(`${await address.inputValue()} [${(await cardKeys()).join(' ')}]`);
+  }
+  throw new Error(`the canvas never showed ${path}: ${seen.join(' ; ')}`);
+}
 
 export async function undo(page) {
   const saved = page.getByTestId('saved-undo');

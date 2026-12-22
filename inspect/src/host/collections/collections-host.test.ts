@@ -108,6 +108,22 @@ describe('collectionsHost with locales', () => {
   });
 });
 
+describe('collectionsHost containment', () => {
+  it('writes no entry outside the project, whatever the config or the locale says', async () => {
+    const outside = `${root}-outside`;
+    await put('src/content.config.ts', CONFIG.replace('./src/content/blog', `../${outside.split('/').pop()}/blog`));
+    const h = host();
+
+    const first = await h.answer({ op: EntryOp.Create, collection: `../${outside.split('/').pop()}/blog`, title: 'Escape' }).catch(() => ({ ok: false }));
+    const second = await h.answer({ op: EntryOp.Create, collection: 'src/content/blog', title: 'Escape', locale: '../../..' }).catch(() => ({ ok: false as const, path: undefined }));
+
+    expect(first.ok).toBe(false);
+    expect(second.ok === false || second.path?.startsWith('src/content/blog/')).toBe(true);
+    await expect(readFile(join(outside, 'blog/escape.md'), 'utf8')).rejects.toThrow();
+    await rm(outside, { recursive: true, force: true });
+  });
+});
+
 describe('collectionsHost speed', () => {
   const SETS = 20;
   const FILES = 150;

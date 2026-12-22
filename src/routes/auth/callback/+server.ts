@@ -1,4 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { redirect } from '@sveltejs/kit';
+import { createAdminClient } from '$lib/server/supabase-admin';
+import { emailUnproven, linkedToProvider } from '$lib/server/auth/old-account';
+import { markProven } from '$lib/server/auth/signup-adapters';
 import { BLOCKED_SIGNUP_MESSAGE } from '$lib/server/email-policy/domain-policy';
 import { inviteTokenIn, landingPath } from '$lib/server/tenancy/landing';
 import { SIGN_IN_ERROR_PARAM, SignInError } from '../../login/sign-in-error';
@@ -24,6 +28,9 @@ export const GET: RequestHandler = async ({ url, cookies, locals: { supabase, db
     throw redirect(303, '/login?error=link');
   }
   const user = data?.user;
+  if (user && emailUnproven(user) && linkedToProvider(user)) {
+    await markProven(createAdminClient(), user.id, { password: randomUUID() + randomUUID() }).catch(() => undefined);
+  }
 
   const cliPort = url.searchParams.get('cli_port') ?? '';
   const cliState = url.searchParams.get('cli_state') ?? '';

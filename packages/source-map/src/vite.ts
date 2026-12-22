@@ -48,6 +48,10 @@ export function feegaSource({ bridge = Bridge.ViteClient, root: projectRoot }: S
     },
 
     configureServer(server) {
+      server.middlewares.use((_request, response, next) => {
+        response.setHeader('origin-agent-cluster', '?1');
+        next();
+      });
       mount = mountRoutes(server, { root: () => root, runtimeDir: MOUNT_RUNTIME_DIR });
       routeEntries(server, () => root);
       routeMatch(server, () => root);

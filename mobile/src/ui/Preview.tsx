@@ -1,44 +1,69 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { persisted } from '../persisted';
 import { openPage } from '../state/open-page';
-import { color, font, radius } from '../theme';
+import { color, radius, space, type } from '../theme';
 import { PageFrame } from './PageFrame';
 
 const DESKTOP_WIDTH = 1280;
 const DESKTOP_HEIGHT = 800;
+const PHONE_WIDTH = 430;
 const SCAN_MARGIN = 8;
+const HOLD_MS = 150;
+const HINT_KEY = 'feega.holdHint';
+const HINT_TAUGHT = '1';
 
-type Props = { beforeUrl: string; afterUrl: string; title: string };
+export enum Fit {
+  Desktop = 'desktop',
+  Phone = 'phone'
+}
 
-export function Preview({ beforeUrl, afterUrl, title }: Props) {
-  const [width, setWidth] = useState(0);
+type Props = { beforeUrl: string; afterUrl: string; title: string; fit?: Fit };
+
+export function Preview({ beforeUrl, afterUrl, title, fit = Fit.Desktop }: Props) {
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const { width } = box;
+  const phone = fit === Fit.Phone;
+  const pageWidth = phone ? PHONE_WIDTH : DESKTOP_WIDTH;
   const [holdBefore, setHoldBefore] = useState(false);
-  const scale = width / DESKTOP_WIDTH;
-  const measure = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
+  const [taught, setTaught] = useState(true);
+
+  useEffect(() => {
+    void persisted.get(HINT_KEY).then((value) => {
+      setTaught(value === HINT_TAUGHT);
+      void persisted.set(HINT_KEY, HINT_TAUGHT);
+    });
+  }, []);
+
+  const learn = () => {
+    setHoldBefore(true);
+    setTaught(true);
+    void persisted.set(HINT_KEY, HINT_TAUGHT);
+  };
+  const scale = width / pageWidth;
+  const pageHeight = phone ? box.height / scale : DESKTOP_HEIGHT;
+  const measure = (event: LayoutChangeEvent) => setBox(event.nativeEvent.layout);
   const shown = holdBefore ? beforeUrl : afterUrl;
 
   return (
-    <Pressable onPress={() => openPage({ url: afterUrl, title })} accessibilityLabel={`Open ${title} full screen`}>
-      <View style={styles.preview} onLayout={measure}>
-        {width > 0 ? (
-          <View pointerEvents="none" style={{ width: DESKTOP_WIDTH, height: DESKTOP_HEIGHT, transform: [{ scale }], transformOrigin: 'top left' }}>
+    <Pressable style={phone && styles.fill} onPress={() => openPage({ url: afterUrl, title })} delayLongPress={HOLD_MS} onLongPress={learn} onPressOut={() => setHoldBefore(false)} accessibilityLabel={`Open ${title} full screen. Hold to see before`}>
+      <View style={[styles.preview, phone && styles.fill]} onLayout={measure}>
+        {width > 0 && pageHeight > 0 ? (
+          <View pointerEvents="none" style={{ width: pageWidth, height: pageHeight, transform: [{ scale }], transformOrigin: 'top left' }}>
             <PageFrame url={shown} />
           </View>
         ) : null}
         <View style={styles.tag}>
-          <Text style={styles.tagText}>{holdBefore ? 'Before' : 'After'}</Text>
+          <Text style={styles.tagText}>{holdBefore ? 'Before' : taught ? 'After' : 'After · hold to see before'}</Text>
         </View>
-        <Pressable style={styles.hold} onPressIn={() => setHoldBefore(true)} onPressOut={() => setHoldBefore(false)} accessibilityLabel="Hold to see before">
-          <Text style={styles.tagText}>Hold for before</Text>
-        </Pressable>
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   preview: { overflow: 'hidden', aspectRatio: 16 / 10, backgroundColor: color.input },
-  tag: { position: 'absolute', top: SCAN_MARGIN, left: SCAN_MARGIN, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.sm, backgroundColor: color.scrim },
-  hold: { position: 'absolute', right: SCAN_MARGIN, bottom: SCAN_MARGIN, height: 22, paddingHorizontal: 10, justifyContent: 'center', borderRadius: radius.sm, backgroundColor: color.scrim },
-  tagText: { color: color.accentInk, fontSize: font.xs, fontWeight: '500' }
+  tag: { position: 'absolute', top: SCAN_MARGIN, left: SCAN_MARGIN, paddingHorizontal: space.s2, paddingVertical: space.s1, borderRadius: radius.sm, backgroundColor: color.scrim },
+  tagText: { ...type.small, color: color.accentInk }
 });

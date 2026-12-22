@@ -1,0 +1,48 @@
+import type { Change } from './save-out';
+
+export enum HeldReason {
+  EnvFile = 'env-file',
+  KeyFile = 'key-file',
+  Content = 'secret-looking-content'
+}
+
+export type Held = { path: string; reason: HeldReason };
+
+const ENV_FILE = /(^|\/)\.env(\.[^/]+)?$/;
+const ENV_EXAMPLE = /\.(example|sample|template|dist)$/;
+const KEY_FILE = /(^|\/)(id_rsa|id_ed25519|id_ecdsa)$|\.(pem|key|p12|pfx)$/;
+const SCAN_BYTES = 200_000;
+
+const SECRET_CONTENT: RegExp[] = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bgh[pousr]_[A-Za-z0-9]{36,}/, /\bAKIA[0-9A-Z]{16}\b/, /\bsk_live_[A-Za-z0-9]{20,}/, /\bfeega_[A-Za-z0-9]{24,}/];
+
+function reasonOf(change: Change): HeldReason | null {
+  if ('deleted' in change) {
+    return null;
+  }
+  if (ENV_FILE.test(change.path) && !ENV_EXAMPLE.test(change.path)) {
+    return HeldReason.EnvFile;
+  }
+  if (KEY_FILE.test(change.path)) {
+    return HeldReason.KeyFile;
+  }
+
+  const text = Buffer.from(change.base64.slice(0, Math.ceil((SCAN_BYTES * 4) / 3)), 'base64').toString('latin1');
+
+  return SECRET_CONTENT.some((pattern) => pattern.test(text)) ? HeldReason.Content : null;
+}
+
+export function holdBack(changes: Change[]): { sent: Change[]; held: Held[] } {
+  const sent: Change[] = [];
+  const held: Held[] = [];
+
+  for (const change of changes) {
+    const reason = reasonOf(change);
+    if (reason) {
+      held.push({ path: change.path, reason });
+      continue;
+    }
+    sent.push(change);
+  }
+
+  return { sent, held };
+}

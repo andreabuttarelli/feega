@@ -2,8 +2,8 @@ import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
-import { cancelSubscriptionAtPeriodEnd, ensureSubscriptionCanceled } from '$lib/server/stripe';
-import { DeletionOutcome, deleteAccountWith, removeStoragePrefix } from './delete-account';
+import { cancelSubscriptionAtPeriodEnd, ensureSubscriptionCanceled, resumeSubscription } from '$lib/server/stripe';
+import { CancelResult, DeletionOutcome, deleteAccountWith, removeStoragePrefix } from './delete-account';
 
 const DELETE_USE_PATH = 'src/lib/server/account/account-server.ts — deleteAccount';
 const RECENT_LOGIN_MS = 15 * 60 * 1000;
@@ -28,14 +28,16 @@ function serviceDb(): SupabaseClient {
   return createServiceRoleDb(use) as unknown as SupabaseClient;
 }
 
-async function cancelIfActive(subscriptionId: string) {
+async function cancelIfActive(subscriptionId: string): Promise<CancelResult> {
   try {
     await ensureSubscriptionCanceled(subscriptionId);
+    return CancelResult.AlreadyCancelled;
   } catch (error) {
     if (!(error instanceof Error) || error.message !== 'active_plan') {
       throw error;
     }
     await cancelSubscriptionAtPeriodEnd(subscriptionId, { comment: 'account deleted' });
+    return CancelResult.Cancelled;
   }
 }
 
@@ -45,7 +47,8 @@ export function deleteAccount(userId: string) {
     {
       db,
       removePrefix: (bucket, prefix) => removeStoragePrefix(db, bucket, prefix),
-      cancelAtPeriodEnd: cancelIfActive
+      cancelAtPeriodEnd: cancelIfActive,
+      resumePlan: resumeSubscription
     },
     userId
   );

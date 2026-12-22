@@ -78,10 +78,10 @@
       <span class="btn primary">Open editor →</span>
     {:else if kind === 'cli-init'}
       <div class="term">
-        <div class="t-line"><em class="o">$</em> npx feega init</div>
+        <div class="t-line"><em class="o">$</em> npx feega</div>
         <div class="t-line ok">✓ detected SvelteKit + Vite 5</div>
-        <div class="t-line ok">✓ added feega-source-map plugin</div>
-        <div class="t-line ok">✓ local studio ready on :5173</div>
+        <div class="t-line ok">✓ started your dev server</div>
+        <div class="t-line ok">✓ opened your app on :5173</div>
       </div>
     {:else if kind === 'providers'}
       <div class="d-head"><b>Connect your AI provider</b><span class="tag-ok">0 markup</span></div>

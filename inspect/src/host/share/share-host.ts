@@ -9,7 +9,7 @@ import type { PeerRuntime } from './p2p/runtime';
 import type { Transport } from './p2p/transport';
 import type { HostAnswers } from './host-answers';
 
-export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'removeMember' | 'cloudPlan' | 'heartbeat' | 'profileName'>;
+export type ShareApi = Pick<CloudApi, 'startSession' | 'closeSession' | 'setMember' | 'removeMember' | 'cloudPlan' | 'heartbeat' | 'profileName' | 'hostTicket'>;
 
 export type ShareHostDeps = {
   api: ShareApi;

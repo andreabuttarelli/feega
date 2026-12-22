@@ -1,6 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECK, CHECKED, CHECK_LINKS, LINKS_CHECKED, installBridge } from './bridge.js';
+import { REST } from './rest.js';
 
 const RULES = { tolerance: 2, maxElements: 5, linkCap: 200 };
 
@@ -37,6 +38,32 @@ describe('the bridge answers a site check', () => {
 
     expect(of(CHECKED)).toHaveLength(2);
     expect(of(CHECKED)[1].report.errors.map((e: { message: string }) => e.message)).toEqual(['first', 'second']);
+  });
+
+  it('answers at once without the viewport check, which joins after two quiet seconds', () => {
+    const { send, of } = bridged('<p>hi</p>');
+    send({ type: CHECK, rules: RULES });
+
+    expect(of(CHECKED)).toHaveLength(1);
+    expect(of(CHECKED)[0].report.design.viewportTied).toEqual([]);
+
+    vi.advanceTimersByTime(2100);
+
+    expect(of(CHECKED)).toHaveLength(2);
+  });
+
+  it('holds the viewport check while the frame rests', () => {
+    const { send, of } = bridged('<p>hi</p>');
+    send({ type: CHECK, rules: RULES });
+    send({ type: REST, on: true });
+    vi.advanceTimersByTime(6000);
+
+    expect(of(CHECKED)).toHaveLength(1);
+
+    send({ type: REST, on: false });
+    vi.advanceTimersByTime(2100);
+
+    expect(of(CHECKED)).toHaveLength(2);
   });
 
   it('forgets the errors it saw when it is asked for a fresh look', () => {

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicreditsPerMinute } from '$lib/machine-rates';
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
@@ -8,11 +9,17 @@ import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
-import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
+import type { SavedStore } from './autosave';
+import type { Alert } from './backstop';
+import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
+import type { Cleaning } from './clean-saved';
+import type { CopyStore } from './copy';
+import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
-import { NotRunning, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
@@ -29,6 +36,7 @@ export type SharePort = {
 
 export type Deps = {
   provider: SandboxProvider;
+  kind?: ProviderKind;
   store: SandboxStore;
   shares: SharePort;
   env: Env;
@@ -37,9 +45,17 @@ export type Deps = {
   host: { spec: string; bytes?: Uint8Array };
   region: string;
   baseSnapshotId?: string | null;
+  saveOut?: (row: SandboxRow) => Promise<boolean>;
+  saved?: SavedStore;
+  copies?: CopyStore;
+  cleaning?: Cleaning;
+  installUrl?: (orgId: string, repo: string) => Promise<string | null>;
+  alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
+  github?: (orgId: string) => Promise<GithubSave | null>;
+  archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
-export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; resumeSha?: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
 
 export enum Outcome {
   Refused = 'refused',
@@ -74,7 +90,7 @@ export enum Readiness {
   NoApp = 'ready-no-app'
 }
 
-export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null };
+export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -82,7 +98,6 @@ const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_TIMEOUT = 'timeout';
-const MINUTE_MS = 60_000;
 const STAGE_STOP_FAILED = 'stop_failed';
 const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
 const HOST_DOWN: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted]);
@@ -167,7 +182,9 @@ async function upgradeHost(deps: Deps, name: string): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
 }
 
-const brokeringOf = ({ githubToken, sha, project }: OpenInput): Brokering | null => (githubToken && sha ? { token: githubToken, repo: project.repo, sha } : null);
+const fetchShaOf = ({ resumeSha, sha }: OpenInput): string | null => resumeSha ?? sha;
+
+const brokeringOf = (deps: Deps, input: OpenInput): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string } : null);
 
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
@@ -177,7 +194,9 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
   }
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: input.sha as string, hostPackage, appDir: input.appDir ?? null })], env, detached: true });
+  const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: fetchShaOf(input) as string }) } : null;
+
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, archive })], env, detached: true });
 }
 
 export enum Switched {
@@ -216,7 +235,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   const name = nameOf(input.orgId, input.project.id);
   const claimed = row
     ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs })
-    : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
+    : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, provider: deps.kind ?? ProviderKind.Vercel, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
   }
@@ -224,11 +243,12 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   try {
     if (row) {
       await deps.provider.remove(name).catch(() => undefined);
+      await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(input) }), baseSnapshotId: deps.baseSnapshotId })
+      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, input) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
@@ -339,7 +359,11 @@ export async function bookSessions(deps: Deps, row: SandboxRow): Promise<Provide
   for (const one of sessions) {
     const startedAtMs = one.startedAtMs ?? row.startedAtMs ?? nowMs;
     const finished = one.stoppedAtMs !== null;
-    const { micros, worstCase } = finished ? bookSession({ durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, deadlineWallMs: (row.deadlineAtMs ?? nowMs) - startedAtMs }) : { micros: 0, worstCase: true };
+    const { micros, worstCase } = finished ? bookSession({ durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, deadlineWallMs: (row.deadlineAtMs ?? nowMs) - startedAtMs }, row.provider) : { micros: 0, worstCase: true };
+
+    if (finished) {
+      console.warn(JSON.stringify({ event: 'machine_session_margin', sandboxId: row.id, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, costMicros: micros, millicreditsCharged: Math.floor((one.durationMs ?? 0) / MINUTE_MS) * millicreditsPerMinute(machineProviderOf(row.provider) ?? MachineProvider.Vercel, MachineSize.TwoCpuFourGb) }));
+    }
 
     await deps.store.book({ providerSessionId: one.id, sandboxId: row.id, orgId: row.orgId, projectId: row.projectId, startedAtMs, stoppedAtMs: one.stoppedAtMs, stopReason: null, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, ingressBytes: one.ingressBytes, egressBytes: one.egressBytes, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: finished ? nowMs : null });
   }
@@ -373,7 +397,8 @@ export enum StopCause {
   Expired = 'expired',
   Capped = 'capped',
   Restop = 'restop',
-  Stray = 'stray'
+  Stray = 'stray',
+  Credits = 'credits'
 }
 
 enum Discard {
@@ -390,10 +415,41 @@ const DISCARD_OF: Record<StopCause, Discard> = {
   [StopCause.Expired]: Discard.Allow,
   [StopCause.Capped]: Discard.Allow,
   [StopCause.Restop]: Discard.Allow,
-  [StopCause.Stray]: Discard.Allow
+  [StopCause.Stray]: Discard.Allow,
+  [StopCause.Credits]: Discard.Refuse
 };
 
-async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
+enum SaveMode {
+  Required = 'required',
+  Once = 'once',
+  Skip = 'skip'
+}
+
+const SAVE_MODE: Record<StopCause, SaveMode> = {
+  [StopCause.User]: SaveMode.Required,
+  [StopCause.Confirmed]: SaveMode.Once,
+  [StopCause.Swap]: SaveMode.Required,
+  [StopCause.Idle]: SaveMode.Required,
+  [StopCause.Overdue]: SaveMode.Required,
+  [StopCause.Expired]: SaveMode.Required,
+  [StopCause.Capped]: SaveMode.Required,
+  [StopCause.Restop]: SaveMode.Skip,
+  [StopCause.Stray]: SaveMode.Skip,
+  [StopCause.Credits]: SaveMode.Required
+};
+
+async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<boolean> {
+  const mode = SAVE_MODE[cause];
+  if (!deps.saveOut || mode === SaveMode.Skip || (await unsavedOf(deps, row)) === 0) {
+    return true;
+  }
+
+  const saved = await deps.saveOut(row);
+
+  return mode === SaveMode.Once || saved;
+}
+
+export async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
   try {
     const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe()] });
 
@@ -433,7 +489,11 @@ async function refuseToStop(deps: Deps, row: SandboxRow): Promise<void> {
 }
 
 export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause = StopCause.Confirmed): Promise<StopResult> {
-  if (DISCARD_OF[cause] === Discard.Refuse && (await unsavedOf(deps, row)) > 0) {
+  if (deps.saveOut) {
+    if (!(await savedOut(deps, row, cause))) {
+      return StopResult.Unsaved;
+    }
+  } else if (DISCARD_OF[cause] === Discard.Refuse && (await unsavedOf(deps, row)) > 0) {
     return StopResult.Unsaved;
   }
 
@@ -540,10 +600,30 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   return (await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs })) ?? row;
 }
 
+async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
+  const saved = await deps.saved?.get(row.projectId);
+  if (!saved) {
+    return null;
+  }
+
+  const visible = saved.visible;
+
+  return {
+    linkUrl: visible ? `https://github.com/${row.repo}/tree/${visible.branch}` : null,
+    pullUrl: visible?.pullUrl ?? null,
+    savedAtMs: saved.autosave.savedAtMs,
+    failures: saved.autosave.failures,
+    error: saved.lastError,
+    copyUntilMs: saved.copy?.expiresAtMs ?? null,
+    hasCopy: Boolean(saved.copy),
+    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
+  };
+}
+
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
@@ -555,7 +635,7 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
   const app = running ? await readApp(deps, row) : null;
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null };
+  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

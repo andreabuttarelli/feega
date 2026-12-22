@@ -1,0 +1,114 @@
+name: Dictation helper
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - scripts/build-dictate.mjs
+      - scripts/dictate-helper.mjs
+      - scripts/mac-runner.sh
+      - .github/workflows/dictation-helper.yml
+      - inspect/src/host/dictation/dictate-source.ts
+      - inspect/src/host/dictation/dictation-macos.ts
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  RELEASE: dictation-helper
+
+jobs:
+  hash:
+    runs-on: ubuntu-24.04
+    outputs:
+      found: ${{ steps.fetch.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - id: fetch
+        run: |
+          status=0
+          node scripts/dictate-helper.mjs fetch dictation.tar || status=$?
+          case "$status" in
+            0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "found=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+
+  mac-probe:
+    needs: hash
+    if: needs.hash.outputs.found == 'false'
+    runs-on: macos-15-intel
+    steps:
+      - run: echo started
+
+  mac-pick:
+    needs: hash
+    if: needs.hash.outputs.found == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/mac-runner.sh
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/mac-runner.sh mac-probe
+
+  build:
+    needs: [hash, mac-pick]
+    if: needs.hash.outputs.found == 'false'
+    runs-on: ${{ needs.mac-pick.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          node scripts/build-dictate.mjs
+          tar -C native/dictation -cf dictation.tar "Feega Dictation.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dictation-helper
+          path: dictation.tar
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: dictation-helper
+      - name: Upload the asset and pin its sha256
+        run: |
+          gh release view "$RELEASE" > /dev/null 2>&1 || gh release create "$RELEASE" --prerelease --title "Dictation helper" --notes "Built by CI only. One asset per hash of its sources."
+          node scripts/dictate-helper.mjs publish dictation.tar
+          git config user.name "Andrea Buttarelli"
+          git config user.email "49411143+andreabuttarelli@users.noreply.github.com"
+          git add scripts/dictation-helper.pin
+          git commit -m "Pin the dictation helper" -m "The helper built from the current sources, by sha256."
+          for _ in 1 2 3 4 5; do
+            git pull --rebase origin dev && git push origin HEAD:dev && exit 0
+            sleep 5
+          done
+          exit 1

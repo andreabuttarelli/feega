@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
+import { feegaHome } from '../../inspect/src/host/feega-home';
 
 export enum Install {
   Unasked = 'unasked',
@@ -27,7 +27,7 @@ const STORE_FILE = join('.feega', 'command.json');
 const AFFIRMATIVE = ['y', 'yes'];
 const WINDOWS_SUFFIXES = ['', '.cmd', '.exe'];
 
-export const fileInstallStore = (path: string = join(homedir(), STORE_FILE)): InstallStore => ({
+export const fileInstallStore = (path: string = join(feegaHome(), STORE_FILE)): InstallStore => ({
   read: () => {
     try {
       const stored = JSON.parse(readFileSync(path, 'utf8')).install;

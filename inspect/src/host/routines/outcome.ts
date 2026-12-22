@@ -4,5 +4,6 @@ export enum Outcome {
   Failed = 'failed',
   OverRuns = 'over-runs',
   OverTokens = 'over-tokens',
-  Asked = 'asked'
+  Asked = 'asked',
+  AgentOff = 'agent-off'
 }

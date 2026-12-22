@@ -19,6 +19,7 @@
 
   let { data, form }: { data: Awaited<ReturnType<typeof sectionLoad>>; form?: SectionForm } = $props();
 
+  const PROFILE_PATH = '/app/settings/profile';
   const DELETE_ERROR_KEY = {
     confirm: 'app.settings.profile.deleteConfirmError',
     reauth: 'app.settings.profile.deleteReauth',
@@ -177,6 +178,12 @@
   <p class="m-0 text-[0.8125rem] text-muted-foreground">{$_('app.settings.profile.deleteHint')}</p>
   {#if form?.deleteError}
     <Notice tone="error">{$_(DELETE_ERROR_KEY[form.deleteError as keyof typeof DELETE_ERROR_KEY])}</Notice>
+  {/if}
+  {#if form?.deleteError === 'reauth'}
+    <form method="POST" action="/auth/signout" class="m-0">
+      <input type="hidden" name="next" value={PROFILE_PATH} />
+      <Button type="submit" data-testid="delete-reauth">{$_('app.settings.profile.deleteReauthButton')}</Button>
+    </form>
   {/if}
   <form method="POST" action="?/deleteAccount" use:enhance={withBusy('delete')} class="m-0 flex flex-col gap-3">
     <label class="flex flex-col gap-1.5 text-[0.8125rem] text-muted-foreground" for="delete-confirm">
