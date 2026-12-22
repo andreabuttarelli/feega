@@ -19,7 +19,7 @@ export const changesAt = (items: Item[]): Map<number, Diff[]> => {
       turn = [];
     }
 
-    if (item.kind === ItemKind.Tool && item.tool.state !== ToolState.Failed) {
+    if (item.kind === ItemKind.Tool && item.tool.state === ToolState.Done) {
       turn.push(...item.tool.diffs);
     }
 

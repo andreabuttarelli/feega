@@ -3,6 +3,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { BlockKind, InlineKind, parseMarkdown, type Block, type Inline } from '../markdown';
 import { chipOf, fileOf, type Chip, type FileAt } from '../state/links';
+import { CodeLook, codeLookOf } from '../state/inline-code';
 import { sameBlock } from '../state/stream';
 import { Sheet } from './Sheet';
 import { color, font, MONO, radius, space } from '../theme';
@@ -26,7 +27,7 @@ function Inlines({ inlines, open }: { inlines: Inline[]; open: Open }) {
             return file ? (
               <Text key={index} style={styles.chip} accessibilityRole="button" onPress={() => open(file)}>{` ${nameOf(file.path)}${rangeOf(file)} `}</Text>
             ) : (
-              <Text key={index} style={styles.code}>{part.text}</Text>
+              <Text key={index} style={codeLookOf(part.text) === CodeLook.Filled ? styles.code : styles.codePlain}>{part.text}</Text>
             );
           }
           case InlineKind.Bold:
@@ -137,6 +138,7 @@ const styles = StyleSheet.create({
   italic: { fontStyle: 'italic' },
   link: { color: color.accent, textDecorationLine: 'underline' },
   code: { fontFamily: MONO, fontSize: font.md, backgroundColor: color.tile },
+  codePlain: { fontFamily: MONO, fontSize: font.md },
   list: { gap: 4 },
   item: { flexDirection: 'row', gap: space.s2 },
   itemText: { flex: 1 },

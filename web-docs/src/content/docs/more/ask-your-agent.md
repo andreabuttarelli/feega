@@ -25,7 +25,7 @@ A running agent survives closing the VS Code window, reloading the extension and
 
 When you reopen the editor and the project, Feega finds the run by its chat, replays what the agent did while you were away and keeps streaming from there. A permission the agent asked for while you were away is still waiting, and shows up for you to answer. A run that finished while you were away keeps its answer. If your system allows notifications, Feega also tells you the agent finished.
 
-The background process exits 10 minutes after its run ends if you have not reopened the editor, and Feega removes leftover files of processes that are gone the next time it opens. Deleting a chat or switching the chat to another agent stops only that run. While nobody is attached, edits the agent makes to your project while the editor is closed are not recorded in **Changes**.
+The background process exits one minute after its run ends if you have not reopened the editor, and Feega removes leftover files of processes that are gone the next time it opens. Deleting a chat or switching the chat to another agent stops only that run. While nobody is attached, edits the agent makes to your project while the editor is closed are not recorded in **Changes**.
 
 The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behavior:
 

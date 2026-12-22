@@ -12,6 +12,23 @@ export enum KeyAction {
   Back = 'back'
 }
 
+export const WHOLE_ITEM_ONLY = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Front, KeyAction.Back, KeyAction.Undo, KeyAction.Redo]);
+
+export enum KeyFrom {
+  Canvas = 'canvas',
+  Tree = 'tree'
+}
+
+type Context = { from: KeyFrom; inside: boolean };
+
+export const canvasTakes = (action: KeyAction, { from, inside }: Context): boolean => {
+  if (action === KeyAction.Delete && from === KeyFrom.Tree) {
+    return false;
+  }
+
+  return !(inside && WHOLE_ITEM_ONLY.has(action));
+};
+
 type Press = { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean };
 
 const WITH_COMMAND: Record<string, (shift: boolean) => KeyAction> = {

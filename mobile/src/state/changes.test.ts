@@ -27,6 +27,12 @@ describe('changesAt', () => {
     expect(changesAt(items).size).toBe(0);
   });
 
+  it('ignores an edit still waiting for an answer', () => {
+    const items: Item[] = [{ kind: ItemKind.User, text: 'go' }, tool('t1', ToolState.Running, 'a.ts', null, 'y')];
+
+    expect(changesAt(items).size).toBe(0);
+  });
+
   it('ends a turn at the next user message', () => {
     const items: Item[] = [{ kind: ItemKind.User, text: 'one' }, tool('t1', ToolState.Done, 'a.ts', null, 'y'), { kind: ItemKind.User, text: 'two' }, tool('t2', ToolState.Done, 'b.ts', null, 'z')];
 

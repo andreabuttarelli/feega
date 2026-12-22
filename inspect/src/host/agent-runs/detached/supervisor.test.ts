@@ -9,7 +9,7 @@ import { openAcpAgent } from '../../ai/acp-session';
 import { Policy } from '../../ai/permission-policy';
 import { filesOf, type RunFiles } from './run-files';
 import { RunPhase, readMeta } from './run-meta';
-import { Exit, runSupervisor, type Supervisor } from './supervisor';
+import { Exit, LINGER_AFTER_END_MS, runSupervisor, type Supervisor } from './supervisor';
 import { Frame, Op, lines, send, type Message, type SupervisorSpec } from './wire';
 
 const FAKE = fileURLToPath(new URL('../../ai/fake-acp-agent.mjs', import.meta.url));
@@ -152,6 +152,10 @@ describe('the supervisor lifecycle', () => {
     expect(existsSync(files.socket)).toBe(false);
     expect(existsSync(files.log)).toBe(true);
     expect(readMeta(files.meta)!.phase).toBe(RunPhase.Idle);
+  });
+
+  it('lets go of an idle run within a minute of the host leaving', () => {
+    expect(LINGER_AFTER_END_MS).toBeLessThanOrEqual(60_000);
   });
 
   it('does not exit while a host stays attached', async () => {

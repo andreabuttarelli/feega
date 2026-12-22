@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { openAcpAgent } from '../../ai/acp-session';
 import { filesOf } from './run-files';
-import { Exit, runSupervisor } from './supervisor';
+import { Exit, LINGER_AFTER_END_MS, runSupervisor } from './supervisor';
 import type { SupervisorSpec } from './wire';
 
-const LINGER_AFTER_END_MS = 10 * 60 * 1000;
 const ARGS_FROM = 2;
 
 const [dir, chat] = process.argv.slice(ARGS_FROM);

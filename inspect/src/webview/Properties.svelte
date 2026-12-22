@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import Plus from '@lucide/svelte/icons/plus';
   import AlignLeft from '@lucide/svelte/icons/text-align-start';
@@ -57,9 +57,9 @@
   import { Mark, markerOf, rowRanges, textMarker, type Marker } from './responsive';
   import type { Range } from '@feega/live-edit/breakpoints';
 
-  type Props = { format?: FormatInfo | null; formatHint?: string | null; onformat?: (edit: FormatEdit) => void; translation?: TranslationInfo | null; ontranslate?: (value: string) => void; onopentranslations?: () => void; pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[]; device?: string; onreset?: (items: { row: Row; ranges: Range[] }[]) => void; onresettext?: () => void };
+  type Props = { format?: FormatInfo | null; formatHint?: string | null; onformat?: (edit: FormatEdit) => void; translation?: TranslationInfo | null; ontranslate?: (value: string) => void; onopentranslations?: () => void; pick: Pick; onpreview: (row: Row, value: string) => void; onchange: (row: Row, value: string, token?: string) => void; onsavevar: (row: Row, name: string, css: string) => void; onhint: (hint: Hint | null) => void; onfont: (font: FontChoice) => void; onfontreplace: (from: string, to: FontChoice) => void; onfontload: (family: string) => void; onnotice: (text: string) => void; palette: Palette; elementState?: ElementState; baseline?: Record<string, string> | null; onstate?: (state: ElementState) => void; breakpoints?: Breakpoints; scales?: Scales | null; others?: Pick[]; device?: string; onreset?: (items: { row: Row; ranges: Range[] }[]) => void; onresettext?: () => void; rereading?: boolean };
 
-  let { format = null, formatHint = null, onformat, translation = null, ontranslate, onopentranslations, pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [], device = '', onreset, onresettext }: Props = $props();
+  let { format = null, formatHint = null, onformat, translation = null, ontranslate, onopentranslations, pick, onpreview, onchange, onhint, onfont, onfontreplace, onfontload, onnotice, palette, onsavevar, elementState = ElementState.Default, baseline = null, onstate, breakpoints = DEFAULT_BREAKPOINTS, scales = null, others = [], device = '', onreset, onresettext, rereading = false }: Props = $props();
 
   const missingHere = $derived(missingIn(pick.styles['font-family'] ?? '', palette.missing));
   const presentFonts = $derived(palette.fonts.filter((name) => !palette.missing.some((m) => m.family === name)));
@@ -168,11 +168,25 @@
     offsetChoice = { source: offsetKey, on: { ...on0, [side]: on } };
   }
 
-  function flip(side: OffsetSide) {
+  let waiting: { key: string; run: () => void }[] = [];
+  const afterReread =
+    <A extends unknown[]>(act: (...args: A) => void) =>
+    (...args: A) =>
+      rereading ? void waiting.push({ key: offsetKey, run: () => act(...args) }) : act(...args);
+  $effect(() => {
+    if (rereading) {
+      return;
+    }
+    const due = waiting.filter(({ key }) => key === untrack(() => offsetKey));
+    waiting = [];
+    due.forEach(({ run }) => run());
+  });
+
+  const flip = afterReread((side: OffsetSide) => {
     const on = offsetOn(side);
     setOffset(side, !on);
     onchange(num(side), flipOffset({ on, px: Math.round(parseFloat(pick.styles[side] ?? '0') || 0) }));
-  }
+  });
 
   const limitsOpen = $derived(limitsChoice.source === offsetKey ? limitsChoice.open : limitsSet(pick.styles));
   const readOf = (name: string) => {
@@ -211,11 +225,11 @@
   const fillsOf = () => parseFills(readOf('fill-image'), readOf('fill'), placementOf());
   const sectionCss = (fills: Fill[]) => ({ ...fillCss(fills), ...placementCss(fills) });
 
-  function writeFill(css: Record<string, string>) {
+  const writeFill = afterReread((css: Record<string, string>) => {
     imageChanged(readOf('fill-image'), css['background-image']) && onchange(byName('fill-image'), css['background-image']);
     PLACEMENT_ROWS.forEach(([row, key]) => readOf(row).trim() !== css[key] && onchange(byName(row), css[key]));
     onchange(byName('fill'), css['background-color']);
-  }
+  });
 
   function previewFill(css: Record<string, string>) {
     onpreview(byName('fill-image'), css['background-image']);
@@ -223,7 +237,7 @@
     onpreview(byName('fill'), css['background-color']);
   }
 
-  const writeText = (css: Record<string, string>) => textFillWrites(css, pick.styles).forEach(([row, value]) => onchange(byName(row), value));
+  const writeText = afterReread((css: Record<string, string>) => textFillWrites(css, pick.styles).forEach(([row, value]) => onchange(byName(row), value)));
   const previewText = (css: Record<string, string>) => textFillPreviews(css).forEach(([row, value]) => onpreview(byName(row), value));
 
   const keyOf = (row: NumberRow) => row.name.slice(row.name.lastIndexOf('-') + 1);

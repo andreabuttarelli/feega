@@ -13,6 +13,13 @@ describe('layout file', () => {
     expect(written.split('\n').filter((line) => line.includes('"id"'))).toHaveLength(2);
   });
 
+  it('keeps hidden and locked items hidden and locked', () => {
+    const layout: Layout = { title: 'T', items: [{ ...text, hidden: true }, { ...doc, locked: true }] };
+
+    expect(parseLayout(serializeLayout(layout), 'x')).toEqual(layout);
+    expect(serializeLayout({ title: 'T', items: [text] })).not.toContain('hidden');
+  });
+
   it('survives a broken file with an empty board', () => {
     expect(parseLayout('{ nope', 'Fallback')).toEqual({ title: 'Fallback', items: [] });
   });
