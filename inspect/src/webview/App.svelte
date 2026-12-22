@@ -145,7 +145,7 @@
   import { RoomPlan, rightToggled, rightYields, roomPlan } from './canvas-room';
   import { viewContext } from './view-context';
   import { viewFacts } from './view-facts.svelte';
-  import { Centre, DEFAULT_EDITOR_MODE, Door, boardUpAt, placeAfter, savedPlace, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
+  import { Centre, Door, boardUpAt, placeAfter, savedPlace, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { AskTarget, BOARD_ITEMS, BottomItem, PAGE_VIEW_ITEMS, askTargetOf, bottomItemsOf, staysBeside } from './bottom-bar';
   import BoardTools from './BoardTools.svelte';
@@ -288,6 +288,7 @@ import { canvasSurface } from './canvas-surface';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
   import BoardsBar from './BoardsBar.svelte';
   import BoardsEmpty from './BoardsEmpty.svelte';
+  import { readSeed, writeSeed } from './place-seed';
   import FlowsBar from './FlowsBar.svelte';
   import { AGENT_FLOWS_PROMPT, FLOWS_PROMPT } from './flows-ask';
   import BoardCanvas from './BoardCanvas.svelte';
@@ -499,7 +500,8 @@ import { canvasSurface } from './canvas-surface';
   let localeInfo = $state<LocaleInfo | null>(null);
   const localeCodes = $derived(localeInfo?.locales ?? []);
   const shownRoute = $derived(withoutLocale(route, localeCodes));
-  let pageFocus = $state<string | null>(null);
+  const seed = readSeed();
+  let pageFocus = $state<string | null>(seed.place === EditorMode.Design ? '/' : null);
   let pickedCard = $state<string | null>(null);
   let shotFrame = $state<string | null>(null);
   const pageFrame = () => {
@@ -761,8 +763,8 @@ import { canvasSurface } from './canvas-surface';
   let project = $state('');
   let componentsOpen = $state(false);
   const PAGE_MODES = new Set([EditorMode.Design, EditorMode.Flows, EditorMode.Boards]);
-  let canvasShown = $state<CanvasKind | null>(PAGE_MODES.has(DEFAULT_EDITOR_MODE) ? CanvasKind.Pages : null);
-  let opensOnFlows = $state(PAGE_MODES.has(DEFAULT_EDITOR_MODE));
+  let canvasShown = $state<CanvasKind | null>(PAGE_MODES.has(seed.place) ? CanvasKind.Pages : null);
+  let opensOnFlows = $state(PAGE_MODES.has(seed.place));
   let modePicked = false;
   let projectRoutes = $state<PageRoute[]>([]);
   let warmRoute = $state<string | null>(null);
@@ -942,7 +944,9 @@ import { canvasSurface } from './canvas-surface';
   let telemetryNotice = $state<string | null>(null);
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let contentState = $state<ContentState | null>(null);
-  let editorMode = $state<EditorMode>(DEFAULT_EDITOR_MODE);
+  let editorMode = $state<EditorMode>(seed.place);
+  seed.place !== EditorMode.Design && PAGE_MODES.has(seed.place) && (boards.open ??= seed.board);
+  $effect(() => writeSeed({ place: editorMode, board: boards.open }));
   let sessionView = $state<SessionView | null>(null);
   let editView = $state<EditView | null>(null);
   let worktreeEntered = $state<Entered | null>(null);
@@ -5597,8 +5601,8 @@ import { canvasSurface } from './canvas-surface';
           <ElementTabs value={tabShown} issues={0} changes={changes.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
           {#if tabShown === ElementTab.Changes}
             {@render changesTab()}
-          {:else if boardUp}
-            <p class="empty" data-testid="board-state">{boardSummaryOf(boardOf(boards.open)!)}</p>
+          {:else if active === SwitchMode.Flows || active === SwitchMode.Boards}
+            {#if boardUp}<p class="empty" data-testid="board-state">{boardSummaryOf(boardOf(boards.open)!)}</p>{/if}
           {:else if previewState === Preview.Ready}
             <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipe.open = true)}>{deckCards.length > 0 ? `${deckCards.length} to review in Swipe` : 'Open Swipe'}</button>
             <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />

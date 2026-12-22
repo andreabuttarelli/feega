@@ -23,6 +23,7 @@
 
 <svelte:window onclick={() => (menu = false)} />
 
+<div class="bar" data-testid="flows-bar">
 <div class="head">
   <h3 class="title">Flows</h3>
   <button type="button" class="plus" data-testid="flow-add" aria-label="Add a flow" aria-haspopup="menu" aria-expanded={menu} title="Add a flow" onclick={(e) => (e.stopPropagation(), (menu = !menu))}><Plus size={15} /></button>
@@ -41,11 +42,15 @@
     </button>
   {/each}
 </div>
-{#if rows.length === 0}
-  <p class="hint" data-testid="flows-list-empty">No flows yet.</p>
-{/if}
+</div>
 
 <style>
+  .bar {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+
   .head {
     display: flex;
     align-items: center;
@@ -131,12 +136,5 @@
 
   .row[data-mark='passed'] .state {
     color: var(--ui-text-2);
-  }
-
-  .hint {
-    margin: 0;
-    padding: 4px 12px;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-sm);
   }
 </style>
