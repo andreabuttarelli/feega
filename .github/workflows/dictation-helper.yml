@@ -6,6 +6,8 @@ on:
     paths:
       - scripts/build-dictate.mjs
       - scripts/dictate-helper.mjs
+      - scripts/mac-runner.sh
+      - .github/workflows/dictation-helper.yml
       - inspect/src/host/dictation/dictate-source.ts
       - inspect/src/host/dictation/dictation-macos.ts
   workflow_dispatch:
@@ -42,7 +44,7 @@ jobs:
   mac-probe:
     needs: hash
     if: needs.hash.outputs.found == 'false'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - run: echo started
 
