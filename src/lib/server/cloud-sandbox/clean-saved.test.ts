@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { cleanSaved, type Cleaning } from './clean-saved';
+import { COPY_TTL_MS, memoryCopies } from './copy';
+import { emptySaved, type SavedWork } from './autosave';
+
+const NOW = Date.UTC(2026, 11, 22);
+const DAY = 86_400_000;
+
+type World = { merged: Set<string>; removedRefs: string[]; downloaded: Set<string> };
+
+function setup(rows: Record<string, SavedWork>) {
+  const copies = memoryCopies();
+  const world: World = { merged: new Set(), removedRefs: [], downloaded: new Set() };
+  const stored = new Map(Object.entries(rows));
+  const cleaning: Cleaning = {
+    all: async () => [...stored.entries()].map(([projectId, saved]) => ({ projectId, repo: 'acme/site', saved })),
+    put: async (projectId, saved) => void stored.set(projectId, saved),
+    copies,
+    isMerged: async (_repo, sha) => world.merged.has(sha),
+    removeRef: async (_repo, ref) => void world.removedRefs.push(ref),
+    wasDownloaded: async (path) => world.downloaded.has(path),
+    nowMs: () => NOW
+  };
+
+  return { cleaning, world, copies, stored };
+}
+
+const withCopy = (path: string, ageDays: number): SavedWork => ({ ...emptySaved('org-1', 'abc123', NOW), copy: { path, expiresAtMs: NOW - ageDays * DAY + COPY_TTL_MS } });
+
+describe('cleaning up refs and copies', () => {
+  it('keeps a copy inside its 14 days', async () => {
+    const { cleaning, copies } = setup({ p1: withCopy('c1', 5) });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(true);
+  });
+
+  it('keeps an expired copy whose work was neither merged nor downloaded', async () => {
+    const { cleaning, copies } = setup({ p1: { ...withCopy('c1', 20), lastSha: 'c0de0001' } });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(true);
+  });
+
+  it('removes an expired copy that was downloaded', async () => {
+    const { cleaning, copies, world, stored } = setup({ p1: withCopy('c1', 20) });
+    await copies.put('c1', new Uint8Array([1]));
+    world.downloaded.add('c1');
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(false);
+    expect(stored.get('p1')?.copy).toBeNull();
+  });
+
+  it('removes an expired copy whose saved commit was merged', async () => {
+    const { cleaning, copies, world } = setup({ p1: { ...withCopy('c1', 20), lastSha: 'c0de0001' } });
+    await copies.put('c1', new Uint8Array([1]));
+    world.merged.add('c0de0001');
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(false);
+  });
+
+  it('removes an autosave ref only when its commit was merged', async () => {
+    const merged = { ...emptySaved('org-1', 'abc123', NOW), ref: 'refs/feega/autosave/a', lastSha: 'c0de0001' };
+    const open = { ...emptySaved('org-1', 'abc123', NOW), ref: 'refs/feega/autosave/b', lastSha: 'c0de0002' };
+    const { cleaning, world } = setup({ p1: merged, p2: open });
+    world.merged.add('c0de0001');
+    await cleanSaved(cleaning);
+
+    expect(world.removedRefs).toEqual(['refs/feega/autosave/a']);
+  });
+
+  it('never removes a ref that holds nothing it knows to be merged, whatever its age', async () => {
+    const old = { ...emptySaved('org-1', 'abc123', NOW - 90 * DAY), ref: 'refs/feega/autosave/a', lastSha: 'c0de0001' };
+    const { cleaning, world } = setup({ p1: old });
+    await cleanSaved(cleaning);
+
+    expect(world.removedRefs).toEqual([]);
+  });
+});

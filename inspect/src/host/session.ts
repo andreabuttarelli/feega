@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
 import { SwitchPhase, switching } from './tree-switch';
@@ -95,6 +95,7 @@ import { projectFacts } from './signals/signal-facts';
 import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record-sources';
 import { routineHost } from './routines/host';
 import { rowOf } from './routines/rows';
+import { eventNamesOf } from './routines/trigger-words';
 import { ROUTINES_DIR } from './routines/store';
 import { approveWake, wakePorts } from './wake/wake-host';
 import { askHost } from './ask-first/ask-host';
@@ -562,7 +563,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const worktreesAt = (project: string): Worktrees => {
     const at = () => platform.agentWorktrees!(project);
 
-    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), ignored: (checkout) => at().ignored(checkout), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
+    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), ignored: (checkout) => at().ignored(checkout), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), held: (checkout) => at().held(checkout), leftovers: () => at().leftovers() };
   };
   const tipAt = async (project: string): Promise<string | null> => (project === root ? ((await book?.tip()) ?? null) : ((await execGit(['rev-parse', 'HEAD'], project).catch(() => '')).trim() || null));
   const parked = keptServers<Running>();
@@ -765,7 +766,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let author: Author | undefined;
   const usagesOf = (dir: string) => usageIndex(dir, { watch: platform.watchFiles ?? fsWatch });
   let usages = usagesOf(root);
-  const classesOf = (dir: string) => classIndex(dir, { watch: platform.watchFiles ?? fsWatch });
+  const CLASS_FACTS_FILE = 'class-facts.json';
+  const classesOf = (dir: string) => classIndex(dir, { watch: platform.watchFiles ?? fsWatch, factsFile: platform.flowsCacheDir ? join(dirname(platform.flowsCacheDir), CLASS_FACTS_FILE) : undefined });
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
   const referenced = new Set<string>();
@@ -1215,7 +1217,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const signalsTimer = setInterval(signalsScanned, SIGNAL_SCAN_MS);
   signalsTimer.unref();
   const routinesShown = async (note?: string) => {
-    const routines = (await routinesNow.list()).map(rowOf);
+    const names = eventNamesOf(await platform.teams?.apps?.triggers?.().catch(() => null));
+    const routines = (await routinesNow.list()).map((view) => rowOf(view, names));
     awakeBy(TurnSource.Routines, routines.map(({ id, running }) => ({ id, running, waiting: false })));
 
     return post({ kind: ToView.Routines, routines, problems: await routinesNow.problems(), note });

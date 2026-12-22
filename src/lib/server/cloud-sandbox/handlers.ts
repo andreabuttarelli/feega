@@ -10,6 +10,8 @@ import { isProjectId } from '$lib/server/projects/validate';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { githubFactsOf } from './github-facts';
+import { Pull, saveRow } from './save-row';
+import { SaveOutcome } from './save-out';
 import { chosenAppOf } from './bootstrap';
 import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type Opened } from './service';
 import { SandboxState } from './states';
@@ -93,11 +95,13 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
 
   const { state } = await planOf(supabase, project.orgId);
   const facts = await githubFactsOf(call.hub, project.repo);
+  const saved = await deps.saved?.get(project.id);
   const opened = await openSandbox(deps, {
     userId,
     orgId: project.orgId,
     project: { id: project.id, name: project.name, repo: project.repo },
-    sha: facts?.sha ?? null,
+    sha: saved?.baseSha ?? facts?.sha ?? null,
+    resumeSha: saved?.lastSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
     allowance: SANDBOX_ALLOWANCE[state]
@@ -162,4 +166,26 @@ export async function stopHandler(call: Call, body: Record<string, unknown>): Pr
   const failure = STOP_FAILURE[stopped];
 
   return failure ? json({ ok: false, error: failure.error }, { status: failure.status }) : json({ ok: true });
+}
+
+const GITHUB_WEB = 'https://github.com';
+
+export async function saveHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
+  const found = await known(call, body, OrgAction.Edit);
+  if (found instanceof Response) {
+    return found;
+  }
+
+  const { deps, project } = found;
+  const row = await deps.store.byProject(project.id);
+  if (row?.state !== SandboxState.Running) {
+    return reject('not_running', Http.Conflict);
+  }
+
+  const result = await saveRow(deps, row, body.pull === true ? Pull.Open : Pull.Skip);
+  if (result.outcome === SaveOutcome.Saved) {
+    return json({ ok: true, branch: result.branch, branchUrl: `${GITHUB_WEB}/${row.repo}/tree/${result.branch}`, pullUrl: result.pullUrl, pullError: result.pullError });
+  }
+
+  return json({ ok: result.outcome === SaveOutcome.Nothing, error: result.outcome, message: result.message }, { status: result.outcome === SaveOutcome.Nothing ? Http.Ok : Http.Conflict });
 }

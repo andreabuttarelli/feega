@@ -10,11 +10,11 @@ const PORCELAIN = [
   '1 .M N... 100644 100644 100644 aaa bbb src/Hero.svelte',
   '1 A. N... 000000 100644 100644 aaa bbb src/New File.svelte',
   '1 .D N... 100644 100644 000000 aaa bbb src/Gone.svelte',
-  '2 R. N... 100644 100644 100644 aaa bbb R100 src/Renamed.svelte\tsrc/Old.svelte',
+  '2 R. N... 100644 100644 100644 aaa bbb R100 src/Renamed.svelte\0src/Old.svelte',
   'u UU N... 100644 100644 100644 100644 aaa bbb ccc src/Clash.svelte',
   '? src/Fresh.css',
   '! ignored.log'
-].join('\n');
+].join('\0');
 
 describe('parseStatus', () => {
   it('reads branch, upstream and ahead/behind', () => {
@@ -26,13 +26,13 @@ describe('parseStatus', () => {
   });
 
   it('has no branch while detached and no upstream without one', () => {
-    const out = parseStatus('# branch.oid 1234\n# branch.head (detached)\n');
+    const out = parseStatus('# branch.oid 1234\0# branch.head (detached)\0');
 
     expect(out).toEqual({ branch: null, upstream: null, ahead: 0, behind: 0, paths: [] });
   });
 
   it('reads an empty repository without commits', () => {
-    expect(parseStatus('# branch.oid (initial)\n# branch.head main\n')).toMatchObject({ branch: 'main', ahead: 0 });
+    expect(parseStatus('# branch.oid (initial)\0# branch.head main\0')).toMatchObject({ branch: 'main', ahead: 0 });
   });
 });
 

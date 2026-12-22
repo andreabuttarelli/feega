@@ -35,7 +35,7 @@ import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
-import { answered, CANCELLED, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { answered, CANCELLED, heard as transcribed, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
@@ -650,7 +650,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     loaded = true;
-    deps.store.load().forEach((record) => chats.set(record.id, chatOf({ ...record, configs: record.configs ?? [], chosen: record.chosen ?? {} }, false)));
+    deps.store.load().forEach((record) => chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false)));
     active = rows()[0]?.id ?? null;
   }
 
@@ -1445,13 +1445,24 @@ export function aiChat(deps: AiChatDeps) {
 
   const referenced = (): ImageRef[] => [...chats.values()].flatMap((c) => c.record.items.flatMap(imagesOf));
 
-  async function image(ref: ImageRef) {
+  const IMAGE_RETRY_MS = 400;
+
+  async function lookup(ref: ImageRef) {
     const known = referenced().find((r) => r.hash === ref.hash);
     await Promise.all(saving);
     const picture = known ? await deps.images.read(known) : null;
-    if (picture) {
-      post({ kind: ToView.AiImageData, ...known!, data: picture.data });
+
+    return picture && known ? { known, picture } : null;
+  }
+
+  async function image(ref: ImageRef) {
+    const found = (await lookup(ref)) ?? (await new Promise((done) => setTimeout(done, IMAGE_RETRY_MS)), await lookup(ref));
+    if (found) {
+      post({ kind: ToView.AiImageData, ...found.known, data: found.picture.data });
+
+      return;
     }
+    post({ kind: ToView.AiImageMissing, hash: ref.hash });
   }
 
   async function remove(id: string) {

@@ -1,17 +1,9 @@
-const RGB = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/;
-const HEX = /^#[0-9a-f]{6}$/i;
+import { shownColour } from '@feega/live-edit/token-colour';
+
 const BLACK = '#000000';
-const NO_PAINT = 'transparent';
+const NO_ALPHA = '00';
 
-const byte = (n: string) => Number(n).toString(16).padStart(2, '0');
-
-export function hexOf(css: string): string {
-  if (HEX.test(css)) {
-    return css.toLowerCase();
-  }
-  const m = css.match(RGB);
-  return m ? `#${byte(m[1])}${byte(m[2])}${byte(m[3])}` : BLACK;
-}
+export const hexOf = (css: string): string => shownColour(css)?.slice(0, BLACK.length) ?? BLACK;
 
 const TYPED_COLOUR = /^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|var)\([^()]*(\([^()]*\)[^()]*)*\)|[a-z]+)$/i;
 
@@ -28,10 +20,4 @@ export function commitTyped(input: { value: string; toggleAttribute: (name: stri
   }
 }
 
-export function paintOf(css: string): string | null {
-  const m = css.match(RGB);
-  if (css.trim() === NO_PAINT || (m && m[4] !== undefined && Number(m[4]) === 0)) {
-    return null;
-  }
-  return hexOf(css);
-}
+export const paintOf = (css: string): string | null => (shownColour(css)?.slice(BLACK.length) === NO_ALPHA ? null : hexOf(css));

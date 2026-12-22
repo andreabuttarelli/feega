@@ -80,6 +80,23 @@ describe('the bootstrap script', () => {
     expect(script).not.toMatch(/Bearer|ghs_|token/i);
   });
 
+  it('fetches through the ticket route when given an archive, with the ticket as the only secret', () => {
+    const archive = { url: 'https://oh.feega.app/api/v1/cloud/sandbox/tarball', ticket: 'tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx' };
+    const ticketed = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9', archive });
+
+    expect(ticketed).toContain('-H "Authorization: Bearer tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx"');
+    expect(ticketed).toContain('"https://oh.feega.app/api/v1/cloud/sandbox/tarball?repo=acme/shop&sha=abc123"');
+    expect(ticketed).not.toContain('api.github.com/repos');
+    expect(ticketed).not.toMatch(/ghs_|ghu_/);
+  });
+
+  it('refuses a ticket or route that is not plain', () => {
+    const bad = (archive: { url: string; ticket: string }) => () => bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9', archive });
+
+    expect(bad({ url: 'https://oh.feega.app/t', ticket: 'x"; rm -rf /; "' })).toThrow('not plain');
+    expect(bad({ url: 'https://x.test/t"; id; "', ticket: 'abc' })).toThrow('not plain');
+  });
+
   it('inits git with a remote and no credentials, and enables corepack because yarn is not in the image', () => {
     expect(script).toContain('git remote add origin https://github.com/acme/shop.git');
     expect(script).toContain('corepack enable');

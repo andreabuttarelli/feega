@@ -1,6 +1,7 @@
 import { CANVAS_CSS, CANVAS_ID } from './focus.js';
 import { gridOf } from './variant-grid.js';
 import { measureFrame } from './frame-facts.js';
+import { AREA_ID, PROBE_PARAM, areaCss, extentOf, fixedOf } from './mount-area.js';
 import { CELL_ATTR, INDEX_ATTR, NAME_INK, NAME_PX, ROW_CSS, cellRects, rowExtent, rowOf } from './variant-row.js';
 
 import { DATE_MARK, FUNCTION_MARK, JSX_MARK, MOUNT_CONTROLS, MOUNT_FACTS, MOUNT_MEASURE, MOUNT_PROPS, MOUNT_STATUS, Status, TEXT_MARK } from './mount-protocol.js';
@@ -72,6 +73,13 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
   const bare = new URLSearchParams(win.location.search).has(BARE_PARAM);
   style.textContent = bare ? BARE_CSS : (fits ? CANVAS_CSS + FIT_CSS : CANVAS_CSS) + FILL_CSS;
   doc.head.append(style);
+  const areaStyle = doc.createElement('style');
+  areaStyle.id = AREA_ID;
+  let fixed = fixedOf(win.location.search);
+  const probing = new URLSearchParams(win.location.search).has(PROBE_PARAM);
+  const applyArea = () => (areaStyle.textContent = areaCss(fixed));
+  applyArea();
+  doc.head.append(areaStyle);
   const markFill = () => container.toggleAttribute(FILL_ATTR, fillsWidth(win, container));
   new win.MutationObserver(markFill).observe(container, { childList: true });
 
@@ -110,6 +118,8 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
     }
     if (event.data?.type === MOUNT_PROPS) {
       const sentRow = event.data.row ? { variants: event.data.variants, width: event.data.row.width ?? 0, rev: event.data.row.rev ?? '' } : null;
+      fixed = { w: Boolean(event.data.row?.fixed?.w), h: Boolean(event.data.row?.fixed?.h) };
+      applyArea();
       current = { props: event.data.props ?? current.props, variants: event.data.variants ?? null, row: sentRow };
       draw(current);
       reportAfterRedraw();
@@ -121,12 +131,13 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
   let lastControls = null;
   const reportReady = () => {
     const box = container.getBoundingClientRect();
-    const padding = fits ? FIT_PADDING_PX * 2 : 0;
+    const padding = fits && !fixed.w && !fixed.h ? FIT_PADDING_PX * 2 : 0;
     const cells = current.row ? cellRects(container) : [];
     const extent = cells.length > 0 ? rowExtent(container) : null;
     const width = extent ? extent.right - box.left : box.width;
     const height = extent ? extent.bottom - box.top : box.height;
-    post({ status: Status.Ready, name, file, controls: lastControls, props: current.props, size: { width: Math.ceil(width) + padding, height: Math.ceil(height) + padding }, ...(backdrop && { backdrop }), ...(current.row && { cells, rev: current.row.rev }) });
+    const first = probing ? container.querySelector('[' + CELL_ATTR + ']') : null;
+    post({ status: Status.Ready, name, file, controls: lastControls, props: current.props, size: { width: Math.ceil(width) + padding, height: Math.ceil(height) + padding }, natural: { width: Math.ceil(width), height: Math.ceil(height) }, ...(first && { extent: extentOf(first), viewport: { width: win.innerWidth, height: win.innerHeight } }), ...(backdrop && { backdrop }), ...(current.row && { cells, rev: current.row.rev }) });
   };
   const reportAfterRedraw = () => ready && win.setTimeout(reportReady, SETTLE_MS);
   const watchRow = () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AgentEventKind, ToolStatus, type ToolView } from './agent-session';
+import { AgentEventKind, INTERRUPTED_LINE, ToolStatus, type ToolView } from './agent-session';
 import { MessageOrigin } from '../../messages';
-import { ItemKind, answered, heard, said, type Item } from './transcript';
+import { ItemKind, answered, heard, reopened, said, type Item } from './transcript';
 
 const tool = (status: ToolStatus, title = 'Edit a.ts'): ToolView => ({ id: 't1', title, kind: 'edit', status, diffs: [] });
 
@@ -92,5 +92,50 @@ describe('who wrote a message', () => {
 
   it('leaves the origin off an ordinary message, so old transcripts read as the user\'s', () => {
     expect(said([], 'hi', null)[0]).not.toHaveProperty('origin');
+  });
+});
+
+const STOPPED: Item = { kind: ItemKind.Error, text: 'the agent supervisor stopped' };
+const asked: Item = { kind: ItemKind.User, text: 'fix it', context: null };
+const replied: Item = { kind: ItemKind.Agent, text: 'done' };
+const good: Item[] = [asked, replied, { kind: ItemKind.Tool, tool: tool(ToolStatus.Done) }];
+
+describe('a saved chat that is opened again', () => {
+  it('drops the supervisor errors an idle chat collected, all 39 of them', () => {
+    const saved = [...good, ...Array.from({ length: 39 }, () => STOPPED)];
+
+    expect(reopened(saved)).toEqual(good);
+  });
+
+  it('drops one in the middle and keeps the messages around it, in order', () => {
+    const later: Item = { kind: ItemKind.Agent, text: 'later' };
+
+    expect(reopened([...good, STOPPED, asked, later])).toEqual([...good, asked, later]);
+  });
+
+  it('shows one plain line, never the word supervisor, for a turn cut halfway', () => {
+    const cut = [asked, { kind: ItemKind.Tool, tool: tool(ToolStatus.Running) } as Item, STOPPED, STOPPED];
+
+    const items = reopened(cut);
+
+    expect(items).toEqual([asked, cut[1], { kind: ItemKind.Error, text: INTERRUPTED_LINE }]);
+    expect(JSON.stringify(items)).not.toMatch(/supervisor/i);
+  });
+
+  it('shows the interrupted line for a turn that never got an answer', () => {
+    expect(reopened([asked, STOPPED])).toEqual([asked, { kind: ItemKind.Error, text: INTERRUPTED_LINE }]);
+  });
+
+  it('leaves every other error and the chat itself alone', () => {
+    const other: Item = { kind: ItemKind.Error, text: 'boom' };
+    const items = [...good, other, other];
+
+    expect(reopened(items)).toEqual(items);
+  });
+
+  it('gives the same items when applied again', () => {
+    const once = reopened([asked, STOPPED, STOPPED]);
+
+    expect(reopened(once)).toEqual(once);
   });
 });

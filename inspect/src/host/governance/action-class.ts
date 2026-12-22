@@ -40,6 +40,8 @@ export const FEEGA_TOOLS: Record<string, FeegaTool> = {
   feega_tokens: { actionClass: ActionClass.Edit, says: 'wants to replace raw values with design tokens' },
   feega_deploy: { actionClass: ActionClass.Edit, says: 'wants to change the deploy script' },
   feega_flow_save: { actionClass: ActionClass.Edit, says: 'wants to save a flow' },
+  feega_routines: { actionClass: ActionClass.Edit, says: 'wants to change a routine' },
+  feega_plugin: { actionClass: ActionClass.Edit, says: 'wants to build a tool for the editor' },
   feega_memory: { actionClass: ActionClass.Memory, says: 'wants to use its memory' },
   feega_telegram: { actionClass: ActionClass.Send, says: 'wants to message you on Telegram' }
 };

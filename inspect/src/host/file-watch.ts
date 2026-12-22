@@ -8,7 +8,11 @@ const SOURCE = /\.(tsx|jsx|ts|js|svelte|vue|astro|mjs|html|css)$|(^|\/)(tsconfig
 const IGNORED_DIR = /(^|\/)(node_modules|\.git|dist|build|\.next|\.nuxt|\.svelte-kit|\.output|coverage|\.feega\/preview)(\/|$)/;
 const POLL_MS = 2000;
 
+const DATA = /(^|\/)\.feega\/(views\/[^/]+\.json|nav\.json)$|\.(md|mdx|markdown|csv)$/;
+
 export const WATCHED = (path: string): boolean => SOURCE.test(path) && !IGNORED_DIR.test(path);
+
+export const DATA_WATCHED = (path: string): boolean => DATA.test(path) && !IGNORED_DIR.test(path.replace(/^\.feega\//, ''));
 
 export const relativeOf = (root: string, path: string): string => relative(root, path).split(sep).join('/');
 

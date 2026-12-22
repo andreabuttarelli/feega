@@ -1,3 +1,4 @@
+import { guarded } from '../page-effects';
 import { ItemKind, type Board, type Item } from '../../../packages/boards/src/model';
 import { serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
 import { replayView, type Driver } from '../../../packages/boards/src/view-replay';
@@ -21,7 +22,7 @@ const TREE_ATTEMPTS = 3;
 const LOAD_TIMEOUT_MS = 20000;
 const BACKGROUND_DELAY_MS = 1500;
 
-const BACKGROUND_PARALLEL = 3;
+const BACKGROUND_PARALLEL = 1;
 const SETTLE_POLL_MS = 250;
 const SETTLED = new Set([Phase.Ready, Phase.Held, Phase.Failed, Phase.Outdated]);
 
@@ -118,6 +119,8 @@ async function readTree(board: string, id: string, frame: HTMLIFrameElement) {
   rows && item !== undefined && toHost({ kind: ToHost.BoardViewsSave, entry: { board, id, content: item, tree: rows, stamp: next.stamp } });
 }
 
+const movesPage = ({ steps, scroll }: ViewState): boolean => steps.length > 0 || scroll.top > 0 || scroll.inner.length > 0 || scroll.to !== undefined;
+
 export async function play(board: string, item: Item, frame: HTMLIFrameElement): Promise<void> {
   const state = viewOf(item);
   if (!state || views.serverDown) {
@@ -132,7 +135,7 @@ export async function play(board: string, item: Item, frame: HTMLIFrameElement):
   const result = await replayView(state, driverOf(frame), approvedOf(item.id));
   const run = runOf(result, state);
   views.runs[item.id] = run;
-  run.phase === Phase.Ready && (views.stale = { keys: [item.id] });
+  run.phase === Phase.Ready && movesPage(state) && (views.stale = { keys: [item.id] });
   await readTree(board, item.id, frame);
 }
 
@@ -222,7 +225,7 @@ async function background(board: string, item: Item, base: string, force: boolea
     return;
   }
   loading.add(item.id);
-  const frame = document.createElement('iframe');
+  const frame = guarded(document.createElement('iframe'));
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
   frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${item.w}px;height:${item.h}px;visibility:hidden;border:0`;

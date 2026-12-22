@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { join, parse } from 'node:path';
 import { parseComponent, type ComponentSpec } from './component';
 import { FrameFlavor, flavorOfFile, mismatchOf, supportOf, type FrameSupport } from './frame-flavor';
 import { stampedTree, type Reader, type Stamped } from './frame-tree';
@@ -21,14 +22,14 @@ export type Ask =
   | { op: 'delete'; board: string }
   | { op: 'add'; board: string; item: NewItem }
   | { op: 'update'; board: string; id: string; patch: Patch }
-  | { op: 'place'; board: string; boxes: ({ id: string } & Box)[] }
+  | { op: 'place'; board: string; boxes: ({ id: string } & Partial<Box>)[] }
   | { op: 'order'; board: string; ids: string[] }
   | { op: 'remove'; board: string; ids: string[] }
   | { op: 'unfurl'; board: string; id: string }
   | { op: 'tree'; board: string; id: string }
-  | { op: 'export'; board: string; id: string; scale: number; png: string };
+  | { op: 'export'; board: string; id: string; scale: number; png: string; downloads?: boolean };
 
-export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; tree?: Stamped; stamp?: string; conflict?: string } | { ok: false; reason: string };
+export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; saved?: string; tree?: Stamped; stamp?: string; conflict?: string } | { ok: false; reason: string };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
@@ -380,7 +381,7 @@ const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
     case 'tree':
       return innerTree(root, ask.board, ask.id);
     case 'export':
-      return exported(root, ask.board, ask.id, ask.scale, ask.png);
+      return exported(root, ask.board, ask.id, ask.scale, ask.png, ask.downloads === true);
   }
 };
 
@@ -388,18 +389,40 @@ const EXPORTS_DIR = 'exports';
 
 const JSX_FILE = /\.[jt]sx?$/;
 
-async function exported(root: string, board: string, id: string, scale: number, png: string): Promise<Reply> {
+const downloadsDir = (): string => process.env.FEEGA_DOWNLOADS ?? join(homedir(), 'Downloads');
+
+const taken = (file: string) => stat(file).then(() => true, () => false);
+
+async function freeName(dir: string, name: string): Promise<string> {
+  const { name: stem, ext } = parse(name);
+  for (let n = 1; ; n++) {
+    const file = join(dir, n === 1 ? name : `${stem}-${n}${ext}`);
+    if (!(await taken(file))) {
+      return file;
+    }
+  }
+}
+
+async function exported(root: string, board: string, id: string, scale: number, png: string, downloads: boolean): Promise<Reply> {
   const layout = await readLayout(root, board);
   if (!layout?.items.some((one) => one.id === id)) {
     return fail(layout ? 'This item does not exist' : UNKNOWN_BOARD);
   }
   const file = join(BOARDS_DIR, board, EXPORTS_DIR, `${id}@${Math.round(scale)}x.png`);
-  await writeAtomic(join(root, file), Buffer.from(png, 'base64'));
+  const bytes = Buffer.from(png, 'base64');
+  await writeAtomic(join(root, file), bytes);
+  if (!downloads) {
+    return { ok: true, file };
+  }
+  const saved = await freeName(downloadsDir(), `${id}@${Math.round(scale)}x.png`);
+  await writeAtomic(saved, bytes);
 
-  return { ok: true, file };
+  return { ok: true, file, saved };
 }
 
-const pickBox = ({ x, y, w, h }: Box): Box => ({ x, y, w, h });
+const BOX_FIELDS = ['x', 'y', 'w', 'h'] as const;
+
+const pickBox = (box: Partial<Box>): Partial<Box> => Object.fromEntries(BOX_FIELDS.flatMap((field) => (Number.isFinite(box[field]) ? [[field, box[field]]] : [])));
 
 const noNetwork: Fetch = () => Promise.reject(new Error('offline'));
 

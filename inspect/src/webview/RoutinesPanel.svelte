@@ -4,7 +4,7 @@
   import type { RoutineRow } from '../host/routines/rows';
   import type { RoutineProblem } from '../host/routines/store';
   import { ago } from './agent-summary';
-  import { HISTORY_SHOWN, nextText, runLine } from './routine-view';
+  import { HISTORY_SHOWN, HOST_COMMAND, nextText, runLine } from './routine-view';
 
   type Props = { routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string | null; now: number; onrun: (id: string) => void; onenable: (id: string, enabled: boolean) => void; oncopy: (text: string) => void };
 
@@ -42,8 +42,12 @@
           <button type="button" class="act" aria-label="Copy URL" onclick={() => oncopy(row.hook!.url)}><Copy size={12} />URL</button>
           <button type="button" class="act" aria-label="Copy secret" onclick={() => oncopy(row.hook!.secret)}><Copy size={12} />Secret</button>
         </div>
-      {:else if row.needsHost}
-        <p class="needs" data-testid="routine-needs-host">Run npx feega host to receive events for this routine.</p>
+      {:else if row.enabled && row.needsHost}
+        <div class="needs" data-testid="routine-needs-host">
+          <span>No host is receiving events for this routine. Run this on a computer that stays on:</span>
+          <code>{HOST_COMMAND}</code>
+          <button type="button" class="act" aria-label="Copy command" onclick={() => oncopy(HOST_COMMAND)}><Copy size={12} />Command</button>
+        </div>
       {/if}
       <details class="history">
         <summary data-testid="routine-history-toggle">History ({row.history.length})</summary>
@@ -116,12 +120,11 @@
 
   .name {
     font-weight: 600;
+    overflow-wrap: anywhere;
   }
 
   .meta {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .act {
@@ -168,16 +171,27 @@
   .url {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
     color: var(--ui-text-2);
     font-family: var(--ui-mono, monospace);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .needs,
   .note {
     margin: 6px 0 0;
+  }
+
+  .needs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    overflow-wrap: anywhere;
+  }
+
+  .needs code {
+    color: var(--ui-text-2);
+    font-family: var(--ui-mono, monospace);
   }
 
   .history {
@@ -202,8 +216,7 @@
   }
 
   .what {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 </style>

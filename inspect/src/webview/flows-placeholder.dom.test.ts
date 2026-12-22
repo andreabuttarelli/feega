@@ -33,22 +33,29 @@ const placeholder = () => document.querySelector<HTMLElement>('[data-testid=flow
 const placeholderNames = () => [...(placeholder()?.querySelectorAll('[data-testid=flow-row]') ?? [])].map((row) => [...row.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('').trim());
 
 describe('the placeholder flows of an empty Flows canvas', () => {
-  it('draws the example flows behind the hint', () => {
+  it('draws no example flows behind the empty state', () => {
     show();
 
-    expect(placeholderNames()).toEqual(['Sign up', 'Checkout', 'Onboarding', 'Settings', 'Search']);
+    expect(placeholder()).toBeNull();
     expect(document.querySelector('[data-testid=flows-empty]')).not.toBeNull();
   });
 
+  it('draws the example flows while the agent looks', () => {
+    show({ analyzing: true });
+
+    expect(placeholderNames()).toEqual(['Sign up', 'Checkout', 'Onboarding', 'Settings', 'Search']);
+    expect(document.querySelector('[data-testid=flows-empty]')).toBeNull();
+  });
+
   it('draws the steps with the real flow cards and arrows', () => {
-    show();
+    show({ analyzing: true });
 
     expect(placeholder()!.querySelectorAll('[data-testid=flow-snap]').length).toBe(17);
     expect(document.querySelectorAll('[data-testid=flow-arrow]').length).toBe(12);
   });
 
   it('is inert: no buttons, no pictures, no text beyond labels', () => {
-    show();
+    show({ analyzing: true });
 
     expect(placeholder()!.hasAttribute('inert')).toBe(true);
     expect(placeholder()!.querySelectorAll('button, img, input').length).toBe(0);
@@ -62,11 +69,11 @@ describe('the placeholder flows of an empty Flows canvas', () => {
     expect(document.querySelector('[data-testid=flows-empty]')).toBeNull();
   });
 
-  it('comes back, with the hint, on a device that has no flows', () => {
+  it('shows the empty state on a device that has no flows', () => {
     deviceChoice.chosen = DeviceMode.Desktop;
     show({ flows: [flowOf('Mobile login', 390)] });
 
-    expect(placeholderNames().length).toBe(5);
+    expect(placeholder()).toBeNull();
     expect(document.querySelector('[data-testid=flows-empty]')).not.toBeNull();
   });
 

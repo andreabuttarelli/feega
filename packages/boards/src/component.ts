@@ -1,6 +1,12 @@
 export type Variant = { name: string; props: Record<string, unknown> };
 
-export type ComponentSpec = { file: string; export: string; width?: number; variants: Variant[] };
+export type Area = { w?: number; h?: number };
+
+export type AreaChange = { w?: number | null; h?: number | null };
+
+export type ComponentSpec = { file: string; export: string; width?: number; area?: Area; variants: Variant[] };
+
+export const MIN_AREA_PX = 24;
 
 export type Suggestable = { name: string; kind: string; options?: (string | number | boolean)[]; default?: unknown };
 
@@ -37,13 +43,26 @@ export function parseComponent(text: string): ComponentSpec | null {
     return null;
   }
   const width = typeof raw.width === 'number' && Number.isFinite(raw.width) && raw.width > 0 ? Math.round(raw.width) : undefined;
+  const area = areaOf(raw.area);
 
-  return { file: raw.file, export: typeof raw.export === 'string' ? raw.export : '', ...(width && { width }), variants: variants as Variant[] };
+  return { file: raw.file, export: typeof raw.export === 'string' ? raw.export : '', ...(width && { width }), ...(area && { area }), variants: variants as Variant[] };
+}
+
+const sideOf = (raw: unknown): number | undefined => (typeof raw === 'number' && Number.isFinite(raw) && raw >= MIN_AREA_PX ? Math.round(raw) : undefined);
+
+function areaOf(raw: unknown): Area | undefined {
+  if (!isRecord(raw)) {
+    return undefined;
+  }
+  const w = sideOf(raw.w);
+  const h = sideOf(raw.h);
+
+  return w || h ? { ...(w && { w }), ...(h && { h }) } : undefined;
 }
 
 export function serializeComponent(spec: ComponentSpec): string {
   const rows = spec.variants.map((one) => `    ${JSON.stringify({ name: one.name, props: one.props })}`).join(',\n');
-  const head = [`  "file": ${JSON.stringify(spec.file)}`, `  "export": ${JSON.stringify(spec.export)}`, ...(spec.width ? [`  "width": ${spec.width}`] : [])];
+  const head = [`  "file": ${JSON.stringify(spec.file)}`, `  "export": ${JSON.stringify(spec.export)}`, ...(spec.width ? [`  "width": ${spec.width}`] : []), ...(spec.area ? [`  "area": ${JSON.stringify(spec.area)}`] : [])];
 
   return `{\n${head.join(',\n')},\n  "variants": [\n${rows}\n  ]\n}\n`;
 }
@@ -79,7 +98,15 @@ export const withWidth = (spec: ComponentSpec, width: number | null): ComponentS
   return width && width > 0 ? { ...rest, width: Math.round(width) } : rest;
 };
 
-export const withVariants = (spec: ComponentSpec, variants: Variant[]): ComponentSpec => ({ ...spec, variants });
+export function withArea(spec: ComponentSpec, change: AreaChange): ComponentSpec {
+  const { area: _old, ...rest } = spec;
+  const merged = { ...spec.area, ...Object.fromEntries(Object.entries(change).filter(([, side]) => side !== undefined)) } as Record<string, number | null>;
+  const kept = Object.fromEntries(Object.entries(merged).filter(([, side]) => side !== null && side >= MIN_AREA_PX).map(([key, side]) => [key, Math.round(side as number)])) as Area;
+
+  return kept.w || kept.h ? { ...rest, area: kept } : rest;
+}
+
+export const withVariants =(spec: ComponentSpec, variants: Variant[]): ComponentSpec => ({ ...spec, variants });
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 

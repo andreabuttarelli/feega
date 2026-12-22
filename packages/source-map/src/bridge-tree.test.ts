@@ -254,6 +254,20 @@ describe('a tree kept fresh on a page that never stops changing', () => {
     expect({ first: first.type, later: [...new Set(later.map((m) => m.type))], seqs: sent.replies.map((m) => (m as { seq: number }).seq) }).toEqual({ first: 'feega:tree:result', later: ['feega:tree:patch'], seqs: sent.replies.map((_, i) => i + 1) });
   });
 
+  it('says nothing when an element only changes its size in pixels', async () => {
+    const win = pageWith();
+    let px = 8;
+    win.Element.prototype.getBoundingClientRect = () => ({ width: px, height: px }) as DOMRect;
+    installBridge(win as unknown as Window);
+    const sent = treesOf(win);
+
+    px = 9;
+    win.document.querySelector('main')!.setAttribute('style', 'width:9px');
+    await wait(400);
+
+    expect(sent()).toBe(1);
+  });
+
   it('is not rebuilt while the frame rests, and comes back when it wakes', async () => {
     const win = pageWith();
     installBridge(win as unknown as Window);

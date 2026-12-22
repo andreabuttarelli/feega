@@ -586,6 +586,18 @@ describe('what the agent can see', () => {
     expect(t.sent.filter((m) => m.kind === ToView.AiImageData && m.hash === 'f'.repeat(64))).toEqual([]);
     t.chat.close();
   });
+
+  it('says so when an image is not available', async () => {
+    const t = setup({ flags: ['images'] });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('one', null, [PNG]);
+    await done(t, 1);
+
+    await t.chat.image({ hash: 'f'.repeat(64), mimeType: 'image/png' });
+
+    expect(t.sent.filter((m) => m.kind === ToView.AiImageMissing)).toEqual([{ kind: ToView.AiImageMissing, hash: 'f'.repeat(64) }]);
+    t.chat.close();
+  });
 });
 
 describe('the adapter in the chat', () => {

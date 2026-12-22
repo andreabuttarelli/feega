@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_WINDOW, Edge, MIN_CANVAS_PX, MIN_WINDOW, SNAP_ZONE_PX, Side, cascade, clampDock, clampRect, dockedRect, moveBy, raise, resizeRect, snapAt } from './window-geometry';
+import { DEFAULT_WINDOW, Edge, MIN_CANVAS_PX, MIN_WINDOW, SNAP_ZONE_PX, Side, cascade, clampDock, shiftOf, clampRect, dockedRect, moveBy, raise, resizeRect, snapAt } from './window-geometry';
 
 const AREA = { x: 48, y: 0, w: 1392, h: 900 };
 
@@ -98,3 +98,12 @@ describe('window geometry', () => {
     }
   });
 });
+
+describe('a window being dragged', () => {
+  it('moves by transform and keeps left and top where they were committed', () => {
+    const rect = { x: 100, y: 50, w: 300, h: 200 };
+
+    expect(shiftOf(rect, { x: 130, y: 20, w: 300, h: 200 })).toBe('translate(30px, -30px)');
+  });
+});
+

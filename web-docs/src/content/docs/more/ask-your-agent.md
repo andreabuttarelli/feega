@@ -13,7 +13,11 @@ The problem cards' **Ask agent to fix** buttons use the same entry. They fill th
 
 The agent you talk to edits your project folder, the same files the canvas shows. There is no copy and no worktree for a message, so a question costs nothing extra and every change appears on the canvas and in **Changes**, where you can undo it. The agent's file writes, including those made through the Feega MCP server, go to your folder.
 
-Every Feega agent is an orchestrator. It answers questions, plans and reviews, but it hands the building to its own subagents. Only those subagents work in separate git worktrees. When one finishes, the agent merges or brings its result back into your project folder and removes the worktree. How a subagent is isolated is the agent's call.
+A small, clear change (one element or file: a text, a colour, a spacing) is made at once, in your folder: no worktree, no subagent, no plan, one look at the result and a line or two of answer.
+
+Bigger work, such as a page layout, several files, a flow, or versions and proposals, is reviewed before you see it. The agent does not review itself: it hands the request, the diff and the page to a fresh reviewer, who looks at the page on desktop and phone with `feega_screenshot` and `feega_check` and never sees the author's reasons. The reviewer is the teammate whose role is QA (the Developer in the default team), or else a read-only subagent. If the team has no such teammate and reviews come often, the agent offers once to add a Reviewer and adds it only after your yes.
+
+The reviewer checks that the change does what you asked, what breaks on desktop and phone, the project's style, console errors, contrast and cut text, and names at most three faults, or says "good". The agent fixes them in one round, never a loop, and tells you in one line, such as "Reviewed by Developer, fixed 2 things", plus anything it left. No review when you say you are in a hurry, only ask a question, or the day's budget is nearly used.
 
 Feega never starts a fix on its own. It proposes one in the agent's chat and waits for your yes, see [Agents ask first](/more/chat-with-your-agent/#agents-ask-first). The fixes you approve begin one at a time: the next one waits until no agent is busy.
 

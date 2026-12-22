@@ -35,7 +35,7 @@ function show(snapshotGeometry: Geometry | undefined, extra: object = {}) {
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 1000 });
   const snapshots = { k0: { url: 'data:image/png;base64,AA', capped: false, geometry: snapshotGeometry } };
   const card = createRawSnippet(() => ({ render: () => '<i></i>' }));
-  const props = { frames: [frame], bounds: { x: 0, y: 0, width: SIDE, height: SIDE }, label: 'Flows', testid: 'shell', frameLabel: () => '', srcOf: () => 'http://x/p0', hitOf: () => ({ label: '', title: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots, card, ...extra };
+  const props = { frames: [frame], bounds: { x: 0, y: 0, width: SIDE, height: SIDE }, label: 'Flows', testid: 'shell', frameLabel: () => '', srcOf: () => 'http://x/p0', hitOf: () => ({ label: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots, card, ...extra };
   mounted = mount(CanvasShell as never, { target: document.body, props });
   flushSync();
 }

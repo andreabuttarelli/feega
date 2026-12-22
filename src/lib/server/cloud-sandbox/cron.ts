@@ -8,6 +8,7 @@ import { machineCharging } from './machine-billing-db';
 import { sandboxDb } from './service-db';
 import { sandboxDeps } from './deps';
 import { NotReady } from './ledger-db';
+import { autosaveAll } from './autosave-all';
 import { reap, stopAll } from './reaper';
 import type { Deps } from './service';
 
@@ -50,3 +51,5 @@ async function reapAndCharge(deps: Deps): Promise<object> {
 export const reapHandler = (request: Request) => guarded(request, reapAndCharge);
 
 export const stopAllHandler = (request: Request) => guarded(request, stopAll);
+
+export const autosaveHandler = (request: Request) => guarded(request, (deps) => autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs }));

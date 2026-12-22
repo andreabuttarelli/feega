@@ -28,7 +28,7 @@ const endedHandlers: (() => void)[] = [];
 function socketLink(): Link {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
 
-  return reconnectingLink<HostMessage, ViewMessage>({
+  const link = reconnectingLink<HostMessage, ViewMessage>({
     connect: () => {
       const raw = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
       const hostKey = hostKeyOf(location.hash, sessionStorage);
@@ -41,15 +41,20 @@ function socketLink(): Link {
       state === 'ended' && endedHandlers.forEach((handle) => handle());
     }
   });
+  window.addEventListener('online', link.hurry);
+
+  return link;
 }
 
 export const inVscode = typeof acquireVsCodeApi === 'function';
 
 export type ShellViews = { tabs: { id: string; title: string; closable: boolean }[]; active: string };
 
+export type PageSnapAsk = { url: string; width: number; height: number; scale: number; maxHeight: number; messages: Record<string, unknown>[] };
+export type PageSnapReply = { png: string; height: number; capped: boolean };
 export type PageShot = { url: string; width: number; height: number; scale: number };
 
-export type DesktopShell = { capturePage?: (ask: PageShot) => Promise<string | null>; pathOf: (file: File) => string | undefined; report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void };
+export type DesktopShell = { capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; reveal?: (file: string) => void; pathOf: (file: File) => string | undefined; report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; playing?: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void };
 
 export const desktopShell = (window as unknown as { feegaDesktop?: Partial<DesktopShell> }).feegaDesktop as DesktopShell | undefined;
 

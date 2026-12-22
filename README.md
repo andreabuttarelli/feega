@@ -1,175 +1,77 @@
-<p align="center"><img src="docs/readme/logos/mark.svg" width="56" alt="Feega"></p>
+<div align="center">
+  <img src="docs/readme/logos/mark.svg" width="64" alt="Feega">
 
-<h1 align="center">Feega</h1>
+  <h1>Feega</h1>
 
-<p align="center"><b>A free, open-source visual editor for your codebase.</b><br>Click any element of your running app, edit it like in Figma, and the change is written to your code. Visual edits use no model, no credits, every edit a diff. Bring your own agent for personas, flows and agent teams.</p>
+  <p><b>Design in your codebase.</b><br>Watch your app get better, every day.</p>
 
-<p align="center">
-<a href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega"><img alt="VS Marketplace" src="https://img.shields.io/visual-studio-marketplace/v/andreabuttarelli.feega?label=marketplace&style=flat-square&color=ff5100&labelColor=121212"></a>
-<a href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega"><img alt="Installs" src="https://img.shields.io/visual-studio-marketplace/i/andreabuttarelli.feega?label=installs&style=flat-square&color=ff5100&labelColor=121212"></a>
-<a href="https://open-vsx.org/extension/AndreaButtarelli/feega"><img alt="Open VSX" src="https://img.shields.io/open-vsx/v/AndreaButtarelli/feega?label=open%20vsx&style=flat-square&color=ff5100&labelColor=121212"></a>
-<a href="https://www.npmjs.com/package/feega"><img alt="npm" src="https://img.shields.io/npm/v/feega?style=flat-square&color=ff5100&labelColor=121212"></a>
-<a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-ff5100?style=flat-square&labelColor=121212"></a>
-<img alt="Platforms" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-ff5100?style=flat-square&labelColor=121212&label=platforms">
-<a href="https://glama.ai/mcp/servers/andreabuttarelli/feega"><img alt="feega MCP server" src="https://glama.ai/mcp/servers/andreabuttarelli/feega/badges/score.svg"></a>
-</p>
+  <p>
+    <a href="https://www.feega.app/download"><img src="docs/readme/download-mac.svg" height="40" alt="Download for Mac"></a>
+  </p>
 
-<p align="center"><a href="https://feega.app/video/feega-demo.mp4"><img src="docs/readme/feega-demo.gif" alt="Feega demo: select an element, edit it, review the diff" width="720"></a><br><sub><a href="https://feega.app/video/feega-demo.mp4">Watch the full-quality video</a></sub></p>
+  <p><sub>Also for <a href="https://www.feega.app/download">Windows and Linux</a>, <a href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega">VS Code</a>, <a href="https://open-vsx.org/extension/AndreaButtarelli/feega">Cursor and Windsurf</a>, or <code>npx feega</code> · Apache 2.0</sub></p>
+</div>
 
-<p align="center"><code>npx feega</code> &nbsp;or&nbsp; <a href="https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega">install the VS Code extension</a><br>⭐ <a href="https://github.com/andreabuttarelli/feega"><b>Star the repo</b></a> if Feega saves you a round trip to the code.</p>
+<img src="docs/readme/hero.webp" alt="Feega: an agent chat on the left, the live app on desktop and phone on the right">
 
-## What it is
+## What is it?
 
-Feega is a VS Code extension, also available for Cursor, Windsurf and VSCodium, a standalone `npx feega` for any browser, and a desktop app for macOS, Windows and Linux. It opens your running app, lets you select any element and edit size, spacing, colour, type and layout from a design panel. Feega finds the source of the element and writes the change as Tailwind classes or real CSS.
+Feega is an open-source design workspace for product makers and their agents.
 
-It runs on macOS, Windows and Linux. Everything works without an account (sign in to unlock sync and sharing). Your code and file contents stay on your machine unless you share a live link. Feega sends anonymous usage stats; [what is sent and how to turn it off](https://docs.feega.app/integrations/telemetry/) (`FEEGA_TELEMETRY=0`).
+Open your running app in Feega, click anything, and change it. The change is written to your source files, in your own components, classes and tokens. Your agent works in the same place, on the same files, and sees what you point at.
 
-| Select | Edit | Review |
-|---|---|---|
-| <img src="docs/readme/feega-select-edit.gif" width="260" alt="Selecting and editing an element"> | <img src="docs/readme/feega-colour.gif" width="260" alt="Changing a colour"> | <img src="docs/readme/feega-diff.gif" width="260" alt="Reviewing the changes as a diff"> |
+No export, no handoff, no copy of your app. What you see is your app, and what you save is a diff.
 
-## Three products, one account
+## Why Feega?
 
-- **Feega editor** is the desktop app, VS Code extension and `npx feega`: design and CMS on your running app.
-- **Feega Studio** is a reduced editor and CMS for content editors at `oh.feega.app/studio`. It works through one script snippet on the site or the Chrome extension.
-- **Feega Cloud** is the editor in the cloud.
+I'm Andrea, a designer and an engineer. I built [Teta](https://teta.so), a visual app builder used by nearly 500k people. It taught me one thing: tools that own your code lose to people who want to keep it.
 
-One account, one team with roles (admin, developer, content editor, viewer), and one GitHub connection that belongs to the team. Content editors and viewers are free and unlimited: only admins and developers take a seat.
+Agents now write whole interfaces in minutes. Getting them right still means describing a margin in words. Feega is the opposite bet: your code stays yours, and you design on top of it.
 
-## Install
+## Features
 
-<p>
-<img src="docs/readme/logos/editor-vs-code.svg" height="22" alt="VS Code"> VS Code &nbsp; <img src="docs/readme/logos/editor-cursor.svg" height="22" alt="Cursor"> Cursor &nbsp; <img src="docs/readme/logos/editor-windsurf.svg" height="22" alt="Windsurf"> Windsurf &nbsp; <img src="docs/readme/logos/editor-vscodium.svg" height="22" alt="VSCodium"> VSCodium &nbsp; <img src="docs/readme/logos/editor-npx-feega.svg" height="22" alt="npx feega"> npx feega
-</p>
+- **Edit visually.** Text, spacing, type, colours and layout, at every screen size. No model, no credits, no waiting.
+- **Real code, real diffs.** Tailwind or plain CSS, written the way your project writes it. Review and undo every edit.
+- **Know what you touch.** Before you change a shared component, Feega tells you where it's used. Edit it everywhere, or only here.
+- **Your agents, in the room.** Claude Code, Codex, OpenCode and others, with your own account. Point at an element and ask.
+- **Every device at once.** Phone, tablet and desktop side by side, live.
+- **Flows.** See how people move through your app, and what's broken.
+- **Edit with others.** Share a link, design together, and let content editors in for free.
 
-- **VS Code**: [Marketplace](https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega)
-- **Cursor, Windsurf, VSCodium**: [Open VSX](https://open-vsx.org/extension/AndreaButtarelli/feega)
-- **Desktop app** (macOS, Windows beta, Linux): [feega.app/download](https://www.feega.app/download)
-- **Any browser**: `npx feega`
+Works with **React, Next.js, SvelteKit, Vue, Nuxt and Astro**.
 
-## How it works
-
-1. Run your app, open Feega and click any element.
-2. Edit it from the design panel, including responsive sizes.
-3. Feega writes the change to your source. Every edit is a diff you can review and undo.
-
-### Shared components: edit everywhere or just one usage
-
-Before you edit, the impact label under the breadcrumb shows where the change will land and how many files it reaches, for example **Button component · used in 4 places**. Click it to see those files.
-
-To change a single usage, such as the checkout button, click **This element only** (Detach). Feega copies the component next to the original and points only that usage at the copy, so the other instances stay as they are. One undo puts it back.
-
-Detach works on React, Svelte, Vue and Astro components. More in the [docs](https://docs.feega.app/editing/edit-shared-component-or-one-instance/).
-
-## Share live
-
-Share the app you are editing with a link. Teammates open it in the browser, with nothing to install, and see the same page. People who open the link are viewers by default, and you make a signed-in teammate an editor of the session. Their edits land in your source files as diffs you can review and undo. Content editors and viewers are free and unlimited. Live share and editing together are part of Feega Cloud. More in the [docs](https://docs.feega.app/editing/collaborate-live/).
-
-## Self-host
-
-Run a host on any computer with Node, and the relay on your own server, with no Feega account. Everything is Apache-2.0.
+## Get started
 
 ```bash
-npx feega relay key
-export RELAY_DOMAIN=relay.example.com FEEGA_RELAY_SIGNING_KEY=<the key>
-docker compose up -d
-npx feega host --relay wss://relay.example.com --root web
+npx feega
 ```
 
-`docker compose` starts the relay and a Caddy TLS front, with automatic Let's Encrypt or your own certificate. `npx feega relay token --client` makes a link for each person. The editing conversation is encrypted end to end by default. More in the [docs](https://docs.feega.app/more/self-host/).
+Run it in your project's folder. Feega starts your dev server and opens your app. Click something.
 
-## Frameworks
+Prefer an app? [Download it](https://www.feega.app/download), or install the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=andreabuttarelli.feega).
 
-<p>
-<img src="docs/readme/logos/framework-sveltekit.svg" height="22" alt="SvelteKit"> SvelteKit &nbsp; <img src="docs/readme/logos/framework-react.svg" height="22" alt="React"> React &nbsp; <img src="docs/readme/logos/framework-next-js.svg" height="22" alt="Next.js"> Next.js &nbsp; <img src="docs/readme/logos/framework-vue.svg" height="22" alt="Vue"> Vue &nbsp; <img src="docs/readme/logos/framework-tailwind.svg" height="22" alt="Tailwind"> Tailwind
-</p>
-
-SvelteKit, React, Next.js and Vue, with Tailwind or plain CSS (CSS modules, scoped `<style>`).
-
-## Use Feega with your AI agent
-
-Bring your own agent, no credits. Feega has no model of its own and bills no tokens: you design, your agent codes, same files, every change a diff. Personas, flows and agent teams run on your own agent (Claude Code, Codex, Cursor) over Feega's MCP. The Feega skill sets up the project, starts the editor and writes markup Feega can edit back.
+**Use it from your agent:**
 
 ```bash
-npx skills add andreabuttarelli/feega
+claude mcp add --transport http feega https://oh.feega.app/mcp
 ```
 
-Installs the skill for Claude Code, Cursor, Codex, OpenCode and the other agents the [skills CLI](https://github.com/vercel-labs/skills) supports.
+[Cursor, Codex, Windsurf, Zed and the rest](https://docs.feega.app/more/ai-agents/)
 
-In Claude Code, as a plugin:
+## Good to know
 
-```
-/plugin marketplace add andreabuttarelli/feega
-/plugin install feega@feega
-```
+- **It's free.** The editor is free for good. [Feega Cloud](https://www.feega.app/pricing) adds live sharing and editing together, for teams.
+- **Your code stays with you.** Feega doesn't upload your files unless you share a live link or connect Feega Cloud. Your agent talks to its own provider, as it always does.
+- **Usage data.** Never your code or your file names. [What is sent, and how to turn it off](https://docs.feega.app/integrations/telemetry/).
+- **Windows is in beta.**
 
-More in the [docs](https://docs.feega.app/more/ai-agents/).
+## Join in
 
-<p>
-<img src="docs/readme/logos/agent-chatgpt.svg" height="22" alt="ChatGPT"> ChatGPT &nbsp; <img src="docs/readme/logos/agent-claude.svg" height="22" alt="Claude"> Claude &nbsp; <img src="docs/readme/logos/agent-gemini.svg" height="22" alt="Gemini"> Gemini &nbsp; <img src="docs/readme/logos/agent-opencode.svg" height="22" alt="OpenCode"> OpenCode
-</p>
+[Docs](https://docs.feega.app) · [Report a bug](https://github.com/andreabuttarelli/feega/issues) · [Contribute](CONTRIBUTING.md)
 
-## MCP server
+If Feega saves you a trip to the code, a star helps others find it.
 
-Let your agent list your Feega projects, read and edit their code on GitHub, and see the element you selected in an open session. Remote server, sign in with OAuth the first time:
-
-```
-https://oh.feega.app/mcp
-```
-
-Or run it locally over stdio: `npx -y feega mcp`.
-
-| Client | Install |
-|---|---|
-| Claude | `claude mcp add --transport http feega https://oh.feega.app/mcp`. In claude.ai or Claude Desktop: Settings, Connectors, Add custom connector, paste the URL |
-| Cursor | [Add to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=feega&config=eyJ1cmwiOiJodHRwczovL29oLmZlZWdhLmFwcC9tY3AifQ%3D%3D) |
-| VS Code | [Install in VS Code](vscode:mcp/install?%7B%22name%22%3A%22feega%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Foh.feega.app%2Fmcp%22%7D) or `code --add-mcp '{"name":"feega","type":"http","url":"https://oh.feega.app/mcp"}'` |
-| Windsurf | Add to `~/.codeium/windsurf/mcp_config.json` |
-| Codex | `codex mcp add feega --url https://oh.feega.app/mcp`, then `codex mcp login feega` |
-| Goose | [Add to Goose](goose://extension?url=https%3A%2F%2Foh.feega.app%2Fmcp&type=streamable_http&id=feega&name=Feega&description=Design%20your%20running%20app%20and%20edit%20its%20source&timeout=300) or, locally, [run over stdio](goose://extension?cmd=npx&arg=-y&arg=feega&arg=mcp&id=feega&name=Feega&description=Design%20your%20running%20app%20and%20edit%20its%20source&timeout=300) |
-| Warp | Settings, Agents, MCP servers, Add, paste the snippet below |
-| Zed | Add to `settings.json` under `context_servers` |
-
-Windsurf, `~/.codeium/windsurf/mcp_config.json`:
-
-```json
-{ "mcpServers": { "feega": { "serverUrl": "https://oh.feega.app/mcp" } } }
-```
-
-Warp:
-
-```json
-{ "Feega": { "url": "https://oh.feega.app/mcp" } }
-```
-
-Zed, `settings.json`:
-
-```json
-{ "context_servers": { "feega": { "url": "https://oh.feega.app/mcp" } } }
-```
-
-Any other client that reads `mcpServers`:
-
-```json
-{ "mcpServers": { "feega": { "command": "npx", "args": ["-y", "feega", "mcp"] } } }
-```
-
-## Develop
-
-The editor lives in `inspect/` (VS Code extension) and `npx/` (standalone), sharing one host core, on the [`feat/feega-inspect`](https://github.com/andreabuttarelli/feega/tree/feat/feega-inspect) branch until it lands on `main`.
-
-```bash
-cd inspect && npm install && npm test
-cd npx && node --test
-```
-
-The site is in `landing/`.
-
-## Contributing
-
-Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Feega Cloud (GitHub sync, collaboration, sections and templates) is coming later.
-
-### Contributors
+## Thanks
 
 Thanks to everyone who has shipped a fix or a feature:
 
@@ -186,8 +88,4 @@ And to the people whose feedback shaped Feega:
 
 ## License
 
-[Apache-2.0](LICENSE)
-
-## Support
-
-[Star the repo](https://github.com/andreabuttarelli/feega), or [support Feega with a coffee](https://buy.stripe.com/5kQ00k2A97C08sd94LeME07).
+[Apache 2.0](LICENSE)

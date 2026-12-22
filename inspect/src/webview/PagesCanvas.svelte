@@ -39,6 +39,7 @@
   import type { CachedSnap } from '../host/flows-cache';
   import { emptyFlowsView, prunedView, type FlowsViewState } from './flows-view-state';
   import { retakeNeeded, type Geometry } from './canvas-geometry';
+  import { desktopShell } from './host';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
@@ -67,7 +68,7 @@
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
   import { Freezing } from './canvas-pool';
-  import { EXTRA_LABELS, PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, loadKeys, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage, type Measured } from './page-view';
+  import { EXTRA_LABELS, PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, liveWith, loadKeys, wokenKey, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, NEIGHBOUR_GAP, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -103,9 +104,9 @@
   import type { Proposal } from '../host/proposals/proposal';
   import SpacingBars from './SpacingBars.svelte';
 
-  type Props = { flash?: { key: string; id: string; rect: { x: number; y: number; w: number; h: number } } | null; warm?: string | null; focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; analyzing?: boolean; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; editing?: boolean; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
+  type Props = { flash?: { key: string; id: string; rect: { x: number; y: number; w: number; h: number } } | null; warm?: string | null; focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; cacheStale?: string[]; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; analyzing?: boolean; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; editing?: boolean; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
 
-  let { flash = null, warm = null, focus = null, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, onsnaps = () => undefined, landOn = null, flows = [], analyzing = false, results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, onedit = () => undefined, editing = false, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
+  let { flash = null, warm = null, focus = null, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, cacheStale = [], onsnaps = () => undefined, landOn = null, flows = [], analyzing = false, results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, onedit = () => undefined, editing = false, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
   let pinned = $state<string[]>([]);
   let reached = $state<{ route: string; from: string }[]>([]);
   const placeholderRow = (route: string): PageRow => ({ route, dynamic: false, current: true, kind: ExampleKind.Found, examples: [], notFound: null });
@@ -156,7 +157,7 @@
   let view = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
   let viewport = $state<Viewport>({ w: 0, h: 0 });
 
-  const queue = snapQueue({ max: SNAP_CONCURRENCY, store: sessionSnaps, capture: (job) => capturer(base, appearance)(job), changed: publish });
+  const queue = snapQueue({ max: SNAP_CONCURRENCY, store: sessionSnaps, capture: (job, signal) => capturer(base, appearance, desktopShell?.snapPage)(job, signal), changed: publish });
 
   const SAVE_QUIET_MS = 300;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -192,6 +193,11 @@
     if (cacheStamp > 0) {
       untrack(publish);
     }
+  });
+
+  $effect(() => {
+    const keys = cacheStale;
+    keys.length > 0 && untrack(() => scheduleInvalidate(keys));
   });
 
   let liveHeights = $state<Record<string, Measured>>({});
@@ -254,7 +260,7 @@
   const bounds = $derived(band.cards.length ? unionOf(withPlaceholders, band.bounds) : withPlaceholders);
   const recordedLines = $derived(recordedArrows(recorded.cards));
   const PLACEHOLDER_GAP = 400;
-  const placeholders = $derived(layoutRecorded(focus === null && swarm === null ? placeholdersFor(shownFlows.length, analyzing, mode) : [], { x: recorded.bounds?.x ?? layout.bounds.x, y: recorded.bounds ? recorded.bounds.y + recorded.bounds.height + PLACEHOLDER_GAP : layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, {}, {}));
+  const placeholders = $derived(layoutRecorded(focus === null && swarm === null && analyzing ? placeholdersFor(shownFlows.length, analyzing, mode) : [], { x: recorded.bounds?.x ?? layout.bounds.x, y: recorded.bounds ? recorded.bounds.y + recorded.bounds.height + PLACEHOLDER_GAP : layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, {}, {}));
   const placeholderLines = $derived(recordedArrows(placeholders.cards));
   const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snapFor(snaps, f.key, f.target)).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snapFor(snaps, f.key, f.target)!.url, capped: snapFor(snaps, f.key, f.target)!.capped || snapFor(snaps, f.key, f.target)!.height > f.height, geometry: snapFor(snaps, f.key, f.target)!.geometry }])));
   const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null && !cards.isCard(f)).map((f) => f.key)]);
@@ -282,7 +288,7 @@
     }
     const job = jobOf(f);
     retaking.add(key);
-    void liveSnap(frame, job)
+    void liveSnap(frame, job, appearance, desktopShell?.snapPage)
       .then((snap) => snap && queue.adopt(job, snap))
       .finally(() => retaking.delete(key));
   }
@@ -322,7 +328,7 @@
       setTimeout(() => {
         retakeTimers.delete(key);
         const job = jobOf(f);
-        void liveSnap(frame, job).then((snap) => snap && queue.adopt(job, snap));
+        void liveSnap(frame, job, appearance, desktopShell?.snapPage).then((snap) => snap && queue.adopt(job, snap));
       }, LIVE_RETAKE_MS)
     );
   }
@@ -353,7 +359,7 @@
     if (moving) {
       return;
     }
-    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...nearby.filter(wanted)].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus, extraByRoute));
+    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...(roaming ? [] : nearby.filter(wanted))].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus, extraByRoute));
     refreshing = queue.stale();
   });
 
@@ -375,6 +381,9 @@
   const INTERACTION_QUIET_MS = 600;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let moving = $state(false);
+  const NEARBY_QUIET_MS = 2000;
+  let nearbyTimer: ReturnType<typeof setTimeout> | undefined;
+  let roaming = $state(false);
 
   const stateNow = (): FlowsViewState => prunedView({ ...emptyFlowsView(), view: touched ? $state.snapshot(view) : null, devices: $state.snapshot(devices), open: $state.snapshot(open), navOpen: $state.snapshot(navOpen), removed: $state.snapshot(removed) }, rows.map((r) => r.route));
 
@@ -405,6 +414,9 @@
     viewport = size;
     queue.hold(true);
     moving = true;
+    roaming = true;
+    clearTimeout(nearbyTimer);
+    nearbyTimer = setTimeout(() => (roaming = false), NEARBY_QUIET_MS);
     clearTimeout(quiet);
     quiet = setTimeout(() => (queue.hold(false), (moving = false)), INTERACTION_QUIET_MS);
   }
@@ -1130,7 +1142,9 @@
       return () => window.removeEventListener('message', heard);
     }
   });
-  const picks = flowPicks({ at: bridge.at, find: bridge.find, follow: bridge.follow });
+  const OUTLINE_PX = 2;
+  const gluedOutline = () => (single ? `${OUTLINE_PX / view.scale}px solid ${getComputedStyle(document.documentElement).getPropertyValue('--ui-accent')}` : undefined);
+  const picks = flowPicks({ at: bridge.at, find: bridge.find, follow: (card, slot, source, index) => bridge.follow(card, slot, source, index, gluedOutline()) });
   bridge.onmoved(picks.moved);
   onDestroy(bridge.close);
 
@@ -1404,8 +1418,27 @@
     }
   }
 
+  const WAKE_DWELL_MS = 100;
+  let woken = $state<string | null>(null);
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  $effect(() => {
+    focus;
+    selected;
+    woken = null;
+  });
+
+  function wakeOnDwell() {
+    clearTimeout(wakeTimer);
+    if (focus === null) {
+      return;
+    }
+    wakeTimer = setTimeout(() => (woken = wokenKey(woken, hoveredKey, moving, focusedKey(focus!, selected, extraByRoute))), WAKE_DWELL_MS);
+  }
+
   function hoverFrame(frame: CanvasFrame | null) {
     hoveredKey = frame?.key ?? null;
+    wakeOnDwell();
     if (!frame) {
       aimed = null;
       hover.leave();
@@ -1482,7 +1515,7 @@
 
   const hitOf = (f: CanvasFrame) => ({
     label: `Select ${f.target ?? f.route} at ${SIZES[f.size].label}`,
-    title: f.target === null ? 'Dynamic route: type a value to open it' : `Select ${f.target}. Double-click to edit it`,
+    description: f.target === null ? 'Dynamic route: type a value to open it' : `Select ${f.target}. Double-click to edit it`,
     enabled: f.target !== null && !cards.needsSignIn(f)
   });
 
@@ -1510,8 +1543,9 @@
   frames={layout.frames}
   {bounds}
   startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
-  liveOnly={focus === null ? null : singleKey ? [singleKey] : liveKeys(focus, selected, extraByRoute)}
+  liveOnly={focus === null ? null : singleKey ? [singleKey] : liveWith(liveKeys(focus, selected, extraByRoute), woken)}
   scrollInside={single && PAGE_MODES[pageView.mode].scroll === ScrollBehaviour.InsideFrame ? scrollFrame : null}
+  native={singleKey}
   still={single ? staged.view : null}
   onarea={(w, h) => ((pageView.area.w = w), (pageView.area.h = h))}
   maxLoading={focus === null ? undefined : PAGE_LOADING}
@@ -1643,7 +1677,7 @@
     </div>
   {/snippet}
   {#snippet hud()}
-    {#if focus === null && shownFlows.length === 0 && swarm === null}<FlowsEmpty {onask} />{/if}
+    {#if focus === null && shownFlows.length === 0 && swarm === null && !analyzing}<FlowsEmpty {onask} {onrecord} />{/if}
     {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} size={single ? pageView.device : playFrame.size} width={playFrame.width} onexit={() => (playing = null)} />{/if}
     {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
   {/snippet}
@@ -1851,6 +1885,12 @@
     font-size: 0.7em;
     font-style: normal;
     font-weight: 500;
+  }
+
+  :global(.canvas.scrolling) .pick,
+  :global(.canvas.scrolling .spacing-layer),
+  :global(.canvas.scrolling .markers) {
+    opacity: 0;
   }
 
   .pick {

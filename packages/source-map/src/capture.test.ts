@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import { installBridge } from './bridge.js';
-import { captureFull, captureTab } from './capture.js';
+import { MEDIA_WAIT_MS, captureFull, captureTab } from './capture.js';
 
 const PNG = 'iVBORw0KGgo=';
 const URL_PNG = `data:image/png;base64,${PNG}`;
@@ -53,6 +53,19 @@ describe('capturing the tab', () => {
     expect(bare.drawn[0].options.backgroundColor).toBe('#ffffff');
   });
 
+  it('loads the lazy images for the picture, waits little for each, and leaves the page as it was', async () => {
+    const win = page();
+    const image = win.document.createElement('img');
+    image.setAttribute('loading', 'lazy');
+    win.document.body.append(image);
+    const during: unknown[] = [];
+
+    await captureTab(win, {}, async (_: Element, options: Record<string, unknown>) => (during.push(image.getAttribute('loading'), options.timeout), URL_PNG));
+
+    expect(during).toEqual(['eager', MEDIA_WAIT_MS]);
+    expect(image.getAttribute('loading')).toBe('lazy');
+  });
+
   it('draws only the selected element, without its own margin shifting it out of the picture', async () => {
     const win = page();
     const { drawn, render } = renderer();
@@ -60,7 +73,7 @@ describe('capturing the tab', () => {
     await captureTab(win, { selector: `[data-feega-src="${CARD}"]`, index: 1 }, render);
 
     expect(drawn[0].node.textContent).toBe('Two');
-    expect(drawn[0].options).toEqual({ style: { margin: '0' } });
+    expect(drawn[0].options).toMatchObject({ style: { margin: '0' } });
   });
 
   const sizedCard = (win: Window, width: number, height: number) => {
@@ -75,7 +88,7 @@ describe('capturing the tab', () => {
 
     await captureTab(win, { selector: `[data-feega-src="${CARD}"]`, fit: { width: 400, height: 300 } }, render);
 
-    expect(drawn[0].options).toEqual({ style: { margin: '0' }, scale: 4 });
+    expect(drawn[0].options).toMatchObject({ style: { margin: '0' }, scale: 4 });
   });
 
   it('is limited by the tighter axis and rounds up', async () => {
@@ -134,6 +147,16 @@ describe('capturing the whole document', () => {
     expect(drawn[0].node).toBe(win.document.documentElement);
     expect(drawn[0].options).toMatchObject({ width: 1440, height: 4200, scale: 0.5 });
     expect(drawn[0].options.style).toEqual({ width: '1440px' });
+  });
+
+  it('reads the page without drawing it when only the numbers are wanted', async () => {
+    const win = tall(4200);
+    const { drawn, render } = renderer();
+
+    const shot = await captureFull(win, { full: true, bare: true, scale: 0.5, maxHeight: 15000 }, render);
+
+    expect(drawn).toEqual([]);
+    expect(shot).toMatchObject({ png: '', height: 4200, capped: false });
   });
 
   it('lays the page out at the width left by the scrollbar, so centred sections stay centred', async () => {

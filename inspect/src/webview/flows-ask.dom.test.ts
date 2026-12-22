@@ -4,8 +4,7 @@ import { AiState, ToHost } from '../messages';
 import AiPanel from './AiPanel.svelte';
 import { ai, aiDraft } from './ai-state.svelte';
 import FlowsEmpty from './FlowsEmpty.svelte';
-import type { AcpAgent } from '../host/ai/acp-agents';
-import { AGENT_FLOWS_PROMPT, FLOWS_ASK_LABEL, FLOWS_EMPTY_TITLE, FLOWS_PROMPT, hintShown } from './flows-ask';
+import { AGENT_FLOWS_PROMPT, FLOWS_ASK_LABEL, FLOWS_EMPTY_LINE, FLOWS_EMPTY_TITLE, FLOWS_PROMPT, hintShown } from './flows-ask';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -19,22 +18,27 @@ afterEach(() => {
   ai.state = AiState.Idle;
 });
 
-const agent = (id: string, label: string, installed = true) => ({ id, label, installed, install: '', adapter: false }) as AcpAgent;
-
-const mountHint = (props: Partial<{ onask: (prompt: string) => void }> = {}) => {
-  mounted = mount(FlowsEmpty, { target: document.body, props: { onask: () => undefined, ...props } });
+const mountHint = (props: Partial<{ onask: (prompt: string) => void; onrecord: () => void }> = {}) => {
+  mounted = mount(FlowsEmpty, { target: document.body, props: { onask: () => undefined, onrecord: () => undefined, ...props } });
   flushSync();
 };
 
-const logoOf = () => document.querySelector('[data-testid="flows-empty-logo"]') as HTMLElement | null;
-
 describe('the hint of an empty Flows view', () => {
-  it('sits above the flows', () => {
+  it('says what a flow is in one line', () => {
     mountHint();
 
     const hint = document.querySelector('[data-testid="flows-empty"]') as HTMLElement;
-    expect(hint.dataset.place).toBe('top');
     expect(hint.textContent).toContain(FLOWS_EMPTY_TITLE);
+    expect(hint.textContent).toContain(FLOWS_EMPTY_LINE);
+  });
+
+  it('records one from a quiet link', () => {
+    const onrecord = vi.fn();
+    mountHint({ onrecord });
+
+    (document.querySelector('[data-testid="flows-empty-record"]') as HTMLElement).click();
+
+    expect(onrecord).toHaveBeenCalled();
   });
 
   it('offers the prompt as one button', () => {
@@ -59,35 +63,6 @@ describe('the hint of an empty Flows view', () => {
     (document.querySelector('[data-testid="flows-ask-agent"]') as HTMLElement).click();
 
     expect(onask).toHaveBeenCalledWith(AGENT_FLOWS_PROMPT);
-  });
-
-  it('shows the logo of Claude when no agent is chosen yet', () => {
-    mountHint();
-
-    expect(logoOf()?.getAttribute('title')).toBe('Claude Code');
-    expect(logoOf()?.querySelector('svg')).not.toBeNull();
-  });
-
-  it('shows the logo of the chosen agent', () => {
-    ai.agents = [agent('claude', 'Claude Code'), agent('codex', 'Codex')];
-    ai.agent = 'codex';
-    mountHint();
-
-    expect(logoOf()?.getAttribute('title')).toBe('Codex');
-  });
-
-  it('prefers Claude among the installed agents when none is chosen', () => {
-    ai.agents = [agent('codex', 'Codex'), agent('claude', 'Claude Code')];
-    mountHint();
-
-    expect(logoOf()?.getAttribute('title')).toBe('Claude Code');
-  });
-
-  it('shows the first installed agent when Claude is missing', () => {
-    ai.agents = [agent('claude', 'Claude Code', false), agent('codex', 'Codex')];
-    mountHint();
-
-    expect(logoOf()?.getAttribute('title')).toBe('Codex');
   });
 });
 

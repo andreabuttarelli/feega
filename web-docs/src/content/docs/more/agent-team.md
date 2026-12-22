@@ -18,7 +18,7 @@ Every project starts with four agents, on the coding agent you have installed:
 | Agent | Works on |
 | --- | --- |
 | Designer | UI, UX, copy, accessibility and translated texts. Leads the team. |
-| Developer | Design system, performance, errors, responsive and QA. |
+| Developer | Design system, performance, errors, responsive and QA. Reviews bigger work from the others, see [Ask your agent](/more/ask-your-agent/). |
 | SEO & GEO | Meta, schema, citable content, languages and what AI agents read. |
 | Growth | Real analytics data. |
 

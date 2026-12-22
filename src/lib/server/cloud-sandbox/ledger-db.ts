@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Subject, keyOf, type Use } from './anomaly';
+import { ProviderKind } from './provider';
 import type { ReconcileAction, ReconcileRecord, ReconcileRow } from './reconcile';
 import { SandboxState, isLive } from './states';
 
@@ -13,6 +14,7 @@ export type SandboxRow = {
   id: string;
   orgId: string;
   projectId: string;
+  provider: ProviderKind;
   providerName: string;
   region: string;
   repo: string;
@@ -32,12 +34,11 @@ export type SandboxRow = {
   deadlineAtMs: number | null;
   snapshotBytes: number | null;
   creditsOutAtMs: number | null;
-  provider: string;
 };
 
-export type NewSandbox = { orgId: string; projectId: string; providerName: string; region: string; repo: string; shareSessionId: string | null; hostVersion: string; createdBy: string; baseSha: string | null };
+export type NewSandbox = { orgId: string; projectId: string; provider?: ProviderKind; providerName: string; region: string; repo: string; shareSessionId: string | null; hostVersion: string; createdBy: string; baseSha: string | null };
 
-export type Patch = Partial<Pick<SandboxRow, 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'shareSessionId' | 'hostVersion'>>;
+export type Patch = Partial<Pick<SandboxRow, 'provider' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'shareSessionId' | 'hostVersion'>>;
 
 export type FlagRow = { id: string; subject: Subject; subjectId: string; reason: string; createdAtMs: number };
 
@@ -98,6 +99,7 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null);
 const count = (value: unknown) => (typeof value === 'number' ? value : null);
 
 const COLUMNS_OF_PATCH: Record<keyof Patch, string> = {
+  provider: 'provider',
   failedStage: 'failed_stage',
   baseSha: 'base_sha',
   lockHash: 'lock_hash',
@@ -124,6 +126,7 @@ function rowOf(raw: Raw): SandboxRow {
     id: raw.id as string,
     orgId: raw.org_id as string,
     projectId: raw.project_id as string,
+    provider: raw.provider as ProviderKind,
     providerName: raw.provider_name as string,
     region: raw.region as string,
     repo: raw.repo as string,
@@ -143,7 +146,6 @@ function rowOf(raw: Raw): SandboxRow {
     deadlineAtMs: ms(raw.deadline_at),
     snapshotBytes: count(raw.snapshot_bytes),
     creditsOutAtMs: ms(raw.credits_out_at),
-    provider: text(raw.provider) ?? 'vercel'
   };
 }
 
@@ -221,6 +223,7 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
         .insert({
           org_id: row.orgId,
           project_id: row.projectId,
+          provider: row.provider ?? ProviderKind.Vercel,
           provider_name: row.providerName,
           region: row.region,
           repo: row.repo,
