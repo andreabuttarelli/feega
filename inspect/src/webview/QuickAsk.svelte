@@ -24,11 +24,12 @@
     tohost: (message: HostMessage) => void;
     oncopy: (text: string) => void;
     onnote: (text: string) => void;
+    onchat?: (text: string, context: string | null) => boolean;
   };
 
   const FIELD_MAX_PX = 120;
 
-  let { rect, scale, hidden, selection, focusTick, defs = [], slug = QUICK_ASK_SLUG, onslug = () => undefined, context, tohost, oncopy, onnote }: Props = $props();
+  let { rect, scale, hidden, selection, focusTick, defs = [], slug = QUICK_ASK_SLUG, onslug = () => undefined, context, tohost, oncopy, onnote, onchat = () => false }: Props = $props();
 
   let text = $state('');
   let openFor = $state<string | null>(null);
@@ -124,8 +125,12 @@
       return;
     }
     const agent = defaultAgent(ai.agents, ai.chats);
+    const sent = onchat(instruction, context);
     openFor = null;
     text = '';
+    if (sent) {
+      return;
+    }
     if (agent === null) {
       oncopy(promptOf(instruction, context));
       onnote(QUICK_ASK_COPIED);

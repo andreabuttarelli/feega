@@ -30,3 +30,19 @@ export const PAGE_VIEW_ITEMS = [BottomItem.Talk, BottomItem.AskAgent, BottomItem
 export const bottomItemsOf = (mode: EditorMode): BottomItem[] => TABLE[mode];
 
 export const BOARD_ITEMS = [BottomItem.Talk, BottomItem.AskAgent];
+
+export type ChatNow = { open: boolean; recording: boolean };
+
+const LEAVES_FOR_CHAT: Partial<Record<BottomItem, (chat: ChatNow) => boolean>> = {
+  [BottomItem.Talk]: (chat) => chat.open && !chat.recording,
+  [BottomItem.AskAgent]: (chat) => chat.open
+};
+
+export const staysBeside = (items: BottomItem[], chat: ChatNow): BottomItem[] => items.filter((item) => !LEAVES_FOR_CHAT[item]?.(chat));
+
+export enum AskTarget {
+  Chat = 'chat',
+  Quick = 'quick'
+}
+
+export const askTargetOf = (chatOpen: boolean): AskTarget => (chatOpen ? AskTarget.Chat : AskTarget.Quick);

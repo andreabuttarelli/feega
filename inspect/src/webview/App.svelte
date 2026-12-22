@@ -147,7 +147,7 @@
   import { viewFacts } from './view-facts.svelte';
   import { Centre, DEFAULT_EDITOR_MODE, boardUpAt, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
-  import { BOARD_ITEMS, BottomItem, PAGE_VIEW_ITEMS, bottomItemsOf } from './bottom-bar';
+  import { AskTarget, BOARD_ITEMS, BottomItem, PAGE_VIEW_ITEMS, askTargetOf, bottomItemsOf, staysBeside } from './bottom-bar';
   import BoardTools from './BoardTools.svelte';
   import EditDestinationMenu from './EditDestinationMenu.svelte';
   import { EditDestination } from '../host/edit-destination/destination';
@@ -1144,7 +1144,9 @@ import { canvasSurface } from './canvas-surface';
   const listed = $derived(cms || dataMode);
   const boardBar = $derived(boardUp);
   const bottom = $derived(boardBar ? BOARD_ITEMS : shown === ViewKind.PagesCanvas && pageFocus !== null ? PAGE_VIEW_ITEMS : bottomItemsOf(editorMode));
-  const inBottom = (item: BottomItem) => bottom.includes(item);
+  const chatNow = $derived({ open: wins.visible.length > 0, recording: talk.state === TalkState.Recording });
+  const barItems = $derived(staysBeside(bottom, chatNow));
+  const inBottom = (item: BottomItem) => barItems.includes(item);
   let changesPanel = $state(false);
   $effect(() => {
     toHost({ kind: ToHost.Trees });
@@ -2477,6 +2479,15 @@ import { canvasSurface } from './canvas-surface';
     const text = several ? await agentText() : askAgentContext(picked, agentView(), scope);
     const shot = await shoot(true);
     toChat((store) => aiRun(spoken ?? '', shot ? [{ name: ASK_SHOT_NAME, data: shot }] : [], text, store));
+  }
+
+  function askOpenChat(text: string, context: string | null): boolean {
+    if (askTargetOf(chatNow.open) !== AskTarget.Chat) {
+      return false;
+    }
+    toChat((store) => aiRun(text, [], context, store));
+
+    return true;
   }
 
   function askAiAbout(prompt: string) {
@@ -5090,7 +5101,7 @@ import { canvasSurface } from './canvas-surface';
       '[': () => go(history.back()),
       ']': () => go(history.forward()),
       r: () => go(route),
-      k: () => quickRect && quickTick++
+      k: () => (askTargetOf(chatNow.open) === AskTarget.Chat ? (chatFocus += 1) : quickRect && quickTick++)
     };
     const letter = letterOf(e);
     const inRightBar = Boolean((e.target as HTMLElement | null)?.closest?.('[data-field], .right, .panel'));
@@ -5315,7 +5326,7 @@ import { canvasSurface } from './canvas-surface';
           {/each}
           </div>
         {/if}
-        <QuickAsk defs={askDefs} slug={askSlug} onslug={(next) => (askSlug = next)} rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null || wins.visible.length > 0} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} />
+        <QuickAsk defs={askDefs} slug={askSlug} onslug={(next) => (askSlug = next)} rect={quickRect} scale={fit.scale} hidden={editing || moving || dragging !== null || held !== null} onchat={askOpenChat} selection={selectionId} focusTick={quickTick} context={aiContext === null ? null : withImpact(aiContext, impact)} tohost={toHost} oncopy={copyText} onnote={showToast} />
         </div>
         {#if deviceFrame}<DeviceChrome frame={deviceFrame} scale={fit.scale} landscape={fit.width > fit.height} />{/if}
         </div>
