@@ -591,7 +591,7 @@
   minLiveWidth={FRAME_MIN_LIVE_PX}
   liveCap={FRAME_LIVE_CAP}
   rests={restsFrame}
-  hitOf={(tile) => ({ enabled: true, title: '', label: `Frame ${tile.item.id}` })}
+  hitOf={(tile) => ({ enabled: true, label: `Frame ${tile.item.id}` })}
   onopen={aim}
   onpress={press}
   ondblopen={enter}

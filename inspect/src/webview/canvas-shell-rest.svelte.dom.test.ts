@@ -40,7 +40,7 @@ describe('the frames a canvas owner lets rest', () => {
     let using = $state<string | null>('k0');
     const frames = [frameAt(0), frameAt(1)];
     const card = createRawSnippet(() => ({ render: () => '<i></i>' }));
-    mounted = mount(CanvasShell as never, { target: document.body, props: { frames, bounds: { x: 0, y: 0, width: 5 * (SIDE + 20), height: 4 * (SIDE + 20) }, minLiveWidth: 100, maxLoading: 5, label: 'Board', testid: 'shell', frameLabel: () => '', srcOf: (f: { target: string }) => `http://x${f.target}`, hitOf: () => ({ label: '', title: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots: {}, card, rests: (key: string) => key !== using } });
+    mounted = mount(CanvasShell as never, { target: document.body, props: { frames, bounds: { x: 0, y: 0, width: 5 * (SIDE + 20), height: 4 * (SIDE + 20) }, minLiveWidth: 100, maxLoading: 5, label: 'Board', testid: 'shell', frameLabel: () => '', srcOf: (f: { target: string }) => `http://x${f.target}`, hitOf: () => ({ label: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots: {}, card, rests: (key: string) => key !== using } });
     flushSync();
     await settle();
     flushSync();

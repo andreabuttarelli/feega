@@ -1482,7 +1482,7 @@
 
   const hitOf = (f: CanvasFrame) => ({
     label: `Select ${f.target ?? f.route} at ${SIZES[f.size].label}`,
-    title: f.target === null ? 'Dynamic route: type a value to open it' : `Select ${f.target}. Double-click to edit it`,
+    description: f.target === null ? 'Dynamic route: type a value to open it' : `Select ${f.target}. Double-click to edit it`,
     enabled: f.target !== null && !cards.needsSignIn(f)
   });
 
