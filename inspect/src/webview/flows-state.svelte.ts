@@ -1,5 +1,5 @@
 import { emptyFlowLayout, type FlowLayout } from '../host/flow-layout-file';
-import { MASK, Reveal, insertedFlow, withBoxes, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
+import { MASK, PictureStore, Reveal, insertedFlow, withBoxes, withImagePaths, type Flow, type FlowFork, type FlowImage, type LoadedFlow, type Note, type ReplayReport, type Viewport } from '../host/flow-record';
 import { BranchKind, branchPlan, branchesOf, parentOf, replayBranch, replayFamily, unreachable, type Outcome } from './flow-branch';
 import { begin, finish, onImage, onQuiet, onStep, type Recording } from './flow-session';
 import type { StepEvent } from './page-bridge';
@@ -21,7 +21,7 @@ export type FlowsDeps = {
   convert: (png: string) => Promise<string>;
   usable: (png: string) => Promise<boolean>;
   record: (on: boolean) => void;
-  save: (flow: Flow, images: FlowImage[]) => void;
+  save: (flow: Flow, images: FlowImage[], store?: PictureStore) => void;
   saveNotes: (notes: Note[]) => void;
   saveLayout: (layout: FlowLayout) => void;
   driver: (viewport: Viewport) => ReplayDriver & { close: () => void };
@@ -75,6 +75,7 @@ export function flowsState(deps: FlowsDeps) {
   };
 
   let replayToken = 0;
+  let storing = PictureStore.Repo;
 
   const abortable = (driver: ReplayDriver, token: number): ReplayDriver => ({ ...driver, act: async (step) => (token === replayToken ? driver.act(step) : { ok: false, error: CANCELLED }) });
 
@@ -85,7 +86,7 @@ export function flowsState(deps: FlowsDeps) {
       return;
     }
     const pictured = withImagePaths(flow);
-    deps.save(pictured, [{ path: pictured.steps[index].image, data: await deps.convert(png) }]);
+    deps.save(pictured, [{ path: pictured.steps[index].image, data: await deps.convert(png) }], storing);
   }
 
   async function run(flow: Flow, token: number, stopAt?: number): Promise<Replayed> {
@@ -133,7 +134,7 @@ export function flowsState(deps: FlowsDeps) {
     state.stale = state.stale.filter((one) => one !== flow.slug);
     const pictured = withBoxes(withImagePaths(flow), replayed.boxes ?? {});
     const { images, blank } = await usablePictures(pictured, replayed.images);
-    deps.save(pictured, images);
+    deps.save(pictured, images, storing);
 
     return blank;
   }
@@ -178,6 +179,12 @@ export function flowsState(deps: FlowsDeps) {
     running = { slug, done };
 
     return done;
+  }
+
+  async function fill(slug: string): Promise<ReplayReport> {
+    storing = PictureStore.Cache;
+
+    return replay(slug).finally(() => (storing = PictureStore.Repo));
   }
 
   async function retake(slug: string, index: number): Promise<ReplayReport> {
@@ -302,6 +309,7 @@ export function flowsState(deps: FlowsDeps) {
     replay,
     retake,
     replayWhenFree,
+    fill,
     cancel() {
       replayToken++;
     },

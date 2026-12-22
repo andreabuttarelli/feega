@@ -25,7 +25,7 @@ import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
 import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
 import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
-import type { Flow, FlowImage, LoadedFlow, Note, Viewport } from './host/flow-record';
+import type { Flow, FlowImage, LoadedFlow, Note, PictureStore, Viewport } from './host/flow-record';
 import type { FlowLayout } from './host/flow-layout-file';
 import type { CachedSnap } from './host/flows-cache';
 import type { ViewEntry } from './host/board-views-cache';
@@ -1311,7 +1311,7 @@ export type HostMessage =
   | { kind: ToHost.Copy; text: string }
   | { kind: ToHost.Comments }
   | { kind: ToHost.FlowsShow }
-  | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[] }
+  | { kind: ToHost.FlowSave; flow: Flow; images: FlowImage[]; store?: PictureStore }
   | { kind: ToHost.ExternalShot; id: number; url: string; viewport: Viewport }
   | { kind: ToHost.FlowsCacheShow }
   | { kind: ToHost.FlowsCacheSave; entries: CachedSnap[] }

@@ -112,6 +112,11 @@ export const withImagePaths = (flow: Flow): Flow => ({ ...flow, steps: flow.step
 
 export const withBoxes = (flow: Flow, boxes: Record<number, StepBox>): Flow => ({ ...flow, steps: flow.steps.map((step, index) => ({ ...step, box: boxes[index] ?? step.box })) });
 
+export enum PictureStore {
+  Repo = 'repo',
+  Cache = 'cache'
+}
+
 export enum Reveal {
   Hidden = 'hidden',
   Step = 'step'

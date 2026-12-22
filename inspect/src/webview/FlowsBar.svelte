@@ -6,11 +6,11 @@
 
   type FlowRow = { slug: string; name: string; mark: FlowMark };
 
-  type Props = { rows: FlowRow[]; onopen: (slug: string) => void; onrecord: () => void; onfind: () => void; onagents: () => void };
+  type Props = { rows: FlowRow[]; onopen: (slug: string) => void; onrecord: () => void; onfind: () => void; onagents: () => void; missing?: number; onfill?: () => void };
 
   const NOT_RUN = 'Not run';
 
-  let { rows, onopen, onrecord, onfind, onagents }: Props = $props();
+  let { rows, onopen, onrecord, onfind, onagents, missing = 0, onfill = () => undefined }: Props = $props();
 
   let menu = $state(false);
 
@@ -33,6 +33,7 @@
     <button type="button" role="menuitem" data-testid="flow-add-record" onclick={() => act(onrecord)}>Record a flow</button>
     <button type="button" role="menuitem" data-testid="flow-add-find" onclick={() => act(onfind)}>Find my flows</button>
     <button type="button" role="menuitem" data-testid="flow-add-agents" onclick={() => act(onagents)}>Flows for AI agents</button>
+    {#if missing > 0}<button type="button" role="menuitem" data-testid="flow-add-pictures" title="Open each flow's pages and take the pictures it lacks. Nothing is written in your project." onclick={() => act(onfill)}>Take missing pictures ({missing})</button>{/if}
   </div>
 {/if}
 <div role="tree" aria-label="Flows" data-testid="flows-list">

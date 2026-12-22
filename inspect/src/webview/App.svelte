@@ -290,6 +290,7 @@ import { canvasSurface } from './canvas-surface';
   import BoardsEmpty from './BoardsEmpty.svelte';
   import { readSeed, writeSeed } from './place-seed';
   import FlowsBar from './FlowsBar.svelte';
+  import { pictureFiller } from './flow-pictures';
   import { AGENT_FLOWS_PROMPT, FLOWS_PROMPT } from './flows-ask';
   import BoardCanvas from './BoardCanvas.svelte';
   import { ItemKind, type Item } from '../../../packages/boards/src/model';
@@ -1833,7 +1834,7 @@ import { canvasSurface } from './canvas-surface';
     convert: webpOf,
     usable: isUsablePicture,
     record: (on) => bridge.record(on),
-    save: (flow, images) => toHost({ kind: ToHost.FlowSave, flow, images }),
+    save: (flow, images, store) => toHost({ kind: ToHost.FlowSave, flow, images, store }),
     saveNotes: (notes) => toHost({ kind: ToHost.NotesSave, notes }),
     saveLayout: (layout) => toHost({ kind: ToHost.LayoutSave, layout }),
     driver: (viewport) => hiddenDriver(url, viewport, externalShots.of(viewport)),
@@ -1854,6 +1855,8 @@ import { canvasSurface } from './canvas-surface';
       })
   );
   const autoReplayOn = $derived(settings?.[SettingKey.AutoReplayFlows] !== false);
+  const pictures = pictureFiller({ flows: () => flows.state.flows, replay: flows.fill, ready: () => url !== '' && flows.state.phase === RecordPhase.Idle });
+  const missingPictures = $derived(pictures.missing());
   const replayFirst = $derived([
     ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),
     ...flows.state.flows.filter((one) => hostedOrigins([one.flow], hostedHosts).length > 0).map((one) => one.flow.slug)
@@ -5276,7 +5279,7 @@ import { canvasSurface } from './canvas-surface';
   </header>
   <aside class="left" class:closed={listed ? cmsLeftClosed : leftClosed}>
     {#if flowsBar}
-      <FlowsBar rows={flows.state.flows.map((entry) => ({ slug: entry.flow.slug, name: entry.flow.name, mark: flowMarks[entry.flow.slug] ?? FlowMark.None }))} onopen={(slug) => (landing = { kind: FocusKind.Flow, slug })} onrecord={recordFlow} onfind={() => askAiAbout(FLOWS_PROMPT)} onagents={() => askAiAbout(AGENT_FLOWS_PROMPT)} />
+      <FlowsBar missing={missingPictures} onfill={() => void pictures.poke()} rows={flows.state.flows.map((entry) => ({ slug: entry.flow.slug, name: entry.flow.name, mark: flowMarks[entry.flow.slug] ?? FlowMark.None }))} onopen={(slug) => (landing = { kind: FocusKind.Flow, slug })} onrecord={recordFlow} onfind={() => askAiAbout(FLOWS_PROMPT)} onagents={() => askAiAbout(AGENT_FLOWS_PROMPT)} />
     {:else if boardsBar}
       <BoardsBar live={layers} {picked} selected={selectedKeys} hidden={hiddenNow} locked={lockedNow} open={layersOpen} dragging={layerDrag} inner={innerActions} />
     {:else if row.left === LeftPanel.Tables}

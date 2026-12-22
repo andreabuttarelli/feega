@@ -45,13 +45,15 @@ async function readText(file: string): Promise<string | null> {
   }
 }
 
-async function imageOf(root: string, path: string): Promise<string | null> {
-  const bytes = await readFile(insideFlows(root, path)).catch(() => null);
+export type CachedPicture = (path: string) => Promise<Buffer | null>;
+
+async function imageOf(root: string, path: string, cached?: CachedPicture): Promise<string | null> {
+  const bytes = (await readFile(insideFlows(root, path)).catch(() => null)) ?? (await cached?.(path)) ?? null;
 
   return pictureFault(bytes) === null ? `data:${IMAGE_TYPE};base64,${bytes!.toString('base64')}` : null;
 }
 
-export async function loadFlows(root: string): Promise<LoadedFlow[]> {
+export async function loadFlows(root: string, cached?: CachedPicture): Promise<LoadedFlow[]> {
   const names = await readdir(join(root, FLOWS_DIR)).catch(() => [] as string[]);
   const loaded: LoadedFlow[] = [];
 
@@ -65,7 +67,7 @@ export async function loadFlows(root: string): Promise<LoadedFlow[]> {
       if (!step.image) {
         continue;
       }
-      const data = await imageOf(root, step.image);
+      const data = await imageOf(root, step.image, cached);
       if (data) {
         images[step.image] = data;
       }
