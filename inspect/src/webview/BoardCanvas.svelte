@@ -727,7 +727,8 @@
       <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Start with a note: add text from the bar below.</span><span>Paste an image or a link, or add a page of your app.</span></div>
     {/if}
     {#if screenBox && selectedItems.length > 0}
-      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={stack} actions={soleTile ? () => itemActions(soleTile) : undefined} />
+      {#snippet soleActions()}{#if soleTile}{@render itemActions(soleTile)}{/if}{/snippet}
+      <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={stack} actions={soleTile ? soleActions : undefined} />
     {/if}
   {/snippet}
 </CanvasShell>
