@@ -1,8 +1,9 @@
-const FAMILY_CHARS = /[^A-Za-z0-9 _.-]/g;
+const FAMILY_CHARS = /[^\p{L}\p{N}\p{M} _.+()-]/gu;
 const ID_CHARS = /[^A-Za-z0-9]/g;
-const SAFE_URL = /^[A-Za-z0-9/._~:?#&=%+@!,-]+$/;
+const URL_UNSAFE = /[^A-Za-z0-9/._~:?#&=%+@!,;-]/g;
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const WEB_URL = /^https?:\/\//i;
+const IMAGE_DATA_URL = /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)[;,]/i;
 const MAX_FAMILY = 64;
 
 export function numberOf(value: unknown): number {
@@ -21,10 +22,15 @@ export function fontFamilyOf(value: unknown): string {
 
 export const idOf = (value: unknown): string => (typeof value === 'string' || typeof value === 'number' ? String(value).replace(ID_CHARS, '') : '');
 
+const percent = (char: string) => [...new TextEncoder().encode(char)].map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join('');
+
 export function urlOf(value: unknown): string {
-  if (typeof value !== 'string' || !SAFE_URL.test(value)) {
+  if (typeof value !== 'string') {
     return '';
   }
 
-  return SCHEME.test(value) && !WEB_URL.test(value) ? '' : value;
+  const url = value.trim();
+  const allowed = !SCHEME.test(url) || WEB_URL.test(url) || IMAGE_DATA_URL.test(url);
+
+  return allowed ? url.replace(URL_UNSAFE, percent) : '';
 }
