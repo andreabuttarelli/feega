@@ -755,7 +755,7 @@
   .item {
     position: absolute;
     cursor: default;
-    outline-offset: calc(3px / var(--zoom));
+    outline-offset: 0;
     user-select: none;
   }
 
@@ -788,7 +788,7 @@
   .halo {
     position: absolute;
     outline: calc(1px / var(--zoom)) solid var(--ui-accent);
-    outline-offset: calc(3px / var(--zoom));
+    outline-offset: 0;
     pointer-events: none;
   }
 
