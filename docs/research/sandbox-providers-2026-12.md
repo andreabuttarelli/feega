@@ -28,6 +28,7 @@ Currency is as published (EUR for Hetzner). Prices exclude tax.
 | Northflank | 0.01667 | 0.00833 | yes | **$11.7** (+ $0.117/GB-mo disk) | paused service: no compute, volume billed |
 | Fly Machines | shared-cpu-2x 4 GB: $25.39/mo; performance-2x 4 GB: $66/mo | RAM beyond preset $6/GB-mo | yes | **$6.2** shared, **$16.1** performance (+ rootfs) | stopped: rootfs $0.15/GB-mo |
 | Cloudflare Containers | 0.072 ($0.00002/vCPU-s), active only | 0.009 ($0.0000025/GiB-s), provisioned | 10 ms | **$24.7** at 25% CPU (standard-3: 2 vCPU, 8 GiB, no 4 GiB size at 2 vCPU), $43.7 at 100%; includes $5 Workers Paid | sleeps: $0 |
+| Agent37 (read 2026-12-22) | $0.0011 standard, $0.0027 VM (2.5x) | $0.00096 standard, $0.0024 VM | per minute | **$1.06 + disk** standard, **$2.65 + disk** VM (10 GB disk: $0.80/mo) | stopped or asleep: disk only |
 | Hetzner Cloud (baseline) | n/a | n/a | hourly, capped monthly | **EUR 16.99 flat** CPX22 (2 vCPU, 4 GB, 80 GB) or EUR 4.79 if created per session and deleted | powered-off servers are still billed |
 
 Notes on the computation:
@@ -127,14 +128,62 @@ Notes on the computation:
 
 ### Agent37
 
-Numbers supplied by the owner, not yet checked against the provider's pages.
+Read 2026-12-22 from agent37.com: the home page, `/pricing`, `/terms`, `/dpa`, `/abuse`, `/benchmarks`, the docs (`/docs/llms-full.txt`, 100+ pages), `status.agent37.com`. `trust.agent37.com` answered 403 to a script, so the SOC 2 claims are unread. No account, no API call. "Not documented" means the docs say nothing.
 
-- $0.80 per vCPU-month, $0.70 per GB-month, billed per minute.
-- Sleep bills the disk only.
-- One preview URL per port.
-- US only. No SDK. Shared cores.
-- Auto-sleep ignores running processes: Feega must stop the host itself.
-- Candidate for team hosts. Vercel stays until a real Agent37 trial passes; the owner creates the account.
+**Company.** Terms: "an agreement between you and Agent 37 Inc.", governed by "the laws of the State of New York", courts in New York. Home page: "Backed by Y Combinator" (not checked against YC's directory); founders are not named on the site, the docs give `vishnu@agent37.com` for account requests. Not documented: headcount, funding, revenue.
+
+**Prices** (pricing page and `/docs/agents-api/billing`). Prepaid wallet, "No subscription, no plan fee, no minimum", "$0 per start, resume or fork", "$0 egress", per minute.
+
+| Item | Published |
+|---|---|
+| vCPU | $0.80 per vCPU-month (home page: $0.0011 per vCPU-hour) |
+| RAM | $0.70 per GB-month |
+| Disk | $0.08 per GB-month, billed for as long as the instance exists |
+| Standard sandbox, 2 vCPU / 4 GB / 4 GB disk | $4.72/month, $0.32 while sleeping |
+| Full VM, same shape | $11.32/month: "it costs 2.5x the compute rate ... Disk pricing stays the same" |
+| Performance (cores held for it) | 4x compute |
+| Meter | "`running`, and the transitional states ... The full compute rate"; "`sleeping`, `stopped`, or `waking` ... The disk rate alone" |
+
+Hour at 2 vCPU / 4 GB with 4 GB disk: standard $0.00647, VM $0.0155. With the 10 GB disk we use: standard $0.00712, VM $0.01616. The home page's "$0.37 per hour of uptime" contradicts every other figure (it is not what the rate table gives); treat it as an error.
+
+Limits tied to money: "32 GB of memory running at once" before the first top-up, 40 GB after any top-up, 200 GB at $50 of lifetime top-ups, 1,000 GB at $250, 3,200 GB on the $500/month plan. A create past it returns `409 instance_limit_reached`. A create needs one day of the running rate in the wallet or `402 insufficient_balance`. Top-ups $5 to $10,000 through Stripe. "Automatic top-up is on by default"; it can be switched off, which makes the wallet a hard spending cap. Negative balance: instances are force-slept, and "An instance left suspended for 30 days is permanently deleted."
+
+**Isolation.** Home page: "Every standard sandbox runs under gVisor, with its own filesystem and a hard disk quota. A full VM runs its own Linux kernel." Pricing FAQ: "A standard sandbox shares host resources"; a VM is "a whole Linux machine with its own kernel on shared host cores". Concepts: "Runs on dedicated servers in the United States." DPA sub-processors: OVH ("Instance servers"), AWS ("Additional instance servers at peak demand"), Cloudflare (routing, backups), Stripe, Grafana Labs. The VM hypervisor is not named ("KVM hardware virtualization", `/dev/kvm` present inside). Not documented: Firecracker or Cloud Hypervisor, host-kernel patch cadence, side-channel mitigations, whether VMs of different customers share a host.
+
+**API.** Two planes, one `sk_live_` key (shown once at creation; optional IP allowlist of up to 20 ranges and an expiry date per key).
+
+| Plane | Base | Auth |
+|---|---|---|
+| Sandbox API | `https://api.agent37.com/v1` | `Authorization: Bearer sk_live_...` |
+| Machine plane (exec, logs) | `https://sandbox.agent37.app/v1` | `X-Agent37-Key: sk_live_...` |
+| Instance and preview URLs | `https://{id}.agent37.app`, `https://{id}-{port}.agent37.app` | `X-Agent37-Key` or a signed URL |
+
+Endpoints used by the adapter: `POST /instances` (fields `template`, `type` default|vm|performance, `resources`, `region`, `name`, `metadata`, `env`, `network`, `auto_sleep`, `idle_timeout_seconds`, `auto_wake`, `auto_delete_seconds`, `public_ports`, header `Idempotency-Key`), `GET /instances` ("newest first", `{data: [...]}`), `GET|PATCH|DELETE /instances/{id}`, `POST /instances/{id}/stop|start|sleep|restart|resize|fork|snapshot`, `GET /instances/{id}/events`, `/metrics`, `/logs`, `POST /instances/{id}/signed-url`, `POST .../exec`, `GET /billing`, `GET /usage`, `POST /webhooks`. Instance ids are server-made: "A bare 10-character lowercase alphanumeric id, no prefix." A name is only a label.
+
+- **Files.** "These endpoints are served by the agent on an agent template ... A template with no agent, `agent37-base` included, does not have them: move files there with `scp` over SSH." Over the API, only `exec`. Exec body "capped at 1 MB".
+- **Commands.** `POST .../exec` body `command` (run with `sh -c`), `user` (default or `root`), `background`, `name` (idempotent resend). No `env`, `cwd`, or stdin field. Reply `exit_code`, `stdout`, `stderr` (each capped at 512 KB), `truncated`. Waits up to 15 minutes, then `504 try_again` and the command keeps running. `background: true` returns `{pid}` and the command "keeps running with no time limit". "A background command does not count as activity."
+- **Ports and preview URLs.** Every port has a URL, no declaration. "Instance URLs require auth on every request": key header, or a signed URL (`ttl_seconds` 60 to 604800, "cannot be revoked before it expires"), or an `embed` URL with the token in the hostname. A public port gives "a permanent, unauthenticated HTTPS URL" (random 20-char slug unless a prefix is set).
+- **WebSockets.** "WebSocket upgrades pass through too". SSE passes. "The limit is on silence, not on total time: 15 minutes". UDP is not carried ("the Agent37 edge does not carry" UDP).
+- **Sleep and wake.** `auto_sleep` with `idle_timeout_seconds` 300 to 259200: "Activity is data flow in either direction on any of the instance's URLs, or a command run through exec ... A running process, or a call the instance makes out to another service, never resets the timer". Sleep keeps memory and processes ("a dev server you left running is still running when the instance wakes"), with rare fresh boots (`status_reason: memory_not_restored`) and `memory_not_saved` when memory is near full. `stop` while a checkpoint is being written returns `409 try_again` "for tens of seconds". `POST /sleep` and `/start` exist; neither is billed.
+- **Stop.** Keeps disk, loses memory, "Only an explicit `stop` produces this state; the platform never stops an instance on its own." There is no max lifetime or deadline.
+- **Disk.** 2 to 60 GB on a VM of 2 vCPU / 4 GB. "The whole disk persists". Backups: nightly into seven slots of "`/home/node`", on demand with a 15-minute rate limit, restore in place; "Backups and restores are free"; "A copy of the instance's data stays in backup storage for seven days after the delete".
+- **Snapshots.** "Save an instance as a template, then start any number of new instances that already hold its files." Mode `filesystem` or `full` ("`full` is for `vm` and `performance`"). Billed "$0.08 per GB per month ... until its template is deleted". Snapshots are templates in the workspace, deleted with `DELETE /templates/{name}`.
+- **Regions.** `us`, `eu` ("France or the UK"), `ap-south` (Mumbai). "`eu` and `ap-south` run VM and Performance instances only", a `default` create there is `400`. Region fixed for the life of the instance; "There is no fallback" (`503 no_capacity`). EU backups stored in the EU; the control-plane record of every instance and ap-south backups are in the US.
+- **Outbound network.** `network`: `"allow-all"` (default), `"deny-all"` ("Nothing, including DNS"), or `{allow: [...]}`: up to 100 domains and IPv4 addresses and ranges. A change "applies to the running instance within seconds, with no restart". "Private ranges stay blocked ... an instance can never reach private networks, other instances, or the machine it runs on." Domain entries cover HTTPS 443 only. IPv6 entries are `400`. Not documented: that 169.254.0.0/16 (cloud metadata), 100.64.0.0/10 and 127.0.0.0/8 are in "private ranges". **There is no way to add a header to a request, no path or method match, no credential brokering.**
+- **Tags.** None. Only `name` (a label, not unique) and `metadata` ("Your own key/value pairs. Stored, never interpreted"). No filter on `GET /instances`; no pagination parameter is documented.
+- **Usage and cost.** `GET /usage` by UTC day, by instance, with `compute.cpu_micros`, `memory_micros`, `disk_micros`, `awake_minutes`; "Compute lands here within two hours". `GET /instances/{id}/events` ("instance.started, instance.woke, instance.slept, or instance.stopped", on the billed minute, from 2026-11-08). `GET /instances/{id}/metrics`: CPU cores, memory (empty on a VM) and disk, sampled about once a minute, 14 days. Not documented: per-session cost, active-CPU billing (billing is by awake time), network byte counters.
+- **Webhooks.** `POST /v1/webhooks` (5 per workspace): a signed POST "every time one of your workspace's instances changes status". Not documented: retry policy beyond `last_failure`.
+- **Rate limits.** Only on-demand backups (429) and ten concurrent template builds. Not documented: general API rate limits.
+
+**Data and GDPR** (`/dpa`). Agent37 is the processor; "the United States (the default), Europe (France or the United Kingdom) or India", "An instance's storage stays in that region." SCCs module 2 and 3 incorporated, UK addendum, Swiss addendum. Breach notice "within 48 hours". 30 days' notice of a new sub-processor. "Agent 37 does not use Customer Personal Data ... to train". EU Article 27 representative named. Audit once a year. Delete: "its storage is erased at once and its backups are permanently deleted after 7 days"; automatic backups can be turned off on request by email.
+
+**Terms.** Prices can change "we will give notice". "We do not promise a specific uptime level unless we have agreed to one with you in writing." Liability capped at twelve months of fees or $100. Acceptable use bans mining, malware, "circumvent metering, resource limits, or instance isolation", and "resell bare access to the Service as if it were your own hosting platform, without a written agreement with us. Building the Service into your own product ... is expected and welcome." Selling machine hours for credits needs a written agreement or an answer from them.
+
+**Status** (read 2026-12-22 15:15 UTC). All services green, but incidents in the last 11 days: "Some sandboxes were unreachable after waking" 47 min (Dec 12), "Network issues for some US sandboxes" 1 h 41 min (Dec 16), "Some sandboxes are unreachable" 3 h 24 min (Dec 20, US) and 19 min (Dec 21), with Europe and India flagged on Dec 20 and 21. Earlier: sandbox creation degraded 1 h 5 min (Oct 29), US interruption 21 min (Oct 20).
+
+**Benchmarks** are their own (ComputeSDK, hpc-sandbox-benchmarks repos published by `agent37-platform`): "Cost of 1,000 builds ... Agent37 $0.99, Vercel Sandbox $27.64". Not independently checked.
+
+Source for all: https://www.agent37.com/docs, https://www.agent37.com/pricing, /terms, /dpa, https://status.agent37.com (read 2026-12-22). Raw text kept outside the repo.
 
 ### Hetzner Cloud (baseline)
 

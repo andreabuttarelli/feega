@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
-import { RunState } from './provider';
+import { ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
@@ -292,6 +292,16 @@ describe('opening a stopped sandbox', () => {
 
     return world;
   }
+
+  it('records the provider it was recreated on, so a later call goes to the new one', async () => {
+    const { deps, store } = await asleep();
+    expect((await store.byProject(PROJECT))?.provider).toBe(ProviderKind.Vercel);
+    deps.kind = ProviderKind.Agent37;
+
+    await openSandbox(deps, input());
+
+    expect((await store.byProject(PROJECT))?.provider).toBe(ProviderKind.Agent37);
+  });
 
   it('removes what is left, then creates fresh from the base snapshot: nothing is resumed', async () => {
     const { deps, provider } = await asleep();

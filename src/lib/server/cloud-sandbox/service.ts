@@ -12,7 +12,7 @@ import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STO
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { networkPolicyOf, type Brokering } from './policy';
-import { NotRunning, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
@@ -29,6 +29,7 @@ export type SharePort = {
 
 export type Deps = {
   provider: SandboxProvider;
+  kind?: ProviderKind;
   store: SandboxStore;
   shares: SharePort;
   env: Env;
@@ -216,7 +217,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   const name = nameOf(input.orgId, input.project.id);
   const claimed = row
     ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs })
-    : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
+    : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, provider: deps.kind ?? ProviderKind.Vercel, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
   }
@@ -224,6 +225,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   try {
     if (row) {
       await deps.provider.remove(name).catch(() => undefined);
+      await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 
     const [share, view] = await Promise.all([
@@ -339,7 +341,7 @@ export async function bookSessions(deps: Deps, row: SandboxRow): Promise<Provide
   for (const one of sessions) {
     const startedAtMs = one.startedAtMs ?? row.startedAtMs ?? nowMs;
     const finished = one.stoppedAtMs !== null;
-    const { micros, worstCase } = finished ? bookSession({ durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, deadlineWallMs: (row.deadlineAtMs ?? nowMs) - startedAtMs }) : { micros: 0, worstCase: true };
+    const { micros, worstCase } = finished ? bookSession({ durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, deadlineWallMs: (row.deadlineAtMs ?? nowMs) - startedAtMs }, row.provider) : { micros: 0, worstCase: true };
 
     await deps.store.book({ providerSessionId: one.id, sandboxId: row.id, orgId: row.orgId, projectId: row.projectId, startedAtMs, stoppedAtMs: one.stoppedAtMs, stopReason: null, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, ingressBytes: one.ingressBytes, egressBytes: one.egressBytes, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: finished ? nowMs : null });
   }

@@ -3,7 +3,9 @@ import { env } from '$env/dynamic/private';
 import { envOf } from '../cloud-env/store';
 import { closeOnRelay } from '$lib/server/cloud/relay-close';
 import { sandboxStore } from './ledger-db';
-import { sandboxProvider } from './runtime';
+import { providerKindOf } from './config';
+import { routedProvider } from './routed-provider';
+import { providersOf } from './runtime';
 import type { Deps } from './service';
 import { sandboxDb } from './service-db';
 import { sharesDb } from './shares-db';
@@ -12,17 +14,20 @@ const DEFAULT_HOST_PACKAGE = 'feega@latest';
 const DEFAULT_REGION = 'fra1';
 
 export function sandboxDeps(): Deps | null {
-  const provider = sandboxProvider();
+  const providers = providersOf();
+  const kind = providerKindOf(env);
   const secret = env.RELAY_SIGNING_SECRET;
-  if (!provider || !secret) {
+  if (!providers[kind] || !secret) {
     return null;
   }
 
   const db = sandboxDb();
+  const store = sandboxStore(db);
 
   return {
-    provider,
-    store: sandboxStore(db),
+    provider: routedProvider({ providers, current: kind, kindOf: async (name) => (await store.byName(name))?.provider ?? null }),
+    kind,
+    store,
     shares: sharesDb(db, secret, closeOnRelay),
     env,
     projectEnv: async (projectId) => envOf(db, projectId),
