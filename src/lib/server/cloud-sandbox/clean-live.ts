@@ -1,4 +1,4 @@
-import { Kept, sendMail, type Mailer } from './alert-mail';
+import { sendMail, type Mailer } from './alert-mail';
 import type { SavedStore } from './autosave';
 import type { Cleaning } from './clean-saved';
 import type { CopyStore } from './copy';
@@ -20,10 +20,10 @@ export function cleaningOf({ saved, copies, github, mailer, creatorOf, nowMs }: 
       return gh ? gh.isMerged(repo, sha) : NOT_CONNECTED;
     },
     removeRef: async (orgId, repo, ref) => void (await (await github(orgId))?.deleteRef(repo, ref)),
-    notifyKept: async (projectId, repo) => {
+    notifyKept: async (projectId, repo, warning) => {
       const userId = await creatorOf(projectId);
       if (userId) {
-        await sendMail(mailer, { userId, projectId, repo }, Kept.Longer);
+        await sendMail(mailer, { userId, projectId, repo }, warning.kind, warning.deleteOnMs);
       }
     }
   };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptySaved, type SavedStore, type SavedWork } from './autosave';
 import { cleaningOf } from './clean-live';
 import { cleanSaved } from './clean-saved';
-import { COPY_TTL_MS, memoryCopies } from './copy';
+import { memoryCopies } from './copy';
 import type { Mail } from './alert-mail';
 import { fakeGithub } from './testing/fake-github-write';
 
@@ -44,7 +44,7 @@ describe('cleaning against the real ports', () => {
   });
 
   it('emails the creator once when an unclaimed copy passes 14 days', async () => {
-    const copy = { path: 'c1', expiresAtMs: NOW - 2 * DAY + 0 * COPY_TTL_MS };
+    const copy = { path: 'c1', expiresAtMs: NOW - 2 * DAY };
     const { cleaning, sent } = world({ ...emptySaved('org-1', 'b', NOW), copy });
     await cleanSaved(cleaning);
     await cleanSaved(cleaning);

@@ -39,7 +39,7 @@ export type SavedWork = {
   held: Held[];
   lastError: string | null;
   visible?: { branch: string; sha: string; pullUrl: string | null } | null;
-  copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null } | null;
+  copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
 };
 

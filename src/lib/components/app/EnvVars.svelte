@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { StopAnswer, stopMachine } from '$lib/cloud/client/stop-machine';
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { apiCall } from '$lib/api/client';
@@ -109,9 +110,20 @@
     sandboxUp = status?.state === RUNNING;
   }
 
-  async function restart() {
+  let lossMessage = $state<string | null>(null);
+
+  async function restart(discard = false) {
     restarting = true;
-    await fetch('/api/cloud/sandbox/stop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) });
+    const stopped = await stopMachine(project, { discard });
+    if (stopped.answer === StopAnswer.Unsaved) {
+      lossMessage = stopped.message;
+      restarting = false;
+      return;
+    }
+    if (stopped.answer === StopAnswer.Failed) {
+      restarting = false;
+      return;
+    }
     location.assign(sandboxPathOf(project));
   }
 
@@ -133,7 +145,11 @@
       <p class="apply" data-testid="env-apply">
         {#if sandboxUp}
           {$_('app.env.restartToApply')}
-          <button type="button" class="fd-pill compact" disabled={restarting} onclick={restart} data-testid="env-restart">{$_('app.env.restart')}</button>
+          <button type="button" class="fd-pill compact" disabled={restarting} onclick={() => restart()} data-testid="env-restart">{$_('app.env.restart')}</button>
+          {#if lossMessage}
+            <span role="alert" data-testid="env-loss">{lossMessage}</span>
+            <button type="button" class="fd-pill compact" disabled={restarting} onclick={() => restart(true)} data-testid="env-stop-anyway">Stop anyway</button>
+          {/if}
         {:else}
           {$_('app.env.nextStart')}
         {/if}

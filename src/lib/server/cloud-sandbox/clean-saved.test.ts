@@ -18,7 +18,7 @@ function setup(rows: Record<string, SavedWork>) {
     copies,
     isMerged: async (_org, _repo, sha) => world.merged.has(sha),
     removeRef: async (_org, _repo, ref) => void world.removedRefs.push(ref),
-    notifyKept: async (projectId) => void world.mails.push(projectId),
+    notifyKept: async (projectId, _repo, warning) => void world.mails.push(`${projectId}:${warning.kind}:${warning.deleteOnMs}`),
     nowMs: () => NOW
   };
 
@@ -87,7 +87,7 @@ describe('cleaning up refs and copies', () => {
     await cleanSaved(cleaning);
     await cleanSaved(cleaning);
 
-    expect(world.mails).toEqual(['p1']);
+    expect(world.mails).toEqual([`p1:longer:${NOW + 45 * DAY}`]);
   });
 
   it('does not tell anyone when the copy is removed because it was downloaded', async () => {
@@ -99,11 +99,40 @@ describe('cleaning up refs and copies', () => {
     expect(world.mails).toEqual([]);
   });
 
-  it('removes a copy nobody came for after 60 days', async () => {
-    const { cleaning, copies } = setup({ p1: { ...withCopy('c1', 61), lastSha: 'c0de0001' } });
+  it('warns a second time a week before day 60, with the date it will be deleted', async () => {
+    const first = withCopy('c1', 54);
+    const { cleaning, copies, world } = setup({ p1: { ...first, copy: { ...first.copy!, mailedAtMs: NOW - 39 * DAY } } });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+    await cleanSaved(cleaning);
+
+    expect(world.mails).toEqual([`p1:final:${NOW + 6 * DAY}`]);
+  });
+
+  it('removes a copy nobody came for only after both warnings and day 60', async () => {
+    const old = withCopy('c1', 61);
+    const { cleaning, copies } = setup({ p1: { ...old, copy: { ...old.copy!, mailedAtMs: NOW - 46 * DAY, warnedAtMs: NOW - 8 * DAY } } });
     await copies.put('c1', new Uint8Array([1]));
     await cleanSaved(cleaning);
 
     expect(copies.held.has('c1')).toBe(false);
+  });
+
+  it('never removes a copy that was not warned twice, even after 60 days', async () => {
+    const { cleaning, copies, world } = setup({ p1: withCopy('c1', 61) });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(true);
+    expect(world.mails).toHaveLength(1);
+  });
+
+  it('waits a week after the second warning before removing', async () => {
+    const old = withCopy('c1', 61);
+    const { cleaning, copies } = setup({ p1: { ...old, copy: { ...old.copy!, mailedAtMs: NOW - 46 * DAY, warnedAtMs: NOW - 2 * DAY } } });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(true);
   });
 });

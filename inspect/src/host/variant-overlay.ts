@@ -1,5 +1,6 @@
 import { copyFile, link, lstat, mkdir, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, sep } from 'node:path';
+import { dirname, join, sep } from 'node:path';
+import { plainName } from './plain-name';
 import { overrideOf, overridesOf } from '../../../packages/source-map/src/variants-store';
 
 const PREVIEW_DIR = join('.feega', 'preview');
@@ -8,7 +9,7 @@ const SKIPPED = new Set(['node_modules', '.next', '.git', '.feega', '.turbo', '.
 const COPIED = /(^|\/)(tsconfig[^/]*\.json|jsconfig\.json|package\.json|next-env\.d\.ts|next\.config\.[cm]?[jt]s)$/;
 const KEPT = new Set(['.next', 'node_modules', '.gitignore']);
 
-export const overlayDir = (root: string, id: string) => join(root, PREVIEW_DIR, id);
+export const overlayDir = (root: string, id: string) => join(root, PREVIEW_DIR, plainName(id));
 
 const same = async (from: string, to: string): Promise<boolean> => {
   const [a, b] = await Promise.all([stat(from), stat(to).catch(() => null)]);
@@ -90,12 +91,6 @@ export async function syncOverlay(root: string, id: string): Promise<string> {
   return dir;
 }
 
-const ownFolder = (id: string) => id !== '' && id !== '.' && id !== '..' && basename(id) === id;
-
 export async function removeOverlay(root: string, id: string) {
-  if (!ownFolder(id)) {
-    throw new Error(`"${id}" is not a preview folder name.`);
-  }
-
   await rm(overlayDir(root, id), { recursive: true, force: true });
 }

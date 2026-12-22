@@ -157,9 +157,9 @@
 
   .tail {
     position: absolute;
-    top: 100%;
+    bottom: 0;
     right: 0;
-    padding-top: calc(10px / var(--zoom));
+    padding: calc(10px / var(--zoom));
     opacity: 0;
     pointer-events: none;
   }
@@ -175,6 +175,7 @@
 
   .tail.icons {
     top: 0;
+    bottom: auto;
     padding: 12px;
     width: auto;
   }
@@ -189,8 +190,7 @@
   }
 
   .snap:hover .tail,
-  .tail.needs,
-  .tail:focus-within {
+  .snap:focus-within .tail {
     pointer-events: auto;
     opacity: 1;
   }

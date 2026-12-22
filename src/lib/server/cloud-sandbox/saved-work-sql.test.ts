@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { emptySaved, type SavedWork } from './autosave';
 import { supabaseSaved } from './saved-db';
 
-const MIGRATIONS = ['20261222140000_cloud_saved_work.sql', '20261222150000_cloud_saved_work_alert.sql', '20261222160000_cloud_saved_work_copy_state.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
+const MIGRATIONS = ['20261222140000_cloud_saved_work.sql', '20261222150000_cloud_saved_work_alert.sql', '20261222160000_cloud_saved_work_copy_state.sql', '20261222170000_cloud_saved_work_warned.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
 const ORG = '11111111-1111-4111-8111-111111111111';
 const PROJECT = '33333333-3333-4333-8333-333333333333';
 const NOW = Date.UTC(2026, 11, 22);
@@ -50,7 +50,7 @@ const full = (): SavedWork => ({
   ref: 'refs/feega/autosave/site-33333333',
   lastSha: 'c0de0001',
   visible: { branch: 'feega/site-20261222-ab12', sha: 'c0de0002', pullUrl: null },
-  copy: { path: `${ORG}/${PROJECT}/1.tgz`, expiresAtMs: NOW + 1000, downloadedAtMs: NOW, mailedAtMs: NOW },
+  copy: { path: `${ORG}/${PROJECT}/1.tgz`, expiresAtMs: NOW + 1000, downloadedAtMs: NOW, mailedAtMs: NOW, warnedAtMs: NOW },
   alertedAtMs: NOW
 });
 

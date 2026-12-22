@@ -9,7 +9,7 @@ import { routedProvider } from './routed-provider';
 import { providersOf } from './runtime';
 import { githubWrite } from './github-write';
 import { supabaseSaved } from './saved-db';
-import { teamInstallationIds } from '$lib/server/github-account/team-live';
+import { teamInstallationUrl } from '$lib/server/github-account/team-live';
 import { sendMail, type Mailer } from './alert-mail';
 import { saveOrCopy } from './backstop';
 import { cleaningOf } from './clean-live';
@@ -67,11 +67,7 @@ export function sandboxDeps(): Deps | null {
       send: (mail) => sendEmail(mail)
     };
     deps.alert = async (row, kind) => void (await sendMail(mailer, { userId: row.createdBy, projectId: row.projectId, repo: row.repo }, kind));
-    deps.installUrl = async (orgId) => {
-      const [id] = await teamInstallationIds(orgId);
-
-      return id ? `https://github.com/settings/installations/${id}` : null;
-    };
+    deps.installUrl = teamInstallationUrl;
     deps.cleaning = cleaningOf({
       saved: deps.saved,
       copies: deps.copies,
