@@ -20,7 +20,10 @@ const fromOutside = (name: string) => !ATOMIC_TEMP.test(name) && (name === SWARM
 export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; replay: (slug: string) => Promise<ReplayReport>; cacheDir?: string; bridgeDir?: () => string };
 
 export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHostDeps) {
-  const show = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
+  const read = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
+
+  let queue: Promise<unknown> = Promise.resolve();
+  const show = () => (queue = queue.then(read, read));
 
   const git = runnerOf('git');
   const headOf = () => git.text(root(), ['rev-parse', 'HEAD']).catch(() => '');

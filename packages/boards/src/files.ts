@@ -21,7 +21,7 @@ export type Ask =
   | { op: 'delete'; board: string }
   | { op: 'add'; board: string; item: NewItem }
   | { op: 'update'; board: string; id: string; patch: Patch }
-  | { op: 'place'; board: string; boxes: ({ id: string } & Box)[] }
+  | { op: 'place'; board: string; boxes: ({ id: string } & Partial<Box>)[] }
   | { op: 'order'; board: string; ids: string[] }
   | { op: 'remove'; board: string; ids: string[] }
   | { op: 'unfurl'; board: string; id: string }
@@ -399,7 +399,9 @@ async function exported(root: string, board: string, id: string, scale: number, 
   return { ok: true, file };
 }
 
-const pickBox = ({ x, y, w, h }: Box): Box => ({ x, y, w, h });
+const BOX_FIELDS = ['x', 'y', 'w', 'h'] as const;
+
+const pickBox = (box: Partial<Box>): Partial<Box> => Object.fromEntries(BOX_FIELDS.flatMap((field) => (Number.isFinite(box[field]) ? [[field, box[field]]] : [])));
 
 const noNetwork: Fetch = () => Promise.reject(new Error('offline'));
 

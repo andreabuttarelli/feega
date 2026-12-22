@@ -673,6 +673,9 @@ import { canvasSurface } from './canvas-surface';
     boards.kept = 0;
     kept && showToast(kept === 1 ? 'Left 1 item alone: someone else changed it.' : `Left ${kept} items alone: someone else changed them.`);
   });
+  $effect(() => {
+    boards.unsaved && showToast('Could not save the board yet. Your changes are kept and Feega keeps trying.');
+  });
   const viewOfPage = () => {
     const frame = document.querySelector<HTMLIFrameElement>('[data-testid=pages-canvas] iframe.shown');
 
