@@ -84,4 +84,16 @@ describe('the held port', () => {
 
     expect(trouble).toEqual([['a', 'offline']]);
   });
+
+  it('closing the app inside the window sends nothing and gives the cards back', async () => {
+    const { port, sent } = setup();
+    await port.run(single(card('a')), Decision.Yes);
+    await port.run(single(card('b')), Decision.No);
+
+    const given = port.cancelAll();
+    await vi.advanceTimersByTimeAsync(WINDOW_MS);
+
+    expect(given).toEqual(['a', 'b']);
+    expect(sent).toEqual([]);
+  });
 });

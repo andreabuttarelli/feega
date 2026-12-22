@@ -1,11 +1,12 @@
+import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Deck, Decision, Step, UndoStep, orderDeck, type DeckCard } from '../../../packages/swipe-model/src';
 import { useApp } from '../app-state';
 import { cardOf, waiting } from '../swipes/cards';
-import { heldPort } from '../swipes/port';
+import { heldPort, type HeldPort } from '../swipes/port';
 import { Verdict, type Proposal } from '../transport/types';
 
-const UNDO_WINDOW_MS = 4000;
+export const UNDO_WINDOW_MS = 4000;
 const POLL_MS = 5000;
 
 type Shown = {
@@ -64,7 +65,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const decided = useRef(new Set<string>());
   const front = useRef<string | null>(null);
   const deck = useRef<Deck | null>(null);
-  const port = useRef<ReturnType<typeof heldPort> | null>(null);
+  const port = useRef<HeldPort | null>(null);
 
   const remaining = (): DeckCard[] => {
     const held = deck.current;
@@ -76,7 +77,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     const cards = orderDeck(waiting(rows.current, project).filter((row) => !decided.current.has(row.id)).map(cardOf));
     const first = cards.findIndex((card) => card.members.includes(front.current ?? ''));
     const ordered = first > 0 ? [cards[first], ...cards.filter((_, at) => at !== first)] : cards;
-    deck.current = new Deck(ordered, port.current as ReturnType<typeof heldPort>);
+    deck.current = new Deck(ordered, port.current as HeldPort);
     render((n) => n + 1);
   }, [project]);
 
@@ -116,6 +117,20 @@ export function DeckProvider({ children }: { children: ReactNode }) {
 
     return () => clearInterval(poll);
   }, [hasSource, transport, refresh]);
+
+  useEffect(() => {
+    const leaving = AppState.addEventListener('change', (state) => {
+      if (state === 'active' || !port.current) {
+        return;
+      }
+
+      const given = port.current.cancelAll();
+      given.forEach((id) => decided.current.delete(id));
+      given.length > 0 && rebuild();
+    });
+
+    return () => leaving.remove();
+  }, [rebuild]);
 
   const shown = useMemo<Shown>(() => {
     const held = deck.current;

@@ -10,7 +10,7 @@ import { color, face, font, radius, space } from '../theme';
 import { ImportSheet } from './ImportSheet';
 import { ListStates } from './ListStates';
 import { Sheet, SheetSize } from './Sheet';
-import { SheetGroup, SheetNote, SheetRow } from './SheetRow';
+import { SheetGroup, SheetRow } from './SheetRow';
 import { useLoad } from './use-load';
 
 enum Screen {
@@ -122,7 +122,7 @@ export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenC
                 onPress={() => pickAndClose({ kind: Chip.Page, title: page.title, route: routeOf(page.url) })}
               />
             ) : (
-              <SheetNote text="Open a page in the Page tab to add it as context." />
+              <SheetRow title="This page" note="Open a page in the Page tab to add it here" disabled onPress={() => undefined} />
             )}
             <SheetRow lead={<FileText size={ICON} color={color.text2} />} title="Files from the project" chevron onPress={() => setScreen(Screen.Files)} />
             <SheetRow lead={<LayoutGrid size={ICON} color={color.text2} />} title="A board or board item" chevron onPress={() => setScreen(Screen.Boards)} />
