@@ -42,9 +42,10 @@
     onfocus: (node: LayerNode) => void;
     ondelete: (source: Source, instance: number) => void;
     onrename?: (id: string, name: string) => void;
+    onretry?: (id: string) => void;
   };
 
-  let { nodes, picked, selected, badge = '', lit = null, flags = {}, open, onselect, onhover, onopen, onmove, dragging, onusage, hidden, locked, ontoggle, oncontext, onadd, onfocus, ondelete, onrename }: Props = $props();
+  let { nodes, picked, selected, badge = '', lit = null, flags = {}, open, onselect, onhover, onopen, onmove, dragging, onusage, hidden, locked, ontoggle, oncontext, onadd, onfocus, ondelete, onrename, onretry }: Props = $props();
 
   let renaming = $state<string | null>(null);
 
@@ -54,7 +55,7 @@
   }
 
   const INDENT_PX = 12;
-  const STATE_LABEL: Record<RowState, string> = { [RowState.Loading]: 'Reading…', [RowState.Failed]: "Can't read" };
+  const STATE_LABEL: Record<RowState, string> = { [RowState.Loading]: 'Loading…', [RowState.Failed]: "Can't read" };
   const flagOf = (n: LayerNode) => (n.source ? flags[lineKey(n.source)] : undefined);
   const EDGE_BAND = 0.25;
   const key = (n: LayerNode) => (n.source ? sourceText(n.source) : `group:${n.name}`);
@@ -248,6 +249,7 @@
     <span class="name tree-name" class:component={node.component}>{node.name}</span>
     {/if}{#if badge && isPicked(node)}<span class="state-badge" data-testid="layer-state-badge">{badge}</span>{/if}
     {#if node.state}<span class="row-state" data-testid="layer-state" data-state={node.state} title={node.note ?? ''}>{STATE_LABEL[node.state]}</span>{/if}
+    {#if node.retryId}<button class="row-retry" type="button" data-testid="layer-retry" onclick={(e) => (e.stopPropagation(), onretry?.(node.retryId!))}>Retry</button>{/if}
     {#if flagOf(node)}<span class="flag" data-testid="layer-problem" data-severity={flagOf(node)} title="Has a problem" aria-label="Has a problem"></span>{/if}
     {#if hiddenHere(node)}<span class="hidden-here" title="Hidden at this size" aria-label="Hidden at this size" data-hidden-here><EyeOff size={11} /></span>{/if}
     {#if floatingOf(node.position)}<span class={`float ${floatingOf(node.position)}`} data-float={floatingOf(node.position)} title={FLOAT_HINT[floatingOf(node.position)!]} aria-label={FLOAT_HINT[floatingOf(node.position)!]}><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">{@html FLOAT_GLYPH[floatingOf(node.position)!]}</svg></span>{/if}
@@ -272,6 +274,18 @@
     margin-left: auto;
     color: var(--ui-text-3);
     font-size: var(--ui-text-xs);
+  }
+
+  .row-retry {
+    flex: none;
+    margin-left: 6px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--ui-radius-sm, 4px);
+    background: transparent;
+    color: var(--ui-accent);
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
   }
 
   .row-state[data-state='failed'] {

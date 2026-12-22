@@ -4,7 +4,7 @@ import { replayView, type Driver } from '../../../packages/boards/src/view-repla
 import type { ViewEntry } from '../host/board-views-cache';
 import { BRIDGE_READY, RECORD, STEP, TREE, TREE_RESULT, ToHost, type LayerNode } from '../messages';
 import { toHost } from './host';
-import { Load, answered, type ItemTree } from './board-tree';
+import { Load, answered, unanswered, type ItemTree } from './board-tree';
 import { setViewTree, trees } from './board-tree.svelte';
 import { OUTDATED, REPLAYING, Phase, runOf, stepOf, viewOf, viewUrlOf, type Run } from './board-view';
 import { boardOf, checkpoint, writeContent } from './boards-state.svelte';
@@ -24,7 +24,6 @@ const BACKGROUND_DELAY_MS = 1500;
 const BACKGROUND_PARALLEL = 3;
 const SETTLE_POLL_MS = 250;
 const SETTLED = new Set([Phase.Ready, Phase.Held, Phase.Failed, Phase.Outdated]);
-const NO_TREE = 'The page did not answer';
 
 const settle = (frame: HTMLIFrameElement) => replayOnFrame(frame, { kind: 'restore', scroll: 0, inner: [] }, PROBE_TIMEOUT_MS);
 
@@ -85,7 +84,7 @@ function heardTree(frame: HTMLIFrameElement): Promise<LayerNode[] | null> {
 
 async function readTree(board: string, id: string, frame: HTMLIFrameElement) {
   const rows = await answered(() => heardTree(frame), TREE_ATTEMPTS);
-  const next: ItemTree = rows ? { load: Load.Ready, rows, stamp: String(Date.now()), reason: '' } : { load: Load.Failed, rows: trees[board]?.[id]?.rows ?? [], stamp: '', reason: NO_TREE };
+  const next: ItemTree = rows ? { load: Load.Ready, rows, stamp: String(Date.now()), reason: '' } : unanswered(trees[board]?.[id]);
   setViewTree(board, id, next);
   const item = boardOf(board)?.items.find((one) => one.id === id)?.content;
   rows && item !== undefined && toHost({ kind: ToHost.BoardViewsSave, entry: { board, id, content: item, tree: rows, stamp: next.stamp } });
@@ -244,6 +243,24 @@ export async function refreshViewTrees(board: Board, base: string | null) {
     frame && frame.dataset.ready === 'true' ? await readTree(board.id, item.id, frame) : cold.push(item);
   }
   await loadViewTrees({ ...board, items: cold }, base, true);
+}
+
+const isWaiting = (board: string, id: string): boolean => trees[board]?.[id]?.load === Load.Loading && (trees[board][id].misses ?? 0) > 0;
+
+export function woke(board: string, item: Item, frame: HTMLIFrameElement) {
+  isWaiting(board, item.id) && void readTree(board, item.id, frame);
+}
+
+export const rereadWaiting = (board: Board, base: string | null) => refreshViewTrees({ ...board, items: board.items.filter((item) => isWaiting(board.id, item.id)) }, base);
+
+export function retryTree(board: Board, id: string, base: string | null) {
+  const item = board.items.find((one) => one.id === id);
+  if (!item) {
+    return Promise.resolve();
+  }
+  setViewTree(board.id, id, { load: Load.Loading, rows: trees[board.id]?.[id]?.rows ?? [], stamp: '', reason: '' });
+
+  return refreshViewTrees({ ...board, items: [item] }, base);
 }
 
 export async function viewImage(item: Item): Promise<string | null> {
