@@ -8,6 +8,9 @@ import { RECONCILE_BATCH, SeatSync, syncSeats } from '$lib/server/team/seat-bill
 import { tellOwnerOfSeat } from '$lib/server/team/seat-mail';
 import { processSignals } from '$lib/server/subscription/signals';
 import { signalEffects, signalStore } from '$lib/server/subscription/signals-db';
+import { env } from '$env/dynamic/private';
+import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
+import { planLedger } from '$lib/server/ai-credits/ledger-db';
 import { reconcilePaidCheckouts } from '$lib/server/ai-credits/paid-checkouts';
 import { closeStaleHolds } from '$lib/server/ai-credits/stale-holds';
 import { reconcilePlanInvoices } from '$lib/server/ai-credits/paid-plans';
@@ -52,7 +55,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
     await client.from('orgs').update({ seats_checked_at: new Date().toISOString() }).eq('id', id);
   }
 
-  const signals = await processSignals(signalStore(db), signalEffects(db, url));
+  const signals = await processSignals(signalStore(db), signalEffects(db, url, aiOffered(env) ? planLedger().grantMonthly : null));
   const credits = await reconcilePaidCheckouts();
   const plans = await reconcilePlanInvoices(db);
   const holds = await closeStaleHolds();

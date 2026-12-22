@@ -7,6 +7,7 @@ import { OrgRoleName } from '$lib/org-roles';
 import { BILLING_PATH } from '$lib/billing-path';
 import { appOrigin } from '$lib/server/app-url';
 import { PAST_DUE_GRACE_DAYS } from './entitlements';
+import { grantProCredits, type MonthlyGrant } from './pro-credits';
 import { Signal, type SignalEffects, type SignalRow, type SignalStore } from './signals';
 
 const SIGNALS_VIEW = 'billing_signals';
@@ -63,7 +64,13 @@ export function signalStore(db: Db): SignalStore {
   };
 }
 
-export function signalEffects(db: Db, url: URL): SignalEffects {
+async function paidEditors(db: Db, orgId: string): Promise<number> {
+  const { data } = await client(db).from('orgs').select('seats_paid').eq('id', orgId).maybeSingle();
+
+  return Number((data as { seats_paid: number | null } | null)?.seats_paid) || 0;
+}
+
+export function signalEffects(db: Db, url: URL, grant: MonthlyGrant | null = null): SignalEffects {
   const tellOwner = (kind: Signal.PaymentFailed | Signal.TrialEnding) => async (row: SignalRow) => {
     const to = await ownerEmail(db, row.org_id);
     if (!to) {
@@ -79,6 +86,10 @@ export function signalEffects(db: Db, url: URL): SignalEffects {
     [Signal.TrialEnding]: tellOwner(Signal.TrialEnding),
     [Signal.Revenue]: async (row) => {
       captureForOrg(row.org_id, ProductEvent.RevenueRecognized, { amount: row.amount, currency: row.currency ?? '', plan: null, invoice_id: row.ref });
+
+      if (grant) {
+        await grantProCredits(grant, { orgId: row.org_id, invoiceId: row.ref, editors: await paidEditors(db, row.org_id), nowMs: Date.now() });
+      }
     }
   };
 }
