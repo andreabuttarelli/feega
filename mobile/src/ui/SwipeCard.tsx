@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { ChevronRight } from 'lucide-react-native';
-import { useImperativeHandle, type Ref } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useImperativeHandle, useState, type Ref } from 'react';
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -9,7 +9,7 @@ import { changeLine } from '../state/change-line';
 import { Feel, feel } from '../haptics';
 import { Decision, allLabel, decisionOfRelease, type DeckCard } from '../../../packages/swipe-model/src';
 import { CardKind, type Proposal } from '../transport/types';
-import { MONO, color, font, radius, space, type } from '../theme';
+import { TAP, color, font, leading, radius, space, type } from '../theme';
 import { Avatar } from './Avatar';
 import { Pictures } from './Pictures';
 import { Fit, Preview } from './Preview';
@@ -19,7 +19,7 @@ const FLING_PX = 520;
 const TILT_DEG_PER_PX = 0.05;
 const STAMP_FULL_PX = 120;
 const MAX_SHOWN_FILES = 4;
-const NOTE_LINES = 8;
+const MIN_NOTE_LINES = 1;
 
 const FLING_TO: Record<Exclude<Decision, Decision.Change>, { x: number; y: number }> = {
   [Decision.Yes]: { x: FLING_PX, y: 0 },
@@ -101,6 +101,9 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
   const moreFiles = paths.length - shownFiles.length;
   const lines = proposal ? changeLine(proposal) : null;
   const together = allLabel(model);
+  const [roomForBody, setRoom] = useState(0);
+  const bodyLines = Math.max(MIN_NOTE_LINES, Math.floor(roomForBody / leading.b));
+  const measureBody = (event: LayoutChangeEvent) => setRoom(event.nativeEvent.layout.height);
 
   return (
     <GestureDetector gesture={pan}>
@@ -121,24 +124,26 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
                 <Text style={styles.noteAgent}>{proposal.agent}</Text>
                 <Text style={styles.noteMeta}>{lines?.files}</Text>
               </View>
-              <Text style={styles.noteBody} numberOfLines={NOTE_LINES}>{proposal.note}</Text>
+              <View style={styles.noteRoom} onLayout={measureBody}>
+                <Text style={styles.noteBody} numberOfLines={bodyLines}>{proposal.note}</Text>
+              </View>
               <View style={styles.files}>
                 {shownFiles.map((path) => (
                   <Text key={path} style={styles.file} numberOfLines={1}>{path}</Text>
                 ))}
                 {moreFiles > 0 ? <Text style={[styles.file, styles.more]}>+{moreFiles} more</Text> : null}
               </View>
-              {proposal.kind === CardKind.Run ? (
-                <Pressable style={styles.review} onPress={() => router.push({ pathname: '/run/[id]', params: { id: proposal.id } })} accessibilityRole="button" accessibilityLabel="See the changes">
-                  <Text style={styles.reviewText}>See the changes</Text>
-                  <ChevronRight size={16} color={color.text3} />
-                </Pressable>
-              ) : null}
             </View>
           ) : null}
             </>
           ) : null}
         </View>
+        {proposal?.kind === CardKind.Run ? (
+          <Pressable style={styles.review} onPress={() => router.push({ pathname: '/run/[id]', params: { id: proposal.id } })} accessibilityRole="button" accessibilityLabel="See the changes">
+            <Text style={styles.reviewText}>See the changes</Text>
+            <ChevronRight size={16} color={color.text3} />
+          </Pressable>
+        ) : null}
         <Animated.View style={[styles.stamp, yes]} pointerEvents="none">
           <Text style={[styles.stampText, { color: color.accent }]}>Yes</Text>
         </Animated.View>
@@ -158,21 +163,22 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
 
 const styles = StyleSheet.create({
   card: { flex: 1, gap: space.s4, padding: space.gutter, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: 1, borderColor: color.divider },
-  head: { gap: space.s2 },
+  head: { gap: space.s2, flexShrink: 0 },
   title: type.large,
   why: { ...type.body, color: color.text2 },
   link: { color: color.accent },
   added: { color: color.accent },
   removed: { color: color.orange },
   artifact: { flex: 1, overflow: 'hidden', borderRadius: radius.lg, backgroundColor: color.backdrop },
-  note: { gap: space.s3, padding: space.s4 },
+  note: { flex: 1, gap: space.s3, padding: space.s4 },
+  noteRoom: { flex: 1, minHeight: leading.b, overflow: 'hidden' },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingBottom: space.s3, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.divider },
   noteAgent: type.label,
   noteMeta: { ...type.small, marginLeft: 'auto', color: color.text3 },
   noteBody: type.body,
   files: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2, paddingTop: space.s3, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
   file: { ...type.mono, maxWidth: '100%', overflow: 'hidden', paddingHorizontal: space.s2, paddingVertical: space.s1, borderRadius: radius.sm, backgroundColor: color.panel, color: color.text2 },
-  review: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  review: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: TAP, flexShrink: 0 },
   reviewText: type.label,
   more: { color: color.text3, backgroundColor: 'transparent' },
   stamp: { position: 'absolute', top: '40%', alignSelf: 'center', paddingHorizontal: space.s4, paddingVertical: space.s2, borderWidth: 2, borderRadius: radius.sm, backgroundColor: color.scrim },
