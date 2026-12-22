@@ -2514,3 +2514,5 @@ compare la pagina col testid dell'editor.
 ## A file with no importer is not dead until you know who unplugged it
 
 **Signal:** a component or module nothing imports, found by an import graph. **Cause:** it may have been unplugged by accident in a larger change. **Move:** before deleting it, find the commit that removed its last importer (`git log -S<name> --oneline`) and read it. Delete only when that commit meant to retire it; otherwise reconnect it.
+## The host scans the whole project every minute at rest
+**Signal:** the host (`cli.cjs`) stays above 100% CPU with nobody touching the app. **Cause:** the 60 s signals scan listed routes and loaded every flow picture each round, about 2,900 existsSync, 1,800 stat and 580 readFile calls per minute. **Move:** count fs calls per minute at rest with a `--require` wrapper on fs and child_process (by caller) before guessing; a periodic scan keys its expensive part on git HEAD plus status and skips when nothing changed.
