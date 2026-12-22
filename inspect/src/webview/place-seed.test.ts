@@ -8,7 +8,7 @@ const store = (initial: Record<string, string> = {}): SeedStore => {
   return { getItem: (key) => data[key] ?? null, setItem: (key, value) => void (data[key] = value) };
 };
 
-const FIRST = { place: EditorMode.Flows, board: null };
+const FIRST = { place: EditorMode.Flows, board: null, saved: false };
 
 describe('the place known before the first paint', () => {
   it('is Flows with no board when nothing was saved', () => {
@@ -19,7 +19,7 @@ describe('the place known before the first paint', () => {
     const kept = store();
     writeSeed({ place, board: 'box' }, kept);
 
-    expect(readSeed(kept)).toEqual({ place, board: 'box' });
+    expect(readSeed(kept)).toEqual({ place, board: 'box', saved: true });
   });
 
   it('ignores what is not a place', () => {

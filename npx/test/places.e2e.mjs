@@ -20,6 +20,7 @@ const SCHEMES = ['dark', 'light'];
 const PLACES = ['design', 'flows', 'boards', 'design-system', 'data'];
 const LIVE_STATES = ['content', 'empty'];
 const RELOAD_ONLY = process.env.PLACES_RELOAD_ONLY === '1';
+const LATE_MS = 3000;
 const SAVE_MS = Number(process.env.PLACES_SAVE_MS ?? 2500);
 
 const failures = [];
@@ -76,7 +77,7 @@ const seen = (page, selector) =>
 
 const railOn = (page) => page.evaluate(() => document.querySelector('[data-testid=mode-rail] [aria-checked=true]')?.getAttribute('data-mode') ?? null);
 
-async function expectAt(page, label, place, state) {
+async function expectAt(page, label, place, state, early = false) {
   await page.waitForTimeout(SETTLE_MS);
   const facts = {
     rail: await railOn(page),
@@ -88,11 +89,11 @@ async function expectAt(page, label, place, state) {
     paged: await page.evaluate(() => document.querySelector('main')?.classList.contains('paged') ?? false)
   };
   check(facts.rail === place, `${label}: rail on ${place} (${facts.rail})`);
-  check(facts.board === (place === 'boards' && state === 'content'), `${label}: board canvas ${facts.board}`);
+  check(facts.board === (place === 'boards' && state === 'content') || (early && !facts.board), `${label}: board canvas ${facts.board}`);
   check(facts.boardsEmpty === (place === 'boards' && state === 'empty'), `${label}: boards empty state ${facts.boardsEmpty}`);
   check(facts.flowsList === (place === 'flows'), `${label}: flows list ${facts.flowsList}`);
   check(facts.boardsList === (place === 'boards'), `${label}: boards list ${facts.boardsList}`);
-  place === 'flows' && check(facts.map && !facts.paged, `${label}: the flow map`);
+  place === 'flows' && check((early || facts.map) && !facts.paged, `${label}: the flow map`);
   place === 'design' && check(facts.paged && !facts.board, `${label}: the editor page`);
 }
 
@@ -142,7 +143,9 @@ async function proof(state, index) {
       await page.reload();
       await page.getByTestId('flows-mode').waitFor({ timeout: READY_MS });
       await skipOnboarding(page);
-      await expectAt(page, `${state}: reload on ${place}`, place, state);
+      await expectAt(page, `${state}: reload on ${place} (0.7 s)`, place, state, true);
+      await page.waitForTimeout(LATE_MS);
+      await expectAt(page, `${state}: reload on ${place} (loaded)`, place, state);
     }
 
     check(errors.length === 0, `${state}: no page error (${(errors[0] ?? 'none').split('\n').slice(0, 4).join(' | ')})`);
