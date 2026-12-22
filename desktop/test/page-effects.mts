@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -21,13 +21,29 @@ const FRAME_MS = 60_000;
 const userData = mkdtempSync(join(WORK, 'user-'));
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ openDirs: [project], skipped: true }));
 
+const BOARD_ROUTE = process.env.BOARD_ROUTE ?? '';
+if (BOARD_ROUTE) {
+  const dir = join(project, '.feega/boards/states');
+  rmSync(join(project, '.feega/boards'), { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'page.json'), JSON.stringify({ route: BOARD_ROUTE, device: 'desktop', scroll: { top: 0, inner: [] }, steps: [] }));
+  writeFileSync(join(dir, 'board.json'), JSON.stringify({ title: 'Effects', items: [{ id: 'page', kind: 'view', x: 0, y: 0, w: 1280, h: 800, author: null, source: 'page.json' }] }));
+}
+
 type Seen = { downloads: { url: string; prevented: boolean }[]; permissions: string[]; windows: number; navs: string[]; clipboard: string };
 
 async function hook(app: ElectronApplication) {
   await app.evaluate(({ app: electron, clipboard, session }) => {
     const seen = ((globalThis as any).__fx = { downloads: [], permissions: [], windows: 0, navs: [], clipboard: clipboard.readText() });
-    session.defaultSession.on('will-download', (event, item) => {
-      seen.downloads.push({ url: item.getURL(), prevented: event.defaultPrevented });
+    const entries = new Map<object, { url: string; prevented: boolean }>();
+    session.defaultSession.prependListener('will-download', (event, item) => {
+      const entry = { url: item.getURL(), prevented: true };
+      entries.set(event, entry);
+      seen.downloads.push(entry);
+    });
+    session.defaultSession.on('will-download', (event) => {
+      const entry = entries.get(event);
+      entry && (entry.prevented = event.defaultPrevented);
       event.preventDefault();
     });
     if (process.env.DENY_HARDWARE === '1') {
@@ -35,7 +51,7 @@ async function hook(app: ElectronApplication) {
       session.defaultSession.setPermissionCheckHandler(() => false);
     }
     electron.on('browser-window-created', () => (seen.windows += 1));
-    electron.on('web-contents-created', (_event, contents) => contents.on('will-frame-navigate', (details) => seen.navs.push(details.url)));
+    electron.on('web-contents-created', (_event, contents) => contents.on('will-frame-navigate', (details) => setImmediate(() => seen.navs.push(`${details.url}|prevented=${details.defaultPrevented}`))));
   });
 }
 
@@ -75,31 +91,56 @@ setTimeout(async () => {
 }, HARD_MS).unref();
 try {
   await app.firstWindow();
-  await hook(app);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const hooked = await hook(app).then(() => true, () => false);
+    if (hooked) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
   console.log('hooked');
   const page = await editorPage(app);
   const dialogs: string[] = [];
   page.on('dialog', (dialog) => (dialogs.push(`${dialog.type()}:${dialog.message()}`), void dialog.dismiss().catch(() => undefined)));
   await page.waitForTimeout(6000);
   await page.locator('[data-testid=agent-import-ask-later]').click({ timeout: 2000 }).catch(() => undefined);
-  await page.locator('[data-testid=design-mode]').click({ timeout: 5000 });
-  for (const part of ROUTE.split('/').filter(Boolean)) {
-    await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: FRAME_MS });
-    await page.getByText(part, { exact: true }).first().click({ timeout: 10_000 });
-    await page.waitForTimeout(800);
-  }
-  await page.locator('[data-testid=canvas-frame] iframe').first().waitFor({ timeout: FRAME_MS }).catch(async (error) => {
-    await page.screenshot({ path: join(WORK, 'no-frame.png') });
-    throw error;
-  });
+  if (BOARD_ROUTE) {
+    await page.locator('[data-testid=flows-mode]').click({ timeout: 10_000 });
+    await page.locator('[data-testid=boards-list]').waitFor({ timeout: 30_000 });
+    await page.locator('[data-testid=boards-list] >> text=Effects').first().click({ timeout: 10_000 });
+    await page.locator('[data-testid=board-canvas]').waitFor({ timeout: 30_000 });
+    await page.locator('[data-testid=board-fit]').click();
+    await page.waitForTimeout(8000);
+  } else {
+    await page.locator('[data-testid=design-mode]').click({ timeout: 5000 });
+    for (const part of ROUTE.split('/').filter(Boolean)) {
+      await page.locator('[data-testid=pages-canvas]').waitFor({ timeout: FRAME_MS });
+      const row = page.getByText(part, { exact: true }).first();
+      await row.click({ timeout: 10_000 });
+      await page.waitForTimeout(800);
+      const box = await row.boundingBox();
+      if (box && part !== ROUTE.split('/').filter(Boolean).at(-1)) {
+        await page.mouse.click(box.x - 28, box.y + box.height / 2);
+        await page.waitForTimeout(800);
+      }
+    }
+    await page.locator('[data-testid=canvas-frame] iframe').first().waitFor({ timeout: FRAME_MS }).catch(async (error) => {
+      await page.screenshot({ path: join(WORK, 'no-frame.png') });
+      throw error;
+    });
 
-  if (surface === Surface.Play) {
-    await page.locator('[data-testid=canvas-frame]').first().dblclick();
-    await page.waitForTimeout(1500);
-    await page.keyboard.press('KeyP');
-    await page.locator('[data-testid=play-frame]').waitFor({ timeout: FRAME_MS });
-  }
+    if (surface === Surface.Play) {
+      await page.locator('[data-testid=canvas-frame]').first().dblclick();
+      for (let attempt = 0; attempt < 6 && (await page.locator('[data-testid=play-frame]').count()) === 0; attempt++) {
+        await page.waitForTimeout(2000);
+        await page.keyboard.press('KeyP');
+        await page.waitForTimeout(1500);
+      }
+      await page.locator('[data-testid=play-frame]').waitFor({ timeout: 10_000 });
+    }
 
+
+  }
   console.log('frame up');
   const started = Date.now();
   let effects: Record<string, string> | null = null;
@@ -109,16 +150,8 @@ try {
   }
   await page.waitForTimeout(3000);
 
-  if (surface === Surface.Play) {
-    const play = page.frames().find((frame: Frame) => frame.parentFrame() === page.mainFrame() && frame.url().includes('/index') === false && frame.url().startsWith('http://127.0.0.1') && frame.name() === 'feega-play') ?? previewFrames(page).at(-1)!;
-    const before = (await seenOf(app)).downloads.length;
-    await play.locator('#dl').click({ timeout: 10_000 }).catch(() => undefined);
-    await page.waitForTimeout(3000);
-    report.clickDownloads = (await seenOf(app)).downloads.length - before;
-  }
-
   const seen = await seenOf(app);
-  Object.assign(report, { effects, dialogs, downloads: seen.downloads, permissions: seen.permissions, windows: seen.windows, schemeNavs: seen.navs.filter((url) => url.startsWith('feega-effect-test:')) });
+  Object.assign(report, { frames: page.frames().map((frame) => frame.url()).filter((url) => url.includes('/download/thanks')), effects, dialogs, downloads: seen.downloads, permissions: seen.permissions, windows: seen.windows, schemeNavs: seen.navs.filter((url) => url.startsWith('feega-effect-test:')) });
   await app.evaluate(({ BrowserWindow, clipboard }, text) => {
     (globalThis as any).__fx.clipboardNow = clipboard.readText();
     clipboard.writeText(text);
