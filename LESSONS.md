@@ -1848,6 +1848,10 @@ prova si elimina con `deleteOrphanSnapshots`. Lo stato sta in `/app/admin/stats/
 ## A Svelte effect that reads a prop object re-runs on every new object
 
 **Signal:** a panel resets its draft, sort or open sheet each time the host re-posts the same view; or the page freezes (an `$effect` that reads and writes the same `$state` through a function that returns a fresh object each time). **Cause:** `result.id` inside `$effect` tracks `result`, and so does anything else the body reads from it, so a refresh with the same id still re-runs the effect. **Move:** read the id through a `$derived` (it only changes when the value does), wrap the body in `untrack`, and make a settling function return its input when nothing changed.
+## A board reopens empty, or a new item lands thousands of pixels away
+
+**Signal:** after a restart the board shows no item, or an item sits at x=19490 and Zoom to fit shrinks to 2%. **Cause:** `fitView` with a 0x0 viewport clamps to `CANVAS_MIN_ZOOM`. `{#key boards.tick}` remounts `BoardCanvas`, the `boards.reveal` effect refocuses the last reveal before the shell is measured, and that 0.02 view is saved in `resume.views` and applied on the next open. **Move:** no camera move before the first measure, ignore the reveal seen at mount, and replace a restored view that shows no item with the fit (`showsAny`). The e2e step checks the screenshot, not the board file.
+
 ## Inspect harness
 
 ### A landing run where no page frame ever hears the bridge

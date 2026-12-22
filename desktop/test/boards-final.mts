@@ -43,6 +43,9 @@ const note = (text: string) => {
 };
 
 const turn = (prompt: string) => {
+  if (process.env.NO_CLAUDE === '1') {
+    return 'You hit your limit (skipped: NO_CLAUDE)';
+  }
   const at = Date.now();
   const run = spawnSync('claude', ['-p', prompt, '--mcp-config', mcpConfig, '--strict-mcp-config', '--allowedTools', 'mcp__feega', '--output-format', 'text', '--max-turns', '12'], { cwd: project, encoding: 'utf8', timeout: TURN_MS, env });
   console.log(`--- claude (${Math.round((Date.now() - at) / MS)} s):`, (run.stdout ?? '').trim().slice(0, 700));

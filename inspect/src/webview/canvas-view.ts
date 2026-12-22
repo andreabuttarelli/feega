@@ -33,14 +33,33 @@ export const actualView = (view: CanvasView, viewport: Viewport): CanvasView => 
 
 export const panBy = (view: CanvasView, dx: number, dy: number): CanvasView => ({ ...view, x: view.x + dx, y: view.y + dy });
 
-export function fitView(bounds: Bounds, viewport: Viewport): CanvasView {
-  if (bounds.width === 0 || bounds.height === 0) {
+export type Insets = { top: number; right: number; bottom: number; left: number };
+
+const PADDED: Insets = { top: FIT_PADDING, right: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING };
+
+const measured = (viewport: Viewport): boolean => viewport.w > 0 && viewport.h > 0;
+
+export function fitView(bounds: Bounds, viewport: Viewport, insets: Insets = PADDED): CanvasView {
+  if (bounds.width === 0 || bounds.height === 0 || !measured(viewport)) {
     return { scale: 1, x: 0, y: 0 };
   }
-  const room = { w: Math.max(viewport.w - 2 * FIT_PADDING, 1), h: Math.max(viewport.h - 2 * FIT_PADDING, 1) };
+  const room = { w: Math.max(viewport.w - insets.left - insets.right, 1), h: Math.max(viewport.h - insets.top - insets.bottom, 1) };
   const scale = Math.min(FIT_MAX_ZOOM, Math.max(CANVAS_MIN_ZOOM, Math.min(room.w / bounds.width, room.h / bounds.height)));
 
-  return { scale, x: (viewport.w - bounds.width * scale) / 2 - bounds.x * scale, y: (viewport.h - bounds.height * scale) / 2 - bounds.y * scale };
+  return { scale, x: insets.left + (room.w - bounds.width * scale) / 2 - bounds.x * scale, y: insets.top + (room.h - bounds.height * scale) / 2 - bounds.y * scale };
+}
+
+export function showsAny(view: CanvasView, viewport: Viewport, boxes: Bounds[]): boolean {
+  if (boxes.length === 0) {
+    return true;
+  }
+
+  return boxes.some((box) => {
+    const left = view.x + box.x * view.scale;
+    const top = view.y + box.y * view.scale;
+
+    return left < viewport.w && top < viewport.h && left + box.width * view.scale > 0 && top + box.height * view.scale > 0;
+  });
 }
 
 const KEPT_ALWAYS = 2;

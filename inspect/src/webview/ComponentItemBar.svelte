@@ -1,6 +1,7 @@
 <script lang="ts">
   import { BOARDS_DIR, type Item } from '../../../packages/boards/src/model';
   import type { ComponentSpec } from '../../../packages/boards/src/component';
+  import { propsFromJson } from './board-component';
   import { componentView, dropVariant, duplicateVariant, nameVariant, setProps, setWidth, suggest } from './board-component.svelte';
   import type { PropControl, PropValue } from './prop-controls';
   import { EMPTY_ENV, type PropEnv } from './prop-env';
@@ -11,6 +12,10 @@
 
   let { board, item, spec, controls, env = EMPTY_ENV, onopen }: Props = $props();
 
+  let nothingToSuggest = $state(false);
+
+  const suggestNow = () => (nothingToSuggest = !suggest(board, item.id));
+
   const at = $derived(Math.min(componentView.variant ?? 0, spec.variants.length - 1));
   const variant = $derived(spec.variants[at]);
   const boardFile = $derived(`${BOARDS_DIR}/${board}/${item.source}`);
@@ -19,6 +24,14 @@
   function change(name: string, value: PropValue | undefined) {
     const { [name]: _gone, ...rest } = variant.props;
     setProps(board, item.id, at, value === undefined ? rest : { ...rest, [name]: value });
+  }
+
+  let jsonBad = $state(false);
+
+  function writeProps(e: Event) {
+    const next = propsFromJson((e.currentTarget as HTMLTextAreaElement).value);
+    jsonBad = next === null;
+    next && setProps(board, item.id, at, next);
   }
 
   function width(e: Event) {
@@ -41,9 +54,13 @@
   </div>
   <div class="actions">
     <button type="button" data-testid="variant-add" onclick={() => duplicateVariant(board, item.id, at)}>Add variant</button>
-    <button type="button" data-testid="variant-suggest" title="Build variants from the enums and booleans of the props" onclick={() => suggest(board, item.id)}>Suggest variants</button>
+    <button type="button" data-testid="variant-suggest" title="Build variants from the enums and booleans of the props" onclick={suggestNow}>Suggest variants</button>
     <button type="button" data-testid="variant-remove" disabled={spec.variants.length <= 1} onclick={() => dropVariant(board, item.id, at)}>Remove</button>
   </div>
+
+  {#if nothingToSuggest}
+    <p class="note" data-testid="variant-suggest-none">No select or toggle props to build variants from. Use Add variant.</p>
+  {/if}
 
   <div class="field">
     <label for="variant-name">Name</label>
@@ -58,7 +75,9 @@
   {#each shown as control (control.name)}
     <PropRow {control} value={variant.props[control.name]} {env} edited={control.name in variant.props} onchange={(value) => change(control.name, value)} onreset={() => change(control.name, undefined)} />
   {:else}
-    <p class="note" data-testid="variant-no-props">{controls === null ? 'The props appear once the component has rendered.' : 'This component declares no props.'}</p>
+    <p class="note" data-testid="variant-no-props">{controls === null ? 'Its props could not be read from the source.' : 'This component declares no props.'} Write them as JSON.</p>
+    <textarea class="json" data-testid="variant-props-json" aria-label="Props as JSON" aria-invalid={jsonBad} spellcheck="false" placeholder={'{"item": {}}'} value={JSON.stringify(variant.props)} onchange={writeProps}></textarea>
+    {#if jsonBad}<p class="note" data-testid="variant-props-bad">That is not a JSON object.</p>{/if}
   {/each}
 </section>
 
@@ -91,6 +110,21 @@
   .link:hover {
     color: var(--ui-text);
     text-decoration: underline;
+  }
+
+  .json {
+    box-sizing: border-box;
+    width: calc(100% - 24px);
+    min-height: 72px;
+    margin: 4px 12px 8px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm, 6px);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font-family: var(--ui-mono);
+    font-size: var(--ui-text-sm);
+    resize: vertical;
   }
 
   .note {

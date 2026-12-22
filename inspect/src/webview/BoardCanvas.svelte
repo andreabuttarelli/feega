@@ -44,11 +44,11 @@
   import { KeyAction, KeyFrom, canvasTakes, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
   import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
-  import { isTyping } from './canvas-view';
+  import { isTyping, showsAny } from './canvas-view';
   import { SHELF_MARK } from './board-shelf';
   import type { ComponentRow } from '../host/component-list';
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
-  import { pushedBelow } from './board-component';
+  import { missingNote, pushedBelow } from './board-component';
   import ComponentPicker from './ComponentPicker.svelte';
   import { draggedComponent } from './component-picker';
 
@@ -63,6 +63,7 @@
   const FOCUS_PAD = 220;
   const BAR_ROOM_PX = 120;
   const FIT_PAD = 80;
+  const FIT_INSETS = { top: 120, right: 48, bottom: 100, left: 48 };
   const EMPTY_WORLD: Bounds = { x: 0, y: 0, width: 1200, height: 700 };
   const MOVE_THRESHOLD_PX = 3;
   const GRIP_AT: Record<Resize, [number, number]> = {
@@ -76,6 +77,7 @@
     [Grip.NW]: [0, 0]
   };
 
+  const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
   let shell = $state<{ focusOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
@@ -98,7 +100,8 @@
   const SIZE_EPSILON = 0.5;
   const FRAME_LIVE_CAP = 6;
   const FRAME_MIN_LIVE_PX = 240;
-  const spread = $derived(hull(board.items));
+  const shown = $derived(board.items.filter((one) => !one.hidden));
+  const spread = $derived(hull(shown));
   const pad = (box: Box, by: number): Bounds => ({ x: box.x - by, y: box.y - by, width: box.w + 2 * by, height: box.h + 2 * by });
   const whole = $derived<Bounds>(spread ? pad(spread, FIT_PAD) : EMPTY_WORLD);
   const start = $derived.by<Bounds>(() => {
@@ -134,7 +137,7 @@
     const scale = scaleOf();
     const left = origin.left + item.x * scale;
     const top = origin.top + item.y * scale;
-    const whole = left >= view.left && top >= view.top && left + item.w * scale <= view.right && top + item.h * scale <= view.bottom;
+    const whole = left >= view.left + FIT_INSETS.left && top >= view.top + FIT_INSETS.top && left + item.w * scale <= view.right - FIT_INSETS.right && top + item.h * scale <= view.bottom - FIT_INSETS.bottom;
     whole || revealItem(item.id);
   }
 
@@ -265,7 +268,7 @@
   }
 
   function pickComponent(row: ComponentRow) {
-    addComponent(board.id, { file: row.file, name: row.name });
+    revealIfHidden(addComponent(board.id, { file: row.file, name: row.name }));
     adding = null;
   }
 
@@ -511,7 +514,7 @@
   });
 
   $effect(() => {
-    const target = boards.reveal;
+    const target = boards.reveal?.tick === revealedAtMount ? null : boards.reveal;
     const one = target && untrack(() => board.items.find((it) => it.id === target.id));
     const box = target?.rect ?? one;
     const canvas = shell;
@@ -553,7 +556,9 @@
   bounds={whole}
   startBounds={start}
   startView={resume.views[board.id] ?? null}
-  onview={(view, _size, touched) => touched && rememberView(board.id, view)}
+  insets={FIT_INSETS}
+  keeps={(view, size) => showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h })))}
+  onview={(view, size, touched) => touched && size.w > 0 && size.h > 0 && rememberView(board.id, view)}
   label={`Board ${board.title}`}
   testid="board-canvas"
   frameLabel={(tile) => VIEWS[tile.item.kind].name(tile.item)}
@@ -580,6 +585,9 @@
   {#snippet card(tile: Tile, state: CardState, reason: string)}
     {#if tile.target === null}
       <span class="note" data-testid="board-frame-offline">Start the app to see this frame</span>
+    {:else if state === CardState.Failed && tile.item.kind === ItemKind.Component}
+      {@const note = missingNote(VIEWS[tile.item.kind].name(tile.item), reason, componentView.controls[tile.key] ?? null)}
+      <span class="note missing" data-testid="board-component-missing" title={reason}><strong>{note.title}</strong>{note.detail}<br />{note.hint}</span>
     {:else if state === CardState.Failed}
       <span class="note" data-testid="board-frame-failed" title={reason}>{reason}</span>
     {:else}
@@ -861,6 +869,17 @@
   .note {
     color: var(--ui-text-2);
     font-size: calc(var(--ui-text-sm) / var(--zoom));
+  }
+
+  .missing {
+    display: block;
+    padding: calc(12px / var(--zoom));
+    line-height: 1.5;
+  }
+
+  .missing strong {
+    display: block;
+    color: var(--ui-text);
   }
 
   .presets {

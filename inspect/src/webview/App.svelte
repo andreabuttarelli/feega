@@ -680,6 +680,8 @@ import { canvasSurface } from './canvas-surface';
     remoteWrite = null;
   };
   let liveFrame = $state<HTMLIFrameElement | null>(null);
+  const SAVED_NOTE_MS = 4000;
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
   let saved = $state<Source | null>(null);
   let problem = $state<{ text: string; at?: Source } | null>(null);
   let warning = $state('');
@@ -2994,7 +2996,7 @@ import { canvasSurface } from './canvas-surface';
     opensOnFlows = !modePicked && PAGE_MODES.has(editorMode);
     if (opensOnFlows) {
       canvasShown = CanvasKind.Pages;
-      pageFocus ??= shownRoute;
+      pageFocus ??= landingOfPick(switchOf(editorMode), null, shownRoute);
       toHost({ kind: ToHost.Routes });
     } else if (!modePicked) {
       canvasShown = null;
@@ -3105,6 +3107,8 @@ import { canvasSurface } from './canvas-surface';
       savedEdits += m.fromHistory ? 0 : 1;
       starEdited = starEdited || !m.fromHistory;
       saved = m.saved ?? null;
+      clearTimeout(savedTimer);
+      savedTimer = saved ? setTimeout(() => (saved = null), SAVED_NOTE_MS) : undefined;
       warning = m.note ?? '';
       injected = null;
       if (m.inject) {
@@ -3165,7 +3169,8 @@ import { canvasSurface } from './canvas-surface';
       if (opensOnFlows && m.routes.length > 0) {
         opensOnFlows = false;
         canvasShown = CanvasKind.Pages;
-        pageFocus = m.routes.find((r) => r.route === shownRoute)?.route ?? m.routes[0].route;
+        const landing = m.routes.find((r) => r.route === shownRoute)?.route ?? m.routes[0].route;
+        pageFocus = landingOfPick(switchOf(editorMode), landing, landing);
       }
     },
     [ToView.Components]: (m) => ((projectComponents = m.components), (componentsListing = Listing.Done), toHost({ kind: ToHost.ComponentPreviews, files: m.components.map((component) => component.file) })),
@@ -5645,7 +5650,7 @@ import { canvasSurface } from './canvas-surface';
 {#if onboarding === Onboarding.Pending}
   <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} plan={onboardingPlan} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} oncontinue={startTeam} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
-<AgentImportAsk found={agentImport.found} asked={agentImport.asked} blocked={onboarding === Onboarding.Pending || reopened || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
+<AgentImportAsk found={agentImport.found} asked={agentImport.asked} blocked={onboarding === Onboarding.Pending || reopened || (shown === ViewKind.PagesCanvas && !!boardOf(boards.open)) || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
 <ProfileAsk view={onboarding === Onboarding.Pending || reopened ? null : profileView} edited={changes.length > 0} editing={editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
 {#if touring}
   <AgentTour ondismiss={() => (touring = false)} />

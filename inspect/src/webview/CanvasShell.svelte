@@ -19,7 +19,7 @@
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
   import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
-  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
   import { escapeHeldByLayer } from './escape-layer';
   import { onDestroy, onMount, untrack } from 'svelte';
 
@@ -66,6 +66,8 @@
     unrendered?: string[];
     refreshing?: string[];
     startView?: CanvasView | null;
+    insets?: Insets;
+    keeps?: ((view: CanvasView, viewport: Viewport) => boolean) | null;
     onview?: (view: CanvasView, viewport: Viewport, touched: boolean) => void;
     world?: Snippet;
     overlay?: Snippet;
@@ -88,7 +90,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -202,9 +204,14 @@
     return moved;
   }
 
+  const unmeasured = () => viewport.w === 0 || viewport.h === 0;
+
   export function focusOn(target: Bounds) {
+    if (unmeasured()) {
+      return;
+    }
     touched = true;
-    glideTo(fitView(target, viewport));
+    glideTo(fitView(target, viewport, insets));
   }
 
   export function follow(point: Point, scale: number) {
@@ -233,21 +240,27 @@
   }
 
   export function fitStart() {
+    if (unmeasured()) {
+      return;
+    }
     before = null;
     touched = false;
-    view = fitView(startBounds ?? bounds, viewport);
+    view = fitView(startBounds ?? bounds, viewport, insets);
   }
 
   export function fitAll() {
+    if (unmeasured()) {
+      return;
+    }
     before = null;
     touched = false;
-    glideTo(fitView(bounds, viewport));
+    glideTo(fitView(bounds, viewport, insets));
   }
 
   onDestroy(() => cancelAnimationFrame(glide));
 
   function fit() {
-    view = fitView(bounds, viewport);
+    view = fitView(bounds, viewport, insets);
     touched = false;
   }
 
@@ -260,10 +273,16 @@
       view = still;
       return;
     }
-    if (!touched && (!fitted || snapshots) && viewport.w > 0) {
-      view = fitView(startBounds ?? bounds, viewport);
-      fitted = true;
+    if (unmeasured()) {
+      return;
     }
+    if (touched && !fitted && keeps && !untrack(() => keeps(view, viewport))) {
+      touched = false;
+    }
+    if (!touched && (!fitted || snapshots)) {
+      view = fitView(startBounds ?? bounds, viewport, insets);
+    }
+    fitted = true;
   });
 
   function shoot(key: string): Promise<void> {

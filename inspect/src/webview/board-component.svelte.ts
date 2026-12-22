@@ -1,7 +1,7 @@
 import { addVariant, blankComponent, parseComponent, removeVariant, renameVariant, serializeComponent, setVariantProps, suggestVariants, withVariants, withWidth, type ComponentSpec } from '../../../packages/boards/src/component';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import type { MountStatus, Controls } from './canvas-card';
-import { cellsFrom, liveMessageOf, revOf, suggestableOf, variantAt, type Cell } from './board-component';
+import { cellsFrom, hasSuggestions, liveMessageOf, revOf, suggestableOf, variantAt, type Cell } from './board-component';
 import { insideFrameOf } from './board-inside';
 import { addItem, boardOf, checkpoint, writeContent } from './boards-state.svelte';
 
@@ -18,6 +18,9 @@ function push(item: Item, spec: ComponentSpec) {
 export function heardComponent(boardId: string, key: string, report: MountStatus) {
   const item = itemOf(boardId, key);
   const spec = specOf(item);
+  if (item && spec && report.kind === 'controls') {
+    componentView.controls[key] = report.controls;
+  }
   if (!item || !spec || report.kind !== 'ready') {
     return;
   }
@@ -54,9 +57,15 @@ export const nameVariant = (boardId: string, id: string, variant: number, name: 
 
 export const setWidth = (boardId: string, id: string, width: number | null) => edit(boardId, id, (spec) => withWidth(spec, width));
 
-export function suggest(boardId: string, id: string) {
-  edit(boardId, id, (spec) => withVariants(spec, suggestVariants(suggestableOf(componentView.controls[id] ?? null))));
+export function suggest(boardId: string, id: string): boolean {
+  const found = suggestVariants(suggestableOf(componentView.controls[id] ?? null));
+  if (!hasSuggestions(found)) {
+    return false;
+  }
+  edit(boardId, id, (spec) => withVariants(spec, found));
   componentView.variant = 0;
+
+  return true;
 }
 
 export function chooseAt(item: Item, at: { x: number; y: number }) {

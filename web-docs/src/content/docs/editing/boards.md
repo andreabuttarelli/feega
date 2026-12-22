@@ -7,7 +7,7 @@ sidebar:
 
 A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail (its tooltip reads "Flows and boards"). With no board yet, the left bar explains what a board is and offers New board. The left bar lists your boards above their items.
 
-There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bar above the canvas, fits all its items in view.
+There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bar above the canvas, fits all its visible items in view, clear of the bars over the canvas. When a board's saved position would show none of its items, it opens fitted instead.
 
 ## Items
 
@@ -23,6 +23,8 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 Add an item from the bar above the canvas, or paste or drop onto the canvas: an image becomes an image (also when the new board's name field has focus), a link becomes a link (in the name field it stays text), a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
 
 Feega reopens on the board you left, at the position and zoom you left it, in the mode you had selected.
+
+A doc is named after its first heading. A new doc starts with a placeholder heading that is skipped once you write your own. Two app views that would get the same name are numbered ("Pricing · desktop 2").
 
 A new board's folder in `.feega/boards` follows its title until you add something to it. After that the folder keeps its name.
 
@@ -42,10 +44,10 @@ Saving a frame through `feega_boards` returns facts measured in the rendered fra
 
 ## Components
 
-A component item shows one component of your app on its own, with its variants in a row and each variant's name under it. It is rendered by your dev server, in its own frame, so it uses your styles. Without a dev server the item says "Start the app". A component that cannot render on its own shows the reason on that item only.
+A component item shows one component of your app on its own, with its variants in a row and each variant's name under it. It is rendered by your dev server, in its own frame, so it uses your styles. Without a dev server the item says "Start the app". A component that cannot render on its own shows its name and what it needs on that item only. When its props cannot be read from the source, the right bar takes them as JSON.
 
 - **Add component** in the board toolbar lists your project's components, with search. In the Components panel, **Add to board** (or a drag onto the board) does the same. In Focus view, **Add to board** keeps the props you set.
-- **Add variant** duplicates the selected variant. **Suggest variants** builds variants from the prop types: one per option of a select, the opposite of each toggle. It makes no model call. The bar also sets the width.
+- **Add variant** duplicates the selected variant. **Suggest variants** builds variants from the prop types: one per option of a select, the opposite of each toggle. It makes no model call, and says so when no prop can vary. The bar also sets the width.
 - Selecting a variant shows its props in the right bar. They are saved in the board file only. Your app is not changed, and the bar says so.
 - Double-click to go inside and select an element. That edits the component's own source file, which the bar names, and every variant updates.
 - The tree lists the component, its variants, then the elements.

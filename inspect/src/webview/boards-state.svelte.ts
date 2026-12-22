@@ -8,6 +8,8 @@ import { ItemKind, nextSlot, type Board, type Box, type Item } from '../../../pa
 import { ToHost, type HostMessage, type Pick } from '../messages';
 import { cascade, createSteps, diffItems, type Reverted, type Steps } from './board-edit';
 import { forgetBoards, type BoardsAt } from './board-resume';
+import { distinctName } from './board-name';
+import { viewName } from './board-view';
 import type { CanvasView } from './canvas-view';
 
 type Send = (message: HostMessage) => void;
@@ -259,7 +261,18 @@ export type NewView = { route: string; device: string | null; size: { w: number;
 
 export const viewFresh = ({ route, device, size, scroll, steps, at }: NewView): Fresh => ({ kind: ItemKind.View, content: serializeView({ route, device, scroll: scroll ?? { top: 0, inner: [] }, steps: steps ?? [] }), size, at });
 
-export const addAppView = (boardId: string | null, view: NewView) => addToBoard(boardId, viewFresh(view));
+export async function addAppView(boardId: string | null, view: NewView): Promise<Placed | null> {
+  const placed = await addToBoard(boardId, viewFresh(view));
+  const board = placed && boardOf(placed.board);
+  const item = board && board.items.find((one) => one.id === placed.item);
+  if (board && item) {
+    const taken = board.items.filter((one) => one !== item && one.kind === ItemKind.View).map((one) => one.name || viewName(one));
+    const name = distinctName(viewName(item), taken);
+    name === viewName(item) || renameItem(board.id, item.id, name);
+  }
+
+  return placed;
+}
 
 export const addLink = (boardId: string, url: string, at?: { x: number; y: number }): string | null => addItem(boardId, { kind: ItemKind.Link, content: linkContent(url), at });
 

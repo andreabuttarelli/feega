@@ -28,6 +28,18 @@ export type Row = { id: string; kind: string; x: number; y: number; w: number; h
 export const rowsOf = (c: Ctx): Row[] => (JSON.parse(readFileSync(join(boardDir(c), 'board.json'), 'utf8')) as { items: Row[] }).items;
 export const items = (c: Ctx) => c.p.locator('[data-testid=board-item]');
 
+type Seen = { total: number; inside: number; visible: number; names: string[] };
+
+export const seen = (c: Ctx): Promise<Seen> =>
+  c.p.evaluate(() => {
+    const canvas = document.querySelector('[data-testid=board-canvas]')!.getBoundingClientRect();
+    const rects = [...document.querySelectorAll('[data-testid=board-item]')].map((one) => one.getBoundingClientRect());
+    const inside = (r: DOMRect) => r.left >= canvas.left - 1 && r.top >= canvas.top - 1 && r.right <= canvas.right + 1 && r.bottom <= canvas.bottom + 1;
+    const visible = (r: DOMRect) => r.right > canvas.left && r.left < canvas.right && r.bottom > canvas.top && r.top < canvas.bottom;
+
+    return { total: rects.length, inside: rects.filter(inside).length, visible: rects.filter(visible).length, names: [] };
+  });
+
 const pasteImage = (p: Page) =>
   p.evaluate(async () => {
     const canvas = document.createElement('canvas');
@@ -116,10 +128,11 @@ const addViews: Step = {
     await addView(c, '/pricing', 'desktop');
     await c.p.locator('[data-testid=board-fit]').click();
     await c.p.waitForTimeout(1500);
-    const inView = await c.p.locator('[data-testid=canvas-frame]').count();
-    inView === 0 && c.note('Zoom to fit left both new views outside the visible canvas');
+    const all = await seen(c);
+    await c.shot('after-fit');
+    c.check(all.total > 0 && all.inside === all.total, `Zoom to fit shows every item (${all.inside} of ${all.total} inside the canvas)`);
     await c.p.locator('[data-testid=board-items] [role=treeitem]', { hasText: 'Pricing' }).first().click();
-    await c.p.locator('[data-testid=canvas-frame] iframe').first().waitFor({ timeout: 40000 });
+    await c.p.locator('[data-testid=canvas-frame] iframe:visible').first().waitFor({ timeout: 40000 });
     await c.p.waitForTimeout(6000);
     const views = rowsOf(c).filter((r) => r.kind === 'view');
     c.check(views.length === 2, `two views on the board (${views.length})`);
@@ -183,7 +196,7 @@ const focusPoster = async (c: Ctx) => {
   await c.p.locator('[data-testid=flows-mode]').click();
   await c.p.locator('[data-testid=board-row]', { hasText: BOARD_TITLE }).first().click();
   await c.p.locator('[data-testid=board-items] [role=treeitem]', { hasText: 'Pricing that stays' }).first().click();
-  await c.p.locator('[data-testid=canvas-frame] iframe').first().waitFor({ timeout: 40000 });
+  await c.p.locator('[data-testid=canvas-frame] iframe:visible').first().waitFor({ timeout: 40000 });
   await c.p.waitForTimeout(4000);
 };
 
@@ -391,13 +404,15 @@ const reopen: Step = {
   run: async (c) => {
     const before = spots(c);
     await c.relaunch();
-    await c.p.locator('[data-testid=flows-mode]').click();
-    await c.p.locator('[data-testid=board-row]', { hasText: BOARD_TITLE }).first().click();
     await c.p.waitForTimeout(4000);
+    await c.shot('reopened-untouched');
+    const rail = await c.p.locator('[data-testid=flows-mode]').getAttribute('aria-checked');
+    c.check(rail === 'true', 'after a restart the rail highlights Flows while the panel shows Boards');
+    const resumed = await seen(c);
+    c.check(resumed.total > 0 && resumed.visible > 0, `after a restart, before any click, the board shows its items (${resumed.visible} of ${resumed.total} on screen)`);
     c.check(spots(c) === before, 'the board file is unchanged after a restart');
     const rows = await c.p.locator('[data-testid=board-items] [role=treeitem]').count();
     c.check(rows >= rowsOf(c).length, `the tree lists the items again (${rows} rows)`);
-    await c.p.locator('[data-testid=board-canvas]').waitFor();
   }
 };
 

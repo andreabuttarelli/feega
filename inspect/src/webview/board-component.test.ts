@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankComponent, setVariantProps } from '../../../packages/boards/src/component';
-import { cellsFrom, liveMessageOf, pushedBelow, revOf, suggestableOf, variantAt } from './board-component';
+import { cellsFrom, hasSuggestions, propsFromJson, liveMessageOf, missingNote, pushedBelow, revOf, suggestableOf, variantAt } from './board-component';
 
 const cells = [
   { index: 0, label: 'Primary', x: 16, y: 16, width: 100, height: 60 },
@@ -70,5 +70,44 @@ describe('an item that grows over the ones under it', () => {
 
   it('leaves the ones far enough away where they are', () => {
     expect(pushedBelow(items, { ...grown, h: 100 })).toEqual([]);
+  });
+});
+
+describe('what a component says when it cannot draw', () => {
+  const controls = [
+    { name: 'title', kind: 'text', required: true },
+    { name: 'body', kind: 'text', required: true },
+    { name: 'tone', kind: 'select', required: false }
+  ];
+
+  it('names the component and the props it is missing, in plain words', () => {
+    expect(missingNote('Callout', 'Cannot read properties of undefined (reading \'title\')', controls)).toEqual({ title: 'Callout', detail: 'Needs props to draw: title, body.', hint: 'Fill them in the right bar.' });
+  });
+
+  it('says so when it rendered nothing', () => {
+    expect(missingNote('Callout', 'It rendered nothing', controls).detail).toBe('Rendered nothing with these props.');
+  });
+
+  it('still names it when the props are not known', () => {
+    expect(missingNote('Callout', 'boom', null)).toEqual({ title: 'Callout', detail: 'Cannot draw on its own.', hint: 'Write its props as JSON in the right bar.' });
+  });
+});
+
+describe('suggested variants', () => {
+  it('finds something only when a prop can vary', () => {
+    expect(hasSuggestions([{ name: 'Default', props: {} }])).toBe(false);
+    expect(hasSuggestions([{ name: 'tone: a', props: { tone: 'a' } }])).toBe(true);
+  });
+});
+
+describe('props written by hand', () => {
+  it('reads a JSON object', () => {
+    expect(propsFromJson('{"item":{"title":"Tip"}}')).toEqual({ item: { title: 'Tip' } });
+    expect(propsFromJson('  ')).toEqual({});
+  });
+
+  it('refuses anything that is not an object', () => {
+    expect(propsFromJson('[1]')).toBeNull();
+    expect(propsFromJson('{oops')).toBeNull();
   });
 });

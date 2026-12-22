@@ -50,6 +50,6 @@ export function statusOf(data: { type?: string; status?: string; reason?: string
 
 export const FAILED_TEXT = 'Needs props';
 export const NOTHING_TEXT = 'Nothing to show';
-const RENDERED_NOTHING = 'It rendered nothing';
+export const RENDERED_NOTHING = 'It rendered nothing';
 
 export const failedTextOf = (reason: string): string => (reason === RENDERED_NOTHING ? NOTHING_TEXT : FAILED_TEXT);

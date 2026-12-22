@@ -1,6 +1,6 @@
-import { serializeComponent, type ComponentSpec, type Suggestable } from '../../../packages/boards/src/component';
+import { serializeComponent, type ComponentSpec, type Suggestable, type Variant } from '../../../packages/boards/src/component';
 import { MOUNT_PROPS } from '../messages';
-import type { Controls } from './canvas-card';
+import { RENDERED_NOTHING, type Controls } from './canvas-card';
 
 export type Cell = { index: number; label: string; x: number; y: number; width: number; height: number };
 
@@ -41,4 +41,33 @@ export function pushedBelow(items: Placed[], grown: Placed): Placed[] {
   const under = (one: Placed) => one.id !== grown.id && one.y > grown.y && one.y < edge && one.x < grown.x + grown.w && one.x + one.w > grown.x;
 
   return items.filter(under).map((one) => ({ ...one, y: edge }));
+}
+
+export type MissingNote = { title: string; detail: string; hint: string };
+
+export function missingNote(name: string, reason: string, controls: Controls): MissingNote {
+  if (reason === RENDERED_NOTHING) {
+    return { title: name, detail: 'Rendered nothing with these props.', hint: 'Change its props in the right bar.' };
+  }
+  const required = (controls ?? []).filter((one) => one.required).map((one) => one.name);
+  if (required.length > 0) {
+    return { title: name, detail: `Needs props to draw: ${required.join(', ')}.`, hint: 'Fill them in the right bar.' };
+  }
+
+  return { title: name, detail: 'Cannot draw on its own.', hint: 'Write its props as JSON in the right bar.' };
+}
+
+export const hasSuggestions = (variants: Variant[]): boolean => variants.some((one) => Object.keys(one.props).length > 0);
+
+export function propsFromJson(text: string): Record<string, unknown> | null {
+  if (text.trim() === '') {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
