@@ -16,7 +16,7 @@ type Data = Parameters<typeof BillingPage>[1]['data'];
 const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null, subscription: null, credits: null };
 const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur, subscription: null, credits: null };
 
-const html = (data: Data, outcome = CheckoutOutcome.None) => render(BillingPage, { props: { data, outcome } }).body;
+const html = (data: Data, outcome = CheckoutOutcome.None, sessionId: string | null = null) => render(BillingPage, { props: { data, outcome, sessionId } }).body;
 
 describe('billing page, Feega credits', () => {
   const plans = plansOf(AddOnKind.AiCredits);
@@ -58,6 +58,29 @@ describe('billing page, Feega credits', () => {
     expect(body).toContain('15:30');
     expect(body).toContain('Top up');
     expect(body).not.toContain('Almost out');
+  });
+
+  it('shows the balance as loading while a purchase that just came back is being confirmed', () => {
+    const body = html({ ...FREE, credits: subscribed }, CheckoutOutcome.Paid, 'cs_test_1');
+
+    expect(body).toContain('aria-busy="true"');
+    expect(body).not.toContain('data-testid="credits-balance"');
+  });
+
+  it('shows the balance, not a loading state, when nothing is being confirmed', () => {
+    expect(html({ ...FREE, credits: subscribed })).not.toContain('aria-busy="true"');
+  });
+
+  it('says in one place that credits are off, and keeps the Pro page', () => {
+    const body = html({ ...FREE, credits: null, creditsOff: true } as never);
+
+    expect(body).toContain('data-testid="credits-off"');
+    expect(body).toContain('Feega credits are off');
+    expect(body).toContain('billing-upgrade-button');
+  });
+
+  it('does not say credits are off when they are on but could not be read', () => {
+    expect(html({ ...FREE, credits: null, creditsOff: false } as never)).not.toContain('data-testid="credits-off"');
   });
 
   it('prints no balance line under the top up link', () => {

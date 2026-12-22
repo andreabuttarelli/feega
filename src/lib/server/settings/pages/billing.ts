@@ -99,6 +99,7 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
     subscription: seats.paid ? overview : null,
     access: accessOf({ paymentFailed: seats.pastDue || seats.unpaid, planEnded: Boolean(seats.endsAt) && !seats.paid, editors: seats.editors, seatsPaid: seats.paid ? (seats.seatsPaid ?? seats.editors) : 0 }),
     credits,
-    machinesStopAt: stopAt
+    machinesStopAt: stopAt,
+    creditsOff: !offered()
   };
 };
