@@ -3,11 +3,12 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { Access, protectedPath } from '../../../../packages/share-protocol/src/file-path';
 import { VIA_PHONE } from './phone-standing';
 
-export type PhoneScope = { root: string; ownsChat: (id: string) => boolean; sees: (id: string) => Promise<boolean> };
+export type PhoneScope = { root: string; ownsChat: (id: string) => boolean; sees: (id: string) => Promise<boolean>; names: (chat: string, path: string) => boolean };
 
 type Wire = { kind?: unknown; [field: string]: unknown };
 
 const PARENT = '..';
+const NAMED_KINDS = ['phone-file', 'phone-show'];
 const CHAT_KINDS = ['ai-open', 'ai-cancel', 'ai-retry', 'ai-answer', 'ai-queue-remove', 'ai-queue-edit', 'ai-send', 'ai-delete', 'ai-rename'];
 const CHAT_REQUIRED = ['ai-delete', 'ai-rename'];
 const CARD_KINDS = ['proposal-accept', 'proposal-discard', 'agent-run-approve', 'agent-run-reject', 'proposal-pictures'];
@@ -53,8 +54,16 @@ const seesChosenCard = async (message: Wire, scope: PhoneScope): Promise<boolean
   return typeof message.id === 'string' && (await scope.sees(message.id));
 };
 
+const namedFile = (message: Wire, scope: PhoneScope): boolean => {
+  if (!NAMED_KINDS.includes(String(message.kind))) {
+    return true;
+  }
+
+  return typeof message.chat === 'string' && typeof message.path === 'string' && scope.ownsChat(message.chat) && scope.names(message.chat, message.path);
+};
+
 export async function phoneScopeLimit(message: Wire, scope: PhoneScope): Promise<string | null> {
-  const outside = !ownsChosenChat(message, scope) || !(await seesChosenCard(message, scope)) || !(await filesStayInside(message, scope.root));
+  const outside = !ownsChosenChat(message, scope) || !namedFile(message, scope) || !(await seesChosenCard(message, scope)) || !(await filesStayInside(message, scope.root));
 
   return outside ? `${String(message.kind)} outside what a phone may do` : null;
 }

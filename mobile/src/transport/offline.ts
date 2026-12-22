@@ -1,5 +1,5 @@
 import type { Outbox } from './outbox';
-import { Route, type Attach, type BoardRef, type Imported, type Item, type Pictures, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type Attach, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type SnapshotStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
 
@@ -143,6 +143,14 @@ export class OfflineTransport implements Transport {
   }
 
   async files(): Promise<string[]> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async file(): Promise<FileView> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async showOnComputer(): Promise<void> {
     throw new Error(UNREACHABLE);
   }
 

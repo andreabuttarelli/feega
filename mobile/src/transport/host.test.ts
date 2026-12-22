@@ -244,6 +244,41 @@ describe('HostTransport', () => {
   });
 });
 
+describe('a file a reply named', () => {
+  it('asks the computer for the file of a chat and waits for the answer with the same request id', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).file('c1', 'out/a.png', 3);
+    hear({ kind: 'phone-file-data', rid: 'someone-else', ok: false, path: 'x', reason: 'no' });
+    hear({ kind: 'phone-file-data', rid: sent[0].rid, ok: true, path: 'out/a.png', shape: 'picture', mime: 'image/png', data: 'AAAA', line: 1 });
+
+    expect(sent[0]).toMatchObject({ kind: 'phone-file', chat: 'c1', path: 'out/a.png', line: 3 });
+    expect(await pending).toMatchObject({ ok: true, path: 'out/a.png', data: 'AAAA' });
+  });
+
+  it('fails with a sentence when the computer will not show it', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).file('c1', 'src/secret.ts');
+    hear({ kind: 'message-refused', of: 'phone-file' });
+
+    await expect(pending).rejects.toThrow(/would not show/);
+  });
+
+  it('fails when the computer goes away while the file is coming', async () => {
+    const { link, drop } = fakeLink();
+    const pending = new HostTransport(link).file('c1', 'out/a.png');
+    drop();
+
+    await expect(pending).rejects.toThrow(/lost|closed/i);
+  });
+
+  it('asks the computer to open the file at its line', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).showOnComputer('c1', 'src/a.ts', 9);
+
+    expect(sent).toEqual([{ kind: 'phone-show', chat: 'c1', path: 'src/a.ts', line: 9 }]);
+  });
+});
+
 describe('chat parity with the editor', () => {
   const permission = { kind: 'permission', id: 'q1', tool: { id: 't', title: 'Run npm test', kind: 'execute', status: 'pending', diffs: [] }, options: [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }] };
 

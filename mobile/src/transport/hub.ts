@@ -1,4 +1,4 @@
-import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type Imported, type Item, type Pictures, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
 
@@ -193,6 +193,18 @@ export class Hub implements Transport {
     const { source, local } = this.owner(proposalId);
 
     return source.transport.decide(local, verdict, say);
+  }
+
+  async file(threadId: string, path: string, line?: number): Promise<FileView> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.file(local, path, line);
+  }
+
+  async showOnComputer(threadId: string, path: string, line?: number): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.showOnComputer(local, path, line);
   }
 
   async pictures(proposalId: string): Promise<Pictures> {

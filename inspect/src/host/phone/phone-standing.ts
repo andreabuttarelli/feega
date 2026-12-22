@@ -1,4 +1,4 @@
-import { guardedPath, Access } from '../../../../packages/share-protocol/src/file-path';
+import { guardedPath, protectedPath, Access } from '../../../../packages/share-protocol/src/file-path';
 import { AgentState } from '../../agents/agent-state';
 import { ChatDetail } from '../../chat-detail';
 import { SettingKey } from '../../settings';
@@ -33,6 +33,9 @@ const MAX_QUERY = 100;
 const MAX_ID = 200;
 const SAFE_ID = /^[\w.:-]+$/;
 const BOARD_READ = 'list';
+const MAX_PATH = 500;
+const MAX_LINE = 10_000_000;
+const PARENT = '..';
 
 const SLUG = /^[a-z0-9-]{1,64}$/;
 
@@ -79,6 +82,15 @@ const projectFiles = (files: unknown): Wire[] | null => {
 
   return kept.every((file) => file !== null) ? (kept as Wire[]) : null;
 };
+
+const namesFile = (path: unknown): path is string => isShort(path, MAX_PATH) && path !== '' && !path.includes('\0') && !path.split(/[\\/]/).includes(PARENT) && !protectedPath(path, Access.Read);
+
+const isLine = (value: unknown): boolean => value === undefined || (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_LINE);
+
+const phoneFile: Said = (message) =>
+  isShort(message.chat, MAX_ID) && isShort(message.rid, MAX_ID) && SAFE_ID.test(message.rid) && namesFile(message.path) && isLine(message.line) ? pick(message, ['kind', 'chat', 'path', 'line', 'rid']) : null;
+
+const phoneShow: Said = (message) => (isShort(message.chat, MAX_ID) && namesFile(message.path) ? pick(message, ['kind', 'chat', 'path', 'line']) : null);
 
 const send: Said = (message) => {
   const named = (field: string, ok: (value: unknown) => boolean) => message[field] === undefined || ok(message[field]);
@@ -144,6 +156,8 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'agent-run-approve': cardId,
     'agent-run-reject': cardId,
     'proposal-pictures': cardId,
+    'phone-file': phoneFile,
+    'phone-show': phoneShow,
     'ai-retry': textFields([], ['chat']),
     'ai-mode': textFields(['id'], ['chat']),
     'ai-config': textFields(['id', 'value'], ['chat']),
@@ -186,6 +200,7 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'agent-defs': team,
     proposals: whole,
     'proposal-picture': whole,
+    'phone-file-data': whole,
     'agent-runs': whole,
     settings: readable
   },

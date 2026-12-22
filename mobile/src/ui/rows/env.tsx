@@ -1,8 +1,11 @@
 import { createContext, useContext } from 'react';
 import type { Item } from '../../transport/types';
 import { ChatDetail } from '../../state/detail';
+import type { Artifact } from '../../state/artifacts';
 
 export type RowEnv = {
+  chat: string;
+  pictures: Artifact[];
   detail: ChatDetail;
   lastKey: string;
   answer: (permissionId: string, optionId: string | null) => void;
@@ -12,7 +15,7 @@ export type RowEnv = {
 
 export type RowProps<K extends Item['kind'] = Item['kind']> = { item: Extract<Item, { kind: K }>; rowKey: string };
 
-const NOTHING: RowEnv = { detail: ChatDetail.Conversation, lastKey: '', answer: () => undefined, retry: () => undefined, openChat: () => undefined };
+const NOTHING: RowEnv = { chat: '', pictures: [], detail: ChatDetail.Conversation, lastKey: '', answer: () => undefined, retry: () => undefined, openChat: () => undefined };
 
 export const RowContext = createContext<RowEnv>(NOTHING);
 

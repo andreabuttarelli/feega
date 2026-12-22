@@ -1,0 +1,136 @@
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { Access, protectedPath } from '../../../../packages/share-protocol/src/file-path';
+import { FileKind, MIME_OF_EXTENSION, extensionOf, fileKindOf } from '../../file-kind';
+import { IMAGE_SIGNATURES, headOf } from '../artifact-files';
+import { projectFile } from '../file-refs';
+
+export const PHONE_MESSAGE_BYTES = 1024 * 1024;
+
+const KIBIBYTE = 1024;
+const MEGABYTE = KIBIBYTE * KIBIBYTE;
+const PICTURE_BYTES = 600 * KIBIBYTE;
+const PICTURE_READ_LIMIT = 25 * MEGABYTE;
+const TEXT_LIMIT = 256 * KIBIBYTE;
+const FIRST_LINE = 1;
+
+export enum FileShape {
+  Picture = 'picture',
+  Svg = 'svg',
+  Note = 'note',
+  Page = 'page',
+  Text = 'text'
+}
+
+export type PhoneFileAsk = { root: string; path: string; line: number; rid: string };
+
+export type Shrunk = { mime: string; data: Buffer };
+
+export type Shrink = (file: string, budget: number) => Promise<Shrunk | null>;
+
+export type PhoneFileReply =
+  | { rid: string; ok: true; path: string; shape: FileShape; mime: string; data?: string; text?: string; line: number }
+  | { rid: string; ok: false; path: string; reason: string };
+
+const REASONS = {
+  outside: 'That file is not in the project.',
+  private: 'That file is private. Feega does not show keys or settings files.',
+  tooBig: 'That file is too big to show on the phone.',
+  notShown: 'The phone cannot show that kind of file.',
+  gone: 'That file is not there any more.',
+  broken: 'That picture could not be read.',
+  longReply: 'That file is too big to send to the phone.'
+} as const;
+
+const TEXT_SHAPE: Partial<Record<FileKind, FileShape>> = { [FileKind.Markdown]: FileShape.Note, [FileKind.Html]: FileShape.Page };
+
+const refused = (ask: PhoneFileAsk, path: string, reason: string): PhoneFileReply => ({ rid: ask.rid, ok: false, path, reason });
+
+const fits = (reply: PhoneFileReply): boolean => JSON.stringify(reply).length < PHONE_MESSAGE_BYTES;
+
+const isPrivate = (root: string, real: string): boolean => protectedPath(relative(root, real), Access.Read);
+
+async function pictureOf(file: string, size: number, shrink: Shrink): Promise<Shrunk | null> {
+  if (size <= PICTURE_BYTES) {
+    return { mime: MIME_OF_EXTENSION[extensionOf(file)], data: await readFile(file) };
+  }
+
+  const smaller = await shrink(file, PICTURE_BYTES);
+
+  return smaller && smaller.data.length <= PICTURE_BYTES ? smaller : null;
+}
+
+async function pictureReply(ask: PhoneFileAsk, path: string, file: string, size: number, shrink: Shrink): Promise<PhoneFileReply> {
+  const picture = await pictureOf(file, size, shrink);
+  if (picture === null) {
+    return refused(ask, path, REASONS.tooBig);
+  }
+
+  return { rid: ask.rid, ok: true, path, shape: FileShape.Picture, mime: picture.mime, data: picture.data.toString('base64'), line: FIRST_LINE };
+}
+
+async function textReply(ask: PhoneFileAsk, path: string, file: string, shape: FileShape): Promise<PhoneFileReply> {
+  const text = (await readFile(file)).toString('utf8');
+
+  return { rid: ask.rid, ok: true, path, shape, mime: MIME_OF_EXTENSION[extensionOf(file)] ?? 'text/plain', text, line: Math.max(FIRST_LINE, Math.floor(ask.line)) };
+}
+
+async function shown(ask: PhoneFileAsk, path: string, file: string, shrink: Shrink): Promise<PhoneFileReply> {
+  const extension = extensionOf(file);
+  const kind = fileKindOf(file);
+  const { size } = await stat(file);
+  const head = await headOf(file);
+
+  if (kind === FileKind.Image) {
+    const sniff = IMAGE_SIGNATURES[extension];
+    if (!sniff?.(head)) {
+      return refused(ask, path, REASONS.broken);
+    }
+    if (extension === 'svg') {
+      return size > TEXT_LIMIT ? refused(ask, path, REASONS.tooBig) : textReply(ask, path, file, FileShape.Svg);
+    }
+
+    return size > PICTURE_READ_LIMIT ? refused(ask, path, REASONS.tooBig) : pictureReply(ask, path, file, size, shrink);
+  }
+
+  if (kind === FileKind.Video || kind === FileKind.Pdf || head.includes(0)) {
+    return refused(ask, path, REASONS.notShown);
+  }
+
+  return size > TEXT_LIMIT ? refused(ask, path, REASONS.tooBig) : textReply(ask, path, file, TEXT_SHAPE[kind] ?? FileShape.Text);
+}
+
+export async function showable(root: string, path: string): Promise<string | null> {
+  const inside = await projectFile(root, path);
+  if (inside === null) {
+    return null;
+  }
+
+  try {
+    const [realRoot, real] = await Promise.all([realpath(root), realpath(join(root, inside))]);
+
+    return isPrivate(root, join(root, inside)) || isPrivate(realRoot, real) ? null : inside;
+  } catch {
+    return null;
+  }
+}
+
+export async function phoneFile(ask: PhoneFileAsk, shrink: Shrink): Promise<PhoneFileReply> {
+  const inside = await projectFile(ask.root, ask.path);
+  if (inside === null) {
+    return refused(ask, ask.path, REASONS.outside);
+  }
+
+  try {
+    if ((await showable(ask.root, ask.path)) === null) {
+      return refused(ask, inside, REASONS.private);
+    }
+
+    const real = await realpath(join(ask.root, inside));
+    const reply = await shown(ask, inside, real, shrink);
+
+    return fits(reply) ? reply : refused(ask, inside, REASONS.longReply);
+  } catch {
+    return refused(ask, inside, REASONS.gone);
+  }
+}

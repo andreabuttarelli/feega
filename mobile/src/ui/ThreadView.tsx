@@ -27,6 +27,7 @@ import { PlusSheet } from './PlusSheet';
 import { QueueList } from './QueueList';
 import { ChangesChip } from './ChangesChip';
 import { ItemRow } from './rows/registry';
+import { picturesOfChat } from '../state/artifacts';
 import { RowContext } from './rows/env';
 import { ThreadMenu } from './ThreadMenu';
 import { useDetail } from './use-detail';
@@ -153,8 +154,8 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
   const rows = useMemo(() => shown(items, detail).filter((row) => row.item.kind !== ItemKind.Permission), [items, detail]);
   const env = useMemo(
-    () => ({ detail, lastKey: String(items.length - 1), answer, retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)), openChat: (chat: string) => router.push(`/thread/${chat}`) }),
-    [detail, items.length, transport, id]
+    () => ({ chat: id, pictures: picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), detail, lastKey: String(items.length - 1), answer, retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)), openChat: (chat: string) => router.push(`/thread/${chat}`) }),
+    [detail, items, transport, id]
   );
 
   const send = (text: string) => {

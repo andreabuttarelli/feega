@@ -18,11 +18,27 @@ const project = () => {
   return root;
 };
 
-const scope = (root: string): PhoneScope => ({ root, ownsChat: (id) => id === 'mine', sees: async () => true });
+const scope = (root: string): PhoneScope => ({ root, ownsChat: (id) => id === 'mine', sees: async () => true, names: (chat, path) => chat === 'mine' && path === 'out/logo.svg' });
 
 const refuses = async (root: string, message: Record<string, unknown>) => (await phoneScopeLimit(message, scope(root))) !== null;
 
 const sendFile = (path: string) => ({ kind: 'ai-send', text: 'look', chat: 'mine', files: [{ name: 'f', path }] });
+
+describe('a file the phone asks to see', () => {
+  const ask = (chat: string, path: string) => ({ kind: 'phone-file', chat, path, rid: 'r1' });
+
+  it('lets through a path a reply of that chat named', async () => {
+    expect(await refuses(project(), ask('mine', 'out/logo.svg'))).toBe(false);
+  });
+
+  it('refuses a path nobody named', async () => {
+    expect(await refuses(project(), ask('mine', 'src/a.ts'))).toBe(true);
+  });
+
+  it('refuses a path named in a chat that is not this one', async () => {
+    expect(await refuses(project(), ask('theirs', 'out/logo.svg'))).toBe(true);
+  });
+});
 
 describe('what a phone may reach in the project', () => {
   it('lets a message to one of the project chats through', async () => {

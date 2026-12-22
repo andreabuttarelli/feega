@@ -127,6 +127,7 @@ import type { MotionEdit } from '@feega/live-edit/motion-edit';
 import type { FramerMotion, MotionField } from '@feega/live-edit/framer-motion';
 import type { VariantAxis } from '@feega/live-edit/variant-axes';
 import type { MotionModel } from '@feega/live-edit/motion-model';
+import type { PhoneFileReply } from './host/phone/phone-file';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 
 export enum IconSource {
@@ -593,6 +594,8 @@ export enum ToHost {
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
   ProposalPictures = 'proposal-pictures',
+  PhoneFile = 'phone-file',
+  PhoneShow = 'phone-show',
   RoutinesList = 'routines-list',
   RoutineRun = 'routine-run',
   RoutineEnable = 'routine-enable',
@@ -1076,6 +1079,7 @@ export enum ToView {
   PageVariants = 'page-variants',
   Proposals = 'proposals',
   ProposalPicture = 'proposal-picture',
+  PhoneFileData = 'phone-file-data',
   Routines = 'routines',
   Git = 'git',
   GitResult = 'git-result',
@@ -1378,6 +1382,8 @@ export type HostMessage =
   | { kind: ToHost.ProposalAccept; id: string }
   | { kind: ToHost.ProposalDiscard; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
+  | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
+  | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
   | { kind: ToHost.RoutinesList }
   | { kind: ToHost.RoutineRun; id: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
@@ -1601,6 +1607,7 @@ export type ViewMessage =
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
   | { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string }
+  | ({ kind: ToView.PhoneFileData } & PhoneFileReply)
   | { kind: ToView.Routines; routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }

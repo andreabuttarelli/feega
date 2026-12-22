@@ -12,6 +12,7 @@ import {
   Verdict,
   CardKind,
   type Pictures,
+  type FileView,
   type Attach,
   type BoardRef,
   type ChatSetup,
@@ -423,6 +424,12 @@ export class FixtureTransport implements Transport {
   async files(query: string): Promise<string[]> {
     return FILES.filter((file) => file.toLowerCase().includes(query.trim().toLowerCase()));
   }
+
+  async file(_threadId: string, path: string): Promise<FileView> {
+    return { ok: false, path, reason: 'The sample project has no files to show.' };
+  }
+
+  async showOnComputer(): Promise<void> {}
 
   async boards(): Promise<BoardRef[]> {
     return BOARDS;

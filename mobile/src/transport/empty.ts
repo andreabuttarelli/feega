@@ -1,4 +1,4 @@
-import { Route, type BoardRef, type Imported, type Item, type Pictures, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 const NOT_CONNECTED = 'Connect a computer first.';
 
@@ -52,6 +52,12 @@ export class EmptyTransport implements Transport {
   async files(): Promise<string[]> {
     return [];
   }
+
+  async file(_threadId: string, path: string): Promise<FileView> {
+    return { ok: false, path, reason: 'Connect a computer first.' };
+  }
+
+  async showOnComputer(): Promise<void> {}
 
   async boards(): Promise<BoardRef[]> {
     return [];

@@ -3,7 +3,9 @@ export enum BlockKind {
   Heading = 'heading',
   List = 'list',
   Code = 'code',
-  Table = 'table'
+  Table = 'table',
+  Quote = 'quote',
+  Rule = 'rule'
 }
 
 export enum InlineKind {
@@ -23,13 +25,17 @@ export type Block =
   | { kind: BlockKind.Heading; level: number; inlines: Inline[] }
   | { kind: BlockKind.List; ordered: boolean; items: Inline[][] }
   | { kind: BlockKind.Code; language: string; text: string }
-  | { kind: BlockKind.Table; head: Inline[][]; rows: Inline[][][] };
+  | { kind: BlockKind.Table; head: Inline[][]; rows: Inline[][][] }
+  | { kind: BlockKind.Quote; inlines: Inline[] }
+  | { kind: BlockKind.Rule };
 
 const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|\[([^\]\n]+)\]\(([^)\s]+)\)/g;
 const FENCE = /^```(.*)$/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const BULLET = /^\s*[-*]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+const QUOTE = /^\s*>\s?(.*)$/;
+const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/;
 const TABLE_RULE = /^\s*\|[\s:|-]+\|\s*$/;
 
@@ -73,7 +79,7 @@ const cellsOf = (line: string): Inline[][] =>
     .map((cell) => parseInline(cell.trim()));
 
 const isBlockStart = (line: string): boolean =>
-  FENCE.test(line) || HEADING.test(line) || BULLET.test(line) || NUMBERED.test(line) || TABLE_ROW.test(line);
+  FENCE.test(line) || HEADING.test(line) || QUOTE.test(line) || RULE.test(line) || BULLET.test(line) || NUMBERED.test(line) || TABLE_ROW.test(line);
 
 export function parseMarkdown(source: string): Block[] {
   const lines = source.replace(/\r\n/g, '\n').split('\n');
@@ -121,6 +127,24 @@ export function parseMarkdown(source: string): Block[] {
       }
 
       blocks.push({ kind: BlockKind.Table, head, rows });
+      continue;
+    }
+
+    if (RULE.test(line)) {
+      blocks.push({ kind: BlockKind.Rule });
+      i++;
+      continue;
+    }
+
+    if (QUOTE.test(line)) {
+      const quoted: string[] = [];
+
+      while (i < lines.length && QUOTE.test(lines[i])) {
+        quoted.push((QUOTE.exec(lines[i]) as RegExpExecArray)[1]);
+        i++;
+      }
+
+      blocks.push({ kind: BlockKind.Quote, inlines: parseInline(quoted.join('\n')) });
       continue;
     }
 

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ItemKind, type PermissionOption } from '../../transport/types';
 import { color, font, radius, space } from '../../theme';
 import { DiffBlock } from '../DiffBlock';
+import { Artifacts } from '../Artifacts';
 import { Markdown } from '../Markdown';
 import { ProposalCard } from '../ProposalCard';
 import { Thumb } from '../Thumb';
@@ -41,7 +42,12 @@ export function UserRow({ item }: RowProps<ItemKind.User>) {
 }
 
 export function AgentRow({ item }: RowProps<ItemKind.Agent>) {
-  return <Markdown source={item.text} />;
+  return (
+    <View style={styles.agent}>
+      <Markdown source={item.text} />
+      <Artifacts text={item.text} />
+    </View>
+  );
 }
 
 export function NoteRow({ item }: RowProps<ItemKind.Note>) {
@@ -105,6 +111,7 @@ export function PermissionRow({ item }: RowProps<ItemKind.Permission>) {
 }
 
 const styles = StyleSheet.create({
+  agent: { gap: space.s2 },
   user: { alignSelf: 'flex-end', maxWidth: '90%', paddingVertical: space.s2, paddingHorizontal: space.s3, borderRadius: radius.md, backgroundColor: color.input },
   sentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
   sentChip: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 200, paddingVertical: 3, paddingHorizontal: space.s2, borderRadius: radius.full, backgroundColor: color.tile },

@@ -183,6 +183,9 @@ import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run'
 import { appSwitch, plannedRoot } from './app-root';
 import { ARTIFACT_NOTE } from './ai/artifact-note';
 import { artifactFile, referencedFile } from './artifact-files';
+import { phoneFile, showable } from './phone/phone-file';
+import { namedInChat } from './phone/phone-named';
+import { shrinkPicture } from './phone/phone-shrink';
 import { projectFile } from './file-refs';
 import { appOffers } from './app-offers';
 import { InstallPolicy, installPolicyOf } from './install-policy';
@@ -2776,6 +2779,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
+    [ToHost.PhoneShow]: async (m) => {
+      const file = await showable(root, m.path);
+      file !== null && (await platform.openSource(root, { file, line: m.line ?? 1, col: 1 }));
+    },
+    [ToHost.PhoneFile]: async (m) => post({ kind: ToView.PhoneFileData, ...(await phoneFile({ root, path: m.path, line: m.line ?? 1, rid: m.rid }, shrinkPicture)) }),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -2929,7 +2937,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id) });
+    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root) });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;

@@ -22,7 +22,7 @@ const startsWith = (head: Buffer, bytes: number[], at = 0): boolean => bytes.eve
 
 const isText = (head: Buffer): boolean => !head.includes(0);
 
-const IMAGE_SIGNATURES: Record<string, (head: Buffer) => boolean> = {
+export const IMAGE_SIGNATURES: Record<string, (head: Buffer) => boolean> = {
   png: (head) => startsWith(head, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   jpg: (head) => startsWith(head, [0xff, 0xd8, 0xff]),
   jpeg: (head) => startsWith(head, [0xff, 0xd8, 0xff]),
@@ -46,7 +46,7 @@ const SIGNATURES: Partial<Record<FileKind, (extension: string, head: Buffer) => 
 
 const hasParent = (path: string): boolean => path.split(/[\\/]/).includes(PARENT);
 
-async function headOf(path: string): Promise<Buffer> {
+export async function headOf(path: string): Promise<Buffer> {
   const handle = await open(path, 'r');
   try {
     const { buffer, bytesRead } = await handle.read(Buffer.alloc(Math.max(MAGIC_BYTES, SVG_WINDOW)), 0, SVG_WINDOW, 0);

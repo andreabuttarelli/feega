@@ -61,4 +61,24 @@ describe('parseMarkdown', () => {
   it('leaves unmatched markers as text', () => {
     expect(parseMarkdown('2 * 3 and `open')).toEqual([{ kind: BlockKind.Paragraph, inlines: [text('2 * 3 and `open')] }]);
   });
+
+  it('reads a quote of several lines as one block', () => {
+    expect(parseMarkdown('> one\n> two **bold**\n\nafter')).toEqual([
+      { kind: BlockKind.Quote, inlines: [text('one\ntwo '), { kind: InlineKind.Bold, text: 'bold' }] },
+      { kind: BlockKind.Paragraph, inlines: [text('after')] }
+    ]);
+  });
+
+  it('reads a rule between paragraphs', () => {
+    expect(parseMarkdown('a\n\n---\n\nb')).toEqual([
+      { kind: BlockKind.Paragraph, inlines: [text('a')] },
+      { kind: BlockKind.Rule },
+      { kind: BlockKind.Paragraph, inlines: [text('b')] }
+    ]);
+    expect(parseMarkdown('***')).toEqual([{ kind: BlockKind.Rule }]);
+  });
+
+  it('does not take a list dash or a table rule for a rule', () => {
+    expect(parseMarkdown('- one')).toEqual([{ kind: BlockKind.List, ordered: false, items: [[text('one')]] }]);
+  });
 });

@@ -225,3 +225,42 @@ describe('what a phone may do with chats, boards, imports and the file search', 
     expect(phoneSays({ kind: 'files-find', query: 4 })).toBeNull();
   });
 });
+
+describe('a file the phone asks to see', () => {
+  const ask = (fields: Record<string, unknown>) => phoneSays({ kind: 'phone-file', chat: 'c1', path: 'out/logo.svg', rid: 'r1', ...fields });
+
+  it('lets the phone say it and hear the answer', () => {
+    expect(phoneMaySay('phone-file')).toBe(true);
+    expect(phoneMayHear('phone-file-data')).toBe(true);
+  });
+
+  it('keeps the four fields and a line', () => {
+    expect(ask({ line: 12, extra: 'x' })).toEqual({ kind: 'phone-file', chat: 'c1', path: 'out/logo.svg', line: 12, rid: 'r1' });
+  });
+
+  it.each(['../secret.txt', 'a/../../b', '.env', 'app/.env.local', 'keys/server.pem', 'a\0b', 'x'.repeat(501), '', 7])('refuses the path %s', (path) => {
+    expect(ask({ path })).toBeNull();
+  });
+
+  it.each([0, -1, 1.5, '3', 1e9])('refuses the line %s', (line) => {
+    expect(ask({ line })).toBeNull();
+  });
+
+  it('refuses a missing chat or request id', () => {
+    expect(ask({ chat: undefined })).toBeNull();
+    expect(ask({ rid: 'a b' })).toBeNull();
+    expect(ask({ rid: undefined })).toBeNull();
+  });
+});
+
+describe('a file the phone asks to show on the computer', () => {
+  const show = (fields: Record<string, unknown>) => phoneSays({ kind: 'phone-show', chat: 'c1', path: 'src/a.ts', ...fields });
+
+  it('keeps the chat, the path and the line', () => {
+    expect(show({ line: 3, rid: 'x' })).toEqual({ kind: 'phone-show', chat: 'c1', path: 'src/a.ts', line: 3 });
+  });
+
+  it.each(['../a', '.env', '/etc/hosts\0', ''])('refuses the path %s', (path) => {
+    expect(show({ path })).toBeNull();
+  });
+});

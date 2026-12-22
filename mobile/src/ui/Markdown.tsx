@@ -5,6 +5,7 @@ import { BlockKind, InlineKind, parseMarkdown, type Block, type Inline } from '.
 import { chipOf, fileOf, type Chip, type FileAt } from '../state/links';
 import { CodeLook, codeLookOf } from '../state/inline-code';
 import { sameBlock } from '../state/stream';
+import { FileSheet } from './FileSheet';
 import { Sheet } from './Sheet';
 import { color, font, MONO, radius, space } from '../theme';
 
@@ -68,6 +69,14 @@ function Blocks({ block, open }: { block: Block; open: Open }) {
           ))}
         </View>
       );
+    case BlockKind.Quote:
+      return (
+        <View style={styles.quote}>
+          <Text style={styles.quoteText}><Inlines inlines={block.inlines} open={open} /></Text>
+        </View>
+      );
+    case BlockKind.Rule:
+      return <View style={styles.rule} accessibilityRole="none" />;
     case BlockKind.Code:
       return (
         <View style={styles.codeWrap}>
@@ -112,20 +121,12 @@ export function Markdown({ source }: { source: string }) {
       {blocks.map((block, index) => (
         <BlockView key={index} block={block} open={open} />
       ))}
-      {shown && (
-        <Sheet title={isChip(shown) ? shown.label : nameOf(shown.path)} onClose={() => setShown(null)}>
-          {isChip(shown) ? (
-            <Text style={styles.sheetText}>This {shown.kind} opens in the editor on your computer. The phone cannot show it yet.</Text>
-          ) : (
-            <>
-              <Text style={styles.sheetPath} selectable>{shown.path}{rangeOf(shown)}</Text>
-              <Pressable style={styles.sheetButton} onPress={() => Share.share({ message: shown.path })} accessibilityRole="button">
-                <Text style={styles.sheetButtonText}>Share path</Text>
-              </Pressable>
-            </>
-          )}
+      {shown && isChip(shown) && (
+        <Sheet title={shown.label} onClose={() => setShown(null)}>
+          <Text style={styles.sheetText}>This {shown.kind} opens in the editor on your computer. The phone cannot show it yet.</Text>
         </Sheet>
       )}
+      {shown && !isChip(shown) && <FileSheet at={shown} onClose={() => setShown(null)} />}
     </View>
   );
 }
@@ -142,6 +143,9 @@ const styles = StyleSheet.create({
   list: { gap: 4 },
   item: { flexDirection: 'row', gap: space.s2 },
   itemText: { flex: 1 },
+  quote: { borderLeftWidth: 3, borderLeftColor: color.divider, paddingLeft: space.s3 },
+  quoteText: { color: color.text2, fontSize: font.body, lineHeight: 24 },
+  rule: { height: 1, backgroundColor: color.divider, marginVertical: space.s2 },
   codeWrap: { overflow: 'hidden', borderRadius: radius.md, backgroundColor: color.input },
   codeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.s3, borderBottomWidth: 1, borderBottomColor: color.divider },
   codeLang: { color: color.text3, fontFamily: MONO, fontSize: font.xs },

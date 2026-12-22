@@ -1,6 +1,7 @@
 import { cardOfProposal, cardOfRun, messagesFor, reviewableRuns } from './deck';
+import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
-import { EventKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -26,7 +27,9 @@ const REFUSED_AS: Record<string, string> = {
   boards: 'Your computer would not list the boards.',
   'import-list': 'Your computer would not list the conversations.',
   'import-session': 'Your computer would not import that conversation.',
-  'proposal-pictures': 'Your computer would not send the pictures of that proposal.'
+  'proposal-pictures': 'Your computer would not send the pictures of that proposal.',
+  'phone-file': 'Your computer would not show that file. It was not named in this chat.',
+  'phone-show': 'Your computer would not open that file.'
 };
 
 const RUNS_WAIT_MS = 4000;
@@ -144,6 +147,7 @@ const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
 };
 
 export class HostTransport implements Transport {
+  private fileCount = 0;
   private lost = false;
   private pending = new Map<() => void, string[]>();
   private refusals = new Set<(of: string) => void>();
@@ -417,6 +421,16 @@ export class HostTransport implements Transport {
     if (answer?.refused) {
       throw new Error(answer.refused);
     }
+  }
+
+  file(threadId: string, path: string, line?: number): Promise<FileView> {
+    const rid = `f${(this.fileCount += 1)}`;
+
+    return this.ask({ kind: 'phone-file', chat: threadId, path, line, rid }, (message) => (message.kind === 'phone-file-data' && message.rid === rid ? fileViewOf(message) : undefined));
+  }
+
+  async showOnComputer(threadId: string, path: string, line?: number): Promise<void> {
+    this.link.send({ kind: 'phone-show', chat: threadId, path, line });
   }
 
   pictures(proposalId: string): Promise<Pictures> {

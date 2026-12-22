@@ -3,7 +3,7 @@ import { phoneScopeLimit, type PhoneScope } from './phone-scope';
 
 const VISIBLE = new Set(['p1', 'run-7']);
 
-const scope: PhoneScope = { root: '/nowhere', ownsChat: () => true, sees: async (id) => VISIBLE.has(id) };
+const scope: PhoneScope = { root: '/nowhere', ownsChat: () => true, sees: async (id) => VISIBLE.has(id), names: () => false };
 
 const refuses = async (message: Record<string, unknown>) => (await phoneScopeLimit(message, scope)) !== null;
 
