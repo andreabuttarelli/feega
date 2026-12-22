@@ -2,7 +2,7 @@ import * as Linking from 'expo-linking';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { LEGAL } from '../legal';
 import { consentCopy } from '../state/ai-consent';
-import { color, face, prose, space } from '../theme';
+import { color, face, font, prose, space } from '../theme';
 import { Button, ButtonLook } from './Button';
 import { Sheet } from './Sheet';
 
@@ -18,12 +18,12 @@ export function AiConsentSheet({ provider, onAllow, onDecline }: Props) {
         <Text style={styles.link}>Privacy policy</Text>
       </Pressable>
       <Button label="Allow" look={ButtonLook.Primary} onPress={onAllow} />
-      <Button label="Not now" look={ButtonLook.Quiet} onPress={onDecline} />
+      <Button label="Not now" look={ButtonLook.Secondary} onPress={onDecline} />
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
   body: { color: color.text2, fontFamily: face.body, ...prose(15), paddingBottom: space.s2 },
-  link: { color: color.text, fontFamily: face.body, fontSize: 14, textDecorationLine: 'underline', paddingBottom: space.s3 }
+  link: { color: color.text, fontFamily: face.body, fontSize: font.body, textDecorationLine: 'underline', paddingBottom: space.s3 }
 });

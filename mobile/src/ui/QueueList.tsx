@@ -64,13 +64,13 @@ export function QueueList({ rows, onEdit, onRemove }: Props) {
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 6, paddingHorizontal: space.s2, paddingBottom: 6 },
+  list: { gap: space.s2, paddingHorizontal: space.gutter, paddingBottom: space.s2 },
   card: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: space.s3, borderRadius: radius.lg, backgroundColor: color.input },
   locked: { opacity: 0.7 },
-  body: { flex: 1, gap: 2, paddingVertical: space.s2 },
-  text: { color: color.text, fontFamily: face.body, fontSize: font.md },
-  when: { color: color.statusInk, fontFamily: face.body, fontSize: font.sm },
-  input: { flex: 1, minHeight: 44, color: color.text, fontFamily: face.body, fontSize: font.md, paddingVertical: space.s2 },
+  body: { flex: 1, gap: space.s1, paddingVertical: space.s2 },
+  text: { color: color.text, fontFamily: face.body, fontSize: font.label },
+  when: { color: color.statusInk, fontFamily: face.body, fontSize: font.small },
+  input: { flex: 1, minHeight: 44, color: color.text, fontFamily: face.body, fontSize: font.label, paddingVertical: space.s2 },
   actions: { flexDirection: 'row' },
   button: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }
 });

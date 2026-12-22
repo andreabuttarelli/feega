@@ -1,35 +1,45 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { color, face, font, radius, space } from '../theme';
+import { TAP, color, radius, space, type } from '../theme';
 
 export enum ButtonLook {
   Primary = 'primary',
-  Quiet = 'quiet',
-  Link = 'link'
+  Secondary = 'secondary',
+  Plain = 'plain',
+  Danger = 'danger'
 }
 
 type Look = { box: object; text: object };
 
-const LABEL = { fontFamily: face.strong, fontSize: font.body };
-
 const LOOKS: Record<ButtonLook, Look> = {
-  [ButtonLook.Primary]: { box: { height: 44, backgroundColor: color.primary }, text: { ...LABEL, color: color.primaryInk } },
-  [ButtonLook.Quiet]: { box: { height: 44, backgroundColor: color.tile }, text: { ...LABEL, color: color.text } },
-  [ButtonLook.Link]: { box: { height: 32 }, text: { ...LABEL, fontFamily: face.body, fontSize: font.md, color: color.text2 } }
+  [ButtonLook.Primary]: { box: { backgroundColor: color.primary }, text: { color: color.primaryInk } },
+  [ButtonLook.Secondary]: { box: { backgroundColor: color.tile }, text: { color: color.text } },
+  [ButtonLook.Plain]: { box: {}, text: { color: color.text2 } },
+  [ButtonLook.Danger]: { box: { backgroundColor: color.tile }, text: { color: color.statusInk } }
 };
 
 type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean; icon?: ReactNode };
 
 export function Button({ label, onPress, look = ButtonLook.Primary, disabled = false, icon }: Props) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[styles.base, LOOKS[look].box, disabled && styles.disabled]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.base, LOOKS[look].box, pressed && styles.pressed, disabled && styles.disabled]}
+    >
       {icon}
-      <Text style={LOOKS[look].text as never}>{label}</Text>
+      <Text style={[type.label, LOOKS[look].text]}>{label}</Text>
     </Pressable>
   );
 }
 
+const PRESSED_OPACITY = 0.7;
+const DISABLED_OPACITY = 0.4;
+
 const styles = StyleSheet.create({
-  base: { borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4, flexDirection: 'row', gap: space.s2 },
-  disabled: { opacity: 0.4 }
+  base: { minHeight: TAP + space.s1, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4, flexDirection: 'row', gap: space.s2 },
+  pressed: { opacity: PRESSED_OPACITY },
+  disabled: { opacity: DISABLED_OPACITY }
 });

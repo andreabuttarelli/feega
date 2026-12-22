@@ -1,7 +1,7 @@
 import { Check, ChevronRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { color, face, font, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 
 export const TAP = 44;
 
@@ -31,12 +31,12 @@ export function SheetLabel({ text }: { text: string }) {
 
 const styles = StyleSheet.create({
   group: { gap: space.s2 },
-  empty: { color: color.text3, fontFamily: face.body, fontSize: font.sm, lineHeight: 21, textAlign: 'center', paddingVertical: space.s6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + 8, paddingHorizontal: space.s3, borderRadius: radius.group, backgroundColor: color.tile },
+  empty: { color: color.text3, fontFamily: face.body, fontSize: font.small, lineHeight: leading.b, textAlign: 'center', paddingVertical: space.s6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + 8, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.tile },
   pressed: { backgroundColor: color.lineStrong },
   disabled: { opacity: 0.5 },
-  text: { flex: 1, paddingVertical: space.s2, gap: 2 },
+  text: { flex: 1, paddingVertical: space.s2, gap: space.s1 },
   title: { color: color.text, fontFamily: face.body, fontSize: font.body },
-  note: { color: color.text3, fontFamily: face.body, fontSize: font.md, lineHeight: 18 },
-  label: { color: color.text3, fontFamily: face.strong, fontSize: font.sm, textTransform: 'uppercase', letterSpacing: 0.6, paddingTop: space.s2 }
+  note: { color: color.text3, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
+  label: { color: color.text3, fontFamily: face.strong, fontSize: font.small, textTransform: 'uppercase', letterSpacing: 0.6, paddingTop: space.s2 }
 });

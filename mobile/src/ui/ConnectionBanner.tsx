@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useApp } from '../app-state';
-import { color, face, space } from '../theme';
+import { color, face, font, leading, space } from '../theme';
 import { LinkState, MAY_BE_ASLEEP } from '../transport/reconnect';
 import { troubleOf } from './status-banner';
 
@@ -32,6 +32,6 @@ export function ConnectionBanner({ style }: { style?: ViewStyle }) {
 
 const styles = StyleSheet.create({
   bar: { backgroundColor: color.panel, borderBottomWidth: 1, borderBottomColor: color.statusBg, paddingHorizontal: space.s4, paddingVertical: space.s2, gap: space.s1, position: 'absolute', left: 0, right: 0, zIndex: 10 },
-  text: { color: color.statusInk, fontFamily: face.body, fontSize: 13, lineHeight: 18 },
-  action: { color: color.text, fontFamily: face.strong, fontSize: 13 }
+  text: { color: color.statusInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
+  action: { color: color.text, fontFamily: face.strong, fontSize: font.label }
 });

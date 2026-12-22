@@ -31,8 +31,8 @@ export function PlaceLine({ where, onOpen }: Props) {
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 32, marginHorizontal: space.s2, paddingHorizontal: space.s3, borderRadius: radius.lg },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 32, marginHorizontal: space.gutter, paddingHorizontal: space.s3, borderRadius: radius.lg },
   tap: { minHeight: 44 },
   dot: { width: 6, height: 6, borderRadius: radius.full },
-  text: { flex: 1, color: color.text3, fontFamily: face.body, fontSize: font.sm }
+  text: { flex: 1, color: color.text3, fontFamily: face.body, fontSize: font.small }
 });

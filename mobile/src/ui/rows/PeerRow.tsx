@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DETAIL_RULES } from '../../state/detail';
 import { ItemKind, PeerKind } from '../../transport/types';
-import { color, font, space } from '../../theme';
+import { color, font, leading, space } from '../../theme';
 import { Avatar } from '../Avatar';
 import { useRow, type RowProps } from './env';
 
@@ -40,9 +40,9 @@ export function PeerRow({ item }: RowProps<ItemKind.Peer>) {
 const styles = StyleSheet.create({
   peer: { alignItems: 'center', gap: space.s1 },
   line: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s2 },
-  label: { color: color.text2, fontSize: font.sm },
-  text: { maxWidth: '90%', color: color.text2, fontSize: font.md, lineHeight: 20, textAlign: 'center' },
-  run: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: space.s3 },
-  runText: { color: color.accent, fontSize: font.md, fontWeight: '600' }
+  who: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s2 },
+  label: { color: color.text2, fontSize: font.small },
+  text: { maxWidth: '90%', color: color.text2, fontSize: font.label, lineHeight: leading.b, textAlign: 'center' },
+  run: { flexDirection: 'row', alignItems: 'center', gap: space.s1, minHeight: 44, paddingHorizontal: space.s3 },
+  runText: { color: color.accent, fontSize: font.label, fontWeight: '600' }
 });

@@ -1,0 +1,62 @@
+import { useCallback, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBack, useHardwareBack } from '../../nav/use-back';
+import { color, space, type } from '../../theme';
+import { Header, Lead } from './Header';
+
+export enum Body {
+  Scroll = 'scroll',
+  Fixed = 'fixed'
+}
+
+type Props = {
+  title?: string;
+  lead?: Lead;
+  onBack?: () => boolean;
+  actions?: ReactNode[];
+  center?: ReactNode;
+  body?: Body;
+  footer?: ReactNode;
+  children: ReactNode;
+};
+
+export function Screen({ title, lead, onBack, actions, center, body = Body.Scroll, footer, children }: Props) {
+  const { top, bottom } = useSafeAreaInsets();
+  const { go, hasParent } = useBack();
+  const back = useCallback(() => (onBack?.() ?? false) || go(), [onBack, go]);
+  const shownLead = lead ?? (hasParent || onBack ? Lead.Back : Lead.None);
+  useHardwareBack(back);
+
+  const content =
+    body === Body.Scroll ? (
+      <ScrollView style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never">
+        {children}
+      </ScrollView>
+    ) : (
+      <View style={styles.fill}>{children}</View>
+    );
+
+  return (
+    <View style={[styles.root, { paddingTop: top }]}>
+      <Header title={shownLead === Lead.None ? title : undefined} lead={shownLead} onLead={back} actions={actions} center={center} />
+      {shownLead !== Lead.None && title && !center ? <Text style={styles.heading} numberOfLines={2}>{title}</Text> : null}
+      {body === Body.Scroll ? (
+        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {content}
+          {footer ? <View style={[styles.footer, { paddingBottom: Math.max(bottom, space.s4) }]}>{footer}</View> : null}
+        </KeyboardAvoidingView>
+      ) : (
+        content
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: color.panel },
+  fill: { flex: 1 },
+  heading: { ...type.large, paddingHorizontal: space.gutter, paddingBottom: space.s4 },
+  content: { paddingHorizontal: space.gutter, paddingTop: space.s2, paddingBottom: space.s8, gap: space.s6 },
+  footer: { paddingHorizontal: space.gutter, paddingTop: space.s3, gap: space.s2, backgroundColor: color.panel }
+});

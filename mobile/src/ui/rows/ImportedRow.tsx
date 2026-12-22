@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { turnsIn } from '../../state/fold-imported';
-import { color, face, font, radius, space } from '../../theme';
+import { color, face, font, leading, radius, space } from '../../theme';
 import { ItemKind, type Item } from '../../transport/types';
 import type { RowProps } from './env';
 
@@ -42,10 +42,10 @@ export function ImportedRow({ item }: RowProps<ItemKind.Imported>) {
 }
 
 const styles = StyleSheet.create({
-  block: { borderRadius: radius.group, backgroundColor: color.tile, overflow: 'hidden' },
+  block: { borderRadius: radius.lg, backgroundColor: color.tile, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, paddingHorizontal: space.s3 },
-  title: { flex: 1, color: color.text, fontFamily: face.strong, fontSize: font.sub },
-  count: { color: color.text3, fontFamily: face.body, fontSize: font.sm },
+  title: { flex: 1, color: color.text, fontFamily: face.strong, fontSize: font.body },
+  count: { color: color.text3, fontFamily: face.body, fontSize: font.small },
   body: { gap: space.s2, paddingHorizontal: space.s3, paddingBottom: space.s3 },
-  line: { color: color.text2, fontFamily: face.body, fontSize: font.md, lineHeight: 19 }
+  line: { color: color.text2, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m }
 });

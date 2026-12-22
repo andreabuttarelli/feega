@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
+import { radius } from '../theme';
 import { pixelField } from './pixels';
 
 const COLS = 18;
-const COVER_RADIUS = 28;
+const COVER_RADIUS = radius.lg;
 
 type Props = { seed: number; height: number; children?: React.ReactNode };
 

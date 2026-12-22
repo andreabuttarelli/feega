@@ -30,6 +30,6 @@ export function ChangesChip({ diffs }: { diffs: Diff[] }) {
 }
 
 const styles = StyleSheet.create({
-  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.input },
-  label: { color: color.text2, fontSize: font.md }
+  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.input },
+  label: { color: color.text2, fontSize: font.label }
 });

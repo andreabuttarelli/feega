@@ -66,15 +66,15 @@ function ContextSheet({ usage, model, tint, onClose }: SheetProps) {
 }
 
 const styles = StyleSheet.create({
-  tap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: TAP, minWidth: TAP, paddingHorizontal: space.s1, flexShrink: 0 },
-  percent: { color: color.text2, fontFamily: face.body, fontSize: font.md },
-  model: { color: color.text2, fontFamily: face.body, fontSize: font.sub },
+  tap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s1, minHeight: TAP, minWidth: TAP, paddingHorizontal: space.s1, flexShrink: 0 },
+  percent: { color: color.text2, fontFamily: face.body, fontSize: font.label },
+  model: { color: color.text2, fontFamily: face.body, fontSize: font.body },
   total: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  big: { color: color.text, fontFamily: face.strong, fontSize: font.card },
+  big: { color: color.text, fontFamily: face.strong, fontSize: font.title },
   bar: { flexDirection: 'row', height: 8, borderRadius: radius.full, overflow: 'hidden', backgroundColor: color.lineStrong },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP },
   swatch: { width: 10, height: 10, borderRadius: radius.full },
   name: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.body },
-  num: { color: color.text2, fontFamily: face.body, fontSize: font.sub },
+  num: { color: color.text2, fontFamily: face.body, fontSize: font.body },
   share: { width: 44, textAlign: 'right' }
 });

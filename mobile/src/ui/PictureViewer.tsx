@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { SentImage } from '../transport/types';
-import { color, face, font, space } from '../theme';
+import { color, face, font, leading, space } from '../theme';
 import { usePicture } from './use-picture';
 
 const MAX_ZOOM = 5;
@@ -84,8 +84,8 @@ export function PictureViewer({ chat, images, start, onClose }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000000' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingLeft: space.s4, paddingRight: space.s2 },
-  count: { color: color.text2, fontFamily: face.body, fontSize: font.md },
+  count: { color: color.text2, fontFamily: face.body, fontSize: font.label },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   page: { alignItems: 'center', justifyContent: 'center' },
-  reason: { padding: space.s6, color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: 22, textAlign: 'center' }
+  reason: { padding: space.s6, color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b, textAlign: 'center' }
 });
