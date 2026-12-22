@@ -13,7 +13,7 @@ const MODULES = process.env.PLACES_MODULES;
 const SHOTS = process.env.PLACES_SHOTS;
 const BASE_PORT = Number(process.env.PLACES_PORT ?? 4741);
 const READY_MS = 120_000;
-const SETTLE_MS = 700;
+const SETTLE_MS = Number(process.env.PLACES_SETTLE_MS ?? 700);
 const WIDTHS = [1440, 1024];
 const HEIGHT = 900;
 const SCHEMES = ['dark', 'light'];
@@ -109,7 +109,7 @@ async function proof(state, index) {
   try {
     const page = await browser.newPage({ viewport: { width: WIDTHS[0], height: HEIGHT } });
     const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
     await page.goto(url);
     await page.getByTestId('flows-mode').waitFor({ timeout: READY_MS });
     await skipOnboarding(page);
@@ -145,7 +145,7 @@ async function proof(state, index) {
       await expectAt(page, `${state}: reload on ${place}`, place, state);
     }
 
-    check(errors.length === 0, `${state}: no page error (${errors[0] ?? 'none'})`);
+    check(errors.length === 0, `${state}: no page error (${(errors[0] ?? 'none').split('\n').slice(0, 4).join(' | ')})`);
 
     if (SHOTS && !RELOAD_ONLY) {
       mkdirSync(SHOTS, { recursive: true });

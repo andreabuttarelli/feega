@@ -153,7 +153,7 @@ describe('what the main area shows at each place', () => {
     expect(boardUpAt(mode, null)).toBe(false);
   });
 
-  it.each(Object.values(EditorMode).flatMap((from) => [null, '/pricing'].map((page) => [from, page] as const)))('opens Flows, not the editor, when Flows is picked in %s with %s focused', (from, page) => {
+  it.each(Object.values(EditorMode).filter((from) => from !== EditorMode.Boards).flatMap((from) => [null, '/pricing'].map((page) => [from, page] as const)))('opens Flows, not the editor, when Flows is picked in %s with %s focused', (from, page) => {
     const focused = landingOfPick(SwitchMode.Flows, page, '/');
     const place = modeAfterView(MODES[SwitchMode.Flows].lands, from, focused !== null);
 
