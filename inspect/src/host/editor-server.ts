@@ -129,7 +129,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
       return;
     }
     const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK });
-    response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', ...FRAMING[origin], ...feegaHeaders(FeegaServer.Editor) }).end(html);
+    response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', 'origin-agent-cluster': '?1', ...FRAMING[origin], ...feegaHeaders(FeegaServer.Editor) }).end(html);
   });
 
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, HOST, resolve));

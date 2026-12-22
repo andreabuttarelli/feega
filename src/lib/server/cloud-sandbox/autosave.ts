@@ -1,7 +1,7 @@
 import { APP_DIR, GENERATED_DIRS } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { GithubSave } from './github-write';
-import { AUTOSAVE_REF_PREFIX, type Entry } from './save-out';
+import { AUTOSAVE_REF_PREFIX, GithubRefused, type Entry } from './save-out';
 import { holdBack, type Held } from './secrets';
 
 export const QUIET_MS = 60_000;
@@ -31,11 +31,16 @@ export type Autosave = {
 };
 
 export type SavedWork = {
+  orgId: string;
+  baseSha: string;
   autosave: Autosave;
   ref: string;
   lastSha: string | null;
   held: Held[];
   lastError: string | null;
+  visible?: { branch: string; sha: string; pullUrl: string | null } | null;
+  copy?: { path: string; expiresAtMs: number } | null;
+  alertedAtMs?: number | null;
 };
 
 export type SavedStore = { get: (projectId: string) => Promise<SavedWork | null>; put: (projectId: string, saved: SavedWork) => Promise<void> };
@@ -46,7 +51,7 @@ export type TickContext = {
   store: SavedStore;
   busy: Set<string>;
   nowMs: number;
-  project: { id: string; repo: string; baseSha: string; name: string };
+  project: { id: string; orgId: string; repo: string; baseSha: string; name: string };
 };
 
 export const freshAutosave = (savedTree: string | null, nowMs: number): Autosave => ({ seenTree: savedTree, changedAtMs: nowMs, dirtySinceMs: null, savedTree, savedAtMs: nowMs, failures: 0, retryAtMs: 0 });
@@ -78,6 +83,8 @@ const treeScript = (): string => [`cd ${APP_DIR}`, `git add -A -- . ${excludes()
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
 
+export const emptySaved = (orgId: string, baseSha: string, nowMs: number): SavedWork => ({ orgId, baseSha, autosave: freshAutosave(null, nowMs), ref: '', lastSha: null, held: [], lastError: null });
+
 export const resumeShaOf = (saved: SavedWork | null, fallback: string): string => saved?.lastSha ?? fallback;
 
 export function memorySaved(): SavedStore {
@@ -100,7 +107,7 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, lastError: null };
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
 }
 
 export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
@@ -114,7 +121,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     const tree = (await run(treeScript())).trim();
     const previous = await store.get(project.id);
     const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs);
-    const base: SavedWork = previous ?? { autosave: state, ref: '', lastSha: null, held: [], lastError: null };
+    const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: state, ref: '', lastSha: null, held: [], lastError: null };
     if (verdict !== Verdict.Save) {
       await store.put(project.id, { ...base, autosave: state });
 
@@ -124,7 +131,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     try {
       await store.put(project.id, await write(ctx, state, tree, previous));
     } catch (error) {
-      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof Error ? error.message : 'save failed' });
+      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof GithubRefused ? error.refusal : error instanceof Error ? error.message : 'save failed' });
     }
 
     return Verdict.Save;

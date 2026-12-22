@@ -9,18 +9,9 @@ In development, `feega-source-map` adds `data-feega-src="path/to/file.tsx:line:c
 
 ## Set it up
 
-Run in your project folder:
+Add the package as a dev dependency (`npm install -D feega-source-map`, `pnpm add -D feega-source-map`, …), then add the plugin to your config as shown below and restart the dev server. The package is [`feega-source-map` on npm](https://www.npmjs.com/package/feega-source-map).
 
-```bash
-npx feega init --dry-run   # show the changes
-npx feega init             # show them, ask, apply
-```
-
-`init` detects Vite or Next.js, adds the plugin to `vite.config.*` or wraps `next.config.*` with `withFeegaSource`, and adds `feega-source-map` to `devDependencies`. Running it again changes nothing. `-y` applies without asking.
-
-Then install dependencies (`npm install`, `pnpm install`, …) and restart the dev server. The package is [`feega-source-map` on npm](https://www.npmjs.com/package/feega-source-map).
-
-By hand, Vite:
+Vite:
 
 ```ts
 import { feegaSource } from 'feega-source-map/vite';

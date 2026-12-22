@@ -11,6 +11,11 @@ import { LeaseMove, leaseOf, warningIn } from './lease';
 import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
+import type { SavedStore } from './autosave';
+import type { Alert } from './backstop';
+import type { SavedSummary } from '$lib/cloud/saved-summary';
+import type { CopyStore } from './copy';
+import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
@@ -39,10 +44,14 @@ export type Deps = {
   region: string;
   baseSnapshotId?: string | null;
   saveOut?: (row: SandboxRow) => Promise<boolean>;
+  saved?: SavedStore;
+  copies?: CopyStore;
+  alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
+  github?: (orgId: string) => Promise<GithubSave | null>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
-export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; resumeSha?: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
 
 export enum Outcome {
   Refused = 'refused',
@@ -77,7 +86,7 @@ export enum Readiness {
   NoApp = 'ready-no-app'
 }
 
-export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null };
+export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -170,7 +179,9 @@ async function upgradeHost(deps: Deps, name: string): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
 }
 
-const brokeringOf = (deps: Deps, { githubToken, sha, project }: OpenInput): Brokering | null => (!deps.archive && githubToken && sha ? { token: githubToken, repo: project.repo, sha } : null);
+const fetchShaOf = ({ resumeSha, sha }: OpenInput): string | null => resumeSha ?? sha;
+
+const brokeringOf = (deps: Deps, input: OpenInput): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string } : null);
 
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
@@ -180,9 +191,9 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
   }
 
-  const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: input.sha as string }) } : null;
+  const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: fetchShaOf(input) as string }) } : null;
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: input.sha as string, hostPackage, appDir: input.appDir ?? null, archive })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, archive })], env, detached: true });
 }
 
 export enum Switched {
@@ -399,24 +410,33 @@ const DISCARD_OF: Record<StopCause, Discard> = {
   [StopCause.Stray]: Discard.Allow
 };
 
-const SAVES_FIRST: Record<StopCause, boolean> = {
-  [StopCause.User]: true,
-  [StopCause.Confirmed]: false,
-  [StopCause.Swap]: true,
-  [StopCause.Idle]: true,
-  [StopCause.Overdue]: true,
-  [StopCause.Expired]: true,
-  [StopCause.Capped]: true,
-  [StopCause.Restop]: false,
-  [StopCause.Stray]: false
+enum SaveMode {
+  Required = 'required',
+  Once = 'once',
+  Skip = 'skip'
+}
+
+const SAVE_MODE: Record<StopCause, SaveMode> = {
+  [StopCause.User]: SaveMode.Required,
+  [StopCause.Confirmed]: SaveMode.Once,
+  [StopCause.Swap]: SaveMode.Required,
+  [StopCause.Idle]: SaveMode.Required,
+  [StopCause.Overdue]: SaveMode.Required,
+  [StopCause.Expired]: SaveMode.Required,
+  [StopCause.Capped]: SaveMode.Required,
+  [StopCause.Restop]: SaveMode.Skip,
+  [StopCause.Stray]: SaveMode.Skip
 };
 
 async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<boolean> {
-  if (!deps.saveOut || !SAVES_FIRST[cause] || (await unsavedOf(deps, row)) === 0) {
+  const mode = SAVE_MODE[cause];
+  if (!deps.saveOut || mode === SaveMode.Skip || (await unsavedOf(deps, row)) === 0) {
     return true;
   }
 
-  return deps.saveOut(row);
+  const saved = await deps.saveOut(row);
+
+  return mode === SaveMode.Once || saved;
 }
 
 async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
@@ -570,10 +590,28 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   return (await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs })) ?? row;
 }
 
+async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
+  const saved = await deps.saved?.get(row.projectId);
+  if (!saved) {
+    return null;
+  }
+
+  const visible = saved.visible;
+
+  return {
+    linkUrl: visible ? `https://github.com/${row.repo}/tree/${visible.branch}` : null,
+    pullUrl: visible?.pullUrl ?? null,
+    savedAtMs: saved.autosave.savedAtMs,
+    failures: saved.autosave.failures,
+    error: saved.lastError,
+    copyUntilMs: saved.copy?.expiresAtMs ?? null
+  };
+}
+
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, saved: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
@@ -585,7 +623,7 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
   const app = running ? await readApp(deps, row) : null;
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null };
+  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, saved: running ? await savedSummaryOf(deps, row) : null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

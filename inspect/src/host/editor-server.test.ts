@@ -207,6 +207,12 @@ describe('the editor page and framing', () => {
     expect(headers.get('x-frame-options')).toBe('DENY');
   });
 
+  it('asks for its own agent cluster, apart from the app', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+
+    expect((await headersOf(server.url)).get('origin-agent-cluster')).toBe('?1');
+  });
+
   it('can be framed only by Feega when it is tunneled', async () => {
     server = await editorServer('.', 0, SocketOrigin.Tunneled);
     const headers = await headersOf(server.url);

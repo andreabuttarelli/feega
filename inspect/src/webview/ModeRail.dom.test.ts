@@ -27,12 +27,13 @@ describe('the mode rail', () => {
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual(SWITCH_SHOWN);
   });
 
-  it('orders Flows second after Design and Design system third', () => {
+  it('orders Editor, Flows, Boards, Design system, Data', () => {
     rail(SwitchMode.Design);
 
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual([
       SwitchMode.Design,
       SwitchMode.Flows,
+      SwitchMode.Boards,
       SwitchMode.DesignSystem,
       SwitchMode.Data
     ]);

@@ -3,7 +3,8 @@ import type { CellSize } from './canvas-layout';
 export enum CardState {
   Loading = 'loading',
   Waiting = 'waiting',
-  Failed = 'failed'
+  Failed = 'failed',
+  Unanswered = 'unanswered'
 }
 
 export enum Badge {

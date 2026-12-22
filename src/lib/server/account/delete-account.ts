@@ -5,6 +5,11 @@ export enum DeletionOutcome {
   TransferRequired = 'transfer_required'
 }
 
+export enum CancelResult {
+  Cancelled = 'cancelled',
+  AlreadyCancelled = 'already_cancelled'
+}
+
 export type DeletionResult = { outcome: DeletionOutcome; orgIds: string[] };
 
 export type Membership = { org_id: string; user_id: string; role: string };
@@ -12,7 +17,8 @@ export type Membership = { org_id: string; user_id: string; role: string };
 export type AccountDeps = {
   db: SupabaseClient;
   removePrefix: (bucket: string, prefix: string) => Promise<void>;
-  cancelAtPeriodEnd: (subscriptionId: string) => Promise<void>;
+  cancelAtPeriodEnd: (subscriptionId: string) => Promise<CancelResult>;
+  resumePlan: (subscriptionId: string) => Promise<void>;
 };
 
 const OWNER = 'owner';
@@ -49,17 +55,40 @@ async function readMembers(db: SupabaseClient, userId: string): Promise<Membersh
   return all.data ?? [];
 }
 
-async function cancelPlans(deps: AccountDeps, orgIds: string[]) {
+async function planIds(deps: AccountDeps, orgIds: string[]): Promise<string[]> {
   if (orgIds.length === 0) {
-    return;
+    return [];
   }
   const { data, error } = await (deps.db as unknown as SupabaseClient).from('billing_subscriptions').select('id').in('org_id', orgIds);
   if (error) {
     throw new Error(error.message);
   }
-  for (const subscription of (data ?? []) as { id: string }[]) {
-    await deps.cancelAtPeriodEnd(subscription.id);
+  return ((data ?? []) as { id: string }[]).map((subscription) => subscription.id);
+}
+
+async function resumeAll(deps: AccountDeps, subscriptionIds: string[]) {
+  for (const id of subscriptionIds) {
+    try {
+      await deps.resumePlan(id);
+    } catch (error) {
+      console.error('account deletion: could not resume plan', id, error);
+    }
   }
+}
+
+async function cancelPlans(deps: AccountDeps, subscriptionIds: string[]): Promise<string[]> {
+  const cancelledNow: string[] = [];
+  for (const id of subscriptionIds) {
+    try {
+      if ((await deps.cancelAtPeriodEnd(id)) === CancelResult.Cancelled) {
+        cancelledNow.push(id);
+      }
+    } catch (error) {
+      await resumeAll(deps, cancelledNow);
+      throw error;
+    }
+  }
+  return cancelledNow;
 }
 
 async function removeWithRetry(deps: AccountDeps, bucket: string, prefix: string) {
@@ -81,14 +110,16 @@ export async function deleteAccountWith(deps: AccountDeps, userId: string): Prom
     return { outcome: DeletionOutcome.TransferRequired, orgIds: plan.blockedOrgs };
   }
 
-  await cancelPlans(deps, plan.deleteOrgs);
+  const cancelledNow = await cancelPlans(deps, await planIds(deps, plan.deleteOrgs));
 
   const { data, error } = await deps.db.rpc('delete_account', { p_user: userId });
   if (error) {
+    await resumeAll(deps, cancelledNow);
     throw new Error(error.message);
   }
   const status = (data as { status?: string; org_ids?: string[] } | null)?.status;
   if (status === DeletionOutcome.TransferRequired) {
+    await resumeAll(deps, cancelledNow);
     return { outcome: DeletionOutcome.TransferRequired, orgIds: (data as { org_ids: string[] }).org_ids };
   }
 

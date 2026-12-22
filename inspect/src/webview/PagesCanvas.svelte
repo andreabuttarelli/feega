@@ -263,7 +263,7 @@
   const bounds = $derived(band.cards.length ? unionOf(withPlaceholders, band.bounds) : withPlaceholders);
   const recordedLines = $derived(recordedArrows(recorded.cards));
   const PLACEHOLDER_GAP = 400;
-  const placeholders = $derived(layoutRecorded(focus === null && swarm === null ? placeholdersFor(shownFlows.length, analyzing, mode) : [], { x: recorded.bounds?.x ?? layout.bounds.x, y: recorded.bounds ? recorded.bounds.y + recorded.bounds.height + PLACEHOLDER_GAP : layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, {}, {}));
+  const placeholders = $derived(layoutRecorded(focus === null && swarm === null && analyzing ? placeholdersFor(shownFlows.length, analyzing, mode) : [], { x: recorded.bounds?.x ?? layout.bounds.x, y: recorded.bounds ? recorded.bounds.y + recorded.bounds.height + PLACEHOLDER_GAP : layout.bounds.y + layout.bounds.height + RECORDED_OFFSET }, {}, {}));
   const placeholderLines = $derived(recordedArrows(placeholders.cards));
   const shown = $derived(Object.fromEntries(layout.frames.filter((f) => f.variant?.url || snapFor(snaps, f.key, f.target)).map((f) => [f.key, f.variant?.url ? { url: f.variant.url, capped: f.variant.capped } : { url: snapFor(snaps, f.key, f.target)!.url, capped: snapFor(snaps, f.key, f.target)!.capped || snapFor(snaps, f.key, f.target)!.height > f.height, geometry: snapFor(snaps, f.key, f.target)!.geometry }])));
   const unrendered = $derived([...failed, ...layout.frames.filter((f) => f.variant?.kind === NodeKind.State && f.variant.way === null && !cards.isCard(f)).map((f) => f.key)]);
@@ -1698,7 +1698,7 @@
     </div>
   {/snippet}
   {#snippet hud()}
-    {#if focus === null && shownFlows.length === 0 && swarm === null}<FlowsEmpty {onask} />{/if}
+    {#if focus === null && shownFlows.length === 0 && swarm === null && !analyzing}<FlowsEmpty {onask} {onrecord} />{/if}
     {#if playing && playFrame}<PlayView src={cards.srcOf(playFrame)!} title={`${externalLabel(playFrame.route)} · ${SIZES[playFrame.size].label}`} size={single ? pageView.device : playFrame.size} width={playFrame.width} onexit={() => (playing = null)} />{/if}
     {#if brokenLabel(cards.broken.length)}<button type="button" class="broken-count" title="Flows that cannot reach their state any more" data-testid="canvas-broken" onclick={showBroken}>{brokenLabel(cards.broken.length)}</button>{/if}
   {/snippet}

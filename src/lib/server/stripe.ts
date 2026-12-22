@@ -213,6 +213,10 @@ export async function cancelSubscriptionAtPeriodEnd(
   return { endsAt: sub.cancel_at ? new Date(sub.cancel_at * 1000).toISOString() : null };
 }
 
+export async function resumeSubscription(subscriptionId: string): Promise<void> {
+  await stripe().subscriptions.update(subscriptionId, { cancel_at_period_end: false });
+}
+
 /**
  * States that will never bill again on their own: Stripe has either ended the subscription or
  * given up collecting. `past_due` and `incomplete` stay out — those still recover on a retry, and

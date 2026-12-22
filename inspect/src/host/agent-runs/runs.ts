@@ -2,7 +2,7 @@ import { mergeThreeWay } from '../../../../packages/source-map/src/three-way';
 import { fileDiffOf } from '../change-diff';
 import type { RunStore, SavedRun } from './run-store';
 import { FileKind, RunStatus, type RunFile, type RunPullRequest, type RunView } from './run-view';
-import type { Checkout, Delta, Worktrees } from './worktrees';
+import type { Checkout, Delta, Leftover, Worktrees } from './worktrees';
 
 export type Applied = { ok: true } | { ok: false; reason: string };
 
@@ -39,6 +39,8 @@ const TITLE_MAX = 72;
 const COMMIT_SUBJECT_MAX = 72;
 const IGNORED_SHOWN = 3;
 const NOT_REVIEWABLE: RunStatus[] = [RunStatus.Working, RunStatus.Applying, RunStatus.Interrupted];
+const RECOVERED_AGENT = 'Agent';
+const RECOVERED_NOTE = 'Found again from git. Nothing remembered it, but its changes were kept.';
 const INTERRUPTED_NOTE = 'The host restarted while the agent was working. Nothing was started again.';
 
 const RESTORED_AS: Record<RunStatus, RunStatus> = {
@@ -128,7 +130,19 @@ export function agentRuns(deps: RunsDeps) {
     publish();
   };
 
-  async function adopted(saved: SavedRun): Promise<Row> {
+  const release = async (row: Row) => {
+    if (!(await deps.worktrees.held(row.checkout))) {
+      await drop(row);
+      return;
+    }
+
+    if (row.view.status === RunStatus.Working) {
+      Object.assign(row.view, { status: RunStatus.Interrupted, note: INTERRUPTED_NOTE });
+      publish();
+    }
+  };
+
+  async function adopted(saved: Omit<SavedRun, 'project'>): Promise<Row> {
     const lost = saved.status === RunStatus.Working && deps.alive?.(saved.chat) === false;
     const status = lost ? RunStatus.Interrupted : RESTORED_AS[saved.status];
     const row: Row = { checkout: saved.checkout, view: { id: saved.id, chat: saved.chat, agent: saved.agent, branch: saved.checkout.branch, prompt: saved.prompt, status, summary: saved.summary, plan: saved.plan, files: [], conflicts: [], note: lost ? INTERRUPTED_NOTE : saved.note, pr: saved.pr } };
@@ -228,7 +242,7 @@ export function agentRuns(deps: RunsDeps) {
     }
 
     if (found.delta.length === 0 && found.ignored.length === 0) {
-      await drop(row);
+      await release(row);
       return;
     }
 
@@ -347,7 +361,7 @@ export function agentRuns(deps: RunsDeps) {
   }
 
   async function closeAll(keeping: (view: RunView) => boolean = () => false) {
-    await Promise.all([...table.values()].filter((row) => !keeping(row.view)).map(drop));
+    await Promise.all([...table.values()].filter((row) => !keeping(row.view)).map(release));
     await sweep();
   }
 
@@ -355,7 +369,19 @@ export function agentRuns(deps: RunsDeps) {
     await restoring;
     const known = new Set([...table.keys()]);
     const stale = (await deps.worktrees.leftovers().catch(() => [])).filter((left) => !known.has(left.id));
-    await Promise.all(stale.map((left) => deps.worktrees.remove(left).catch(() => undefined)));
+    await Promise.all(stale.map(recovered));
+    table.size && publish();
+  }
+
+  async function recovered(left: Leftover) {
+    const checkout = await deps.worktrees.held(left);
+    if (!checkout) {
+      await deps.worktrees.remove(left).catch(() => undefined);
+      return;
+    }
+
+    const saved = { id: left.id, chat: '', agent: RECOVERED_AGENT, prompt: left.branch, status: RunStatus.Review, summary: '', plan: [], note: RECOVERED_NOTE, pr: null, checkout };
+    table.set(left.id, await adopted(saved));
   }
 
   return { begin, attach, began, ended, stopped, approve, reject, closeAll, sweep, restored: () => restoring, checkoutOf: (id: string) => table.get(id)?.checkout ?? null, show: publish, dirOf: (chat: string) => rowOfChat(chat)?.checkout.dir ?? null, enterable, list: () => [...table.values()].map((row) => row.view) };

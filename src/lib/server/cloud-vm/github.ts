@@ -99,7 +99,7 @@ type GrantRequest = { clientId: string; secret: string; code: string; send?: Sen
 
 export const grantOf = ({ clientId, secret, code, send = fetch, now = Date.now }: GrantRequest): Promise<Grant> => exchange({ client_id: clientId, client_secret: secret, code }, send, now);
 
-type KeeperOptions = { grant: Grant; app: { clientId: string; secret: string }; send?: Send; now?: Clock; onRenew?: (grant: Grant) => void };
+type KeeperOptions = { grant: Grant; app: { clientId: string; secret: string }; send?: Send; now?: Clock; onRenew?: (grant: Grant) => void | Promise<void> };
 
 export function keeperOf({ grant, app, send = fetch, now = Date.now, onRenew = () => {} }: KeeperOptions): Keeper {
   let held = grant;
@@ -107,7 +107,7 @@ export function keeperOf({ grant, app, send = fetch, now = Date.now, onRenew = (
 
   async function refresh() {
     held = await exchange({ client_id: app.clientId, client_secret: app.secret, grant_type: 'refresh_token', refresh_token: held.refreshToken }, send, now);
-    onRenew(held);
+    await onRenew(held);
     return held.token;
   }
 

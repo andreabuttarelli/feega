@@ -2,6 +2,7 @@
   import type { Component, Snippet } from 'svelte';
   import PenTool from '@lucide/svelte/icons/pen-tool';
   import Workflow from '@lucide/svelte/icons/workflow';
+  import Shapes from '@lucide/svelte/icons/shapes';
   import Database from '@lucide/svelte/icons/database';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Palette from '@lucide/svelte/icons/palette';
@@ -43,6 +44,7 @@
   const ICONS: Record<RailIcon, Component> = {
     [RailIcon.Design]: PenTool,
     [RailIcon.Flows]: Workflow,
+    [RailIcon.Boards]: Shapes,
     [RailIcon.Data]: Database,
     [RailIcon.Cms]: Database,
     [RailIcon.DesignSystem]: Palette,

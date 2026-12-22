@@ -11,7 +11,7 @@ export async function hubForOrg(orgId: string) {
   if (!app || !held) {
     return null;
   }
-  const onRenew = (grant: typeof held.grant) => void keepRenewed({ vault: team.orgVault, secret: team.secret, held, grant }).catch((error) => console.error('github grant not kept', error));
+  const onRenew = (grant: typeof held.grant) => keepRenewed({ vault: team.orgVault, secret: team.secret, held, grant }).catch((error) => console.error('github grant not kept', error));
 
   return github(keeperOf({ grant: held.grant, app, onRenew }));
 }
