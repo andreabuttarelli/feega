@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
-import { mergeThreeWay } from './three-way';
+import { mergeThreeWay } from './three-way.ts';
 
 export const VARIANTS_DIR = join('.feega', 'variants');
 const MANIFEST = 'manifest.json';
