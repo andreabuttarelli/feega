@@ -1,3 +1,4 @@
+import { insideFrame } from '../../npx/test/aim.mjs';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,12 +28,12 @@ const live = async (key: string) => {
   await frameOf(key).locator('iframe[data-ready=true]').waitFor({ state: 'attached', timeout: 30_000 }).catch(() => undefined);
   await page.waitForTimeout(2500);
 };
-const paddingIn = (key: string) => frameOf(key).locator('iframe').first().contentFrame().locator('#title').evaluate((el) => getComputedStyle(el).paddingLeft);
+const paddingIn = (key: string) => insideFrame(page, frameOf(key).locator('iframe').first()).locator('#title').evaluate((el) => getComputedStyle(el).paddingLeft);
 const paddings = async () => {
   const out: Record<string, string> = {};
   for (const key of KEYS) {
     await live(key);
-    out[key] = `${await paddingIn(key)}@${await frameOf(key).locator('iframe').first().contentFrame().locator('body').evaluate(() => innerWidth)}`;
+    out[key] = `${await paddingIn(key)}@${await insideFrame(page, frameOf(key).locator('iframe').first()).locator('body').evaluate(() => innerWidth)}`;
   }
   return out;
 };
@@ -57,7 +58,7 @@ await page.waitForTimeout(1500);
 
 const selectTitle = async (key: string) => {
   await live(key);
-  const box = (await frameOf(key).locator('iframe').first().contentFrame().locator('#title').boundingBox())!;
+  const box = (await insideFrame(page, frameOf(key).locator('iframe').first()).locator('#title').boundingBox())!;
   await page.mouse.click(box.x + 6, box.y + box.height / 2);
   await page.waitForTimeout(1500);
 };

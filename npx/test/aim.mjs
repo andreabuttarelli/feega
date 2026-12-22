@@ -7,16 +7,16 @@ const MAX_PANS = 4;
 const PAN_SETTLE_MS = 400;
 const GOAL_HEIGHT_SHARE = 0.35;
 
-export const onScreen = (box, frame) => ({
+const onScreen = (box, frame) => ({
   x: frame.x + box.x * frame.scale,
   y: frame.y + box.y * frame.scale,
   width: box.width * frame.scale,
   height: box.height * frame.scale
 });
 
-const pointIn = (box, position) => ({
-  x: box.x + (position?.x ?? box.width / 2),
-  y: box.y + (position?.y ?? box.height / 2)
+const pointIn = (box, scale, position) => ({
+  x: box.x + (position ? position.x / scale : box.width / 2),
+  y: box.y + (position ? position.y / scale : box.height / 2)
 });
 
 const boxInPage = (target) =>
@@ -58,7 +58,7 @@ const coverOf = (iframe, point) =>
   iframe.evaluate(
     (element, { at, card }) => {
       const top = document.elementFromPoint(at.x, at.y);
-      const own = element.closest(card);
+      const own = element.closest(card) ?? element;
 
       return top && own.contains(top) ? null : (top?.outerHTML.slice(0, 160) ?? 'the edge of the window');
     },
@@ -85,13 +85,13 @@ async function pan(page, point) {
   await page.waitForTimeout(PAN_SETTLE_MS);
 }
 
-export async function aimAt(page, iframe, target, position) {
+async function aimAt(page, iframe, target, position) {
   let covering = null;
   await scrollToTarget(target);
 
   for (let pans = 0; pans <= MAX_PANS; pans += 1) {
     const frame = await frameAtRest(iframe);
-    const inPage = pointIn(await boxInPage(target), position);
+    const inPage = pointIn(await boxInPage(target), frame.scale, position);
     const { x, y } = onScreen({ ...inPage, width: 0, height: 0 }, frame);
     covering = await coverOf(iframe, { x, y });
     if (covering === null) {
@@ -116,7 +116,7 @@ const POINTER_ACTIONS = {
 
 const isLocator = (value) => Boolean(value) && typeof value === 'object' && 'locator' in value;
 
-export function throughScale(page, iframe, target) {
+function throughScale(page, iframe, target) {
   return new Proxy(target, {
     get(owner, key) {
       const act = POINTER_ACTIONS[key];
@@ -140,3 +140,5 @@ export function throughScale(page, iframe, target) {
     }
   });
 }
+
+export const insideFrame = (page, iframe) => throughScale(page, iframe, iframe.contentFrame());

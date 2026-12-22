@@ -135,8 +135,7 @@ try {
   await check('text edit lands in the right file and undo restores it', async () => {
     const h1 = frame.locator('h1').first();
     await h1.click();
-    const box = await h1.boundingBox();
-    await page.mouse.dblclick(box.x + 20, box.y + box.height / 2);
+    await h1.dblclick();
     await frame.locator('[contenteditable]').first().waitFor({ timeout: 5000 });
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type(NEW_TITLE);

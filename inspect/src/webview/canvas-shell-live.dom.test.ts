@@ -54,6 +54,19 @@ describe('a canvas drawn from snapshots', () => {
   });
 });
 
+describe('the single view', () => {
+  it('mounts its page after the canvas was panned or zoomed', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 3000 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 3000 });
+    show([frameAt(0, '/p0')], () => 'http://x/p0', { startView: { scale: 2, x: 40, y: 40 }, still: { scale: 1, x: 0, y: 0 }, pinned: ['k0'], liveOnly: ['k0'] });
+    await settleView();
+    flushSync();
+
+    expect(liveKeys()).toEqual(['k0']);
+    expect(document.querySelector('[data-testid=shell]')!.classList.contains('moving')).toBe(false);
+  });
+});
+
 describe('the areas of a canvas', () => {
   it('carry no title: the browser tooltip would follow the pointer around', () => {
     const frames = [frameAt(0, '/p0')];

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro, openDesign, openPath, pageFrame, undo as pressUndo } from './intro.mjs';
+import { dismissIntro, openDesign, openLayers, openPath, pageFrame, undo as pressUndo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -56,6 +56,7 @@ const LOOP_DATA = /(sveltekit|react)-css/.test(APP);
 const SITE_LINKS = ['Download', 'Documentation', 'Community', 'Pricing'];
 const LINKS_FILE = /src\/(lib\/)?links\.(ts|js)$/;
 const DRAG_STEPS = 12;
+const ROOM_FOR_LAYERS_AND_CHAT = { width: 1900, height: 950 };
 const printed = [];
 
 const git = (...args) => execFileSync('git', ['-C', APP, ...args], { encoding: 'utf8' });
@@ -102,13 +103,14 @@ const check = async (name, run) => {
 const { cli, url } = await started();
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+  const page = await browser.newPage({ viewport: ROOM_FOR_LAYERS_AND_CHAT });
   await page.goto(url);
   const frame = pageFrame(page);
   await openDesign(page);
   await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
   await dismissIntro(page);
+  await openLayers(page);
   await page.waitForTimeout(SETTLE_MS);
   const undo = async () => {
     await pressUndo(page);
@@ -116,8 +118,7 @@ try {
   };
 
   const opened = async (locator) => {
-    const box = await locator.boundingBox();
-    await page.mouse.dblclick(box.x + 20, box.y + box.height / 2);
+    await locator.dblclick();
     await frame.locator('[contenteditable]').first().waitFor({ timeout: 5000 });
   };
 

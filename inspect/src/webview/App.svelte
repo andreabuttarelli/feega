@@ -2118,7 +2118,7 @@ import { canvasSurface } from './canvas-surface';
         return;
       }
       const typedPick = pickOfText(picked, source);
-      noteTalk({ kind: TalkKind.Edit, source: sourceText(source), text });
+      noteTalk({ kind: TalkKind.Edit, source, text });
       const kind = next && editorMode === EditorMode.Cms ? await nextKindOf(source) : null;
       if (editorMode === EditorMode.Cms && text === was) {
         kind && insertBlock(source, kind, Placement.After);

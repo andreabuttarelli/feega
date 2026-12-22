@@ -1,4 +1,4 @@
-import { throughScale } from './aim.mjs';
+import { insideFrame } from './aim.mjs';
 
 const ONBOARDING_MS = 10_000;
 const SIGN_IN_WAIT_MS = { darwin: 8000 };
@@ -41,9 +41,17 @@ export async function openDesign(page) {
   }
 }
 
+export async function openLayers(page) {
+  if (await page.getByTestId('layers').isVisible()) {
+    return;
+  }
+  await page.getByTestId('left-toggle').click();
+  await page.getByTestId('layers').waitFor();
+}
+
 const PAGE_FRAME = '[data-testid=pages-canvas] [data-key$="::desktop"] iframe:not([src*="feega-not-found"])';
 
-export const pageFrame = (page) => throughScale(page, page.locator(PAGE_FRAME), page.frameLocator(PAGE_FRAME));
+export const pageFrame = (page) => insideFrame(page, page.locator(PAGE_FRAME));
 
 const PATH_ATTEMPT_MS = 5000;
 const PATH_ATTEMPTS = 6;

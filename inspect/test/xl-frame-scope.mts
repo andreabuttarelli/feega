@@ -1,3 +1,4 @@
+import { insideFrame } from '../../npx/test/aim.mjs';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,7 +20,7 @@ symlinkSync(MODULES, join(root, 'node_modules'));
 const { page } = await openPanel(root, DARK);
 await page.setViewportSize({ width: 3200, height: 1200 });
 const frameOf = (key: string) => page.locator(`[data-testid=canvas-frame][data-key="${key}"]`);
-const inside = (key: string) => frameOf(key).locator('iframe').first().contentFrame();
+const inside = (key: string) => insideFrame(page, frameOf(key).locator('iframe').first());
 const source = () => readFileSync(join(root, 'src/routes/+page.svelte'), 'utf8');
 const live = async (key: string) => {
   const box = (await frameOf(key).boundingBox())!;
