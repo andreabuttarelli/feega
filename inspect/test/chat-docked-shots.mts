@@ -34,7 +34,8 @@ const panel = await openPanel(prepared(), DARK, undefined, {
   open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps)
 });
 const { page } = panel;
-page.on('pageerror', (error) => console.log('PAGEERROR', error.message));
+const pageErrors: string[] = [];
+page.on('pageerror', (error) => pageErrors.push(error.message));
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.waitForTimeout(800);
 
@@ -81,6 +82,37 @@ async function drag(from: { x: number; y: number }, to: { x: number; y: number }
 const header = (b: { x: number; y: number; width: number }) => ({ x: b.x + 80, y: b.y + 18 });
 
 
+
+const MENU_TRIGGERS = ['ai-agent-chip', 'ai-plus', 'ai-agent', 'ai-model-chip'];
+
+async function menusAbove(where: string, scope: string) {
+  for (const id of MENU_TRIGGERS) {
+    const trigger = page.locator(`${scope} [data-testid=${id}]`).first();
+    if ((await trigger.count()) === 0 || !(await trigger.isVisible()) || (await trigger.evaluate((el) => el.tagName)) === 'DIV') {
+      continue;
+    }
+    await trigger.click();
+    await page.waitForTimeout(600);
+    const covered = await page.evaluate(() => {
+      const menu = [...document.querySelectorAll('[data-popover-content], [data-dropdown-menu-content]')].find((el) => (el as HTMLElement).offsetParent !== null || getComputedStyle(el).position === 'fixed');
+      if (!menu) {
+        return 'no menu';
+      }
+      const box = menu.getBoundingClientRect();
+      const row = menu.querySelector('button, [role=menuitem]') ?? menu;
+      const at = row.getBoundingClientRect();
+      const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+      return hit && menu.contains(hit) ? 'ok' : `covered by ${hit?.className || hit?.tagName} (${Math.round(box.x)},${Math.round(box.y)})`;
+    });
+    if (covered !== 'ok') {
+      await shot(`menu-${where}-${id}`);
+    }
+    assert.equal(covered, 'ok', `${where}: ${id} menu is on top and clickable`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+  }
+}
+
 const pick = () => panel.pickAt('h1').catch(() => undefined);
 const mainBox = async () => (await page.locator('main').first().boundingBox())!;
 const state = (slug: string) => win(slug).getAttribute('data-state');
@@ -97,6 +129,7 @@ assert.ok(shrunk.width < full.width - 380, `canvas shrinks (${full.width} -> ${s
 assert.ok(Math.abs(shrunk.x - (docked.x + docked.width)) <= 2, 'canvas starts where the dock ends');
 await pick();
 await shot('1-docked-default');
+await menusAbove('docked', '[data-testid=chat-window][data-slug=ui-polisher]');
 
 console.log('another face swaps the docked chat');
 await open('copy-editor', `slow ${WORKS_MS}`, '[data-testid=rail-agent][data-slug=copy-editor][data-status=working]');
@@ -123,6 +156,7 @@ const floating = await box('ui-polisher');
 assert.ok(floating.x + floating.width <= 1440 - 300, `a floating window keeps clear of the properties bar: ${floating.x + floating.width}`);
 await pick();
 await shot('2-detached-window');
+await menusAbove('floating', '[data-testid=chat-window][data-state=floating]');
 await drag(header(floating), { x: 58, y: 300 });
 assert.equal(await state('ui-polisher'), 'docked-left', 'dragging to the edge docks it again');
 
@@ -172,6 +206,7 @@ assert.equal(rows[0], 'layout-fixer:needs-reply', `waiting chats first: ${rows}`
 assert.ok(rows.some((row) => row.startsWith('copy-editor')) && rows.some((row) => row.startsWith('ui-polisher')), `all chats listed: ${rows}`);
 assert.equal(await page.locator('[data-testid=expanded-preview] iframe').count(), 1);
 await shot('5-expanded');
+await menusAbove('expanded', '[data-testid=expanded-chat]');
 await page.locator('[data-testid=expanded-row][data-slug=layout-fixer]').click();
 await page.waitForTimeout(800);
 assert.equal(await page.locator('[data-testid=expanded-row][aria-current=true]').getAttribute('data-slug'), 'layout-fixer', 'clicking a chat opens it');
@@ -189,4 +224,5 @@ assert.equal(await page.locator('[data-testid=expanded-preview]').count(), 0, 't
 await shot('6-expanded-no-app');
 
 await panel.close();
+assert.deepEqual(pageErrors, [], 'no page errors');
 process.exit(0);

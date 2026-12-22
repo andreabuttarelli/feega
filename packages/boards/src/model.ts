@@ -3,10 +3,11 @@ export enum ItemKind {
   Image = 'image',
   Link = 'link',
   Doc = 'doc',
-  Frame = 'frame'
+  Frame = 'frame',
+  View = 'view'
 }
 
-export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string };
+export type Placement = { id: string; kind: ItemKind; x: number; y: number; w: number; h: number; author: string | null; source: string; name?: string };
 
 export type Item = Placement & { content: string };
 
@@ -26,6 +27,8 @@ export const isSafeId = (id: unknown): id is string => typeof id === 'string' &&
 
 const SAFE_SOURCE = /^[a-z0-9][a-z0-9-]{0,63}\.[a-z0-9]{1,5}$/;
 
+export const MAX_NAME = 80;
+
 const KINDS = new Set<string>(Object.values(ItemKind));
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -38,7 +41,9 @@ function placementOf(raw: any): Placement | null {
     return null;
   }
 
-  return { id: raw.id, kind: raw.kind, x: raw.x, y: raw.y, w: raw.w, h: raw.h, author: typeof raw.author === 'string' ? raw.author : null, source: raw.source };
+  const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, MAX_NAME) : '';
+
+  return { id: raw.id, kind: raw.kind, x: raw.x, y: raw.y, w: raw.w, h: raw.h, author: typeof raw.author === 'string' ? raw.author : null, source: raw.source, ...(name && { name }) };
 }
 
 export function parseLayout(text: string, fallbackTitle: string): Layout {
@@ -63,7 +68,7 @@ export function parseLayout(text: string, fallbackTitle: string): Layout {
 }
 
 export function serializeLayout(layout: Layout): string {
-  const rows = layout.items.map((item) => `    ${JSON.stringify({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, source: item.source })}`);
+  const rows = layout.items.map((item) => `    ${JSON.stringify({ id: item.id, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, source: item.source, ...(item.name && { name: item.name }) })}`);
   const body = rows.length ? `\n${rows.join(',\n')}\n  ` : '';
 
   return `{\n  "title": ${JSON.stringify(layout.title)},\n  "items": [${body}]\n}\n`;

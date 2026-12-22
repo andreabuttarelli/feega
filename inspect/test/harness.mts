@@ -74,6 +74,7 @@ import { commentsHost, type CommentsCloud } from '../src/host/comments.ts';
 import { appendDesignRule } from '../src/host/design-rule.ts';
 import { driftHost } from '../src/host/drift-host.ts';
 import { viewOf } from '../src/host/design-view.ts';
+import { driftExceptions } from '../src/host/design-config.ts';
 import { auditedPaths } from '../src/audit.ts';
 import { impeccableAudit } from '../src/host/design-audit/impeccable.ts';
 import { filesIn, wiringOf } from '../src/host/wiring.ts';
@@ -401,10 +402,15 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const swarmBox = mailbox({ send: (persona, action) => void reply({ kind: ToView.SwarmAct, persona, action }), waitMs: 20000 });
   const swarmBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, swarm: { next: swarmBox.next, act: swarmBox.act } });
 
-  const drift = driftHost({ root: appRoot, edits, post: reply, written: async () => undefined, designShown: () => designShown() });
+  const drift = driftHost({ root: () => appRoot, edits: () => edits, post: reply, written: async () => undefined, designShown: () => designShown() });
   const designShown = async () => {
-    reply({ kind: ToView.Design, items: viewOf(await edits.designScan()) });
-    await drift.show();
+    const { signal } = new AbortController();
+    const pass = await edits.designPass(await driftExceptions(appRoot), signal);
+    if (!pass) {
+      return;
+    }
+    reply({ kind: ToView.Design, items: viewOf(pass.items) });
+    await drift.show(pass, signal);
   };
   const agentMemory = memoryHost({ root: () => appRoot, chat: () => null, confirm: async () => false, now: Date.now, newId: () => randomUUID().slice(0, 8), waitMs: 1 });
   const routines = routineHost({ root: () => appRoot, wake: () => ({}) as never, ask: async (offer) => void (await asks?.propose(offer)) });

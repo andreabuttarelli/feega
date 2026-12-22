@@ -31,6 +31,7 @@ import { subagentTracker } from './subagents';
 import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
+import { modelSwitch } from './model-switch';
 import { answered, CANCELLED, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
 
@@ -218,6 +219,22 @@ export function aiChat(deps: AiChatDeps) {
 
   const subagents = subagentTracker(deps.now);
 
+  const switcher = modelSwitch({
+    chats: () => live().map((chat) => ({ id: chat.record.id, agent: chat.record.agent })),
+    configs: (id) => chats.get(id)?.record.configs ?? [],
+    moment: (id) => {
+      const chat = chats.get(id);
+
+      return { busy: chat?.busy ?? true, opening: chat?.opening ?? true, draining: chat?.draining ?? true, subagents: subagents.running(id) };
+    },
+    change: (id, config, value) => changeConfig(chats.get(id), config, value),
+    announce: (id, upgrade) => post({ kind: ToView.AiUpgrade, upgrade, chat: id }),
+    said: (id, text) => {
+      const chat = chats.get(id);
+      chat && deliver(chat, { kind: AgentEventKind.Notice, text });
+    }
+  });
+
   const postSubagents = () => post({ kind: ToView.Subagents, subagents: subagents.list() });
 
   const filed = new Map<string, string>();
@@ -322,7 +339,7 @@ export function aiChat(deps: AiChatDeps) {
   const snapshot = (chat: Chat | undefined, request?: string) =>
     post(
       chat
-        ? { kind: ToView.AiChat, request, chat: chat.record.id, agent: chat.record.agent, state: stateOf(chat), items: chat.record.items, modes: chat.record.modes, mode: chat.record.mode, configs: chat.record.configs, images: chat.live?.images ?? false, usage: chat.record.usage ?? null, queue: queueView(chat) }
+        ? { kind: ToView.AiChat, request, chat: chat.record.id, agent: chat.record.agent, state: stateOf(chat), items: chat.record.items, modes: chat.record.modes, mode: chat.record.mode, configs: chat.record.configs, images: chat.live?.images ?? false, usage: chat.record.usage ?? null, queue: queueView(chat), upgrade: switcher.view(chat.record.id) }
         : { kind: ToView.AiChat, request, chat: null, state: AiState.Idle, items: [], modes: [], mode: null, configs: [] }
     );
 
@@ -455,6 +472,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     if (event.kind === AgentEventKind.Config) {
       record.configs = onlyListed(event.options, deps.listed?.(record.agent) ?? null);
+      switcher.seen({ id: record.id, agent: record.agent });
     }
     if (event.kind === AgentEventKind.Usage) {
       const tokens = Math.max(0, event.used - (record.usage?.used ?? 0));
@@ -464,7 +482,7 @@ export function aiChat(deps: AiChatDeps) {
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
     post({ kind: ToView.AiEvent, event, chat: record.id });
     event.kind === AgentEventKind.Permission && postChats();
-    subagents.heard(record.id, event) && postSubagents();
+    subagents.heard(record.id, event) && (postSubagents(), void switchWhenIdle(chat));
     chat.writing = writing(chat.writing, event);
     if (isStep(event)) {
       atStep(chat);
@@ -495,6 +513,7 @@ export function aiChat(deps: AiChatDeps) {
       const after = chat.afterTurn;
       chat.afterTurn = null;
       after?.();
+      void switchWhenIdle(chat);
     }
   };
 
@@ -621,6 +640,7 @@ export function aiChat(deps: AiChatDeps) {
     if (!(await connect(chat))) {
       if (!chat.record.items.length) {
         chats.delete(chat.record.id);
+        switcher.forget(chat.record.id);
         active = rows()[0]?.id ?? null;
       }
       snapshot(request ? undefined : current(), request);
@@ -695,12 +715,16 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     const { body } = await bodyOf(chat, input);
+    const refs = await deps.images.save(input.images);
+    session.flush?.();
+    record.items = said(record.items, input.text, input.context, refs, input.by);
+    const sent = record.items.at(-1)!;
     const injected = await session.steer(await framed(chat, body), input.images);
     if (!injected) {
+      record.items = record.items.filter((item) => item !== sent);
+
       return false;
     }
-    const refs = await deps.images.save(input.images);
-    record.items = said(record.items, input.text, input.context, refs, input.by);
     record.updatedAt = deps.now();
     refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, data: input.images[i]!.data }));
     persist();
@@ -778,7 +802,21 @@ export function aiChat(deps: AiChatDeps) {
     return { reply: QUEUED_REPLY };
   }
 
+  async function switchWhenIdle(chat: Chat) {
+    if (!switcher.waiting(chat.record.id) || chat.busy || chat.opening || chat.draining) {
+      return;
+    }
+    chat.draining = true;
+    try {
+      await switcher.idle(chat.record.id);
+      await drain(chat);
+    } finally {
+      chat.draining = false;
+    }
+  }
+
   async function drain(chat: Chat) {
+    await switcher.between(chat.record.id);
     while ((chat.queue.length > 0 || chat.interrupted) && chat.live && !chat.busy) {
       const all = merged(chat.queue) ?? { text: RESUME_TEXT, context: null, images: [], files: [] };
       const brief = chat.interrupted ? [INTERRUPT_NOTE, all.brief].filter(Boolean).join('\n\n') : all.brief;
@@ -1029,6 +1067,7 @@ export function aiChat(deps: AiChatDeps) {
     const chat = created(def.provider as AcpId, { slug: def.slug, prompt: rolePrompt(def, agents), team: teamRoster(agents, def.slug) });
     if (!(await connect(chat))) {
       chats.delete(chat.record.id);
+      switcher.forget(chat.record.id);
       return `${def.name} could not start. Check that ${def.provider} is installed and signed in.`;
     }
     persist();
@@ -1282,23 +1321,41 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
-  async function setConfig(id: string, value: string, chatId?: string) {
-    const chat = target(chatId);
+  async function changeConfig(chat: Chat | undefined, id: string, value: string): Promise<string | null> {
     const option = chat?.record.configs.find((o) => o.id === id);
     if (!chat?.live || !option) {
-      return;
+      return NOT_STARTED;
     }
     try {
       await chat.live.setConfig(id, value);
     } catch (error) {
-      failed(error instanceof Error ? error.message : String(error), chat.record.id);
-      return;
+      return error instanceof Error ? error.message : String(error);
     }
     chat.record.chosen = { ...chat.record.chosen, [id]: value };
     chat.record.updatedAt = deps.now();
     persist();
     postChats();
     deps.configured(option.category, value);
+
+    return null;
+  }
+
+  async function setConfig(id: string, value: string, chatId?: string) {
+    const chat = target(chatId);
+    if (!chat?.live || !chat.record.configs.some((o) => o.id === id)) {
+      return;
+    }
+    const failure = await changeConfig(chat, id, value);
+    failure !== null && failed(failure, chat.record.id);
+  }
+
+  async function upgradeModel(chatId?: string) {
+    const chat = target(chatId);
+    if (!chat) {
+      return;
+    }
+    const ids = switcher.click(chat.record.id);
+    await Promise.all(ids.flatMap((id) => (chats.get(id) ? [switchWhenIdle(chats.get(id)!)] : [])));
   }
 
   function rename(id: string, title: string) {
@@ -1332,6 +1389,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     await halt(chat);
     chats.delete(id);
+    switcher.forget(id);
     persist();
     await deps.images.release(referenced());
     if (active === id) {
@@ -1449,6 +1507,7 @@ export function aiChat(deps: AiChatDeps) {
       }
     },
     setConfig,
+    upgradeModel,
     retry,
     prepare,
     setMode: async (id: string, chat?: string) => void (await target(chat)?.live?.setMode(id)),

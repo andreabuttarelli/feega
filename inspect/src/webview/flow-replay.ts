@@ -14,7 +14,7 @@ export type PageRect = { x: number; y: number; w: number; h: number };
 
 export type Toggle = { src: string | null; name: string; hit?: PageRect };
 
-export type ActResult = { ok: boolean; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
+export type ActResult = { ok: boolean; inner?: { selector: string; top: number; left: number }[]; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
 
 export type ExternalPicture = { png: string } | { error: string };
 

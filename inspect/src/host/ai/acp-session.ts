@@ -117,7 +117,8 @@ const CONNECTION_CLOSED = /connection closed/i;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<AgentSession> => {
-  const deps: AgentDeps = { ...given, emit: coalesced(given.emit) };
+  const emitter = coalesced(given.emit);
+  const deps: AgentDeps = { ...given, emit: emitter };
   const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...childEnvOf(process.env), ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
   const tools = new Map<string, ToolView>();
   const asking = new Map<string, (optionId: string | null) => void>();
@@ -400,6 +401,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     resumed: resumed !== null,
     images: takesImages,
     working: false,
+    flush: emitter.flush,
     seen: () => 0,
     send: async (prompt, images = []) => {
       try {

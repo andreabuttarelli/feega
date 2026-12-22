@@ -170,6 +170,8 @@
     return null;
   }
 
+  export const pictured = (key: string): boolean => imageOf(key) !== undefined;
+
   export function zoomStep(direction: 1 | -1) {
     step(direction);
   }

@@ -1,52 +1,14 @@
 import type { ModeView } from '../host/ai/agent-session';
+import { DEFAULT_ID, newer, parserOf, type Parsed } from '../host/ai/model-family';
 
 const SHORT_LIST = 5;
-const DEFAULT_ID = 'default';
-
-type Parsed = { family: string; version: number[]; variant: string | null };
-
-type Parser = (name: string) => Parsed | null;
-
-const versionOf = (text: string): number[] => text.split('.').map(Number);
-
-const FAMILY_THEN_VERSION = /^(\w+) (\d+(?:\.\d+)*)(?: \((.+)\))?$/;
-const VERSION_THEN_FAMILY = /^(\d+(?:\.\d+)*) (\w+)$/;
-
-const familyThenVersion: Parser = (name) => {
-  const found = FAMILY_THEN_VERSION.exec(name);
-
-  return found ? { family: found[1].toLowerCase(), version: versionOf(found[2]), variant: found[3] ?? null } : null;
-};
-
-const versionThenFamily: Parser = (name) => {
-  const found = VERSION_THEN_FAMILY.exec(name);
-
-  return found ? { family: found[2].toLowerCase(), version: versionOf(found[1]), variant: null } : null;
-};
-
-const PARSERS: Partial<Record<string, Parser>> = {
-  claude: familyThenVersion,
-  codex: versionThenFamily
-};
 
 export type Highlighted = { shown: ModeView[]; more: ModeView[] };
-
-const newer = (a: number[], b: number[]): boolean => {
-  const length = Math.max(a.length, b.length);
-  for (let i = 0; i < length; i++) {
-    const [x, y] = [a[i] ?? 0, b[i] ?? 0];
-    if (x !== y) {
-      return x > y;
-    }
-  }
-
-  return false;
-};
 
 const whole = (values: ModeView[]): Highlighted => ({ shown: values, more: [] });
 
 export const highlightModels = (provider: string | null, values: ModeView[], current: string): Highlighted => {
-  const parse = provider === null ? undefined : PARSERS[provider];
+  const parse = parserOf(provider);
   if (!parse || values.length <= SHORT_LIST) {
     return whole(values);
   }

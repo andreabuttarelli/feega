@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import { stampedTree, type Stamped } from './frame-tree';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { unfurl, type Fetch } from './unfurl';
-import { BOARDS_DIR, ItemKind, LAYOUT_FILE, isSafeId, nextSlot, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
+import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, isSafeId, nextSlot, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
 
-export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string };
+export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string };
 
-export type Patch = Partial<Box> & { content?: string; author?: string | null };
+export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string };
 
 export type Ask =
   | { op: 'list' }
@@ -29,6 +29,12 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
 const UNKNOWN_BOARD = 'This board does not exist';
 const UNSAFE = 'Unsafe id';
+
+const namedBy = (name: string | undefined): { name?: string } => {
+  const clean = name?.trim().slice(0, MAX_NAME);
+
+  return clean ? { name: clean } : {};
+};
 
 const fail = (reason: string): Reply => ({ ok: false, reason });
 
@@ -130,7 +136,7 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
   }
   const size = { w: input.w ?? spec.size.w, h: input.h ?? spec.size.h };
   const slot = nextSlot(layout.items);
-  const placed: Placement = { id, kind: input.kind, x: input.x ?? slot.x, y: input.y ?? slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? spec.ext}` };
+  const placed: Placement = { id, kind: input.kind, x: input.x ?? slot.x, y: input.y ?? slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? spec.ext}`, ...namedBy(input.name) };
   await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? input.content);
   await saveLayout(root, board, { ...layout, items: [...layout.items, placed] });
 
@@ -143,7 +149,9 @@ async function update(root: string, board: string, id: string, patch: Patch): Pr
   if (!layout || !placed) {
     return fail(layout ? 'This item does not exist' : UNKNOWN_BOARD);
   }
-  const next: Placement = { ...placed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author };
+  const { name: _old, ...unnamed } = placed;
+  const name = patch.name === undefined ? placed.name : patch.name.trim().slice(0, MAX_NAME);
+  const next: Placement = { ...unnamed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author, ...(name && { name }) };
   if (patch.content !== undefined) {
     if (!KINDS[placed.kind].valid(patch.content)) {
       return fail(`Invalid ${placed.kind} content`);

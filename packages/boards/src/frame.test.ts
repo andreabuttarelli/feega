@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FRAME_PRESETS, MAX_FRAME_EDGE, customSize, frameSource, sizeOfFrameSource, withFrameSize } from './frame';
+import { FRAME_PRESETS, MAX_FRAME_EDGE, customSize, frameSource, headingOfFrameSource, sizeOfFrameSource, withFrameSize } from './frame';
 
 describe('graphic frame source', () => {
   it('is a React component with a default export sized as asked', () => {
@@ -41,5 +41,15 @@ describe('graphic frame source', () => {
     const code = 'export default () => <div />';
 
     expect(withFrameSize(code, { w: 10, h: 10 })).toBe(code);
+  });
+
+  it('names a frame after its main heading', () => {
+    expect(headingOfFrameSource('<h1 style={{ margin: 0 }}>Simple pricing for <em>bright</em> ideas</h1>')).toBe('Simple pricing for bright ideas');
+    expect(headingOfFrameSource(frameSource({ w: 10, h: 10 }))).toBe('Headline');
+  });
+
+  it('gives no name when there is no readable heading', () => {
+    expect(headingOfFrameSource('<div />')).toBeNull();
+    expect(headingOfFrameSource('<h1>{title}</h1>')).toBeNull();
   });
 });

@@ -122,6 +122,13 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
         error !== null && deps.emit({ kind: AgentEventKind.Failed, reason: error });
       };
 
+      const refused = async (work: Promise<string | null>) => {
+        const error = await work;
+        if (error !== null) {
+          throw new Error(error);
+        }
+      };
+
       const steer = async (prompt: string, images: Picture[] = []): Promise<boolean> => {
         const { error, injected } = await asked((rid) => ({ op: Op.Steer, rid, prompt, images }));
 
@@ -148,7 +155,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
         ...(ready.steers && { steer }),
         answer: (id, optionId) => send(socket, { op: Op.Answer, id, optionId }),
         setMode: (id) => reported(request((rid) => ({ op: Op.Mode, rid, id }))),
-        setConfig: (id, value) => reported(request((rid) => ({ op: Op.Config, rid, id, value }))),
+        setConfig: (id, value) => refused(request((rid) => ({ op: Op.Config, rid, id, value }))),
         close: () => {
           closing = true;
           send(socket, { op: Op.Detach });

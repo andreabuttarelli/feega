@@ -4,12 +4,21 @@ import { describe, expect, it } from 'vitest';
 const zOf = (file: string, selector: string): number => {
   const css = readFileSync(new URL(file, import.meta.url), 'utf8');
   const block = css.match(new RegExp(`${selector.replace('.', '\\.')}\\s*\\{[^}]*\\}`))?.[0] ?? '';
-  return Number(block.match(/z-index:\s*(\d+)/)?.[1] ?? 0);
+  const value = block.match(/z-index:\s*([^;]+);/)?.[1]?.trim() ?? '0';
+  const token = value.match(/^var\((--[\w-]+)\)$/)?.[1];
+  const resolved = token ? readFileSync(new URL('./theme.css', import.meta.url), 'utf8').match(new RegExp(`${token}:\\s*(\\d+)`))?.[1] : value;
+  return Number(resolved ?? 0);
 };
 
 describe('menus open above the agent chat', () => {
   it('puts dropdown menus above the chat windows', () => {
     expect(zOf('./theme.css', '.dropdown-menu')).toBeGreaterThan(zOf('./ChatWindows.svelte', '.layer'));
+  });
+});
+
+describe('the agent menus open above the chat windows', () => {
+  it('puts the model, effort, provider and agent menus above the chat layer', () => {
+    expect(zOf('./AiPanel.svelte', ':global\\(.agent-menu\\)')).toBeGreaterThan(zOf('./ChatWindows.svelte', '.layer'));
   });
 });
 

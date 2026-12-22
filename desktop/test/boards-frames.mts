@@ -130,7 +130,7 @@ try {
   const boardFiles = () => { const dir = join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!); return readdirSync(dir).filter((n) => /\.(tsx|css)$/.test(n)).map((n) => readFileSync(join(dir, n), 'utf8')).join('\n'); };
   check(/#2f6bff/i.test(boardFiles()), 'a colour changed from Properties lands in the source files of the frame');
 
-  const layoutOf = () => JSON.parse(readFileSync(join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!, 'board.json'), 'utf8')).items as { kind: string; w: number; h: number; source: string }[];
+  const layoutOf = () => JSON.parse(readFileSync(join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!, 'board.json'), 'utf8')).items as { kind: string; w: number; h: number; source: string; name?: string }[];
   await page.locator('[data-testid=board-add-frame]').click();
   await page.locator('[data-testid=board-frame-w]').fill('800');
   await page.locator('[data-testid=board-frame-h]').fill('600');
@@ -180,6 +180,24 @@ try {
     console.log(await page.evaluate(() => document.body.innerText.slice(0, 600)));
   }
 
+
+  const treeRow = page.locator('[data-testid=board-items] [role=treeitem]').first();
+  check(((await treeRow.innerText()) ?? '').includes('Headline'), 'a new frame is named after its main heading in the tree');
+  await treeRow.dblclick();
+  await page.locator('[data-testid=frame-rename]').fill('Launch poster');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1200);
+  check(layoutOf().some((item) => item.name === 'Launch poster'), 'a double-click in the tree renames the frame');
+  await page.locator('[data-testid=label-name]').first().dispatchEvent('dblclick');
+  await page.locator('[data-testid=label-rename]').fill('Second name');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1200);
+  check(layoutOf().some((item) => item.name === 'Second name'), 'a double-click on the label above a frame renames it');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  check((await page.locator('[data-testid=right-bar]').innerText()).includes('did not load') === false, 'the right bar does not say the page did not load on a board');
+  check((await page.locator('[data-testid=board-state]').count()) === 1, 'the right bar shows the state of the board when nothing is selected');
   await app.close();
   const again2 = await launch();
   await again2.page.locator('[data-testid=flows-mode]').click();

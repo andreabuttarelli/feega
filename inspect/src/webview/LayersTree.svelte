@@ -41,9 +41,17 @@
     ontoggle: (flag: 'hidden' | 'locked', source: Source) => void;
     onfocus: (node: LayerNode) => void;
     ondelete: (source: Source, instance: number) => void;
+    onrename?: (id: string, name: string) => void;
   };
 
-  let { nodes, picked, selected, badge = '', lit = null, flags = {}, open, onselect, onhover, onopen, onmove, dragging, onusage, hidden, locked, ontoggle, oncontext, onadd, onfocus, ondelete }: Props = $props();
+  let { nodes, picked, selected, badge = '', lit = null, flags = {}, open, onselect, onhover, onopen, onmove, dragging, onusage, hidden, locked, ontoggle, oncontext, onadd, onfocus, ondelete, onrename }: Props = $props();
+
+  let renaming = $state<string | null>(null);
+
+  function finishRename(e: Event, node: LayerNode) {
+    renaming === null || (node.renameId && onrename?.(node.renameId, (e.currentTarget as HTMLInputElement).value));
+    renaming = null;
+  }
 
   const INDENT_PX = 12;
   const STATE_LABEL: Record<RowState, string> = { [RowState.Loading]: 'Reading…', [RowState.Failed]: "Can't read" };
@@ -216,7 +224,7 @@
     style={`padding-left:${8 + depth * INDENT_PX}px`}
     data-layer={id}
     onclick={(e) => choose(node, e)}
-    ondblclick={() => node.component && onfocus(node)}
+    ondblclick={() => (node.renameId && onrename ? (renaming = id) : node.component && onfocus(node))}
     onkeydown={(e) => onKey(e, node)}
     onpointerenter={() => onhover(visual(node) ? node.source : null, node.instance)}
     onpointerleave={() => onhover(null, 0)}
@@ -233,7 +241,12 @@
       <span class="twist tree-twist"></span>
     {/if}
     <svg class="type tree-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.833" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{@html ICON_SVG[iconOf(node)]}</svg>
-    <span class="name tree-name" class:component={node.component}>{node.name}</span>{#if badge && isPicked(node)}<span class="state-badge" data-testid="layer-state-badge">{badge}</span>{/if}
+    {#if renaming === id}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="name tree-name rename" value={node.name} aria-label="Frame name" data-testid="frame-rename" autofocus onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onblur={(e) => finishRename(e, node)} onkeydown={(e) => (e.key === 'Enter' && e.currentTarget.blur()) || (e.key === 'Escape' && ((renaming = null), e.stopPropagation()))} />
+    {:else}
+    <span class="name tree-name" class:component={node.component}>{node.name}</span>
+    {/if}{#if badge && isPicked(node)}<span class="state-badge" data-testid="layer-state-badge">{badge}</span>{/if}
     {#if node.state}<span class="row-state" data-testid="layer-state" data-state={node.state} title={node.note ?? ''}>{STATE_LABEL[node.state]}</span>{/if}
     {#if flagOf(node)}<span class="flag" data-testid="layer-problem" data-severity={flagOf(node)} title="Has a problem" aria-label="Has a problem"></span>{/if}
     {#if hiddenHere(node)}<span class="hidden-here" title="Hidden at this size" aria-label="Hidden at this size" data-hidden-here><EyeOff size={11} /></span>{/if}
@@ -308,6 +321,17 @@
     color: var(--ui-accent-ink);
     font-size: 10px;
     line-height: 14px;
+  }
+
+  .rename {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    color: inherit;
+    background: var(--ui-bg, #0f0f0f);
+    border: 1px solid var(--ui-border, #2c2c2c);
+    border-radius: 4px;
+    padding: 0 4px;
   }
 
   .name.component {

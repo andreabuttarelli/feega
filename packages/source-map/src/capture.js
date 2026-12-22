@@ -68,6 +68,7 @@ async function withLoadingVideos(doc, draw) {
 
 export async function captureTab(win, request, render) {
   const doc = win.document;
+  await doc.fonts?.ready;
   rebuildLayout(win);
   const element = selected(doc, request);
   const options = element ? { style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win);

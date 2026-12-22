@@ -32,7 +32,8 @@
 
   const defOf = (slug: string) => defs.find((def) => def.slug === slug) ?? null;
   const floating = $derived(windows.list.filter((one) => WINDOW_STATES[one.state].frame === Frame.Free || WINDOW_STATES[one.state].frame === Frame.Dock));
-  const rows = $derived(projectRows(chats, unread));
+  const branches = $derived(Object.fromEntries((trees.view?.trees ?? []).flatMap((row) => (row.path === null ? [] : [[row.path, row.branch]]))));
+  const rows = $derived(projectRows(chats, unread, branches));
   const expandedStore = $derived(windows.expanded ? windows.store(windows.expanded) : null);
   const ghost = $derived(snap === Side.None ? null : dockedRect(snap, area, windows.dockWidth));
 
