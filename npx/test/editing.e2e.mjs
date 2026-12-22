@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +57,8 @@ const SITE_LINKS = ['Download', 'Documentation', 'Community', 'Pricing'];
 const LINKS_FILE = /src\/(lib\/)?links\.(ts|js)$/;
 const DRAG_STEPS = 12;
 const FAIL_LINES = 12;
+const SHOT_NAME_LENGTH = 60;
+const ARTIFACTS = process.env.FEEGA_E2E_ARTIFACTS;
 const OUTLINES = { hover: '[data-testid=pages-canvas] .pick.aimed', picked: '[data-testid=pick-outline]' };
 const ROOM_FOR_LAYERS_AND_CHAT = { width: 1900, height: 950 };
 const printed = [];
@@ -89,6 +91,13 @@ function started() {
 }
 
 const results = [];
+let shooting = null;
+const keepShot = async (name) => {
+  if (ARTIFACTS && shooting) {
+    mkdirSync(ARTIFACTS, { recursive: true });
+    await shooting.screenshot({ path: join(ARTIFACTS, `${name.replace(/\W+/g, '-').slice(0, SHOT_NAME_LENGTH)}.png`) }).catch(() => undefined);
+  }
+};
 const ONLY = process.env.FEEGA_E2E_ONLY ? new RegExp(process.env.FEEGA_E2E_ONLY) : null;
 const check = async (name, run) => {
   if (ONLY && !ONLY.test(name)) {
@@ -98,6 +107,7 @@ const check = async (name, run) => {
     await run();
     results.push(`PASS ${name}`);
   } catch (error) {
+    await keepShot(name);
     results.push(`FAIL ${name}: ${String(error.message).split("\n").slice(0, FAIL_LINES).join(' | ')} @ ${String(error.stack).split("\n").find((l) => l.includes("editing.e2e"))}`);
   }
 };
@@ -106,6 +116,7 @@ const { cli, url } = await started();
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: ROOM_FOR_LAYERS_AND_CHAT });
+  shooting = page;
   await page.goto(url);
   const frame = pageFrame(page);
   await openDesign(page);
