@@ -57,6 +57,7 @@ afterEach(() => {
   docked && forget(docked);
   document.body.innerHTML = '';
   ai.agents = [];
+  ai.chats = [];
   ai.run = false;
   ai.runContext = null;
 });
@@ -86,6 +87,22 @@ describe('Ask agent from a selection', () => {
     expect(message.slug).toBe('designer');
     expect(store.chat).toBe(NEW_CHAT);
     expect(document.body.textContent).toContain(REPLY);
+  });
+});
+
+describe('Ask agent when the open chat belongs to another agent', () => {
+  it('never lands there: it starts a chat for the agent asked', () => {
+    const { sent } = open(AiState.Ready);
+    ai.chats = [{ id: OPEN_CHAT, agent: 'claude' as never, slug: 'developer', title: 'x', updatedAt: 0, running: false }];
+    aiRun('', [], SELECTION);
+    flushSync();
+
+    say('make it rounder');
+
+    const [message] = sentOf(sent);
+    expect(message.chat).toBeUndefined();
+    expect(message.run).toBe('claude');
+    expect(message.slug).toBe('designer');
   });
 });
 

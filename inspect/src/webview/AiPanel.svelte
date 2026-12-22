@@ -240,7 +240,8 @@
   const imageRow = $derived(imageRowView(store.images));
   const WORKTREE_ID_CHARS = 4;
   const asking = $derived(ai.run && store.agent !== null);
-  const startsChat = $derived(asking && busy);
+  const ownedElsewhere = $derived(slug != null && ai.chats.some((row) => row.id === store.chat && row.slug !== slug));
+  const startsChat = $derived(asking && (busy || ownedElsewhere));
   const runsHere = $derived(store.chat === null ? [] : ai.runs.filter((run) => run.chat === store.chat));
   $effect(() => {
     if (branch.view === null) {
