@@ -4,13 +4,14 @@ import { Column } from '../layout';
 import { color, space, type } from '../theme';
 import { Button } from './Button';
 import { Centered } from './Centered';
+import { Lead } from './kit/Header';
 import { Screen } from './kit/Screen';
 
 export function PurchaseDone() {
-  const open = () => router.replace('/projects');
+  const open = () => (router.replace('/projects'), true);
 
   return (
-    <Screen title="you're in" footer={<Button label="Open a project" onPress={open} />}>
+    <Screen title="you're in" lead={Lead.Back} onBack={open} footer={<Button label="Open a project" onPress={open} />}>
       <Centered width={Column.Form} style={styles.column}>
         <Text style={styles.line}>Your agents now work in the cloud. Open a project or connect one.</Text>
       </Centered>

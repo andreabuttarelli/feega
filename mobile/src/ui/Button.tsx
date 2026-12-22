@@ -16,7 +16,7 @@ const LOOKS: Record<ButtonLook, Look> = {
   [ButtonLook.Primary]: { box: { backgroundColor: color.primary }, text: { color: color.primaryInk } },
   [ButtonLook.Light]: { box: { backgroundColor: color.paper }, text: { color: color.paperInk } },
   [ButtonLook.Secondary]: { box: { backgroundColor: color.tile }, text: { color: color.text } },
-  [ButtonLook.Plain]: { box: {}, text: { color: color.text2 } },
+  [ButtonLook.Plain]: { box: { paddingHorizontal: space.s3 }, text: { color: color.text2 } },
   [ButtonLook.Danger]: { box: { backgroundColor: color.tile }, text: { color: color.statusInk } }
 };
 

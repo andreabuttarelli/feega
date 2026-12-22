@@ -15,5 +15,5 @@ export function QuietLinks({ links }: { links: QuietLink[] }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }
+  row: { flexDirection: 'row', justifyContent: 'center' }
 });
