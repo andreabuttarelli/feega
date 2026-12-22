@@ -178,19 +178,19 @@ Phone conventions used below, so rows stay short:
 
 | # | Ability | Desktop code | Host | State | Phone |
 |---|---|---|---|---|---|
-| S1 | Deck of proposals with agent, line, route, file count, PR link | `ReviewDeck.svelte`, `review-deck.ts` | `proposals-list`, `proposals` -> | Partly | Cards from `proposals` only. No file count, no PR |
+| S1 | Deck of proposals with agent, line, route, file count, PR link | `ReviewDeck.svelte`, `review-deck.ts` | Works | Partly | Seen on iPhone simulator: deck-04-card |
 | S2 | Run cards: a worktree run waiting for review appears in the deck with its summary, files (8, then "+n more") and PR | `deckOf`, `reviewableRuns`, `run-card.ts` | `agent-runs` -> | Missing | Same card |
-| S3 | Before and after of the page, route pager, hold to see before | `ReviewDeck.svelte` iframes | none: `variantUrl` is a desktop preview URL | Missing | Needs host to send reachable images (X3). Hold the card to see before |
-| S4 | Accept (right, button, `ArrowRight`) | `ondecide` in `App.svelte` | `proposal-accept`, `agent-run-approve` | Partly | Proposals yes, runs no |
-| S5 | Discard (left); on a card with several takes, discards all of them | `reviewed` in `App.svelte` | `proposal-discard`, `agent-run-reject` | Partly | Same |
-| S6 | Another version (down, `ArrowDown`) | `run-verdict.ts`, `askAiAbout` | `ai-send` to the run's chat | Missing | App throws. Send `Make another version of "<line>".` to the chat of the run. For a plain proposal, start a chat with that text |
-| S7 | Tweak (up, `ArrowUp`): open the work by hand, chat gets the proposal as context | `editTake`, `proposalContextOf` | `agent-run-enter` | Missing | SPEC maps up to "Another". Desktop maps up to Tweak and down to Another: follow the desktop. Phone Tweak opens the chat with context and draft, and does not switch the computer's checkout unless asked |
-| S8 | Decide later, move to the back (`L`) | `deferCard` | none | Missing | Button |
+| S3 | Before and after of the page, route pager, hold to see before | `ReviewDeck.svelte` iframes | Works | Missing | Seen, both pictures: deck-04-card |
+| S4 | Accept (right, button, `ArrowRight`) | `ondecide` in `App.svelte` | Works | Partly | Seen, file changed: deck-05-accepted-undo |
+| S5 | Discard (left); on a card with several takes, discards all of them | `reviewed` in `App.svelte` | Works | Partly | Seen: deck-08-discard-chip |
+| S6 | Another version (down, `ArrowDown`) | `run-verdict.ts`, `askAiAbout` | Works | Missing | Seen: deck-12-another |
+| S7 | Tweak (up, `ArrowUp`): open the work by hand, chat gets the proposal as context | `editTake`, `proposalContextOf` | Works | Missing | Seen: deck-13-tweak-sheet |
+| S8 | Decide later, move to the back (`L`) | `deferCard` | Works | Missing | Seen: deck-11-later |
 | S9 | 4 s undo window before accept or discard commits | `UNDO_WINDOW_MS` | none | Works | Same |
 | S10 | Drag with tilt, stamps, 90 px commit | `DRAG_COMMIT_PX` | none | Works | Same |
 | S11 | Several versions of one proposal (takes), pager | `card.takes` | `proposals` -> | Missing | Dots and swipe inside the card |
-| S12 | "n left", progress bar, empty state | `ReviewDeck.svelte` | none | Works | Same |
-| S13 | Badge with the number waiting | `swipe-badge` | `proposals` -> | Missing | Tab badge |
+| S12 | "n left", progress bar, empty state | `ReviewDeck.svelte` | Works | Works | Seen: deck-10-undone |
+| S13 | Badge with the number waiting | `swipe-badge` | Works | Missing | Seen: deck-11-later |
 | S14 | Overview panels: summary of the period, flows, routines, widgets | `SwipeOverlay.svelte` | `proposals` (`overview`), `flows`, `routines` | Missing | Below the deck, read-only |
 | S15 | Push for a new proposal | `phone-push.ts` | server | Missing | `PUSH.md` kind `proposal` |
 

@@ -1,4 +1,4 @@
-import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type Imported, type Item, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type Imported, type Item, type Pictures, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
 
@@ -189,9 +189,15 @@ export class Hub implements Transport {
     return 'chat' in result ? { chat: join(source.id, result.chat) } : result;
   }
 
-  async decide(proposalId: string, verdict: Verdict): Promise<void> {
+  async decide(proposalId: string, verdict: Verdict, say?: string): Promise<void> {
     const { source, local } = this.owner(proposalId);
 
-    return source.transport.decide(local, verdict);
+    return source.transport.decide(local, verdict, say);
+  }
+
+  async pictures(proposalId: string): Promise<Pictures> {
+    const { source, local } = this.owner(proposalId);
+
+    return source.transport.pictures(local);
   }
 }

@@ -1,4 +1,4 @@
-import { Route, type BoardRef, type Imported, type Item, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type BoardRef, type Imported, type Item, type Pictures, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 const NOT_CONNECTED = 'Connect a computer first.';
 
@@ -107,7 +107,11 @@ export class EmptyTransport implements Transport {
     throw new Error(NOT_CONNECTED);
   }
 
-  async decide(_id: string, _verdict: Verdict): Promise<void> {
+  async decide(_id: string, _verdict: Verdict, _say?: string): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async pictures(_id: string): Promise<Pictures> {
     throw new Error(NOT_CONNECTED);
   }
 }

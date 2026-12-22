@@ -11,5 +11,5 @@ export function verdictOfDrag(dx: number, dy: number): Verdict | null {
     return dx > 0 ? Verdict.Accept : Verdict.Discard;
   }
 
-  return dy < 0 ? Verdict.Redo : null;
+  return dy < 0 ? Verdict.Tweak : Verdict.Another;
 }

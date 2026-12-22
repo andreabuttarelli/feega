@@ -10,6 +10,8 @@ import {
   ToolState,
   UpgradePhase,
   Verdict,
+  CardKind,
+  type Pictures,
   type Attach,
   type BoardRef,
   type ChatSetup,
@@ -68,6 +70,11 @@ const PRICING_PREVIEW = { id: 'pv-pricing', title: 'Pricing', route: '/pricing',
 const PROPOSALS: Proposal[] = [
   {
     id: 'p-pricing',
+    kind: CardKind.Proposal,
+    chat: null,
+    files: 3,
+    added: 48,
+    removed: 31,
     agent: 'Claude Code',
     title: 'Why not cut the clicks from 3 to 1?',
     route: '/pricing',
@@ -82,6 +89,11 @@ const PROPOSALS: Proposal[] = [
   },
   {
     id: 'p-hero',
+    kind: CardKind.Proposal,
+    chat: null,
+    files: 2,
+    added: 9,
+    removed: 6,
     agent: 'Codex',
     title: 'Say what it does in the first line',
     route: '/',
@@ -96,6 +108,11 @@ const PROPOSALS: Proposal[] = [
   },
   {
     id: 'p-checkout',
+    kind: CardKind.Run,
+    chat: null,
+    files: 8,
+    added: 212,
+    removed: 97,
     agent: 'Claude Code',
     title: 'Offer Apple Pay first',
     route: '/checkout',
@@ -419,11 +436,18 @@ export class FixtureTransport implements Transport {
     return { chat: 'pricing' };
   }
 
-  async decide(proposalId: string, verdict: Verdict): Promise<void> {
+  async pictures(_proposalId: string): Promise<Pictures> {
+    const reason = { reason: 'Pictures need a connected computer.' };
+
+    return { before: reason, after: reason };
+  }
+
+  async decide(proposalId: string, verdict: Verdict, _say?: string): Promise<void> {
     const next: Record<Verdict, ProposalState> = {
       [Verdict.Accept]: ProposalState.Accepted,
       [Verdict.Discard]: ProposalState.Discarded,
-      [Verdict.Redo]: ProposalState.Redoing
+      [Verdict.Tweak]: ProposalState.Redoing,
+      [Verdict.Another]: ProposalState.Redoing
     };
     this.proposalStates.set(proposalId, next[verdict]);
   }

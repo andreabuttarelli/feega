@@ -8,11 +8,21 @@ import { color, face } from '../../src/theme';
 import { useLayout } from '../../src/ui/Centered';
 import { ProjectSwitch } from '../../src/ui/ProjectSwitch';
 import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
+import { DeckProvider, useDeck } from '../../src/ui/DeckProvider';
 import { Sidebar } from '../../src/ui/Sidebar';
 
 const TAB_BAR_HEIGHT = 76;
 
 export default function TabsLayout() {
+  return (
+    <DeckProvider>
+      <TabsWithBadge />
+    </DeckProvider>
+  );
+}
+
+function TabsWithBadge() {
+  const { waiting } = useDeck();
   const insets = useSafeAreaInsets();
   const { nav } = useLayout();
   const sidebar = nav === Nav.Sidebar;
@@ -47,7 +57,7 @@ export default function TabsLayout() {
           }}
         >
           <Tabs.Screen name="index" options={{ title: 'Chats', tabBarIcon: ({ color: tint, size }) => <Ionicons name="chatbubbles" color={tint as string} size={size} /> }} />
-          <Tabs.Screen name="swipes" options={{ title: 'Swipes', tabBarIcon: ({ color: tint, size }) => <Ionicons name="albums" color={tint as string} size={size} /> }} />
+          <Tabs.Screen name="swipes" options={{ title: 'Swipes', tabBarBadge: waiting > 0 ? waiting : undefined, tabBarBadgeStyle: { backgroundColor: color.primary, color: color.primaryInk, fontFamily: face.strong }, tabBarIcon: ({ color: tint, size }) => <Ionicons name="albums" color={tint as string} size={size} /> }} />
           <Tabs.Screen name="projects" options={{ title: 'Projects', tabBarIcon: ({ color: tint, size }) => <Ionicons name="folder" color={tint as string} size={size} /> }} />
         </Tabs>
         <ConnectionBanner style={{ bottom: sidebar ? 0 : TAB_BAR_HEIGHT + insets.bottom }} />

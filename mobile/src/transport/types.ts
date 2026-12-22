@@ -26,7 +26,13 @@ export enum ToolState {
 export enum Verdict {
   Accept = 'accept',
   Discard = 'discard',
-  Redo = 'redo'
+  Tweak = 'tweak',
+  Another = 'another'
+}
+
+export enum CardKind {
+  Proposal = 'proposal',
+  Run = 'run'
 }
 
 export enum ProposalState {
@@ -75,6 +81,11 @@ export type Queued = { id: string; text: string; atNextStep: boolean };
 
 export type Proposal = {
   id: string;
+  kind: CardKind;
+  chat: string | null;
+  files: number;
+  added: number | null;
+  removed: number | null;
   agent: string;
   title: string;
   route: string;
@@ -87,6 +98,10 @@ export type Proposal = {
   afterUrl: string;
   project: string;
 };
+
+export type Picture = { uri: string } | { reason: string };
+
+export type Pictures = { before: Picture; after: Picture };
 
 export type Item =
   | { kind: ItemKind.User; text: string }
@@ -183,7 +198,8 @@ export interface Transport {
   send(threadId: string, text: string, attach?: Attach): Promise<void>;
   start(text: string, target?: StartTarget, attach?: Attach): Promise<string>;
   proposals(): Promise<Proposal[]>;
-  decide(proposalId: string, verdict: Verdict): Promise<void>;
+  decide(proposalId: string, verdict: Verdict, say?: string): Promise<void>;
+  pictures(proposalId: string): Promise<Pictures>;
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
   stop(threadId: string): Promise<void>;
   unqueue(threadId: string, queuedId: string): Promise<void>;

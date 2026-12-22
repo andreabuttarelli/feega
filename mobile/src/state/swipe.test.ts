@@ -12,11 +12,11 @@ describe('verdictOfDrag', () => {
     expect(verdictOfDrag(-DRAG_COMMIT_PX, 10)).toBe(Verdict.Discard);
   });
 
-  it('asks for another version on up', () => {
-    expect(verdictOfDrag(5, -DRAG_COMMIT_PX)).toBe(Verdict.Redo);
+  it('tweaks on up, as the desktop deck does', () => {
+    expect(verdictOfDrag(5, -DRAG_COMMIT_PX)).toBe(Verdict.Tweak);
   });
 
-  it('does nothing on down', () => {
-    expect(verdictOfDrag(5, DRAG_COMMIT_PX)).toBeNull();
+  it('asks for another version on down, as the desktop deck does', () => {
+    expect(verdictOfDrag(5, DRAG_COMMIT_PX)).toBe(Verdict.Another);
   });
 });

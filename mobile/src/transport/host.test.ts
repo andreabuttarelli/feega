@@ -135,28 +135,112 @@ describe('HostTransport', () => {
     expect(sent).toEqual([{ kind: 'ai-send', text: 'make it blue', context: null, images: [], chat: 'c1' }]);
   });
 
-  it('lists proposals and decides them', async () => {
-    const { link, sent, hear } = fakeLink();
-    const transport = new HostTransport(link);
+  const ROW = { id: 'p1', agent: 'designer', project: 'app', route: '/', line: 'Fewer clicks', variant: 'v1', signal: { kind: 'commit', fingerprint: 'f' }, state: 'ready', at: 'now' };
+  const RUN = { id: 'r1', chat: 'c9', agent: 'Developer', branch: 'b', prompt: 'Add dark mode', status: 'review', summary: 'Adds dark mode.', plan: [], files: [{ path: 'src/a.ts', kind: 'modified', diff: { path: 'src/a.ts', added: 4, removed: 1, hunks: [] } }], conflicts: [], note: null, pr: null };
+
+  const deckOf = async (link: ReturnType<typeof fakeLink>, rows: unknown[] = [ROW], runs: unknown[] = [RUN], shape: unknown = { p1: { routes: ['/'], files: 2, added: 5, removed: 1 } }) => {
+    const transport = new HostTransport(link.link);
     const pending = transport.proposals();
-    hear({ kind: 'proposals', proposals: [{ id: 'p1', agent: 'designer', project: 'app', route: '/', line: 'Fewer clicks', variant: 'v1', signal: { kind: 'commit', fingerprint: 'f' }, state: 'ready', at: 'now' }] });
-    const [first] = await pending;
+    link.hear({ kind: 'proposals', proposals: rows, overview: { shape } });
+    link.hear({ kind: 'agent-runs', runs });
 
-    expect(first).toMatchObject({ id: 'p1', title: 'Fewer clicks', state: ProposalState.Ready, route: '/' });
+    return { transport, cards: await pending };
+  };
 
-    await transport.decide('p1', Verdict.Accept);
-    await transport.decide('p1', Verdict.Discard);
+  it('lists the proposals and the finished runs as cards, asking for both', async () => {
+    const link = fakeLink();
+    const { cards } = await deckOf(link);
 
-    expect(sent.slice(1)).toEqual([
-      { kind: 'proposal-accept', id: 'p1' },
-      { kind: 'proposal-discard', id: 'p1' }
-    ]);
+    expect(link.sent).toEqual([{ kind: 'proposals-list' }, { kind: 'ai-list' }]);
+    expect(cards.map((card) => card.id)).toEqual(['p1', 'r1']);
+    expect(cards[0]).toMatchObject({ title: 'Fewer clicks', state: ProposalState.Ready, route: '/', files: 2, added: 5, removed: 1 });
+    expect(cards[1]).toMatchObject({ files: 1, added: 4, removed: 1, chat: 'c9' });
   });
 
-  it('says Redo is not something the host can do yet', async () => {
-    const { link } = fakeLink();
+  it('leaves out a run that is still working', async () => {
+    const { cards } = await deckOf(fakeLink(), [], [{ ...RUN, status: 'working' }]);
 
-    await expect(new HostTransport(link).decide('p1', Verdict.Redo)).rejects.toThrow(/redo/i);
+    expect(cards).toEqual([]);
+  });
+
+  it('accepts a proposal and a run, and discards them, with the right messages', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    link.sent.length = 0;
+    const accepted = transport.decide('p1', Verdict.Accept);
+    link.hear({ kind: 'proposals', proposals: [] });
+    await accepted;
+    await transport.decide('r1', Verdict.Accept);
+    await transport.decide('p1', Verdict.Discard);
+    await transport.decide('r1', Verdict.Discard);
+
+    expect(link.sent).toEqual([{ kind: 'proposal-accept', id: 'p1' }, { kind: 'agent-run-approve', id: 'r1' }, { kind: 'proposal-discard', id: 'p1' }, { kind: 'agent-run-reject', id: 'r1' }]);
+  });
+
+  it('fails an accept when the computer refuses it, with its reason', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    const accepted = transport.decide('p1', Verdict.Accept);
+    link.hear({ kind: 'proposals', proposals: [ROW], refused: 'The page changed since the proposal was made.' });
+
+    await expect(accepted).rejects.toThrow('The page changed since the proposal was made.');
+  });
+
+  it('keeps waiting through a list that still holds the proposal', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    let done = false;
+    const accepted = transport.decide('p1', Verdict.Accept).then(() => (done = true));
+    link.hear({ kind: 'proposals', proposals: [ROW] });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(done).toBe(false);
+
+    link.hear({ kind: 'proposals', proposals: [] });
+    await accepted;
+  });
+
+  it('asks for another version with a plain message, without waiting', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    link.sent.length = 0;
+    await transport.decide('r1', Verdict.Another);
+
+    expect(link.sent).toEqual([{ kind: 'ai-send', text: 'Make another version of "Adds dark mode.".', context: null, images: [], chat: 'c9' }]);
+  });
+
+  it('sends a tweak as a message about the proposal and withdraws the proposal', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    link.sent.length = 0;
+    await transport.decide('p1', Verdict.Tweak, 'Less bold');
+
+    expect(link.sent.map((each: any) => each.kind)).toEqual(['ai-send', 'proposal-discard']);
+    expect(link.sent[0]).toMatchObject({ text: 'Less bold' });
+  });
+
+  it('refuses to tweak a card it never listed', async () => {
+    await expect(new HostTransport(fakeLink().link).decide('nope', Verdict.Tweak, 'x')).rejects.toThrow(/not in the deck/i);
+  });
+
+  it('collects the two pictures of a proposal over the connection', async () => {
+    const link = fakeLink();
+    const transport = new HostTransport(link.link);
+    const pending = transport.pictures('p1');
+    link.hear({ kind: 'proposal-picture', id: 'other', side: 'before', png: 'zzz' });
+    link.hear({ kind: 'proposal-picture', id: 'p1', side: 'after', png: 'QUJD' });
+    link.hear({ kind: 'proposal-picture', id: 'p1', side: 'before', reason: 'The app is not running on the computer.' });
+
+    expect(link.sent).toEqual([{ kind: 'proposal-pictures', id: 'p1' }]);
+    expect(await pending).toEqual({ before: { reason: 'The app is not running on the computer.' }, after: { uri: 'data:image/png;base64,QUJD' } });
+  });
+
+  it('fails the pictures when the computer refuses the request', async () => {
+    const link = fakeLink();
+    const pending = new HostTransport(link.link).pictures('p1');
+    link.hear({ kind: 'message-refused', of: 'proposal-pictures' });
+
+    await expect(pending).rejects.toThrow();
   });
 });
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Hub, inProject, projectNames, type Source } from './hub';
-import { EventKind, ProposalState, Route, Verdict, type Item, type Proposal, type Thread, type ThreadEvent, type Transport } from './types';
+import { CardKind, EventKind, ProposalState, Route, Verdict, type Item, type Proposal, type Thread, type ThreadEvent, type Transport } from './types';
 
 const thread = (id: string, project: string, updatedAt: number): Thread => ({ id, agent: 'claude', title: id, last: '', updatedAt, running: false, project });
 
-const proposal = (id: string, project: string): Proposal => ({ id, agent: 'designer', title: id, route: '/', summary: '', paths: [], pr: null, note: null, state: ProposalState.Ready, beforeUrl: '', afterUrl: '', project });
+const proposal = (id: string, project: string): Proposal => ({ id, kind: CardKind.Proposal, chat: null, files: 0, added: null, removed: null, agent: 'designer', title: id, route: '/', summary: '', paths: [], pr: null, note: null, state: ProposalState.Ready, beforeUrl: '', afterUrl: '', project });
 
 const fake = (threads: Thread[], proposals: Proposal[]) => {
   const calls: string[] = [];
@@ -18,6 +18,7 @@ const fake = (threads: Thread[], proposals: Proposal[]) => {
     start: async (text) => (calls.push(`start:${text}`), 'new'),
     proposals: async () => proposals,
     decide: async (id, verdict) => void calls.push(`decide:${id}:${verdict}`),
+    pictures: async (id) => (calls.push(`pictures:${id}`), { before: { reason: '' }, after: { reason: '' } }),
     answer: async (id, permission, option) => void calls.push(`answer:${id}:${permission}:${option}`),
     stop: async (id) => void calls.push(`stop:${id}`),
     unqueue: async (id, queued) => void calls.push(`unqueue:${id}:${queued}`),
@@ -64,6 +65,7 @@ const failing: Transport = {
   detail: () => () => undefined,
   setDetail: async () => undefined,
   decide: async () => undefined,
+  pictures: async () => ({ before: { reason: '' }, after: { reason: '' } }),
   roster: async () => ({ team: [], providers: [] }),
   setAgentState: async () => undefined,
   policy: () => () => undefined,
@@ -136,8 +138,9 @@ describe('Hub', () => {
     await hub.send('cloud|c1', 'hi');
     await hub.history('mac|c2');
     await hub.decide('cloud|p2', Verdict.Accept);
+    await hub.pictures('cloud|p2');
 
-    expect(b.calls).toEqual(['send:c1:hi', 'decide:p2:accept']);
+    expect(b.calls).toEqual(['send:c1:hi', 'decide:p2:accept', 'pictures:p2']);
     expect(a.calls).toEqual(['history:c2']);
   });
 

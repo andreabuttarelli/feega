@@ -1,5 +1,6 @@
+import { cardOfProposal, cardOfRun, messagesFor, reviewableRuns } from './deck';
 import type { Outbox } from './outbox';
-import { EventKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, ProposalState, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -24,23 +25,23 @@ const REFUSED_AS: Record<string, string> = {
   'files-find': 'Your computer would not run that file search.',
   boards: 'Your computer would not list the boards.',
   'import-list': 'Your computer would not list the conversations.',
-  'import-session': 'Your computer would not import that conversation.'
+  'import-session': 'Your computer would not import that conversation.',
+  'proposal-pictures': 'Your computer would not send the pictures of that proposal.'
 };
 
-const REDO_UNSUPPORTED = 'Redo needs the host to accept it: the editor protocol has no redo message yet.';
+const RUNS_WAIT_MS = 4000;
+const ACCEPT_WAIT_MS = 30_000;
+const PICTURES_WAIT_MS = 60_000;
+const NOT_IN_DECK = 'That card is not in the deck.';
+const NO_ANSWER = 'The computer did not answer.';
+const NO_PICTURE = 'No picture came back.';
+const PNG_URI = 'data:image/png;base64,';
 
 const TOOL_STATE: Record<string, ToolState> = {
   pending: ToolState.Running,
   running: ToolState.Running,
   done: ToolState.Done,
   failed: ToolState.Failed
-};
-
-const PROPOSAL_STATE: Record<string, ProposalState> = {
-  ready: ProposalState.Ready,
-  accepted: ProposalState.Accepted,
-  discarded: ProposalState.Discarded,
-  failed: ProposalState.Discarded
 };
 
 const diffsOf = (diffs: Wire[] | undefined): Diff[] => (diffs ?? []).map((diff) => ({ path: diff.path, before: diff.before ?? null, after: diff.after }));
@@ -141,21 +142,6 @@ const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
   'ai-queue': (message) => [{ kind: EventKind.Queue, queue: queueOf(message.queue) }],
   'ai-chat': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }, { kind: EventKind.Queue, queue: queueOf(message.queue ?? []) }]
 };
-
-const proposalOf = (row: Wire): Proposal => ({
-  id: row.id,
-  agent: row.agent,
-  title: row.line,
-  route: row.route,
-  summary: row.line,
-  paths: [],
-  pr: null,
-  note: null,
-  state: PROPOSAL_STATE[row.state] ?? ProposalState.Ready,
-  beforeUrl: '',
-  afterUrl: '',
-  project: row.project
-});
 
 export class HostTransport implements Transport {
   private lost = false;
@@ -387,15 +373,64 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'ai-upgrade-switch', chat: threadId });
   }
 
-  proposals(): Promise<Proposal[]> {
-    return this.ask({ kind: 'proposals-list' }, (message) => (message.kind === 'proposals' ? message.proposals.map(proposalOf) : undefined));
+  private waitFor<T>(answer: (message: Wire) => T | undefined, ms: number, onTimeout: () => T | Promise<T> | never): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const stop = this.link.listen((message) => {
+        const value = answer(message);
+        if (value === undefined) {
+          return;
+        }
+
+        done();
+        resolve(value);
+      });
+      const timer = setTimeout(() => (done(), Promise.resolve().then(onTimeout).then(resolve, reject)), ms);
+      const done = () => (stop(), clearTimeout(timer));
+    });
   }
 
-  async decide(proposalId: string, verdict: Verdict): Promise<void> {
-    if (verdict === Verdict.Redo) {
-      throw new Error(REDO_UNSUPPORTED);
+  private cards = new Map<string, Proposal>();
+
+  async proposals(): Promise<Proposal[]> {
+    const listed = this.ask({ kind: 'proposals-list' }, (message) => (message.kind === 'proposals' ? message : undefined));
+    const runs = this.ask({ kind: 'ai-list' }, (message) => (message.kind === 'agent-runs' ? (message.runs as Wire[]) : undefined));
+    const [rows, running] = await Promise.all([listed, Promise.race([runs, new Promise<Wire[]>((resolve) => setTimeout(() => resolve([]), RUNS_WAIT_MS))])]);
+    const shape: Wire = rows.overview?.shape ?? {};
+    const cards = [...rows.proposals.map((row: Wire) => cardOfProposal(row, shape[row.id])), ...reviewableRuns(running).map(cardOfRun)];
+    this.cards = new Map(cards.map((card) => [card.id, card]));
+
+    return cards;
+  }
+
+  async decide(proposalId: string, verdict: Verdict, say?: string): Promise<void> {
+    const known = this.cards.get(proposalId);
+    if (!known && (verdict === Verdict.Tweak || verdict === Verdict.Another)) {
+      throw new Error(NOT_IN_DECK);
     }
 
-    this.link.send({ kind: verdict === Verdict.Accept ? 'proposal-accept' : 'proposal-discard', id: proposalId });
+    const card = known ?? cardOfProposal({ id: proposalId, agent: '', project: '', route: '', line: '', state: 'ready' }, undefined);
+    const accepting = verdict === Verdict.Accept && card.kind === CardKind.Proposal;
+    const settled: Promise<Wire> | null = accepting ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
+    messagesFor(card, verdict, say).forEach((message) => this.link.send(message));
+
+    const answer = await settled;
+    if (answer?.refused) {
+      throw new Error(answer.refused);
+    }
+  }
+
+  pictures(proposalId: string): Promise<Pictures> {
+    const found: Partial<Record<'before' | 'after', Picture>> = {};
+    const answer = (message: Wire): Pictures | undefined => {
+      if (message.kind !== 'proposal-picture' || message.id !== proposalId) {
+        return undefined;
+      }
+
+      found[message.side as 'before' | 'after'] = message.png ? { uri: `${PNG_URI}${message.png}` } : { reason: message.reason ?? NO_PICTURE };
+
+      return found.before && found.after ? { before: found.before, after: found.after } : undefined;
+    };
+
+    return this.ask({ kind: 'proposal-pictures', id: proposalId }, answer);
   }
 }

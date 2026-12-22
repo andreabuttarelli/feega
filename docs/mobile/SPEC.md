@@ -18,7 +18,7 @@ Tabs are Chats and Swipes. Chat is the default. Swipes gets a badge with the rea
 Content, actions and states follow `inspect/src/webview/ReviewDeck.svelte` and `review-deck.ts`.
 
 - Card: agent, suggestion title ("Why not cut the clicks from 3 to 1?"), route, change summary, file count, before and after thumbnails. Tap a thumbnail to open it full screen.
-- Drag right: accept. Left: discard. Up: another version (the editor's Tweak and Another collapse into Another on a phone, there is no editor to tweak in). Same actions as buttons under the stack. Commit threshold 90 px, same as the deck (`DRAG_COMMIT_PX`).
+- Drag right: accept. Left: discard. Up: Tweak, with a message. Down: another version. Same actions as buttons under the stack. Commit threshold 90 px, same as the deck (`DRAG_COMMIT_PX`).
 - Stamps (ACCEPT, DISCARD, ANOTHER) fade in with the drag; the card tilts.
 - Accept and discard sit in a 4 s undo window before they reach the transport. Another version is sent at once.
 - Progress bar and "n of total". Empty state: "Nothing new right now".

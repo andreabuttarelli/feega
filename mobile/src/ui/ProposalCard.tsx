@@ -28,7 +28,7 @@ export function ProposalCard({ proposal }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>{proposal.title}</Text>
-      <Text style={styles.why}>{proposal.agent} · {proposal.route} · {proposal.paths.length} files</Text>
+      <Text style={styles.why}>{proposal.agent} · {proposal.route} · {proposal.files} {proposal.files === 1 ? 'file' : 'files'}</Text>
       <View style={styles.artifact}>
         <Preview beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} />
       </View>
