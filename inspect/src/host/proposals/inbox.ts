@@ -41,7 +41,11 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
     }
     const plan = await applyPlan(root(), proposal.variant);
 
-    return plan.ok ? plan.changes.map(({ path, before, after }) => ({ path, before, after })) : [];
+    if (!plan.ok) {
+      return [];
+    }
+
+    return Promise.all(plan.changes.map(async ({ path, after }) => ({ path, before: await read(join(root(), path)), after })));
   }
 
   async function accept(id: string): Promise<Applied> {

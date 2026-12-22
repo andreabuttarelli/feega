@@ -120,7 +120,7 @@ export class Deck {
     if (!entry) {
       return UndoStep.Nothing;
     }
-    if (entry.decision === Decision.Yes && !KIND_RULES[entry.card.kind].yesUndoable) {
+    if (!this.undoable(entry)) {
       return UndoStep.CannotUndo;
     }
 
@@ -144,6 +144,15 @@ export class Deck {
     this.cards = [entry.card, ...this.cards];
 
     return UndoStep.Undone;
+  }
+
+  private undoable(entry: Entry): boolean {
+    const rule = KIND_RULES[entry.card.kind];
+    if (entry.decision === Decision.Later) {
+      return true;
+    }
+
+    return entry.decision === Decision.Yes ? rule.yesUndoable : rule.noUndoable;
   }
 
   private send(card: DeckCard, decision: Decision): void {

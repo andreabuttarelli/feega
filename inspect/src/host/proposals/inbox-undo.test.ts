@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -79,6 +79,16 @@ describe('undoing a decision', () => {
     expect(await inbox.undo('d1')).toEqual({ ok: true });
 
     expect(() => readFileSync(join(root, '.feega/views/team.json'))).toThrow();
+  });
+
+  it('undo of a yes deletes a file the proposal created, it does not leave it empty', async () => {
+    const { root, inbox, variant } = await project();
+    await writeOverride(root, variant, 'src/New.svelte', '<p>New</p>\n');
+    await inbox.accept('p1');
+
+    await inbox.undo('p1');
+
+    expect(existsSync(join(root, 'src/New.svelte'))).toBe(false);
   });
 
   it('has nothing to undo for a proposal that was never decided', async () => {
