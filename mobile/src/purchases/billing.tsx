@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { Reach } from '../account';
@@ -92,6 +93,12 @@ export function BillingProvider({ children }: { children: ReactNode }) {
 
     return () => clearTimeout(timer);
   }, [orgId, session, attempt]);
+
+  useEffect(() => {
+    const watch = AppState.addEventListener('change', (state) => state === 'active' && void refresh());
+
+    return () => watch.remove();
+  }, [refresh]);
 
   const retry = useCallback(() => {
     setPackages(null);

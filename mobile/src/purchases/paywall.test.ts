@@ -77,3 +77,9 @@ describe('plans before sign in', () => {
     expect(guest(PurchaseMode.Store, null)).toBe(PaywallView.Loading);
   });
 });
+
+describe('a plan that arrives after a failure', () => {
+  it('sells and forgets the earlier problem', () => {
+    expect(paywallViewOf({ plan: none, mode: PurchaseMode.Store, offered: 3, signedIn: true, gaveUp: false, planProblem: PlanFetch.Missing })).toBe(PaywallView.Sell);
+  });
+});

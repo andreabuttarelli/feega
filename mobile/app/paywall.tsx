@@ -8,7 +8,8 @@ import { LEGAL } from '../src/legal';
 import { useBilling } from '../src/purchases/billing';
 import { hoursOf } from '../src/purchases/credit-plan';
 import { PaywallView } from '../src/purchases/paywall';
-import { PLAN_NAMES, billedOf, ticksOf } from '../src/purchases/plan-copy';
+import { noteOf } from '../src/purchases/paywall-note';
+import { KNOWN_CREDITS, PLAN_NAMES, billedOf, multipleOf, ticksOf } from '../src/purchases/plan-copy';
 import { useOffer } from '../src/purchases/use-offer';
 import { CloudStep } from '../src/start/cloud-step';
 import { useCloud } from '../src/start/use-cloud';
@@ -19,16 +20,8 @@ import { Mark } from '../src/ui/Mark';
 import { PurchaseDone } from '../src/ui/PurchaseDone';
 import { Lead } from '../src/ui/kit/Header';
 import { Screen } from '../src/ui/kit/Screen';
+import { FinePrint } from '../src/ui/FinePrint';
 import { QuietLinks, type QuietLink } from '../src/ui/QuietLinks';
-
-const NOTES: Partial<Record<PaywallView, string>> = {
-  [PaywallView.ManagedOnWeb]: 'Your team’s credit plan is managed on the web.',
-  [PaywallView.ManagedInStore]: 'Your team has Feega Cloud.',
-  [PaywallView.OwnerOnly]: 'Only the team owner can buy a credit plan. Ask them.',
-  [PaywallView.Hidden]: 'Feega Cloud isn’t available right now.',
-  [PaywallView.NotOpen]: 'Feega Cloud isn’t open yet.',
-  [PaywallView.Unreachable]: 'Can’t reach Feega.'
-};
 
 const FAILED: ReadonlySet<PaywallView> = new Set([PaywallView.Hidden, PaywallView.NotOpen, PaywallView.Unreachable]);
 const BUYABLE: ReadonlySet<PaywallView> = new Set([PaywallView.Sell, PaywallView.SignInToBuy]);
@@ -36,7 +29,7 @@ const BUYABLE: ReadonlySet<PaywallView> = new Set([PaywallView.Sell, PaywallView
 const MARK_SIZE = 28;
 const TICK = 18;
 const TITLE_SIZE = 26;
-const FIGURE_SIZE = 44;
+const FIGURE_SIZE = 36;
 const PANEL_RADIUS = 20;
 const SEGMENT_RADIUS = 14;
 const PRICE_SIZE = 28;
@@ -51,7 +44,6 @@ export default function Paywall() {
   const cloud = useCloud();
   const [chosen, setChosen] = useState<string | null>(null);
   const [bought, setBought] = useState(false);
-  const [shownNote, setShownNote] = useState('');
   const { selected, offer } = useOffer(chosen);
   const was = useRef(view);
   const costs = plan?.costs;
@@ -69,13 +61,15 @@ export default function Paywall() {
   }
 
   const index = Math.max(0, packages.findIndex((item) => item.identifier === selected?.identifier));
-  const creditsOf = (at: number) => (packages[at] && costs ? costs.planCredits[packages[at].product.identifier] ?? null : null);
+  const creditsOf = (at: number) => (packages[at] ? costs?.planCredits[packages[at].product.identifier] ?? KNOWN_CREDITS[packages[at].product.identifier] ?? null : null);
   const credits = creditsOf(index);
   const hours = costs && credits ? hoursOf(credits, costs) : null;
+  const baseCredits = creditsOf(0);
+  const multiple = index > 0 && credits && baseCredits && credits > baseCredits ? multipleOf(credits, baseCredits) : null;
   const trialHours = offer?.trial && costs ? hoursOf(costs.trialCredits, costs) : null;
-  const ticks = ticksOf({ index, credits, baseCredits: creditsOf(0), trialHours });
+  const ticks = ticksOf({ index, credits, baseCredits, trialHours });
   const billed = billedOf(selected?.product.subscriptionPeriod ?? null);
-  const line = note || shownNote || (FAILED.has(view) ? NOTES[view] ?? '' : '');
+  const line = noteOf(view, note);
   const failed = FAILED.has(view) || Boolean(note);
 
   const leave = () => (router.canGoBack() ? false : (router.replace('/'), true));
@@ -87,19 +81,16 @@ export default function Paywall() {
     }
 
     if (!BUYABLE.has(view) || !selected) {
-      setShownNote(NOTES[view] ?? '');
       retry();
       return;
     }
 
-    setShownNote('');
     view === PaywallView.SignInToBuy ? router.push('/login') : void buy(selected);
   };
 
   const links: QuietLink[] = [
-    ...(failed ? [{ label: 'Try again', onPress: retry }] : []),
     { label: 'Restore', onPress: () => void restore() },
-    { label: 'Terms of Use (EULA)', onPress: open(LEGAL.eula) },
+    { label: 'Terms of Use', onPress: open(LEGAL.eula) },
     { label: 'Privacy', onPress: open(LEGAL.privacy) }
   ];
 
@@ -115,12 +106,13 @@ export default function Paywall() {
       {offer && billed ? <Text style={styles.renews}>Renews {billed}, cancel any time</Text> : null}
       <Button size={ButtonSize.Large} label={busy ? 'One moment' : cloud.step === CloudStep.Open && !BUYABLE.has(view) ? 'Open Feega Cloud' : offer?.button ?? 'Subscribe'} onPress={press} />
       {line ? <Text style={styles.problem} accessibilityRole="alert">{line}</Text> : null}
-      <QuietLinks links={links} />
+      {failed ? <QuietLinks links={[{ label: 'Try again', onPress: retry }]} /> : null}
+      <FinePrint links={links} />
     </>
   );
 
   return (
-    <Screen lead={Lead.Back} onBack={leave} center={<Mark size={MARK_SIZE} />} footer={footer}>
+    <Screen lead={Lead.Back} onBack={leave} overlay={<Mark size={MARK_SIZE} />} footer={footer}>
       <Centered width={Column.Form} style={styles.column}>
         <Text style={styles.title}>Your agents, always on</Text>
         <View style={styles.panel}>
@@ -137,10 +129,13 @@ export default function Paywall() {
                   );
                 })}
               </View>
-              {hours ? (
+              {credits ? (
                 <View>
-                  <Text style={styles.figure}>{hours} {plural(hours)}</Text>
-                  <Text style={styles.unit}>of cloud machine a month, or AI</Text>
+                  <View style={styles.figureRow}>
+                    <Text style={styles.figure}>{credits.toLocaleString()} credits</Text>
+                    {multiple ? <Text style={styles.pill}>{multiple}</Text> : null}
+                  </View>
+                  {hours ? <Text style={styles.unit}>about {hours} {plural(hours)} of cloud machine a month, or AI</Text> : null}
                 </View>
               ) : null}
               <View style={styles.ticks}>
@@ -162,15 +157,17 @@ export default function Paywall() {
 }
 
 const styles = StyleSheet.create({
-  column: { flex: 0, gap: space.s6 },
+  column: { flex: 1, gap: space.s6 },
   title: { ...type.body, fontSize: TITLE_SIZE, lineHeight: TITLE_SIZE + space.s2, color: color.bright, textAlign: 'center' },
-  panel: { gap: space.s6, padding: space.s4, borderRadius: PANEL_RADIUS, backgroundColor: color.card },
+  panel: { flex: 1, gap: space.s6, padding: space.s4, borderRadius: PANEL_RADIUS, backgroundColor: color.card },
   segments: { flexDirection: 'row', padding: space.s1, borderRadius: SEGMENT_RADIUS, backgroundColor: color.panel },
   segment: { flex: 1, alignItems: 'center', paddingVertical: space.s3, borderRadius: SEGMENT_RADIUS - space.s1 },
   segmentOn: { backgroundColor: color.lineStrong },
   segmentText: { ...type.body, fontFamily: face.strong, color: color.text3 },
   segmentTextOn: { color: color.bright },
   figure: { ...type.large, fontFamily: face.body, fontSize: FIGURE_SIZE, lineHeight: FIGURE_SIZE + space.s2, color: color.bright },
+  figureRow: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
+  pill: { ...type.label, color: color.accent, backgroundColor: color.accentSoft, paddingHorizontal: space.s3, paddingVertical: space.s1, borderRadius: radius.full, overflow: 'hidden' },
   unit: { ...type.body, color: color.bright },
   ticks: { gap: space.s3 },
   tick: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
