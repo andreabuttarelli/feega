@@ -44,3 +44,31 @@ export async function fetchAccount(api: Api, online: () => boolean = deviceOnlin
     return { reach: online() ? Reach.Unreachable : Reach.Offline };
   }
 }
+
+export enum Deletion {
+  Deleted = 'deleted',
+  SignInAgain = 'sign-in-again',
+  NeedsNewOwner = 'needs-new-owner',
+  Failed = 'failed'
+}
+
+const HTTP_FORBIDDEN = 403;
+const HTTP_CONFLICT = 409;
+const CONFIRM_WORD = 'DELETE';
+
+export async function deleteMyAccount(api: Api): Promise<Deletion> {
+  try {
+    const reply = await api.send(`${api.base}/api/v1/me/account`, { method: 'DELETE', headers: { authorization: `Bearer ${api.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ confirm: CONFIRM_WORD }) });
+    if (reply.ok) {
+      return Deletion.Deleted;
+    }
+
+    if (reply.status === HTTP_FORBIDDEN) {
+      return Deletion.SignInAgain;
+    }
+
+    return reply.status === HTTP_CONFLICT ? Deletion.NeedsNewOwner : Deletion.Failed;
+  } catch {
+    return Deletion.Failed;
+  }
+}

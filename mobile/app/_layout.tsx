@@ -29,6 +29,7 @@ function Routes() {
       <Stack.Protected guard={gate === Gate.App}>
         <Stack.Screen name="settings" options={{ title: 'settings', headerTitleStyle: { fontFamily: 'BdoGrotesk-Semibold' } }} />
         <Stack.Screen name="paywall" options={{ title: '', presentation: 'modal' }} />
+        <Stack.Screen name="delete-account" options={{ title: '' }} />
       </Stack.Protected>
       <Stack.Protected guard={gate === Gate.App}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

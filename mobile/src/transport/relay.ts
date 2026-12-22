@@ -13,7 +13,7 @@ export type SocketTarget = { url: string; alternates?: string[]; headers?: Recor
 
 type Reply = { ok: boolean; status: number; headers: Headers; json: () => Promise<any> };
 
-export type Send = (url: string, init: { method?: string; headers: Record<string, string>; redirect?: 'manual' }) => Promise<Reply>;
+export type Send = (url: string, init: { method?: string; headers: Record<string, string>; redirect?: 'manual'; body?: string }) => Promise<Reply>;
 
 export type Api = { base: string; token: string; send: Send };
 
