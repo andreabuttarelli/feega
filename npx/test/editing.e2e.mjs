@@ -363,7 +363,9 @@ try {
     await until(page, () => clipWritten(diffText()));
     const diff = diffText();
     assert.ok(clipWritten(diff), `clip written:\n${diff}`);
-    const clip = await frame.locator('h1').first().evaluate((h) => getComputedStyle(h).webkitBackgroundClip);
+    const clipOf = () => frame.locator('h1').first().evaluate((h) => getComputedStyle(h).webkitBackgroundClip);
+    await until(page, async () => (await clipOf()) === 'text');
+    const clip = await clipOf();
     assert.equal(clip, 'text', 'the page shows the clipped text');
     await page.waitForTimeout(SETTLE_MS);
     await section.locator('[data-row="text-fill-0"] button[aria-label="Remove fill"]').click();
