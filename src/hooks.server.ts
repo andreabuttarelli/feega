@@ -31,7 +31,7 @@ if (TURNSTILE_FAULT) {
 
 type CookieToSet ={ name: string; value: string; options: CookieOptions };
 
-const SESSION_COOKIE_NAME = `sb-${new URL(publicEnv.PUBLIC_SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+const SESSION_COOKIE_NAME = `sb-${new URL(publicEnv.PUBLIC_SUPABASE_URL!).hostname.split('.')[0]}-auth-token`;
 const SESSION_COOKIE_PREFIX = `${SESSION_COOKIE_NAME}.`;
 const BASE64_COOKIE_PREFIX = 'base64-';
 const BASE64_URL = /^[A-Za-z0-9_-]*$/;
@@ -122,7 +122,7 @@ export const handle: Handle = sequence(cors, hostRedirect, marketingRedirect, cs
   syncSignedInHint(event.cookies, event.url.hostname, hasSessionCookie ? Session.Present : Session.Absent);
   const requestBearer = bearerTokenOf(event.request);
   const source = sessionSourceOf(event.request, event.url);
-  event.locals.supabase = markRlsScoped(createServerClient(publicEnv.PUBLIC_SUPABASE_URL, publicEnv.PUBLIC_SUPABASE_ANON_KEY, {
+  event.locals.supabase = markRlsScoped(createServerClient(publicEnv.PUBLIC_SUPABASE_URL!, publicEnv.PUBLIC_SUPABASE_ANON_KEY!, {
     ...(requestBearer ? { global: { headers: { Authorization: `Bearer ${requestBearer}` } } } : {}),
     cookies: {
       getAll: () => (source === SessionSource.Cookie ? validSessionCookies(event.cookies.getAll()) : []),

@@ -5,6 +5,7 @@ export enum GithubRefusal {
   Protected = 'protected',
   Exists = 'exists',
   Moved = 'moved',
+  Missing = 'missing',
   Other = 'other'
 }
 
@@ -83,6 +84,7 @@ const REFUSAL_OUTCOME: Record<GithubRefusal, Exclude<SaveOutcome, SaveOutcome.Sa
   [GithubRefusal.Protected]: SaveOutcome.Protected,
   [GithubRefusal.Exists]: SaveOutcome.Failed,
   [GithubRefusal.Moved]: SaveOutcome.Moved,
+  [GithubRefusal.Missing]: SaveOutcome.Failed,
   [GithubRefusal.Other]: SaveOutcome.Failed
 };
 

@@ -7,7 +7,7 @@ import { ToView, type ViewMessage } from '../messages';
 import { flowsHost } from './flows-host';
 import type { CachedSnap } from './flows-cache';
 import { emptyFlowLayout } from './flow-layout-file';
-import { FlowAudience, StepKind, newNote, serializeFlow, type Flow } from './flow-record';
+import { FlowAudience, PictureStore, StepKind, newNote, serializeFlow, type Flow } from './flow-record';
 
 const flow: Flow = { name: 'F', slug: 'f', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, box: null, image: 'f/01.webp' }] };
 const OPENING_BUDGET_BYTES = 256 * 1024;
@@ -167,6 +167,24 @@ describe('flowsHost at opening', () => {
     await h.showChanged();
 
     expect(await snapshot()).toEqual(before);
+  });
+});
+
+describe('flowsHost cache pictures', () => {
+  it('keeps a picture taken for the cache out of the repo and shows it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'flows-pics-'));
+    const { host: h, posted } = await host(dir);
+    await mkdir(join(root, '.feega', 'flows'), { recursive: true });
+    await writeFile(join(root, '.feega', 'flows', 'f.json'), serializeFlow({ ...flow, steps: [{ ...flow.steps[0], image: '' }] }));
+    const before = await readFile(join(root, '.feega', 'flows', 'f.json'), 'utf8');
+
+    await h.save(flow, [{ path: 'f/01.webp', data: PICTURE_DATA }], PictureStore.Cache);
+
+    expect(await readFile(join(root, '.feega', 'flows', 'f.json'), 'utf8')).toBe(before);
+    expect(await readdir(join(root, '.feega', 'flows'))).toEqual(['f.json']);
+    const shown = posted.filter((m) => m.kind === ToView.Flows).at(-1) as { flows: { images: Record<string, string> }[] };
+    expect(Object.keys(shown.flows[0].images)).toEqual(['f/01.webp']);
+    await rm(dir, { recursive: true, force: true });
   });
 });
 

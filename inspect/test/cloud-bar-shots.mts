@@ -7,7 +7,7 @@ import { GitHost, GitState, ToView, type GitView } from '../src/messages.ts';
 const SHOTS = process.env.SHOTS_DIR!;
 const APP = process.env.INSPECT_APP_ROOT!;
 const PROJECT = '33333333-3333-4333-8333-333333333333';
-const WIDTHS = [1440, 1024];
+const WIDTHS = [1440, 1024, 390];
 const HEIGHT = 900;
 const BAR_PX = 36;
 mkdirSync(SHOTS, { recursive: true });
@@ -43,10 +43,25 @@ for (const [themeName, theme] of [['dark', DARK]] as const) {
       const barShown = await page.locator('[data-testid=cloud-save-bar]').count();
       const before = (await page.locator('main').first().boundingBox())!;
       await page.screenshot({ path: join(SHOTS, `${themeName}-${width}-${name}.png`) });
+      if (name === 'saved' && width !== 390) {
+        await page.getByRole('tab', { name: 'Changes' }).or(page.getByText('Changes', { exact: true }).first()).first().click();
+        const line = page.locator('[data-testid=git-cloud-line]');
+        await line.waitFor({ timeout: 5000 });
+        await page.waitForFunction(() => /Saved to GitHub, 2 min ago/.test(document.querySelector('[data-testid=git-cloud-line]')?.textContent ?? ''), null, { timeout: 5000 });
+        await page.screenshot({ path: join(SHOTS, `${themeName}-${width}-git-panel-saved.png`) });
+      }
       if (barShown) {
         const rect = (await page.locator('[data-testid=cloud-save-bar]').boundingBox())!;
-        assert.equal(Math.round(rect.height), BAR_PX, 'the bar is one line');
+        if (width >= 1024) {
+          assert.equal(Math.round(rect.height), BAR_PX, 'the bar is one line');
+        }
+        const spill = await page.evaluate(() => [...document.querySelectorAll('[data-testid=cloud-save-bar], [data-testid=cloud-save-bar] > *')].some((el) => el.getBoundingClientRect().left < 0 || el.getBoundingClientRect().right > innerWidth + 1));
+        assert.equal(spill, false, `the text and buttons fit the width at ${width}`);
         assert.ok(before.y >= rect.y + rect.height - 1, 'the editor starts below the bar, nothing is covered');
+        const inside = await page.evaluate(() => ['main', '[data-testid=strip]', '.left', '.right', '.rail'].flatMap((q) => [...document.querySelectorAll(q)].filter((el) => (el as HTMLElement).offsetParent !== null).map((el) => [q, el.getBoundingClientRect().bottom])));
+        for (const [q, bottom] of inside as [string, number][]) {
+          assert.ok(bottom <= HEIGHT + 1, `${q} ends inside the viewport at ${width} (bottom ${bottom})`);
+        }
       }
     }
   }

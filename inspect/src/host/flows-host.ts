@@ -5,9 +5,10 @@ import { boardViewsCache, type ViewEntry } from './board-views-cache';
 import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
 import { saveForAgent } from './flow-agent';
-import type { Flow, FlowImage, Note, ReplayReport } from './flow-record';
+import { PictureStore, type Flow, type FlowImage, type Note, type ReplayReport } from './flow-record';
 import { projectTestAccount } from './test-account';
 import { watchFeega } from './feega-watch';
+import { flowPictureCache } from './flow-picture-cache';
 
 const FLOWS_PREFIX = '.feega/flows/';
 const SWARM_NAME = '.feega/swarm.json';
@@ -20,10 +21,11 @@ const fromOutside = (name: string) => !ATOMIC_TEMP.test(name) && (name === SWARM
 export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; replay: (slug: string) => Promise<ReplayReport>; cacheDir?: string; bridgeDir?: () => string };
 
 export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHostDeps) {
+  const pictures = () => (cacheDir ? flowPictureCache({ dir: cacheDir, root: root() }) : null);
   let lastShown = '';
 
   const compose = async () => {
-    const message = { kind: ToView.Flows as const, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) };
+    const message = { kind: ToView.Flows as const, flows: await loadFlows(root(), (path) => pictures()?.read(path) ?? Promise.resolve(null)), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) };
 
     return { message, text: JSON.stringify(message) };
   };
@@ -70,8 +72,8 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
     async saveCache(entries: CachedSnap[]) {
       await (await cache())?.save(entries);
     },
-    async save(flow: Flow, images: FlowImage[]) {
-      await saveFlow(root(), flow, images);
+    async save(flow: Flow, images: FlowImage[], store = PictureStore.Repo) {
+      store === PictureStore.Cache ? await pictures()?.save(images) : await saveFlow(root(), flow, images);
       await showChanged();
     },
     saveForAgent: (raw: unknown) => saveForAgent({ root, replay, show }, raw),

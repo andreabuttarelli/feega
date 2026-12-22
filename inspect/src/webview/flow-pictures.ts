@@ -24,6 +24,7 @@ export function pictureFiller({ flows, replay, ready }: PictureFillerDeps) {
   }
 
   return {
+    missing: () => flows().filter((one) => lacksPicture(one) && !tried.has(signature(one))).length,
     poke(): Promise<void> {
       draining ??= drain().finally(() => (draining = null));
 

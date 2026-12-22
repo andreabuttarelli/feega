@@ -8,6 +8,7 @@
 import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import SeoPanel from './SeoPanel.svelte';
+  import { Problem } from './load-problem';
   import type { Sibling } from '../../../inspect/src/webview/page-form';
   import ChangedList from '../../../inspect/src/webview/ChangedList.svelte';
   import CollectionsBar from '../../../inspect/src/webview/CollectionsBar.svelte';
@@ -616,6 +617,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     color: var(--ui-text-2);
     font: inherit;
     font-size: var(--ui-text-sm);
+    white-space: nowrap;
     cursor: pointer;
   }
 
@@ -796,11 +798,21 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   }
 
   .alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
     margin: 0 0 8px;
-    padding: 6px 10px;
+    padding: 8px 12px;
     border-radius: var(--ui-radius-sm);
-    background: color-mix(in srgb, var(--ui-orange) 14%, transparent);
-    font-size: var(--ui-text-xs);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+  }
+
+  .alert a {
+    color: var(--ui-accent);
+    text-decoration: underline;
   }
 
   .schedules {

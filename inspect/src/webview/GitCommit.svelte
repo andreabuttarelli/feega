@@ -402,4 +402,15 @@
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
   }
+
+  .ok a {
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  .ok button.link {
+    margin-left: 8px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
 </style>

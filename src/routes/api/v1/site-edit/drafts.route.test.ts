@@ -457,7 +457,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
 
-    await runDue({ db: mocks.db, hubFor: async () => Promise.reject(new Error('drafts settle: new row for relation "site_drafts" violates check constraint')), now: when(7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => Promise.reject(new Error('drafts settle: new row for relation "site_drafts" violates check constraint')), now: when(7_200_000), tell: async () => undefined });
 
     expect(mocks.db.tables.site_schedules[0]).toMatchObject({ status: 'failed', error: 'Publishing failed. Try again or publish by hand' });
   });

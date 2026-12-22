@@ -10,7 +10,8 @@ import { finish } from '../src/auth/finish';
 import { isCallback, Runtime } from '../src/auth/redirect';
 import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
 import { supabase } from '../src/auth/supabase';
-import { color, face, radius, space } from '../src/theme';
+import { LEGAL } from '../src/legal';
+import { color, face, prose, radius, space } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
@@ -100,6 +101,9 @@ function Login() {
         <Button label="Email me a link" look={ButtonLook.Quiet} disabled={!email.includes('@')} onPress={() => void magic()} />
       </View>
       <Button label="Try the demo" look={ButtonLook.Link} onPress={tryDemo} />
+      <Text style={styles.legal}>
+        By continuing you agree to the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.terms)}>Terms</Text> and the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.privacy)}>Privacy policy</Text>.
+      </Text>
       {note ? <Text style={styles.note}>{note}</Text> : null}
     </View>
   );
@@ -112,7 +116,9 @@ const styles = StyleSheet.create({
   group: { gap: space.s2 },
   apple: { height: APPLE_BUTTON_HEIGHT },
   input: { height: 44, borderRadius: radius.lg, backgroundColor: color.card, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: 15 },
-  note: { color: color.text2, fontFamily: face.body, fontSize: 14 }
+  note: { color: color.text2, fontFamily: face.body, fontSize: 14 },
+  legal: { color: color.text3, fontFamily: face.body, ...prose(12), textAlign: 'center' },
+  legalLink: { color: color.text2, textDecorationLine: 'underline' }
 });
 
 export default inColumn(Login, Column.Form);

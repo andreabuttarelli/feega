@@ -44,6 +44,8 @@ describe('github write port', () => {
     [404, { message: 'Not Found' }, GithubRefusal.NoWrite],
     [403, { message: 'Protected branch update failed' }, GithubRefusal.Protected],
     [422, { message: 'Reference already exists' }, GithubRefusal.Exists],
+    [422, { message: 'Validation Failed', errors: [{ message: 'A pull request already exists for acme:feega/x.' }] }, GithubRefusal.Other],
+    [422, { message: 'Reference does not exist' }, GithubRefusal.Missing],
     [500, {}, GithubRefusal.Other]
   ])('maps a create answer %i %j to %s', async (status, body, refusal) => {
     const { port } = api(() => ({ status, body }));
@@ -61,7 +63,7 @@ describe('github write port', () => {
   });
 
   it('creates the autosave ref when it does not exist yet', async () => {
-    const { seen, port } = api((method) => (method === 'PATCH' ? { status: 404 } : { status: 201 }));
+    const { seen, port } = api((method) => (method === 'PATCH' ? { status: 422, body: { message: 'Reference does not exist' } } : { status: 201 }));
     await port.moveRef('acme/site', 'refs/feega/autosave/x', 'c1');
 
     expect(seen[1]).toMatchObject({ method: 'POST', body: { ref: 'refs/feega/autosave/x', sha: 'c1' } });

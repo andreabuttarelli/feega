@@ -65,3 +65,15 @@ describe('pictureFiller', () => {
     expect(replay).not.toHaveBeenCalled();
   });
 });
+
+describe('missing pictures', () => {
+  it('counts the flows that still lack a picture and have not been tried', async () => {
+    const { filler } = setup([loaded(flowOf('a', ''), false), loaded(flowOf('b', 'b/01.webp'), true)]);
+
+    expect(filler.missing()).toBe(1);
+
+    await filler.poke();
+
+    expect(filler.missing()).toBe(0);
+  });
+});

@@ -2758,7 +2758,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,
     [ToHost.FlowsShow]: flowsNow.show,
-    [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images),
+    [ToHost.FlowSave]: (m) => flowsNow.save(m.flow, m.images, m.store),
     [ToHost.ExternalShot]: async (m) => post({ kind: ToView.ExternalShot, id: m.id, shot: await shootExternal(m.url, m.viewport) }),
     [ToHost.FlowsCacheShow]: flowsNow.showCache,
     [ToHost.FlowsCacheSave]: (m) => flowsNow.saveCache(m.entries),

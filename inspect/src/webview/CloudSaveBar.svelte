@@ -7,9 +7,10 @@
   let { project, onheight }: Props = $props();
 
   const POLL_MS = 10_000;
-  const BAR_PX = 36;
+  
 
   let status = $state<CloudStatus | null>(null);
+  let height = $state(0);
   const bar = $derived(status?.bar ?? null);
 
   async function load() {
@@ -17,7 +18,7 @@
   }
 
   $effect(() => {
-    onheight(bar?.kind === 'bar' ? BAR_PX : 0);
+    onheight(bar?.kind === 'bar' ? height : 0);
   });
 
   onMount(() => {
@@ -36,7 +37,7 @@
 </script>
 
 {#if bar?.kind === 'bar'}
-  <div class="bar" role="alert" data-testid="cloud-save-bar" style:height="{BAR_PX}px">
+  <div class="bar" role="alert" data-testid="cloud-save-bar" bind:offsetHeight={height}>
     <span>{bar.text}</span>
     {#if bar.button}<button type="button" data-testid="cloud-save-bar-button" onclick={() => click(bar.button!.action)}>{bar.button.label}</button>{/if}
     {#if bar.extra}<button type="button" data-testid="cloud-save-bar-download" onclick={() => click(bar.extra!.action)}>{bar.extra.label}</button>{/if}
@@ -49,14 +50,15 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    min-height: 36px;
     width: 100%;
-    padding: 0 16px;
-    overflow: hidden;
+    padding: 4px 16px;
     background: #d92d20;
     color: #fff;
     font-size: var(--ui-text-sm, 13px);
-    white-space: nowrap;
+    text-align: center;
   }
 
   button {
