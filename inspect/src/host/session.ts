@@ -1291,7 +1291,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     runs: { list: () => runsNow?.list() ?? [], approve: async (id) => void (await runsNow?.approve(id)), reject: async (id) => void (await runsNow?.reject(id)) },
     offers: { pending: async () => (await fileBook(() => root).load()).pending, heard: (agent, text) => asks.heard(agent, text) },
     routines: async () => (await routinesNow.list()).map((view) => rowOf(view)),
-    flowFindings: async () => (await loadFlows(root, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding }))),
+    flowFindings: async () => (await loadFlows(root, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding, box: flow.steps[finding.step]?.box ?? null }))),
     outgoing,
     task: async (agent, text) => {
       const defs = await withTeam(root, firstProvider(), team);

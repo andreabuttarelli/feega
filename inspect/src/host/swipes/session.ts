@@ -1,4 +1,4 @@
-import { CardKind, type DeckCard, type Settled } from '../../../../packages/swipe-model/src';
+import { CardKind, type DeckCard, type PageBox, type Settled } from '../../../../packages/swipe-model/src';
 import type { RunView } from '../agent-runs/run-view';
 import type { AgentFinding } from '../flow-record';
 import type { Heard } from '../ask-first/ask-first';
@@ -26,7 +26,7 @@ export type SwipesDeps = {
   runs: { list: () => RunView[]; approve: (id: string) => Promise<void>; reject: (id: string) => Promise<void> };
   offers: { pending: () => Promise<Pending[]>; heard: (agent: string, text: string) => Promise<Heard> };
   routines: () => Promise<RoutineRow[]>;
-  flowFindings: () => Promise<{ flow: string; finding: AgentFinding }[]>;
+  flowFindings: () => Promise<{ flow: string; finding: AgentFinding; box?: PageBox | null }[]>;
   outgoing: Pick<Outbox, 'list' | 'send' | 'discard' | 'restore'>;
   task: (agent: string, text: string) => Promise<void>;
   openChat: (card: DeckCard) => void;

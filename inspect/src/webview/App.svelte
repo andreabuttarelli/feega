@@ -113,13 +113,10 @@
   import { formMessageEdits, formMessageItems } from './form-message-items';
   import ReviewDeck from './ReviewDeck.svelte';
   import SwipeOverlay from './SwipeOverlay.svelte';
-  import { swipe } from './swipe-state.svelte';
-  import AgentSummary from './AgentSummary.svelte';
-  import { Period, summaryOf, type SummaryItem } from './agent-summary';
-  import { Verdict, deckOf, proposalContextOf, withdrawMessage, type DeckCard, type DeckTake, type PendingProposalEdit } from './review-deck';
+  import { SwipeView, openSwipe, swipe } from './swipe-state.svelte';
+  import { withdrawMessage, type PendingProposalEdit } from './review-deck';
+  import { RunStatus } from '../host/agent-runs/run-view';
   import { ContextClearReason } from './ai-chip';
-  import { isRunTake } from './run-card';
-  import { runMessage } from './run-verdict';
   import type { ProposalOverview } from '../host/proposals/overview';
   import type { RoutineRow } from '../host/routines/rows';
   import type { RoutineProblem } from '../host/routines/store';
@@ -245,8 +242,8 @@ import { canvasSurface } from './canvas-surface';
   import { tabCount } from './tab-badge';
   import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
-  import SwipesPlace from './SwipesPlace.svelte';
   import SwipesFeed from './SwipesFeed.svelte';
+  import type { DeckCard } from '../../../packages/swipe-model/src';
   import WorktreePanel from './WorktreePanel.svelte';
   import BranchesButton from './BranchesButton.svelte';
   import { activity as treeActivity, currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
@@ -3191,7 +3188,7 @@ import { canvasSurface } from './canvas-surface';
   };
   const BACKGROUND_OPENERS: Record<Destination, (item: BackgroundItem) => void> = {
     [Destination.Chat]: (item) => item.chat && showChat(item.chat),
-    [Destination.Routines]: () => (swipe.open = true)
+    [Destination.Routines]: () => ((swipe.view = SwipeView.Routines), (swipe.open = true))
   };
   backgroundPorts.send = (message) => toHost(message);
   backgroundPorts.show = (item) => BACKGROUND_OPENERS[BACKGROUND_KINDS[item.kind].open](item);
@@ -3561,13 +3558,28 @@ import { canvasSurface } from './canvas-surface';
     wins.fresh(def);
   }
 
-  function swipeChat(card: { agent: string }) {
-    const def = roster.defs.find((each) => each.name === card.agent || each.slug === card.agent);
-    if (def) {
-      chatWith(def);
-      swipe.open = false;
+  function swipeChat(card: DeckCard, note: string) {
+    const def = roster.defs.find((each) => each.name === card.agent || each.slug === card.agent) ?? roster.defs[0];
+    if (!def) {
+      return;
     }
+    swipe.open = false;
+    proposalContext = `Swipe card: ${card.title}\nagent: ${card.agent}\nwhy: ${card.why}${note ? `\nchange: ${note}` : ''}`;
+    toChat(() => undefined, def);
+    chatFocus += 1;
   }
+
+  const swipePageUrl = (card: DeckCard): string | null => {
+    const proposal = proposals.find((one) => card.members.includes(`proposal:${one.id}`));
+
+    return proposal ? (pageVariantView?.rows.find((one) => one.id === proposal.variant)?.url ?? null) : null;
+  };
+
+  const swipeDoing = $derived.by(() => {
+    const working = ai.runs.filter((run) => run.status === RunStatus.Working).length;
+
+    return working > 0 ? `${working} ${working === 1 ? 'agent is' : 'agents are'} working. Nothing needs you yet.` : 'No agent is working. Nothing needs you.';
+  });
 
   function allChats() {
     const def = chatDef();
@@ -3816,63 +3828,7 @@ import { canvasSurface } from './canvas-surface';
   let routineRows = $state<RoutineRow[]>([]);
   let routineProblems = $state<RoutineProblem[]>([]);
   let routineNote = $state<string | null>(null);
-  let summaryPeriod = $state(Period.Today);
-  let deckFocus = $state<string | null>(null);
   const SWIPE_CODE = 'KeyS';
-  const deckCards = $derived(deckOf(proposals, proposalOverview?.shape ?? {}, ai.runs));
-  const agentRows = $derived(summaryOf(proposals, proposalOverview?.decided ?? [], proposalOverview?.suggestions ?? [], summaryPeriod, Date.now()));
-
-  function agentForTake(take: DeckTake): AgentDef | undefined {
-    const run = isRunTake(take) ? ai.runs.find((item) => item.id === take.proposal.id) : undefined;
-    const chatSlug = run?.chat ? ai.chats.find((chat) => chat.id === run.chat)?.slug : undefined;
-    const byChat = chatSlug ? roster.defs.find((def) => def.slug === chatSlug) : undefined;
-    if (byChat) {
-      return byChat;
-    }
-    const agent = take.proposal.agent;
-    const byAgent = roster.defs.find((def) => def.name === agent || def.slug === agent || def.provider === agent);
-    if (byAgent) {
-      return byAgent;
-    }
-
-    return roster.defs.find((def) => def.slug === agentFocus.slug) ?? roster.defs[0];
-  }
-
-  function editTake(take: DeckTake) {
-    swipe.open = false;
-    proposalContext = proposalContextOf(take);
-    pendingProposalEdit = { id: take.proposal.id, isRun: isRunTake(take) };
-    toChat(() => undefined, agentForTake(take));
-    chatFocus += 1;
-  }
-
-  function reviewed(verdict: Verdict, take: DeckTake, card: DeckCard) {
-    if (verdict === Verdict.Edit) {
-      editTake(take);
-      return;
-    }
-    if (isRunTake(take)) {
-      toHost(runMessage(verdict, take, ai.runs.find((run) => run.id === take.proposal.id)?.chat ?? null));
-      return;
-    }
-    const others = card.takes.filter((one) => one !== take);
-    if (verdict === Verdict.Accept) {
-      toHost({ kind: ToHost.ProposalAccept, id: take.proposal.id });
-      others.forEach((one) => toHost({ kind: ToHost.ProposalDiscard, id: one.proposal.id }));
-    } else if (verdict === Verdict.Discard) {
-      card.takes.forEach((one) => toHost({ kind: ToHost.ProposalDiscard, id: one.proposal.id }));
-    } else {
-      askAiAbout(`Make another version of "${take.proposal.line}" on ${take.proposal.route}.`);
-    }
-  }
-
-  function summaryOpened(item: SummaryItem) {
-    if (item.proposal) {
-      deckFocus = item.proposal;
-      return;
-    }
-    go(item.route);
-  }
 
   function openProposal(proposal: Proposal) {
     if (proposal.data) {
@@ -5344,7 +5300,7 @@ import { canvasSurface } from './canvas-surface';
 <div class="shell" class:phone style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 <AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={swipe.cards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={swipe.cards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open ? (swipe.open = false) : openSwipe())} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} /></RailTip>
@@ -5757,7 +5713,7 @@ import { canvasSurface } from './canvas-surface';
           {:else if active === SwitchMode.Flows || active === SwitchMode.Boards}
             {#if boardUp}<p class="empty" data-testid="board-state">{boardSummaryOf(boardOf(boards.open)!)}</p>{/if}
           {:else if previewState === Preview.Ready}
-            <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipe.open = true)}>{swipe.cards.length > 0 ? `${swipe.cards.length} to review in Swipe` : 'Open Swipe'}</button>
+            <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => openSwipe()}>{swipe.cards.length > 0 ? `${swipe.cards.length} to review in Swipe` : 'Open Swipe'}</button>
             <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />
           {:else}
             <p class="empty">{emptyText(previewState)}</p>
@@ -5870,44 +5826,15 @@ import { canvasSurface } from './canvas-surface';
 {#if swipe.open}
   <SwipeOverlay onclose={() => (swipe.open = false)}>
     {#snippet children()}
-      <SwipesPlace onchange={swipeChat} />
-      <ReviewDeck cards={deckCards} base={url ?? ''} variantUrl={(id) => pageVariantView?.rows.find((one) => one.id === id)?.url ?? null} focus={deckFocus} ondecide={reviewed} />
-    {/snippet}
-    {#snippet flowsPanel()}
-      <section class="overview-flows" aria-label="Flows" data-testid="overview-flows">
-        <header>
-          <h4>Flows</h4>
-          {#if brokenFlows.length > 0}
-            <span class="badge bad">{brokenFlows.length} broken</span>
-          {/if}
-        </header>
-        {#if brokenFlows.length > 0}
-          <ul>
-            {#each brokenFlows as item (item.slug)}
-              <li class="flow-row">
-                <div class="flow-info">
-                  <span class="flow-name">{item.name}</span>
-                  <span class="flow-step">{item.step !== null ? `Step ${item.step} broken` : 'Broken'}</span>
-                </div>
-                <div class="flow-actions">
-                  <button type="button" onclick={() => { swipe.open = false; showBrokenFlow(item.slug); }}>Open</button>
-                  <button type="button" class="fix" onclick={() => { swipe.open = false; askAiAbout(item.step !== null ? `Fix broken flow "${item.name}" at step ${item.step}.` : `Fix broken flow "${item.name}".`); }}>Fix</button>
-                </div>
-              </li>
-            {/each}
-          </ul>
-        {:else if flows.state.flows.length > 0}
-          <p class="flow-ok"><span class="ok-dot" aria-hidden="true"></span>All {flows.state.flows.length} flows passing</p>
-        {:else}
-          <p class="flow-empty">No flows recorded yet</p>
-        {/if}
-      </section>
-    {/snippet}
-    {#snippet routinesPanel()}
+      {#if swipe.view === SwipeView.Routines}
+        <div class="swipes-routines">
+          <button type="button" class="swipes-back" data-testid="swipes-back" onclick={() => (swipe.view = SwipeView.Deck)}>Back to Swipes</button>
+          <button type="button" class="swipes-close" aria-label="Close" onclick={() => (swipe.open = false)}>Close</button>
       <RoutinesPanel routines={routineRows} problems={routineProblems} note={routineNote} now={Date.now()} onrun={(id) => toHost({ kind: ToHost.RoutineRun, id })} onenable={(id, enabled) => toHost({ kind: ToHost.RoutineEnable, id, enabled })} oncopy={(text) => void navigator.clipboard?.writeText(text)} />
-    {/snippet}
-    {#snippet summary()}
-      <AgentSummary rows={agentRows} sources={proposalOverview?.sources ?? []} period={summaryPeriod} now={Date.now()} onperiod={(next) => (summaryPeriod = next)} onopen={summaryOpened} />
+        </div>
+      {:else}
+        <ReviewDeck base={url ?? ''} pageUrl={swipePageUrl} doing={swipeDoing} onchange={swipeChat} onask={() => ((swipe.open = false), allChats())} onclose={() => (swipe.open = false)} />
+      {/if}
     {/snippet}
   </SwipeOverlay>
 {/if}
@@ -6033,6 +5960,27 @@ import { canvasSurface } from './canvas-surface';
   main[data-left='tables'] > .left {
     grid-column: 1;
     grid-row: 2;
+  }
+
+  .swipes-routines {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    height: 100%;
+    padding: 16px 28px 24px;
+    overflow: auto;
+  }
+
+  .swipes-back,
+  .swipes-close {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
   }
 
   .swipe-link {
