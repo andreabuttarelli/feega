@@ -1,5 +1,6 @@
 import { CardKind, type DeckCard, type Settled } from '../../../../packages/swipe-model/src';
 import type { RunView } from '../agent-runs/run-view';
+import type { AgentFinding } from '../flow-record';
 import type { Heard } from '../ask-first/ask-first';
 import type { Pending } from '../ask-first/book';
 import type { ProposalShape } from '../proposals/overview';
@@ -25,6 +26,7 @@ export type SwipesDeps = {
   runs: { list: () => RunView[]; approve: (id: string) => Promise<void>; reject: (id: string) => Promise<void> };
   offers: { pending: () => Promise<Pending[]>; heard: (agent: string, text: string) => Promise<Heard> };
   routines: () => Promise<RoutineRow[]>;
+  flowFindings: () => Promise<{ flow: string; finding: AgentFinding }[]>;
   outgoing: Pick<Outbox, 'list' | 'send' | 'discard' | 'restore'>;
   task: (agent: string, text: string) => Promise<void>;
   openChat: (card: DeckCard) => void;
@@ -43,7 +45,7 @@ export function swipesSession(deps: SwipesDeps) {
       shapes: await deps.proposals.shapes(proposals),
       runs: deps.runs.list(),
       offers: live.filter((offer) => offer.open && offer.delivered),
-      flowFindings: [],
+      flowFindings: await deps.flowFindings(),
       designFindings: [],
       routines: await deps.routines(),
       outgoing: await deps.outgoing.list()

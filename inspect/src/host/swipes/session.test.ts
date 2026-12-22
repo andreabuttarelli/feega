@@ -20,6 +20,7 @@ function rig(over: Partial<SwipesDeps> = {}) {
     runs: { list: () => [failedRun], approve: vi.fn(async () => undefined), reject: vi.fn(async () => undefined) },
     offers: { pending: async () => [], heard: vi.fn() },
     routines: async () => [],
+    flowFindings: async () => [],
     outgoing: { list: async () => [{ id: 'm1', app: 'gmail', title: 'Answer Maya about teams', to: 'maya@northwind.studio', subject: 's', body: 'b', agent: 'Designer', at: 1, state: MessageState.Prepared }], send: vi.fn(async () => ({ ok: true as const })), discard: vi.fn(async () => undefined), restore: vi.fn(async () => undefined) } as never,
     task: vi.fn(async () => undefined),
     openChat: vi.fn(),
@@ -64,6 +65,16 @@ describe('the swipes session', () => {
     await session.run(card, Decision.Yes);
 
     expect(deps.outgoing.send).toHaveBeenCalledWith('m1');
+  });
+
+  it('a finding recorded on a flow becomes a problem card, and equal ones group', async () => {
+    const finding = (step: number) => ({ flow: 'checkout', finding: { step, kind: 'broken-link', message: 'Pay button leads nowhere' } });
+    const { session } = rig({ flowFindings: async () => [finding(1), finding(2)] as never });
+
+    const cards = (await session.deck()).filter((card) => card.kind === CardKind.Problem && card.agent === 'checkout');
+
+    expect(cards).toHaveLength(1);
+    expect(cards[0].members).toHaveLength(2);
   });
 
   it('a hushed agent gives no card', async () => {

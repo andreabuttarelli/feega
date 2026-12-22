@@ -1,6 +1,9 @@
 process.env.FEEGA_NO_AUTO_SETUP = '1';
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
+import { loadFlows } from '../src/host/flow-files.ts';
+import { outbox as outboxOf } from '../src/host/swipes/outbox.ts';
+import { swipesSession } from '../src/host/swipes/session.ts';
 import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
 import { watchUnder } from '../src/host/variants-watch.ts';
 import { projectLive } from '../src/host/project-live.ts';
@@ -268,6 +271,26 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     return reply({ kind: ToView.Proposals, proposals, refused, overview: await overviewOf(appRoot, proposals, await proposalsNow.decided()) });
   };
   const proposalsWatching = watchUnder(PROPOSALS_DIR)(appRoot, () => void proposalsShown());
+  const swipeTasks: string[] = [];
+  const swipesNow = swipesSession({
+    root: () => appRoot,
+    now: Date.now,
+    proposals: { ready: () => proposalsNow.ready(), shapes: async (ready) => (await overviewOf(appRoot, ready, [])).shape, accept: (id) => proposalsNow.accept(id), discard: (id) => proposalsNow.discard(id), undo: (id) => proposalsNow.undo(id) },
+    runs: { list: () => [], approve: async () => undefined, reject: async () => undefined },
+    offers: { pending: async () => [], heard: async () => ({ kind: 'none' }) as never },
+    routines: async () => [],
+    flowFindings: async () => (await loadFlows(appRoot, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding }))),
+    outgoing: outboxOf({ root: () => appRoot, deliver: async () => ({ ok: true }), now: Date.now, newId: () => Math.random().toString(36).slice(2, 10) }),
+    task: async (agent, text) => void swipeTasks.push(`${agent}: ${text}`),
+    openChat: () => undefined
+  });
+  const swipesShown = async () => reply({ kind: ToView.Swipes, cards: await swipesNow.deck() });
+  const swipesDecided = async (rid: string, work: () => Promise<{ ok: true } | { ok: false; reason: string }>) => {
+    const out = await work();
+    await proposalsShown();
+    reply({ kind: ToView.SwipesOutcome, rid, ok: out.ok, ...(out.ok ? {} : { reason: out.reason }) });
+    await swipesShown();
+  };
   const filesWatching = projectLive({ appRoot: () => appRoot, routes: async () => pageRoutes.overlay(await listRoutes(appRoot)), components: async () => [], post: (m) => void reply(m) });
   filesWatching.watch();
   const externals = externalPages({ bridgeDir: () => launcher });
@@ -502,6 +525,19 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     }
     if (m.kind === ToHost.RoutinesList) {
       reply({ kind: ToView.Routines, routines: (await routines.list()).map(rowOf) });
+    }
+    if (m.kind === ToHost.SwipesList) {
+      await swipesShown();
+    }
+    if (m.kind === ToHost.SwipesRun) {
+      await swipesDecided(m.rid as string, () => swipesNow.run(m.card as never, m.decision as never));
+    }
+    if (m.kind === ToHost.SwipesRevert) {
+      await swipesDecided(m.rid as string, () => swipesNow.revert(m.card as never, m.decision as never));
+    }
+    if (m.kind === ToHost.SwipesHush) {
+      await swipesNow.hush({ agent: m.agent as string | undefined, kind: m.cardKind as never });
+      await swipesShown();
     }
     if (m.kind === ToHost.ProposalsList) {
       await proposalsShown();
@@ -1006,7 +1042,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const delegateBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, delegate: { start: (ask) => ai!.delegate(ask) } });
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
+  return { swipeTasks, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

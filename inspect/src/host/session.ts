@@ -1,6 +1,7 @@
 import { publish, publishInfo } from './deploy/publish';
 import { heldOf, holdField } from './content/field-locks';
 import { flowsHost } from './flows-host';
+import { loadFlows } from './flow-files';
 import { browserTargets, externalShot } from './external-shot';
 import { bundledLauncher } from './bundled-launcher';
 import { replayVia } from './flow-agent';
@@ -1286,8 +1287,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     runs: { list: () => runsNow?.list() ?? [], approve: async (id) => void (await runsNow?.approve(id)), reject: async (id) => void (await runsNow?.reject(id)) },
     offers: { pending: async () => (await fileBook(() => root).load()).pending, heard: (agent, text) => asks.heard(agent, text) },
     routines: async () => (await routinesNow.list()).map((view) => rowOf(view)),
+    flowFindings: async () => (await loadFlows(root, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding }))),
     outgoing,
-    task: async (agent, text) => void (await ai.task(agent, text, [], undefined)),
+    task: async (agent, text) => {
+      const defs = await withTeam(root, firstProvider(), team);
+      const def = defs.find((each) => each.slug === agent || each.name === agent) ?? defs[0];
+      if (!def) {
+        throw new Error('No agent is set up to take this.');
+      }
+      await ai.task(def.slug, text, [], undefined);
+    },
     openChat: (card) => post({ kind: ToView.SwipesChange, card })
   });
   const swipesShown = async () => post({ kind: ToView.Swipes, cards: await swipesNow.deck() });
