@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
-const mocks = vi.hoisted(() => ({ call: null as unknown }));
+const mocks = vi.hoisted(() => ({ call: null as unknown, standing: 'full' as string }));
+
+vi.mock('$lib/server/cloud-sandbox/edit-gate', async (importActual) => ({
+  ...(await importActual<typeof import('$lib/server/cloud-sandbox/edit-gate')>()),
+  refusalOf: async () => (mocks.standing === 'full' ? null : Response.json({ error: 'read_only', message: ({ read_only: 'This team has more editors than paid seats, so you can only read. Ask the owner to add seats.', read_and_export: 'Payment for this team needs attention, so projects are read only and can still be exported.' } as Record<string, string>)[mocks.standing] }, { status: 403 }))
+}));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
@@ -24,6 +29,7 @@ const del = (id: string) => DELETE({ request: new Request('https://oh.feega.app'
 
 beforeEach(() => {
   mocks.call = null;
+  mocks.standing = 'full';
 });
 
 describe('POST /api/v1/page-shares', () => {
@@ -42,6 +48,18 @@ describe('POST /api/v1/page-shares', () => {
     expect(body.url).toMatch(/^https:\/\/oh\.feega\.app\/v\/[A-Za-z0-9_-]{43}$/);
     expect(db.tables.page_shares[0].token_hash).toBe(hashOf(body.url.split('/v/')[1]));
     expect(body.id).toBe(db.tables.page_shares[0].id);
+  });
+
+  it('refuses a team that can only read, with one plain sentence', async () => {
+    const db = fakeDb();
+    as('ada', db);
+    mocks.standing = 'read_only';
+
+    const response = await post({ title: 'Q4', html: '<p>x</p>' });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'read_only', message: expect.stringContaining('Ask the owner to add seats') });
+    expect(db.tables.page_shares ?? []).toHaveLength(0);
   });
 
   it('refuses a viewer of the org', async () => {

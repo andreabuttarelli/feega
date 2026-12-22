@@ -1,13 +1,14 @@
 import { json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
-import { creditLedger } from '$lib/server/ai-credits/ledger-db';
+import { creditLedger, planLedger } from '$lib/server/ai-credits/ledger-db';
 import { cronAuthorized } from '$lib/server/cron-auth';
 import { chargeAndStop } from './charge-and-stop';
 import { machineCharging } from './machine-billing-db';
 import { sandboxDb } from './service-db';
 import { sandboxDeps } from './deps';
 import { NotReady } from './ledger-db';
+import { autosaveAll } from './autosave-all';
 import { reap, stopAll } from './reaper';
 import type { Deps } from './service';
 
@@ -40,7 +41,7 @@ async function guarded(request: Request, work: (deps: Deps) => Promise<object>):
 
 async function reapAndCharge(deps: Deps): Promise<object> {
   const tally = await reap(deps);
-  const charging = aiOffered(env) ? machineCharging(sandboxDb(), creditLedger()) : null;
+  const charging = aiOffered(env) ? machineCharging(sandboxDb(), creditLedger(), planLedger()) : null;
 
   const charged = await chargeAndStop(deps, charging);
 
@@ -50,3 +51,5 @@ async function reapAndCharge(deps: Deps): Promise<object> {
 export const reapHandler = (request: Request) => guarded(request, reapAndCharge);
 
 export const stopAllHandler = (request: Request) => guarded(request, stopAll);
+
+export const autosaveHandler = (request: Request) => guarded(request, (deps) => autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs }));

@@ -37,7 +37,7 @@ export const RETIRED_PLANS: readonly Plan[] = [8, 16, 32, 64, 128, 256].map((pri
 
 export const topUpFor = (credits: number): TopUp | undefined => CURRENCIES.flatMap(topUpsIn).find((topUp) => topUp.credits === credits);
 
-export const creditCurrencyOf = (code: string | null | undefined): CreditCurrency => (code === CreditCurrency.Usd ? CreditCurrency.Usd : CreditCurrency.Eur);
+export const creditCurrencyOf = (code: string | null | undefined): CreditCurrency => (code?.toLowerCase() === CreditCurrency.Usd ? CreditCurrency.Usd : CreditCurrency.Eur);
 
 export const planForLookupKey = (lookupKey: string | null | undefined): Plan | undefined =>
   [PLAN, ...RETIRED_PLANS].find((plan) => plan.lookupKey === lookupKey);

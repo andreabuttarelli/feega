@@ -66,9 +66,9 @@ export function cardBridge({ frames, listen, timeoutMs = ANSWER_TIMEOUT_MS }: De
 
     find: (card: string, selector: string): Promise<Pick | null> => ask(card, { selector }),
 
-    follow(card: string, slot: string, source: Source | null, index: number) {
+    follow(card: string, slot: string, source: Source | null, index: number, outline?: string) {
       const frame = frameOf(card);
-      frame?.win.postMessage({ type: TRACK, slot, source: source ? sourceText(source) : null, index }, frame.origin);
+      frame?.win.postMessage({ type: TRACK, slot, source: source ? sourceText(source) : null, index, outline }, frame.origin);
     },
 
     onmoved(handler: (card: string, slot: string, rect: Rect | null) => void) {

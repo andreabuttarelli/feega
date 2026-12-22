@@ -97,3 +97,33 @@ describe('reviewOf', () => {
     expect(review.diffs).toHaveLength(1);
   });
 });
+
+describe('fileDiffOf on a huge file', () => {
+  const HUGE_LINES = 11_000;
+  const BUDGET_MS = 100;
+  const scattered = (every: number) => lines(HUGE_LINES).split('\n').map((text, i) => (i % every === 0 ? `${text} edited` : text)).join('\n');
+
+  const timed = (before: string, after: string) => {
+    const started = performance.now();
+    const diff = fileDiffOf({ path: 'big.txt', before, after })!;
+
+    return { diff, ms: performance.now() - started };
+  };
+
+  it('diffs an 11,000-line file edited on every third line within the budget', () => {
+    const { diff, ms } = timed(lines(HUGE_LINES), scattered(3));
+
+    expect(diff.added).toBe(Math.ceil(HUGE_LINES / 3));
+    expect(diff.hunks.flatMap((h) => h.lines)).toHaveLength(MAX_DIFF_LINES);
+    expect(ms).toBeLessThan(BUDGET_MS);
+  });
+
+  it('diffs an 11,000-line file with one edit in the middle within the budget', () => {
+    const middle = HUGE_LINES / 2;
+    const after = lines(HUGE_LINES).split('\n').map((text, i) => (i === middle ? 'changed' : text)).join('\n');
+    const { diff, ms } = timed(lines(HUGE_LINES), after);
+
+    expect(diff).toMatchObject({ added: 1, removed: 1 });
+    expect(ms).toBeLessThan(BUDGET_MS);
+  });
+});

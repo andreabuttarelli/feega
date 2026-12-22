@@ -4,6 +4,7 @@ import { PAINTED } from '../messages';
 import { fullShotOf } from './canvas-shot';
 import type { SnapJob } from './canvas-snaps';
 import { Context } from './flow-context';
+import { CALM_MS, calm } from './calm';
 
 vi.mock('./canvas-shot', async (original) => ({ ...(await original<typeof import('./canvas-shot')>()), fullShotOf: vi.fn() }));
 
@@ -92,6 +93,20 @@ describe('liveSnap', () => {
 
     expect(fullShotOf).toHaveBeenCalledWith(frame, { scale: scaleOf(1440), maxHeight: MAX_SNAP_HEIGHT, sources: ['src/Nav.svelte'], paths: ['/about'] });
     expect(snap).toMatchObject({ url: 'png:live', geometry });
+  });
+
+  it('waits for the hand to stop before it draws the page', async () => {
+    vi.useFakeTimers();
+    vi.mocked(fullShotOf).mockReset().mockResolvedValue({ snap: { url: 'png:live', height: 900, capped: false } });
+    calm.moved();
+
+    const done = liveSnap(frame, job);
+    await vi.advanceTimersByTimeAsync(CALM_MS - 1);
+    expect(fullShotOf).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(CALM_MS);
+    expect(await done).toMatchObject({ url: 'png:live' });
+    vi.useRealTimers();
   });
 
   it('gives nothing when the frame cannot be drawn', async () => {

@@ -4,6 +4,8 @@ import type { Db } from '$lib/server/db/client';
 import { BillingPlan } from '$lib/billing-plan';
 import { OrgAction, can, type OrgRole } from '$lib/org-roles';
 import { seatStatus } from '$lib/server/team/seat-billing';
+import { accessOf } from '$lib/credits-view';
+import type { Currency } from '../../../../../packages/pricing/src/currency';
 import { currencyOfRequest } from '$lib/server/currency';
 import { sellableCurrencies } from '$lib/server/cloud-price-env';
 import { overviewOf, type SubscriptionOverview } from '$lib/server/subscription/manage';
@@ -13,6 +15,7 @@ import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { addOnView } from '$lib/server/ai-credits/addon-subscription';
 import { AddOnKind, plansOf } from '$lib/credit-plans';
 import { offered } from '$lib/server/ai-credits/proxy-env';
+import { machinesStopAt } from '$lib/server/cloud-sandbox/credits-out';
 
 async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOverview | null> {
   try {
@@ -56,12 +59,30 @@ async function creditsOrNull(db: Db, orgId: string, requested: string) {
   }
 }
 
+async function customerBilledIn(db: Db, orgId: string): Promise<Currency | null> {
+  try {
+    const { data } = await (db as unknown as SupabaseClient).from('orgs').select('stripe_customer_id').eq('id', orgId).maybeSingle();
+    const customerId = (data as { stripe_customer_id: string | null } | null)?.stripe_customer_id;
+    if (!customerId) {
+      return null;
+    }
+
+    const { customerCurrency } = await import('$lib/server/stripe');
+
+    return await customerCurrency(customerId);
+  } catch (e) {
+    console.error('[billing] customer currency unreadable', orgId, e);
+
+    return null;
+  }
+}
+
 export const load = async ({ parent, locals, request }: SharedEvent) => {
   const { org } = await parent();
   const db = (await locals.db()) as Db;
   const seats = await seatStatus(db, org.id);
-  const currency = currencyOfRequest(request, seats.paid ? seats.currency : null);
-  const [overview, credits] = await Promise.all([overviewOrNull(db, org.id), creditsOrNull(db, org.id, currency)]);
+  const currency = currencyOfRequest(request, seats.paid ? seats.currency : await customerBilledIn(db, org.id));
+  const [overview, credits, stopAt] = await Promise.all([overviewOrNull(db, org.id), creditsOrNull(db, org.id, currency), machinesStopAt(db as unknown as SupabaseClient, org.id)]);
 
   return {
     plan: seats.paid ? BillingPlan.Cloud : BillingPlan.Free,
@@ -76,6 +97,9 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
     currencies: sellableCurrencies(),
     billedCurrency: seats.paid ? seats.currency : null,
     subscription: seats.paid ? overview : null,
-    credits
+    access: accessOf({ paymentFailed: seats.pastDue || seats.unpaid, planEnded: Boolean(seats.endsAt) && !seats.paid, editors: seats.editors, seatsPaid: seats.paid ? (seats.seatsPaid ?? seats.editors) : 0 }),
+    credits,
+    machinesStopAt: stopAt,
+    creditsOff: !offered()
   };
 };

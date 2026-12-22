@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MINUTE_MS } from '$lib/machine-rates';
 import { CREDITS_GRACE_MS, chargeAndStop } from './charge-and-stop';
 import type { Charging } from './machine-billing';
-import { StopResult, type Deps } from './service';
+import { StopCause, StopResult, type Deps } from './service';
 import type { SandboxRow } from './ledger-db';
 
 const NOW = 10_000_000_000;

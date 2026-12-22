@@ -1014,6 +1014,7 @@ export enum ToView {
   Comments = 'comments',
   Flows = 'flows',
   FlowsCache = 'flows-cache',
+  FlowsCacheStale = 'flows-cache-stale',
   BoardViews = 'board-views',
   Externals = 'externals',
   ExternalOffers = 'external-offers',
@@ -1067,6 +1068,7 @@ export enum ToView {
   AiChat = 'ai-chat',
   AiImagePicked = 'ai-image-picked',
   AiImageData = 'ai-image-data',
+  AiImageMissing = 'ai-image-missing',
   Visual = 'visual',
   AgentRuns = 'agent-runs',
   Subagents = 'subagents',
@@ -1435,7 +1437,7 @@ export type HostMessage =
   | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; offer: string; connect?: ConnectAction[] }[] }
   | { kind: ToHost.Propose; agent: string; findings: Finding[]; text: string; task: TaskCard }
   | { kind: ToHost.ConnectApp; toolkit: string }
-  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; origin?: MessageOrigin; task?: TaskCard }
+  | { kind: ToHost.AiSend; text: string; context: string | null; images: Picture[]; files?: Attached[]; chat?: string; run?: AcpId; slug?: string; request?: string; origin?: MessageOrigin; task?: TaskCard }
   | { kind: ToHost.AiPickImage }
   | { kind: ToHost.AiImageGet; image: ImageRef }
   | { kind: ToHost.AiCancel; chat?: string }
@@ -1566,6 +1568,7 @@ export type ViewMessage =
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
+  | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
@@ -1660,6 +1663,7 @@ export type ViewMessage =
   | { kind: ToView.Undone; redo: boolean; label: string; project?: string; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
+  | { kind: ToView.AiImageMissing; hash: string }
   | { kind: ToView.AgentRuns; runs: RunView[] }
   | { kind: ToView.Subagents; subagents: SubagentView[] }
   | { kind: ToView.Awake; machine: string | null }
@@ -1745,6 +1749,10 @@ export const SCROLLED = 'feega:scrolled';
 export const SCROLL_SYNC = 'feega:scroll-sync';
 export const SCROLL_TO = 'feega:scroll-to';
 export const SCROLL_AT = 'feega:scroll-at';
+export const SCROLL_KEY = 'feega:scroll-key';
+export const INPUT = 'feega:input';
+export const INPUT_ON = 'feega:input:on';
+export const INPUT_EVENT = 'feega:input:event';
 export const REVEAL = 'feega:reveal';
 export const FOCUS = 'feega:focus';
 export const FOCUSED = 'feega:focused';

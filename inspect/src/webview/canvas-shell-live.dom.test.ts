@@ -30,7 +30,7 @@ const show = (frames: ReturnType<typeof frameAt>[], srcOf: (f: ReturnType<typeof
   const snapshots = Object.fromEntries(frames.map((f) => [f.key, { url: 'data:image/png;base64,AA', capped: false }]));
   const card = createRawSnippet(() => ({ render: () => '<i></i>' }));
   const bounds = { x: 0, y: 0, width: 5 * (SIDE + 20), height: 4 * (SIDE + 20) };
-  mounted = mount(CanvasShell as never, { target: document.body, props: { frames, bounds, label: 'Flows', testid: 'shell', frameLabel: () => '', srcOf, hitOf: () => ({ label: '', title: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots, card, ...extra } });
+  mounted = mount(CanvasShell as never, { target: document.body, props: { frames, bounds, label: 'Flows', testid: 'shell', frameLabel: () => '', srcOf, hitOf: () => ({ label: '', enabled: true }), onopen: () => undefined, onclose: () => undefined, snapshots, card, ...extra } });
   flushSync();
 };
 
@@ -51,6 +51,20 @@ describe('a canvas drawn from snapshots', () => {
     expect(liveKeys().length).toBeLessThanOrEqual(LIVE_CAP);
     expect(liveKeys()).not.toContain('k18');
     expect(document.querySelectorAll('.shot').length).toBe(20);
+  });
+});
+
+describe('the areas of a canvas', () => {
+  it('carry no title: the browser tooltip would follow the pointer around', () => {
+    const frames = [frameAt(0, '/p0')];
+    show(frames, () => 'http://x/p0', { hitOf: () => ({ label: 'Select /p0', description: 'Select /p0. Double-click to edit it', enabled: true }) });
+
+    const areas = document.querySelectorAll('[data-testid=canvas-frame] [title], [data-testid=canvas-frame][title]');
+    const hit = document.querySelector('[data-testid=canvas-open]')!;
+
+    expect([...areas].map((el) => el.getAttribute('data-testid'))).toEqual([]);
+    expect(hit.getAttribute('aria-label')).toBe('Select /p0');
+    expect(hit.getAttribute('aria-description')).toBe('Select /p0. Double-click to edit it');
   });
 });
 

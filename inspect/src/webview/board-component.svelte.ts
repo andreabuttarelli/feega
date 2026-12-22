@@ -1,7 +1,8 @@
 import { addVariant, blankComponent, parseComponent, removeVariant, renameVariant, serializeComponent, setVariantProps, suggestVariants, withVariants, withWidth, type ComponentSpec } from '../../../packages/boards/src/component';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import type { MountStatus, Controls } from './canvas-card';
-import { cellsFrom, hasSuggestions, liveMessageOf, revOf, suggestableOf, variantAt, type Cell } from './board-component';
+import { cellsFrom, hasSuggestions, liveMessageOf, rowRevOf, suggestableOf, variantAt, type Cell } from './board-component';
+import { sidesFor } from './board-area-state.svelte';
 import { insideFrameOf } from './board-inside';
 import { addItem, boardOf, checkpoint, writeContent } from './boards-state.svelte';
 
@@ -11,8 +12,8 @@ export const specOf = (item: Item | undefined): ComponentSpec | null => (item?.k
 
 const itemOf = (boardId: string, id: string): Item | undefined => boardOf(boardId)?.items.find((one) => one.id === id);
 
-function push(item: Item, spec: ComponentSpec) {
-  insideFrameOf(item.id)?.contentWindow?.postMessage(liveMessageOf(spec), '*');
+export function pushRow(item: Item, spec: ComponentSpec) {
+  insideFrameOf(item.id)?.contentWindow?.postMessage(liveMessageOf(spec, sidesFor(item.id, spec)), '*');
 }
 
 export function heardComponent(boardId: string, key: string, report: MountStatus) {
@@ -26,13 +27,13 @@ export function heardComponent(boardId: string, key: string, report: MountStatus
   }
   componentView.controls[key] = report.controls;
   componentView.cells[key] = cellsFrom(report.cells);
-  report.rev !== undefined && report.rev !== revOf(spec) && push(item, spec);
+  report.rev !== undefined && report.rev !== rowRevOf(spec, sidesFor(key, spec)) && pushRow(item, spec);
 }
 
 function save(boardId: string, item: Item, spec: ComponentSpec) {
   checkpoint(boardId);
   writeContent(boardId, item.id, serializeComponent(spec));
-  push(item, spec);
+  pushRow(item, spec);
 }
 
 function edit(boardId: string, id: string, change: (spec: ComponentSpec) => ComponentSpec) {

@@ -1,30 +1,31 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
   import type { Snippet } from 'svelte';
-  import { placeInParent, type ParentSpot } from './float-card';
+  import { placeCard, type CardSpot } from './float-card';
 
   const CARD_WIDTH_PX = 320;
-  const CARD_TOP_PX = 48;
 
-  type Props = { title: string; testid: string; onclose: () => void; children: Snippet };
+  type Props = { title: string; testid: string; anchor: string; onclose: () => void; children: Snippet };
 
-  let { title, testid, onclose, children }: Props = $props();
+  let { title, testid, anchor, onclose, children }: Props = $props();
 
-  let spot = $state<ParentSpot | null>(null);
+  let spot = $state<CardSpot | null>(null);
 
   function inWindow(node: HTMLElement) {
-    const parent = node.offsetParent ?? node.parentElement;
+    const parent = node.parentElement;
     const place = () => {
       if (!parent) {
         return;
       }
       const { x, y, width, height } = parent.getBoundingClientRect();
-      spot = placeInParent({ parent: { x, y, width, height }, card: { width: CARD_WIDTH_PX, height: node.scrollHeight }, view: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }, top: CARD_TOP_PX });
+      const origin = parent.querySelector(anchor)?.getBoundingClientRect() ?? { x, y, width: 0, height: 0 };
+      spot = placeCard({ anchor: { x: origin.x, y: origin.y, width: origin.width, height: origin.height }, card: { width: CARD_WIDTH_PX, height: node.scrollHeight }, view: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight } });
     };
     const observer = new ResizeObserver(place);
     if (parent) {
       observer.observe(parent);
     }
+    document.body.appendChild(node);
     window.addEventListener('resize', place);
     place();
 
@@ -32,6 +33,7 @@
       destroy() {
         observer.disconnect();
         window.removeEventListener('resize', place);
+        node.remove();
       }
     };
   }
@@ -47,14 +49,14 @@
 
 <style>
   .card {
-    position: absolute;
-    z-index: 32;
+    position: fixed;
+    z-index: var(--ui-z-popover, 1100);
     top: 48px;
-    right: 8px;
+    left: 8px;
     box-sizing: border-box;
     width: 320px;
     max-width: calc(100vw - 16px);
-    max-height: calc(100vh - 64px);
+    max-height: calc(100vh - 16px);
     transform-origin: top left;
     animation: pop 120ms ease-out both;
     display: flex;

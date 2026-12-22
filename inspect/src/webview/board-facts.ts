@@ -1,3 +1,4 @@
+import { guarded } from '../page-effects';
 import type { CanvasShotReply } from '../agents/canvas-shot';
 import { ItemKind, type Board } from '../../../packages/boards/src/model';
 import { MOUNT_STATUS } from './canvas-card';
@@ -13,7 +14,7 @@ export type FactsReply = { ok: true; width: number; height: number; facts: unkno
 
 export function measureAt(url: string, size: { w: number; h: number }, doc: Document = document, timeoutMs = TIMEOUT_MS): Promise<FactsReply> {
   return new Promise((resolve) => {
-    const frame = doc.createElement('iframe');
+    const frame = guarded(doc.createElement('iframe'));
     frame.style.cssText = `position:fixed;left:${OFFSCREEN_PX}px;top:0;width:${size.w}px;height:${size.h}px;border:0;visibility:hidden`;
     const win = doc.defaultView!;
     const done = (reply: FactsReply) => {

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { MachineProvider } from '$lib/machine-rates';
+import { machineProviderOf } from '$lib/machine-rates';
 import { Reserve, type Ledger } from '$lib/server/ai-credits/ledger';
+import type { PlanLedger } from '$lib/server/ai-credits/plan-ledger';
 import type { Charging } from './machine-billing';
 import { SandboxState } from './states';
 
@@ -11,12 +12,12 @@ const NO_LIMIT = 1_000_000;
 const ONE_CREDIT = 1;
 const BILLED_STATES = [SandboxState.Running, SandboxState.Warning];
 
-export function machineCharging(db: SupabaseClient, ledger: Ledger): Charging {
+export function machineCharging(db: SupabaseClient, ledger: Ledger, plans: Pick<PlanLedger, 'buckets'>): Charging {
   const sandboxes = () => db.from('cloud_sandboxes');
 
   return {
     running: async () => {
-      const { data, error } = await sandboxes().select('id, org_id, started_at, charged_minutes').in('state', BILLED_STATES).not('started_at', 'is', null);
+      const { data, error } = await sandboxes().select('id, org_id, provider, started_at, charged_minutes').in('state', BILLED_STATES).not('started_at', 'is', null);
       if (error?.code === COLUMN_MISSING) {
         return [];
       }
@@ -24,7 +25,16 @@ export function machineCharging(db: SupabaseClient, ledger: Ledger): Charging {
         throw new Error(`machine charges unreadable: ${error.message}`);
       }
 
-      return (data ?? []).map((row) => ({ id: row.id as string, orgId: row.org_id as string, provider: MachineProvider.Vercel, startedAtMs: Date.parse(row.started_at as string), chargedMinutes: row.charged_minutes as number }));
+      return (data ?? []).flatMap((row) => {
+        const provider = machineProviderOf(row.provider);
+        if (!provider) {
+          console.error(JSON.stringify({ event: 'machine_provider_unknown', sandboxId: row.id, provider: row.provider }));
+
+          return [];
+        }
+
+        return [{ id: row.id as string, orgId: row.org_id as string, provider, startedAtMs: Date.parse(row.started_at as string), chargedMinutes: row.charged_minutes as number }];
+      });
     },
     markCharged: async (id, minutes) => {
       const { error } = await sandboxes().update({ charged_minutes: minutes }).eq('id', id);
@@ -45,6 +55,11 @@ export function machineCharging(db: SupabaseClient, ledger: Ledger): Charging {
       }
     },
     settle: async (requestId, millicredits) => void (await ledger.settle(requestId, millicredits)),
+    level: async (orgId) => {
+      const buckets = await plans.buckets(orgId);
+
+      return { left: buckets.monthly, total: buckets.monthlyTotal };
+    },
     note: (event, fields) => console.warn(JSON.stringify({ event, ...fields }))
   };
 }

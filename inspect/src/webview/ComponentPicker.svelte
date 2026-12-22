@@ -28,18 +28,11 @@
 
 <style>
   .picker {
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 0;
-    z-index: 2;
     display: flex;
     flex-direction: column;
     gap: 4px;
     width: 280px;
     padding: 6px;
-    border-radius: var(--ui-radius-lg);
-    background: var(--ui-panel);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, transparent), 0 4px 18px color-mix(in srgb, #000 12%, transparent);
   }
 
   input {

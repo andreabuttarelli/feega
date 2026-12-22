@@ -1,4 +1,4 @@
-import { BranchOutcome, ToView, type MergeMode, type ViewMessage } from '../../messages';
+import { BranchOutcome, ToView, type MergeMode, type TreesView, type ViewMessage } from '../../messages';
 import type { Peeks } from '../agent-runs/git-worktrees';
 import type { RunView } from '../agent-runs/run-view';
 import type { GitRun } from '../git-panel';
@@ -6,7 +6,7 @@ import type { ChatFact } from './chat-match';
 import type { Previews } from './previews';
 import { treeReview, type Result } from './review';
 import { scopeOf } from './import-scope';
-import { treesView } from './trees-view';
+import { Depth, openPrs, treesView, withPrs, type Prs } from './trees-view';
 
 export type TreesPorts = {
   git: GitRun;
@@ -34,7 +34,38 @@ export function treesHost(ports: TreesPorts) {
     return next;
   };
 
-  const show = async () => void (await post({ kind: ToView.Trees, view: { ...(await treesView({ git, gh: ports.gh, here: ports.here(), chats: ports.chats, runs: ports.runs })), peek: ports.peeks !== null } }));
+  let known: Prs | null = null;
+  let asking: Promise<void> | null = null;
+  let latest: TreesView | null = null;
+
+  const posted = (view: TreesView) => post({ kind: ToView.Trees, view: { ...view, peek: ports.peeks !== null } });
+
+  const askPrs = () => {
+    if (!ports.gh || asking) {
+      return;
+    }
+    asking = openPrs(ports.gh)
+      .then(async (prs) => {
+        if (prs === null || JSON.stringify([...prs]) === JSON.stringify([...(known ?? [])])) {
+          return;
+        }
+        known = prs;
+        latest && (await posted(withPrs(latest, prs)));
+      })
+      .finally(() => (asking = null));
+  };
+
+  const showAt = async (depth: Depth) => {
+    const view = await treesView({ git, prs: known, here: ports.here(), chats: ports.chats, runs: ports.runs, depth });
+    latest = view;
+    await posted(view);
+  };
+
+  const show = async () => {
+    await showAt(Depth.Worktrees);
+    await showAt(Depth.Full);
+    askPrs();
+  };
 
   const settle = async (result: Result, path?: string) => {
     await post({ kind: ToView.TreeResult, outcome: result.outcome, text: result.text, path });

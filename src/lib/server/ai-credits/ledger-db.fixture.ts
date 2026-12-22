@@ -34,14 +34,14 @@ export type LedgerDb = {
   grantPack: (credits: number) => Promise<void>;
   grantMonth: (credits: number, key: string, endsIn?: string) => Promise<boolean>;
   revoke: (key: string) => Promise<number>;
-  reserve: (requestId: string, credits: number) => Promise<string>;
+  reserve: (requestId: string, credits: number, model?: string) => Promise<string>;
   settle: (requestId: string, millicredits: number) => Promise<number>;
   progress: (requestId: string, millicredits: number) => Promise<void>;
   forward: (requestId: string) => Promise<void>;
   closeStale: () => Promise<void>;
   spendable: () => Promise<number>;
   net: () => Promise<number>;
-  buckets: () => Promise<{ monthly: number; extra: number }>;
+  buckets: () => Promise<{ monthly: number; extra: number; monthly_total: number; machine_used: number; ai_used: number }>;
   openHeld: () => Promise<number>;
   debited: () => Promise<number>;
   statusOf: (requestId: string) => Promise<string>;
@@ -62,14 +62,14 @@ export async function openLedgerDb(): Promise<LedgerDb> {
     grantPack: async (credits) => void (await db.query(`insert into public.credit_ledger (org_id, kind, source, amount) values ($1, 'grant', 'one_time_purchase', $2)`, [ORG, credits])),
     grantMonth: async (credits, key, endsIn = '20 days') => (await one<{ granted: boolean }>(db, 'select public.grant_monthly_credits($1, $2, $3, now() + $4::interval) as granted', [ORG, credits, key, endsIn])).granted,
     revoke: async (key) => (await one<{ taken: number }>(db, 'select public.revoke_monthly_credits($1, 1, 1) as taken', [key])).taken,
-    reserve: async (requestId, credits) => (await one<{ outcome: string }>(db, 'select * from public.reserve_ai_credits($1, null, $2, $3, $4, $5, $6, $7, $8)', [ORG, requestId, 'machine', credits, ...NO_LIMITS])).outcome,
+    reserve: async (requestId, credits, model = 'machine') => (await one<{ outcome: string }>(db, 'select * from public.reserve_ai_credits($1, null, $2, $3, $4, $5, $6, $7, $8)', [ORG, requestId, model, credits, ...NO_LIMITS])).outcome,
     settle: async (requestId, millicredits) => (await one<{ taken: number }>(db, 'select public.settle_ai_credits($1, $2) as taken', [requestId, millicredits])).taken,
     progress: async (requestId, millicredits) => void (await db.query('select public.record_ai_progress($1, $2)', [requestId, millicredits])),
     forward: async (requestId) => void (await db.query('select public.mark_ai_forwarded($1)', [requestId])),
     closeStale: async () => void (await db.query(`select * from public.close_stale_ai_holds('-1 second'::interval)`)),
     spendable: async () => (await one<{ n: number }>(db, 'select public.ai_spendable($1) as n', [ORG])).n,
     net: async () => (await one<{ n: number }>(db, 'select public.credit_total_net($1) as n', [ORG])).n,
-    buckets: async () => one<{ monthly: number; extra: number }>(db, 'select monthly, extra from public.org_credit_buckets($1)', [ORG]),
+    buckets: async () => one<{ monthly: number; extra: number; monthly_total: number; machine_used: number; ai_used: number }>(db, 'select * from public.org_credit_buckets($1)', [ORG]),
     openHeld: async () => (await one<{ n: number }>(db, `select coalesce(sum(reserved), 0)::integer as n from public.ai_request_holds where status = 'open'`)).n,
     statusOf: async (requestId) => (await one<{ status: string }>(db, 'select status from public.ai_request_holds where request_id = $1', [requestId]))?.status ?? 'none',
     debited: async () => (await one<{ n: number }>(db, `select coalesce(sum(amount), 0)::integer as n from public.credit_ledger where kind = 'debit' and source = 'ai_usage'`)).n

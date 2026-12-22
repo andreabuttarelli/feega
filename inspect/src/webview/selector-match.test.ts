@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { MANY, narrowTo, resolveKey, type Candidate } from './selector-match';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MANY, everyMatch, narrowTo, resolveKey, selectorReads, type Candidate } from './selector-match';
+import { calmWatch, CALM_MS } from './calm';
+import { waitsForTheHand } from './calm-messages';
+import { ToView } from '../messages';
 
 const candidate = (source: string, text: string, colour = 'rgb(255, 255, 255)'): Candidate => ({ source, text, colour });
 
@@ -44,3 +47,27 @@ it('keys a selector with its snippet', () => {
 });
 
 import { everyMatch } from './selector-match';
+
+describe('while the hand moves the canvas', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('asks the page for no element, and asks when the hand stops', async () => {
+    vi.useFakeTimers();
+    const calm = calmWatch();
+    const find = vi.fn(async () => null);
+    calm.moved();
+
+    const done = selectorReads({ find, rest: calm.rest })('.cta');
+    await vi.advanceTimersByTimeAsync(CALM_MS - 1);
+    expect(find).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(CALM_MS);
+    expect(await done).toEqual([]);
+    expect(find).toHaveBeenCalledOnce();
+  });
+
+  it('holds the reads of the project, never an answer to what the person did', () => {
+    expect([ToView.Components, ToView.Drift, ToView.Flows].every((kind) => waitsForTheHand({ kind }))).toBe(true);
+    expect([ToView.Edited, ToView.Undone, ToView.AiEvent, ToView.Server].some((kind) => waitsForTheHand({ kind }))).toBe(false);
+  });
+});

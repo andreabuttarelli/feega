@@ -4,6 +4,8 @@
   import { tick, untrack, type Snippet } from 'svelte';
   import { Popover, Tooltip } from 'bits-ui';
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
+  import { LineTone, toneOf } from './error-line';
+  import Info from '@lucide/svelte/icons/info';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
   import Check from '@lucide/svelte/icons/check';
@@ -108,6 +110,7 @@
   let zoomed = $state<Picture | null>(null);
   let fileInput = $state<HTMLInputElement>();
   let shooting = $state(false);
+  let underHeader = $state(false);
   function tohost(message: HostMessage) {
     if (CLAIMS.has(message.kind) && store !== ai) {
       host({ ...message, request: claim(store) } as HostMessage);
@@ -125,8 +128,8 @@
   const COPIED_MS = 1200;
   const STATUS_AVATAR_PX = 18;
   const FALLBACK_AGENT = 'agent';
-  const QUEUED_NEXT_STEP = 'Sending at next step…';
-  const QUEUED_NEXT_TURN = 'Queued';
+  const QUEUED_NEXT_STEP = 'Next';
+  const QUEUED_NEXT_TURN = 'Next';
 
   function copyCode(event: MouseEvent) {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy]');
@@ -243,7 +246,9 @@
   const selectionOff = $derived(context !== null && chip === null);
   const imageRow = $derived(imageRowView(store.images));
   const WORKTREE_ID_CHARS = 4;
-  const isolated = $derived(ai.run && store.agent !== null);
+  const asking = $derived(ai.run && store.agent !== null);
+  const ownedElsewhere = $derived(slug != null && ai.chats.some((row) => row.id === store.chat && row.slug !== slug));
+  const startsChat = $derived(asking && (busy || ownedElsewhere));
   const runsHere = $derived(store.chat === null ? [] : ai.runs.filter((run) => run.chat === store.chat));
   $effect(() => {
     if (branch.view === null) {
@@ -361,11 +366,12 @@
     if (!busy) {
       aiSaid(question, chip ? context : null, store);
     }
-    const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (isolated ? (ai.runContext ?? context) : context) : null, images: pictures, files };
-    isolated ? host({ ...message, run: store.agent as AcpId }) : tohost(message);
+    const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
+    startsChat ? host({ ...message, run: store.agent as AcpId, slug: slug ?? undefined, request: claim(store) }) : tohost(message);
     ai.run = false;
     ai.runContext = null;
     if (chip) {
+      dropped = context;
       onclearcontext(ContextClearReason.Sent);
     }
     text = '';
@@ -486,6 +492,12 @@
     const picked = ai.picked;
     ai.picked = [];
     void receive(picked.map((p) => pictureIntake(p.name, { mimeType: mimeOfName(p.name), data: p.data })));
+  });
+
+  $effect(() => {
+    if (ai.run) {
+      dropped = null;
+    }
   });
 
   $effect(() => {
@@ -624,12 +636,13 @@
   </p>
 {/snippet}
 
-<div class="ai" data-testid="ai-panel" use:wheelToChat>
+<div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
   <header>
+    <div class="head-start">
     <RailTip label="History" side="bottom"><button type="button" class="agent-trigger float history" class:on={chatsOpen} aria-label="History" aria-pressed={chatsOpen} data-testid="ai-history" onclick={() => (chatsOpen = !chatsOpen)}><History size={14} /></button></RailTip>
     {@render leading?.()}
-    <span class="spacer"></span>
+    </div>
     {#snippet chipBodyView()}
       {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={20} badge={Badge.Hidden} alive {busy} />{/if}
       <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>
@@ -648,20 +661,21 @@
     {:else}
       <div class="agent-chip float static" data-testid="ai-agent-chip">{@render chipBodyView()}</div>
     {/if}
-    <span class="spacer"></span>
+    <div class="head-end">
     {@render actions?.()}
+    </div>
   </header>
   {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}
 
   {#if panelOpen && panel}
-    <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
+    <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" anchor="[data-testid=ai-agent-chip]" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
   {/if}
   {#if chatsOpen}
-    <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
+    <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" anchor="[data-testid=ai-history]" onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" data-testid="ai-thread" data-chat-scroller use:followBottom use:scrollbarWidth>
+  <div class="thread" data-testid="ai-thread" data-chat-scroller onscroll={(e) => (underHeader = e.currentTarget.scrollTop > 0)} use:followBottom use:scrollbarWidth>
     {#if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
@@ -696,6 +710,8 @@
                 {@const loaded = ai.pictures[image.hash]}
                 {#if loaded}
                   <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => (zoomed = loaded)}><img src="data:{loaded.mimeType};base64,{loaded.data}" alt="Attached {at + 1}" /></button>
+                {:else if ai.missing[image.hash]}
+                  <span class="sent-image-missing" data-testid="ai-image-missing">picture not available</span>
                 {:else}
                   <span class="sent-image pending" aria-hidden="true"></span>
                 {/if}
@@ -736,8 +752,8 @@
           <div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{option.name}</button>{/each}</div>
         </div>
       {:else if item.kind === ItemKind.Error}
-        <p class="error">{item.text}</p>
-        {#if item === store.items.at(-1) && store.state === AiState.Ready}<button type="button" class="connect" data-testid="ai-retry" onclick={retry}>Retry</button>{/if}
+        <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{item.text}</span></p>
+        {#if item === store.items.at(-1) && store.state === AiState.Ready}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>Retry</button>{/if}
       {:else}
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{item.text}</p>{/if}
       {/if}
@@ -1142,13 +1158,31 @@
     top: 0;
     left: 0;
     right: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
     align-items: center;
     gap: 6px;
     box-sizing: border-box;
     height: var(--rail-top, 40px);
     padding: 0 12px;
     pointer-events: none;
+  }
+
+  .head-start,
+  .head-end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .head-end {
+    justify-content: flex-end;
+  }
+
+  .head-start > :global(*),
+  .head-end > :global(*) {
+    pointer-events: auto;
   }
 
   header::before {
@@ -1158,9 +1192,14 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 84px;
-    background: linear-gradient(to bottom, var(--ui-panel) 52px, transparent 84px);
+    height: calc(var(--rail-top, 40px) + var(--header-fade, 16px));
+    background: linear-gradient(to bottom, var(--ui-panel) var(--rail-top, 40px), transparent);
+    opacity: 0;
     pointer-events: none;
+  }
+
+  .ai[data-under-header] header::before {
+    opacity: 1;
   }
 
   header > :global(*) {
@@ -1196,7 +1235,8 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    max-width: 55%;
+    min-width: 0;
+    max-width: 100%;
     height: 28px;
     padding: 0 10px 0 4px;
     border: 0;
@@ -1527,7 +1567,7 @@
   .thread {
     flex: 1;
     min-height: 0;
-    padding: 60px calc(var(--chat-pad) - var(--chat-sbw, 0px)) 0 var(--chat-pad);
+    padding: calc(var(--rail-top, 40px) + var(--header-fade, 16px)) calc(var(--chat-pad) - var(--chat-sbw, 0px)) 0 var(--chat-pad);
     scrollbar-gutter: stable;
     overflow-y: auto;
     display: flex;
@@ -1609,8 +1649,31 @@
     white-space: pre-wrap;
   }
 
-  .error {
+  .error.failure {
     color: #ff453a;
+  }
+
+  .error.info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-text);
+  }
+
+  .retry {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .retry:hover {
+    background: var(--ui-hover);
   }
 
   .reply {
@@ -1843,6 +1906,11 @@
     border-radius: var(--ui-radius-sm);
     overflow: hidden;
     cursor: zoom-in;
+  }
+
+  .sent-image-missing {
+    font-size: 11px;
+    opacity: 0.6;
   }
 
   .sent-image.pending {

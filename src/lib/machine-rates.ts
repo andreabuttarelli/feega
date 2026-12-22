@@ -22,4 +22,6 @@ export const MINUTE_MS = 60_000;
 export const millicreditsPerMinute = (provider: MachineProvider, size: MachineSize): number =>
   Math.round((CREDITS_PER_HOUR[provider][size] * MILLICREDITS_PER_CREDIT) / MINUTES_PER_HOUR);
 
+export const machineProviderOf = (value: unknown): MachineProvider | null => Object.values(MachineProvider).find((provider) => provider === value) ?? null;
+
 export const wholeMinutes = (fromMs: number, toMs: number): number => Math.max(0, Math.floor((toMs - fromMs) / MINUTE_MS));

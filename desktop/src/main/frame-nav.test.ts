@@ -21,6 +21,12 @@ describe('frameDecision', () => {
     expect(frameDecision('https://github.com/login/oauth/authorize', EDITOR, ORIGINS, true)).toBe(FrameDecision.Stay);
   });
 
+  it('holds a mail, phone or custom scheme a page opens, unless it is played', () => {
+    expect(frameDecision('mailto:a@b.c', EDITOR, ORIGINS, false, false)).toBe(FrameDecision.Stay);
+    expect(frameDecision('feega-effect-test://x', EDITOR, ORIGINS, false, false)).toBe(FrameDecision.Stay);
+    expect(frameDecision('mailto:a@b.c', EDITOR, ORIGINS, false, true)).toBe(FrameDecision.Allow);
+  });
+
   it('sends a refused loopback frame back to the preview', () => {
     expect(frameAfterFailure(ORIGINS.preview, 'http://127.0.0.1:50982/login?/github')).toBe('http://127.0.0.1:5180/login?/github');
     expect(frameAfterFailure(ORIGINS.preview, 'http://127.0.0.1:5180/login')).toBeNull();

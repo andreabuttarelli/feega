@@ -8,6 +8,8 @@ import { BILLING_PATH } from '$lib/billing-path';
 import { appOrigin } from '$lib/server/app-url';
 import { PAST_DUE_GRACE_DAYS } from './entitlements';
 import { grantProCredits, type MonthlyGrant } from './pro-credits';
+import type { NoticePort } from '$lib/server/ai-credits/credit-notices';
+import type { PlanLedger } from '$lib/server/ai-credits/plan-ledger';
 import { Signal, type SignalEffects, type SignalRow, type SignalStore } from './signals';
 
 const SIGNALS_VIEW = 'billing_signals';
@@ -89,6 +91,45 @@ export function signalEffects(db: Db, url: URL, grant: MonthlyGrant | null = nul
 
       if (grant) {
         await grantProCredits(grant, { orgId: row.org_id, invoiceId: row.ref, editors: await paidEditors(db, row.org_id), nowMs: Date.now() });
+      }
+    }
+  };
+}
+
+const ADDON_VIEW = 'billing_addon_subscriptions';
+
+export function creditNoticePort(db: Db, plans: Pick<PlanLedger, 'buckets'>): NoticePort {
+  const sql = client(db);
+
+  return {
+    teams: async () => {
+      const { data, error } = await sql.from(ADDON_VIEW).select('org_id');
+      if (error) {
+        throw new Error(`credit plans unreadable: ${error.message}`);
+      }
+
+      const orgIds = [...new Set(((data ?? []) as { org_id: string }[]).map((row) => row.org_id))];
+
+      return Promise.all(
+        orgIds.map(async (orgId) => {
+          const buckets = await plans.buckets(orgId);
+
+          return { orgId, left: buckets.monthly, total: buckets.monthlyTotal, balance: buckets.monthly + buckets.extra };
+        })
+      );
+    },
+    claim: async (kind, ref, orgId) => {
+      const { error } = await sql.from(SENT_TABLE).insert({ kind, ref, org_id: orgId });
+      if (error && error.code !== UNIQUE_VIOLATION) {
+        throw new Error(`credit notice not recorded: ${error.message}`);
+      }
+
+      return !error;
+    },
+    mailOwner: async (orgId, subject, text) => {
+      const to = await ownerEmail(db, orgId);
+      if (to) {
+        await sendEmail({ to, subject, html: `<p>${text}</p>`, text });
       }
     }
   };

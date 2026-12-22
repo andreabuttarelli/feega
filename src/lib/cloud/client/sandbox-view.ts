@@ -29,6 +29,23 @@ export enum Action {
 
 export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; failure?: Failure; app?: AppReport; sid?: string | null };
 
+export type CreditsInput = { state: string | null; creditsOutUntilMs: number | null; nowMs: number };
+
+const CLOCK_FORMAT: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' };
+
+export function creditsNoticeOf({ state, creditsOutUntilMs, nowMs }: CreditsInput): string | null {
+  if (state === null || !SERVING.has(state) || creditsOutUntilMs === null) {
+    return null;
+  }
+  if (nowMs >= creditsOutUntilMs) {
+    return 'Your credits are out and your work is not saved yet, so this machine stays on. Top up to keep it, or save your work.';
+  }
+
+  const until = new Date(creditsOutUntilMs).toLocaleTimeString('en-GB', CLOCK_FORMAT);
+
+  return `Your credits are out. This machine stays on until ${until} UTC, then sleeps once your work is safe. Please top up to keep working.`;
+}
+
 export type Swap = { projectId: string; label: string };
 
 export type View = { phase: Phase; message: string; action: Action; href?: string; errorId?: string; swap?: Swap; apps?: AppChoice[] };

@@ -1,0 +1,141 @@
+import { APP_DIR, GENERATED_DIRS } from './bootstrap';
+import { collectChanges, type Run } from './collect';
+import type { GithubSave } from './github-write';
+import { AUTOSAVE_REF_PREFIX, type Entry } from './save-out';
+import { holdBack, type Held } from './secrets';
+
+export const QUIET_MS = 60_000;
+export const MAX_GAP_MS = 300_000;
+export const TICK_MS = 60_000;
+export const BACKOFF_BASE_MS = 30_000;
+export const BACKOFF_MAX_MS = 600_000;
+export const FAILURES_BEFORE_WARNING = 3;
+
+const COMMIT_MESSAGE = 'Feega autosave [skip ci]';
+const SLUG_MAX = 40;
+
+export enum Verdict {
+  Idle = 'idle',
+  Wait = 'wait',
+  Save = 'save'
+}
+
+export type Autosave = {
+  seenTree: string | null;
+  changedAtMs: number;
+  dirtySinceMs: number | null;
+  savedTree: string | null;
+  savedAtMs: number;
+  failures: number;
+  retryAtMs: number;
+};
+
+export type SavedWork = {
+  orgId: string;
+  baseSha: string;
+  autosave: Autosave;
+  ref: string;
+  lastSha: string | null;
+  held: Held[];
+  lastError: string | null;
+  visible?: { branch: string; sha: string; pullUrl: string | null } | null;
+  copy?: { path: string; expiresAtMs: number } | null;
+  alertedAtMs?: number | null;
+};
+
+export type SavedStore = { get: (projectId: string) => Promise<SavedWork | null>; put: (projectId: string, saved: SavedWork) => Promise<void> };
+
+export type TickContext = {
+  run: Run;
+  gh: GithubSave;
+  store: SavedStore;
+  busy: Set<string>;
+  nowMs: number;
+  project: { id: string; orgId: string; repo: string; baseSha: string; name: string };
+};
+
+export const freshAutosave = (savedTree: string | null, nowMs: number): Autosave => ({ seenTree: savedTree, changedAtMs: nowMs, dirtySinceMs: null, savedTree, savedAtMs: nowMs, failures: 0, retryAtMs: 0 });
+
+export function observe(state: Autosave, tree: string, nowMs: number): { state: Autosave; verdict: Verdict } {
+  if (tree === state.savedTree) {
+    return { state: { ...state, seenTree: tree, dirtySinceMs: null }, verdict: Verdict.Idle };
+  }
+
+  const moved = tree !== state.seenTree;
+  const next: Autosave = { ...state, seenTree: tree, changedAtMs: moved ? nowMs : state.changedAtMs, dirtySinceMs: state.dirtySinceMs ?? nowMs };
+  if (nowMs < next.retryAtMs) {
+    return { state: next, verdict: Verdict.Wait };
+  }
+
+  const quiet = nowMs - next.changedAtMs >= QUIET_MS;
+  const overdue = nowMs - (next.dirtySinceMs ?? nowMs) >= MAX_GAP_MS;
+
+  return { state: next, verdict: quiet || overdue ? Verdict.Save : Verdict.Wait };
+}
+
+const saved = (state: Autosave, tree: string, nowMs: number): Autosave => ({ ...state, savedTree: tree, savedAtMs: nowMs, dirtySinceMs: null, failures: 0, retryAtMs: 0 });
+
+const failed = (state: Autosave, nowMs: number): Autosave => ({ ...state, failures: state.failures + 1, retryAtMs: nowMs + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** state.failures) });
+
+const excludes = (): string => GENERATED_DIRS.map((dir) => `':(exclude)**/${dir}' ':(exclude)${dir}'`).join(' ');
+
+const treeScript = (): string => [`cd ${APP_DIR}`, `git add -A -- . ${excludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
+
+const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
+
+export const emptySaved = (orgId: string, baseSha: string, nowMs: number): SavedWork => ({ orgId, baseSha, autosave: freshAutosave(null, nowMs), ref: '', lastSha: null, held: [], lastError: null });
+
+export const resumeShaOf = (saved: SavedWork | null, fallback: string): string => saved?.lastSha ?? fallback;
+
+export function memorySaved(): SavedStore {
+  const held = new Map<string, SavedWork>();
+
+  return { get: async (id) => held.get(id) ?? null, put: async (id, value) => void held.set(id, value) };
+}
+
+async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork | null): Promise<SavedWork> {
+  const { gh, project, run, nowMs } = ctx;
+  const ref = previous?.ref || `${AUTOSAVE_REF_PREFIX}${slugOf(project.name)}-${project.id.slice(0, 8)}`;
+  const { changes, tooBig } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
+  if (tooBig.length > 0) {
+    throw new Error(`too big: ${tooBig.map((file) => file.path).join(', ')}`);
+  }
+
+  const { sent, held } = holdBack(changes);
+  const entries: Entry[] = await Promise.all(sent.map(async (change): Promise<Entry> => ('deleted' in change ? { path: change.path, mode: '100644', type: 'blob', sha: null } : { path: change.path, mode: change.mode, type: 'blob', sha: await gh.blob(project.repo, change.base64) })));
+  const treeSha = await gh.tree(project.repo, await gh.baseTree(project.repo, project.baseSha), entries);
+  const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
+  await gh.moveRef(project.repo, ref, sha);
+
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
+}
+
+export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
+  const { project, store, busy, nowMs, run } = ctx;
+  if (busy.has(project.id)) {
+    return Verdict.Wait;
+  }
+
+  busy.add(project.id);
+  try {
+    const tree = (await run(treeScript())).trim();
+    const previous = await store.get(project.id);
+    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs);
+    const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: state, ref: '', lastSha: null, held: [], lastError: null };
+    if (verdict !== Verdict.Save) {
+      await store.put(project.id, { ...base, autosave: state });
+
+      return verdict;
+    }
+
+    try {
+      await store.put(project.id, await write(ctx, state, tree, previous));
+    } catch (error) {
+      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof Error ? error.message : 'save failed' });
+    }
+
+    return Verdict.Save;
+  } finally {
+    busy.delete(project.id);
+  }
+}

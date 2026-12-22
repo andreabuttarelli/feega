@@ -11,6 +11,7 @@ import { liveSessions, namesOf, startSession, Visibility, type VisitorRole } fro
 import { relayKey } from '$lib/server/cloud/relay-key';
 import { Audience, signToken } from '$lib/server/cloud/token';
 import { can, OrgAction } from '$lib/org-roles';
+import { refusalOf } from '$lib/server/cloud-sandbox/edit-gate';
 import { BINDING_MISMATCH, MISMATCH_MESSAGE, Binding, bindingOf, boundProject } from '$lib/server/projects/binding';
 import { liveRepoAccess } from '$lib/server/projects/repo-access-github';
 import { proven } from '$lib/server/projects/repo-proof';
@@ -54,6 +55,11 @@ export const POST: RequestHandler = async ({ request, url }) => {
   const role = await orgRoleOf(supabase, orgId, user.id);
   if (!role || !can(role, OrgAction.Edit)) {
     return reject('view_only', Http.Forbidden);
+  }
+
+  const refused = await refusalOf(supabase, orgId, user.id);
+  if (refused) {
+    return refused;
   }
 
   const project = teamProjectId && (await boundProject(supabase, orgId, teamProjectId));

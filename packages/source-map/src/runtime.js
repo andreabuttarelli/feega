@@ -1,10 +1,14 @@
+import { whole } from './in-pieces.js';
 import { layerName } from './layer-names.js';
+import { perStyles } from './style-memo.js';
+import { elementUnder } from './page-cover.js';
 
 export const SOURCE_ATTR = 'data-feega-src';
 export const ICON_ATTR = 'data-feega-icon';
 export const FORCE_ATTR = 'data-feega-force';
 export const GUESS_ATTR = 'data-feega-guess';
-const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR, GUESS_ATTR]);
+export const GLUED_ATTR = 'data-feega-glued';
+const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR, GUESS_ATTR, GLUED_ATTR]);
 
 const DEFAULT_MAX_HTML = 2000;
 const TEXT_NODE = 3;
@@ -58,7 +62,7 @@ function untaggedSvg(element, tagged) {
 }
 
 export function deepestAt(doc, x, y) {
-  let at = doc.elementFromPoint(x, y);
+  let at = elementUnder(doc, x, y);
   while (at) {
     const inside = [...at.children].reverse().find((child) => {
       const r = child.getBoundingClientRect();
@@ -405,12 +409,11 @@ const shownParent = (element) => {
 const fileOf = (element) => parseSource(element.getAttribute(SOURCE_ATTR))?.file ?? '';
 const componentName = (file) => file.split('/').pop().replace(/\.[^.]+$/, '');
 
-export function nameOf(element) {
+export function nameOf(element, parent = taggedParent(element)) {
   const icon = element.getAttribute(ICON_ATTR);
   if (icon) {
     return icon;
   }
-  const parent = taggedParent(element);
   if (parent && fileOf(parent) !== fileOf(element)) {
     return componentName(fileOf(element));
   }
@@ -454,33 +457,56 @@ function sibling(element, step) {
 const MAX_TREE_DEPTH = 24;
 const MAX_TREE_NODES = 1500;
 
-function instanceIndexes(doc) {
+export function familyOf(doc) {
+  const tagged = [...doc.querySelectorAll(`[${SOURCE_ATTR}]`)];
+  const family = { tagged, parents: new Map(), children: new Map(), instances: new Map() };
   const seen = new Map();
-  const index = new Map();
-  for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
+  for (const element of tagged) {
+    const parent = taggedParent(element);
+    family.parents.set(element, parent);
+    parent && (family.children.get(parent) ?? family.children.set(parent, []).get(parent)).push(element);
     const attr = element.getAttribute(SOURCE_ATTR);
-    index.set(element, seen.get(attr) ?? 0);
+    family.instances.set(element, seen.get(attr) ?? 0);
     seen.set(attr, (seen.get(attr) ?? 0) + 1);
   }
-  return index;
+
+  return family;
 }
 
 const SEEN_TEXT_MAX = 600;
+
+const hasPixels = (px) => (Math.round(px) > 0 ? 1 : 0);
+
+const TEXT_NODES = 4;
+
+function textStart(element) {
+  if (element.childElementCount === 0) {
+    return (element.textContent ?? '').trim().slice(0, SEEN_TEXT_MAX);
+  }
+  const texts = element.ownerDocument.createTreeWalker(element, TEXT_NODES);
+  let read = '';
+  while (texts.nextNode()) {
+    read += texts.currentNode.data;
+    if (read.length >= SEEN_TEXT_MAX && read.trim().length >= SEEN_TEXT_MAX) {
+      break;
+    }
+  }
+
+  return read.trim().slice(0, SEEN_TEXT_MAX);
+}
 
 function seenOf(element, style) {
   const { width, height } = element.getBoundingClientRect();
   const src = element.getAttribute('src');
 
-  return { display: style.display, visibility: style.visibility, width: Math.round(width), height: Math.round(height), ariaHidden: element.closest('[aria-hidden="true"]') !== null, text: (element.textContent ?? '').trim().slice(0, SEEN_TEXT_MAX), ...(src && { src }) };
+  return { display: style.display, visibility: style.visibility, width: hasPixels(width), height: hasPixels(height), ariaHidden: element.closest('[aria-hidden="true"]') !== null, text: textStart(element), ...(src && { src }) };
 }
 
-function nodeOf(element, depth, budget) {
-  budget.left--;
-  const parent = taggedParent(element);
-  const children = depth < MAX_TREE_DEPTH && budget.left > 0 ? foldedOf(taggedChildren(element), depth + 1, budget) : [];
+export function factsOf(element, parent) {
   const style = element.ownerDocument.defaultView.getComputedStyle(element);
+
   return {
-    name: nameOf(element),
+    name: nameOf(element, parent),
     tag: element.tagName.toLowerCase(),
     display: style.display,
     seen: seenOf(element, style),
@@ -488,29 +514,35 @@ function nodeOf(element, depth, budget) {
     position: style.position || 'static',
     source: parseSource(element.getAttribute(SOURCE_ATTR)),
     ...(element.hasAttribute(GUESS_ATTR) ? { guessed: true } : {}),
-    component: Boolean(parent) && fileOf(parent) !== fileOf(element),
-    count: 1,
-    instance: budget.instances.get(element) ?? 0,
-    children
+    component: Boolean(parent) && fileOf(parent) !== fileOf(element)
   };
 }
 
-const isComponentRoot = (element) => {
-  const parent = taggedParent(element);
+function nodeOf(element, depth, budget) {
+  budget.left--;
+  const { family, factOf } = budget;
+  const children = depth < MAX_TREE_DEPTH && budget.left > 0 ? foldedOf(family.children.get(element) ?? [], depth + 1, budget) : [];
+
+  return { ...factOf(element, family.parents.get(element)), count: 1, instance: family.instances.get(element) ?? 0, children };
+}
+
+const isComponentRoot = (element, family) => {
+  const parent = family.parents.get(element) ?? null;
+
   return Boolean(parent) && fileOf(parent) !== fileOf(element);
 };
 
 const sourceOf = (element) => parseSource(element.getAttribute(SOURCE_ATTR));
 const precedes = (a, b) => a.line < b.line || (a.line === b.line && a.col < b.col);
 
-const sameInstance = (last, next) =>
-  isComponentRoot(last) && isComponentRoot(next) && fileOf(last) === fileOf(next) && precedes(sourceOf(last), sourceOf(next));
+const sameInstance = (last, next, family) =>
+  isComponentRoot(last, family) && isComponentRoot(next, family) && fileOf(last) === fileOf(next) && precedes(sourceOf(last), sourceOf(next));
 
-function instanceRuns(elements) {
+function instanceRuns(elements, family) {
   const runs = [];
   for (const element of elements) {
     const run = runs.at(-1);
-    if (run && sameInstance(run.at(-1), element)) {
+    if (run && sameInstance(run.at(-1), element, family)) {
       run.push(element);
       continue;
     }
@@ -527,7 +559,7 @@ function instanceNode(roots, depth, budget) {
 
 function foldedOf(elements, depth, budget) {
   const nodes = [];
-  for (const run of instanceRuns(elements)) {
+  for (const run of instanceRuns(elements, budget.family)) {
     if (run.length > 1) {
       if (budget.left <= 0) {
         break;
@@ -557,9 +589,10 @@ function pageNode(element, source, children) {
   return { name: tag, tag, display: style.display, direction: 'row', position: style.position || 'static', source: parseSource(source), component: false, count: 1, children };
 }
 
-export function treeOf(doc, { bare = false } = {}) {
-  const roots = [...doc.querySelectorAll(`[${SOURCE_ATTR}]`)].filter((e) => !isPageElement(e) && !isGhost(e) && !shownParent(e));
-  const budget = { left: MAX_TREE_NODES, instances: instanceIndexes(doc) };
+export function treeOf(doc, { bare = false, family = familyOf(doc), factOf = factsOf } = {}) {
+  const shownUnder = (e) => family.parents.get(e) && !isGhost(family.parents.get(e));
+  const roots = family.tagged.filter((e) => !shownUnder(e) && !isGhost(e) && !isPageElement(e));
+  const budget = { left: MAX_TREE_NODES, family, factOf };
   const inHead = (e) => Boolean(doc.head?.contains(e));
   const head = foldedOf(roots.filter(inHead), 1, budget);
   const body = foldedOf(roots.filter((e) => !inHead(e)), 0, budget);
@@ -605,16 +638,18 @@ const GENERIC_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'f
 
 const unquoted = (name) => name.trim().replace(/^["']|["']$/g, '');
 
-function fontsOf(doc) {
-  const names = new Set();
-  for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
-    for (const part of doc.defaultView.getComputedStyle(element).fontFamily.split(',')) {
-      const name = unquoted(part);
-      if (name && !GENERIC_FONTS.has(name.toLowerCase())) {
-        names.add(name);
-      }
+function addFonts(names, stack) {
+  for (const part of stack.split(',')) {
+    const name = unquoted(part);
+    if (name && !GENERIC_FONTS.has(name.toLowerCase())) {
+      names.add(name);
     }
   }
+}
+
+function fontsOf(doc, stacks) {
+  const names = new Set();
+  stacks.forEach((stack) => addFonts(names, stack));
   for (const face of doc.fonts ?? []) {
     names.add(unquoted(face.family));
   }
@@ -625,8 +660,9 @@ function facesOf(doc) {
   return [...(doc.fonts ?? [])].map((face) => ({ family: unquoted(face.family), weight: String(face.weight), style: String(face.style) }));
 }
 
-export function paletteOf(doc) {
+export function* palettePieces(doc) {
   const counts = new Map();
+  const stacks = new Set();
   for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
     const style = doc.defaultView.getComputedStyle(element);
     for (const prop of COLOUR_PROPS) {
@@ -635,10 +671,14 @@ export function paletteOf(doc) {
         counts.set(value, (counts.get(value) ?? 0) + 1);
       }
     }
+    stacks.add(style.fontFamily);
+    yield;
   }
   const document = [...counts].sort((a, b) => b[1] - a[1]).slice(0, PALETTE_MAX).map(([value]) => value);
-  return { document, tokens: rootTokens(doc), fonts: fontsOf(doc), faces: facesOf(doc) };
+  return { document, tokens: rootTokens(doc), fonts: fontsOf(doc, stacks), faces: facesOf(doc) };
 }
+
+export const paletteOf = (doc) => whole(palettePieces(doc));
 
 export function relativeOf(doc, source, move) {
   const [element] = sourcedIn(doc, source);
@@ -677,21 +717,25 @@ function sheetRules(sheet) {
   }
 }
 
-function declaringRules(element, rules) {
+const customNames = (style) => Array.from({ length: style.length }, (_, i) => style[i]).filter((name) => CUSTOM_PROPERTY.test(name));
+
+function rulesNaming(rules) {
   return rules.flatMap((rule) => {
     if (rule.cssRules && !rule.selectorText) {
-      return declaringRules(element, [...rule.cssRules]);
+      return rulesNaming([...rule.cssRules]);
     }
+    const names = rule.selectorText ? customNames(rule.style) : [];
 
-    return rule.selectorText && matching(element, rule.selectorText) ? [rule.style] : [];
+    return names.length > 0 ? [{ selector: rule.selectorText, names }] : [];
   });
 }
 
+const variableRules = perStyles((doc) => rulesNaming([...doc.styleSheets].flatMap(sheetRules)));
+
 function declaredVariables(element) {
-  const sheets = [...element.ownerDocument.styleSheets].flatMap(sheetRules);
-  const styles = [...declaringRules(element, sheets), element.style].filter(Boolean);
-  const names = (style) => Array.from({ length: style.length }, (_, i) => style[i]);
-  return [...new Set(styles.flatMap((style) => names(style).filter((name) => CUSTOM_PROPERTY.test(name))))];
+  const inRules = variableRules(element.ownerDocument).flatMap(({ selector, names }) => (matching(element, selector) ? names : []));
+
+  return [...new Set([...inRules, ...customNames(element.style ?? [])])];
 }
 
 function isColour(doc, value) {
@@ -791,6 +835,16 @@ function designStyles(element) {
     styles['height-mode'] = 'auto';
   }
   return styles;
+}
+
+export function styleSeen(doc, source) {
+  const [element] = sourcedIn(doc, source);
+  if (!element) {
+    return '';
+  }
+  const computed = doc.defaultView.getComputedStyle(element);
+
+  return DESIGN_PROPERTIES.map((name) => computed.getPropertyValue(name)).join('|');
 }
 
 function truncate(text, max) {

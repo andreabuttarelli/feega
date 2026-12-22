@@ -14,7 +14,7 @@ type Chat = {
   slugOf: (id?: string) => string | null;
   chatIdOf: (slug: string) => string | undefined;
   exchange: (id: string | undefined, typed: string, reply: string) => void;
-  start: (agent: NonNullable<Sending['run']>, role: RoleStart | null) => Promise<unknown>;
+  start: (agent: NonNullable<Sending['run']>, role: RoleStart | null, placed?: (chat: string) => void, request?: string) => Promise<unknown>;
   send: (text: string, context: string | null, images: Sending['images'], id?: string, by?: Sender, files?: Sending['files'], brief?: string) => Promise<unknown>;
 };
 
@@ -29,14 +29,15 @@ export function panelSend({ asks, ai, roleOf, authored }: Deps): (m: Sending) =>
   return async (m) => {
     const slug = m.origin === MessageOrigin.Feega ? null : (m.slug ?? ai.slugOf(m.chat));
     const heard = slug === null ? { kind: HeardKind.Pass as const } : await asks.heard(slug, m.text);
-    const chat = m.chat ?? (heard.kind === HeardKind.Pass || slug === null ? undefined : ai.chatIdOf(slug));
+    const starts = Boolean(m.run) && !m.chat;
+    const chat = starts ? undefined : (m.chat ?? (heard.kind === HeardKind.Pass || slug === null ? undefined : ai.chatIdOf(slug)));
     if (heard.kind === HeardKind.Settled) {
       ai.exchange(chat, m.text, heard.ack);
 
       return;
     }
-    if (m.run && !chat) {
-      await ai.start(m.run, await roleOf(m.slug));
+    if (m.run && starts) {
+      await ai.start(m.run, await roleOf(m.slug), undefined, m.request);
     }
 
     await ai.send(m.text, m.context, m.images, chat, authored(m), m.files, heard.kind === HeardKind.Brief ? heard.brief : undefined);

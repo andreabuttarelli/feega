@@ -17,7 +17,7 @@
   import { columnTypeOf, inputOf, problemWith } from '../host/data/column-types';
   import { ChartType, ColumnType, Shape, ViewMode, type Cell, type DataResult, type Row } from '../host/data/data-model';
   import { changeKey, countOf, settle, stage, type Change, type Outcomes, type Pending } from './data-edit';
-  import { SortDir, bigNumber, chartBox, chartPoints, columnsOf, filtered, label, nextSort, sorted, text, initialSort, type Sort } from './data-view';
+  import { SortDir, sameRow, bigNumber, chartBox, chartPoints, columnsOf, filtered, label, nextSort, sorted, text, initialSort, type Sort } from './data-view';
 
   type Props = {
     result: DataResult;
@@ -71,8 +71,8 @@
   $effect(() => {
     const rows = result.rows;
     const open = untrack(() => sheet);
-    if (open && writable) {
-      sheet = rows.find((r) => r[writable.key] === open[writable.key]) ?? null;
+    if (open) {
+      sheet = sameRow(open, rows, writable?.key ?? null);
     }
   });
 

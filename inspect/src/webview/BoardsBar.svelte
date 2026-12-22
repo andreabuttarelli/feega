@@ -1,6 +1,5 @@
 <script lang="ts">
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
-  import Map from '@lucide/svelte/icons/map';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash-2';
   import { untrack } from 'svelte';
@@ -73,8 +72,6 @@
   $effect(() => {
     insideKey && (open[insideKey] = true);
   });
-
-  const show = (id: string | null) => openBoard(id);
 
   function select(source: Source, instance: number, e?: MouseEvent) {
     const id = idOfSource(source);
@@ -175,24 +172,17 @@
       <button type="button" class="plus" data-testid="board-new" aria-label="New board" title="New board" onclick={startBoard}><Plus size={15} /></button>
     </div>
     <div role="tree" aria-label="Boards" data-testid="boards-list">
-      <button type="button" class="tree-row row" class:picked={boards.open === null} data-testid="board-map" onclick={() => show(null)}><Map size={14} class="tree-icon" /><span class="tree-name">App map</span></button>
       {#each boards.list as board (board.id)}
         <div class="line">
           {#if renaming === board.id}
             <input use:focusSelected class="rename" value={board.title} aria-label="Board name" data-testid="board-rename" onblur={(e) => rename(e, board.id)} onkeydown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()} />
           {:else}
-            <button type="button" class="tree-row row" class:picked={boards.open === board.id} data-testid="board-row" data-board={board.id} onclick={() => show(board.id)} ondblclick={() => (renaming = board.id)}><ClipboardList size={14} class="tree-icon" /><span class="tree-name">{board.title}</span></button>
+            <button type="button" class="tree-row row" class:picked={boards.open === board.id} data-testid="board-row" data-board={board.id} onclick={() => openBoard(board.id)} ondblclick={() => (renaming = board.id)}><ClipboardList size={14} class="tree-icon" /><span class="tree-name">{board.title}</span></button>
             <button type="button" class="drop" class:armed={armed === board.id} data-testid="board-delete" aria-label={armed === board.id ? 'Confirm delete' : 'Delete board'} title={armed === board.id ? 'Click again to delete' : 'Delete board'} onclick={() => drop(board.id)} onblur={() => (armed = null)}>{#if armed === board.id}Delete?{:else}<Trash size={12} />{/if}</button>
           {/if}
         </div>
       {/each}
     </div>
-    {#if boards.loaded && boards.list.length === 0}
-      <div class="intro" data-testid="boards-empty">
-        <p>A board is a free canvas next to your app for ideas, references, app views and posters.</p>
-        <button type="button" class="start" data-testid="board-new-empty" onclick={startBoard}>New board</button>
-      </div>
-    {/if}
   {/snippet}
   {#snippet layersTree()}
     <div class="head"><h3 class="title">{current ? current.title : 'Layers'}</h3></div>
@@ -324,32 +314,6 @@
     padding: 4px 12px;
     color: var(--ui-text-3);
     font-size: var(--ui-text-sm);
-  }
-
-  .intro {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 8px 12px;
-  }
-
-  .intro p {
-    margin: 0;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-sm);
-  }
-
-  .start {
-    height: 28px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-accent-solid);
-    color: #fff;
-    font: inherit;
-    font-size: var(--ui-text-sm);
-    cursor: pointer;
   }
 
   .menu {

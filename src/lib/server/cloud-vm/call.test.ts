@@ -5,12 +5,16 @@ const grantOf = vi.fn();
 
 const orgVault = { sealedGrantOf: vi.fn(), save: vi.fn(), renew: vi.fn(), remove: vi.fn(), installationIdsOf: vi.fn() };
 const teamOrg = vi.fn();
-const memberships = vi.hoisted(() => ({ role: 'developer' as string }));
+const memberships = vi.hoisted(() => ({ role: 'developer' as string, access: 'full' as string }));
 
 vi.mock('$lib/server/repos/github-connections', () => ({ githubVault: () => vault, orgGithubVault: () => orgVault }));
 vi.mock('$lib/server/github-account/team-live', () => ({ liveTeamDeps: () => ({ secret: 'secret', orgVault, members: async () => [], legacyGrants: async () => [] }) }));
 vi.mock('$lib/server/repos/orgs', () => ({ listMemberships: async () => [{ org: { id: 'org-1' }, role: memberships.role }] }));
 vi.mock('$lib/server/site-edit/team-access', () => ({ teamOrgOf: (...args: unknown[]) => teamOrg(...args) }));
+vi.mock('$lib/server/cloud-sandbox/edit-gate', async (importActual) => ({
+  ...(await importActual<typeof import('$lib/server/cloud-sandbox/edit-gate')>()),
+  refusalOf: async () => (memberships.access === 'full' ? null : Response.json({ error: 'read_only', message: ({ read_only: 'This team has more editors than paid seats, so you can only read. Ask the owner to add seats.', read_and_export: 'Payment for this team needs attention, so projects are read only and can still be exported.' } as Record<string, string>)[memberships.access] }, { status: 403 }))
+}));
 vi.mock('./config', () => ({
   cloudSecret: () => 'secret',
   githubApp: () => ({ clientId: 'cid', secret: 'csecret', slug: 'feega' }),
@@ -23,7 +27,7 @@ vi.mock('./github', async (importOriginal) => ({
 }));
 
 import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
-import { callback, cloudRoute, signIn, signOut } from './call';
+import { Standing, callback, cloudRoute, signIn, signOut } from './call';
 import { sealGrant } from './grant-cookie';
 
 type Jar = Record<string, string>;
@@ -114,8 +118,59 @@ describe('connecting GitHub for the team', () => {
     expect(orgVault.save).not.toHaveBeenCalled();
   });
 
-  it('a signed-out visitor stores nothing', async () => {
-    expect((await callback(eventOf('https://oh.feega.app/api/cloud/github/callback?code=c&state=x', {}, null))).status).toBe(401);
+  it('sends a signed-out visitor to sign in and back to finish the connection, storing nothing', async () => {
+    const moved = await redirectOf(callback(eventOf('https://oh.feega.app/api/cloud/github/callback?code=c&state=x', {}, null)));
+
+    expect(moved.status).toBe(302);
+    expect(moved.location).toBe(`/login?next=${encodeURIComponent('/api/cloud/github/callback?code=c&state=x')}`);
+    expect(orgVault.save).not.toHaveBeenCalled();
+  });
+
+  it('sends a signed-out visitor who starts the connection to sign in first', async () => {
+    const moved = await redirectOf(signIn(eventOf(SETTINGS, {}, null)));
+
+    expect(moved.location).toMatch(/^\/login\?next=/);
+  });
+
+  it('shows a page, not bare text, when the sign-in expired', async () => {
+    const answer = await callback(eventOf('https://oh.feega.app/api/cloud/github/callback?code=c&state=bad', {}));
+    const html = await answer.text();
+
+    expect(answer.status).toBe(400);
+    expect(answer.headers.get('content-type')).toContain('text/html');
+    expect(html).toContain('took too long');
+    expect(html).toContain('href="/api/cloud/github');
+  });
+
+  it('shows a page naming what to do when the person is not a team admin', async () => {
+    const jar: Jar = {};
+    await redirectOf(signIn(eventOf(SETTINGS, jar, 'admin-1')));
+    const { state } = JSON.parse(jar.feega_cloud_oauth);
+    teamOrg.mockResolvedValue(null);
+    const answer = await callback(eventOf(`https://oh.feega.app/api/cloud/github/callback?code=c&state=${state}`, jar, 'admin-1'));
+    const html = await answer.text();
+
+    expect(answer.status).toBe(403);
+    expect(html).toContain('Ask an admin');
+    expect(html).toContain('<a ');
+  });
+
+  it('says the install waits for approval when an organisation admin must approve it', async () => {
+    const answer = await callback(eventOf('https://oh.feega.app/api/cloud/github/callback?setup_action=request', {}));
+
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).toContain('Waiting for approval');
+    expect(orgVault.save).not.toHaveBeenCalled();
+  });
+
+  it('after an install returns to the project the person came from, and to New project when that is not ours', async () => {
+    const held = { userId: 'org-1', grant: GRANT, user: { login: 'ada', avatar: '' } };
+    orgVault.sealedGrantOf.mockResolvedValue(sealGrant(held, 'secret'));
+    const back = (next: string) => redirectOf(callback(eventOf('https://oh.feega.app/api/cloud/github/callback?setup_action=install', { feega_cloud_oauth: JSON.stringify({ state: 's', next, userId: 'user-1', orgId: 'org-1' }) })));
+
+    expect((await back('/app/studios')).location).toBe('/app/studios');
+    expect((await back('//evil.example/x')).location).toBe('/app/p/new');
+    expect((await back('https://evil.example')).location).toBe('/app/p/new');
   });
 
   it('refuses the callback when the admin lost the role meanwhile', async () => {
@@ -181,5 +236,44 @@ describe('the Cloud routes per role, as the table says', () => {
 
   it('shows a content editor where Studio is', async () => {
     expect(await (await runAs('content_editor', OrgAction.Edit)).json()).toMatchObject({ studio: '/studio' });
+  });
+});
+
+describe('a team that cannot edit, on every Cloud route that writes', () => {
+  const call = (method: string, standing?: Standing) => {
+    const event = { ...(eventOf('https://oh.feega.app/api/cloud/x', {}, 'user-1') as object), request: new Request('https://oh.feega.app/api/cloud/x', { method, ...(method === 'GET' ? {} : { body: '{}' }) }), locals: { safeGetSession: async () => ({ user: { id: 'user-1' }, session: null }), db: async () => ({}) } };
+
+    return cloudRoute(() => Response.json({ ok: true }), OrgAction.Edit, standing)(event as never);
+  };
+
+  beforeEach(() => {
+    memberships.role = 'developer';
+  });
+
+  it.each(['read_only', 'read_and_export'])('refuses a write with the plain sentence when the standing is %s', async (access) => {
+    memberships.access = access;
+
+    const response = await call('POST');
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'read_only', message: expect.stringMatching(/read only|only read/) });
+  });
+
+  it('lets a read through, so projects can still be read and exported', async () => {
+    memberships.access = 'read_and_export';
+
+    expect((await call('GET')).status).toBe(200);
+  });
+
+  it('lets a route declared exempt through, so a machine can always be stopped', async () => {
+    memberships.access = 'read_and_export';
+
+    expect((await call('POST', Standing.Exempt)).status).toBe(200);
+  });
+
+  it('lets a team in good standing write', async () => {
+    memberships.access = 'full';
+
+    expect((await call('POST')).status).toBe(200);
   });
 });

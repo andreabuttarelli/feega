@@ -20,7 +20,10 @@ const fromOutside = (name: string) => !ATOMIC_TEMP.test(name) && (name === SWARM
 export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; replay: (slug: string) => Promise<ReplayReport>; cacheDir?: string; bridgeDir?: () => string };
 
 export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHostDeps) {
-  const show = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
+  const read = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
+
+  let queue: Promise<unknown> = Promise.resolve();
+  const show = () => (queue = queue.then(read, read));
 
   const git = runnerOf('git');
   const headOf = () => git.text(root(), ['rev-parse', 'HEAD']).catch(() => '');
@@ -30,7 +33,10 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
   return {
     show,
     async showCache() {
-      await post({ kind: ToView.FlowsCache, entries: (await (await cache())?.load()) ?? [] });
+      const first = await (await cache())?.loadFirst();
+      await post({ kind: ToView.FlowsCache, entries: first?.entries ?? [] });
+      const keys = (await first?.stale()) ?? [];
+      keys.length > 0 && (await post({ kind: ToView.FlowsCacheStale, keys }));
     },
     async showViews(board: string) {
       await post({ kind: ToView.BoardViews, board, entries: cacheDir ? await boardViewsCache({ dir: cacheDir, root: root() }).load(board) : [] });

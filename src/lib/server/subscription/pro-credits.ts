@@ -1,4 +1,6 @@
-export const PRO_CREDITS_PER_EDITOR = 300;
+import { PRO_CREDITS_PER_EDITOR } from '$lib/pro-credits';
+
+export { PRO_CREDITS_PER_EDITOR };
 
 const PRO_KEY_PREFIX = 'pro:';
 const PERIOD_MS = 31 * 24 * 60 * 60 * 1000;

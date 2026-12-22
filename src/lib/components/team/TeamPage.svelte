@@ -17,6 +17,7 @@
   import PlanBanner from './PlanBanner.svelte';
   import MembersPanel from './MembersPanel.svelte';
   import InvitesPanel from './InvitesPanel.svelte';
+  import { sendsInviteEmail } from '$lib/team/invite-outcome';
 
   type Form = (ActionDone | ActionFailed) | null | undefined;
 
@@ -43,7 +44,7 @@
   const seatsNeeded = $derived(failed?.error === SEATS_REQUIRED ? (failed.needed ?? data.plan.editors + 1) : null);
   const errorKey = $derived(failed && failed.error !== SEATS_REQUIRED ? (KNOWN_ERRORS.includes(failed.error) ? `app.team.error.${failed.error}` : 'app.team.error.generic') : null);
   const inviteSent = $derived(done?.done === 'invite' && done.email_sent === true);
-  const inviteMissed = $derived(done?.done === 'invite' && done.email_sent !== true);
+  const inviteMissed = $derived(done !== null && sendsInviteEmail(done.done) && done.email_sent !== true);
   const linkUrl = $derived(done?.done === 'invite_link' ? (done.url ?? null) : null);
   const roleLabel = $derived($_(`app.team.role.${data.role}`));
 
@@ -71,7 +72,7 @@
 
   <div class="notices" aria-live="polite">
     {#if joined}<div data-testid="joined"><Notice tone="success">{$_(`app.team.joined.${joined}`, { values: { team: data.org.name, role: roleLabel } })}</Notice></div>{/if}
-    {#if done && DONE[done.done]}<Notice tone="success">{$_(DONE[done.done])}</Notice>{/if}
+    {#if done && DONE[done.done] && !inviteMissed}<Notice tone="success">{$_(DONE[done.done])}</Notice>{/if}
     {#if inviteSent}<Notice tone="success">{$_('app.team.invite.sent', { values: { email: done?.email ?? '' } })}</Notice>{/if}
     {#if inviteMissed}<Notice tone="error">{$_('app.team.invite.notSent')} <code>{done?.accept_url ?? ''}</code></Notice>{/if}
     {#if errorKey}<Notice tone="error">{$_(errorKey)}</Notice>{/if}

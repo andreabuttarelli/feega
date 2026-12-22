@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WORST_CASE_CPU_SHARE, bookSession, runningCost, snapshotMicrosPerDay } from './cost';
+import { WORST_CASE_CPU_SHARE, bookSession, hourMicros, runningCost, snapshotMicrosPerDay } from './cost';
+import { ProviderKind } from './provider';
 
 const HOUR = 3_600_000;
 
@@ -43,5 +44,26 @@ describe('snapshots', () => {
     expect(snapshotMicrosPerDay(1_000_000_000)).toBe(Math.round(80_000 / 30));
     expect(snapshotMicrosPerDay(0)).toBe(0);
     expect(snapshotMicrosPerDay(null)).toBe(0);
+  });
+});
+
+describe('a session on Agent37, billed by wall time on a full VM', () => {
+  it('costs the same whatever the CPU did, and is never a worst case once the duration is known', () => {
+    const idle = bookSession({ durationMs: HOUR, activeCpuMs: 0, deadlineWallMs: null }, ProviderKind.Agent37);
+    const busy = bookSession({ durationMs: HOUR, activeCpuMs: null, deadlineWallMs: null }, ProviderKind.Agent37);
+
+    expect(idle).toEqual({ micros: 16_164, worstCase: false });
+    expect(busy).toEqual(idle);
+  });
+});
+
+describe('what an hour costs at 2 vCPU and 4 GB', () => {
+  it.each([
+    [ProviderKind.Vercel, 0.25, 148_800],
+    [ProviderKind.Vercel, 1, 340_800],
+    [ProviderKind.Agent37, 0.25, 16_164],
+    [ProviderKind.Agent37, 1, 16_164]
+  ])('%s at %s of CPU is %s micros', (kind, share, micros) => {
+    expect(hourMicros(kind, share)).toBe(micros);
   });
 });

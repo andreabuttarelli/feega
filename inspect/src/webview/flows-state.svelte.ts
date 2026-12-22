@@ -8,6 +8,7 @@ import { Fault, resultsOf, stepKey, type Failure, type Results } from './flow-st
 import { isLoginPath } from '../login-page';
 import { touchedFlows } from './flow-stale';
 import type { TestAccount } from '../host/test-account';
+import { mergeList, mergeRecord } from './three-way';
 
 export enum RecordPhase {
   Idle = 'idle',
@@ -48,7 +49,16 @@ const secretFor = (account: TestAccount, name: string | undefined): string => (P
 
 const sentToLogin = (failure: Failure | null): boolean => failure?.fault === Fault.WrongRoute && isLoginPath(failure.got ?? '');
 
+const listOf = (values: string[]): Record<string, string> => Object.fromEntries(values.map((one) => [one, one]));
+
+function mergeLayout(local: FlowLayout, seen: FlowLayout, incoming: FlowLayout): FlowLayout {
+  const names = (field: 'hidden' | 'copies' | 'full') => Object.keys(mergeRecord(listOf(local[field]), listOf(seen[field]), listOf(incoming[field])));
+
+  return { v: incoming.v, boxes: mergeRecord(local.boxes, seen.boxes, incoming.boxes), devices: mergeRecord(local.devices, seen.devices, incoming.devices), hidden: names('hidden'), copies: names('copies'), full: names('full') };
+}
+
 export function flowsState(deps: FlowsDeps) {
+  const seen = { notes: [] as Note[], layout: emptyFlowLayout() };
   const state = $state({ phase: RecordPhase.Idle, rec: null as Recording | null, flows: [] as LoadedFlow[], notes: [] as Note[], layout: emptyFlowLayout(), results: {} as Results, stale: [] as string[], replaying: null as string | null, account: null as TestAccount | null });
 
   async function capture(index: number) {
@@ -275,8 +285,10 @@ export function flowsState(deps: FlowsDeps) {
     },
     show(flows: LoadedFlow[], notes: Note[], layout: FlowLayout = emptyFlowLayout(), account: TestAccount | null = null) {
       state.flows = flows;
-      state.notes = notes;
-      state.layout = layout;
+      state.notes = mergeList($state.snapshot(state.notes), seen.notes, notes, (one) => one.id);
+      state.layout = mergeLayout($state.snapshot(state.layout), seen.layout, layout);
+      seen.notes = notes;
+      seen.layout = layout;
       state.account = account;
     },
     setLayout(layout: FlowLayout) {

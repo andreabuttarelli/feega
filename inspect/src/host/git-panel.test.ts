@@ -422,7 +422,7 @@ describe('git panel against a real repository', () => {
 
 describe('git panel with a stubbed command', () => {
   it('knows when the remote is on GitHub', async () => {
-    const run: GitRun = async (args) => ({ code: 0, out: args.includes('get-url') ? 'git@github.com:acme/site.git\n' : args.includes('remote') ? 'origin\n' : '', err: '' });
+    const run: GitRun = async (args) => ({ code: 0, out: args.includes('remote') ? 'origin\tgit@github.com:acme/site.git (fetch)\norigin\tgit@github.com:acme/site.git (push)\n' : '', err: '' });
     const { p, view } = panel('/x', [], run);
     await p.refresh();
 
@@ -442,7 +442,7 @@ describe('git panel with a stubbed command', () => {
     const found = hit?.[1] ?? { code: 0 };
     return { code: found.code, out: found.out ?? '', err: found.err ?? '' };
   };
-  const READY = '# branch.head main\n# branch.upstream origin/main\n# branch.ab +1 -0\n1 .M N... 1 1 1 a b src/Hero.svelte\n';
+  const READY = '# branch.head main\0# branch.upstream origin/main\0# branch.ab +1 -0\u00001 .M N... 1 1 1 a b src/Hero.svelte\0';
 
   it('reports a missing git program', async () => {
     const { p, view } = panel('/x', [], async () => ({ code: GIT_MISSING, out: '', err: '' }));
@@ -459,7 +459,7 @@ describe('git panel with a stubbed command', () => {
   });
 
   it('sends the user to sign in from a terminal when git cannot authenticate', async () => {
-    const run = answer({ '--show-prefix': { code: 0 }, status: { code: 0, out: READY }, remote: { code: 0, out: 'origin\n' }, push: { code: 1, err: 'fatal: Authentication failed for https://github.com/x/y' } });
+    const run = answer({ '--show-prefix': { code: 0 }, status: { code: 0, out: READY }, remote: { code: 0, out: 'origin\thttps://example.test/x.git (fetch)\n' }, push: { code: 1, err: 'fatal: Authentication failed for https://github.com/x/y' } });
     const { p, result } = panel('/x', ['src/Hero.svelte'], run);
     await p.push();
 
@@ -469,11 +469,51 @@ describe('git panel with a stubbed command', () => {
   });
 
   it('asks for a git identity when commit cannot tell who the author is', async () => {
-    const run = answer({ '--show-prefix': { code: 0 }, status: { code: 0, out: READY }, remote: { code: 0, out: 'origin\n' }, commit: { code: 128, err: '*** Please tell me who you are.' } });
+    const run = answer({ '--show-prefix': { code: 0 }, status: { code: 0, out: READY }, remote: { code: 0, out: 'origin\thttps://example.test/x.git (fetch)\n' }, commit: { code: 128, err: '*** Please tell me who you are.' } });
     const { p, result } = panel('/x', ['src/Hero.svelte'], run);
     await p.commit('m', GitScope.Feega, GitAfter.Stay);
 
     expect(result()).toMatchObject({ fix: GitFix.Identity });
     expect(result().text).toContain('name and email');
+  });
+});
+
+describe('git panel process budget', () => {
+  const STATUS_OUT = '# branch.head main\0';
+  const counting = () => {
+    const calls: string[][] = [];
+    const run: GitRun = async (args) => {
+      calls.push(args);
+
+      return { code: 0, out: args.includes('status') ? STATUS_OUT : '', err: '' };
+    };
+
+    return { calls, run };
+  };
+
+  it('opens the changes with three processes started together', async () => {
+    const { calls, run } = counting();
+    const { p } = panel('/x', [], run);
+    await p.refresh();
+
+    expect(calls).toHaveLength(3);
+  });
+
+  it('answers a burst of refreshes with one snapshot', async () => {
+    const { calls, run } = counting();
+    const { p } = panel('/x', [], run);
+    await Promise.all(Array.from({ length: 20 }, () => p.refresh()));
+
+    expect(calls).toHaveLength(3);
+  });
+
+  it('answers a burst during a running refresh with one follow-up', async () => {
+    const { calls, run } = counting();
+    const { p } = panel('/x', [], run);
+    const running = p.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Promise.all([running, ...Array.from({ length: 20 }, () => p.refresh())]);
+
+    expect(calls).toHaveLength(3 * 2);
   });
 });

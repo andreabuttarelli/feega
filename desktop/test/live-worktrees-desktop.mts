@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron, chromium, type Page } from 'playwright';
 import { openDesign, skipOnboarding } from '../../npx/test/intro.mjs';
+import { isEditorUrl } from './editor-url.ts';
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -62,7 +63,7 @@ let editor: Page | null = null;
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${CDP_PORT}`);
 await until('the editor view', async () => {
   const pages = browser.contexts().flatMap((context) => context.pages());
-  editor = pages.find((each) => /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(each.url())) ?? null;
+  editor = pages.find((each) => isEditorUrl(each.url())) ?? null;
 
 
   return editor !== null;

@@ -3,6 +3,8 @@ import { Outcome } from '../host/routines/outcome';
 
 export const HISTORY_SHOWN = 5;
 
+export const HOST_COMMAND = 'npx feega host';
+
 export const OUTCOME_TEXT: Record<Outcome, string> = {
   [Outcome.Proposed]: 'Proposed a change',
   [Outcome.Nothing]: 'Nothing to change',

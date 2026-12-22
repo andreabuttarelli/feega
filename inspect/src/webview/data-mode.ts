@@ -26,9 +26,9 @@ const firstOf = ({ tables, views }: DataLists): DataSelection | null => {
   return tables.length > 0 ? { kind: DataKind.Table, id: tables[0].id } : null;
 };
 
-const exists = (selection: DataSelection, { tables, views }: DataLists): boolean => (selection.kind === DataKind.Table ? tables : views.filter((v) => v.kind === selection.kind)).some((e) => e.id === selection.id);
+export const isListed = (selection: DataSelection, { tables, views }: DataLists): boolean => (selection.kind === DataKind.Table ? tables : views.filter((v) => v.kind === selection.kind)).some((e) => e.id === selection.id);
 
-export const keptSelection = (selection: DataSelection | null, lists: DataLists): DataSelection | null => (selection && exists(selection, lists) ? selection : firstOf(lists));
+export const keptSelection = (selection: DataSelection | null, lists: DataLists): DataSelection | null => (selection && isListed(selection, lists) ? selection : firstOf(lists));
 
 export function matching({ tables, views }: DataLists, query: string): DataLists {
   const needle = query.trim().toLowerCase();

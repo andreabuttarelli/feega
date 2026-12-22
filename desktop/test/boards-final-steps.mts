@@ -267,7 +267,6 @@ const moveAndAlign: Step = {
 
     await treeRow(c, 'Ask legal').click();
     await treeRow(c, 'Yearly plan').click({ modifiers: ['Shift'] });
-    await p.locator('[data-testid=board-arrange]').click().catch(() => undefined);
     await p.locator('[data-testid=board-align-top]').click();
     await p.waitForTimeout(1200);
     const rows = rowsOf(c).filter((r) => r.kind === 'text');

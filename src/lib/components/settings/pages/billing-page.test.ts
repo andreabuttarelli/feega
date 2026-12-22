@@ -7,21 +7,22 @@ import { CloudInterval } from '$lib/cloud-pricing';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { SubscriptionState } from '$lib/subscription';
 import { AddOnKind, AddOnState, plansOf } from '$lib/credit-plans';
+import { Access } from '$lib/credits-view';
 import { CreditCurrency, topUpsIn } from '$lib/credit-ladder';
 import type { SubscriptionOverview } from '$lib/server/subscription/manage';
 import BillingPage from './BillingPage.svelte';
 
 type Data = Parameters<typeof BillingPage>[1]['data'];
 
-const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null, subscription: null, credits: null };
-const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur, subscription: null, credits: null };
+const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null, subscription: null, credits: null, access: Access.Full, machinesStopAt: null, creditsOff: false };
+const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur, subscription: null, credits: null, access: Access.Full, machinesStopAt: null, creditsOff: false };
 
-const html = (data: Data, outcome = CheckoutOutcome.None) => render(BillingPage, { props: { data, outcome } }).body;
+const html = (data: Data, outcome = CheckoutOutcome.None, sessionId: string | null = null) => render(BillingPage, { props: { data, outcome, sessionId } }).body;
 
 describe('billing page, Feega credits', () => {
   const plans = plansOf(AddOnKind.AiCredits);
   const packs = topUpsIn(CreditCurrency.Eur);
-  const credits = { balance: 1234, monthly: 0, extra: 1234, monthlyEndsAt: null, currency: CreditCurrency.Eur, packs, plans, plansOpen: true, plan: null };
+  const credits = { balance: 1234, monthly: 0, extra: 1234, aiUsed: 0, machineUsed: 0, monthlyEndsAt: null, currency: CreditCurrency.Eur, packs, plans, plansOpen: true, plan: null };
   const plan = { id: 'sub_1', customerId: 'cus_1', itemId: 'si_1', plan: plans[1], pendingPlan: null, currency: Currency.Eur, state: AddOnState.Active, renewsAt: '2027-01-23T12:00:00.000Z', endsAt: null, scheduleId: null, paymentFailedAt: null };
   const subscribed = { ...credits, balance: 4384, monthly: 3150, extra: 1234, monthlyEndsAt: '2027-01-23T12:00:00.000Z', plan };
 
@@ -36,6 +37,78 @@ describe('billing page, Feega credits', () => {
     expect(body).toContain('data-testid="credits-topup-open"');
     expect(body).toContain('from €16.67 per 1,000 credits. A plan is €10.');
     expect(body).not.toContain('data-testid="credits-buy"');
+  });
+
+  it('splits the squares by AI and machines with a legend, and no line of text for it', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, aiUsed: 1300, machineUsed: 550 } as never });
+
+    expect(body).toContain('data-testid="credits-legend"');
+    expect(body).toContain('AI 1,300');
+    expect(body).toContain('Machines 550');
+    expect(body).toContain('class="ai');
+    expect(body).toContain('class="machine');
+    expect(body).not.toContain('Used this month');
+    expect(body.match(/data-testid="credits-balance"/g)).toHaveLength(1);
+  });
+
+  it('says when the machines stop once the credits are out, and what to do', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, balance: 0, monthly: 0, extra: 0 }, machinesStopAt: '2026-12-23T15:30:00.000Z' } as never);
+
+    expect(body).toContain('data-testid="credits-out"');
+    expect(body).toContain('Your credits are out');
+    expect(body).toContain('15:30');
+    expect(body).toContain('Top up');
+    expect(body).not.toContain('Almost out');
+  });
+
+  it('shows the balance as loading while a purchase that just came back is being confirmed', () => {
+    const body = html({ ...FREE, credits: subscribed }, CheckoutOutcome.Paid, 'cs_test_1');
+
+    expect(body).toContain('aria-busy="true"');
+    expect(body).not.toContain('data-testid="credits-balance"');
+  });
+
+  it('shows the balance, not a loading state, when nothing is being confirmed', () => {
+    expect(html({ ...FREE, credits: subscribed })).not.toContain('aria-busy="true"');
+  });
+
+  it('says in one place that credits are off, and keeps the Pro page', () => {
+    const body = html({ ...FREE, credits: null, creditsOff: true } as never);
+
+    expect(body).toContain('data-testid="credits-off"');
+    expect(body).toContain('Feega credits are off');
+    expect(body).toContain('billing-upgrade-button');
+  });
+
+  it('does not say credits are off when they are on but could not be read', () => {
+    expect(html({ ...FREE, credits: null, creditsOff: false } as never)).not.toContain('data-testid="credits-off"');
+  });
+
+  it('prints no balance line under the top up link', () => {
+    expect(html({ ...FREE, credits })).not.toContain('credits-balance-none');
+  });
+
+  it.each([
+    ['read_and_export', 'readable and you can export them'],
+    ['read_only', 'Nobody was removed']
+  ])('says what a team can still do when its standing is %s', (access, text) => {
+    const body = html({ ...FREE, credits: subscribed, access } as never);
+
+    expect(body).toContain('data-testid="credits-access"');
+    expect(body).toContain(text);
+  });
+
+  it('says nothing about access when everything is in order', () => {
+    expect(html({ ...FREE, credits: subscribed, access: 'full' } as never)).not.toContain('data-testid="credits-access"');
+  });
+
+  it('says plainly that the credits are out, and that work on their own computer stays free', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, balance: 0, monthly: 0, extra: 0 } });
+
+    expect(body).toContain('data-testid="credits-out"');
+    expect(body).toContain('Your credits are out');
+    expect(body).toContain('on your own computer for free');
+    expect(body).not.toContain('data-testid="credits-almost"');
   });
 
   it('says what an hour of a machine and a small edit cost, and promises nothing as coming soon', () => {
@@ -53,7 +126,6 @@ describe('billing page, Feega credits', () => {
     expect(body).toContain('aria-label="3,150 of 5,000 credits left"');
     expect(body).toContain('data-testid="credits-balance"');
     expect(body).toContain('Renews 23 January 2027');
-    expect(body).toContain('1,850 used');
     expect(body).toContain('1,234 left, used after the plan');
     expect(body).toContain('data-testid="credits-plan-cancel"');
     expect(body).toContain('data-testid="credits-plan-change"');
@@ -109,7 +181,7 @@ describe('billing page, Feega credits', () => {
     const body = html({ ...FREE, credits: { ...credits, plansOpen: false } });
 
     expect(body).not.toContain('data-testid="credits-plan-choose"');
-    expect(body).toContain('Team and compute');
+    expect(body).toContain('>Team<');
     expect(body).toContain('Invoices');
   });
 

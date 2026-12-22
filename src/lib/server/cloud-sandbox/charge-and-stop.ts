@@ -1,8 +1,9 @@
 import { chargeMachines, type Charged, type Charging } from './machine-billing';
 import type { SandboxRow } from './ledger-db';
+import { CREDITS_GRACE_MS } from './limits';
 import { StopCause, StopResult, stopSandbox, type Deps } from './service';
 
-export const CREDITS_GRACE_MS = 60 * 60 * 1000;
+export { CREDITS_GRACE_MS };
 
 type Stopper = (deps: Deps, row: SandboxRow, cause: StopCause) => Promise<StopResult>;
 
@@ -21,10 +22,12 @@ async function wind(deps: Deps, row: SandboxRow, stop: Stopper, out: ChargedAndS
     return;
   }
 
-  if ((await stop(deps, row, StopCause.Credits)) === StopResult.Unsaved) {
-    out.kept.push(row.id);
-    console.warn(JSON.stringify({ event: 'credits_out_kept_unsaved_work', sandboxId: row.id, orgId: row.orgId }));
+  if ((await stop(deps, row, StopCause.Credits)) !== StopResult.Unsaved) {
+    return;
   }
+
+  out.kept.push(row.id);
+  console.warn(JSON.stringify({ event: 'credits_out_kept_unsaved_work', sandboxId: row.id, orgId: row.orgId }));
 }
 
 export async function chargeAndStop(deps: Deps, charging: Charging | null, stop: Stopper = stopSandbox): Promise<ChargedAndStopped | null> {

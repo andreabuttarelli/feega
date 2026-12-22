@@ -24,6 +24,12 @@ export enum AgentEventKind {
 
 export const INTERRUPTED = 'interrupted';
 
+export const INTERRUPTED_LINE = 'This answer was interrupted';
+
+export const AGENT_UNREACHABLE = 'Feega could not reach the agent. Send your message again, or restart Feega if it keeps happening.';
+
+export const AGENT_NOT_STARTED = 'The agent did not start. Check that it is installed and signed in, then send your message again.';
+
 export type Picture = { mimeType: string; data: string };
 
 export type ImageRef = { hash: string; mimeType: string };
