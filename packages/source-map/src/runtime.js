@@ -467,11 +467,13 @@ function instanceIndexes(doc) {
 
 const SEEN_TEXT_MAX = 600;
 
+const hasPixels = (px) => (Math.round(px) > 0 ? 1 : 0);
+
 function seenOf(element, style) {
   const { width, height } = element.getBoundingClientRect();
   const src = element.getAttribute('src');
 
-  return { display: style.display, visibility: style.visibility, width: Math.round(width), height: Math.round(height), ariaHidden: element.closest('[aria-hidden="true"]') !== null, text: (element.textContent ?? '').trim().slice(0, SEEN_TEXT_MAX), ...(src && { src }) };
+  return { display: style.display, visibility: style.visibility, width: hasPixels(width), height: hasPixels(height), ariaHidden: element.closest('[aria-hidden="true"]') !== null, text: (element.textContent ?? '').trim().slice(0, SEEN_TEXT_MAX), ...(src && { src }) };
 }
 
 function nodeOf(element, depth, budget) {

@@ -153,7 +153,7 @@
   import { EditDestination } from '../host/edit-destination/destination';
   import type { SessionView } from '../host/git-session/view';
   import type { EditConfirm, EditView } from '../host/edit-destination/destination';
-  import { probeOutline } from './outline-probe';
+  import { outlineProbes } from './outline-probe';
   import { nextKindAfter, type BlockKind } from '../host/content/blocks';
   import { Placement, MediaAttribute, type Probe } from '../host/content/agency-types';
   import type { ContentState } from '../host/content/content-state';
@@ -408,7 +408,8 @@ import { canvasSurface } from './canvas-surface';
   import { designFixPrompt } from './design-fix';
   import { ProblemAction } from './problem-actions';
   import { MANY, everyMatch, narrowTo, resolveKey, type Candidate } from './selector-match';
-  import { copyFindings, copyFixPrompt } from './copy-checks';
+  import { copyFindings, copyFixPrompt, type CopyFinding } from './copy-checks';
+  import { keepSame, sameContent } from './keep-same';
   import { AuditScope, AuditState, type DesignFinding, type DesignScore } from '../host/design-audit/design-audit';
   import { problemTracking } from './problem-tracking.svelte';
   import { Severity as SiteSeverity } from './site-issues';
@@ -925,7 +926,7 @@ import { canvasSurface } from './canvas-surface';
       logs.open = false;
     }
   });
-  let layers = $state<LayerNode[]>([]);
+  let layers = $state.raw<LayerNode[]>([]);
   let palette = $state<Palette>({ document: [], tokens: [], fonts: [], missing: [] });
   let skillHint = $state<string | null>(null);
   let telemetryNotice = $state<string | null>(null);
@@ -944,17 +945,16 @@ import { canvasSurface } from './canvas-surface';
   const outline = $derived(outlineOf(layers));
   let probed = $state<Record<string, Probe>>({});
 
+  const probeItems = outlineProbes({
+    ask: (item) => probe(sourceText(item.source), 1),
+    take: (found) => found.filter(([item, now]) => !sameContent(probed[outlineKey(item)], now)).forEach(([item, now]) => (probed[outlineKey(item)] = now))
+  });
+
   $effect(() => {
     const items = outline;
-    if (!bridged || role === Role.Client) {
-      return;
-    }
-    let live = true;
-    void probeOutline(items, (item) => probe(sourceText(item.source), 1), (item, found) => (probed[outlineKey(item)] = found), () => live);
+    const project = [filesChanged, changes, route, localeInfo];
 
-    return () => {
-      live = false;
-    };
+    return bridged && role !== Role.Client ? probeItems(items, project) : undefined;
   });
   const CLIENT_CAN_EDIT = 'Your client can now edit this in the CMS';
   const WRITING_SLOT = 'writing';
@@ -1358,8 +1358,10 @@ import { canvasSurface } from './canvas-surface';
   });
 
   let auditPaths = $state<string[]>([]);
-  const findings = $derived(findingsOf({ seo, h1: h1Of(layers), paths: auditPaths, drift: unlinkedTotal(drift), textDrift: unlinkedTotal(textDrift), detached: buttons?.detached.length ?? 0 }));
-  const copyList = $derived(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value }))));
+  const headings = $derived(h1Of(layers));
+  const findings = $derived(findingsOf({ seo, h1: headings, paths: auditPaths, drift: unlinkedTotal(drift), textDrift: unlinkedTotal(textDrift), detached: buttons?.detached.length ?? 0 }));
+  const keptCopy = keepSame<CopyFinding[]>();
+  const copyList = $derived(keptCopy(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value })))));
   const detected = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...driftProblems(DriftScope.Colour, drift, designResolved), ...driftProblems(DriftScope.Text, textDrift, designResolved), ...buttonProblems(buttons?.detached ?? []), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
   const ignoredSplit = $derived(splitIgnored(detected, ignoredEntries));
   const allProblems = $derived(ignoredSplit.live);
