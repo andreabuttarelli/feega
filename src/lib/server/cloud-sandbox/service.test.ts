@@ -403,6 +403,58 @@ describe('stopping a sandbox that holds unsaved changes', () => {
   });
 });
 
+describe('stopping with the save-out function', () => {
+  async function running() {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    world.provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(world.deps, { projectId: PROJECT });
+    world.provider.setChanges(nameOf(ORG, PROJECT), 2);
+
+    return { ...world, name: nameOf(ORG, PROJECT) };
+  }
+
+  const saving = [StopCause.User, StopCause.Idle, StopCause.Overdue, StopCause.Swap, StopCause.Expired, StopCause.Capped];
+  const skipping = [StopCause.Confirmed, StopCause.Restop, StopCause.Stray];
+
+  it.each(saving)('saves the work out before it stops on %s', async (cause) => {
+    const { deps, store, provider, name } = await running();
+    const saved: string[] = [];
+    deps.saveOut = async (row) => (saved.push(row.providerName), true);
+
+    expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, cause)).toBe(StopResult.Stopped);
+    expect(saved).toEqual([name]);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+  });
+
+  it.each(saving)('does not stop on %s when the save fails', async (cause) => {
+    const { deps, store, provider, name } = await running();
+    deps.saveOut = async () => false;
+
+    expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, cause)).toBe(StopResult.Unsaved);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
+  });
+
+  it.each(skipping)('does not save on %s', async (cause) => {
+    const { deps, store } = await running();
+    let called = 0;
+    deps.saveOut = async () => (called++, true);
+    await stopSandbox(deps, (await store.byProject(PROJECT))!, cause);
+
+    expect(called).toBe(0);
+  });
+
+  it('does not call it when nothing is waiting to be saved', async () => {
+    const { deps, store, provider, name } = await running();
+    provider.setChanges(name, 0);
+    let called = 0;
+    deps.saveOut = async () => (called++, true);
+    await stopSandbox(deps, (await store.byProject(PROJECT))!, StopCause.Capped);
+
+    expect(called).toBe(0);
+  });
+});
+
 describe('the lease', () => {
   async function running() {
     const world = setup();

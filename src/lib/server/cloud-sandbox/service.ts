@@ -38,6 +38,7 @@ export type Deps = {
   host: { spec: string; bytes?: Uint8Array };
   region: string;
   baseSnapshotId?: string | null;
+  saveOut?: (row: SandboxRow) => Promise<boolean>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
@@ -398,6 +399,26 @@ const DISCARD_OF: Record<StopCause, Discard> = {
   [StopCause.Stray]: Discard.Allow
 };
 
+const SAVES_FIRST: Record<StopCause, boolean> = {
+  [StopCause.User]: true,
+  [StopCause.Confirmed]: false,
+  [StopCause.Swap]: true,
+  [StopCause.Idle]: true,
+  [StopCause.Overdue]: true,
+  [StopCause.Expired]: true,
+  [StopCause.Capped]: true,
+  [StopCause.Restop]: false,
+  [StopCause.Stray]: false
+};
+
+async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<boolean> {
+  if (!deps.saveOut || !SAVES_FIRST[cause] || (await unsavedOf(deps, row)) === 0) {
+    return true;
+  }
+
+  return deps.saveOut(row);
+}
+
 async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
   try {
     const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe()] });
@@ -438,7 +459,11 @@ async function refuseToStop(deps: Deps, row: SandboxRow): Promise<void> {
 }
 
 export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause = StopCause.Confirmed): Promise<StopResult> {
-  if (DISCARD_OF[cause] === Discard.Refuse && (await unsavedOf(deps, row)) > 0) {
+  if (deps.saveOut) {
+    if (!(await savedOut(deps, row, cause))) {
+      return StopResult.Unsaved;
+    }
+  } else if (DISCARD_OF[cause] === Discard.Refuse && (await unsavedOf(deps, row)) > 0) {
     return StopResult.Unsaved;
   }
 

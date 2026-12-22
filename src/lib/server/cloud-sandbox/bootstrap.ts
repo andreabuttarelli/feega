@@ -13,11 +13,11 @@ export enum Stage {
 
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
-const GENERATED_DIRS = ['node_modules', '.git', '.next', '.svelte-kit', '.turbo', '.cache', '.vite', '.output', '.nuxt', 'dist', 'build', '.feega'];
+export const GENERATED_DIRS = ['node_modules', '.git', '.next', '.svelte-kit', '.turbo', '.cache', '.vite', '.output', '.nuxt', 'dist', 'build', '.feega'];
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
-const APP_DIR = '/vercel/app';
+export const APP_DIR = '/vercel/app';
 const HOST_DIR = '/vercel/feegahost';
 const HOST_MARK = `${HOST_DIR}/.package`;
 const HOST_ENTRY = `${HOST_DIR}/node_modules/feega/cli.cjs`;

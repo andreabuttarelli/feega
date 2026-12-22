@@ -88,6 +88,91 @@ Automatic top-up off makes the wallet a hard cap, and it is one wallet for all c
 - **What users see.** Below the page threshold, nothing. At zero or on `402`/`503` from create: opening shows "Cloud is out of capacity, try again in a few minutes" and the opening is not charged to the customer's allowance (the session is never booked). Running sandboxes: the editor shows the existing disconnected banner, files are in git and in the instance's backup, and `stopSandbox` keeps refusing to stop a dirty one. The error code returned by the adapter on an empty wallet is unknown; it is a trial item.
 - **Not built.** The alert and the user-facing message need the wallet endpoint shape, which Agent37 does not document. They are the first thing to build after the trial, and the switch-on checklist has them as a gate.
 
+## Saving the work out (both providers)
+
+### What a person can do today, from the code
+
+- The files live only in the machine. Bootstrap extracts the tarball, runs `git init` (no commit) and `git remote add origin` with no credential; the Vercel policy lets the machine only `GET` the tarball. Nothing in `src/lib/server/cloud-sandbox` writes to GitHub.
+- Pull request: the host's pull-request ending (`git push`, `gh pr create`, `git-edit-trees.ts`) needs a `gh` login and a git credential the machine does not have. Words on screen from the host: "The GitHub CLI is not signed in. Run `gh auth login`, then try again." or "The GitHub CLI (gh) is not installed...". Not verified on a running machine; read from the code.
+- Stop: `unsaved_changes` (409) when files newer than the baseline exist and the cause is the person, idle, overdue or swap. The page says, on leaving: "Your changes in this session are not saved. If you leave, they are lost." and on reboot: "...your changes that are not saved are lost."
+- Expiry, cap, restop, stray and "stop anyway" stop the machine whatever it holds (`DISCARD_OF`). The work is gone.
+- After a stop or the reaper nothing of the files is kept: Vercel sandboxes are not persistent, only the base snapshot is kept, and reopening runs `create` from the base and the default branch head. After 7 days idle the row itself is deleted. After 30 days there is nothing more to lose or find.
+- Publish and download are not reachable from a machine; the old in-browser Cloud project has its own save (`commitFiles`, `feega/<id>` pull request), not connected to machines.
+
+### Built (off by default, `deps.saveOut` unset)
+
+- `save-out.ts`: commits a `feega/<project>-<yyyymmdd>-<4 hex>` branch from the base sha through the Git data API with the org's token, only on the server. Added, edited, deleted, renamed (delete plus add), binary (base64 blobs), executable bit, symlinks. Never the default branch, never a branch that is not `feega/`, `force: false` on every branch update. Plain messages for: no write permission, protected branch, branch moved, too big, nothing to save. A pull request only when asked, against the default branch; if it fails the branch is kept and the message says so.
+- `collect.ts`: reads what changed from inside the machine with `exec` only: `git add -A` excluding generated folders (so `.gitignore` is honoured), `git ls-files -s` compared to the base commit tree, content by blob sha in 340 KB base64 chunks (Agent37 caps stdout at 512 KB). Files over 25 MB are listed and nothing is sent. Submodules skipped.
+- `secrets.ts`: `.env*` (not `.env.example`), key files, and content that looks like a private key, a GitHub token, an AWS key or a live Stripe key are held back and named, never quoted.
+- `github-write.ts`: the real GitHub adapter, with the status mapping tested against a fake. Not exercised against GitHub.
+- `autosave.ts`: the timing and the tick. One save at a time per project. `QUIET_MS` 60 s, `MAX_GAP_MS` 300 s, `TICK_MS` 60 s, backoff 30 s doubling to 10 min, a warning after 3 failures. Nothing is sent when the tree sha matches the last save.
+- `stopSandbox`: with `deps.saveOut` set, user, idle, overdue, swap, expiry and cap save first and the machine is not stopped if the save fails. "Stop anyway", restop and stray do not save.
+
+### Autosave target: a hidden ref, then the visible branch
+
+Question: does a push of an autosave start the user's CI or deploy builds?
+- Docs read 2026-12-22 (events that trigger workflows, `push`): the event runs "when you push a commit or tag"; branch and tag filters exist. The page says nothing about other ref types, so GitHub does not guarantee either way for `refs/feega/...`. It also has no text on skip markers on that page.
+- Not guaranteed by any doc found: whether a ref outside `refs/heads` and `refs/tags` created through the API fires the `push` webhook (Vercel and Netlify build from webhooks and from the branch list), whether `refs/feega/*` is fetched or listed by them, and whether `[skip ci]` is honoured by anything except GitHub Actions (to be confirmed in the GitHub docs page "Skipping workflow runs"; Vercel and Netlify have their own markers).
+- Choice made: autosaves go to `refs/feega/autosave/<project>`, moved forward with a single commit on the base sha (force allowed on that namespace only, `moveRef`), and the commit message carries `[skip ci]` as insurance. The visible `feega/<readable>` branch is written only on the person's save, a pull request request, or a stop. That costs a user nothing unless a platform reacts to custom refs, which needs a trial on a throwaway repo with Actions, Vercel and Netlify attached: create a ref, update it ten times, count runs and builds.
+- Finding the work: the status field and the page link to the autosave commit (`/commit/<sha>`), which renders without a branch. History stays clean by construction: one commit on the base is rewritten, never a chain. Old autosave refs are removed by the reaper when the project's visible branch was merged (the commit is an ancestor of the default branch) or after 30 days without a save; never while the ref's tree differs from the last visible save and no pull request merged it. Not built.
+
+### Reopening, and the figure
+
+- Reopening resolves the start sha as `resumeShaOf(saved, defaultHead)`: the last autosave commit, otherwise the default branch head. The diff base stays the original base sha, so the restored edits still show as changes. Not wired into `openHandler` yet.
+- Test: edit, no click, machine killed, reopen. With a one minute cron, work is lost for at most `QUIET_MS + 2 * TICK_MS` (3 minutes) after the person pauses, and at most `MAX_GAP_MS + TICK_MS` (6 minutes) while typing goes on; both asserted in `autosave.test.ts` against fakes. In production the reaper cron runs every 5 minutes, so the autosave tick needs its own per-minute cron (`/api/v1/cloud/sandbox/autosave`, a `vercel.json` entry, proposed, not added) or the figures become 7 and 10 minutes.
+
+### Where the copy goes without GitHub
+
+No GitHub connection or no write permission: the same collected changes go to a private bucket `cloud-work-archives` as one tar.gz per save, key `<org>/<project>/<timestamp>.tar.gz`, deleted after 14 days (proposed), readable only by org editors through a signed link. Chosen over a provider snapshot because a snapshot is tied to one provider, is dropped by the reaper after a day (`SNAPSHOT_GRACE_MS`) and cannot be handed to the person. Not built.
+
+### The red bar (design, not built)
+
+One full-width notice at the top of the Cloud editor, red background, white text, no side border, one line, one button, reusing the existing notice bar of the Cloud client (`showNotice` in `src/lib/cloud/client/app.ts`). Shown only on a Feega Cloud machine, never on a local project.
+- Not connected: "GitHub isn't connected. Your work isn't saved outside this machine." with "Connect GitHub".
+- Connected without write permission: "Feega can't write to this repository." with "Allow access".
+- Three failures in a row: "Not saved since 14:32." with "Try again".
+- If the private copy is kept, the text adds "A private copy is kept for 14 days."
+- It cannot be dismissed while the risk is real and goes away when a save works, giving way to "Saved to GitHub, 2 min ago" with the branch or commit link. Visitors of a shared session see the text without the button. The state is the `SavedWork` row (`autosave.failures`, `lastError`, `held`, `lastSha`) read through the status route, so the phone and the cloud page show the same.
+- Until GitHub's installation callback is fixed (the setting only the founder can change), a person who installs the App returns to localhost: a dead page, with the install done. They have to come back to the project by hand and press "Try again".
+
+### Migration proposed, not applied
+
+```sql
+begin;
+
+set local lock_timeout = '5s';
+set local statement_timeout = '60s';
+
+create table if not exists public.cloud_saved_work (
+  project_id uuid primary key references public.team_projects (id) on delete cascade,
+  org_id uuid not null references public.orgs (id) on delete cascade,
+  base_sha text not null check (base_sha ~ '^[0-9a-f]{6,64}$'),
+  autosave_ref text not null,
+  last_sha text,
+  visible_branch text check (visible_branch like 'feega/%'),
+  visible_sha text,
+  pull_url text,
+  saved_at timestamptz,
+  state jsonb not null default '{}'::jsonb,
+  held jsonb not null default '[]'::jsonb,
+  last_error text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.cloud_saved_work enable row level security;
+
+create policy cloud_saved_work_read on public.cloud_saved_work for select
+  using (org_id in (select public.auth_org_ids()));
+
+commit;
+```
+
+The server writes it with the service role (same entry as the sandbox ledger, to be declared when the adapter is written). `state` holds the `Autosave` timing record.
+
+### What is not built yet
+
+The database adapter for `SavedStore`, the autosave route and cron, the visible-branch save and pull-request route, `deps.saveOut` wiring in `deps.ts`, reopening from the last save, the status field, the red bar and "Saved to GitHub" line, the private copy, ref cleanup. Nothing of this is reachable by a user, and `saveOut` unset keeps today's behaviour.
+
 ## Migration to apply before the switch (not applied)
 
 `cloud_sandboxes.provider` has `check (provider in ('vercel'))` (`supabase/migrations/20261205120000_cloud_sandboxes.sql`). Writing `agent37` fails until it is relaxed. Proposed file, not added to `supabase/migrations`:
@@ -181,6 +266,8 @@ You do these; Claude never creates the account or reads the key.
    - with the 6 minute idle check: append `--slow`
 6. Read the final lines. The script deletes every instance and template it made, also on Ctrl-C, and prints the wallet before and after. Check https://www.agent37.com/dashboard/cloud afterwards that no `feega-trial-*` instance is left. Compute shows in `GET /v1/usage` within two hours: compare it with the estimate.
 7. Only after the route is deployed to dev with the ticket table applied (a human step): open one private project on a test org with the setting on `agent37`, and note the time to first byte and total time of the tarball step in the boot log, once for a small repo and once for a repo over 100 MB. Check the sandbox log shows no token, and that a second `curl` with the same ticket answers 401.
+9. Image check: run `ls /vercel` and `echo $HOME` in an `agent37-base` VM; bootstrap hard-codes `/vercel/...` paths (`APP_DIR`, `REPO_ARCHIVE`, `HOST_DIR`) and they must exist and be writable or the paths move.
+10. Throwaway repo with Actions, Vercel and Netlify attached: create `refs/feega/autosave/x` through the API and move it ten times; count workflow runs, deploys and webhook deliveries.
 8. Add to the email: what exactly happens to running instances and to create when the wallet reaches zero (status code, grace), whether the wallet has a low-balance alert or webhook, and which of France or the UK an `eu` instance lands in.
 
 Spend: at most 3 VMs (2 vCPU, 4 GB, 10 GB) for 12 minutes, 25 with `--slow`: about $0.01 and $0.03, hard ceiling printed as $0.20. The run stops itself after its time limit.
