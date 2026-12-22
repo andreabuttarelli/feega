@@ -1,4 +1,4 @@
-import { APPS, App } from './onboarding-colleagues';
+import { APP_MARKS } from './app-marks';
 import type { AppsView } from '../host/apps-view';
 
 export enum Link {
@@ -19,7 +19,7 @@ export const LINKS: Record<Link, { status: string; cta: string; act: Cta }> = {
 export type CardView = { toolkit: string; name: string; path: string | null; fill: string; link: Link };
 
 export function cardOf(app: { label: string; toolkit: string }, apps: AppsView | null): CardView {
-  const mark = APPS[app.toolkit as App];
+  const mark = APP_MARKS[app.toolkit];
   const linked = apps?.toolkits.some((each) => each.slug === app.toolkit && each.connected) ?? false;
 
   return { toolkit: app.toolkit, name: app.label, path: mark?.path ?? null, fill: mark?.fill ?? 'currentColor', link: linked ? Link.Linked : Link.Missing };

@@ -5,7 +5,7 @@
   import ConnectCard from './ConnectCard.svelte';
   import { Cta, LINKS, cardOf } from './connect-card';
   import { connectors, openConnectors } from './connectors.svelte';
-  import { SIGNIN_BENEFITS, SKIP_LABEL } from './signin-providers';
+  import { SIGNIN_OFFER, SKIP_LABEL } from './signin-providers';
 
   type Props = {
     welcome: Welcome;
@@ -156,7 +156,7 @@
     {/if}
     {#if !signedIn && signInOffered}
       <div class="try" data-testid="welcome-sign-in">
-        <p>{SIGNIN_BENEFITS}</p>
+        <p>{SIGNIN_OFFER}</p>
         <div class="choices">
           <button type="button" onclick={() => (signInOffered = false)}>{SKIP_LABEL}</button>
           <button type="button" onclick={onsignin}>Sign in</button>

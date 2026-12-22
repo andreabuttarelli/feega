@@ -32,13 +32,11 @@
 
 <style>
   .pill {
-    position: relative;
-    grid-column: 2;
-    grid-row: 2;
-    align-self: end;
-    justify-self: center;
+    position: absolute;
+    bottom: 72px;
+    left: 50%;
     z-index: 32;
-    margin-bottom: 72px;
+    transform: translateX(-50%);
     display: inline-flex;
     align-items: center;
     gap: 8px;

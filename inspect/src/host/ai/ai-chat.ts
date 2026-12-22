@@ -1161,12 +1161,6 @@ export function aiChat(deps: AiChatDeps) {
     return { ok: true };
   }
 
-  function unplug(chat: Chat) {
-    unrest(chat);
-    chat.live?.close();
-    chat.live = null;
-  }
-
   async function setup(slug: string, text: string): Promise<Outcome> {
     load();
     const agents = await deps.agents();
@@ -1176,13 +1170,13 @@ export function aiChat(deps: AiChatDeps) {
     }
     const chat = latestOf(slug) ?? quiet(def, agents);
     await untilIdle(chat);
-    unplug(chat);
+    await halt(chat);
     chat.confined = true;
     chat.draining = true;
     try {
-      const outcome = await turnIn(chat, { text, context: null, images: [], by: { origin: MessageOrigin.Feega } }).finally(() => {
+      const outcome = await turnIn(chat, { text, context: null, images: [], by: { origin: MessageOrigin.Feega } }).finally(async () => {
         chat.confined = false;
-        unplug(chat);
+        await halt(chat);
         state(chat);
       });
       await drain(chat);

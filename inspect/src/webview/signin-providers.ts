@@ -12,6 +12,8 @@ const EMAIL = `<svg viewBox="0 0 16 16" width="${ICON_SIZE}" height="${ICON_SIZE
 
 export const SKIP_LABEL = 'Skip for now';
 
+export const SIGNIN_OFFER = 'Sign in to connect apps, keep your projects in sync and share live. You can edit without it.';
+
 export const SIGNIN_BENEFITS = 'Sync projects, share live, Feega Cloud.';
 
 export const PROVIDER_BUTTONS: ProviderButton[] = [
