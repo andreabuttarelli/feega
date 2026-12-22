@@ -4,7 +4,7 @@
   import { formatCredits } from '$lib/components/credit-amount-format';
   import { PlanStep, creditsLink, planStep } from '$lib/settings/billing-links';
   import { CREDITS_PLAN_ANCHOR, TOP_UP_ANCHOR } from '$lib/billing-path';
-  import { AddOnState, creditsOf, type CreditPlan } from '$lib/credit-plans';
+  import { AddOnState, creditsOf, sellable, type CreditPlan } from '$lib/credit-plans';
   import { CreditCurrency, type TopUp } from '$lib/credit-ladder';
   import { RECOMMENDED_PLAN_PRICE, Square, columnsOf, perThousand, squaresOf } from '$lib/credits-view';
   import type { AddOnView } from '$lib/server/ai-credits/addon-subscription';
@@ -28,7 +28,7 @@
   const money = (amount: number) => formatAmount(Math.round(amount * 100) / 100, currency);
   const day = (iso: string | null) => formatDay(iso) ?? '';
   const plan = $derived(credits.plan);
-  const current = $derived(plan?.plan ?? null);
+  const current = $derived(plan?.plan && sellable(plan.plan) ? plan.plan : null);
   const planCredits = $derived(current ? creditsOf(current, currency) : 0);
   const ending = $derived(plan?.state === AddOnState.Ending);
   const pastDue = $derived(plan?.state === AddOnState.PastDue);
