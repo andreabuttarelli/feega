@@ -2425,6 +2425,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ContentUndo]: (m) => contentNow().handle(m),
     [ToHost.ContentApprove]: (m) => contentNow().handle(m),
     [ToHost.ContentReject]: (m) => contentNow().handle(m),
+    [ToHost.ContentSchedule]: (m) => contentNow().handle(m),
+    [ToHost.ContentDraft]: (m) => contentNow().handle(m),
     [ToHost.ContentPolicy]: (m) => contentNow().handle(m),
     [ToHost.Data]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataRun]: (m) => dataNow.handle(m, audienceOf(m)),
