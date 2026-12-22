@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Centre, DEFAULT_EDITOR_MODE, Entry, boardUpAt, placeAfter, savedPlace, showsBoard, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch, tipOf } from './editor-mode';
+import { Centre, DEFAULT_EDITOR_MODE, Door, boardUpAt, placeAfter, savedPlace, showsBoard, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch, tipOf } from './editor-mode';
 import { ViewKind } from './views';
 import { Tab } from './tabs';
 
@@ -172,13 +172,13 @@ describe('every entry leads where it says', () => {
   it.each(places.flatMap((from) => [true, false].map((open) => [from, open] as const)))('from %s with a board open %s', (from, open) => {
     const here = { place: from, board: open ? 'box' : null };
 
-    expect(placeAfter(Entry.Editor, here)).toBe(EditorMode.Design);
-    expect(placeAfter(Entry.Flows, here)).toBe(EditorMode.Flows);
-    expect(placeAfter(Entry.Boards, here)).toBe(EditorMode.Boards);
-    expect(placeAfter(Entry.Board, here)).toBe(EditorMode.Boards);
-    expect(placeAfter(Entry.Flow, here)).toBe(EditorMode.Flows);
-    expect(placeAfter(Entry.DesignSystem, here)).toBe(EditorMode.DesignSystem);
-    expect(placeAfter(Entry.Data, here)).toBe(EditorMode.Data);
+    expect(placeAfter(Door.Editor, here)).toBe(EditorMode.Design);
+    expect(placeAfter(Door.Flows, here)).toBe(EditorMode.Flows);
+    expect(placeAfter(Door.Boards, here)).toBe(EditorMode.Boards);
+    expect(placeAfter(Door.Board, here)).toBe(EditorMode.Boards);
+    expect(placeAfter(Door.Flow, here)).toBe(EditorMode.Flows);
+    expect(placeAfter(Door.DesignSystem, here)).toBe(EditorMode.DesignSystem);
+    expect(placeAfter(Door.Data, here)).toBe(EditorMode.Data);
   });
 
   it('opens an old saved Flows place with a board on Boards', () => {

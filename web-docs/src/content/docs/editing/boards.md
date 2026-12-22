@@ -10,7 +10,7 @@ sidebar:
 
 Boards are in beta. They work, some details will change, and we want to hear what is missing: support@feega.app.
 
-A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail (its tooltip reads "Flows and boards"). With no board yet, the left bar explains what a board is and offers New board. The left bar lists your boards above their items.
+A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Boards in the mode rail. It opens on the last board you used. With no board yet, the canvas explains what a board is and offers New board. The left bar lists your boards above their items.
 
 There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bottom bar, fits all its visible items in view, clear of that bar. When a board's saved position would show none of its items, it opens fitted instead. Entering an item always fits it in the free area, never beyond 100%. Choosing an item in the list, adding it, pasting it, opening a link to it, or an agent adding it while you watch moves the camera only if the item is not whole in the free area or is drawn under 25%: it then fits the item there, never beyond 100%. If you moved the camera yourself, an agent's new item leaves it alone.
 

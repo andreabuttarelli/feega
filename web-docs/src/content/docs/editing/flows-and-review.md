@@ -7,7 +7,7 @@ sidebar:
 
 ## Flows
 
-The editor opens on the page editor: the page you are on, laid out as desktop, tablet and phone frames on the canvas. Opening a page, or leaving a component, always returns there. Flows is the map of your screens and is one click away in the mode rail.
+The editor opens on the page editor: the page you are on, laid out as desktop, tablet and phone frames on the canvas. Opening a page, or leaving a component, always returns there. Flows is the map of your screens and is one click away in the mode rail. Its left bar lists your flows with their state (passed, broken or not run) and a plus to record one, find them with your agent, or add flows for AI agents. With no flow yet, the canvas says what a flow is and offers Find my flows.
 
 Choose Flows in the mode rail at the far left, below Design, press `G` when you are not typing, or choose Show in flows from the right-click menu. `G` switches between Design and Flows.
 

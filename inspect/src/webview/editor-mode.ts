@@ -69,7 +69,7 @@ export enum ViewRole {
 export enum WhereField {
   Page = 'page',
   Collection = 'collection',
-  Entry = 'entry',
+  Door = 'entry',
   Frame = 'frame',
   Device = 'device',
   Persona = 'persona'
@@ -90,7 +90,7 @@ export const MODES: Record<SwitchMode, ModeSpec> = {
   [SwitchMode.Boards]: { topBar: TopBar.Full, where: [WhereField.Frame], label: 'Boards', icon: RailIcon.Boards, lands: ViewKind.PagesCanvas, left: LeftPanel.Boards, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], boards: true, tip: 'Boards', released: true },
   [SwitchMode.DesignSystem]: { topBar: TopBar.Git, where: [], label: 'Design system', icon: RailIcon.DesignSystem, lands: ViewKind.Editor, left: LeftPanel.None, centre: Centre.DesignSystem, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], boards: false, released: true },
   [SwitchMode.Data]: { topBar: TopBar.Git, where: [WhereField.Collection], label: 'Data', icon: RailIcon.Data, lands: ViewKind.Editor, left: LeftPanel.Tables, centre: Centre.Data, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], boards: false, released: true },
-  [SwitchMode.Cms]: { topBar: TopBar.Full, where: [WhereField.Collection, WhereField.Entry], label: 'CMS', icon: RailIcon.Cms, lands: ViewKind.Editor, left: LeftPanel.Collections, centre: Centre.Cms, view: ViewRole.Preview, right: RightPanel.Preview, rightAside: false, tabs: [], boards: false, released: false },
+  [SwitchMode.Cms]: { topBar: TopBar.Full, where: [WhereField.Collection, WhereField.Door], label: 'CMS', icon: RailIcon.Cms, lands: ViewKind.Editor, left: LeftPanel.Collections, centre: Centre.Cms, view: ViewRole.Preview, right: RightPanel.Preview, rightAside: false, tabs: [], boards: false, released: false },
   [SwitchMode.Changes]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Changes', icon: RailIcon.Changes, lands: ViewKind.Editor, left: LeftPanel.Changes, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], boards: false, released: false }
 };
 
@@ -121,7 +121,7 @@ export const modeAfterView = (view: ViewKind, mode: EditorMode, paged = false): 
 
 export const tabsOfSwitch = (mode: EditorMode): Tab[] => MODES[switchOf(mode)].tabs;
 
-export enum Entry {
+export enum Door {
   Editor = 'editor',
   Flows = 'flows',
   Boards = 'boards',
@@ -133,16 +133,16 @@ export enum Entry {
 
 type Here = { place: EditorMode; board: string | null };
 
-const ENTRY_PLACE: Record<Entry, EditorMode> = {
-  [Entry.Editor]: EditorMode.Design,
-  [Entry.Flows]: EditorMode.Flows,
-  [Entry.Boards]: EditorMode.Boards,
-  [Entry.Board]: EditorMode.Boards,
-  [Entry.Flow]: EditorMode.Flows,
-  [Entry.DesignSystem]: EditorMode.DesignSystem,
-  [Entry.Data]: EditorMode.Data
+const DOOR_PLACE: Record<Door, EditorMode> = {
+  [Door.Editor]: EditorMode.Design,
+  [Door.Flows]: EditorMode.Flows,
+  [Door.Boards]: EditorMode.Boards,
+  [Door.Board]: EditorMode.Boards,
+  [Door.Flow]: EditorMode.Flows,
+  [Door.DesignSystem]: EditorMode.DesignSystem,
+  [Door.Data]: EditorMode.Data
 };
 
-export const placeAfter = (entry: Entry, _here: Here): EditorMode => ENTRY_PLACE[entry];
+export const placeAfter = (entry: Door, _here: Here): EditorMode => DOOR_PLACE[entry];
 
 export const savedPlace = (saved: EditorMode, board: string | null): EditorMode => (saved === EditorMode.Flows && board !== null ? EditorMode.Boards : saved);
