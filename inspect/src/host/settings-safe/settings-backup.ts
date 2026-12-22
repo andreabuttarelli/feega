@@ -30,11 +30,21 @@ async function treeOf(dir: string, prefix = ''): Promise<string[]> {
   return found.sort();
 }
 
-async function digestOf(dir: string, files: string[]): Promise<string> {
-  const hash = createHash('sha1');
-  for (const file of files) {
-    hash.update(file).update(await readFile(join(dir, file)));
+type Saved = { file: string; bytes: Buffer };
+
+async function savedOf(dir: string): Promise<Saved[]> {
+  const saved: Saved[] = [];
+  for (const file of await treeOf(dir)) {
+    const bytes = await readFile(join(dir, file)).catch(() => null);
+    bytes && saved.push({ file, bytes });
   }
+
+  return saved;
+}
+
+function digestOf(saved: Saved[]): string {
+  const hash = createHash('sha1');
+  saved.forEach(({ file, bytes }) => hash.update(file).update(bytes));
 
   return hash.digest('hex');
 }
@@ -72,10 +82,10 @@ export function settingsBackup({ root, home, now = Date.now, keep = DEFAULT_KEEP
     await Promise.all(all.slice(0, Math.max(0, all.length - keep)).map((name) => rm(join(base, name), { recursive: true, force: true })));
   }
 
-  async function copyTo(base: string, name: string, files: string[], digest: string) {
+  async function copyTo(base: string, name: string, saved: Saved[], digest: string) {
     const target = join(base, name);
-    for (const file of files) {
-      await writeAtomic(join(target, SETTINGS_DIR, file), await readFile(join(settings, file)));
+    for (const { file, bytes } of saved) {
+      await writeAtomic(join(target, SETTINGS_DIR, file), bytes);
     }
     await writeAtomic(join(target, DIGEST_FILE), digest);
     await prune(base);
@@ -88,16 +98,16 @@ export function settingsBackup({ root, home, now = Date.now, keep = DEFAULT_KEEP
   }
 
   async function snapshot(reason: Reason): Promise<void> {
-    const files = await treeOf(settings);
-    if (!files.length) {
+    const saved = await savedOf(settings);
+    if (!saved.length) {
       return;
     }
-    const digest = await digestOf(settings, files);
+    const digest = digestOf(saved);
     const name = `${now()}-${reason}`;
     const places = Object.values(await bases()).filter((base): base is string => base !== null);
     for (const base of places) {
       if ((await lastDigest(base)) !== digest) {
-        await copyTo(base, name, files, digest).catch(() => undefined);
+        await copyTo(base, name, saved, digest).catch(() => undefined);
       }
     }
   }
