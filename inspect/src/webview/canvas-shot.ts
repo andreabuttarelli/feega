@@ -65,8 +65,8 @@ function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = 
   });
 }
 
-export async function shotOf(frame: HTMLIFrameElement): Promise<string | null> {
-  const answer = await ask(frame, {}, SHOT_TIMEOUT_MS);
+export async function shotOf(frame: HTMLIFrameElement, scale?: number): Promise<string | null> {
+  const answer = await ask(frame, scale ? { scale } : {}, SHOT_TIMEOUT_MS);
 
   return answer?.png ? `${PNG_PREFIX}${answer.png}` : null;
 }

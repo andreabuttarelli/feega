@@ -41,6 +41,11 @@
   import { GRIPS, Grip, dragged, draggedKeeping, type Resize } from './board-drag';
   import { naturalOf, visibleBox } from './board-picture';
   import { firstSize } from '../../../packages/boards/src/picture';
+  import { resizedBox } from './board-area';
+  import { GRIP_AT } from './board-grips';
+  import { beginResize, endResize, heardSize, hugArea } from './board-area.svelte';
+  import { sidesOf } from './board-area';
+  import ComponentHandles from './ComponentHandles.svelte';
   import { inside, rectOf } from './board-edit';
   import { Align, Axis, Layer, align, distribute, isNudgeKey, layered, nudged } from './board-arrange';
   import { VIEWS } from './board-kinds';
@@ -51,7 +56,7 @@
   import { SHELF_MARK } from './board-shelf';
   import type { ComponentRow } from '../host/component-list';
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
-  import { missingNote, pushedBelow } from './board-component';
+  import { missingNote } from './board-component';
   import ComponentPicker from './ComponentPicker.svelte';
   import { draggedComponent } from './component-picker';
 
@@ -70,16 +75,6 @@
   const FIT_INSETS = { top: 120, right: 48, bottom: 100, left: 48 };
   const EMPTY_WORLD: Bounds = { x: 0, y: 0, width: 1200, height: 700 };
   const MOVE_THRESHOLD_PX = 3;
-  const GRIP_AT: Record<Resize, [number, number]> = {
-    [Grip.N]: [50, 0],
-    [Grip.NE]: [100, 0],
-    [Grip.E]: [100, 50],
-    [Grip.SE]: [100, 100],
-    [Grip.S]: [50, 100],
-    [Grip.SW]: [0, 100],
-    [Grip.W]: [0, 50],
-    [Grip.NW]: [0, 0]
-  };
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
   let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void } | null>(null);
@@ -159,6 +154,7 @@
     const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
     const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map((one) => ({ id: one.id, ...shape(one) })) };
     const target = e.currentTarget as HTMLElement;
+    const resizes = item.kind === ItemKind.Component && grip !== Grip.Move ? grip : null;
     let moved = false;
     const move = (ev: PointerEvent) => {
       const dx = (ev.clientX - from.x) / from.scale;
@@ -169,14 +165,16 @@
       if (!moved) {
         checkpoint(board.id);
         moved = true;
+        resizes && beginResize(item, resizes);
       }
-      from.boxes.forEach((box) => Object.assign(board.items.find((one) => one.id === box.id) ?? {}, grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : (resizer(box.id))(box, grip, dx, dy)));
+      from.boxes.forEach((box) => Object.assign(board.items.find((one) => one.id === box.id) ?? {}, grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : (resizes ? resizedBox(box, grip, dx, dy, ev.shiftKey) : resizer(box.id)(box, grip, dx, dy))));
     };
     const end = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', end);
       target.removeEventListener('pointercancel', end);
       moved && place(board.id, moving.map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
+      moved && resizes && endResize(board.id, item, resizes);
     };
     target.setPointerCapture(e.pointerId);
     target.addEventListener('pointermove', move);
@@ -218,15 +216,20 @@
   function frameStatus(key: string, report: MountStatus) {
     heardComponent(board.id, key, report);
     const one = tileOf(key)?.item;
-    if (!one || (one.kind !== ItemKind.Frame && one.kind !== ItemKind.Component) || report.kind !== 'ready' || !report.size) {
+    if (one?.kind === ItemKind.Component && report.kind === 'ready') {
+      heardSize(board.id, one, report, base);
+      return;
+    }
+    if (!one || one.kind !== ItemKind.Frame || report.kind !== 'ready' || !report.size) {
       return;
     }
     const { width, height } = report.size;
     if (Math.abs(one.w - width) > SIZE_EPSILON || Math.abs(one.h - height) > SIZE_EPSILON) {
-      const pushed = one.kind === ItemKind.Component ? pushedBelow(board.items, { id: one.id, x: one.x, y: one.y, w: width, h: height }) : [];
-      place(board.id, [{ id: one.id, x: one.x, y: one.y, w: width, h: height }, ...pushed], false);
+      place(board.id, [{ id: one.id, x: one.x, y: one.y, w: width, h: height }], false);
     }
   }
+
+  const hugGrip = (item: Item, grip: Resize) => hugArea(board.id, item, sidesOf(grip));
 
   function enter(tile: Tile, e: MouseEvent) {
     if (tile.item.locked) {
@@ -644,6 +647,9 @@
           <span>{noteOf(views.runs[tile.key])}</span>
           {#if views.runs[tile.key].phase === Phase.Held}<button type="button" data-testid="board-view-run-held" onclick={() => runHeld(tile.key)}>Run it</button>{/if}
         </div>
+      {/if}
+      {#if tile.item.kind === ItemKind.Component && selected.has(tile.key) && boards.selected.length === 1 && !tile.item.locked && boards.inside !== tile.key}
+        <ComponentHandles x={tile.x} y={tile.y} width={tile.width} height={tile.height} ongrab={(grip, e) => grab(tile.item, grip, e)} onhug={(grip) => hugGrip(tile.item, grip)} />
       {/if}
       {#if selected.has(tile.key) && boards.selected.length === 1}
         {@const item = viewOf(tile.key)}

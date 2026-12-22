@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { blankComponent, setVariantProps } from '../../../packages/boards/src/component';
-import { cellsFrom, hasSuggestions, propsFromJson, liveMessageOf, missingNote, pushedBelow, revOf, suggestableOf, variantAt } from './board-component';
+import { blankComponent, setVariantProps, withArea } from '../../../packages/boards/src/component';
+import { cellsFrom, hasSuggestions, propsFromJson, liveMessageOf, missingNote, persistedSides, pushedBelow, revOf, rowRevOf, suggestableOf, variantAt } from './board-component';
+
+const HUG = { w: false, h: false };
 
 const cells = [
   { index: 0, label: 'Primary', x: 16, y: 16, width: 100, height: 60 },
@@ -27,11 +29,25 @@ describe('what the editor tells a mounted row', () => {
   it('sends the variants under the label the runtime reads, and the width', () => {
     const spec = setVariantProps({ ...blankComponent('a.tsx', 'A'), width: 300 }, 0, { tone: 'x' });
 
-    expect(liveMessageOf(spec)).toEqual({ type: 'feega:mount:props', variants: [{ label: 'Default', props: { tone: 'x' } }], row: { width: 300, rev: revOf(spec) } });
+    expect(liveMessageOf(spec, HUG)).toEqual({ type: 'feega:mount:props', variants: [{ label: 'Default', props: { tone: 'x' } }], row: { width: 300, rev: revOf(spec), fixed: HUG } });
   });
 
   it('sends a width of zero when none is set', () => {
-    expect(liveMessageOf(blankComponent('a.tsx', 'A')).row.width).toBe(0);
+    expect(liveMessageOf(blankComponent('a.tsx', 'A'), HUG).row.width).toBe(0);
+  });
+
+  it('sends which sides of the area are fixed, and a revision that changes with them', () => {
+    const spec = blankComponent('a.tsx', 'A');
+    const fixed = { w: true, h: false };
+
+    expect(liveMessageOf(spec, fixed).row.fixed).toEqual(fixed);
+    expect(rowRevOf(spec, fixed)).not.toBe(rowRevOf(spec, HUG));
+    expect(rowRevOf(spec, HUG)).toBe(revOf(spec));
+  });
+
+  it('takes the sides the file fixes, whatever was measured', () => {
+    expect(persistedSides(withArea(blankComponent('a.tsx', 'A'), { h: 800 }))).toEqual({ w: false, h: true });
+    expect(persistedSides(blankComponent('a.tsx', 'A'))).toEqual(HUG);
   });
 });
 

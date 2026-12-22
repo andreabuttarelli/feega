@@ -152,7 +152,39 @@ describe('board tools', () => {
 
     expect(item.kind).toBe('component');
     const saved = JSON.parse(await readFile(join(root, '.feega/boards', board.id, item.file), 'utf8'));
-    expect(saved).toEqual({ file: 'src/Button.tsx', export: 'Button', width: 240, variants: [{ name: 'Primary', props: { tone: 'primary' } }, { name: 'Ghost', props: { tone: 'ghost' } }] });
+    expect(saved).toEqual({ file: 'src/Button.tsx', export: 'Button', area: { w: 240 }, variants: [{ name: 'Primary', props: { tone: 'primary' } }, { name: 'Ghost', props: { tone: 'ghost' } }] });
+  });
+
+  it('gives a component the area an agent asks for and says the size it took', async () => {
+    const { root, tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Kit' })) as { board: { id: string } };
+
+    const item = (await tools.feega_board_component_add.run({ board: board.id, file: 'src/Hero.tsx', export: 'Hero', width: 1280, height: 800 })) as { id: string; file: string; w: number; h: number; size: unknown };
+
+    expect(item.size).toEqual({ width: 1280, height: 800 });
+    expect([item.w, item.h]).toEqual([1280, 800]);
+    expect(JSON.parse(await readFile(join(root, '.feega/boards', board.id, item.file), 'utf8')).area).toEqual({ w: 1280, h: 800 });
+  });
+
+  it('says a side that was not given hugs the component and is measured when the editor opens it', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Kit' })) as { board: { id: string } };
+
+    const item = (await tools.feega_board_component_add.run({ board: board.id, file: 'src/Button.tsx', export: 'Button', width: 320 })) as { size: unknown };
+
+    expect(item.size).toEqual({ width: 320, height: 'hug' });
+  });
+
+  it('changes the area of a component, and gives a side back to hugging with zero', async () => {
+    const { root, tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Kit' })) as { board: { id: string } };
+    const item = (await tools.feega_board_component_add.run({ board: board.id, file: 'src/Hero.tsx', export: 'Hero', width: 1280, height: 800 })) as { id: string; file: string };
+
+    const set = (await tools.feega_board_component_set.run({ board: board.id, id: item.id, width: 0, height: 600 })) as { size: unknown; h: number };
+
+    expect(set.size).toEqual({ width: 'hug', height: 600 });
+    expect(set.h).toBe(600);
+    expect(JSON.parse(await readFile(join(root, '.feega/boards', board.id, item.file), 'utf8')).area).toEqual({ h: 600 });
   });
 
   it('changes the variants of a component that is already on the board', async () => {

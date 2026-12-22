@@ -2391,3 +2391,7 @@ compare la pagina col testid dell'editor.
 ## A feature "off until the secret is set" turns on at the next release
 
 **Signal:** a gate reads an env var such as `COMPOSIO_WEBHOOK_SECRET`; production already has a variable of that name, left months ago by an older product. **Cause:** the name was picked without looking at what production holds, so the gate is open with a wrong value and maybe before its tables exist. **Move:** before writing "off until X is set", list the names already set in production (names only) and pick one that is not there, with no fallback to the old one. Test `old-secret.test.ts`: with only the old variable set, the routes answer 503, the cron skips and the catalog says unavailable.
+
+## A component on a board comes out tiny and cannot be enlarged
+
+**Signal:** a component made of `100%`, `100vh` or absolute parts shows in a small box with no handles, and its text is blurry. **Cause:** the item box followed the content size, and such a component has none: the canvas wrapped its root to fit the content, so a percentage had nothing to resolve against. The resting picture was taken at screen density only, ignoring the zoom, and was not retaken after a resize. **Move:** every component has an area; a side is fixed (the page viewport is the area) or hugs; first size comes from measuring it in two containers (`probeFill`); pictures are taken at `sharpScaleOf` and retaken when `needsRetake`. Tests: `board-area*.test.ts`, `board-probe.test.ts`, `mount-area.test.ts`, `board-sharp.test.ts`.

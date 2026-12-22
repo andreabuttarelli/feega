@@ -20,9 +20,10 @@ const backdropOf = (win) => {
   return painted ?? PAPER;
 };
 
-const tabOptions = (win) => ({
+const tabOptions = (win, request) => ({
   width: win.innerWidth,
   height: win.innerHeight,
+  ...(request.scale ? { scale: request.scale } : {}),
   backgroundColor: backdropOf(win),
   style: { transform: `translate(${-win.scrollX}px, ${-win.scrollY}px)`, transformOrigin: 'top left' }
 });
@@ -71,7 +72,7 @@ export async function captureTab(win, request, render) {
   await doc.fonts?.ready;
   rebuildLayout(win);
   const element = selected(doc, request);
-  const options = element ? { style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win);
+  const options = element ? { style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win, request);
   const url = await withLoadingVideos(doc, () => render(element ?? doc.documentElement, options));
   return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url;
 }

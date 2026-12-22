@@ -7,6 +7,7 @@
   import { EMPTY_ENV, type PropEnv } from './prop-env';
   import { shownControls } from './prop-widgets';
   import PropRow from './PropRow.svelte';
+  import ComponentArea from './ComponentArea.svelte';
 
   type Props = { board: string; item: Item; spec: ComponentSpec; controls: PropControl[] | null; env?: PropEnv; onopen: (file: string) => void };
 
@@ -70,6 +71,8 @@
     <label for="variant-width">Width</label>
     <input id="variant-width" type="text" inputmode="numeric" placeholder="auto" data-testid="variant-width" value={spec.width ?? ''} onchange={width} />
   </div>
+
+  <ComponentArea {board} {item} {spec} />
 
   <h4>Props of {variant.name}</h4>
   {#each shown as control (control.name)}

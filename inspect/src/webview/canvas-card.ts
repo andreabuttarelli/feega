@@ -17,7 +17,7 @@ export type Control = { name: string; kind: string; required: boolean; options?:
 
 export type Controls = Control[] | null;
 
-export type MountStatus = { kind: 'ready'; size: CellSize | null; props: Record<string, unknown>; controls: Controls; cells?: unknown; rev?: string; backdrop?: string } | { kind: 'failed'; reason: string } | { kind: 'controls'; controls: Controls };
+export type MountStatus = { kind: 'ready'; size: CellSize | null; props: Record<string, unknown>; controls: Controls; natural?: CellSize; cells?: unknown; rev?: string; backdrop?: string } | { kind: 'failed'; reason: string } | { kind: 'controls'; controls: Controls };
 
 export const MOUNT_STATUS = 'feega:mount:status';
 export const MOUNT_CONTROLS = 'feega:mount:controls';
@@ -34,7 +34,9 @@ export function reasonOf(raw: unknown): string {
 
 const sizeOf = (size: { width?: number; height?: number } | undefined): CellSize | null => (size && size.width && size.height ? { width: size.width, height: size.height } : null);
 
-export function statusOf(data: { type?: string; status?: string; reason?: string; size?: { width?: number; height?: number }; props?: Record<string, unknown>; controls?: Controls; cells?: unknown; rev?: string; backdrop?: string } | null): MountStatus | null {
+const naturalOf = (size: { width?: unknown; height?: unknown } | undefined): CellSize | null => (typeof size?.width === 'number' && typeof size?.height === 'number' ? { width: size.width, height: size.height } : null);
+
+export function statusOf(data: { type?: string; status?: string; reason?: string; size?: { width?: number; height?: number }; props?: Record<string, unknown>; controls?: Controls; natural?: { width?: unknown; height?: unknown }; cells?: unknown; rev?: string; backdrop?: string } | null): MountStatus | null {
   if (data?.type === MOUNT_CONTROLS) {
     return { kind: 'controls', controls: data.controls ?? null };
   }
@@ -42,7 +44,7 @@ export function statusOf(data: { type?: string; status?: string; reason?: string
     return null;
   }
   if (data.status === READY) {
-    return { kind: 'ready', size: sizeOf(data.size), props: data.props ?? {}, controls: data.controls ?? null, ...(data.cells !== undefined && { cells: data.cells }), ...(data.rev !== undefined && { rev: data.rev }), ...(data.backdrop && { backdrop: data.backdrop }) };
+    return { kind: 'ready', size: sizeOf(data.size), props: data.props ?? {}, controls: data.controls ?? null, ...(naturalOf(data.natural) ? { natural: naturalOf(data.natural)! } : {}), ...(data.cells !== undefined && { cells: data.cells }), ...(data.rev !== undefined && { rev: data.rev }), ...(data.backdrop && { backdrop: data.backdrop }) };
   }
 
   return data.status === FAILED ? { kind: 'failed', reason: reasonOf(data.reason) } : null;

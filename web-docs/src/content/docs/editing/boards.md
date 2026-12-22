@@ -57,6 +57,17 @@ A component item shows one component of your app on its own, with its variants i
 - Double-click to go inside and select an element. That edits the component's own source file, which the bar names, and every variant updates.
 - The tree lists the component, its variants, then the elements.
 
+### The area of a component
+
+Every component has an area, with handles on its corners and sides. Resizing it changes the real space the component gets: its container and its viewport, so container queries, `vw`, `vh` and media queries answer to it. It is not a zoom. The component lays itself out again while you drag, and the size is saved. Content larger than the area is cut at its edge. The minimum is 24 px, `Shift` keeps the proportion, and one drag is one undo step.
+
+- **Hug or fixed**, for width and height each. Dragging a handle fixes that direction. Double-click the handle to hug the content again. The right bar has the same choice: W and H with Hug or Fixed.
+- **First size.** A component with a size of its own (a button, a badge) hugs it. Feega measures every other one in two containers of different size. One that follows the container fills it, and so does one that comes out empty in a direction: it gets 1280×800 when it fills the page, or 480 wide when it is a block. This size is not written to the file until you change something.
+- **Variants** share the area side by side. Groups and Zoom to fit work as before.
+- The picture a component shows at rest is taken at the density the current zoom needs, and again after a resize or a zoom.
+
+`feega_board_component_add` and `feega_board_component_set` take `width` and `height` for the area (`0` in `component_set` hugs again) and answer with the size the component took, a number or `hug` for each side.
+
 Components use the same mount route as frames: React, Vue and Svelte. A component that needs a router, a theme or data renders as it does in the Components panel.
 
 ## Arranging items

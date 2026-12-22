@@ -10,6 +10,7 @@
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
   import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
+  import { needsRetake, sharpScaleOf, type Shot } from './board-sharp';
   import { LOCATE_IN_VIEW } from './swarm-replay';
   import { BRIDGE_READY, FREEZE, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, THAW } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
@@ -294,15 +295,42 @@
     fitted = true;
   });
 
+  const taken: Record<string, Shot> = {};
+
+  function shotNow(key: string): Shot | null {
+    const frame = frames.find((one) => one.key === key);
+
+    return frame ? { width: frame.width, height: frame.height, scale: sharpScaleOf({ zoom: view.scale, density: window.devicePixelRatio || 1, width: frame.width, height: frame.height }) } : null;
+  }
+
+  const RETAKE_DELAY_MS = 600;
+  let retakeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  $effect(() => {
+    void settledView;
+    void frames.map((one) => `${one.width}x${one.height}`).join();
+    retakeTimer && clearTimeout(retakeTimer);
+    retakeTimer = setTimeout(() => {
+      for (const frame of frames) {
+        const now = taken[frame.key] && mounted.has(frame.key) ? shotNow(frame.key) : null;
+        now && needsRetake(taken[frame.key], now) && void shoot(frame.key);
+      }
+    }, RETAKE_DELAY_MS);
+
+    return () => retakeTimer && clearTimeout(retakeTimer);
+  });
+
   function shoot(key: string): Promise<void> {
     if (snapshots) {
       return queue;
     }
     queue = queue.then(async () => {
       const el = frameEls[key];
-      const png = el ? await shotOf(el) : null;
+      const now = shotNow(key);
+      const png = el ? await shotOf(el, now?.scale) : null;
       if (png) {
         shots[key] = png;
+        now && (taken[key] = now);
         onshot(key, png);
       }
     });

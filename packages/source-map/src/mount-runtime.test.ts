@@ -89,7 +89,7 @@ describe('startMount', () => {
     start();
     await wait(450);
 
-    expect(posted).toContainEqual({ type: 'feega:mount:status', status: 'ready', name: 'Card', file: 'src/Card.tsx', controls: [{ name: 'size' }], props: { size: 'sm' }, size: { width: 0, height: 0 } });
+    expect(posted).toContainEqual({ type: 'feega:mount:status', status: 'ready', name: 'Card', file: 'src/Card.tsx', controls: [{ name: 'size' }], props: { size: 'sm' }, size: { width: 0, height: 0 }, natural: { width: 0, height: 0 } });
   });
 
   it('reports how big the component came out, so a frame can be cut to it', async () => {

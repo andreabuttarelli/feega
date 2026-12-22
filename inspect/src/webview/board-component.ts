@@ -1,5 +1,6 @@
 import { serializeComponent, type ComponentSpec, type Suggestable, type Variant } from '../../../packages/boards/src/component';
 import { MOUNT_PROPS } from '../messages';
+import type { Sides } from './board-area';
 import { RENDERED_NOTHING, type Controls } from './canvas-card';
 
 export type Cell = { index: number; label: string; x: number; y: number; width: number; height: number };
@@ -28,7 +29,11 @@ export function revOf(spec: ComponentSpec): string {
   return (hash >>> 0).toString(36);
 }
 
-export const liveMessageOf = (spec: ComponentSpec) => ({ type: MOUNT_PROPS, variants: spec.variants.map(({ name, props }) => ({ label: name, props })), row: { width: spec.width ?? 0, rev: revOf(spec) } });
+export const persistedSides = (spec: ComponentSpec): Sides => ({ w: Boolean(spec.area?.w), h: Boolean(spec.area?.h) });
+
+export const rowRevOf = (spec: ComponentSpec, sides: Sides): string => `${revOf(spec)}${sides.w ? 'w' : ''}${sides.h ? 'h' : ''}`;
+
+export const liveMessageOf = (spec: ComponentSpec, sides: Sides) => ({ type: MOUNT_PROPS, variants: spec.variants.map(({ name, props }) => ({ label: name, props })), row: { width: spec.width ?? 0, rev: rowRevOf(spec, sides), fixed: sides } });
 
 export const suggestableOf = (controls: Controls): Suggestable[] => (controls ?? []).map((one) => ({ name: one.name, kind: one.kind, options: one.options as Suggestable['options'], default: one.default }));
 
