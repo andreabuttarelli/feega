@@ -39,6 +39,8 @@ export type SavedWork = {
   held: Held[];
   lastError: string | null;
   visible?: { branch: string; sha: string; pullUrl: string | null } | null;
+  copy?: { path: string; expiresAtMs: number } | null;
+  alertedAtMs?: number | null;
 };
 
 export type SavedStore = { get: (projectId: string) => Promise<SavedWork | null>; put: (projectId: string, saved: SavedWork) => Promise<void> };
@@ -81,6 +83,8 @@ const treeScript = (): string => [`cd ${APP_DIR}`, `git add -A -- . ${excludes()
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
 
+export const emptySaved = (orgId: string, baseSha: string, nowMs: number): SavedWork => ({ orgId, baseSha, autosave: freshAutosave(null, nowMs), ref: '', lastSha: null, held: [], lastError: null });
+
 export const resumeShaOf = (saved: SavedWork | null, fallback: string): string => saved?.lastSha ?? fallback;
 
 export function memorySaved(): SavedStore {
@@ -103,7 +107,7 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, lastError: null, visible: previous?.visible ?? null };
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
 }
 
 export async function autosaveTick(ctx: TickContext): Promise<Verdict> {

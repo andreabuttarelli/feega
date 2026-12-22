@@ -174,7 +174,7 @@ The server writes it with the service role (same entry as the sandbox ledger, to
 - `deps.saved` (`saved-db.ts`, table `cloud_saved_work`, migration `20261222140000_cloud_saved_work.sql`, not applied; a missing table reads as "nothing saved" and writes nothing), `deps.github`, `deps.saveOut`.
 - `POST /api/cloud/sandbox/save {project, pull?}`: the editor's save and pull-request buttons; role Edit, repo and base taken from the sandbox row.
 - `openHandler` reopens from `saved.lastSha` and keeps `saved.baseSha` as the diff base.
-- Autosave trigger, chosen: a cron every minute (`/api/v1/cloud/sandbox/autosave`, in `vercel.json`) plus the reaper's 5-minute run as the safety net. With the setting off, the handler returns before any database call: 1440 invocations a day of a few milliseconds. With it on and no machine running: one query per tick. With machines: one `exec` (`git write-tree`) per machine per minute, and a save only when the tree changed. A host inside the machine telling the server would remove the polling but ships with the extension and `npx` release, so it is left for later; the cron stays as the net either way. Figures: at most 3 minutes lost after a pause, 6 minutes while typing; if only the reaper ran, 7 and 10.
+- Autosave trigger, chosen: a cron every minute (`/api/v1/cloud/sandbox/autosave`, route present, not yet in `vercel.json`: add it with the switch) plus the reaper's 5-minute run as the safety net. With the setting off, the handler returns before any database call: 1440 invocations a day of a few milliseconds. With it on and no machine running: one query per tick. With machines: one `exec` (`git write-tree`) per machine per minute, and a save only when the tree changed. A host inside the machine telling the server would remove the polling but ships with the extension and `npx` release, so it is left for later; the cron stays as the net either way. Figures: at most 3 minutes lost after a pause, 6 minutes while typing; if only the reaper ran, 7 and 10.
 - Trial script for the hidden ref and CI: `bash scripts/autosave-ref-trial.sh` is a dry run; `--yes` creates a private repo in the caller's GitHub account, so it needs the person's approval.
 
 ### What is not built yet
@@ -246,7 +246,8 @@ Only gitignored files that are not env files are lost, as they already are on ev
 3. Both migrations applied: the provider check and the ticket table.
 4. Dedicated Agent37 workspace for production, automatic top-up off, balance a few days of expected spend.
 5. Wallet alert built (5 and 2 days of average spend) and the empty-wallet message shown to users.
-6. `SANDBOX_PROVIDER=agent37` for one org in `SANDBOX_ORG_IDS` first.
+6. Saving: apply both `cloud_saved_work` migrations, run the ref trial, add the per-minute cron to `vercel.json` (`/api/v1/cloud/sandbox/autosave`, `* * * * *`; it was taken out so 1440 useless calls a day are not made), then `SANDBOX_SAVE_OUT=1`.
+7. `SANDBOX_PROVIDER=agent37` for one org in `SANDBOX_ORG_IDS` first.
 
 ## Costs of an hour at 2 vCPU and 4 GB, with a 10 GB state disk
 

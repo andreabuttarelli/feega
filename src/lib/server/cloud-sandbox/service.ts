@@ -12,6 +12,8 @@ import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STO
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import type { SavedStore } from './autosave';
+import type { Alert } from './backstop';
+import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
@@ -42,6 +44,8 @@ export type Deps = {
   baseSnapshotId?: string | null;
   saveOut?: (row: SandboxRow) => Promise<boolean>;
   saved?: SavedStore;
+  copies?: CopyStore;
+  alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
   github?: (orgId: string) => Promise<GithubSave | null>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
@@ -405,24 +409,33 @@ const DISCARD_OF: Record<StopCause, Discard> = {
   [StopCause.Stray]: Discard.Allow
 };
 
-const SAVES_FIRST: Record<StopCause, boolean> = {
-  [StopCause.User]: true,
-  [StopCause.Confirmed]: false,
-  [StopCause.Swap]: true,
-  [StopCause.Idle]: true,
-  [StopCause.Overdue]: true,
-  [StopCause.Expired]: true,
-  [StopCause.Capped]: true,
-  [StopCause.Restop]: false,
-  [StopCause.Stray]: false
+enum SaveMode {
+  Required = 'required',
+  Once = 'once',
+  Skip = 'skip'
+}
+
+const SAVE_MODE: Record<StopCause, SaveMode> = {
+  [StopCause.User]: SaveMode.Required,
+  [StopCause.Confirmed]: SaveMode.Once,
+  [StopCause.Swap]: SaveMode.Required,
+  [StopCause.Idle]: SaveMode.Required,
+  [StopCause.Overdue]: SaveMode.Required,
+  [StopCause.Expired]: SaveMode.Required,
+  [StopCause.Capped]: SaveMode.Required,
+  [StopCause.Restop]: SaveMode.Skip,
+  [StopCause.Stray]: SaveMode.Skip
 };
 
 async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<boolean> {
-  if (!deps.saveOut || !SAVES_FIRST[cause] || (await unsavedOf(deps, row)) === 0) {
+  const mode = SAVE_MODE[cause];
+  if (!deps.saveOut || mode === SaveMode.Skip || (await unsavedOf(deps, row)) === 0) {
     return true;
   }
 
-  return deps.saveOut(row);
+  const saved = await deps.saveOut(row);
+
+  return mode === SaveMode.Once || saved;
 }
 
 async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {

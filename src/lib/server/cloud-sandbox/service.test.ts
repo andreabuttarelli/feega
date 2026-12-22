@@ -425,7 +425,7 @@ describe('stopping with the save-out function', () => {
   }
 
   const saving = [StopCause.User, StopCause.Idle, StopCause.Overdue, StopCause.Swap, StopCause.Expired, StopCause.Capped];
-  const skipping = [StopCause.Confirmed, StopCause.Restop, StopCause.Stray];
+  const skipping = [StopCause.Restop, StopCause.Stray];
 
   it.each(saving)('saves the work out before it stops on %s', async (cause) => {
     const { deps, store, provider, name } = await running();
@@ -452,6 +452,16 @@ describe('stopping with the save-out function', () => {
     await stopSandbox(deps, (await store.byProject(PROJECT))!, cause);
 
     expect(called).toBe(0);
+  });
+
+  it('tries once more on stop anyway, and stops whatever the answer', async () => {
+    const { deps, store, provider, name } = await running();
+    let called = 0;
+    deps.saveOut = async () => (called++, false);
+
+    expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, StopCause.Confirmed)).toBe(StopResult.Stopped);
+    expect(called).toBe(1);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
   });
 
   it('does not call it when nothing is waiting to be saved', async () => {
