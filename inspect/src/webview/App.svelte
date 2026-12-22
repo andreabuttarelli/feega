@@ -145,7 +145,7 @@
   import { RoomPlan, rightToggled, rightYields, roomPlan } from './canvas-room';
   import { viewContext } from './view-context';
   import { viewFacts } from './view-facts.svelte';
-  import { Centre, DEFAULT_EDITOR_MODE, boardUpAt, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
+  import { Centre, DEFAULT_EDITOR_MODE, Entry, boardUpAt, placeAfter, savedPlace, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
   import { AskTarget, BOARD_ITEMS, BottomItem, PAGE_VIEW_ITEMS, askTargetOf, bottomItemsOf, staysBeside } from './bottom-bar';
   import BoardTools from './BoardTools.svelte';
@@ -287,6 +287,9 @@ import { canvasSurface } from './canvas-surface';
   import { drawShot } from './canvas-shot-draw';
   import FlowsDeviceSwitch from './FlowsDeviceSwitch.svelte';
   import BoardsBar from './BoardsBar.svelte';
+  import BoardsEmpty from './BoardsEmpty.svelte';
+  import FlowsBar from './FlowsBar.svelte';
+  import { AGENT_FLOWS_PROMPT, FLOWS_PROMPT } from './flows-ask';
   import BoardCanvas from './BoardCanvas.svelte';
   import { ItemKind, type Item } from '../../../packages/boards/src/model';
   import { noteOf, viewName } from './board-view';
@@ -757,7 +760,7 @@ import { canvasSurface } from './canvas-surface';
   let pagesShare = $state(DEFAULT_PAGES_SHARE);
   let project = $state('');
   let componentsOpen = $state(false);
-  const PAGE_MODES = new Set([EditorMode.Design, EditorMode.Flows]);
+  const PAGE_MODES = new Set([EditorMode.Design, EditorMode.Flows, EditorMode.Boards]);
   let canvasShown = $state<CanvasKind | null>(PAGE_MODES.has(DEFAULT_EDITOR_MODE) ? CanvasKind.Pages : null);
   let opensOnFlows = $state(PAGE_MODES.has(DEFAULT_EDITOR_MODE));
   let modePicked = false;
@@ -1155,6 +1158,7 @@ import { canvasSurface } from './canvas-surface';
     [LeftPanel.Collections]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
     [LeftPanel.Tables]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
     [LeftPanel.Boards]: () => leftPx,
+    [LeftPanel.Flows]: () => leftPx,
     [LeftPanel.Editor]: () => (bare && !beside ? 0 : leftPx),
     [LeftPanel.Changes]: () => (bare && !beside ? 0 : leftPx),
     [LeftPanel.None]: () => 0
@@ -1165,6 +1169,7 @@ import { canvasSurface } from './canvas-surface';
     [RightPanel.None]: () => 0
   };
   const boardsBar = $derived(row.left === LeftPanel.Boards);
+  const flowsBar = $derived(row.left === LeftPanel.Flows);
   const RAIL_PX = 48;
   const RESULTS_PX = 380;
   const resultsOn = $derived(swarmDock.panel && shown === ViewKind.PagesCanvas);
@@ -1852,9 +1857,8 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => idle && void pictures.poke());
   });
   const showBrokenFlow = (slug: string) => {
-    pageFocus = null;
+    pickSwitch(SwitchMode.Flows);
     landing = { kind: FocusKind.Flow, slug };
-    showView(ViewKind.PagesCanvas);
   };
   let lastPath = '/';
   let pendingExternal = $state<{ url: string; host: string } | null>(null);
@@ -2204,8 +2208,8 @@ import { canvasSurface } from './canvas-surface';
 
   function openSnapThread(id: string, target: SnapTarget) {
     activePin = id;
+    pickSwitch(SwitchMode.Flows);
     landing = { kind: FocusKind.Card, key: target.card };
-    showView(ViewKind.PagesCanvas);
   }
 
   function openSnapPin(id: string) {
@@ -2411,15 +2415,15 @@ import { canvasSurface } from './canvas-surface';
     const failed = await flows.branch(slug, step);
     if (failed) {
       showToast(failed);
-      showView(ViewKind.PagesCanvas);
+      pickSwitch(SwitchMode.Flows);
     }
   }
 
   function saveFlowAs(name: string) {
     const slug = uniqueSlug(name, flows.state.flows.map((f) => f.flow.slug));
     if (flows.save(name)) {
+      pickSwitch(SwitchMode.Flows);
       landing = { kind: FocusKind.Flow, slug };
-      showView(ViewKind.PagesCanvas);
     }
   }
 
@@ -3026,8 +3030,9 @@ import { canvasSurface } from './canvas-surface';
     sourcesShown = (prefs.problemSources ?? sourcesShown) as ProblemOrigin[];
     badgeVisibility = prefs.problemsHidden ? BadgeVisibility.Hidden : BadgeVisibility.Shown;
     const resumed = parseBoardsAt(prefs.boardsAt);
-    restoreBoardsAt(PAGE_MODES.has(editorModeOf(prefs.editorMode)) ? resumed : { ...resumed, open: null });
-    editorMode = modePicked ? editorMode : editorModeOf(prefs.editorMode);
+    const savedMode = savedPlace(editorModeOf(prefs.editorMode), resumed.open);
+    restoreBoardsAt(PAGE_MODES.has(savedMode) ? resumed : { ...resumed, open: null });
+    editorMode = modePicked ? editorMode : savedMode;
     opensOnFlows = !modePicked && PAGE_MODES.has(editorMode);
     if (opensOnFlows) {
       canvasShown = CanvasKind.Pages;
@@ -3349,7 +3354,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     untrack(() => {
-      shown === ViewKind.PagesCanvas || pickSwitch(SwitchMode.Flows);
+      editorMode === placeAfter(Entry.Board, here()) || pickSwitch(SwitchMode.Boards);
       pageFocus = null;
     });
   });
@@ -3363,6 +3368,16 @@ import { canvasSurface } from './canvas-surface';
       pickSwitch(SwitchMode.Data);
       pickData({ kind: target.kind === 'table' ? DataKind.Table : DataKind.View, id: target.id });
     });
+  });
+
+  const here = () => ({ place: editorMode, board: boards.open });
+
+  $effect(() => {
+    if (editorMode !== EditorMode.Boards || !boards.loaded || boards.open !== null || boards.list.length === 0) {
+      return;
+    }
+    const first = boards.list[0].id;
+    untrack(() => openBoard(first));
   });
 
   let modeSwitching = $state(false);
@@ -4544,8 +4559,8 @@ import { canvasSurface } from './canvas-surface';
     if (!picked) {
       return;
     }
+    pickSwitch(SwitchMode.Flows);
     landing = { kind: FocusKind.Source, route: routeOf(lastPath, url), file: picked.source.file, line: picked.source.line };
-    showView(ViewKind.PagesCanvas);
   }
 
   function askWith(slug: string) {
@@ -5063,8 +5078,7 @@ import { canvasSurface } from './canvas-surface';
     }
     if (isFlowsKey(e) && !typing(e) && !editing) {
       e.preventDefault();
-      pageFocus = shown === ViewKind.PagesCanvas && pageFocus === null ? pagedRoute() : null;
-      showView(ViewKind.PagesCanvas);
+      pickSwitch(editorMode === EditorMode.Flows ? SwitchMode.Design : SwitchMode.Flows);
       return;
     }
     if (canvasShown && pageFocus === null) {
@@ -5200,7 +5214,7 @@ import { canvasSurface } from './canvas-surface';
     {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} />{/if}
     </div>
     </div>
-    {#if shown === ViewKind.PagesCanvas && pageFocus === null && !boardUp}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
+    {#if shown === ViewKind.PagesCanvas && pageFocus === null && active === SwitchMode.Flows}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
     <div class="tb-center">
     {#if !hides(Part.TopBar)}
     {#if !hides(Part.Navigation)}
@@ -5246,8 +5260,10 @@ import { canvasSurface } from './canvas-surface';
     </div>
   </header>
   <aside class="left" class:closed={listed ? cmsLeftClosed : leftClosed}>
-    {#if boardsBar}
-      <BoardsBar live={layers} {picked} selected={selectedKeys} hidden={hiddenNow} locked={lockedNow} open={layersOpen} dragging={layerDrag} inner={innerActions} onmap={openMap} />
+    {#if flowsBar}
+      <FlowsBar rows={flows.state.flows.map((entry) => ({ slug: entry.flow.slug, name: entry.flow.name, mark: flowMarks[entry.flow.slug] ?? FlowMark.None }))} onopen={(slug) => (landing = { kind: FocusKind.Flow, slug })} onrecord={recordFlow} onfind={() => askAiAbout(FLOWS_PROMPT)} onagents={() => askAiAbout(AGENT_FLOWS_PROMPT)} />
+    {:else if boardsBar}
+      <BoardsBar live={layers} {picked} selected={selectedKeys} hidden={hiddenNow} locked={lockedNow} open={layersOpen} dragging={layerDrag} inner={innerActions} />
     {:else if row.left === LeftPanel.Tables}
       <DataBar lists={dataLists} selection={dataAt} onpick={pickData} onmove={(dragged, onto) => writeNav({ ...nav, views: movedBefore(dataLists.views.map((v) => v.id), dragged, onto) })} />
     {:else if row.left === LeftPanel.Collections}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Centre, DEFAULT_EDITOR_MODE, boardUpAt, showsBoard, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch, tipOf } from './editor-mode';
+import { Centre, DEFAULT_EDITOR_MODE, Entry, boardUpAt, placeAfter, savedPlace, showsBoard, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch, tipOf } from './editor-mode';
 import { ViewKind } from './views';
 import { Tab } from './tabs';
 
@@ -27,7 +27,7 @@ describe('the mode table', () => {
   });
 
   it('shows the modes in the order of the rail', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'Design system', 'Data']);
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Editor', 'Flows', 'Boards', 'Design system', 'Data']);
   });
 
   it('gives every mode its own icon', () => {
@@ -40,7 +40,8 @@ describe('the mode table', () => {
     const panels = (mode: SwitchMode) => [MODES[mode].left, MODES[mode].right];
 
     expect(panels(SwitchMode.Design)).toEqual([LeftPanel.Editor, RightPanel.Style]);
-    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Boards, RightPanel.Style]);
+    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Flows, RightPanel.Style]);
+    expect(panels(SwitchMode.Boards)).toEqual([LeftPanel.Boards, RightPanel.Style]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
     expect(panels(SwitchMode.DesignSystem)).toEqual([LeftPanel.None, RightPanel.None]);
     expect(panels(SwitchMode.Data)).toEqual([LeftPanel.Tables, RightPanel.None]);
@@ -59,8 +60,14 @@ describe('switching', () => {
 });
 
 describe('the view on screen decides the mode', () => {
-  it('turns Flows on whenever the Flows canvas is shown', () => {
-    Object.values(EditorMode).forEach((m) => expect(modeAfterView(ViewKind.PagesCanvas, m)).toBe(EditorMode.Flows));
+  it('turns Flows on when the canvas is shown from any place but Boards', () => {
+    Object.values(EditorMode)
+      .filter((m) => m !== EditorMode.Boards)
+      .forEach((m) => expect(modeAfterView(ViewKind.PagesCanvas, m)).toBe(EditorMode.Flows));
+  });
+
+  it('keeps Boards while the canvas is shown', () => {
+    expect(modeAfterView(ViewKind.PagesCanvas, EditorMode.Boards)).toBe(EditorMode.Boards);
   });
 
   it('turns Design on when the canvas is focused on one page', () => {
@@ -125,8 +132,9 @@ describe('picking a mode before the routes are listed', () => {
     expect(landingOfPick(SwitchMode.Design, '/about', '/')).toBe('/about');
   });
 
-  it('says in its tooltip that Flows holds the boards', () => {
-    expect(tipOf(SwitchMode.Flows)).toBe('Flows and boards');
+  it('says in each tooltip where it leads', () => {
+    expect(tipOf(SwitchMode.Flows)).toBe('Flows');
+    expect(tipOf(SwitchMode.Boards)).toBe('Boards');
     expect(tipOf(SwitchMode.Data)).toBe('Data');
   });
 
@@ -137,15 +145,15 @@ describe('picking a mode before the routes are listed', () => {
 });
 
 describe('what the main area shows at each place', () => {
-  it.each(Object.values(EditorMode))('shows a board in %s only in Flows', (mode) => {
-    expect(showsBoard(mode)).toBe(mode === EditorMode.Flows);
+  it.each(Object.values(EditorMode))('shows a board in %s only in Boards', (mode) => {
+    expect(showsBoard(mode)).toBe(mode === EditorMode.Boards);
   });
 
   it.each(Object.values(EditorMode))('shows no board in %s when none is open', (mode) => {
     expect(boardUpAt(mode, null)).toBe(false);
   });
 
-  it.each(Object.values(EditorMode).flatMap((from) => [null, '/pricing'].map((page) => [from, page] as const)))('opens Flows, not the editor, when the app map is picked in %s with %s focused', (from, page) => {
+  it.each(Object.values(EditorMode).flatMap((from) => [null, '/pricing'].map((page) => [from, page] as const)))('opens Flows, not the editor, when Flows is picked in %s with %s focused', (from, page) => {
     const focused = landingOfPick(SwitchMode.Flows, page, '/');
     const place = modeAfterView(MODES[SwitchMode.Flows].lands, from, focused !== null);
 
@@ -153,7 +161,29 @@ describe('what the main area shows at each place', () => {
     expect(boardUpAt(place, null)).toBe(false);
   });
 
-  it.each(Object.values(EditorMode).flatMap((from) => Object.values(EditorMode).map((to) => [from, to] as const)))('from %s to %s a board open stays up only in Flows', (_from, to) => {
-    expect(boardUpAt(to, 'box')).toBe(to === EditorMode.Flows);
+  it.each(Object.values(EditorMode).flatMap((from) => Object.values(EditorMode).map((to) => [from, to] as const)))('from %s to %s a board open stays up only in Boards', (_from, to) => {
+    expect(boardUpAt(to, 'box')).toBe(to === EditorMode.Boards);
+  });
+});
+
+describe('every entry leads where it says', () => {
+  const places = Object.values(EditorMode);
+
+  it.each(places.flatMap((from) => [true, false].map((open) => [from, open] as const)))('from %s with a board open %s', (from, open) => {
+    const here = { place: from, board: open ? 'box' : null };
+
+    expect(placeAfter(Entry.Editor, here)).toBe(EditorMode.Design);
+    expect(placeAfter(Entry.Flows, here)).toBe(EditorMode.Flows);
+    expect(placeAfter(Entry.Boards, here)).toBe(EditorMode.Boards);
+    expect(placeAfter(Entry.Board, here)).toBe(EditorMode.Boards);
+    expect(placeAfter(Entry.Flow, here)).toBe(EditorMode.Flows);
+    expect(placeAfter(Entry.DesignSystem, here)).toBe(EditorMode.DesignSystem);
+    expect(placeAfter(Entry.Data, here)).toBe(EditorMode.Data);
+  });
+
+  it('opens an old saved Flows place with a board on Boards', () => {
+    expect(savedPlace(EditorMode.Flows, 'box')).toBe(EditorMode.Boards);
+    expect(savedPlace(EditorMode.Flows, null)).toBe(EditorMode.Flows);
+    expect(savedPlace(EditorMode.Design, 'box')).toBe(EditorMode.Design);
   });
 });
