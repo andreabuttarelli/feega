@@ -2405,3 +2405,8 @@ compare la pagina col testid dell'editor.
 ### The editor is busy at rest: an animation in the page wakes the whole panel
 
 **Signal:** menus and typing in the chat are slow with nobody touching anything, and faster on a page with no animation. **Cause:** the page tree carried the size of every element in pixels, so a blinking dot sent a patch several times a second; App rebuilt its outline, probed every text again and woke a chain of derived values once per answer. **Move:** count before reading code: wrap `update_reaction` in `svelte/src/internal/client/runtime.js` with a Vite plugin, group the runs by `reaction.fn` and list which `deps` have a newer `wv` than the reaction. The first value of the chain is the culprit, not the ones that run most. Send only what someone reads, write a batch in one go, and give back the same reference when the content is the same (`keep-same.ts`). Guards: `outline-probe.test.ts`, `bridge-tree.test.ts`.
+
+
+## Desktop rest, hidden and memory numbers come out 10x too high
+
+**Signal:** a Playwright `_electron` run says the window in front burns 3 cores, the hidden one burns as much, and the renderers hold 2.4 GB; a run with no Playwright says 0.1 to 0.9 of a core in front, 0.12 hidden. **Cause:** an attached CDP session keeps pages visible and busy, so Chromium never throttles them and a hidden window looks awake. **Move:** measure rest, hidden and memory only with `--inspect` on the main process and `ps -o time` plus `footprint`; Playwright is for phases (start, clicks), never for idle numbers. Instrument that works: `process.getBuiltinModule('module').createRequire('/x/y.js')('electron')` through the inspector hides the window.
