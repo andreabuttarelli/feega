@@ -67,7 +67,7 @@ const check = async (name, run) => {
 const { cli, url } = await started();
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+  const page = await browser.newPage({ viewport: { width: 1900, height: 950 } });
   await page.goto(url);
   const frame = pageFrame(page);
   await openDesign(page);

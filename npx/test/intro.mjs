@@ -4,11 +4,12 @@ const ONBOARDING_MS = 10_000;
 const SIGN_IN_WAIT_MS = { darwin: 8000 };
 
 const SKIP_RETRY_MS = 100;
+const SKIP_CLICK_MS = 2000;
 
 export async function skipOnboarding(page) {
   const skip = page.getByTestId('welcome-skip');
   while ((await skip.count()) > 0) {
-    await skip.click();
+    await skip.click({ timeout: SKIP_CLICK_MS }).catch(() => undefined);
     await page.waitForTimeout(SKIP_RETRY_MS);
   }
 }
