@@ -1,3 +1,4 @@
+import { contentBottom } from './content-bottom.js';
 import { nextFrame } from './rest.js';
 
 export const PAINTED = 'feega:painted';
@@ -35,12 +36,21 @@ export const geometryOf = (win) => ({
   scheme: win.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light'
 });
 
+const FLOOR_SLACK_PX = 1;
+
+function pageHeight(win) {
+  const scroll = win.document.documentElement.scrollHeight;
+  const atFloor = scroll <= win.innerHeight + FLOOR_SLACK_PX;
+
+  return (atFloor && contentBottom(win)) || scroll;
+}
+
 export function heightMeter(win) {
   let last = null;
 
   return () => {
     const viewport = win.innerHeight;
-    const height = win.document.documentElement.scrollHeight;
+    const height = pageHeight(win);
     const followsViewport = last !== null && viewport > last.viewport && height - viewport === last.height - last.viewport;
     if (!followsViewport) {
       last = { viewport, height };

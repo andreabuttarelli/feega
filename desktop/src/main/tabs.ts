@@ -10,6 +10,9 @@ import { ViewKind } from '../../../inspect/src/webview/views';
 import { TAB_BAR_HEIGHT } from './platform';
 import { FrameDecision, frameAfterFailure, frameDecision } from './frame-nav';
 import { guardPages } from './page-guard';
+import { clickWatch } from './click-watch';
+import type { HeardClick } from './clicks-heard';
+import { logFaults } from './editor-faults';
 import { watchEditor, type Log } from './editor-watch';
 import { Retry, retries } from './retries';
 import { Channel, TabStatus, type TabInfo, type ViewInfo } from './types';
@@ -219,7 +222,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       }
       void parent.executeJavaScript(`document.querySelector('iframe[data-testid="app-frame"]')?.setAttribute('src', ${JSON.stringify(next)})`);
     });
-    watchEditor({
+    const offerReload = watchEditor({
       contents: view.webContents,
       reload: () => {
         const url = tabs.get(id)?.info.url;
@@ -231,6 +234,9 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       reloadWanted: config.reloadWanted,
       log: config.log
     });
+    const heard = clickWatch({ log: config.log, stuck: offerReload });
+    view.webContents.ipc.on(Channel.ClickHeard, (_event, click: HeardClick) => heard(click));
+    logFaults(view.webContents, () => tabs.get(id)?.info.url ?? '', config.log);
     const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', views: [], view: ViewKind.Editor };
     tabs.set(id, { info, view, stop: async () => undefined, origins: null });
     window.contentView.addChildView(view);

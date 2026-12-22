@@ -7,8 +7,8 @@ import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, wi
 import { scheduleOnRN } from 'react-native-worklets';
 import { changeLine } from '../state/change-line';
 import { Feel, feel } from '../haptics';
-import { verdictOfDrag } from '../state/swipe';
-import { CardKind, Verdict, type Proposal } from '../transport/types';
+import { Decision, allLabel, decisionOfRelease, type DeckCard } from '../../../packages/swipe-model/src';
+import { CardKind, type Proposal } from '../transport/types';
 import { MONO, color, font, radius, space, type } from '../theme';
 import { Avatar } from './Avatar';
 import { Pictures } from './Pictures';
@@ -21,17 +21,17 @@ const STAMP_FULL_PX = 120;
 const MAX_SHOWN_FILES = 4;
 const NOTE_LINES = 8;
 
-const FLING_TO: Record<Exclude<Verdict, Verdict.Tweak>, { x: number; y: number }> = {
-  [Verdict.Accept]: { x: FLING_PX, y: 0 },
-  [Verdict.Discard]: { x: -FLING_PX, y: 0 },
-  [Verdict.Another]: { x: 0, y: FLING_PX }
+const FLING_TO: Record<Exclude<Decision, Decision.Change>, { x: number; y: number }> = {
+  [Decision.Yes]: { x: FLING_PX, y: 0 },
+  [Decision.No]: { x: -FLING_PX, y: 0 },
+  [Decision.Later]: { x: 0, y: FLING_PX }
 };
 
-export type CardHandle = { fling: (verdict: Verdict) => void };
+export type CardHandle = { fling: (decision: Decision) => void };
 
-type Props = { proposal: Proposal; onDecide: (verdict: Verdict) => void; ref?: Ref<CardHandle> };
+type Props = { card: DeckCard; proposal: Proposal | undefined; onDecide: (decision: Decision) => void; ref?: Ref<CardHandle> };
 
-export function SwipeCard({ proposal, onDecide, ref }: Props) {
+export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
   const x = useSharedValue(0);
   const y = useSharedValue(0);
 
@@ -40,28 +40,28 @@ export function SwipeCard({ proposal, onDecide, ref }: Props) {
     y.value = withSpring(0);
   };
 
-  const fling = (verdict: Verdict) => {
-    feel(verdict === Verdict.Accept ? Feel.Success : Feel.Light);
-    if (verdict === Verdict.Tweak) {
+  const fling = (decision: Decision) => {
+    feel(decision === Decision.Yes ? Feel.Success : Feel.Light);
+    if (decision === Decision.Change) {
       settle();
-      onDecide(verdict);
+      onDecide(decision);
 
       return;
     }
 
-    const to = FLING_TO[verdict];
+    const to = FLING_TO[decision];
     y.value = withTiming(to.y, { duration: FLING_MS });
     x.value = withTiming(to.x, { duration: FLING_MS }, (done) => {
       if (done) {
-        scheduleOnRN(onDecide, verdict);
+        scheduleOnRN(onDecide, decision);
       }
     });
   };
 
   const release = (dx: number, dy: number) => {
-    const verdict = verdictOfDrag(dx, dy);
-    if (verdict) {
-      fling(verdict);
+    const decision = decisionOfRelease(dx, dy);
+    if (decision) {
+      fling(decision);
 
       return;
     }
@@ -81,26 +81,30 @@ export function SwipeCard({ proposal, onDecide, ref }: Props) {
     }
   });
 
-  const card = useAnimatedStyle(() => ({
+  const tilt = useAnimatedStyle(() => ({
     transform: [{ translateX: x.value }, { translateY: y.value }, { rotate: `${x.value * TILT_DEG_PER_PX}deg` }]
   }));
-  const accept = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [0, STAMP_FULL_PX], [0, 1], 'clamp') }));
-  const discard = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [-STAMP_FULL_PX, 0], [1, 0], 'clamp') }));
-  const tweak = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [-STAMP_FULL_PX, 0], [1, 0], 'clamp') }));
-  const another = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, STAMP_FULL_PX], [0, 1], 'clamp') }));
+  const yes = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [0, STAMP_FULL_PX], [0, 1], 'clamp') }));
+  const no = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [-STAMP_FULL_PX, 0], [1, 0], 'clamp') }));
+  const change = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [-STAMP_FULL_PX, 0], [1, 0], 'clamp') }));
+  const later = useAnimatedStyle(() => ({ opacity: interpolate(y.value, [0, STAMP_FULL_PX], [0, 1], 'clamp') }));
 
-  const shownFiles = proposal.paths.slice(0, MAX_SHOWN_FILES);
-  const moreFiles = proposal.paths.length - shownFiles.length;
-  const change = changeLine(proposal);
+  const paths = proposal?.paths ?? [];
+  const shownFiles = paths.slice(0, MAX_SHOWN_FILES);
+  const moreFiles = paths.length - shownFiles.length;
+  const lines = proposal ? changeLine(proposal) : null;
+  const together = allLabel(model);
 
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View style={[styles.card, card]}>
+      <Animated.View style={[styles.card, tilt]}>
         <View style={styles.head}>
-          <Text style={styles.title} numberOfLines={3}>{proposal.title}</Text>
-          <Text style={styles.why} numberOfLines={1}>{[proposal.agent, proposal.route].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.title} numberOfLines={3}>{model.title}</Text>
+          <Text style={styles.why} numberOfLines={1}>{[model.agent, proposal?.route, together].filter(Boolean).join(' · ')}</Text>
         </View>
         <View style={styles.artifact}>
+          {proposal ? (
+            <>
           {proposal.note === null && proposal.afterUrl === '' ? <Pictures id={proposal.id} /> : null}
           {proposal.note === null && proposal.afterUrl !== '' ? <Preview beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} fit={Fit.Phone} /> : null}
           {proposal.note !== null ? (
@@ -108,7 +112,7 @@ export function SwipeCard({ proposal, onDecide, ref }: Props) {
               <View style={styles.noteHead}>
                 <Avatar name={proposal.agent} size={24} />
                 <Text style={styles.noteAgent}>{proposal.agent}</Text>
-                <Text style={styles.noteMeta}>{change.files}</Text>
+                <Text style={styles.noteMeta}>{lines?.files}</Text>
               </View>
               <Text style={styles.noteBody} numberOfLines={NOTE_LINES}>{proposal.note}</Text>
               <View style={styles.files}>
@@ -125,18 +129,20 @@ export function SwipeCard({ proposal, onDecide, ref }: Props) {
               ) : null}
             </View>
           ) : null}
+            </>
+          ) : null}
         </View>
-        <Animated.View style={[styles.stamp, accept]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.accent }]}>Accept</Text>
+        <Animated.View style={[styles.stamp, yes]} pointerEvents="none">
+          <Text style={[styles.stampText, { color: color.accent }]}>Yes</Text>
         </Animated.View>
-        <Animated.View style={[styles.stamp, discard]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.orange }]}>Discard</Text>
+        <Animated.View style={[styles.stamp, no]} pointerEvents="none">
+          <Text style={[styles.stampText, { color: color.orange }]}>No</Text>
         </Animated.View>
-        <Animated.View style={[styles.stamp, tweak]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.accent }]}>Tweak</Text>
+        <Animated.View style={[styles.stamp, change]} pointerEvents="none">
+          <Text style={[styles.stampText, { color: color.accent }]}>Change</Text>
         </Animated.View>
-        <Animated.View style={[styles.stamp, another]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.accent }]}>Another</Text>
+        <Animated.View style={[styles.stamp, later]} pointerEvents="none">
+          <Text style={[styles.stampText, { color: color.accent }]}>Later</Text>
         </Animated.View>
       </Animated.View>
     </GestureDetector>

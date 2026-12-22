@@ -35,8 +35,7 @@ export function watchEditor({ contents, reload, gaveUp, reloadWanted, log }: Edi
     reload();
   });
 
-  contents.on('unresponsive', () => {
-    log('editor-stuck', {});
+  const offer = () => {
     if (asking) {
       return;
     }
@@ -51,10 +50,17 @@ export function watchEditor({ contents, reload, gaveUp, reloadWanted, log }: Edi
         contents.forcefullyCrashRenderer();
       }
     });
+  };
+
+  contents.on('unresponsive', () => {
+    log('editor-stuck', {});
+    offer();
   });
 
   contents.on('responsive', () => {
     log('editor-answers', {});
     answered();
   });
+
+  return offer;
 }

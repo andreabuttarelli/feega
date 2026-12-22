@@ -93,7 +93,7 @@
     onpaint?: (key: string, frame: HTMLIFrameElement, geometry: Geometry) => void;
     onshot?: (key: string, picture: string) => void;
     ondrawn?: (all: boolean) => void;
-    onheight?: (key: string, height: number) => void;
+    onheight?: (key: string, height: number, path?: string) => void;
     onpress?: (frame: F, event: PointerEvent) => void;
     card: Snippet<[F, CardState, string]>;
   };
@@ -728,7 +728,7 @@
       return;
     }
     const key = keyOfWindow(frameEls, event.source);
-    key !== null && onheight(key, event.data.documentHeight);
+    key !== null && onheight(key, event.data.documentHeight, event.data.path);
   }
 
   function onpainted(event: MessageEvent) {
@@ -736,7 +736,7 @@
       return;
     }
     const key = keyOfWindow(frameEls, event.source);
-    key !== null && event.data.documentHeight > 0 && onheight(key, event.data.documentHeight);
+    key !== null && event.data.documentHeight > 0 && onheight(key, event.data.documentHeight, event.data.path);
     if (key === null || !event.data.geometry) {
       key !== null && reveal(key);
       return;

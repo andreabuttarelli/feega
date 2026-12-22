@@ -194,7 +194,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   function arrived(id, result) {
     if (result.ok) {
       toParent({ type: READY, path: result.path, restored: false, lang: doc.documentElement.lang });
-      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight() });
+      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight(), path: win.location.pathname });
     }
     toParent({ type: NAVIGATED, id, ...result });
   }
@@ -459,13 +459,13 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     let polls = 0;
     const timer = win.setInterval(() => {
       const documentHeight = pageHeight();
-      documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight });
+      documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight, path: win.location.pathname });
       reported = documentHeight;
       ++polls >= HEIGHT_POLL_COUNT && win.clearInterval(timer);
     }, HEIGHT_POLL_MS);
   }
   if (!nested) {
-    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight() }));
+    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight(), path: win.location.pathname }));
   }
 }
 

@@ -5,15 +5,15 @@ export enum MenuState {
   Closed = 'closed'
 }
 
-export type LayerView = {
-  setVisible: (visible: boolean) => void;
-  setBounds: (bounds: { x: number; y: number; width: number; height: number }) => void;
-  focus: () => void;
-};
+type Bounds = { x: number; y: number; width: number; height: number };
 
-export type LayerHost = { raise: () => void; size: () => number[] };
+export type LayerView = { setBounds: (bounds: Bounds) => void; focus: () => void };
 
-export function menuLayer(view: LayerView, host: LayerHost) {
+export type LayerHost = { attach: () => void; detach: () => void; attached: () => boolean; size: () => number[] };
+
+const NOWHERE: Bounds = { x: 0, y: 0, width: 0, height: 0 };
+
+export function menuLayer(view: LayerView, host: LayerHost, left: () => void = () => undefined) {
   let state = MenuState.Closed;
 
   const fit = () => {
@@ -21,7 +21,12 @@ export function menuLayer(view: LayerView, host: LayerHost) {
     view.setBounds({ x: 0, y: 0, width, height });
   };
 
-  view.setVisible(false);
+  const away = () => {
+    view.setBounds(NOWHERE);
+    host.detach();
+  };
+
+  away();
 
   return {
     state: () => state,
@@ -30,15 +35,20 @@ export function menuLayer(view: LayerView, host: LayerHost) {
         fit();
       }
     },
+    check: () => {
+      if (state === MenuState.Closed && host.attached()) {
+        left();
+        away();
+      }
+    },
     show: (next: MenuState) => {
       state = next;
       if (next === MenuState.Closed) {
-        view.setVisible(false);
+        away();
         return;
       }
-      host.raise();
+      host.attach();
       fit();
-      view.setVisible(true);
       view.focus();
     }
   };

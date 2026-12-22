@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../src/app-state';
 import { FixtureTransport } from '../src/transport/fixture';
-import { ItemKind, Verdict, type Item, type Proposal } from '../src/transport/types';
+import { single } from '../../packages/swipe-model/src';
+import { cardOf } from '../src/swipes/cards';
+import { ItemKind, type Item, type Proposal } from '../src/transport/types';
 import { color, radius, space, type } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
 import { Column } from '../src/layout';
@@ -47,7 +49,7 @@ function Chat({ items }: { items: Item[] }) {
 }
 
 function Swipe({ proposal }: { proposal: Proposal | undefined }) {
-  return <View style={styles.deck}>{proposal ? <SwipeCard proposal={proposal} onDecide={(_verdict: Verdict) => undefined} /> : null}</View>;
+  return <View style={styles.deck}>{proposal ? <SwipeCard card={single(cardOf(proposal))} proposal={proposal} onDecide={() => undefined} /> : null}</View>;
 }
 
 function Connect() {

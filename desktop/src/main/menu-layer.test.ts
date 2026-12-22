@@ -1,42 +1,59 @@
-import { describe, expect, it } from 'vitest';
-import { MenuState, menuLayer, type LayerView } from './menu-layer';
+import { describe, expect, it, vi } from 'vitest';
+import { MenuState, menuLayer } from './menu-layer';
 
 const fake = () => {
-  const log: string[] = [];
-  const view: LayerView = {
-    setVisible: (visible) => log.push(visible ? 'visible' : 'hidden'),
-    setBounds: ({ width, height }) => log.push(`bounds ${width}x${height}`),
-    focus: () => log.push('focus')
-  };
-  const layer = menuLayer(view, { raise: () => log.push('raise'), size: () => [800, 600] });
-  return { log, layer };
+  let attached = true;
+  let bounds = { x: 0, y: 0, width: 800, height: 600 };
+  const focus = vi.fn();
+  const left = vi.fn();
+  const layer = menuLayer({ setBounds: (next) => (bounds = next), focus }, { attach: () => void (attached = true), detach: () => void (attached = false), attached: () => attached, size: () => [800, 600] }, left);
+
+  return { layer, focus, left, leave: () => (attached = true), over: () => (attached ? bounds.width * bounds.height : 0) };
 };
 
-describe('menuLayer', () => {
-  it('starts hidden', () => {
-    const { log } = fake();
-    expect(log).toEqual(['hidden']);
+describe('the layer of the account menu', () => {
+  it('covers nothing until it is opened', () => {
+    expect(fake().over()).toBe(0);
   });
 
-  it('opens above every editor view, covering the window', () => {
-    const { log, layer } = fake();
+  it('covers the window while open, and nothing once closed', () => {
+    const { layer, focus, over } = fake();
+
     layer.show(MenuState.Open);
-    expect(log.slice(1)).toEqual(['raise', 'bounds 800x600', 'visible', 'focus']);
-    expect(layer.state()).toBe(MenuState.Open);
+    expect(over()).toBe(800 * 600);
+    expect(focus).toHaveBeenCalled();
+
+    layer.show(MenuState.Closed);
+    expect(over()).toBe(0);
   });
 
-  it('closes by hiding only itself', () => {
-    const { log, layer } = fake();
+  it('covers nothing after opening and closing twice in a row, or closing twice', () => {
+    const { layer, over } = fake();
+
+    [MenuState.Open, MenuState.Open, MenuState.Closed, MenuState.Closed].forEach(layer.show);
+
+    expect(over()).toBe(0);
+  });
+
+  it('stays away when the window is resized after it closed', () => {
+    const { layer, over } = fake();
     layer.show(MenuState.Open);
     layer.show(MenuState.Closed);
-    expect(log.at(-1)).toBe('hidden');
-    expect(log.filter((line) => line === 'raise')).toHaveLength(1);
+
+    layer.resize();
+
+    expect(over()).toBe(0);
   });
 
-  it('follows the window size while open', () => {
-    const { log, layer } = fake();
-    layer.show(MenuState.Open);
-    layer.resize();
-    expect(log.at(-1)).toBe('bounds 800x600');
+  it('is taken off, and told, if it is ever found over a window with no menu open', () => {
+    const { layer, left, leave, over } = fake();
+    layer.check();
+    expect(left).not.toHaveBeenCalled();
+    leave();
+
+    layer.check();
+
+    expect(over()).toBe(0);
+    expect(left).toHaveBeenCalledTimes(1);
   });
 });

@@ -7,6 +7,7 @@ import { RunStatus, canDecide, totalsOf, whereOf, whyNot, worktreeName, type Run
 import { useTransport } from '../transport/context';
 import { MONO, color, face, font, leading, radius, space } from '../theme';
 import { useDeck } from './DeckProvider';
+import { EmptyState } from './kit/States';
 import { Sheet, SheetSize } from './Sheet';
 import { useRuns } from './use-work';
 
@@ -101,9 +102,7 @@ export function RunScreen({ id }: { id: string }) {
 
   if (!run) {
     return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyText}>This run is not here any more. It was applied or discarded.</Text>
-      </View>
+      <EmptyState title="This run is gone" note="It was applied or discarded." />
     );
   }
 
@@ -198,6 +197,4 @@ const styles = StyleSheet.create({
   secondary: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.tile },
   secondaryText: { color: color.text, fontFamily: face.strong, fontSize: font.body },
   dim: { opacity: 0.4 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.s6, backgroundColor: color.panel },
-  emptyText: { color: color.text3, fontFamily: face.body, fontSize: font.body, textAlign: 'center' }
 });

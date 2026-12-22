@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_DIRS = ['src', 'app'];
+const SHARED_MODELS = [resolve(MOBILE_ROOT, '..', 'packages', 'swipe-model', 'src')];
 const RELATIVE_IMPORT = /from\s+['"](\.[^'"]*)['"]/g;
 
 function sourcesIn(dir: string): string[] {
@@ -24,7 +25,7 @@ describe('mobile boundary', () => {
       const text = readFileSync(file, 'utf8');
       const targets = [...text.matchAll(RELATIVE_IMPORT)].map((match) => resolve(dirname(file), match[1]));
 
-      return targets.filter((target) => !target.startsWith(MOBILE_ROOT)).map((target) => `${file} -> ${target}`);
+      return targets.filter((target) => !target.startsWith(MOBILE_ROOT) && !SHARED_MODELS.some((model) => target.startsWith(model))).map((target) => `${file} -> ${target}`);
     });
 
     expect(escapes).toEqual([]);

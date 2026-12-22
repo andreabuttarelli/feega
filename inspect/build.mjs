@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build as esbuild, context } from 'esbuild';
 import { build as vite } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { effectIsolation } from './effect-isolation.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const SOURCE_MAP = here('../packages/source-map/src/');
@@ -91,7 +92,7 @@ await esbuild({
 await vite({
   configFile: false,
   root: here('src/webview'),
-  plugins: [svelte({ configFile: false })],
+  plugins: [effectIsolation(), svelte({ configFile: false })],
   build: {
     watch: WATCH ? {} : null,
     outDir: here('dist/webview'),
