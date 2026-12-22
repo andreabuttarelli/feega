@@ -2447,3 +2447,6 @@ compare la pagina col testid dell'editor.
 ## The editor is on screen but nothing answers
 
 **Signal:** menus open, but edits, pages and data never come back; the desktop tab still says ready. `~/Library/Logs/Feega/diagnostics.log` has a `host-exit`, with a `host-crash`, `host-rejection` or `host-handler-failed` before it. **Cause:** the host is its own Node process: one rejected promise or one handler that throws ends it, and the desktop only looked at its exit while starting. **Move:** read the log first. Handlers are awaited and caught in `editor-server.ts`, stray rejections in `host-health.ts`; `tabs.ts` starts the host again on the same port, and the page hands over the messages it held. Held by `host-exit.test.ts` and `editor-server.test.ts`.
+
+## A test calls the real Keychain or keeps the Mac awake, and nothing fails
+**Signal:** a Keychain prompt appears while the suite runs, or `caffeinate` is alive after it. **Cause:** a fake left out one port (the key cache in `sign-in.test.ts`), so the default reached `security`. **Move:** `src/test/no-host-side-effects.ts` runs before every test: HOME and FEEGA_HOME point at a temp dir, and `security` or `caffeinate` through `child_process` throws. A test that trips it injects the port; it never allows the command.

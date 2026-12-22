@@ -8,6 +8,6 @@ export default defineConfig({
     name: 'dom',
     include: ['inspect/src/**/*.dom.test.ts'],
     environment: 'jsdom',
-    setupFiles: ['inspect/dom-setup.ts']
+    setupFiles: ['src/test/no-host-side-effects.ts', 'inspect/dom-setup.ts']
   }
 });
