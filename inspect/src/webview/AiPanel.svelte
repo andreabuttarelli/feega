@@ -224,6 +224,11 @@
   const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
   const rules = $derived(DETAIL_RULES[chatDetail.level]);
+  const setupAsked = $derived.by(() => {
+    const asked = store.items.findLast((item) => item.kind === ItemKind.User);
+
+    return asked?.kind === ItemKind.User && asked.setup === true;
+  });
   const thinking = $derived(isThinking(busy, store.items) && !rules.activity);
   const activity = $derived(busy && rules.activity ? activityOf(store.items) : null);
   const changes = $derived(rules.changes ? changesAt(store.items) : new Map());
@@ -751,7 +756,7 @@
         </div>
       {:else if item.kind === ItemKind.Error}
         <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{item.text}</span></p>
-        {#if item === store.items.at(-1) && store.state === AiState.Ready}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>Retry</button>{/if}
+        {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>Retry</button>{/if}
       {:else}
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{item.text}</p>{/if}
       {/if}

@@ -69,7 +69,7 @@ export const GOALS: Record<Goal, GoalSpec> = {
     detail: 'See the main paths of the app as a map',
     place: Place.Flows,
     step: StepId.Flows,
-    fits: (facts) => facts.running && onScreen(facts) && facts.pages.length !== 1,
+    fits: (facts) => facts.running && onScreen(facts),
     tryLabel: 'Open Flows',
     tryText: 'Click a screen on the map and ask me what a new visitor would find hard there.'
   },
@@ -144,7 +144,7 @@ const counted = (count: number, one: string): string => `${count} ${count === 1 
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 
 export function foundLine({ framework, pages, components, running }: Facts): string {
-  const parts = [pages.length && counted(pages.length, 'page'), components.length && counted(components.length, 'component')].filter(Boolean);
+  const parts = [pages.length > 1 && counted(pages.length, 'page'), components.length && counted(components.length, 'component')].filter(Boolean);
   const project = framework ? `${article(framework)} ${framework} project` : 'your project';
   const asleep = running ? '' : ' It is not running yet.';
   if (parts.length === 0) {

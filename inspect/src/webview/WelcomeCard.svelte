@@ -129,7 +129,9 @@
           </li>
         {/each}
       </ul>
-      <p class="detail">I write only there. The code of your app stays as it is.{agent && !refusal ? ` This runs on your own ${agent.label} plan.` : ''}</p>
+      {#if !refusal}
+        <p class="detail">I write only there. The code of your app stays as it is.{agent ? ` This runs on your own ${agent.label} plan.` : ''}</p>
+      {/if}
       {#if refusal}
         <p data-testid="welcome-refusal">{refusal}</p>
       {:else if !agent}
@@ -159,7 +161,7 @@
       </ul>
     {/if}
     {#if missing}
-      <p data-testid="welcome-missing">{welcome.error ?? missing}</p>
+      {#if !welcome.error}<p data-testid="welcome-missing">{missing}</p>{/if}
       <div class="choices"><button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>{welcome.error ? 'Try again' : 'Finish'}</button></div>
     {/if}
     {#if next}
@@ -170,11 +172,11 @@
         <button type="button" onclick={() => ontry(next.goal, next.id)}>{tryLabel}</button>
       </div>
     {/if}
-    {#if welcome.apps.length > 0}
+    {#if welcome.apps.length > 0 && !welcome.error}
       <p class="question">Apps I could use with you</p>
       {@render offers()}
     {/if}
-    {#if !signedIn && signInOffered}
+    {#if !signedIn && signInOffered && !welcome.error}
       <div class="try" data-testid="welcome-sign-in">
         <p>{SIGNIN_OFFER}</p>
         <div class="choices">

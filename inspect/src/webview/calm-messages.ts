@@ -22,4 +22,4 @@ const PROJECT_READS = new Set<ToView>([
   ToView.Reviews
 ]);
 
-export const waitsForTheHand = (message: Pick<ViewMessage, 'kind'>): boolean => PROJECT_READS.has(message.kind);
+export const waitsForTheHand = (message: Pick<ViewMessage, 'kind'> & { flow?: string }): boolean => PROJECT_READS.has(message.kind) || (message.kind === ToView.AgentAsk && message.flow !== undefined);

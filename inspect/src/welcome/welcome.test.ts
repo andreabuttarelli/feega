@@ -8,6 +8,7 @@ const facts = (change: Partial<Facts> = {}): Facts => ({ framework: 'SvelteKit',
 describe('the first question', () => {
   it('says only what was found', () => {
     expect(foundLine(facts())).toBe('I found a SvelteKit project with 3 pages and 1 component.');
+    expect(foundLine(facts({ pages: ['/'] }))).toBe('I found a SvelteKit project with 1 component.');
     expect(foundLine(facts({ framework: null, pages: [], components: [] }))).toBe('I see your project, with no pages yet.');
   });
 

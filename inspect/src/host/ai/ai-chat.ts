@@ -1191,7 +1191,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.confined = true;
     chat.draining = true;
     try {
-      const outcome = await turnIn(chat, { text, context: null, images: [], by: { origin: MessageOrigin.Feega } }).finally(async () => {
+      const outcome = await turnIn(chat, { text, context: null, images: [], by: { origin: MessageOrigin.Feega, setup: true } }).finally(async () => {
         chat.confined = false;
         await halt(chat);
         state(chat);

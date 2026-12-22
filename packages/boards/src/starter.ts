@@ -32,6 +32,7 @@ const TOP_HEIGHT = PAD * 2 + 2 * (SWATCH_HEIGHT + SWATCH_TEXT) + SWATCH_GAP;
 const CARD_HEIGHT = 480;
 export const COMPONENT_SPACE = { w: THIRD, h: 280 };
 const READABLE = 4.5;
+const READABLE_LARGE = 3;
 const DARK = '#111111';
 const LIGHT = '#ffffff';
 const MUTED = '#6b6b6b';
@@ -66,11 +67,11 @@ function contrast(one: string, other: string): number {
   return (high + 0.05) / (low + 0.05);
 }
 
-function inkOn(background: string, wanted: string): string {
+function inkOn(background: string, wanted: string, least = READABLE): string {
   if (!HEX.test(background)) {
     return wanted;
   }
-  if (HEX.test(wanted) && contrast(background, wanted) >= READABLE) {
+  if (HEX.test(wanted) && contrast(background, wanted) >= least) {
     return wanted;
   }
 
@@ -112,12 +113,12 @@ function cardSheet({ headline, line, action, background, text, accent, button }:
   return sheet(WIDTH, CARD_HEIGHT, { display: 'flex', 'flex-direction': 'column', 'justify-content': 'center', 'align-items': 'flex-start', gap: '24px', padding: '64px 80px', background: paper, color: ink, 'font-family': fontOf(font) }, [
     { tag: 'h1', style: { ...lines(2), margin: 0, 'max-width': '960px', 'font-size': '72px', 'line-height': 1.1, 'letter-spacing': '-0.02em', color: ink }, text: headline },
     { tag: 'p', style: { ...lines(2), margin: 0, 'max-width': '800px', 'font-size': '28px', 'line-height': 1.4, color: ink }, text: line },
-    { tag: 'span', style: { ...oneLine, 'flex-shrink': 0, 'max-width': '480px', padding: '16px 28px', 'border-radius': '8px', background: brand, color: inkOn(brand, LIGHT), 'font-size': '20px' }, text: action, ...(button && { component: button }) }
+    { tag: 'span', style: { ...oneLine, 'flex-shrink': 0, 'max-width': '480px', padding: '16px 28px', 'border-radius': '8px', background: brand, color: inkOn(brand, LIGHT, READABLE_LARGE), 'font-size': '20px', 'font-weight': 600 }, text: action, ...(button && { component: button }) }
   ]);
 }
 
-const tileSheet = (component: StarterComponent, background: string): Node =>
-  sheet(COMPONENT_SPACE.w, COMPONENT_SPACE.h, { display: 'flex', 'align-items': 'center', 'justify-content': 'center', padding: '24px', background: colourOf(background, LIGHT), color: inkOn(colourOf(background, LIGHT), DARK) }, [{ tag: 'span', style: { ...oneLine, 'font-size': '16px' }, text: component.name, component }]);
+const tileSheet = (component: StarterComponent, background: string, font: string, width: number): Node =>
+  sheet(width, COMPONENT_SPACE.h, { display: 'flex', 'align-items': 'center', 'justify-content': 'center', padding: '24px', background: colourOf(background, LIGHT), color: inkOn(colourOf(background, LIGHT), DARK), 'font-family': fontOf(font) }, [{ tag: 'span', style: { ...oneLine, 'font-size': '16px' }, text: component.name, component }]);
 
 const asText: Record<FrameFlavor, (text: string) => string> = {
   [FrameFlavor.React]: (text) => `{${JSON.stringify(text)}}`,
@@ -188,18 +189,21 @@ export function starterItems({ colours, font, components, card }: StarterPick, f
   const shown = colours.slice(0, MOST_COLOURS);
   const cardAt = TOP_HEIGHT + GAP;
   const componentsAt = cardAt + CARD_HEIGHT + GAP;
+  const tiles = components.slice(0, MOST_COMPONENTS);
+  const width = Math.floor((WIDTH - GAP * (tiles.length - 1)) / Math.max(tiles.length, 1));
 
   return [
     { kind: ItemKind.Frame, name: 'Colours', content: sourceOf(coloursSheet(shown), flavor), x: 0, y: 0, w: HALF, h: TOP_HEIGHT },
     { kind: ItemKind.Frame, name: 'Font', content: sourceOf(typeSheet(font), flavor), x: HALF + GAP, y: 0, w: HALF, h: TOP_HEIGHT },
     { kind: ItemKind.Frame, name: 'Announcement', content: sourceOf(cardSheet(card, font), flavor), x: 0, y: cardAt, w: WIDTH, h: CARD_HEIGHT },
-    ...components.slice(0, MOST_COMPONENTS).map((one, at) => ({
+    ...tiles.map((one, at) => ({
       kind: ItemKind.Frame,
       name: one.name,
-      content: sourceOf(tileSheet(one, card.background), flavor),
-      x: at * (THIRD + GAP),
+      content: sourceOf(tileSheet(one, card.background, font, width), flavor),
+      x: at * (width + GAP),
       y: componentsAt,
-      ...COMPONENT_SPACE
+      w: width,
+      h: COMPONENT_SPACE.h
     }))
   ];
 }

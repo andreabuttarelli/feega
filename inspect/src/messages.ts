@@ -153,7 +153,7 @@ export type TaskRow = { label: string; where: string; at: Source | null };
 
 export type TaskCard = { title: string; rows: TaskRow[]; queued: number };
 
-export type Sender = { origin: MessageOrigin; task?: TaskCard; connect?: ConnectAction[] };
+export type Sender = { origin: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true };
 
 export type Author = { userId: string; name: string; role?: string };
 

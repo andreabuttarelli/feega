@@ -23,7 +23,7 @@ export type ConnectAction = { label: string; toolkit: string };
 export type PeerFrom = { slug: string; name: string; provider: string; chat?: string };
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; imported?: true }
+  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; setup?: true; imported?: true }
   | { kind: ItemKind.Agent; text: string; imported?: true }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Tool; tool: ToolView; imported?: true }

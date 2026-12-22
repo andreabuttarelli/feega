@@ -37,6 +37,13 @@ describe('the first board', () => {
     expect(items[0].content.split(LONG).length - 1).toBeLessThanOrEqual(MOST_COLOURS * 3);
   });
 
+  it.each([1, 2, 3])('fills the row with %i components', (count) => {
+    const tiles = starterItems(pick({ components: Array.from({ length: count }, () => pick().components[0]) }), FrameFlavor.React).slice(3);
+
+    expect(tiles).toHaveLength(count);
+    expect(tiles.at(-1)!.x + tiles.at(-1)!.w).toBeGreaterThanOrEqual(1279);
+  });
+
   it('shows each colour as a swatch and keeps code out of the page', () => {
     const items = starterItems(pick({ colours: [{ name: '{alert(1)}', value: 'red;}</style><script>' }, { name: 'Brand', value: '#d9480f' }] }), FrameFlavor.Svelte);
 
@@ -49,6 +56,12 @@ describe('the first board', () => {
     const card = starterItems(pick({ card: { ...pick().card, background: '#ffffff', text: '#eeeeee' } }), FrameFlavor.Svelte).find(({ name }) => name === 'Announcement')!;
 
     expect(card.content).toContain('color: #111111');
+  });
+
+  it('puts white words on an orange button', () => {
+    const card = starterItems(pick({ card: { ...pick().card, accent: '#ff5100' } }), FrameFlavor.Svelte).find(({ name }) => name === 'Announcement')!;
+
+    expect(card.content).toContain('background: #ff5100; color: #ffffff');
   });
 
   it('writes line heights React reads as pixels, not as multiples', () => {
