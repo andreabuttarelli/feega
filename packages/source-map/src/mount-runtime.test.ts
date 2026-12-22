@@ -257,6 +257,21 @@ describe('a row of variants asked for in the address', () => {
     expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', rev: '', cells: [{ index: 0, label: 'Primary', x: 0, y: 0, width: 90, height: 40 }, { index: 1, label: 'Ghost', x: 100, y: 0, width: 90, height: 40 }] }));
   });
 
+  it('measures the whole row even when the page is narrower than the variants', async () => {
+    const { start, win, posted, wait } = setup({
+      url: url(),
+      draw: (el) => {
+        el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"></div><div data-feega-variant="Ghost" data-feega-index="1"></div>';
+        [...el.children].forEach((cell, at) => (cell.getBoundingClientRect = () => ({ left: at * 100, top: 0, width: 90, height: 40 }) as DOMRect));
+      }
+    });
+    win.document.getElementById('root')!.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 40 }) as DOMRect;
+    start();
+    await wait(450);
+
+    expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', size: { width: 190, height: 40 } }));
+  });
+
   it('draws the row again when the editor sends new variants, without a reload', () => {
     const { start, win, rendered } = setup({ url: url() });
     start();

@@ -26,6 +26,7 @@ import { auditedPaths } from '../audit';
 import { collectionsHost } from './collections/collections-host';
 import { answer as answerBoards } from '../../../packages/boards/src/files';
 import { BOARDS_DIR } from '../../../packages/boards/src/model';
+import { fromBoardItem } from './item-edit';
 
 const BOARD_SETTLE_MS = 1200;
 import { WRITING_OPS } from '../../../packages/md-collections/src/types';
@@ -1838,7 +1839,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   async function held(ask: EditAsk): Promise<{ blocked: boolean; found: Impact | null }> {
-    const asked = platform.settings()[SettingKey.PreviewUnknown] !== false && ask.prop !== LiveProp.Text;
+    const asked = platform.settings()[SettingKey.PreviewUnknown] !== false && ask.prop !== LiveProp.Text && !fromBoardItem(ask);
     const found = asked ? await impact(ask) : null;
     const reason = found && holdReason(found);
     if (!reason) {

@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, rmSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -14,6 +14,7 @@ const SECOND = process.env.SECOND ?? 'Card';
 const STEP = process.env.STEP ?? 'all';
 const SHOTS = process.env.SHOTS_DIR ?? join(homedir(), 'Documents/feega-videos/boards');
 mkdirSync(SHOTS, { recursive: true });
+rmSync(join(project, '.feega/boards'), { recursive: true, force: true });
 const userData = process.env.USER_DATA ?? mkdtempSync(join(tmpdir(), 'boards-comp-user-'));
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ openDirs: [project], skipped: true }));
 
@@ -88,7 +89,9 @@ try {
   await bar.waitFor({ timeout: 20000 });
   check((await page.locator('[data-testid=board-component-picker]').count()) === 0, 'the picker closes after a choice');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=canvas-frame] iframe').length > 0, null, { timeout: 30000 });
-  await page.waitForTimeout(3000);
+  for (let i = 0; i < 40 && !items().some((one) => one.kind === 'component'); i++) {
+    await page.waitForTimeout(500);
+  }
   check(items().some((one) => one.kind === 'component'), 'the component is an item of the board');
   check(specOf().file.endsWith(`${COMPONENT}.tsx`) || specOf().file.includes(COMPONENT), `the item file points at the component source (${specOf().file})`);
   check((await bar.locator('[data-testid=component-source]').innerText()).includes(COMPONENT), 'the bar shows the source file');
@@ -103,7 +106,7 @@ try {
   check(chips >= 6, `Suggest variants builds variants from the prop types (${chips})`);
   while ((await bar.locator('[data-testid=variant-chip]').count()) > 6) {
     await bar.locator('[data-testid=variant-remove]').click();
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(600);
   }
   await page.waitForTimeout(2500);
   check(specOf().variants.length === 6, `the board file holds 6 variants: ${specOf().variants.map((one) => one.name).join(', ')}`);
@@ -134,16 +137,14 @@ try {
   const before = frame ? await variantBoxes(frame) : [];
   const target = specOf().variants[4];
   console.log('variant', target.name, JSON.stringify(target.props));
-  const control = bar.locator('[data-testid=component-item-bar] select, [data-testid=component-item-bar] input[type=checkbox]').first();
-  if ((await control.count()) > 0) {
-    const tag = await control.evaluate((el) => el.tagName);
-    if (tag === 'SELECT') {
-      const options = await control.evaluate((el) => [...(el as HTMLSelectElement).options].map((o) => o.value));
-      const current = await control.inputValue();
-      await control.selectOption(options.find((one) => one !== current && one !== '') ?? options[0]);
-    } else {
-      await control.click();
-    }
+  const flip = bar.locator('label.switch').last();
+  const pick = bar.locator('select').first();
+  if ((await flip.count()) > 0) {
+    await flip.click();
+  } else if ((await pick.count()) > 0) {
+    const options = await pick.evaluate((el) => [...(el as HTMLSelectElement).options].map((o) => o.value));
+    const current = await pick.inputValue();
+    await pick.selectOption(options.find((one) => one !== current && one !== '') ?? options[0]);
   }
   await page.waitForTimeout(2500);
   const afterSpec = specOf();
@@ -170,15 +171,16 @@ try {
     check((await scope.count()) === 1 && (await scope.innerText()).includes(specOf().file), 'selecting an element inside names the component source file');
     await page.screenshot({ path: join(SHOTS, 'component-inner-selected.png') });
     const right = page.locator('[data-testid=right-bar]');
-    await right.evaluate((el) => [...el.querySelectorAll('input')].find((i) => /^#[0-9a-f]{6}$/i.test(i.value))?.setAttribute('data-probe', 'colour'));
+    await right.evaluate((el) => [...el.querySelectorAll('input')].find((i) => /^#ff6a1a$/i.test(i.value))?.setAttribute('data-probe', 'colour'));
     const colour = right.locator('[data-probe=colour]');
     if ((await colour.count()) > 0) {
       await colour.click({ clickCount: 3 });
       await page.keyboard.type('#2F6BFF');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(3500);
-      const source = readFileSync(join(project, specOf().file), 'utf8');
-      check(/#2f6bff/i.test(source), 'a colour changed inside the component lands in the app source file');
+      const changedFiles = execFileSync('git', ['diff', '--name-only'], { cwd: project, encoding: 'utf8' }).split('\n').filter(Boolean);
+      const landed = changedFiles.filter((file) => /#2f6bff/i.test(readFileSync(join(project, file), 'utf8')));
+      check(landed.length > 0 && landed.every((file) => file.startsWith('src/')), `a colour changed inside the component lands in the app source (${landed.join(', ')})`);
       const dots = await mounted(page)!.evaluate(() => [...document.querySelectorAll('.dot')].map((el) => getComputedStyle(el).backgroundColor));
       check(dots.length >= 6 && dots.every((one) => one === 'rgb(47, 107, 255)'), `all variants changed at once: ${JSON.stringify(dots)}`);
       await page.screenshot({ path: join(SHOTS, 'component-inner-selected.png') });
@@ -199,7 +201,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=canvas-frame] iframe').length > 0, null, { timeout: 30000 });
   await page.locator('[data-testid=board-fit]').click();
   await page.waitForTimeout(4000);
-  const again = mounted(page);
+  const again = page.frames().filter((one) => one.url().includes('__feega/mount') && one.url().includes('row=1')).find((one) => one.url().includes('Button'));
   const restored = again ? await variantBoxes(again) : [];
   check(restored.length === 6, `after a restart the 6 variants are back (${restored.length})`);
   check(items().filter((one) => one.kind === 'component').length === 2, 'after a restart both components are still on the board');

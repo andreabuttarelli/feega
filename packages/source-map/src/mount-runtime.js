@@ -113,7 +113,10 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
   const reportReady = () => {
     const box = container.getBoundingClientRect();
     const padding = fits ? FIT_PADDING_PX * 2 : 0;
-    post({ status: Status.Ready, name, file, controls: lastControls, props: current.props, size: { width: Math.ceil(box.width) + padding, height: Math.ceil(box.height) + padding }, ...(current.row && { cells: cellRects(container), rev: current.row.rev }) });
+    const cells = current.row ? cellRects(container) : [];
+    const width = cells.length > 0 ? Math.max(0, ...cells.map((cell) => cell.x + cell.width)) : box.width;
+    const height = cells.length > 0 ? Math.max(0, ...cells.map((cell) => cell.y + cell.height)) : box.height;
+    post({ status: Status.Ready, name, file, controls: lastControls, props: current.props, size: { width: Math.ceil(width) + padding, height: Math.ceil(height) + padding }, ...(current.row && { cells, rev: current.row.rev }) });
   };
   const reportAfterRedraw = () => ready && win.setTimeout(reportReady, SETTLE_MS);
   const settle = async () => {

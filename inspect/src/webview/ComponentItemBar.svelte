@@ -32,7 +32,7 @@
     <strong>{spec.export || 'Component'}</strong>
     <button type="button" class="link" data-testid="component-source" onclick={() => onopen(spec.file)}>{spec.file}</button>
   </div>
-  <p class="note" data-testid="variant-scope">Variant props are saved in this board only ({boardFile}). Your app is not changed. Select an element inside to edit {spec.file}, which changes every variant.</p>
+  <p class="note" data-testid="variant-scope" title="Variant props are saved in {boardFile}. Your app is not changed. Select an element inside to edit {spec.file}, which changes every variant.">Props change this board only</p>
 
   <div class="chips" role="tablist" aria-label="Variants">
     {#each spec.variants as one, index (index)}

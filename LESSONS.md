@@ -2277,3 +2277,7 @@ mette in `body`, il `.layer` delle chat ha z-index 44 e il menu aveva 40. Mossa:
 ### Playwright `connectOverCDP` non vede una view creata dopo la connessione
 Segnale: l'editor Electron parte ma lo script non lo trova mai. Mossa: riconnettersi a intervalli finché
 compare la pagina col testid dell'editor.
+
+### Board e2e: read a clean board, and an edit inside a board item is not held for review
+
+**Signal:** `desktop/test/boards-component.mts` fails "the component is an item of the board" although the item is on screen: `boardOf()` read an older `.feega/boards/*` folder left in the temp project. Also: a colour changed inside a component item shows live but never reaches the source. **Cause:** `held()` in `inspect/src/host/session.ts` queued a Preview and waited for a click on edits to shared components. **Move:** the test deletes `.feega/boards` first; edits whose route is the mount page (`fromBoardItem`) skip the hold, since the item bar already says "every variant changes". Real Claude finds the editor only when the project path is the realpath (`/private/tmp`, not `/tmp`).

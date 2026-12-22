@@ -31,3 +31,14 @@ export function revOf(spec: ComponentSpec): string {
 export const liveMessageOf = (spec: ComponentSpec) => ({ type: MOUNT_PROPS, variants: spec.variants.map(({ name, props }) => ({ label: name, props })), row: { width: spec.width ?? 0, rev: revOf(spec) } });
 
 export const suggestableOf = (controls: Controls): Suggestable[] => (controls ?? []).map((one) => ({ name: one.name, kind: one.kind, options: one.options as Suggestable['options'], default: one.default }));
+
+export type Placed = { id: string; x: number; y: number; w: number; h: number };
+
+const NAME_ROOM_PX = 72;
+
+export function pushedBelow(items: Placed[], grown: Placed): Placed[] {
+  const edge = grown.y + grown.h + NAME_ROOM_PX;
+  const under = (one: Placed) => one.id !== grown.id && one.y > grown.y && one.y < edge && one.x < grown.x + grown.w && one.x + one.w > grown.x;
+
+  return items.filter(under).map((one) => ({ ...one, y: edge }));
+}

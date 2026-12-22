@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankComponent, setVariantProps } from '../../../packages/boards/src/component';
-import { cellsFrom, liveMessageOf, revOf, suggestableOf, variantAt } from './board-component';
+import { cellsFrom, liveMessageOf, pushedBelow, revOf, suggestableOf, variantAt } from './board-component';
 
 const cells = [
   { index: 0, label: 'Primary', x: 16, y: 16, width: 100, height: 60 },
@@ -57,5 +57,18 @@ describe('revision of a component item', () => {
     expect(revOf(base)).toBe(revOf(blankComponent('a.tsx', 'A')));
     expect(revOf(setVariantProps(base, 0, { x: 1 }))).not.toBe(revOf(base));
     expect(revOf({ ...base, width: 200 })).not.toBe(revOf(base));
+  });
+});
+
+describe('an item that grows over the ones under it', () => {
+  const grown = { id: 'a', x: 0, y: 0, w: 400, h: 300 };
+  const items = [grown, { id: 'b', x: 20, y: 220, w: 300, h: 100 }, { id: 'c', x: 900, y: 220, w: 100, h: 100 }, { id: 'd', x: 0, y: -400, w: 100, h: 100 }, { id: 'e', x: 0, y: 900, w: 100, h: 100 }];
+
+  it('moves only the ones it now touches, to leave room for their name', () => {
+    expect(pushedBelow(items, grown)).toEqual([{ id: 'b', x: 20, y: 372, w: 300, h: 100 }]);
+  });
+
+  it('leaves the ones far enough away where they are', () => {
+    expect(pushedBelow(items, { ...grown, h: 100 })).toEqual([]);
   });
 });

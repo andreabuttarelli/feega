@@ -30,6 +30,7 @@
   import { isTyping } from './canvas-view';
   import type { ComponentRow } from '../host/component-list';
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
+  import { pushedBelow } from './board-component';
   import ComponentPicker from './ComponentPicker.svelte';
   import { draggedComponent } from './component-picker';
 
@@ -188,7 +189,8 @@
     }
     const { width, height } = report.size;
     if (Math.abs(one.w - width) > SIZE_EPSILON || Math.abs(one.h - height) > SIZE_EPSILON) {
-      place(board.id, [{ id: one.id, x: one.x, y: one.y, w: width, h: height }], false);
+      const pushed = one.kind === ItemKind.Component ? pushedBelow(board.items, { id: one.id, x: one.x, y: one.y, w: width, h: height }) : [];
+      place(board.id, [{ id: one.id, x: one.x, y: one.y, w: width, h: height }, ...pushed], false);
     }
   }
 

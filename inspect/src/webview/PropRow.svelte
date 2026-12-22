@@ -144,7 +144,7 @@
       {/if}
     </div>
   {:else if widget === Widget.Toggle}
-    <div class="control"><input type="checkbox" checked={value === true} aria-label={title} data-field={control.name} onchange={(e) => onchange(e.currentTarget.checked)} /></div>
+    <label class="control switch"><input type="checkbox" role="switch" checked={value === true} aria-label={title} data-field={control.name} onchange={(e) => onchange(e.currentTarget.checked)} /><span class="track"></span></label>
   {:else if widget === Widget.Segmented}
     <div class="control">
       <div class="segmented" role="radiogroup" aria-label={title} data-field={control.name}>
@@ -449,5 +449,49 @@
   .group :global(.row) {
     padding-left: 0;
     padding-right: 0;
+  }
+
+  .switch {
+    cursor: pointer;
+  }
+
+  .switch input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .track {
+    position: relative;
+    flex: none;
+    width: 30px;
+    height: 18px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-line-strong);
+    transition: background var(--ui-dur-fast);
+  }
+
+  .track::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-thumb);
+    transition: transform var(--ui-dur-fast);
+  }
+
+  .switch input:checked + .track {
+    background: var(--ui-accent);
+  }
+
+  .switch input:checked + .track::after {
+    transform: translateX(12px);
+  }
+
+  .switch input:focus-visible + .track {
+    outline: 2px solid var(--ui-accent);
   }
 </style>
