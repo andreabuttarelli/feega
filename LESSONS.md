@@ -2502,3 +2502,7 @@ compare la pagina col testid dell'editor.
 
 ## An App Store upgrade arrives as a renewal, not as PRODUCT_CHANGE
 **Signal:** a store upgrade gave both plans in full. **Cause:** RevenueCat sends PRODUCT_CHANGE as information only. The effective change is a RENEWAL with the new product, dated before the old period ends. **Move:** an early renewal reuses the open store period and grants the difference (`grant_store_credits`). A downgrade arrives as a renewal at period end, in full.
+
+## The whole editor stays on screen and answers nothing, with no error
+
+**Signal:** clicks arrive (`clicks-unanswered` in `diagnostics.log`), nothing changes, one `editor-error` may come before. **Cause:** a `$derived` that keeps throwing. Svelte recomputes it in `is_dirty`, outside every `svelte:boundary`, and each flush stops there. An effect that throws once does no harm. **Move:** find the value from `editor-error` and guard it. `inspect/effect-isolation.mjs` keeps the rest alive; if the build stops with "Svelte changed", read `is_dirty` and `flush_queued_effects` in the new version before touching it.
