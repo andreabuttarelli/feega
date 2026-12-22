@@ -23,7 +23,7 @@ import { Keeper, LinkState, Recovery, recoveryOf } from './transport/reconnect';
 import { attachHost, listHosts, relayLinkOf, webFetch, type Api } from './transport/relay';
 import { openSocket } from './transport/socket-link';
 import type { Where } from './transport/phone-auth';
-import type { Transport } from './transport/types';
+import type { Proposal, Transport } from './transport/types';
 
 import { API_BASE, SUPABASE } from './config';
 
@@ -120,6 +120,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Record<string, Status>>({});
   const dropped = useRef(new Set<string>());
   const keeping = useRef(new Set<string>());
+  const lastCards = useRef(new Map<string, Proposal[]>());
   const kept = useRef(new Map<string, Promise<Kept>>());
   const linksNow = useRef<Linked[]>([]);
   linksNow.current = links;
@@ -324,7 +325,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     })();
 
     const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    const foreground = Foreground.addEventListener('change', (next) => next === 'active' && [...pendingSleep.values()].forEach((wake) => wake()));
+    const foreground = Foreground.addEventListener('change', (next) => {
+      const active = next === 'active';
+      linksNow.current.forEach((link) => link.host?.watching(active));
+      active && [...pendingSleep.values()].forEach((wake) => wake());
+    });
 
     return () => {
       data.subscription.unsubscribe();
@@ -397,7 +402,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     session || leaveRemote();
   }, [session]);
 
-  const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source)) : null), [links]);
+  const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source), undefined, lastCards.current) : null), [links]);
 
   const value = useMemo<AppState>(
     () => ({

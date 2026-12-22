@@ -15,6 +15,7 @@ export interface HostLink {
   acks?: boolean;
   limit?: number;
   close?: () => void;
+  watching?: (on: boolean) => void;
 }
 
 const LINK_LOST = 'The connection to the computer was lost.';
@@ -269,6 +270,10 @@ export class HostTransport implements Transport {
 
   close(): void {
     this.link.close?.();
+  }
+
+  watching(on: boolean): void {
+    this.link.watching?.(on);
   }
 
   async send(threadId: string, text: string, attach?: Attach): Promise<void> {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { chunkedStorage } from '../auth/secure-chunks';
 import { persisted } from '../persisted';
 import { draftOf, parseDrafts, withDraft, type Drafts } from './draft';
@@ -20,10 +21,22 @@ const load = (): Promise<void> => {
   return loading;
 };
 
+const write = (): void => {
+  saving = null;
+  void chunked.setItem(KEY, JSON.stringify(drafts)).catch(() => undefined);
+};
+
 const save = (): void => {
   saving && clearTimeout(saving);
-  saving = setTimeout(() => void chunked.setItem(KEY, JSON.stringify(drafts)).catch(() => undefined), SAVE_DELAY_MS);
+  saving = setTimeout(write, SAVE_DELAY_MS);
 };
+
+AppState.addEventListener('change', (next) => {
+  if (next !== 'active' && saving) {
+    clearTimeout(saving);
+    write();
+  }
+});
 
 export function useDraft(chat: string): [string, (text: string) => void] {
   const [text, setText] = useState(() => draftOf(drafts, chat));

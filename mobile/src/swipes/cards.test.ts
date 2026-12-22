@@ -29,6 +29,12 @@ describe('cards from the phone transport', () => {
   });
 });
 
+describe('a card from a computer that is away', () => {
+  it('says it is waiting for that computer', () => {
+    expect(cardOf(proposal('p1', { away: 'Old Mac' })).why).toBe('Waiting for Old Mac');
+  });
+});
+
 describe('what waits for a decision', () => {
   it('drops decided cards', () => {
     const rows = [proposal('a'), proposal('b', { state: ProposalState.Accepted })];
