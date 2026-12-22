@@ -117,6 +117,18 @@ const refusal = async (t: Rig, from: string, to: string): Promise<string> => {
 };
 
 describe('the first setup', () => {
+  it('starts no agent while the person is only being greeted', async () => {
+    const openings: Opening[] = [];
+    const t = setup(TEAM, openings);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+
+    expect(openings).toEqual([]);
+
+    await t.chat.send('echo', null, [], chat);
+    expect(openings).toHaveLength(1);
+    t.chat.close();
+  });
+
   it('runs in a session of its own that cannot touch the app, and gives the agent back afterwards', async () => {
     const openings: Opening[] = [];
     const t = setup(TEAM, openings);

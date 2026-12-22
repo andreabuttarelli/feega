@@ -666,6 +666,17 @@ export function aiChat(deps: AiChatDeps) {
     return chat.record.id;
   }
 
+  function hold(agent: AcpId, role: RoleStart | null = null, request?: string): string {
+    const chat = created(agent, role);
+    chat.opening = false;
+    active = chat.record.id;
+    snapshot(chat, request);
+    persist();
+    state(chat);
+
+    return chat.record.id;
+  }
+
   async function importChat({ agent, title, items, session, from, request }: ImportedChat) {
     const chat = created(agent, null);
     Object.assign(chat.record, { title, items, sessionId: null, forkOf: session, handoff: session === null ? from : null });
@@ -1612,6 +1623,7 @@ export function aiChat(deps: AiChatDeps) {
     delegate,
     nameOf,
     task,
+    hold,
     setup,
     endRun,
     announce,
