@@ -462,7 +462,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
           {/if}
         </section>
       {:else}
-        {#if page?.preview === Preview.Unavailable}
+        {#if page?.preview === Preview.Unavailable && problem === Problem.None}
           <p class="note" data-testid="no-preview">The live page did not connect in time. Add the Feega script to the site or install the Feega extension to edit on the page, or reload if it was slow. You can still change the texts below.</p>
         {/if}
         <PageForm title={pageTitle(here, localeCodes)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} onsibling={(item, sibling, value) => void editSibling(sibling, value)} />

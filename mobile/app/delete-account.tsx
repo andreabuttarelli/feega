@@ -1,3 +1,4 @@
+import { appleCodeNow, signedInWithApple } from '../src/auth/apple';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -19,7 +20,7 @@ const RESULT_NOTE: Record<Exclude<Deletion, Deletion.Deleted>, string> = {
 };
 
 function DeleteAccount() {
-  const { api, signOut } = useApp();
+  const { api, session, signOut } = useApp();
   const router = useRouter();
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,7 +33,8 @@ function DeleteAccount() {
     }
 
     setBusy(true);
-    const result = await deleteMyAccount(current);
+    const code = signedInWithApple(session?.user) ? await appleCodeNow() : null;
+    const result = await deleteMyAccount(current, code);
     setBusy(false);
 
     if (result === Deletion.Deleted) {

@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsAction, CreditsLevel, Dot, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsAction, CreditsLevel, Dot, shownBlock, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -43,11 +43,34 @@ describe('what the editor says about machines when the credits run out', () => {
   it('says until when they stay on, in the person\'s own time', () => {
     const line = creditsLineOf({ ...credits, machinesStopAt: '2026-12-23T15:30:00.000Z' }, Date.parse('2026-12-23T15:00:00.000Z'));
 
-    expect(line.notice).toMatch(/^Your credits are out\. Your machines stay on until (tomorrow at )?\d{2}:\d{2}, then sleep once your work is safe\.$/);
+    expect(line.notice).toMatch(/^Your credits are out\. Your machines stay on until (tomorrow at )?\d{2}:\d{2}, then sleep once your work is safe\. Your own computer and your own agents keep working\.$/);
   });
 
   it('says nothing about machines when none waits', () => {
     expect(creditsLineOf(credits).notice).toBeUndefined();
+  });
+});
+
+describe('one block when the credits run out', () => {
+  const NOTICE = 'Your credits are out.';
+
+  it('hides the out of credits block while the machines notice speaks, so there is one Top up', () => {
+    expect(shownBlock(SendBlock.OutOfCredits, NOTICE)).toBeNull();
+  });
+
+  it('keeps the out of credits block when no machine waits', () => {
+    expect(shownBlock(SendBlock.OutOfCredits, undefined)).toBe(SendBlock.OutOfCredits);
+  });
+
+  it('keeps every other block as it is', () => {
+    expect(shownBlock(SendBlock.NoAgent, NOTICE)).toBe(SendBlock.NoAgent);
+    expect(shownBlock(null, NOTICE)).toBeNull();
+  });
+
+  it('says what still works for free in the notice', () => {
+    const credits = { balance: 0, buyUrl: 'https://oh.test/b', enabled: true, machinesStopAt: '2026-12-23T15:30:00.000Z' };
+
+    expect(creditsLineOf(credits, Date.parse('2026-12-23T15:00:00.000Z')).notice).toContain('Your own computer and your own agents keep working.');
   });
 });
 

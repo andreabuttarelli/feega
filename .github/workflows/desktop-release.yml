@@ -2,7 +2,7 @@ name: Feega desktop release
 
 on:
   push:
-    tags: ['desktop-v*']
+    tags: ['desktop-v*', 'release-v*']
   pull_request:
     branches: [main]
     paths: ['desktop/**', 'scripts/p2p-addon.*', '.github/workflows/desktop-release.yml']
@@ -20,6 +20,23 @@ env:
   LATEST_TAG: desktop-latest
 
 jobs:
+  mac-queue:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Say so when a Mac has not started in 10 minutes
+        run: |
+          for _ in $(seq 1 30); do
+            waiting=$(gh run view "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[] | select((.name | test("mac-")) and .status == "queued")] | length')
+            [ "$waiting" -eq 0 ] && exit 0
+            sleep 20
+          done
+          echo "No Mac started in 10 minutes: $waiting waiting. The extension and npx do not need one and are out without it." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::A Mac has not started in 10 minutes"
+
   build:
     strategy:
       fail-fast: false
@@ -32,24 +49,44 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-${{ matrix.name }}-${{ hashFiles('desktop/package-lock.json') }}
       - run: npm ci --no-audit --no-fund
       - run: npx svelte-kit sync
       - run: npm ci --no-audit --no-fund
         working-directory: desktop
       - name: Version from the tag
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        if: startsWith(github.ref, 'refs/tags/desktop-v') || startsWith(github.ref, 'refs/tags/release-v')
         working-directory: desktop
         shell: bash
-        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#desktop-v}"
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#*-v}"
       - name: Build the CLI bundled in the app
         working-directory: npx
         shell: bash
         run: node build.mjs --version="$(node -p "require('../desktop/package.json').version")"
       - run: npx vitest run --root . --dir desktop desktop/src
-      - run: npx vitest run scripts/p2p-addon.test.ts scripts/build-dictate.test.ts
+      - run: npx vitest run scripts/p2p-addon.test.ts scripts/build-dictate.test.ts scripts/dictate-helper.test.ts
       - name: Universal Apple speech helper
         if: startsWith(matrix.name, 'mac-')
-        run: node scripts/build-dictate.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          node scripts/dictate-helper.mjs fetch dictation.tar || status=$?
+          mkdir -p native/dictation
+          case "$status" in
+            0) tar -C native/dictation -xf dictation.tar ;;
+            1) node scripts/build-dictate.mjs ;;
+            *) exit "$status" ;;
+          esac
       - run: npm run build
         working-directory: desktop
       - name: Import the Developer ID certificate
@@ -112,12 +149,27 @@ jobs:
       - name: Merge the macOS manifest
         run: node desktop/scripts/mac-manifest.cjs merge assets
       - run: ls -la assets
-      - name: Release named by the tag
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+      - name: Draft named by the tag
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Feega desktop ${GITHUB_REF_NAME#desktop-v}" --latest=false --notes "Feega desktop ${GITHUB_REF_NAME#desktop-v}: macOS (signed and notarized), Windows (beta, unsigned) and Linux (deb and AppImage). Downloads: https://www.feega.app/download"
-          gh release upload "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          TAG="desktop-v${GITHUB_REF_NAME#*-v}"
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName' | grep -qx "$TAG" \
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Feega desktop ${GITHUB_REF_NAME#*-v}" --latest=false --notes "Feega desktop ${GITHUB_REF_NAME#*-v}: macOS (signed and notarized), Windows (beta, unsigned) and Linux (deb and AppImage). Downloads: https://www.feega.app/download"
+          gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Wait for the extension gates
+        if: startsWith(github.ref, 'refs/tags/release-v')
+        run: |
+          for _ in $(seq 1 180); do
+            read -r state result < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow vscode-release.yml --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            [ "$state" = "completed" ] && [ "$result" = "success" ] && exit 0
+            [ "$state" = "completed" ] && { echo "::error::The extension run ended $result: the desktop draft stays a draft"; exit 1; }
+            sleep 10
+          done
+          echo "::error::The extension run did not finish in 30 minutes"
+          exit 1
+      - name: Publish the draft
+        if: startsWith(github.ref, 'refs/tags/')
+        run: gh release edit "desktop-v${GITHUB_REF_NAME#*-v}" --repo "$GITHUB_REPOSITORY" --draft=false
       - name: Fixed release with stable asset URLs
         run: |
           gh release view "$LATEST_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \

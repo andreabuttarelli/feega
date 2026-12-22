@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { bearerOf } from '$lib/server/api/bearer-page';
 import { deleteAccount, signedInRecently } from '$lib/server/account/account-server';
+import { revokeAppleSignIn } from '$lib/server/account/apple-revoke-env';
 import { DeletionOutcome } from '$lib/server/account/delete-account';
 
 const CONFIRM_WORD = 'DELETE';
@@ -15,8 +16,8 @@ export const DELETE: RequestHandler = async ({ request }) => {
     return bearer;
   }
 
-  const body = (await request.json().catch(() => null)) as { confirm?: unknown } | null;
-  if (body?.confirm !== CONFIRM_WORD) {
+  const body = (await request.json().catch(() => null)) as { confirm?: unknown; appleCode?: unknown } | null;
+  if (!body || body.confirm !== CONFIRM_WORD) {
     return json({ error: 'confirm' }, { status: HTTP_BAD_REQUEST });
   }
 
@@ -29,6 +30,8 @@ export const DELETE: RequestHandler = async ({ request }) => {
   if (result.outcome === DeletionOutcome.TransferRequired) {
     return json({ error: 'transfer', orgIds: result.orgIds }, { status: HTTP_CONFLICT });
   }
+
+  await revokeAppleSignIn(typeof body.appleCode === 'string' ? body.appleCode : null);
 
   return json({ ok: true });
 };

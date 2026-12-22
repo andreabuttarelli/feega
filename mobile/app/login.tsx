@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { useApp } from '../src/app-state';
 import { appleAvailable, signInWithApple } from '../src/auth/apple';
 import { finish } from '../src/auth/finish';
+import { PASSWORD_NOTE, PasswordResult, passwordResultOf } from '../src/auth/password';
 import { isCallback, Runtime } from '../src/auth/redirect';
 import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
 import { supabase } from '../src/auth/supabase';
@@ -30,6 +31,7 @@ const APPLE_BUTTON_HEIGHT = 44;
 function Login() {
   const [email, setEmail] = useState('');
   const [note, setNote] = useState('');
+  const [password, setPassword] = useState('');
   const incoming = Linking.useURL();
   const [apple, setApple] = useState(false);
   const { tryDemo } = useApp();
@@ -47,6 +49,12 @@ function Login() {
   const magic = async () => {
     const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirectHere() } });
     setNote(error ? error.message : 'Check your email and open the link on this phone.');
+  };
+
+  const withPassword = async () => {
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const result = passwordResultOf(error);
+    result !== PasswordResult.SignedIn && setNote(PASSWORD_NOTE[result]);
   };
 
   const withApple = async () => {
@@ -98,6 +106,8 @@ function Login() {
       </View>
       <View style={styles.group}>
         <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={color.text3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
+        <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={color.text3} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" />
+        <Button label="Sign in" look={ButtonLook.Quiet} disabled={!email.includes('@') || !password} onPress={() => void withPassword()} />
         <Button label="Email me a link" look={ButtonLook.Quiet} disabled={!email.includes('@')} onPress={() => void magic()} />
       </View>
       <Button label="Try the demo" look={ButtonLook.Link} onPress={tryDemo} />

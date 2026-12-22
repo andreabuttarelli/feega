@@ -39,3 +39,15 @@ export async function signInWithApple(): Promise<string | null> {
 
   return null;
 }
+
+export async function appleCodeNow(): Promise<string | null> {
+  try {
+    const credential = await AppleAuthentication.signInAsync({ requestedScopes: [] });
+
+    return credential.authorizationCode;
+  } catch {
+    return null;
+  }
+}
+
+export const signedInWithApple = (user: { app_metadata?: { providers?: string[] } } | undefined): boolean => user?.app_metadata?.providers?.includes('apple') ?? false;

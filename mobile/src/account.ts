@@ -56,9 +56,10 @@ const HTTP_FORBIDDEN = 403;
 const HTTP_CONFLICT = 409;
 const CONFIRM_WORD = 'DELETE';
 
-export async function deleteMyAccount(api: Api): Promise<Deletion> {
+export async function deleteMyAccount(api: Api, appleCode: string | null = null): Promise<Deletion> {
   try {
-    const reply = await api.send(`${api.base}/api/v1/me/account`, { method: 'DELETE', headers: { authorization: `Bearer ${api.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ confirm: CONFIRM_WORD }) });
+    const body = appleCode ? { confirm: CONFIRM_WORD, appleCode } : { confirm: CONFIRM_WORD };
+    const reply = await api.send(`${api.base}/api/v1/me/account`, { method: 'DELETE', headers: { authorization: `Bearer ${api.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (reply.ok) {
       return Deletion.Deleted;
     }

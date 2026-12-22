@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
+import { useApp } from '../src/app-state';
 import { LEGAL } from '../src/legal';
 import { useBilling } from '../src/purchases/billing';
 import { costLine } from '../src/purchases/credit-plan';
@@ -14,9 +15,9 @@ import { inColumn } from '../src/ui/Centered';
 const SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
 const CREDITS_OF_PACKAGE: Record<string, { name: string; credits: string }> = {
-  small: { name: 'Small', credits: '1,300 credits a month' },
-  medium: { name: 'Medium', credits: '3,250 credits a month' },
-  large: { name: 'Large', credits: '6,500 credits a month' }
+  small: { name: 'Small', credits: '1,300 credits each month' },
+  medium: { name: 'Medium', credits: '3,250 credits each month' },
+  large: { name: 'Large', credits: '6,500 credits each month' }
 };
 
 const SHARED_NOTE = 'One credit balance pays for AI and for machines. It belongs to your whole team, not just to you.';
@@ -25,6 +26,7 @@ const NOTES: Partial<Record<PaywallView, string>> = {
   [PaywallView.Loading]: 'Checking your plan…',
   [PaywallView.ManagedOnWeb]: 'Your team’s credit plan is managed on the web.',
   [PaywallView.ManagedInStore]: 'Your team has a credit plan from the App Store.',
+  [PaywallView.SignInToBuy]: 'Sign in to subscribe. Only a team owner can buy a plan.',
   [PaywallView.OwnerOnly]: 'Only the team owner can buy a credit plan. Ask them.',
   [PaywallView.Hidden]: 'Credit plans are not available right now.'
 };
@@ -33,8 +35,9 @@ const labelOf = (item: PurchasesPackage) => CREDITS_OF_PACKAGE[item.identifier] 
 
 function Paywall() {
   const { view, plan, packages, busy, note, buy, restore } = useBilling();
+  const { signOut } = useApp();
   const [chosen, setChosen] = useState<string | null>(null);
-  const selling = view === PaywallView.Sell;
+  const selling = view === PaywallView.Sell || view === PaywallView.SignInToBuy;
   const selected = packages.find((item) => item.identifier === chosen) ?? packages[1] ?? packages[0];
 
   return (
@@ -58,9 +61,13 @@ function Paywall() {
               </Pressable>
             );
           })}
-          <Button label={busy ? 'One moment' : 'Subscribe'} look={ButtonLook.Primary} disabled={busy || !selected} onPress={() => selected && void buy(selected)} />
+          {view === PaywallView.SignInToBuy ? (
+            <Button label="Sign in to subscribe" look={ButtonLook.Primary} onPress={() => void signOut()} />
+          ) : (
+            <Button label={busy ? 'One moment' : 'Subscribe'} look={ButtonLook.Primary} disabled={busy || !selected} onPress={() => selected && void buy(selected)} />
+          )}
           {plan?.costs ? <Text style={styles.fine}>{costLine(plan.costs)}</Text> : null}
-          <Text style={styles.fine}>Payment is charged to your Apple account. The plan renews every month until you cancel it in your Apple subscriptions. Credits do not carry over to the next month.</Text>
+          <Text style={styles.fine}>Payment is charged to your Apple account. The plan renews every month until you cancel it in your Apple subscriptions. The balance starts fresh at each renewal: unused credits do not carry over.</Text>
         </View>
       ) : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}

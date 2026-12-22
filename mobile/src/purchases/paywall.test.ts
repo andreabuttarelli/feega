@@ -5,7 +5,7 @@ import { PaywallView, paywallViewOf, showsEntry } from './paywall';
 
 const none: CreditPlan = { orgId: 'o1', canBuy: true, managedOn: null };
 
-const view = (plan: CreditPlan | null, mode: PurchaseMode = PurchaseMode.Store, offered: number | null = 3) => paywallViewOf({ plan, mode, offered });
+const view = (plan: CreditPlan | null, mode: PurchaseMode = PurchaseMode.Store, offered: number | null = 3) => paywallViewOf({ plan, mode, offered, signedIn: true });
 
 describe('paywallViewOf', () => {
   it('waits for the server before saying anything', () => {
@@ -43,5 +43,23 @@ describe('showsEntry', () => {
   it('shows the purchase entry only to sell or to manage', () => {
     expect([PaywallView.Sell, PaywallView.ManagedInStore].every(showsEntry)).toBe(true);
     expect([PaywallView.Hidden, PaywallView.Loading, PaywallView.ManagedOnWeb, PaywallView.OwnerOnly].some(showsEntry)).toBe(false);
+  });
+});
+
+describe('plans before sign in', () => {
+  const guest = (mode: PurchaseMode, offered: number | null) => paywallViewOf({ plan: null, mode, offered, signedIn: false });
+
+  it('shows the products with a way to sign in, as in the demo', () => {
+    expect(guest(PurchaseMode.Store, 3)).toBe(PaywallView.SignInToBuy);
+    expect(showsEntry(PaywallView.SignInToBuy)).toBe(true);
+  });
+
+  it('shows nothing when the store has no product', () => {
+    expect(guest(PurchaseMode.Store, 0)).toBe(PaywallView.Hidden);
+    expect(guest(PurchaseMode.Unavailable, null)).toBe(PaywallView.Hidden);
+  });
+
+  it('waits while the products load', () => {
+    expect(guest(PurchaseMode.Store, null)).toBe(PaywallView.Loading);
   });
 });

@@ -23,7 +23,11 @@ import { useTransport } from '../transport/context';
 import type { Choice } from '../state/new-chat';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { color, font, radius, space } from '../theme';
+import { useApp } from '../app-state';
+import { consentNeeded } from '../state/ai-consent';
 import { AgentsSheet } from './AgentsSheet';
+import { AiConsentSheet } from './AiConsentSheet';
+import { useAiConsent } from './use-ai-consent';
 import { AskCard, AskSize } from './AskCard';
 import { BackgroundLine } from './BackgroundLine';
 import { ChatBar } from './ChatBar';
@@ -65,6 +69,9 @@ type Props = { id: string; onThread?: (thread: Thread) => void; onStatus?: (stat
 
 export function ThreadView({ id, onThread, onStatus }: Props) {
   const transport = useTransport();
+  const { demo } = useApp();
+  const consent = useAiConsent();
+  const [consenting, setConsenting] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [working, setWorking] = useState(false);
   const [queue, setQueue] = useState<Queued[]>([]);
@@ -246,7 +253,31 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     }
   };
 
+  const chatProvider = (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
+
   const send = async (text: string) => {
+    if (consentNeeded({ provider: chatProvider, granted: consent.granted, demo })) {
+      setConsenting(text);
+
+      return;
+    }
+
+    await deliver(text);
+  };
+
+  const allowAi = () => {
+    const text = consenting;
+    consent.allow(chatProvider);
+    setConsenting(null);
+    text !== null && void deliver(text);
+  };
+
+  const declineAi = () => {
+    consenting !== null && setDraft(draftNow.current ? `${consenting}\n${draftNow.current}` : consenting);
+    setConsenting(null);
+  };
+
+  const deliver = async (text: string) => {
     const attach = attachOf(chips);
     const sent: Sent = { text, chips, photos: photos.photos };
     lastSent.current = sent;
@@ -335,7 +366,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
             <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
           </>
         }
-        tools={<ThreadMenu />}
+        tools={<ThreadMenu chat={id === NEW_CHAT ? null : id} />}
         onSend={send}
         onStop={() => transport.stop(id)}
         onPlus={() => setPlus(true)}
@@ -370,6 +401,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         onClose={() => setSwitching(false)}
       />
     )}
+    {consenting !== null && <AiConsentSheet provider={chatProvider} onAllow={allowAi} onDecline={declineAi} />}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}
     {shooting && <CameraScreen onUse={(uri) => (setShooting(false), void photos.addShot(uri))} onClose={() => setShooting(false)} />}

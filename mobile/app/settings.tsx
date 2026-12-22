@@ -13,6 +13,8 @@ import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
 import { AgentsSheet } from '../src/ui/AgentsSheet';
+import { agentNameOf } from '../src/state/ai-consent';
+import { useAiConsent } from '../src/ui/use-ai-consent';
 
 const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
   [Reach.SignedOut]: 'Session expired, sign in again',
@@ -28,6 +30,7 @@ function Settings() {
   const { view } = useBilling();
   const known = account?.reach === Reach.Ok ? account.account : null;
   const [agents, setAgents] = useState(false);
+  const consent = useAiConsent();
 
   return (
     <View style={styles.screen}>
@@ -66,7 +69,20 @@ function Settings() {
           </View>
         ))}
       </View>
-      {known && showsEntry(view) ? <Button label={view === PaywallView.Sell ? 'Credit plans' : 'Your credit plan'} look={ButtonLook.Quiet} onPress={() => router.push('/paywall')} /> : null}
+      {consent.granted.length ? (
+        <View style={styles.block}>
+          <Text style={styles.key}>Agents allowed to receive your messages</Text>
+          {consent.granted.map((provider) => (
+            <View key={provider} style={styles.row}>
+              <Text style={[styles.value, styles.name]}>{agentNameOf(provider)}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Withdraw permission for ${agentNameOf(provider)}`} onPress={() => consent.withdraw(provider)}>
+                <Text style={styles.remove}>Withdraw</Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {showsEntry(view) ? <Button label={view === PaywallView.ManagedInStore ? 'Your credit plan' : 'Credit plans'} look={ButtonLook.Quiet} onPress={() => router.push('/paywall')} /> : null}
       {linked.length || demo ? <Button label="Agents" look={ButtonLook.Quiet} onPress={() => setAgents(true)} /> : null}
       {agents ? <AgentsSheet onClose={() => setAgents(false)} /> : null}
       <Button label="Connect a computer" look={ButtonLook.Quiet} onPress={() => router.push('/connect')} />

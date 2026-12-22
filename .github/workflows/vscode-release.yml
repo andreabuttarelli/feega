@@ -15,7 +15,22 @@ env:
   TAGGED: ${{ startsWith(github.ref, 'refs/tags/vscode-v') || startsWith(github.ref, 'refs/tags/release-v') }}
 
 jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      tested: ${{ steps.ci.outputs.tested }}
+    steps:
+      - id: ci
+        name: Has this exact commit a green core run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          green=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          if [ "$green" -gt 0 ]; then echo "tested=true" >> "$GITHUB_OUTPUT"; else echo "tested=false" >> "$GITHUB_OUTPUT"; fi
+
   test:
+    needs: gate
+    if: needs.gate.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -25,9 +40,71 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx svelte-kit sync
-      - run: npx vitest run inspect/src npx/src packages scripts/p2p-addon.test.ts scripts/package-vsix.test.ts scripts/build-dictate.test.ts
+      - run: npx vitest run inspect/src npx/src packages scripts/p2p-addon.test.ts scripts/package-vsix.test.ts scripts/build-dictate.test.ts scripts/dictate-helper.test.ts
+
+  helper:
+    runs-on: ubuntu-24.04
+    outputs:
+      found: ${{ steps.fetch.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - id: fetch
+        name: Reuse the built Apple speech helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          node scripts/dictate-helper.mjs fetch dictation.tar || status=$?
+          case "$status" in
+            0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "found=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+      - if: steps.fetch.outputs.found == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: feega-dictation
+          path: dictation.tar
+          retention-days: 7
+
+  helper:
+    runs-on: ubuntu-24.04
+    outputs:
+      found: ${{ steps.fetch.outputs.found }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - id: fetch
+        name: Reuse the built Apple speech helper
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          node scripts/dictate-helper.mjs fetch dictation.tar || status=$?
+          case "$status" in
+            0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "found=false" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$status" ;;
+          esac
+      - if: steps.fetch.outputs.found == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: feega-dictation
+          path: dictation.tar
+          retention-days: 7
 
   dictation:
+    needs: helper
+    if: needs.helper.outputs.found == 'false'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +124,8 @@ jobs:
           retention-days: 7
 
   build:
-    needs: dictation
+    needs: [helper, dictation]
+    if: ${{ !cancelled() && needs.helper.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.dictation.result) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -95,6 +173,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: feega-build
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - uses: actions/cache@v4
+        with:
+          path: landing/node_modules
+          key: landing-modules-${{ runner.os }}-${{ hashFiles('landing/package-lock.json') }}
       - name: npx feega on landing/, driven by Playwright
         run: |
           (cd landing && npm ci --no-audit --no-fund)
@@ -104,7 +190,7 @@ jobs:
 
   marketplace:
     needs: [test, e2e]
-    if: startsWith(github.ref, 'refs/tags/vscode-v') || startsWith(github.ref, 'refs/tags/release-v')
+    if: ${{ !cancelled() && needs.e2e.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.test.result) && (startsWith(github.ref, 'refs/tags/vscode-v') || startsWith(github.ref, 'refs/tags/release-v')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -117,7 +203,7 @@ jobs:
 
   openvsx:
     needs: [test, e2e]
-    if: startsWith(github.ref, 'refs/tags/vscode-v') || startsWith(github.ref, 'refs/tags/release-v')
+    if: ${{ !cancelled() && needs.e2e.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.test.result) && (startsWith(github.ref, 'refs/tags/vscode-v') || startsWith(github.ref, 'refs/tags/release-v')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -142,7 +228,7 @@ jobs:
 
   npm:
     needs: [test, e2e]
-    if: startsWith(github.ref, 'refs/tags/vscode-v') || startsWith(github.ref, 'refs/tags/release-v')
+    if: ${{ !cancelled() && needs.e2e.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.test.result) && (startsWith(github.ref, 'refs/tags/vscode-v') || startsWith(github.ref, 'refs/tags/release-v')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

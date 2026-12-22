@@ -273,7 +273,8 @@
   .cp {
     --bg: var(--sx-bg, #0b0b0b);
     --s1: #141414;
-    --s2: #1c1c1c;
+    --s2: #2f2f2f;
+    --s3: #3b3b3b;
     --ink: #f0eee9;
     --ink2: #a9a6a0;
     --ink3: #85827c;
@@ -298,6 +299,7 @@
   :global(:root[data-theme='light']) .cp {
     --s1: #f1efeb;
     --s2: #e8e5e0;
+    --s3: #dcd8d1;
     --ink: #141312;
     --ink2: #5c5953;
     --ink3: #74716a;
@@ -311,6 +313,7 @@
     :global(:root:not([data-theme='dark'])) .cp {
       --s1: #f1efeb;
       --s2: #e8e5e0;
+      --s3: #dcd8d1;
       --ink: #141312;
       --ink2: #5c5953;
       --ink3: #74716a;
@@ -576,14 +579,14 @@
     margin-top: auto;
     border: 0;
     border-radius: 8px;
-    background: var(--ui-input, var(--s2));
+    background: var(--s2);
     color: inherit;
     font: inherit;
     cursor: pointer;
   }
 
   .b:hover:not(:disabled) {
-    background: var(--ui-input-hover, var(--s2));
+    background: var(--s3);
   }
 
   .b.o {

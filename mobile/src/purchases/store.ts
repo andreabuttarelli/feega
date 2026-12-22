@@ -34,6 +34,15 @@ export async function openStore(orgId: string): Promise<PurchaseMode> {
   return mode;
 }
 
+export async function openGuestStore(): Promise<PurchaseMode> {
+  const { mode, key } = purchaseSetup();
+  if (key && !(await Purchases.isConfigured())) {
+    Purchases.configure({ apiKey: key });
+  }
+
+  return mode;
+}
+
 export async function closeStore(): Promise<void> {
   loggedInAs = null;
   if (await Purchases.isConfigured()) {

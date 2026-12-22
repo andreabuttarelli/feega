@@ -425,7 +425,7 @@
   .oauth-form {
     margin-top: var(--ui-space-6);
   }
-  :global(.screen-reader) + .oauth-form {
+  .card > :global(.screen-reader) + :global(.oauth-form) {
     margin-top: 0;
   }
   .oauth-form + .oauth-form {
