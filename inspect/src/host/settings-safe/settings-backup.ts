@@ -65,6 +65,7 @@ async function gitDirOf(root: string): Promise<string | null> {
 
 export function settingsBackup({ root, home, now = Date.now, keep = DEFAULT_KEEP }: Deps) {
   const settings = join(root, SETTINGS_DIR);
+  let lastStamp = 0;
   const projectId = `${basename(root)}-${createHash('sha1').update(resolve(root)).digest('hex').slice(0, 8)}`;
 
   async function bases(): Promise<Record<Place, string | null>> {
@@ -103,7 +104,8 @@ export function settingsBackup({ root, home, now = Date.now, keep = DEFAULT_KEEP
       return;
     }
     const digest = digestOf(saved);
-    const name = `${now()}-${reason}`;
+    lastStamp = Math.max(now(), lastStamp + 1);
+    const name = `${lastStamp}-${reason}`;
     const places = Object.values(await bases()).filter((base): base is string => base !== null);
     for (const base of places) {
       if ((await lastDigest(base)) !== digest) {
