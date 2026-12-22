@@ -60,7 +60,7 @@ describe('capturing the tab', () => {
     await captureTab(win, { selector: `[data-feega-src="${CARD}"]`, index: 1 }, render);
 
     expect(drawn[0].node.textContent).toBe('Two');
-    expect(drawn[0].options).toEqual({ style: { margin: '0' } });
+    expect(drawn[0].options).toMatchObject({ style: { margin: '0' } });
   });
 
   const sizedCard = (win: Window, width: number, height: number) => {
@@ -75,7 +75,7 @@ describe('capturing the tab', () => {
 
     await captureTab(win, { selector: `[data-feega-src="${CARD}"]`, fit: { width: 400, height: 300 } }, render);
 
-    expect(drawn[0].options).toEqual({ style: { margin: '0' }, scale: 4 });
+    expect(drawn[0].options).toMatchObject({ style: { margin: '0' }, scale: 4 });
   });
 
   it('is limited by the tighter axis and rounds up', async () => {

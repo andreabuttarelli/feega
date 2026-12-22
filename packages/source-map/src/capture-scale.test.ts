@@ -20,3 +20,13 @@ describe('the density of the picture of a tab', () => {
     expect(await optionsFor({})).not.toHaveProperty('scale');
   });
 });
+
+describe('the dev error overlay', () => {
+  it('is left out of the picture, its element throws when cloned', async () => {
+    const { filter } = (await optionsFor({})) as { filter?: (node: Node) => boolean };
+    const doc = win().document;
+
+    expect(filter?.(doc.createElement('vite-error-overlay'))).toBe(false);
+    expect(filter?.(doc.createElement('div'))).toBe(true);
+  });
+});

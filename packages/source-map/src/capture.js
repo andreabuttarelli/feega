@@ -20,7 +20,11 @@ const backdropOf = (win) => {
   return painted ?? PAPER;
 };
 
+const NOT_CLONEABLE = new Set(['VITE-ERROR-OVERLAY']);
+const cloneable = (node) => !NOT_CLONEABLE.has(node.nodeName);
+
 const tabOptions = (win, request) => ({
+  filter: cloneable,
   width: win.innerWidth,
   height: win.innerHeight,
   ...(request.scale ? { scale: request.scale } : {}),
@@ -72,7 +76,7 @@ export async function captureTab(win, request, render) {
   await doc.fonts?.ready;
   rebuildLayout(win);
   const element = selected(doc, request);
-  const options = element ? { style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win, request);
+  const options = element ? { filter: cloneable, style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win, request);
   const url = await withLoadingVideos(doc, () => render(element ?? doc.documentElement, options));
   return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url;
 }
@@ -130,7 +134,7 @@ export async function captureFull(win, request, render) {
   rebuildLayout(win);
   const document = doc.documentElement.scrollHeight;
   const height = Math.min(document, request.maxHeight);
-  const options = { width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } };
+  const options = { filter: cloneable, width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } };
   const url = await withLoadingVideos(doc, () => render(doc.documentElement, options));
 
   return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };

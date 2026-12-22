@@ -18,6 +18,7 @@ const userData = process.env.USER_DATA ?? mkdtempSync(join(tmpdir(), 'board-area
 mkdirSync(userData, { recursive: true });
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ openDirs: [project], skipped: true, onboarded: true }));
 
+const probes: string[] = [];
 const report: Record<string, unknown>[] = [];
 const isEditor = (url: string) => /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url) && !url.includes('__feega');
 
@@ -33,7 +34,8 @@ async function launch() {
   if (!page) {
     throw new Error('no editor page');
   }
-  page.on('pageerror', (error) => console.log('pageerror', error.message));
+  page.on('framenavigated', (frame) => frame.url().includes('probe=1') && probes.push(frame.url().slice(-60)));
+  page.on('pageerror', (error) => console.log('pageerror', error.stack?.split('\n').slice(0, 6).join(' | ')));
   await page.waitForTimeout(6000);
   await page.getByText('skip', { exact: true }).click({ timeout: 2000 }).catch(() => undefined);
   await page.locator('[data-testid=agent-import-ask-later]').click({ timeout: 2000 }).catch(() => undefined);
@@ -59,10 +61,7 @@ async function percent(page: Page) {
 async function zoomTo(page: Page, target: number) {
   for (let i = 0; i < 14 && Math.abs((await percent(page)) - target) > 3; i++) {
     const now = await percent(page);
-    const moved = await page.locator(`[aria-label="Zoom ${now < target ? 'in' : 'out'}"]`).first().click({ force: true, timeout: 3000 }).then(() => true, () => false);
-    if (!moved) {
-      return;
-    }
+    await page.keyboard.press(now < target ? '+' : '-');
     await page.waitForTimeout(400);
   }
 }
@@ -134,12 +133,15 @@ try {
 
       for (const target of [25, 100, 200]) {
         await zoomTo(page, target);
+        row[`z${target}`] = await percent(page);
         await shot(page, `${name}-z${target}`);
       }
       await zoomTo(page, 100);
     } catch (error) {
       row.error = String(error).slice(0, 300);
     }
+    row.probesSoFar = probes.length;
+    row.probeFramesLeft = page.frames().filter((one) => one.url().includes('probe=1')).length;
     report.push(row);
     console.log(JSON.stringify(row));
   }
@@ -155,7 +157,7 @@ try {
     await page.waitForTimeout(9000);
     await shot(page, `reopen-${i}`);
   }
-  console.log('reopened', count);
+  console.log('reopened', count, 'probes in total', probes.length, 'left', page.frames().filter((one) => one.url().includes('probe=1')).length);
   writeFileSync(join(SHOTS, `${TAG}-report.json`), JSON.stringify(report, null, 2));
 } finally {
   await app.close().catch(() => undefined);
