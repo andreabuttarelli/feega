@@ -60,6 +60,17 @@ describe('boards on disk', () => {
     expect((await ok({ op: 'list' })).boards![0].items[0].content).toBe(data);
   });
 
+  it('gives a picture its own proportion when no size is asked', async () => {
+    const board = await created();
+    const head = Buffer.alloc(24);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(head);
+    head.writeUInt32BE(2000, 16);
+    head.writeUInt32BE(2046, 20);
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Image, content: `data:image/png;base64,${head.toString('base64')}` } })).item!;
+
+    expect(item.w / item.h).toBeCloseTo(2000 / 2046, 2);
+  });
+
   it('moves several items at once, reorders and removes with their files', async () => {
     const board = await created();
     await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a', id: 'a' } });

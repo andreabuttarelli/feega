@@ -47,3 +47,23 @@ export function dragged(box: Box, grip: Grip, dx: number, dy: number): Box {
 
   return { x, y, w, h };
 }
+
+const LEFT_EDGE = new Set<Grip>([Grip.NW, Grip.W, Grip.SW]);
+
+const TOP_EDGE = new Set<Grip>([Grip.NW, Grip.N, Grip.NE]);
+
+const WIDTH_ONLY = new Set<Grip>([Grip.E, Grip.W]);
+
+const HEIGHT_ONLY = new Set<Grip>([Grip.N, Grip.S]);
+
+export function draggedKeeping(box: Box, grip: Grip, dx: number, dy: number): Box {
+  const free = dragged(box, grip, dx, dy);
+  const byWidth = free.w / box.w;
+  const byHeight = free.h / box.h;
+  const wanted = WIDTH_ONLY.has(grip) ? byWidth : HEIGHT_ONLY.has(grip) ? byHeight : Math.max(byWidth, byHeight);
+  const scale = Math.max(wanted, MIN_SIZE / Math.min(box.w, box.h));
+  const w = box.w * scale;
+  const h = box.h * scale;
+
+  return { x: LEFT_EDGE.has(grip) ? box.x + box.w - w : box.x, y: TOP_EDGE.has(grip) ? box.y + box.h - h : box.y, w, h };
+}
