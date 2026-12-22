@@ -15,7 +15,7 @@ const row = (name: string, appLabel: string): FoundView => ({ ref: `${name}.md`,
 
 const FOUND = [row('reviewer', 'Claude Code'), row('auditor', 'Codex'), row('planner', 'Claude Code')];
 
-const ask = (props: { found?: FoundView[]; asked?: boolean; blocked?: boolean } = {}) => {
+const ask = (props: { found?: FoundView[]; asked?: boolean; blocked?: boolean; aside?: number } = {}) => {
   const calls = { onadd: vi.fn(), onignore: vi.fn(), onlater: vi.fn() };
   mounted = mount(AgentImportAsk, { target: document.body, props: { found: FOUND, asked: false, ...props, ...calls } });
   flushSync();
@@ -26,6 +26,12 @@ const ask = (props: { found?: FoundView[]; asked?: boolean; blocked?: boolean } 
 const id = (name: string) => document.querySelector(`[data-testid="${name}"]`) as HTMLButtonElement | null;
 
 describe('the import question', () => {
+  it('keeps clear of the right bar', () => {
+    ask({ aside: 320 });
+
+    expect(id('agent-import-ask')?.style.getPropertyValue('--aside')).toBe('320px');
+  });
+
   it('names the apps the agents come from and asks once', () => {
     ask();
 

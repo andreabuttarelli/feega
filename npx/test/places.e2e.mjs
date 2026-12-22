@@ -55,6 +55,7 @@ function started(app, port, home) {
   return new Promise((resolveUrl, reject) => {
     const timer = setTimeout(() => reject(new Error('the editor did not start')), READY_MS);
     cli.stdout.on('data', (data) => {
+      process.env.PLACES_PROBE && /optimi|reload|Re-bundling|✨/i.test(String(data)) && console.log('CLI:', String(data).trim().slice(0, 200));
       const url = /editor ready on (\S+)/.exec(String(data))?.[1];
       url && (clearTimeout(timer), resolveUrl({ cli, url }));
     });
@@ -94,6 +95,7 @@ async function expectAt(page, label, place, state, early = false) {
   check(facts.flowsList === (place === 'flows'), `${label}: flows list ${facts.flowsList}`);
   check(facts.boardsList === (place === 'boards'), `${label}: boards list ${facts.boardsList}`);
   place === 'flows' && check((early || facts.map) && !facts.paged, `${label}: the flow map`);
+  (place === 'flows' || place === 'boards') && !early && check(await page.evaluate(() => document.querySelector('[data-testid=right-bar]')?.classList.contains('closed') ?? false) === true, `${label}: right bar closed with nothing selected`);
   place === 'design' && check(facts.paged && !facts.board, `${label}: the editor page`);
 }
 
@@ -116,6 +118,15 @@ async function proof(state, index) {
     await skipOnboarding(page);
     await page.waitForTimeout(3000);
     await skipOnboarding(page);
+    if (process.env.PLACES_PROBE) {
+      await page.waitForTimeout(8000);
+      console.log(errors.length ? `first load: ${errors.length} error(s)` : 'first load: no page error');
+      errors.length = 0;
+      await page.reload();
+      await page.waitForTimeout(8000);
+      console.log(errors.length ? `warm reload: ${errors.length} error(s)` : 'warm reload: no page error');
+      return;
+    }
 
     for (const from of RELOAD_ONLY ? [] : PLACES) {
       for (const to of PLACES) {
@@ -148,7 +159,7 @@ async function proof(state, index) {
       await expectAt(page, `${state}: reload on ${place} (loaded)`, place, state);
     }
 
-    check(errors.length === 0, `${state}: no page error (${(errors[0] ?? 'none').split('\n').slice(0, 4).join(' | ')})`);
+    check(errors.length === 0, `${state}: no page error (${(errors[0] ?? 'none').split('\n').slice(0, 14).join(' | ')})`);
 
     if (SHOTS && !RELOAD_ONLY) {
       mkdirSync(SHOTS, { recursive: true });
