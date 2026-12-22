@@ -13,7 +13,8 @@ import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import type { SavedStore } from './autosave';
 import type { Alert } from './backstop';
-import type { SavedSummary } from '$lib/cloud/saved-summary';
+import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
+import type { Cleaning } from './clean-saved';
 import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
@@ -46,6 +47,8 @@ export type Deps = {
   saveOut?: (row: SandboxRow) => Promise<boolean>;
   saved?: SavedStore;
   copies?: CopyStore;
+  cleaning?: Cleaning;
+  installUrl?: (orgId: string) => Promise<string | null>;
   alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
   github?: (orgId: string) => Promise<GithubSave | null>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
@@ -439,7 +442,7 @@ async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<
   return mode === SaveMode.Once || saved;
 }
 
-async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
+export async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
   try {
     const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe()] });
 
@@ -604,7 +607,9 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     savedAtMs: saved.autosave.savedAtMs,
     failures: saved.autosave.failures,
     error: saved.lastError,
-    copyUntilMs: saved.copy?.expiresAtMs ?? null
+    copyUntilMs: saved.copy?.expiresAtMs ?? null,
+    hasCopy: Boolean(saved.copy),
+    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId)) ?? null) : null
   };
 }
 

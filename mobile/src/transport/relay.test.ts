@@ -22,8 +22,8 @@ describe('listHosts', () => {
 
     expect(calls[0]).toEqual({ url: 'https://oh.feega.app/api/v1/hosts', method: 'GET', auth: 'Bearer jwt' });
     expect(hosts).toEqual([
-      { id: 'h1', name: 'Studio Mac', kind: HostKind.Own, online: true, projectId: null },
-      { id: 'h2', name: 'Cloud 1', kind: HostKind.Cloud, online: false, projectId: null }
+      { id: 'h1', name: 'Studio Mac', kind: HostKind.Own, online: true, projectId: null, lastSeenAt: null, platform: null },
+      { id: 'h2', name: 'Cloud 1', kind: HostKind.Cloud, online: false, projectId: null, lastSeenAt: null, platform: null }
     ]);
   });
 

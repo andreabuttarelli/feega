@@ -84,7 +84,30 @@ export function passwordResetEmailText(locale: Locale, resetUrl: string): string
   ].join('\n');
 }
 
-export type InviteCopy = { brandName: string; inviter: string; role: string; toEmail: string; acceptUrl: string };
+type AuthMail = 'auth.signup' | 'auth.existing';
+
+const authMailSubject = (locale: Locale, kind: AuthMail) => tEmail(locale, `${kind}.subject`);
+
+function authMailHtml(locale: Locale, kind: AuthMail, url: string, origin?: string): string {
+  return shell(
+    origin,
+    `
+    <h2 style="font-size:22px;letter-spacing:-0.02em;margin:14px 0 6px;">${tEmail(locale, `${kind}.heading`)}</h2>
+    <p style="color:#6e6e73;line-height:1.5;margin:0 0 18px;">${tEmail(locale, `${kind}.intro`)}</p>
+    ${cta(url, tEmail(locale, `${kind}.cta`))}
+    <p style="color:#86868b;font-size:12px;margin-top:22px;">${tEmail(locale, `${kind}.footer`)}</p>`
+  );
+}
+
+function authMailText(locale: Locale, kind: AuthMail, url: string): string {
+  return [tEmail(locale, `${kind}.heading`), '', tEmail(locale, `${kind}.intro`), '', `${tEmail(locale, `${kind}.cta`)} ${url}`, '', tEmail(locale, `${kind}.footer`)].join('\n');
+}
+
+export const signupConfirmEmail = (locale: Locale, url: string, origin?: string) => ({ subject: authMailSubject(locale, 'auth.signup'), html: authMailHtml(locale, 'auth.signup', url, origin), text: authMailText(locale, 'auth.signup', url) });
+
+export const existingAccountEmail = (locale: Locale, url: string, origin?: string) => ({ subject: authMailSubject(locale, 'auth.existing'), html: authMailHtml(locale, 'auth.existing', url, origin), text: authMailText(locale, 'auth.existing', url) });
+
+export type InviteCopy ={ brandName: string; inviter: string; role: string; toEmail: string; acceptUrl: string };
 
 const inviteVars = (locale: Locale, { brandName, inviter, role }: InviteCopy, escape: (s: string) => string) => ({
   brand: escape(brandName),

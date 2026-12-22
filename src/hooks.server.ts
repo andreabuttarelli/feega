@@ -22,8 +22,14 @@ import { landingUrlFor } from '$lib/marketing';
 import type { RequestEvent } from '@sveltejs/kit';
 import { THEME_COOKIE, THEME_COOKIE_MAX_AGE_S, THEME_METADATA_KEY, ThemePref, htmlThemeAttrs, parseThemePref } from '$lib/theme';
 import { Session, syncSignedInHint } from '$lib/server/signed-in-hint';
+import { turnstileFault } from '$lib/server/email-policy/turnstile';
 
-type CookieToSet = { name: string; value: string; options: CookieOptions };
+const TURNSTILE_FAULT = turnstileFault({ ...privateEnv, ...publicEnv });
+if (TURNSTILE_FAULT) {
+  console.error(TURNSTILE_FAULT);
+}
+
+type CookieToSet ={ name: string; value: string; options: CookieOptions };
 
 const SESSION_COOKIE_NAME = `sb-${new URL(publicEnv.PUBLIC_SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
 const SESSION_COOKIE_PREFIX = `${SESSION_COOKIE_NAME}.`;

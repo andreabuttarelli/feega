@@ -61,6 +61,19 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
         await call('POST', `/repos/${repo}/git/refs`, { ref, sha });
       }
     },
+    isMerged: async (repo, sha) => {
+      const base = (await call('GET', `/repos/${repo}`)).default_branch;
+      const { status } = await call('GET', `/repos/${repo}/compare/${base}...${sha}`);
+
+      return status === 'behind' || status === 'identical';
+    },
+    deleteRef: async (repo, ref) => {
+      if (!ref.startsWith(AUTOSAVE_REF_PREFIX)) {
+        throw new GithubRefused(GithubRefusal.Other);
+      }
+
+      await call('DELETE', `/repos/${repo}/git/${ref}`);
+    },
     openPull: async (repo, pull) => (await call('POST', `/repos/${repo}/pulls`, pull)).html_url,
     baseEntries: async (repo, commit) => {
       const listed = await call('GET', `/repos/${repo}/git/trees/${commit}?recursive=1`);

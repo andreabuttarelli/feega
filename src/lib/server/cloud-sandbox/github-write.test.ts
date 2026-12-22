@@ -91,4 +91,26 @@ describe('github write port', () => {
 
     expect(await refusedWith(port.baseEntries('acme/site', 'c0'))).toBe(GithubRefusal.Other);
   });
+
+  it('knows a commit is merged when the default branch contains it', async () => {
+    const { seen, port } = api((_method, path) => (path === '/repos/acme/site' ? { status: 200, body: { default_branch: 'main' } } : { status: 200, body: { status: 'behind' } }));
+
+    expect(await port.isMerged('acme/site', 'c0de0001')).toBe(true);
+    expect(seen[1].path).toBe('/repos/acme/site/compare/main...c0de0001');
+  });
+
+  it.each(['ahead', 'diverged'])('knows a commit is not merged when the comparison says %s', async (status) => {
+    const { port } = api((_method, path) => (path === '/repos/acme/site' ? { status: 200, body: { default_branch: 'main' } } : { status: 200, body: { status } }));
+
+    expect(await port.isMerged('acme/site', 'c0de0001')).toBe(false);
+  });
+
+  it('deletes only refs under the autosave prefix', async () => {
+    const { seen, port } = api(() => ({ status: 200 }));
+    await port.deleteRef('acme/site', 'refs/feega/autosave/shop-ab12');
+
+    expect(seen[0]).toMatchObject({ method: 'DELETE', path: '/repos/acme/site/git/refs/feega/autosave/shop-ab12' });
+    expect(await refusedWith(port.deleteRef('acme/site', 'refs/heads/main'))).toBe(GithubRefusal.Other);
+    expect(seen).toHaveLength(1);
+  });
 });

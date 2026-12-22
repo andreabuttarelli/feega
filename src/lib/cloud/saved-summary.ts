@@ -5,6 +5,8 @@ export type SavedSummary = {
   failures: number;
   error: string | null;
   copyUntilMs: number | null;
+  hasCopy: boolean;
+  allowUrl: string | null;
 };
 
 export const NOT_CONNECTED = 'github-not-connected';
