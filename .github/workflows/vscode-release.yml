@@ -28,7 +28,7 @@ jobs:
       - run: npx vitest run inspect/src npx/src packages scripts/p2p-addon.test.ts scripts/package-vsix.test.ts scripts/build-dictate.test.ts
 
   dictation:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
