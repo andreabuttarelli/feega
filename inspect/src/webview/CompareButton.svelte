@@ -8,12 +8,14 @@
   import { isLive } from './worktree-switch';
   import type { TreeRow } from '../messages';
 
-  type Props = { entry: BarEntry; open: boolean; onopen: (target: CompareTarget) => void; onclose: () => void };
+  type Props = { entry: BarEntry; open: boolean; component?: boolean; onopen: (target: CompareTarget) => void; oncomponent?: () => void; onclose: () => void };
 
-  let { entry, open, onopen, onclose }: Props = $props();
+  let { entry, open, component = false, onopen, oncomponent, onclose }: Props = $props();
 
   const here = $derived(trees.view?.trees.find((row) => row.current) ?? null);
   const title = $derived(`Compare (${COMPARE_KEY_LABEL})`);
+
+  const rowsOf = (shown: BarEntry): TreeRow[] => (shown.kind === BarCompare.Menu ? shown.rows : shown.kind === BarCompare.Direct ? [shown.target.base.current ? shown.target.tree : shown.target.base] : []);
 
   function choose(row: TreeRow) {
     const target = here ? pairOf(here, row) : null;
@@ -21,9 +23,9 @@
   }
 </script>
 
-{#if entry.kind === BarCompare.Direct}
+{#if entry.kind === BarCompare.Direct && !component}
   <button type="button" class="bar-compare" class:on={open} aria-pressed={open} {title} aria-label="Compare" data-testid="compare-toggle" onclick={() => (open ? onclose() : onopen(entry.target))}><Columns2 size={13} /></button>
-{:else if entry.kind === BarCompare.Menu}
+{:else if entry.kind !== BarCompare.Hidden}
   {#if open}
     <button type="button" class="bar-compare on" aria-pressed="true" {title} aria-label="Compare" data-testid="compare-toggle" onclick={onclose}><Columns2 size={13} /></button>
   {:else}
@@ -31,7 +33,8 @@
       <DropdownMenu.Trigger class="bar-compare" {title} aria-label="Compare" data-testid="compare-toggle"><Columns2 size={13} /></DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content class="dropdown-menu" side="top" sideOffset={8} data-testid="compare-menu">
-          {#each entry.rows as row (row.branch)}
+          {#if component}<DropdownMenu.Item class="dropdown-item" data-testid="compare-component-row" onSelect={() => oncomponent?.()}><span class="name">Compare this component</span></DropdownMenu.Item>{/if}
+          {#each rowsOf(entry) as row (row.branch)}
             {@const doing = row.path ? activity.latest[row.path] : undefined}
             <DropdownMenu.Item class="dropdown-item" data-testid="compare-menu-row" data-branch={row.branch} onSelect={() => choose(row)}>
               <span class="name">Compare with {row.branch}</span>

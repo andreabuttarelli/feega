@@ -233,6 +233,8 @@ import { canvasSurface } from './canvas-surface';
   import { activity as treeActivity, currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
   import WorktreeSwitcher from './WorktreeSwitcher.svelte';
   import CompareButton from './CompareButton.svelte';
+  import type { ComponentCompare } from './compare-component';
+  import { propsFor } from './component-props';
   import { BarCompare, COMPARE_KEY_LABEL, barCompareOf, isCompareKey, pairOf, restoreOf, type CompareTarget } from './compare-entry';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import LiveStrip from './LiveStrip.svelte';
@@ -1612,9 +1614,9 @@ import { canvasSurface } from './canvas-surface';
       bridge.scroll(0, 0);
     });
 
-  async function openCompare(target: CompareTarget) {
+  async function openCompare(target: CompareTarget, component?: ComponentCompare) {
     const scrollY = await probeScroll();
-    treesState.compare = { ...target, route: shownRoute, scrollY, was: { mode: editorMode, route: shownRoute, scrollY } };
+    treesState.compare = { ...target, ...(component && { component }), route: shownRoute, scrollY, was: { mode: editorMode, route: shownRoute, scrollY } };
   }
 
   function closeCompare() {
@@ -1634,15 +1636,34 @@ import { canvasSurface } from './canvas-surface';
       closeCompare();
       return;
     }
+    const target = defaultCompare();
+    target && void openCompare(target);
+  }
+
+  function defaultCompare(): CompareTarget | null {
     if (barCompare.kind === BarCompare.Direct) {
-      void openCompare(barCompare.target);
-      return;
+      return barCompare.target;
     }
 
     const here = treesState.view?.trees.find((row) => row.current);
-    const target = barCompare.kind === BarCompare.Menu && here ? pairOf(here, barCompare.rows[0]) : null;
-    target && void openCompare(target);
+
+    return barCompare.kind === BarCompare.Menu && here ? pairOf(here, barCompare.rows[0]) : null;
   }
+
+  function compareSpecOf(row: ComponentRow): ComponentCompare {
+    const controls = componentProps.controls[keyOfComponent(row)] ?? null;
+
+    return { file: row.file, name: row.name, props: componentProps.propsOf(row), variants: componentProps.variantsFor(row).map((variant) => ({ label: variant.label, props: propsFor(row, variant.id ?? undefined, {}, controls) })) };
+  }
+
+  function compareComponent(row: ComponentRow) {
+    const target = defaultCompare();
+    target && void openCompare(target, compareSpecOf(row));
+  }
+
+  const selectedComponent = $derived(picked?.component ? projectComponents.find((row) => row.file === picked!.source.file) : undefined);
+
+  const compareSelected = () => selectedComponent && compareComponent(selectedComponent);
 
   function compareWith(row: TreeRow) {
     const here = treesState.view?.trees.find((each) => each.current);
@@ -3160,6 +3181,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.TreePreview]: treesHeard,
     [ToView.TreeActivity]: treesHeard,
     [ToView.TreePeeked]: treesHeard,
+    [ToView.TreeScoped]: treesHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),
@@ -4435,6 +4457,7 @@ import { canvasSurface } from './canvas-surface';
       [Command.Wrap]: () => chosen.command === Command.Wrap && wrapWith(chosen.tag),
       [Command.Detach]: detach,
       [Command.Focus]: () => picked && viewing === View.Page && enterFocus(focusOf(picked)),
+      [Command.CompareComponent]: compareSelected,
       [Command.Content]: addToContent,
       [Command.Flows]: showInFlows,
       [Command.Ask]: () => chosen.command === Command.Ask && askWith(chosen.slug)
@@ -5083,7 +5106,7 @@ import { canvasSurface } from './canvas-surface';
     </PagesAndLayers>
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Components} class="scroll-tab">
-      <ComponentsList rows={projectComponents} listing={componentsListing} closed={componentFoldersClosed} onfolders={(closed) => ((componentFoldersClosed = closed), savePrefs())} onopen={openComponent} onboard={(row) => putOnBoard({ file: row.file, name: row.name })} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
+      <ComponentsList rows={projectComponents} listing={componentsListing} closed={componentFoldersClosed} onfolders={(closed) => ((componentFoldersClosed = closed), savePrefs())} onopen={openComponent} onboard={(row) => putOnBoard({ file: row.file, name: row.name })} oncompare={barCompare.kind === BarCompare.Hidden ? undefined : compareComponent} oncanvas={COMPONENTS_CANVAS_RELEASED ? () => openCanvas(CanvasKind.Components) : undefined} />
     </Tabs.Content>
     <Tabs.Content value={LeftTab.Comments} class="scroll-tab">
       <CommentsList onsnap={openSnapThread} {cloud} {picked} page={commentPage} activeId={activePin} access={commentsAccess} {composing} onsubmit={(draft) => (draft.parentId ? toHost({ kind: ToHost.CommentAdd, draft }) : sendComment(draft))} oncancel={cancelComment} onresolve={(id, as) => toHost({ kind: ToHost.CommentResolve, id, as })} onselect={select} oncopy={copyComment} onsend={sendCommentToAgent} onpublish={(summary) => toHost({ kind: ToHost.RevisionPublish, summary })} />
@@ -5279,7 +5302,7 @@ import { canvasSurface } from './canvas-surface';
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask</span></button>{/if}
       {#if inBottom(BottomItem.DesignSwitch)}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
-      {#if inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden}<CompareButton entry={barCompare} open={treesState.compare !== null} onopen={(target) => void openCompare(target)} onclose={closeCompare} />{/if}
+      {#if inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden}<CompareButton entry={barCompare} open={treesState.compare !== null} component={selectedComponent !== undefined} oncomponent={compareSelected} onopen={(target) => void openCompare(target)} onclose={closeCompare} />{/if}
       {#if inBottom(BottomItem.Undo) || inBottom(BottomItem.Redo)}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
@@ -5378,7 +5401,7 @@ import { canvasSurface } from './canvas-surface';
             {#if insideComponent}<span class="where" data-testid="component-inner-scope">Editing {insideComponent.file}. Every variant of {insideComponent.export || 'the component'} changes. Variant props stay as they are.</span>{/if}
             <Breadcrumb pick={picked} onselect={select} state={elementState} />
             <ImpactLabel {impact} instances={picked.instances} detachable={!classInfo && detachState(picked).show} detachReason={detachState(picked).reason} ondetach={detach} onopen={(at) => toHost({ kind: ToHost.Open, at })} />
-            <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · <button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
+            <span class="where">{#if picked.component}in {picked.component.file.split('/').pop()} · {/if}<button type="button" class="link" onclick={() => toHost({ kind: ToHost.Open, at: picked!.source })}>{picked.source.file.split('/').pop()}:{picked.source.line}</button> · {#if selectedComponent}<button type="button" class="link" data-testid="compare-component" title="Compare this component with another version" onclick={compareSelected}>Compare component</button> · {/if}<button type="button" class="link" data-testid="ask-agent" title="Ask your agent to change this element. Its work waits for your approval." onclick={() => askAgentAboutSelection()}>Ask agent</button> · <button type="button" class="link" data-testid="copy-for-agent" title="Copy file, selector and view for your coding agent" onclick={copyForAgent}>Copy for agent</button> · <button type="button" class="link" data-testid="add-to-content" title="Let the client edit this" onclick={addToContent}>Add to CMS</button>{#if mayComment} · <button type="button" class="link" data-testid="comment-start" title="Comment on this element (C)" onclick={startComment}>Comment</button>{/if}</span>
             {#if authored(picked.classes)}<code class="classes">{authored(picked.classes)}</code>{/if}
           </div>
           {#if boards.inside === null}<BreakpointBar badge={reachBadge} theme={themeBadge(themeName)} items={reachItems(breakpoints)} choice={reach} onchoose={(id) => (reach = id)} />{/if}

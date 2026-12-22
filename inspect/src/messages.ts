@@ -701,6 +701,7 @@ export enum ToHost {
   TreeWarm = 'tree-warm',
   TreePeek = 'tree-peek',
   TreeUnpeek = 'tree-unpeek',
+  TreeScope = 'tree-scope',
   EmailAnswer = 'email-answer'
 }
 
@@ -1080,6 +1081,7 @@ export enum ToView {
   TreePreview = 'tree-preview',
   TreeActivity = 'tree-activity',
   TreePeeked = 'tree-peeked',
+  TreeScoped = 'tree-scoped',
   GitPr = 'git-pr',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
@@ -1472,6 +1474,7 @@ export type HostMessage =
   | { kind: ToHost.TreeWarm; paths: string[] }
   | { kind: ToHost.TreePeek; branch: string }
   | { kind: ToHost.TreeUnpeek; paths: string[] }
+  | { kind: ToHost.TreeScope; file: string; paths: string[] }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.VisualShots; change: number; before: string | null; after: string | null }
   | { kind: ToHost.VisualGet; change: number }
@@ -1654,6 +1657,7 @@ export type ViewMessage =
   | { kind: ToView.TreePreview; previews: TreePreview[] }
   | { kind: ToView.TreeActivity; activity: TreeActivity }
   | { kind: ToView.TreePeeked; peeked: TreePeeked }
+  | { kind: ToView.TreeScoped; file: string; scopes: Record<string, string[]> }
   | { kind: ToView.GitPr; view: PrView }
   | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade };
 

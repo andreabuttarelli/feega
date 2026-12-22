@@ -9,7 +9,7 @@ export const worktrees = $state<{ open: boolean; switcher: boolean; follow: bool
 
 export const activity = $state<{ latest: Record<string, TreeActivity> }>({ latest: {} });
 
-export const trees = $state<{ view: TreesView | null; note: TreeNote | null; review: TreeReview | null; previews: TreePreview[]; compare: CompareOpen | null; peeked: Record<string, TreePeeked> }>({ view: null, note: null, review: null, previews: [], compare: null, peeked: {} });
+export const trees = $state<{ view: TreesView | null; note: TreeNote | null; review: TreeReview | null; previews: TreePreview[]; compare: CompareOpen | null; peeked: Record<string, TreePeeked>; scopes: Record<string, string[]> }>({ view: null, note: null, review: null, previews: [], compare: null, peeked: {}, scopes: {} });
 
 export const currentBranch = (): string => trees.view?.trees.find((tree) => tree.current)?.branch ?? FALLBACK_BRANCH;
 
@@ -34,6 +34,10 @@ export function treesHeard(message: ViewMessage) {
   }
   if (message.kind === ToView.TreePeeked) {
     trees.peeked = { ...trees.peeked, [message.peeked.branch]: message.peeked };
+    return;
+  }
+  if (message.kind === ToView.TreeScoped) {
+    trees.scopes = message.scopes;
     return;
   }
   if (message.kind === ToView.TreeActivity) {

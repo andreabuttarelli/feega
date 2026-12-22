@@ -2653,6 +2653,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.TreeWarm]: (m) => treesNow.warm(m.paths),
     [ToHost.TreePeek]: (m) => guarded(Reason.Worktree, () => treesNow.peek(m.branch)),
     [ToHost.TreeUnpeek]: (m) => treesNow.unpeek(m.paths),
+    [ToHost.TreeScope]: (m) => treesNow.scope(m.file, m.paths),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,

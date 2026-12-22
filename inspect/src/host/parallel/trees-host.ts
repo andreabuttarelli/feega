@@ -5,6 +5,7 @@ import type { GitRun } from '../git-panel';
 import type { ChatFact } from './chat-match';
 import type { Previews } from './previews';
 import { treeReview, type Result } from './review';
+import { scopeOf } from './import-scope';
 import { treesView } from './trees-view';
 
 export type TreesPorts = {
@@ -97,6 +98,11 @@ export function treesHost(ports: TreesPorts) {
     }
   }
 
+  async function scope(file: string, paths: string[]) {
+    const scopes = Object.fromEntries(await Promise.all(paths.map(async (path) => [path, await scopeOf(path, file)] as const)));
+    await post({ kind: ToView.TreeScoped, file, scopes });
+  }
+
   const warm = (paths: string[]) => void Promise.all(paths.map((path) => previews.ensure(path)));
 
   return {
@@ -108,6 +114,7 @@ export function treesHost(ports: TreesPorts) {
     discard: (path: string, force: boolean) => inTurn(() => discard(path, force)),
     peek: (branch: string) => inTurn(() => peek(branch)),
     unpeek: (paths: string[]) => inTurn(() => unpeek(paths)),
+    scope: (file: string, paths: string[]) => inTurn(() => scope(file, paths)),
     compare: warm,
     warm
   };
