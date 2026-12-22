@@ -214,7 +214,6 @@ export interface Transport {
   retry(threadId: string): Promise<void>;
   rename(threadId: string, title: string): Promise<void>;
   remove(threadId: string): Promise<void>;
-  viewing(chats: string[], focused: boolean): Promise<void>;
   detail(onChange: (level: string) => void): Unsubscribe;
   setDetail(level: string): Promise<void>;
   roster(): Promise<Roster>;

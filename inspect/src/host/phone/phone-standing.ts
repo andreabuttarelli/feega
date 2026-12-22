@@ -29,7 +29,6 @@ const MAX_TEXT = 100_000;
 const MAX_CONTEXT = 20_000;
 const MAX_TITLE = 200;
 const MAX_FILES = 10;
-const MAX_VIEWED = 20;
 const MAX_QUERY = 100;
 const MAX_ID = 200;
 const SAFE_ID = /^[\w.:-]+$/;
@@ -104,9 +103,6 @@ const queueEdit: Said = (message) => (isShort(message.text, MAX_TEXT) && isText(
 
 const rename: Said = (message) => (isText(message.chat) && isShort(message.title, MAX_TITLE) && message.title.trim() !== '' ? pick(message, ['kind', 'chat', 'title']) : null);
 
-const viewing: Said = (message) =>
-  Array.isArray(message.chats) && message.chats.length <= MAX_VIEWED && message.chats.every((chat) => isShort(chat, MAX_ID) && SAFE_ID.test(chat)) && typeof message.focused === 'boolean' ? pick(message, ['kind', 'chats', 'focused']) : null;
-
 const find: Said = (message) => (isShort(message.query, MAX_QUERY) && isTextOrAbsent(message.request) ? pick(message, ['kind', 'query', 'request']) : null);
 
 const boardList: Said = (message) => ((message.ask as Wire | undefined)?.op === BOARD_READ && typeof message.id === 'number' ? { kind: message.kind, id: message.id, ask: { op: BOARD_READ } } : null);
@@ -136,7 +132,6 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'ai-queue-edit': queueEdit,
     'ai-rename': rename,
     'ai-delete': textFields(['chat']),
-    viewing,
     'files-find': find,
     boards: boardList,
     'import-list': passing,

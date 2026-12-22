@@ -141,16 +141,6 @@ export class Hub implements Transport {
     return source.transport.remove(local);
   }
 
-  async viewing(chats: string[], focused: boolean): Promise<void> {
-    await Promise.all(
-      this.sources.map((source) => {
-        const mine = chats.flatMap((chat) => (chat.startsWith(`${source.id}${SEPARATOR}`) ? [chat.slice(source.id.length + 1)] : []));
-
-        return source.transport.viewing(mine, focused);
-      })
-    );
-  }
-
   detail(onChange: (level: string) => void): Unsubscribe {
     const stops = this.sources.map((source) => source.transport.detail(onChange));
 

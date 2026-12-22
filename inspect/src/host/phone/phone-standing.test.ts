@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { phoneHears, phoneMayHear, phoneMaySay, phoneSays } from './phone-standing';
 
-const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete', 'viewing'];
+const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete'];
 const CHAT_SCREENS_HEAR = ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'settings', 'subagents', 'files-found', 'boards-reply', 'import-sessions', 'import-result', 'message-refused'];
 
 describe('what the phone chat screens may send and receive', () => {
@@ -192,23 +192,6 @@ describe('what a phone may do with chats, boards, imports and the file search', 
     expect(phoneSays({ kind: 'ai-queue-edit', id: 'q', text: 'new', chat: 'c' })).toEqual({ kind: 'ai-queue-edit', id: 'q', text: 'new', chat: 'c' });
     expect(phoneSays({ kind: 'ai-queue-edit', id: 'q', text: 'x'.repeat(100_001) })).toBeNull();
     expect(phoneSays({ kind: 'ai-queue-edit', id: 4, text: 'x' })).toBeNull();
-  });
-
-  it('reports the chats on screen and whether the phone is in front', () => {
-    expect(phoneSays({ kind: 'viewing', chats: ['a', 'b'], focused: true })).toEqual({ kind: 'viewing', chats: ['a', 'b'], focused: true });
-    expect(phoneSays({ kind: 'viewing', chats: [], focused: false })).toEqual({ kind: 'viewing', chats: [], focused: false });
-  });
-
-  it('refuses a viewing report that is not a short list of ids and a flag', () => {
-    expect(phoneSays({ kind: 'viewing', chats: 'a', focused: true })).toBeNull();
-    expect(phoneSays({ kind: 'viewing', chats: [1], focused: true })).toBeNull();
-    expect(phoneSays({ kind: 'viewing', chats: ['a b'], focused: true })).toBeNull();
-    expect(phoneSays({ kind: 'viewing', chats: ['a'], focused: 'yes' })).toBeNull();
-    expect(phoneSays({ kind: 'viewing', chats: Array.from({ length: 50 }, (_, i) => `c${i}`), focused: true })).toBeNull();
-  });
-
-  it('drops fields the viewing report does not define', () => {
-    expect(phoneSays({ kind: 'viewing', chats: ['a'], focused: true, extra: 1 })).toEqual({ kind: 'viewing', chats: ['a'], focused: true });
   });
 
   it('renames a chat to a short, non-empty title', () => {

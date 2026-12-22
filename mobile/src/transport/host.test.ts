@@ -497,13 +497,6 @@ describe('everything the desktop thread shows', () => {
     expect(sent).toEqual([{ kind: 'ai-delete', chat: 'c1' }]);
   });
 
-  it('tells the computer which chats are open', async () => {
-    const { link, sent } = fakeLink();
-    await new HostTransport(link).viewing(['c1'], true);
-
-    expect(sent).toEqual([{ kind: 'viewing', chats: ['c1'], focused: true }]);
-  });
-
   it('imports with the agent the person picked', async () => {
     const { link, sent } = fakeLink();
     void new HostTransport(link).importSession({ source: 'claude-code' as never, id: 'x', title: '', at: 0, count: 0, agent: 'claude' }, 'codex');

@@ -259,7 +259,6 @@ export class FixtureTransport implements Transport {
     this.threads = this.threads.filter((thread) => thread.id !== threadId);
   }
 
-  async viewing(): Promise<void> {}
 
   async history(threadId: string): Promise<Item[]> {
     return HISTORY[threadId] ?? [];

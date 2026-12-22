@@ -21,6 +21,7 @@ import { SwipeRow } from './SwipeRow';
 import { useRoster } from './use-crew';
 import { useSeen } from './use-seen';
 
+const SEARCH_MAX_SCALE = 1.2;
 const LIST_POLL_MS = 4000;
 const SETTLE_MS = 500;
 const TAP = 44;
@@ -89,7 +90,7 @@ export function ChatList({ selected, onPick }: Props) {
     <View style={styles.tools}>
       <View style={styles.search}>
         <Search size={16} color={color.text3} />
-        <TextInput style={styles.field} value={query} onChangeText={setQuery} placeholder="Search chats" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} returnKeyType="search" accessibilityLabel="Search chats" />
+        <TextInput style={styles.field} maxFontSizeMultiplier={SEARCH_MAX_SCALE} value={query} onChangeText={setQuery} placeholder="Search chats" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} returnKeyType="search" accessibilityLabel="Search chats" />
         {query !== '' && (
           <Pressable style={styles.clear} onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search">
             <X size={16} color={color.text2} />

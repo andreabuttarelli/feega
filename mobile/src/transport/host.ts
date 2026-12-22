@@ -312,10 +312,6 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'ai-delete', chat: threadId });
   }
 
-  async viewing(chats: string[], focused: boolean): Promise<void> {
-    this.link.send({ kind: 'viewing', chats, focused });
-  }
-
   async retry(threadId: string): Promise<void> {
     this.link.send({ kind: 'ai-retry', chat: threadId });
   }

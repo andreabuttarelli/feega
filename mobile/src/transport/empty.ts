@@ -77,7 +77,6 @@ export class EmptyTransport implements Transport {
     throw new Error(NOT_CONNECTED);
   }
 
-  async viewing(): Promise<void> {}
 
   detail(): Unsubscribe {
     return () => undefined;

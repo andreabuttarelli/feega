@@ -170,7 +170,6 @@ export class OfflineTransport implements Transport {
     throw new Error(UNREACHABLE);
   }
 
-  async viewing(): Promise<void> {}
 
   detail(): Unsubscribe {
     return () => undefined;
