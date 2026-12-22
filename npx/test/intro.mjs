@@ -1,3 +1,5 @@
+import { throughScale } from './aim.mjs';
+
 const ONBOARDING_MS = 10_000;
 const SIGN_IN_WAIT_MS = { darwin: 8000 };
 
@@ -41,28 +43,7 @@ export async function openDesign(page) {
 
 const PAGE_FRAME = '[data-testid=pages-canvas] [data-key$="::desktop"] iframe:not([src*="feega-not-found"])';
 
-const POINTER_ACTIONS = ['click', 'dblclick', 'hover'];
-
-const throughHitLayer = (target) =>
-  new Proxy(target, {
-    get(owner, key) {
-      const value = owner[key];
-      if (POINTER_ACTIONS.includes(key)) {
-        return (options = {}) => value.call(owner, { force: true, ...options });
-      }
-      if (typeof value !== 'function') {
-        return value;
-      }
-
-      return (...args) => {
-        const result = value.apply(owner, args);
-
-        return result && typeof result === 'object' && 'locator' in result ? throughHitLayer(result) : result;
-      };
-    }
-  });
-
-export const pageFrame = (page) => throughHitLayer(page.frameLocator(PAGE_FRAME));
+export const pageFrame = (page) => throughScale(page, page.locator(PAGE_FRAME), page.frameLocator(PAGE_FRAME));
 
 const PATH_ATTEMPT_MS = 5000;
 const PATH_ATTEMPTS = 6;

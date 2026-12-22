@@ -768,7 +768,7 @@ try {
       return;
     }
     await arrow.first().waitFor({ timeout: 10_000 });
-    await arrow.locator('path').first().click({ force: true });
+    await arrow.locator('path').first().click();
     await page.waitForTimeout(800);
     const picked = page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]');
     assert.equal(await picked.count(), 1, 'the icon has its own layer row');

@@ -27,6 +27,7 @@ const SETTINGS = join(mkdtempSync(join(tmpdir(), 'feega-e2e-')), 'settings.json'
 writeFileSync(SETTINGS, JSON.stringify({ 'feegaInspect.autoReplayFlows': false }));
 const ONBOARDING_MS = 3000;
 const COLOUR = '#0078d4';
+const PICK_WAIT_MS = 30_000;
 const DESIGN_LOCK_MS = 3000;
 const DESIGN_CLICK_MS = 5000;
 const DESIGN_FRAMES_MS = 20_000;
@@ -79,23 +80,6 @@ const diffOf = (file) => execFileSync('git', ['-C', APP, 'diff', '--relative', '
 
 const shot = (page, name) => SHOTS && page.screenshot({ path: join(SHOTS, `${name}.png`) });
 
-const PICK_ATTEMPTS = 4;
-const PICK_WAIT_MS = 8000;
-
-async function pickHeading(page, frame, field) {
-  for (let attempt = 1; attempt <= PICK_ATTEMPTS; attempt++) {
-    await frame.locator('h1').first().click();
-    const shown = await field.waitFor({ timeout: PICK_WAIT_MS }).then(() => true, () => false);
-    if (shown) {
-      return;
-    }
-    const rows = await page.locator('[data-row]').evaluateAll((els) => els.map((el) => el.getAttribute('data-row')));
-    console.log(`PICK_LOST attempt ${attempt}; rows: ${rows.join(',')}`);
-  }
-  await shot(page, '2-field-missing');
-  throw new Error(`the pick of the heading never showed its fill after ${PICK_ATTEMPTS} clicks`);
-}
-
 async function reportFailure(page) {
   if (!page) {
     return;
@@ -130,7 +114,8 @@ try {
 
   await page.locator('[data-testid=pages-canvas] iframe[data-ready="true"]').first().waitFor({ timeout: READY_MS });
   const field = page.locator('[data-row="text-fill-0"] input[aria-label="Fill hex"]');
-  await pickHeading(page, frame, field);
+  await frame.locator('h1').first().click();
+  await field.waitFor({ timeout: PICK_WAIT_MS });
   await shot(page, '2-selected');
   assert.deepEqual(changedFiles(), [], 'the app starts clean');
 
