@@ -70,6 +70,6 @@ export default defineConfig({
     ],
     alias: { 'bun:test': 'vitest' },
     exclude: [...configDefaults.exclude, '**/*.dom.test.ts'],
-    setupFiles: ['src/test/no-live-supabase.ts']
+    setupFiles: ['src/test/no-live-supabase.ts', 'src/test/no-host-side-effects.ts']
   }
 });
