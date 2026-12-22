@@ -314,7 +314,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       reply({ type: SCROLLED, y: win.scrollY });
     },
     [SCROLL_SYNC]: () => followScroll(win),
-    [SCROLL_TO]: (request) => scrollToRatio(win, request.ratio),
+    [SCROLL_TO]: (request) => scrollToRatio(win, request),
     [REVEAL]: (request) => revealSource(win, request),
     [TEXT_EDIT]: (request) => mode === Mode.Design && editText(win, targetOf(doc, request), request, reply, unsaved),
     [TEXT_RESTORE]: (request) => restoreText(doc, unsaved, request.source),
@@ -445,8 +445,8 @@ function followScroll(win) {
   }, { passive: true });
 }
 
-function scrollToRatio(win, ratio) {
-  const top = Math.round(ratio * scrollRange(win));
+function scrollToRatio(win, request) {
+  const top = typeof request.y === 'number' ? Math.min(request.y, scrollRange(win)) : Math.round(request.ratio * scrollRange(win));
   scrollApplied.set(win, top);
   win.scrollTo({ top, behavior: 'instant' });
 }

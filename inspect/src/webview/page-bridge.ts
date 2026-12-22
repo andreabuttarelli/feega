@@ -51,7 +51,7 @@ export type PageEvents = {
   links: (paths: string[]) => void;
   step?: (step: StepEvent) => void;
   stepQuiet?: (url: string, viewport: Viewport) => void;
-  scrolled: () => void;
+  scrolled: (y: number) => void;
   tree: (tree: LayerNode[]) => void;
   head?: (head: Record<string, string>) => void;
   palette: (palette: Palette) => void;
@@ -186,7 +186,7 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     if (data?.type === SCROLLED) {
-      on.scrolled();
+      on.scrolled(typeof data.y === 'number' ? data.y : 0);
       return;
     }
     if (data?.type === LOCATION) {

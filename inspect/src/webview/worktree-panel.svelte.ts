@@ -1,8 +1,7 @@
-import { BranchOutcome, ToView, type TreeActivity, type TreePreview, type TreeReview, type TreeRow, type TreesView, type ViewMessage } from '../messages';
+import { BranchOutcome, ToView, type TreeActivity, type TreePreview, type TreeReview, type TreesView, type ViewMessage } from '../messages';
+import type { CompareOpen } from './compare-entry';
 
 export type TreeNote = { outcome: BranchOutcome; text: string; path?: string };
-
-export type CompareTarget = { base: TreeRow; tree: TreeRow };
 
 const FALLBACK_BRANCH = 'main';
 
@@ -10,7 +9,7 @@ export const worktrees = $state<{ open: boolean; switcher: boolean; follow: bool
 
 export const activity = $state<{ latest: Record<string, TreeActivity> }>({ latest: {} });
 
-export const trees = $state<{ view: TreesView | null; note: TreeNote | null; review: TreeReview | null; previews: TreePreview[]; compare: CompareTarget | null }>({ view: null, note: null, review: null, previews: [], compare: null });
+export const trees = $state<{ view: TreesView | null; note: TreeNote | null; review: TreeReview | null; previews: TreePreview[]; compare: CompareOpen | null }>({ view: null, note: null, review: null, previews: [], compare: null });
 
 export const currentBranch = (): string => trees.view?.trees.find((tree) => tree.current)?.branch ?? FALLBACK_BRANCH;
 

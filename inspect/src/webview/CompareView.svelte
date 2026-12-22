@@ -19,7 +19,7 @@
   const treePreview = $derived(previewOf(target.tree.path));
   const review = $derived(trees.review && trees.review.path === target.tree.path ? trees.review : null);
 
-  let shared = $state(route);
+  let shared = $state(trees.compare?.route ?? route);
   let diffing = $state(false);
   let measuring = $state(false);
   let measured = $state<{ share: number; changed: number } | null>(null);
@@ -39,6 +39,23 @@
   function follow(frame: HTMLIFrameElement | undefined) {
     const origin = originOf(frame);
     origin && frame?.contentWindow?.postMessage({ type: SCROLL_SYNC }, origin);
+  }
+
+  const PLACE_AFTER_MS = [0, 400, 1200];
+
+  function place(frame: HTMLIFrameElement | undefined) {
+    const origin = originOf(frame);
+    const y = target.scrollY;
+    if (!origin || !y) {
+      return;
+    }
+
+    PLACE_AFTER_MS.forEach((wait) => setTimeout(() => frame?.contentWindow?.postMessage({ type: SCROLL_TO, y }, origin), wait));
+  }
+
+  function loaded(frame: HTMLIFrameElement | undefined) {
+    follow(frame);
+    place(frame);
   }
 
   function heard(event: MessageEvent) {
@@ -161,7 +178,7 @@
             <iframe
               title={pane.row.branch}
               src={urlOf(pane.preview?.url)}
-              onload={() => follow(frameOf(pane.side))}
+              onload={() => loaded(frameOf(pane.side))}
               data-testid="compare-frame"
             ></iframe>
           {/if}

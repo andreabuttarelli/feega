@@ -26,7 +26,7 @@ Open a worktree whose agent is running and the canvas shows its app, live. Each 
 - A strip at the top of the canvas shows the agent's latest step and the file it is editing. It fades 20 seconds after the last step.
 - Edits land in the preview through hot reload as the agent saves them, and the changed element gets a brief outline on the canvas card.
 - **Follow** in the strip moves the canvas to the page the agent is editing.
-- The branch pill at the top left opens a quick switcher: every worktree with a live dot for working agents, the last step, and a small live preview. Press `Alt+[` or `Alt+]` to cycle through the worktrees.
+- The branch pill at the top left opens a quick switcher: every worktree with a live dot for working agents, the last step, and a small live preview. Press `Alt+[` or `Alt+]` to cycle through the worktrees, and `Alt+C` to compare.
 
 ## New agent task
 
@@ -34,7 +34,16 @@ Press **+**, type what the agent should do and press **Start agent**. Feega crea
 
 ## Compare
 
-Press the compare icon on a worktree. The canvas shows the base and the worktree side by side, with the branch named on each side. Both previews start on demand.
+There are four ways in. Compare shows the branch you are on and another one side by side, with the branch named on each side. Both previews start on demand, and an already running preview is reused.
+
+- The compare icon on a row of the worktrees panel.
+- The compare icon that appears when you hover a row in the branch switcher, or focus it with the keyboard.
+- The compare icon in the bottom bar, next to the design tools. On a worktree it compares that worktree with main. On main with one other worktree it compares with that one. With several it opens a list, the most recently active first. It is hidden when the project has no worktrees, and in a narrow window it moves into the **More** menu. Click it again to close Compare.
+- **Alt+C**, which opens and closes Compare the same way as the bottom bar icon.
+
+When you are viewing a worktree, the live strip and the **Following** bar also offer **Compare with main**.
+
+Compare opens on the page you are looking at, at the same scroll position. Closing it, with the close button, **Esc** or **Alt+C**, leaves the editor as it was: same mode, page, scroll and selection.
 
 - Route and scroll are synced: navigate or scroll one side and the other follows. Edit the **Route** field to jump both.
 - **Pixel diff** screenshots both sides and marks the changed pixels in red over a faded copy of the worktree, with the share of pixels that changed.

@@ -137,6 +137,7 @@ proceed. Styles stay single-element: the Properties controls apply to one elemen
 | Enter / Shift+Enter | Select the child / the parent |
 | Tab / Shift+Tab | Select the next / the previous sibling |
 | F | Open the component of the selection in its own tab |
+| Alt+C | Compare the worktree you are in with another one (needs git worktrees) |
 | Esc | Close the component tab, otherwise select the parent, which also ends a multi-selection |
 
 ## Focus a component

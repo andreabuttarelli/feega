@@ -105,7 +105,7 @@
   import { dataEntry, humanChange, inOrder, type Entry } from './content-changes';
   import { CollectionKind, PREVIEW_MIN_PX, canTogglePreview, previewFits, previewOf as cmsPreviewOf, selectionAfterViews, togglePreview, touchesEntries, type CmsSelection, type PreviewChoice } from './cms';
   import { FormKind, Patch, Viewer, fieldItems, formItems, sectionsOf, type FormItem, type Sibling } from './page-form';
-  import { AiState, Hold, type EditAsk } from '../messages';
+  import { AiState, Hold, type EditAsk, type TreeRow } from '../messages';
   import type { FormMessage } from '@feega/site-text/form-messages';
   import type { Layout as WorkspaceLayout, Project } from '../host/workspace-model';
   import { formMessageEdits, formMessageItems } from './form-message-items';
@@ -232,6 +232,9 @@ import { canvasSurface } from './canvas-surface';
   import BranchesButton from './BranchesButton.svelte';
   import { activity as treeActivity, currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
   import WorktreeSwitcher from './WorktreeSwitcher.svelte';
+  import CompareButton from './CompareButton.svelte';
+  import { BarCompare, COMPARE_KEY_LABEL, barCompareOf, isCompareKey, pairOf, restoreOf, type CompareTarget } from './compare-entry';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
   import LiveStrip from './LiveStrip.svelte';
   import { followed, isLive, neighbour, stepOf, switchable } from './worktree-switch';
   import CompareView from './CompareView.svelte';
@@ -1593,6 +1596,60 @@ import { canvasSurface } from './canvas-surface';
   });
   const treeNow = $derived(treesState.view?.trees.find((tree) => tree.current)?.path ?? null);
   const treeItem = $derived(treeNow ? (treeActivity.latest[treeNow] ?? null) : null);
+  const barCompare = $derived(barCompareOf(treesState.view, treeActivity.latest));
+  const mainTarget = $derived(barCompare.kind === BarCompare.Direct && barCompare.target.tree.current ? barCompare.target : null);
+  const NARROW_BAR_PX = 480;
+  const COMPARE_PROBE_MS = 250;
+  let liveScrollY = 0;
+  let scrollProbe: ((y: number) => void) | null = null;
+
+  const probeScroll = () =>
+    new Promise<number>((resolve) => {
+      const timer = setTimeout(() => ((scrollProbe = null), resolve(liveScrollY)), COMPARE_PROBE_MS);
+      scrollProbe = (y) => (clearTimeout(timer), (scrollProbe = null), resolve(y));
+      bridge.scroll(0, 0);
+    });
+
+  async function openCompare(target: CompareTarget) {
+    const scrollY = await probeScroll();
+    treesState.compare = { ...target, route: shownRoute, scrollY, was: { mode: editorMode, route: shownRoute, scrollY } };
+  }
+
+  function closeCompare() {
+    const was = treesState.compare?.was;
+    treesState.compare = null;
+    if (!was) {
+      return;
+    }
+
+    const moved = restoreOf(was, { mode: editorMode, route: shownRoute, scrollY: liveScrollY });
+    moved.mode && setEditorMode(moved.mode as EditorMode);
+    moved.scrollY !== undefined && bridge.scroll(0, moved.scrollY - liveScrollY);
+  }
+
+  function toggleCompare() {
+    if (treesState.compare) {
+      closeCompare();
+      return;
+    }
+    if (barCompare.kind === BarCompare.Direct) {
+      void openCompare(barCompare.target);
+      return;
+    }
+
+    const here = treesState.view?.trees.find((row) => row.current);
+    const target = barCompare.kind === BarCompare.Menu && here ? pairOf(here, barCompare.rows[0]) : null;
+    target && void openCompare(target);
+  }
+
+  function compareWith(row: TreeRow) {
+    const here = treesState.view?.trees.find((each) => each.current);
+    const target = here ? pairOf(here, row) : null;
+    target && void openCompare(target);
+  }
+
+  const narrowBar = $derived(viewW - leftPx - barPx < NARROW_BAR_PX);
+  const compareInMore = $derived(inBottom(BottomItem.Compare) && narrowBar && barCompare.kind !== BarCompare.Hidden);
   const othersLive = $derived(switchable(treesState.view).some((row) => !row.current && isLive(row, ai.chats)));
   const HMR_SETTLE_MS = 700;
   let changeSeen = 0;
@@ -1821,7 +1878,9 @@ import { canvasSurface } from './canvas-surface';
       }
     },
     palette: (p) => (palette = p),
-    scrolled: () => {
+    scrolled: (y) => {
+      liveScrollY = y;
+      scrollProbe?.(y);
       hover = null;
       refresh();
     },
@@ -4803,6 +4862,15 @@ import { canvasSurface } from './canvas-surface';
     if (escapeHeldByLayer(e)) {
       return;
     }
+    if (isCompareKey(e) && !typing(e)) {
+      e.preventDefault();
+      toggleCompare();
+      return;
+    }
+    if (treesState.compare) {
+      e.key === 'Escape' && closeCompare();
+      return;
+    }
     const step = stepOf(e);
     if (step !== null && !typing(e)) {
       e.preventDefault();
@@ -4929,8 +4997,8 @@ import { canvasSurface } from './canvas-surface';
     <div class="tb-left">
     <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
     <div class="pill-wrap">
-    <button type="button" class="branch-pill" title="Switch worktree (⌥[ ⌥])" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.switcher} onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{currentBranch()}</span>{#if othersLive}<i class="pill-live" data-testid="pill-live"></i>{/if}</button>
-    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} />{/if}
+    <button type="button" class="branch-pill" title="Switch worktree (⌥[ ⌥]). Compare ({COMPARE_KEY_LABEL})" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.switcher} onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{currentBranch()}</span>{#if othersLive}<i class="pill-live" data-testid="pill-live"></i>{/if}</button>
+    {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} />{/if}
     </div>
     </div>
     {#if shown === ViewKind.PagesCanvas && pageFocus === null && boards.open === null}<div class="tb-flows"><FlowsDeviceSwitch mode={deviceModeOf(deviceChoice.chosen, flows.state.flows)} onmode={(next) => (deviceChoice.chosen = next)} /><button type="button" class="tb-record" title="Record a flow: use the page, Feega draws each step" data-testid="canvas-record" onclick={recordFlow}><span class="rec" aria-hidden="true"></span>Record flow</button></div>{/if}
@@ -5020,7 +5088,7 @@ import { canvasSurface } from './canvas-surface';
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view" class:docked={barDocked}>
-    <LiveStrip item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
+    <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && pane !== Pane.Preview}<button type="button" class="peek" aria-label="Back to the preview" data-testid="phone-peek" onclick={() => showPane(tapOutside(pane))}></button>{/if}
     {#if phone && sheet === Sheet.Open}<button type="button" class="sheet-scrim" aria-label="Close" data-testid="sheet-scrim" onclick={() => (sheet = Sheet.Closed)}></button>{/if}
@@ -5200,15 +5268,16 @@ import { canvasSurface } from './canvas-surface';
       </div>
     </div>
     {#if bottomPanel !== BottomPanel.None && inBottom(ITEM_OF_PANEL[bottomPanel])}{@const Panel = BOTTOM_PANELS[bottomPanel]}<div class="bottom-panel" data-testid="bottom-panel"><Panel /></div>{/if}
-    <footer class="strip" class:docked={barDocked} data-testid="strip">
+    <footer class="strip" class:docked={barDocked} class:over-compare={treesState.compare !== null} data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask</span></button>{/if}
       {#if inBottom(BottomItem.DesignSwitch)}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
+      {#if inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden}<CompareButton entry={barCompare} open={treesState.compare !== null} onopen={(target) => void openCompare(target)} onclose={closeCompare} />{/if}
       {#if inBottom(BottomItem.Undo) || inBottom(BottomItem.Redo)}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
       {#if inBottom(BottomItem.Redo)}<button type="button" class="icon" title="Redo (⇧⌘Z)" disabled={!canRedo} onclick={() => toHost({ kind: ToHost.Redo })}><Redo2 size={13} /></button>{/if}
-      {#if inBottom(BottomItem.Motion) || inBottom(BottomItem.Warnings) || inBottom(BottomItem.Logs)}
+      {#if inBottom(BottomItem.Motion) || inBottom(BottomItem.Warnings) || inBottom(BottomItem.Logs) || compareInMore}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger class={`more-toggle${motionOn || !warningsOn || logs.open ? " on" : ""}`} title="More" aria-label="More" data-testid="more-toggle">
           <Ellipsis size={13} />
@@ -5216,6 +5285,15 @@ import { canvasSurface } from './canvas-surface';
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content class="dropdown-menu" side="top" sideOffset={8} data-testid="more-menu">
+            {#if compareInMore}
+              {#if treesState.compare}
+                <DropdownMenu.Item class="dropdown-item" data-testid="compare-more" aria-checked="true" onSelect={closeCompare}><Columns2 size={13} /><span>Compare</span><Tick size={13} /></DropdownMenu.Item>
+              {:else if barCompare.kind === BarCompare.Direct}
+                <DropdownMenu.Item class="dropdown-item" data-testid="compare-more" onSelect={() => void openCompare(barCompare.target)}><Columns2 size={13} /><span>Compare with {barCompare.target.base.current ? barCompare.target.tree.branch : barCompare.target.base.branch}</span></DropdownMenu.Item>
+              {:else if barCompare.kind === BarCompare.Menu}
+                {#each barCompare.rows as row (row.branch)}<DropdownMenu.Item class="dropdown-item" data-testid="compare-more" onSelect={() => compareWith(row)}><Columns2 size={13} /><span>Compare with {row.branch}</span></DropdownMenu.Item>{/each}
+              {/if}
+            {/if}
             {#if inBottom(BottomItem.Motion)}<DropdownMenu.Item class="dropdown-item" data-testid="motion-toggle" aria-checked={motionOn} onSelect={toggleMotion}><Clapperboard size={13} /><span>Motion</span>{#if motionOn}<Tick size={13} />{/if}</DropdownMenu.Item>{/if}
             {#if inBottom(BottomItem.Warnings)}<DropdownMenu.Item class="dropdown-item" data-testid="warnings-toggle" aria-checked={warningsOn} onSelect={() => (warningsOn = !warningsOn)}><TriangleAlert size={13} /><span>Warnings</span>{#if warningsOn}<Tick size={13} />{/if}</DropdownMenu.Item>{/if}
             {#if inBottom(BottomItem.Logs)}<DropdownMenu.Item class="dropdown-item" data-testid="logs-toggle" aria-checked={logs.open} onSelect={() => openLogs(!logs.open)}><TerminalIcon size={13} /><span>Logs</span>{#if logs.open}<Tick size={13} />{/if}{#if logs.unseen}<span class="badge inline">{logs.unseen > 99 ? '99+' : logs.unseen}</span>{/if}</DropdownMenu.Item>{/if}
@@ -5410,7 +5488,7 @@ import { canvasSurface } from './canvas-surface';
 </main>
 <div class="win-gap" style:width="{wins.insets.right}px" aria-hidden="true"></div>
 <ChatWindows windows={wins} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
-<WorktreeFrame entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
+<WorktreeFrame oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
 </div>
 
 {#if worktrees.open}
@@ -5418,7 +5496,7 @@ import { canvasSurface } from './canvas-surface';
 {/if}
 
 {#if treesState.compare}
-  <CompareView {route} onclose={() => (treesState.compare = null)} />
+  <CompareView {route} onclose={closeCompare} />
 {/if}
 
 {#if swipe.open}
@@ -6366,6 +6444,10 @@ import { canvasSurface } from './canvas-surface';
     gap: 6px;
     padding: 4px;
     transform: translateX(-50%);
+  }
+
+  .strip.over-compare {
+    z-index: 30;
   }
 
   .strip.docked {

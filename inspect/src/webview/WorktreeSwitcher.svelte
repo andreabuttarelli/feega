@@ -1,13 +1,15 @@
 <script lang="ts">
   import GitBranch from '@lucide/svelte/icons/git-branch';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
   import WorkingDot from './WorkingDot.svelte';
   import { toHost } from './host';
   import { ai } from './ai-state.svelte';
-  import { activity, trees } from './worktree-panel.svelte';
+  import { activity, currentBranch, trees } from './worktree-panel.svelte';
+  import { COMPARE_KEY_LABEL } from './compare-entry';
   import { isLive, switchable, thumbOf } from './worktree-switch';
   import { ToHost, type TreeRow } from '../messages';
 
-  let { onclose }: { onclose: () => void } = $props();
+  let { onclose, oncompare }: { onclose: () => void; oncompare?: (row: TreeRow) => void } = $props();
 
   const THUMB_WIDTH = 1280;
   const THUMB_HEIGHT = 800;
@@ -43,6 +45,11 @@
     row.path && !row.current && toHost({ kind: ToHost.TreeOpen, path: row.path });
   }
 
+  function compare(row: TreeRow) {
+    onclose();
+    oncompare?.(row);
+  }
+
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.stopPropagation();
@@ -55,10 +62,11 @@
 
 <button type="button" class="scrim" aria-label="Close worktrees" data-testid="switcher-scrim" onclick={onclose}></button>
 <section class="switcher" data-testid="worktree-switcher" aria-label="Switch worktree">
-  <header><span>Worktrees</span><kbd title="Next and previous worktree">⌥[ ⌥]</kbd></header>
+  <header><span>Worktrees</span><kbd title="Next and previous worktree. {COMPARE_KEY_LABEL} compares with {currentBranch()}">⌥[ ⌥]  {COMPARE_KEY_LABEL}</kbd></header>
   {#each rows as row (row.branch)}
     {@const url = thumbs.includes(row.path ?? '') ? thumbOf(trees.previews, row.path) : null}
     {@const doing = row.path ? activity.latest[row.path] : undefined}
+    <div class="item">
     <button type="button" class="row" class:current={row.current} data-testid="switcher-row" data-branch={row.branch} data-live={isLive(row, ai.chats) ? 'on' : 'off'} onclick={() => pick(row)}>
       <span class="thumb" use:visible={row.path ?? ''} data-testid="switcher-thumb">
         {#if url}<iframe title="{row.branch} preview" src={url} tabindex="-1" loading="lazy" style={`width:${THUMB_WIDTH}px;height:${THUMB_HEIGHT}px;transform:scale(${THUMB_SCALE})`}></iframe>{:else}<GitBranch size={14} />{/if}
@@ -68,6 +76,8 @@
         <span class="sub">{doing ? doing.what : row.current ? 'You are here' : (row.chats[0]?.title ?? (isLive(row, ai.chats) ? 'Agent working' : 'No agent'))}</span>
       </span>
     </button>
+    {#if oncompare && !row.current && row.path}<button type="button" class="cmp" aria-label="Compare {row.branch} with {currentBranch()}" title="Compare with {currentBranch()}" data-testid="switcher-compare" data-branch={row.branch} onclick={() => compare(row)}><Columns2 size={14} /></button>{/if}
+    </div>
   {/each}
 </section>
 
@@ -126,6 +136,39 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+
+  .item {
+    position: relative;
+  }
+
+  .cmp {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-panel);
+    color: var(--ui-text-2);
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .item:hover .cmp,
+  .cmp:focus-visible {
+    opacity: 1;
+  }
+
+  .cmp:hover,
+  .cmp:focus-visible {
+    background: var(--ui-input);
+    color: var(--ui-text);
   }
 
   .row:hover {

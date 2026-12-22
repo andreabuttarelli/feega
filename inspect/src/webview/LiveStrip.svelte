@@ -4,9 +4,9 @@
   import WorkingDot from './WorkingDot.svelte';
   import { STRIP_MS } from './worktree-switch';
 
-  type Props = { item: TreeActivity | null; branch: string; follow: boolean; ontoggle: () => void };
+  type Props = { item: TreeActivity | null; branch: string; follow: boolean; ontoggle: () => void; oncompare?: () => void };
 
-  let { item, branch, follow, ontoggle }: Props = $props();
+  let { item, branch, follow, ontoggle, oncompare }: Props = $props();
 
   const TICK_MS = 1000;
 
@@ -24,6 +24,7 @@
     <span class="branch" data-testid="live-strip-branch">{branch}</span>
     <span class="what" data-testid="live-strip-what">{item.what}</span>
     {#if fileNote}<span class="file" data-testid="live-strip-file">{fileNote}</span>{/if}
+    {#if oncompare}<button type="button" class="follow" data-testid="live-compare" title="Compare with main" onclick={oncompare}>Compare with main</button>{/if}
     <button type="button" class="follow" class:on={follow} aria-pressed={follow} data-testid="live-follow" title="Open the page the agent is editing" onclick={ontoggle}>Follow</button>
   </div>
 {/if}

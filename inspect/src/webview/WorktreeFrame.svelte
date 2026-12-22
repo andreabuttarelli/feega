@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { Entered } from '../host/agent-runs/entry';
 
-  let { entered, onback }: { entered: Entered | null; onback: () => void } = $props();
+  let { entered, onback, oncompare }: { entered: Entered | null; onback: () => void; oncompare?: () => void } = $props();
 </script>
 
 {#if entered}
   <div class="border" data-testid="worktree-border" aria-hidden="true"></div>
   <div class="label" data-testid="worktree-label" role="status">
     <span>{entered.following ? `Following ${entered.agent}` : `${entered.agent} · worktree ${entered.label}`}</span>
+    {#if oncompare}<button type="button" data-testid="worktree-compare" onclick={oncompare}>Compare with main</button>{/if}
     <button type="button" data-testid="worktree-back" onclick={onback}>Back to main</button>
   </div>
 {/if}
