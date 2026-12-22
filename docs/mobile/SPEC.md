@@ -1,6 +1,6 @@
 # Feega mobile
 
-Expo / React Native app in `mobile/`. Agents first: chat and Swipes. The editor is out of scope.
+Expo / React Native app in `mobile/`. Chats first, matching the desktop chat 1:1: same items, permission options and diffs, same open and send behaviour. The editor and boards are in the app too, secondary to chats. Swipes sit beside them.
 
 ## Screens
 
@@ -95,7 +95,7 @@ Sent by the server, because the host may be offline. No push before the registry
 
 ## Out of scope
 
-- The editor: canvas, selection, properties bar, CMS, Flows, git, deploy.
+- Phone-specific editor tooling that has no touch form yet (the editor and boards themselves are in scope, after chats): CMS, Flows, git, deploy.
 - Running dev servers or agents on the phone.
 - Tablets and landscape.
 - Store submission and EAS builds.

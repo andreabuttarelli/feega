@@ -18,6 +18,14 @@ const withTool = (items: Item[], item: Extract<Item, { kind: ItemKind.Tool }>): 
   return items.map((i, index) => (index === at ? item : i));
 };
 
+export function withFirst(history: Item[], first: string | null): Item[] {
+  if (first === null || history.some((item) => item.kind === ItemKind.User && item.text === first)) {
+    return history;
+  }
+
+  return [{ kind: ItemKind.User, text: first }, ...history];
+}
+
 export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
   switch (event.kind) {
     case EventKind.Said:
@@ -31,7 +39,7 @@ export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
     case EventKind.Proposal:
       return [...items, { kind: ItemKind.Proposal, proposal: event.proposal }];
     case EventKind.Permission:
-      return [...items, { kind: ItemKind.Permission, id: event.id, title: event.title, options: event.options }];
+      return [...items, { kind: ItemKind.Permission, id: event.id, title: event.title, options: event.options, diffs: event.diffs }];
     case EventKind.Answered:
       return items.filter((item) => !(item.kind === ItemKind.Permission && item.id === event.id));
     case EventKind.Failed:

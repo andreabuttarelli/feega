@@ -26,7 +26,7 @@ export function ThreadHeader({ thread, needsYou }: Props) {
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>{thread.title || thread.agent}</Text>
         <Text style={styles.meta} numberOfLines={1}>
-          {thread.agent} · {thread.project} · <Text style={needsYou || thread.running ? styles.live : undefined}>{state}</Text>
+          {thread.title ? `${thread.agent} · ` : ''}{thread.project} ·<Text style={needsYou || thread.running ? styles.live : undefined}>{state}</Text>
         </Text>
       </View>
     </View>

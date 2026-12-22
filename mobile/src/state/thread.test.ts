@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EventKind, ItemKind, ToolState, type Item } from '../transport/types';
-import { applyEvent } from './thread';
+import { applyEvent, withFirst } from './thread';
 
 const tool = (state: ToolState) => ({ id: 't1', title: 'Edit hero.tsx', state });
 
@@ -44,8 +44,8 @@ describe('permissions in a thread', () => {
 
   it('shows a request and removes it once answered', () => {
     let items: Item[] = [];
-    items = applyEvent(items, { kind: EventKind.Permission, id: 'q1', title: 'Run tests', options });
-    expect(items).toEqual([{ kind: ItemKind.Permission, id: 'q1', title: 'Run tests', options }]);
+    items = applyEvent(items, { kind: EventKind.Permission, id: 'q1', title: 'Run tests', options, diffs: [] });
+    expect(items).toEqual([{ kind: ItemKind.Permission, id: 'q1', title: 'Run tests', options, diffs: [] }]);
 
     items = applyEvent(items, { kind: EventKind.Answered, id: 'q1' });
     expect(items).toEqual([]);
@@ -65,3 +65,21 @@ describe('permissions in a thread', () => {
   });
 });
 
+
+describe('withFirst', () => {
+  const agent: Item = { kind: ItemKind.Agent, text: 'ok' };
+
+  it('puts the first message back when the host snapshot lacks it', () => {
+    expect(withFirst([], 'hello')).toEqual([{ kind: ItemKind.User, text: 'hello' }]);
+    expect(withFirst([agent], 'hello')).toEqual([{ kind: ItemKind.User, text: 'hello' }, agent]);
+  });
+
+  it('does not repeat a first message the snapshot already has', () => {
+    const history: Item[] = [{ kind: ItemKind.User, text: 'hello' }, agent];
+    expect(withFirst(history, 'hello')).toEqual(history);
+  });
+
+  it('leaves history alone for a chat opened from the list', () => {
+    expect(withFirst([agent], null)).toEqual([agent]);
+  });
+});

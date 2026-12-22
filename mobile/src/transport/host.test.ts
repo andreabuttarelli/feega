@@ -57,20 +57,41 @@ describe('HostTransport', () => {
     const pending = transport.listThreads();
 
     expect(sent).toEqual([{ kind: 'ai-list' }]);
-    hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: 'pricing', title: 'Cut clicks', updatedAt: 5, running: true }] });
+    hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: 'designer', cwd: '/Users/ada/code/feega-site', title: 'Cut clicks', updatedAt: 5, running: true }] });
 
-    expect(await pending).toEqual([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'pricing' }]);
+    expect(await pending).toEqual([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site' }]);
+  });
+
+  it('does not mistake the team agent for the project', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).listThreads();
+    hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: 'designer', title: 'T', updatedAt: 1, running: false }] });
+
+    expect((await pending)[0].project).toBe('');
+  });
+
+  it('asks to open a chat with a request id that is its own', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).history('c1');
+    const [open] = sent;
+
+    expect(open.request).toMatch(/^phone-/);
+    hear({ kind: 'ai-chat', chat: 'c1', request: 'request-1', items: [] });
+    hear({ kind: 'ai-chat', chat: 'c1', request: open.request, items: [{ kind: 'user', text: 'hi' }] });
+
+    expect(await pending).toEqual([{ kind: 'user', text: 'hi' }]);
   });
 
   it('opens a chat and maps its items', async () => {
     const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).history('c1');
 
-    expect(sent).toEqual([{ kind: 'ai-open', chat: 'c1' }]);
+    expect(sent).toEqual([{ kind: 'ai-open', chat: 'c1', request: expect.stringMatching(/^phone-/) }]);
     hear({ kind: 'ai-chat', chat: 'other', items: [] });
     hear({
       kind: 'ai-chat',
       chat: 'c1',
+      request: sent[0].request,
       items: [
         { kind: 'user', text: 'hi', context: null },
         { kind: 'agent', text: 'hello' },
@@ -141,12 +162,12 @@ describe('chat parity with the editor', () => {
   const permission = { kind: 'permission', id: 'q1', tool: { id: 't', title: 'Run npm test', kind: 'execute', status: 'pending', diffs: [] }, options: [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }] };
 
   it('opens a chat with a waiting permission, an error and a note', async () => {
-    const { link, hear } = fakeLink();
+    const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).history('c1');
-    hear({ kind: 'ai-chat', chat: 'c1', items: [permission, { kind: 'error', text: 'Rate limited' }, { kind: 'note', text: 'Stopped' }] });
+    hear({ kind: 'ai-chat', chat: 'c1', request: sent[0].request, items: [permission, { kind: 'error', text: 'Rate limited' }, { kind: 'note', text: 'Stopped' }] });
 
     expect(await pending).toEqual([
-      { kind: ItemKind.Permission, id: 'q1', title: 'Run npm test', options: [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }] },
+      { kind: ItemKind.Permission, id: 'q1', title: 'Run npm test', options: [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }], diffs: [] },
       { kind: ItemKind.Error, text: 'Rate limited' },
       { kind: ItemKind.Note, text: 'Stopped' }
     ]);
@@ -158,7 +179,17 @@ describe('chat parity with the editor', () => {
     new HostTransport(link).watch('c1', (event) => seen.push(event));
     hear({ kind: 'ai-event', chat: 'c1', event: { ...permission, kind: 'permission' } });
 
-    expect(seen).toEqual([{ kind: EventKind.Permission, id: 'q1', title: 'Run npm test', options: permission.options }]);
+    expect(seen).toEqual([{ kind: EventKind.Permission, id: 'q1', title: 'Run npm test', options: permission.options, diffs: [] }]);
+  });
+
+  it('carries the diff and every option the agent offers', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).history('c1');
+    const options = [{ id: 'once', name: 'Allow once', allows: true }, { id: 'always', name: 'Always allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
+    const edit = { kind: 'permission', id: 'q2', tool: { id: 't', title: 'Edit a.ts', kind: 'edit', status: 'pending', diffs: [{ path: 'a.ts', before: 'old', after: 'new' }] }, options };
+    hear({ kind: 'ai-chat', chat: 'c1', request: sent[0].request, items: [edit] });
+
+    expect(await pending).toEqual([{ kind: ItemKind.Permission, id: 'q2', title: 'Edit a.ts', options, diffs: [{ path: 'a.ts', before: 'old', after: 'new' }] }]);
   });
 
   it('reports a failed run and a notice as items', () => {

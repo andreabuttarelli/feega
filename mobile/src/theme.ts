@@ -43,4 +43,4 @@ export const face = {
   mono: 'FragmentMono-Regular'
 } as const;
 
-export const MONO ='Menlo, ui-monospace, SFMono-Regular, monospace';
+export const MONO = 'FragmentMono-Regular';

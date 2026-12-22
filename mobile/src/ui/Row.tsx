@@ -2,6 +2,7 @@ import { Check, CircleAlert, LoaderCircle, ShieldQuestion } from 'lucide-react-n
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ItemKind, ToolState, type Item, type PermissionOption } from '../transport/types';
 import { color, font, radius, space } from '../theme';
+import { DiffBlock } from './DiffBlock';
 import { Markdown } from './Markdown';
 import { ProposalCard } from './ProposalCard';
 import { Spin } from './Spin';
@@ -19,9 +20,7 @@ const TOOL_ICON: Record<ToolState, () => React.ReactNode> = {
 
 type Props = { item: Item; onAnswer?: (permissionId: string, optionId: string | null) => void };
 
-const allowOf = (options: PermissionOption[]) => options.find((option) => option.allows);
-
-const rejectOf = (options: PermissionOption[]) => options.find((option) => !option.allows);
+const firstAllow = (options: PermissionOption[]) => options.find((option) => option.allows);
 
 export function Row({ item, onAnswer }: Props) {
   switch (item.kind) {
@@ -57,13 +56,15 @@ export function Row({ item, onAnswer }: Props) {
             <Text style={styles.askLabel}>The agent asks to</Text>
           </View>
           <Text style={styles.askTitle}>{item.title}</Text>
+          {item.diffs.map((diff) => (
+            <DiffBlock key={diff.path} diff={diff} />
+          ))}
           <View style={styles.askButtons}>
-            <Pressable style={[styles.ask, styles.reject]} accessibilityRole="button" accessibilityLabel="Reject" onPress={() => onAnswer?.(item.id, rejectOf(item.options)?.id ?? null)}>
-              <Text style={styles.rejectText}>Reject</Text>
-            </Pressable>
-            <Pressable style={[styles.ask, styles.allow]} accessibilityRole="button" accessibilityLabel="Allow" onPress={() => onAnswer?.(item.id, allowOf(item.options)?.id ?? null)}>
-              <Text style={styles.allowText}>Allow</Text>
-            </Pressable>
+            {item.options.map((option) => (
+              <Pressable key={option.id} style={[styles.ask, option === firstAllow(item.options) ? styles.allow : styles.reject]} accessibilityRole="button" accessibilityLabel={option.name} onPress={() => onAnswer?.(item.id, option.id)}>
+                <Text style={option === firstAllow(item.options) ? styles.allowText : styles.rejectText}>{option.name}</Text>
+              </Pressable>
+            ))}
           </View>
         </View>
       );
@@ -91,8 +92,8 @@ const styles = StyleSheet.create({
   askHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   askLabel: { color: color.statusInk, fontSize: font.sm },
   askTitle: { color: color.text, fontSize: font.body, lineHeight: 22 },
-  askButtons: { flexDirection: 'row', gap: space.s2 },
-  ask: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
+  askButtons: { gap: space.s2 },
+  ask: { height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg },
   reject: { backgroundColor: color.tile },
   rejectText: { color: color.text, fontSize: font.body, fontWeight: '600' },
   allow: { backgroundColor: color.primary },

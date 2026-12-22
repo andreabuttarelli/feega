@@ -1,4 +1,4 @@
-import { EventKind, ItemKind, ProposalState, Route, ToolState, Verdict, type Item, type PermissionOption, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type Diff, ItemKind, ProposalState, Route, ToolState, Verdict, type Item, type PermissionOption, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -29,13 +29,15 @@ const stepOf = (tool: Wire): ToolStep => ({ id: tool.id, title: tool.title, stat
 
 const optionsOf = (options: Wire[]): PermissionOption[] => options.map((option) => ({ id: option.id, name: option.name, allows: option.allows }));
 
+const diffsOf = (diffs: Wire[] | undefined): Diff[] => (diffs ?? []).map((diff) => ({ path: diff.path, before: diff.before ?? null, after: diff.after }));
+
 const queueOf = (queue: Wire[]): Queued[] => queue.map((row) => ({ id: row.id, text: row.text, atNextStep: row.atNextStep }));
 
 const ITEM: Record<string, (item: Wire) => Item | null> = {
   user: (item) => ({ kind: ItemKind.User, text: item.text }),
   agent: (item) => ({ kind: ItemKind.Agent, text: item.text }),
   tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool) }),
-  permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options) }),
+  permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs) }),
   error: (item) => ({ kind: ItemKind.Error, text: item.text }),
   note: (item) => ({ kind: ItemKind.Note, text: item.text })
 };
@@ -43,11 +45,18 @@ const ITEM: Record<string, (item: Wire) => Item | null> = {
 const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
   text: (event) => ({ kind: EventKind.Delta, text: event.text }),
   tool: (event) => ({ kind: EventKind.Tool, tool: stepOf(event.tool) }),
-  permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options) }),
+  permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options), diffs: diffsOf(event.tool.diffs) }),
   notice: (event) => ({ kind: EventKind.Notice, text: event.text }),
   done: () => ({ kind: EventKind.Finished }),
   failed: (event) => ({ kind: EventKind.Failed, text: event.reason })
 };
+
+const REQUEST_PREFIX = 'phone-';
+let requested = 0;
+
+const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
+
+const projectOf = (cwd: string | undefined): string => cwd?.split('/').filter(Boolean).at(-1) ?? '';
 
 const BUSY = 'busy';
 const DEFAULT_AGENT = 'claude';
@@ -120,13 +129,15 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: chat.slug ?? '' }))
+        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd) }))
     );
   }
 
   history(threadId: string): Promise<Item[]> {
-    return this.ask({ kind: 'ai-open', chat: threadId }, (message) =>
-      message.kind !== 'ai-chat' || message.chat !== threadId ? undefined : message.items.flatMap((item: Wire) => ITEM[item.kind]?.(item) ?? [])
+    const request = nextRequest();
+
+    return this.ask({ kind: 'ai-open', chat: threadId, request }, (message) =>
+      message.kind !== 'ai-chat' || message.request !== request ? undefined : message.items.flatMap((item: Wire) => ITEM[item.kind]?.(item) ?? [])
     );
   }
 

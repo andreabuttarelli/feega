@@ -17,7 +17,7 @@ import {
 const MINUTE_MS = 60_000;
 const REPLY_STEP_MS = 450;
 
-const NOW = Date.UTC(2026, 11, 20, 10, 0, 0);
+const NOW = Date.now();
 
 const THREADS: Thread[] = [
   { id: 'pricing', agent: 'Claude Code', title: 'Cut the pricing clicks', last: 'One slider replaces three steps. Take a look.', updatedAt: NOW - 3 * MINUTE_MS, running: false, project: 'feega-site' },

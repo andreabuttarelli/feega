@@ -54,6 +54,8 @@ export type Preview = { id: string; title: string; route: string; url: string };
 
 export type PermissionOption = { id: string; name: string; allows: boolean };
 
+export type Diff = { path: string; before: string | null; after: string };
+
 export type Queued = { id: string; text: string; atNextStep: boolean };
 
 export type Proposal = {
@@ -77,7 +79,7 @@ export type Item =
   | { kind: ItemKind.Tool; tool: ToolStep }
   | { kind: ItemKind.Preview; preview: Preview }
   | { kind: ItemKind.Proposal; proposal: Proposal }
-  | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[] }
+  | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
   | { kind: ItemKind.Error; text: string }
   | { kind: ItemKind.Note; text: string };
 
@@ -87,7 +89,7 @@ export type ThreadEvent =
   | { kind: EventKind.Tool; tool: ToolStep }
   | { kind: EventKind.Preview; preview: Preview }
   | { kind: EventKind.Proposal; proposal: Proposal }
-  | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[] }
+  | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
   | { kind: EventKind.Answered; id: string }
   | { kind: EventKind.Failed; text: string }
   | { kind: EventKind.Notice; text: string }
