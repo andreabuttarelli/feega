@@ -1396,13 +1396,24 @@ export function aiChat(deps: AiChatDeps) {
 
   const referenced = (): ImageRef[] => [...chats.values()].flatMap((c) => c.record.items.flatMap(imagesOf));
 
-  async function image(ref: ImageRef) {
+  const IMAGE_RETRY_MS = 400;
+
+  async function lookup(ref: ImageRef) {
     const known = referenced().find((r) => r.hash === ref.hash);
     await Promise.all(saving);
     const picture = known ? await deps.images.read(known) : null;
-    if (picture) {
-      post({ kind: ToView.AiImageData, ...known!, data: picture.data });
+
+    return picture && known ? { known, picture } : null;
+  }
+
+  async function image(ref: ImageRef) {
+    const found = (await lookup(ref)) ?? (await new Promise((done) => setTimeout(done, IMAGE_RETRY_MS)), await lookup(ref));
+    if (found) {
+      post({ kind: ToView.AiImageData, ...found.known, data: found.picture.data });
+
+      return;
     }
+    post({ kind: ToView.AiImageMissing, hash: ref.hash });
   }
 
   async function remove(id: string) {

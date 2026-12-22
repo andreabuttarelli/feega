@@ -3253,6 +3253,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AiChat]: aiHeard,
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
+    [ToView.AiImageMissing]: aiHeard,
     [ToView.AgentRuns]: aiHeard,
     [ToView.Subagents]: aiHeard,
     [ToView.Awake]: backgroundHeard,

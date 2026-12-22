@@ -706,6 +706,8 @@
                 {@const loaded = ai.pictures[image.hash]}
                 {#if loaded}
                   <button type="button" class="sent-image" aria-label="Enlarge image {at + 1}" onclick={() => (zoomed = loaded)}><img src="data:{loaded.mimeType};base64,{loaded.data}" alt="Attached {at + 1}" /></button>
+                {:else if ai.missing[image.hash]}
+                  <span class="sent-image-missing" data-testid="ai-image-missing">picture not available</span>
                 {:else}
                   <span class="sent-image pending" aria-hidden="true"></span>
                 {/if}
@@ -1863,6 +1865,11 @@
     border-radius: var(--ui-radius-sm);
     overflow: hidden;
     cursor: zoom-in;
+  }
+
+  .sent-image-missing {
+    font-size: 11px;
+    opacity: 0.6;
   }
 
   .sent-image.pending {

@@ -229,6 +229,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.AiChat]: Show.Nobody,
   [ToView.AiImagePicked]: Show.Nobody,
   [ToView.AiImageData]: Show.Nobody,
+  [ToView.AiImageMissing]: Show.Nobody,
   [ToView.Visual]: Show.Nobody,
   [ToView.AgentRuns]: Show.Nobody,
   [ToView.Subagents]: Show.Nobody,

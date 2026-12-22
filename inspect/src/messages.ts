@@ -1064,6 +1064,7 @@ export enum ToView {
   AiChat = 'ai-chat',
   AiImagePicked = 'ai-image-picked',
   AiImageData = 'ai-image-data',
+  AiImageMissing = 'ai-image-missing',
   Visual = 'visual',
   AgentRuns = 'agent-runs',
   Subagents = 'subagents',
@@ -1656,6 +1657,7 @@ export type ViewMessage =
   | { kind: ToView.Undone; redo: boolean; label: string; project?: string; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
+  | { kind: ToView.AiImageMissing; hash: string }
   | { kind: ToView.AgentRuns; runs: RunView[] }
   | { kind: ToView.Subagents; subagents: SubagentView[] }
   | { kind: ToView.Awake; machine: string | null }
