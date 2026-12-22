@@ -6,6 +6,7 @@ import { inPieces } from './in-pieces.js';
 import { missingPieces } from './missing-fonts.js';
 import { trackRects } from './track.js';
 import { treeMemo } from './tree-memo.js';
+import { INPUT, INPUT_EVENT, INPUT_ON, SCROLL_KEY, ScrollPhase, pageInput } from './page-input.js';
 import { PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
 import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
@@ -84,6 +85,7 @@ export const TOKEN_SETTLE = 'feega:token:settle';
 export const LINKS = 'feega:links';
 export const EXTERNAL_LINK = 'feega:external-link';
 export const KEY = 'feega:key';
+export { INPUT, INPUT_EVENT, INPUT_ON, SCROLL_KEY };
 export { RECORD, STEP, STEP_QUIET, REPLAY, REPLAYED, OPEN_PATH, PATH_OPENED, CHECK, CHECKED, CHECK_LINKS, LINKS_CHECKED };
 
 export const Mode = { Navigate: 'navigate', Design: 'design' };
@@ -145,6 +147,21 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
 
   let tiedReady = false;
   let tiedTimer = null;
+  const input = pageInput(win, { send: toParent, onscroll: glueOverlays });
+
+  let gliding = false;
+
+  function glueOverlays(phase) {
+    gliding = phase === ScrollPhase.Start;
+    if (gliding) {
+      tracker.hold();
+      return;
+    }
+    tracker.release();
+    toParent({ type: SCROLLED, y: win.scrollY });
+    refreshTree();
+    resting || refreshLinks();
+  }
 
   function checkedNow(answer) {
     stampSources(doc);
@@ -155,11 +172,11 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   function settleTied(answer) {
     win.clearTimeout(tiedTimer);
     tiedTimer = win.setTimeout(() => {
-      if (resting) {
+      if (resting || gliding) {
         settleTied(answer);
         return;
       }
-      const run = () => (resting ? settleTied(answer) : ((tiedReady = true), checkedNow(answer)));
+      const run = () => (resting || gliding ? settleTied(answer) : ((tiedReady = true), checkedNow(answer)));
       win.requestIdleCallback ? win.requestIdleCallback(run, { timeout: TIED_IDLE_TIMEOUT_MS }) : run();
     }, TIED_QUIET_MS);
   }
@@ -205,11 +222,14 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   }
 
   function refreshTree() {
-    if (!treeWanted || treeTimer || resting) {
+    if (!treeWanted || treeTimer || resting || gliding) {
       return;
     }
     treeTimer = win.setTimeout(() => {
       treeTimer = null;
+      if (gliding) {
+        return;
+      }
       const started = win.performance.now();
       stampSources(doc);
       sendTreeChange(pageTree.build());
@@ -364,7 +384,12 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       fillLogin(win, request.account, (result) => answer({ type: LOGGED_IN, id: request.id, ...result }));
     },
     [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
-    [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
+    [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index, request.outline),
+    [INPUT]: (request) => {
+      input.turn(request.on === true);
+      request.on && reply({ type: INPUT_ON });
+    },
+    [SCROLL_KEY]: (request) => input.key(request),
     [TREE]: (request) => {
       treeWanted = treeWanted || request.once !== true;
       stampSources(doc);
@@ -419,7 +444,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
 
   doc.addEventListener('load', (event) => resting && event.target.tagName === 'IFRAME' && restFrame(event.target, true), true);
 
-  new win.MutationObserver(() => (keepPreviews(doc), refreshTree(), refreshForced(), refreshTheme(), resting || refreshLinks(), tab.changed())).observe(doc.documentElement, { childList: true, subtree: true });
+  new win.MutationObserver(() => (keepPreviews(doc), refreshTree(), refreshForced(), refreshTheme(), resting || gliding || refreshLinks(), tab.changed())).observe(doc.documentElement, { childList: true, subtree: true });
   new win.MutationObserver(() => (refreshTree(), tab.changed())).observe(doc.documentElement, { subtree: true, attributes: true, attributeFilter: TREE_ATTRIBUTES, characterData: true });
 
   doc.addEventListener('click', (e) => keepOnPage(e, mode, win.location.href, toParent), true);

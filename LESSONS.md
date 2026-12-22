@@ -2428,3 +2428,11 @@ compare la pagina col testid dell'editor.
 ## A resting picture lacks what the live page has
 
 **Signal:** the picture of a page is missing an element the live page shows (the smiley in the landing title) on every device. **Cause:** the picture was taken before hydration, and a clone of the DOM cannot copy canvas, video or mid-animation elements anyway. **Move:** on desktop `pageSnap` takes the browser's own capture in a hidden window after `networkIdle`, a quiet DOM and finished animations. `desktop/test/page-snap.mts` checks a fixture with a fixed header, canvas, video, WebGL, an animation, an element added after load and a page past 10,000 px.
+
+### A page inside the editor scrolls in steps, or a box in it does not scroll
+
+**Signal:** a wheel over the live page moves it late and with no momentum; an inner `overflow: auto` box never moves, the whole page does. **Cause:** something in the editor lies over the iframe, takes the wheel and asks the page to `scrollBy`. A blocking `wheel` listener on any ancestor of the iframe has the same cost with no overlay at all: its region covers the iframe too. **Move:** the pointer goes to the iframe (`native` in `CanvasShell.svelte`), the page forwards the events as data (`packages/source-map/src/page-input.js`) and the editor replays them on `.hit`, so the handlers do not change. The listener on the canvas is passive while the page has the pointer. Measure with `--disable-features=MacWebContentsOcclusion`: a covered window drops frames and looks like a bug.
+
+### A Svelte component behaves differently after `use:` is removed from an element
+
+**Signal:** frames never load in `canvas-shell-live.dom.test.ts` after an action became an `$effect`; no other line changed. **Cause:** Svelte runs the `bind:` of an element that has a `use:` later than one that has none, so `bind:clientWidth` arrived before the effects that read it. **Move:** keep the action and give it an `update`.

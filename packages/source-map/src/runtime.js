@@ -1,12 +1,14 @@
 import { whole } from './in-pieces.js';
 import { layerName } from './layer-names.js';
 import { perStyles } from './style-memo.js';
+import { elementUnder } from './page-cover.js';
 
 export const SOURCE_ATTR = 'data-feega-src';
 export const ICON_ATTR = 'data-feega-icon';
 export const FORCE_ATTR = 'data-feega-force';
 export const GUESS_ATTR = 'data-feega-guess';
-const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR, GUESS_ATTR]);
+export const GLUED_ATTR = 'data-feega-glued';
+const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR, GUESS_ATTR, GLUED_ATTR]);
 
 const DEFAULT_MAX_HTML = 2000;
 const TEXT_NODE = 3;
@@ -60,7 +62,7 @@ function untaggedSvg(element, tagged) {
 }
 
 export function deepestAt(doc, x, y) {
-  let at = doc.elementFromPoint(x, y);
+  let at = elementUnder(doc, x, y);
   while (at) {
     const inside = [...at.children].reverse().find((child) => {
       const r = child.getBoundingClientRect();

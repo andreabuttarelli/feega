@@ -1137,7 +1137,9 @@
       return () => window.removeEventListener('message', heard);
     }
   });
-  const picks = flowPicks({ at: bridge.at, find: bridge.find, follow: bridge.follow });
+  const OUTLINE_PX = 2;
+  const gluedOutline = () => (single ? `${OUTLINE_PX / view.scale}px solid ${getComputedStyle(document.documentElement).getPropertyValue('--ui-accent')}` : undefined);
+  const picks = flowPicks({ at: bridge.at, find: bridge.find, follow: (card, slot, source, index) => bridge.follow(card, slot, source, index, gluedOutline()) });
   bridge.onmoved(picks.moved);
   onDestroy(bridge.close);
 
@@ -1538,6 +1540,7 @@
   startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
   liveOnly={focus === null ? null : singleKey ? [singleKey] : liveWith(liveKeys(focus, selected, extraByRoute), woken)}
   scrollInside={single && PAGE_MODES[pageView.mode].scroll === ScrollBehaviour.InsideFrame ? scrollFrame : null}
+  native={singleKey}
   still={single ? staged.view : null}
   onarea={(w, h) => ((pageView.area.w = w), (pageView.area.h = h))}
   maxLoading={focus === null ? undefined : PAGE_LOADING}
@@ -1877,6 +1880,12 @@
     font-size: 0.7em;
     font-style: normal;
     font-weight: 500;
+  }
+
+  :global(.canvas.scrolling) .pick,
+  :global(.canvas.scrolling .spacing-layer),
+  :global(.canvas.scrolling .markers) {
+    opacity: 0;
   }
 
   .pick {
