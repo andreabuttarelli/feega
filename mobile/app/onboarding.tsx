@@ -22,12 +22,11 @@ enum Visual {
 }
 
 const STEPS = [
-  { visual: Visual.Chat, seed: 11, title: 'Your agents, in your pocket', body: 'Chat with the agents working on your project. Tap a preview to open the page.' },
-  { visual: Visual.Swipe, seed: 23, title: 'Swipe what they made', body: 'Right applies it, left discards it, up asks again.' },
-  { visual: Visual.Connect, seed: 37, title: 'Connect your computer', body: 'Scan a code on your wi-fi, pick a computer you signed in on, or use Feega Cloud.' }
+  { visual: Visual.Chat, seed: 11, title: 'your agents, in your pocket', body: 'Chat with the agents working on your project. Tap a preview to open the page.' },
+  { visual: Visual.Swipe, seed: 23, title: 'swipe what they made', body: 'Right applies it, left discards it, up asks again.' },
+  { visual: Visual.Connect, seed: 37, title: 'connect your computer', body: 'Scan a code on your wi-fi, pick a computer you signed in on, or use Feega Cloud.' }
 ];
 
-const COVER_HEIGHT = 320;
 const demo = new FixtureTransport();
 
 const COMPUTERS = [
@@ -89,7 +88,7 @@ export default function Onboarding() {
   return (
     <Screen center={<Wordmark />} lead={Lead.None} body={Body.Fixed}>
       <Centered width={Column.Form} style={styles.screen}>
-        <PixelCover seed={current.seed} height={COVER_HEIGHT}>
+        <PixelCover seed={current.seed} alive center>
           {current.visual === Visual.Chat ? <Chat items={items} /> : null}
           {current.visual === Visual.Swipe ? <Swipe proposal={proposal} /> : null}
           {current.visual === Visual.Connect ? <Connect /> : null}
@@ -113,8 +112,8 @@ const DOT_W = 22;
 const DOT_H = 4;
 
 const styles = StyleSheet.create({
-  screen: { paddingHorizontal: space.gutter, paddingBottom: space.s8, gap: space.gutter, justifyContent: 'space-between' },
-  sheet: { flex: 1, margin: space.s4, padding: space.s3, gap: space.s2, backgroundColor: color.scrim, borderRadius: radius.lg, overflow: 'hidden' },
+  screen: { flex: 1, paddingHorizontal: space.gutter, paddingBottom: space.s8, gap: space.gutter },
+  sheet: { alignSelf: 'stretch', marginHorizontal: space.s4, padding: space.s3, gap: space.s2, backgroundColor: color.panel, borderRadius: radius.lg, overflow: 'hidden' },
   deck: { flex: 1, margin: space.s4, overflow: 'hidden', justifyContent: 'flex-start' },
   computer: { flexDirection: 'row', justifyContent: 'space-between', padding: space.s3, borderRadius: radius.lg, backgroundColor: color.card },
   computerName: type.body,

@@ -2,7 +2,8 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useApp } from '../src/app-state';
 import { appleAvailable, signInWithApple } from '../src/auth/apple';
@@ -14,11 +15,9 @@ import { supabase } from '../src/auth/supabase';
 import { LEGAL } from '../src/legal';
 import { color, radius, space, type } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
-import { Column } from '../src/layout';
-import { Centered } from '../src/ui/Centered';
 import { Field } from '../src/ui/kit/Inputs';
 import { Lead } from '../src/ui/kit/Header';
-import { Screen } from '../src/ui/kit/Screen';
+import { Body, Screen } from '../src/ui/kit/Screen';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { GithubLogo, GoogleLogo } from '../src/ui/Logos';
 import { PixelCover } from '../src/ui/PixelCover';
@@ -27,7 +26,6 @@ WebBrowser.maybeCompleteAuthSession();
 
 type Provider = 'github' | 'google';
 
-const COVER_HEIGHT = 120;
 const COVER_SEED = 5;
 const APPLE_BUTTON_HEIGHT = 48;
 
@@ -39,6 +37,7 @@ export default function Login() {
   const [apple, setApple] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const { tryDemo } = useApp();
+  const { bottom } = useSafeAreaInsets();
 
   useEffect(() => {
     appleAvailable().then(setApple, () => setApple(false));
@@ -87,28 +86,33 @@ export default function Login() {
   };
 
   return (
-    <Screen center={<Wordmark />} lead={Lead.None}>
-      <Centered width={Column.Form} style={styles.column}>
-        <PixelCover seed={COVER_SEED} height={COVER_HEIGHT} />
-        <View style={styles.copy}>
-          <Text style={type.title}>Your coding agents, on your phone</Text>
-          <Text style={styles.sub}>Connect the computer they work on.</Text>
+    <Screen center={<Wordmark />} lead={Lead.None} body={Body.Fixed}>
+      <KeyboardAvoidingView style={styles.column} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.art}>
+          <PixelCover seed={COVER_SEED} alive />
         </View>
-        <Button label="Connect your computer" look={ButtonLook.Primary} onPress={() => router.push('/connect')} />
-
-        <View style={styles.group}>
-          <Text style={styles.sub}>Or sign in, to reach it from anywhere.</Text>
-          {apple ? (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-              cornerRadius={radius.sm}
-              style={styles.apple}
-              onPress={() => void withApple()}
-            />
-          ) : null}
-          <Button label="Continue with GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.text} />} onPress={() => void oauth('github')} />
-          <Button label="Continue with Google" look={ButtonLook.Secondary} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
+        <View style={[styles.actions, { paddingBottom: Math.max(bottom, space.s4) }]}>
+          <View style={styles.copy}>
+            <Text style={type.large}>your coding agents, on your phone</Text>
+          </View>
+          <Button label="Connect your computer" look={ButtonLook.Primary} onPress={() => router.push('/connect')} />
+          <View style={styles.providers}>
+            {apple ? (
+              <AppleAuthentication.AppleAuthenticationButton
+                buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+                cornerRadius={radius.sm}
+                style={styles.apple}
+                onPress={() => void withApple()}
+              />
+            ) : null}
+            <View style={styles.fill}>
+              <Button label="GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.text} />} onPress={() => void oauth('github')} />
+            </View>
+            <View style={styles.fill}>
+              <Button label="Google" look={ButtonLook.Secondary} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
+            </View>
+          </View>
           {emailing ? (
             <>
               <Field value={email} onChangeText={setEmail} placeholder="you@email.com" autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
@@ -117,25 +121,30 @@ export default function Login() {
               <Button label="Email me a link" look={ButtonLook.Secondary} disabled={!email.includes('@')} onPress={() => void magic()} />
             </>
           ) : (
-            <Button label="Use email instead" look={ButtonLook.Plain} onPress={() => setEmailing(true)} />
+            <View style={styles.more}>
+              <Button label="Use email" look={ButtonLook.Plain} onPress={() => setEmailing(true)} />
+              <Button label="Try the demo" look={ButtonLook.Plain} onPress={tryDemo} />
+            </View>
           )}
+          {note ? <Text style={styles.note}>{note}</Text> : null}
+          <Text style={styles.legal}>
+            By continuing you agree to the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.terms)}>Terms</Text> and the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.privacy)}>Privacy policy</Text>.
+          </Text>
         </View>
-        {note ? <Text style={styles.note}>{note}</Text> : null}
-        <Button label="Try the demo" look={ButtonLook.Plain} onPress={tryDemo} />
-        <Text style={styles.legal}>
-          By continuing you agree to the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.terms)}>Terms</Text> and the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.privacy)}>Privacy policy</Text>.
-        </Text>
-      </Centered>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  column: { flex: 0, gap: space.s4 },
+  column: { flex: 1 },
+  art: { flex: 1, paddingHorizontal: space.gutter, paddingBottom: space.s4 },
+  actions: { paddingHorizontal: space.gutter, gap: space.s3 },
   copy: { gap: space.s2 },
-  sub: { ...type.body, color: color.text2 },
-  group: { gap: space.s2 },
-  apple: { height: APPLE_BUTTON_HEIGHT },
+  providers: { flexDirection: 'row', gap: space.s2 },
+  fill: { flex: 1 },
+  more: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: -space.s4 },
+  apple: { flex: 1, height: APPLE_BUTTON_HEIGHT },
   note: { ...type.body, color: color.statusInk },
   legal: { ...type.small, color: color.text3 },
   legalLink: { color: color.text2, textDecorationLine: 'underline' }
