@@ -10,7 +10,9 @@ import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
 import { EmptyTransport } from './transport/empty';
 import { FixtureTransport } from './transport/fixture';
+import { apartLabels } from './transport/computer-names';
 import { Hub, type Source } from './transport/hub';
+import { sameHost } from './transport/same-computer';
 import type { HostTransport } from './transport/host';
 import { forgetDeviceKey, loadDeviceKey } from './transport/device-key';
 import { mergeAddresses, socketUrls, type Computer, type PairingOffer } from './transport/host-pair';
@@ -232,7 +234,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     async (connection: Connection) => {
       const id = idOf(connection);
       const { outbox, snapshots } = await keptFor(id);
-      const source: Source = { id, label: nameOf(connection), project: null, transport: new OfflineTransport(snapshots, outbox) };
+      const source: Source = { id, label: nameOf(connection), project: null, reachable: false, transport: new OfflineTransport(snapshots, outbox) };
       setLinks((current) => (current.some((link) => link.id === id) ? current : [...current, { id, label: nameOf(connection), connection, host: null, source }]));
     },
     [keptFor]
@@ -270,7 +272,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       mark(id, LinkState.Reconnecting, '');
       void (async () => {
         const { outbox, snapshots } = await keptFor(id);
-        setLinks((current) => current.map((link) => (link.id === id && link.host === closing ? { ...link, host: null, source: { ...link.source, transport: new OfflineTransport(snapshots, outbox) } } : link)));
+        setLinks((current) => current.map((link) => (link.id === id && link.host === closing ? { ...link, host: null, source: { ...link.source, reachable: false, transport: new OfflineTransport(snapshots, outbox) } } : link)));
       })();
       recoveryOf(connection.kind) === Recovery.Retry && keep(connection);
     },
@@ -286,12 +288,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const project = await linkedProject(connection);
       const transport = lan ? remembering(host, lan.snapshots) : host;
       const label = nameOf(connection);
+      const replaced = linksNow.current.filter((existing) => existing.id !== id && isLan(existing.connection) && isLan(connection) && sameHost(existing.connection.computer, connection.computer));
+      replaced.forEach((old) => (dropped.current.add(old.id), pendingSleep.get(old.id)?.(), old.host?.close()));
       dropped.current.delete(id);
       mark(id, LinkState.Connected, '');
       setLinks((current) => {
         const known = current.find((existing) => existing.id === id);
         const latest = known && isLan(known.connection) && isLan(connection) ? { ...connection, computer: known.connection.computer } : connection;
-        const next = [...current.filter((existing) => existing.id !== id), { id, label, connection: latest, host, source: { id, label, project, transport } }];
+        const next = [...current.filter((existing) => existing.id !== id && !replaced.some((old) => old.id === existing.id)),{ id, label, connection: latest, host, source: { id, label, project, transport } }];
         void remember(next);
 
         return next;
@@ -413,8 +417,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setOpenChat,
       linked: links.map((link) => {
         const now = status[link.id] ?? { state: LinkState.Connected, note: '' };
+        const apart = apartLabels(links.map((other) => ({ id: other.id, label: connectionLabel(other.connection), port: isLan(other.connection) ? other.connection.computer.port : null })));
 
-        return { id: link.id, label: connectionLabel(link.connection), online: now.state === LinkState.Connected, state: now.state, note: now.note, recovery: recoveryOf(link.connection.kind), paired: isLan(link.connection) };
+        return { id: link.id, label: apart[link.id], online: now.state === LinkState.Connected, state: now.state, note: now.note, recovery: recoveryOf(link.connection.kind), paired: isLan(link.connection) };
       }),
       project,
       setProject,

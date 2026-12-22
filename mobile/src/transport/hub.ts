@@ -1,6 +1,6 @@
 import { ItemKind, Route, type AgentState, type ChatSetup, type Item, type Proposal, type Roster, type StartTarget, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
-export type Source = { id: string; label: string; project?: string | null; transport: Transport };
+export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
 
 const SEPARATOR = '|';
 const SOURCE_TIMEOUT_MS = 8000;
@@ -47,7 +47,7 @@ export class Hub implements Transport {
   }
 
   private first(): Source {
-    const [source] = this.sources;
+    const source = this.sources.find((candidate) => candidate.reachable !== false) ?? this.sources[0];
     if (!source) {
       throw new Error('Connect a computer first.');
     }

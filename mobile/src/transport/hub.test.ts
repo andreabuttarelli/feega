@@ -235,3 +235,27 @@ describe('agents, models and approvals across computers', () => {
     expect(b.calls).toEqual([]);
   });
 });
+
+describe('an unreachable computer', () => {
+  it('never takes the team, the policy or a new chat from one that works', async () => {
+    const gone = fake([], []);
+    const live = fake([], []);
+    const hub = new Hub([
+      { id: 'old', label: 'Mac', reachable: false, transport: gone.transport },
+      { id: 'new', label: 'Mac', transport: live.transport }
+    ]);
+    await hub.setPolicy('edits');
+    const chat = await hub.start('hi');
+
+    expect(gone.calls).toEqual([]);
+    expect(live.calls).toEqual(['policy:edits', 'start:hi']);
+    expect(chat).toBe('new|new');
+  });
+
+  it('still answers for the first computer when none works', async () => {
+    const gone = fake([], []);
+    await new Hub([{ id: 'old', label: 'Mac', reachable: false, transport: gone.transport }]).setPolicy('edits');
+
+    expect(gone.calls).toEqual(['policy:edits']);
+  });
+});
