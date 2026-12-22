@@ -26,7 +26,9 @@ import { autoPoint, pointTools } from './point-tools';
 import { CanvasTarget, canvasShotQuery, type CanvasShotAsk } from '../../../inspect/src/agents/canvas-shot';
 import { promptOf, type ChangeLike } from '../../../inspect/src/host/session-prompt';
 
-export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string; chat?: string };
+export type LocalDeps = { registry: EditorRegistry; send: typeof fetch; cwd: string; git: Git; cloud: string; chat?: string; editorMs?: number };
+
+const EDITOR_ANSWER_MS = 60_000;
 
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 const NOTHING_SELECTED = 'Nothing is selected in Feega. Click an element in the editor.';
@@ -38,20 +40,31 @@ type ShotAsk = Ask & { selection?: boolean; canvas?: CanvasTarget; focus?: strin
 
 type LinkAsk = Ask & { mode?: LinkMode };
 
-export function localTools({ registry, send, cwd, git, cloud, chat }: LocalDeps): Record<string, Tool> {
+export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = EDITOR_ANSWER_MS }: LocalDeps): Record<string, Tool> {
   async function answer(path: string, want: Want, body?: unknown): Promise<Record<string, unknown>> {
     const editor = editorFor(registry.list(), want);
     if (!editor) {
       throw new Error(missingText(registry.list()));
     }
+    const headers = { authorization: `Bearer ${editor.token}` };
+    const signal = AbortSignal.timeout(editorMs);
+    const request = body === undefined ? { headers, signal } : { method: 'POST', headers, body: JSON.stringify(body), signal };
+    let reply: Awaited<ReturnType<typeof fetch>>;
     try {
-      const headers = { authorization: `Bearer ${editor.token}` };
-      const reply = await send(`http://127.0.0.1:${editor.port}${path}`, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
-      return (await reply.json()) as Record<string, unknown>;
+      reply = await send(`http://127.0.0.1:${editor.port}${path}`, request);
     } catch {
+      if (signal.aborted) {
+        throw new Error(`Feega did not answer within ${Math.round(editorMs / 1000)} s (${path.split('?')[0]}). The editor is open but busy or the page is not drawn.`);
+      }
       registry.drop(editor);
       return answer(path, want, body);
     }
+    const read = (await reply.json()) as Record<string, unknown>;
+    if (reply.ok === false && typeof read.error === 'string') {
+      throw new Error(read.error);
+    }
+
+    return read;
   }
 
   const wantOf = ({ project }: Ask): Want => ({ cwd, project });

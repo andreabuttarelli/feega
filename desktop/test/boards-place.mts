@@ -97,7 +97,7 @@ try {
     const on = p.locator(`[data-testid=board-item][data-item="${id}"]`);
     const selected = ((await on.getAttribute('class')) ?? '').includes('on');
     const box = await on.boundingBox();
-    const win = p.viewportSize()!;
+    const win = await p.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     check(selected, `link ${at} selects ${id}`);
     check(Boolean(box) && box!.x >= 0 && box!.y >= 0 && box!.x + box!.width <= win.width + 2 && box!.y + box!.height <= win.height + 2, `link ${at} brings ${id} into view (${JSON.stringify(box)})`);
     await p.screenshot({ path: join(SHOTS, `place-3-link-${at}.png`) });

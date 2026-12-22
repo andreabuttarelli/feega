@@ -18,14 +18,20 @@ const ACTIVITY: Record<string, (tool: ToolView) => string> = {
   compact: () => 'Compacting conversation…'
 };
 
+const waitingOn = (tool: ToolView): string => (tool.title ? `Waiting for ${tool.title}…` : WORKING);
+
 export const activityOf = (items: Item[]): string => {
   const turn = items.slice(items.findLastIndex((item) => item.kind === ItemKind.User) + 1);
+  const asking = turn.findLast((item) => item.kind === ItemKind.Permission && item.answer === undefined);
+  if (asking?.kind === ItemKind.Permission) {
+    return `Waiting for your answer on ${asking.tool.title}…`;
+  }
   const running = turn.findLast((item) => item.kind === ItemKind.Tool && (item.tool.status === ToolStatus.Pending || item.tool.status === ToolStatus.Running));
   if (running?.kind !== ItemKind.Tool) {
     return WORKING;
   }
 
-  return (ACTIVITY[running.tool.kind] ?? (() => WORKING))(running.tool);
+  return (ACTIVITY[running.tool.kind] ?? waitingOn)(running.tool);
 };
 
 const merged = (diffs: DiffView[]): DiffView[] => {
