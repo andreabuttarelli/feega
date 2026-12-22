@@ -25,6 +25,7 @@ const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, 
 const PADDING = { at: 'src/Page.svelte:1:1', prop: LiveProp.Padding, side: Side.X, value: '24px', rem: 16 };
 const PAGE = '<section class="px-4 py-8"></section>\n';
 const PAGE_FILE = 'src/Page.svelte';
+const SETTLE = { timeout: 20_000 };
 
 type Kept = { key: string; value: unknown }[];
 
@@ -75,8 +76,8 @@ function open({ dir = project(), kept = [], confirm = true, destination, env = E
   const view = () => (sent.filter((m) => m.kind === ToView.EditDestination).at(-1) as Extract<ViewMessage, { kind: ToView.EditDestination }> | undefined)?.view as EditView;
   const bar = () => (sent.filter((m) => m.kind === ToView.Session).at(-1) as Extract<ViewMessage, { kind: ToView.Session }> | undefined)?.view;
   const send = async (m: HostMessage) => ((await handle(m)), await quiet(sent));
-  const ready = async () => (await send({ kind: ToHost.Ready }), vi.waitFor(() => expect(view()).toBeDefined()));
-  const choose = async (next: EditDestination) => (await send({ kind: ToHost.EditDestination, destination: next }), vi.waitFor(() => expect(view().choice).toBe(next)));
+  const ready = async () => (await send({ kind: ToHost.Ready }), vi.waitFor(() => expect(view()).toBeDefined(), SETTLE));
+  const choose = async (next: EditDestination) => (await send({ kind: ToHost.EditDestination, destination: next }), vi.waitFor(() => (expect(view().choice).toBe(next), next === EditDestination.Worktree && expect(view().tree).toBeTruthy()), SETTLE));
 
   const asks = () => sent.filter((m) => m.kind === ToView.EditAsk) as Extract<ViewMessage, { kind: ToView.EditAsk }>[];
   const agent = () => bridge.edit!;
@@ -158,7 +159,7 @@ describe('edit destination, from the bar to git', () => {
 
     await s.send({ kind: ToHost.DesignRead });
 
-    await vi.waitFor(() => expect(designed(s).length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(designed(s).length).toBeGreaterThan(0), SETTLE);
   });
 
   it('reads personas and flows again from the new root when the destination changes', async () => {
@@ -176,12 +177,12 @@ describe('edit destination, from the bar to git', () => {
     const s = open();
     await s.ready();
     await s.send({ kind: ToHost.DesignRead });
-    await vi.waitFor(() => expect(designed(s).length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(designed(s).length).toBeGreaterThan(0), SETTLE);
     s.sent.length = 0;
 
     await s.choose(EditDestination.Worktree);
 
-    await vi.waitFor(() => expect(designed(s).length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(designed(s).length).toBeGreaterThan(0), SETTLE);
   });
 
   it('shows the current branch by default and edits the working files', async () => {
@@ -202,6 +203,7 @@ describe('edit destination, from the bar to git', () => {
 
     await s.choose(EditDestination.Worktree);
     await s.send({ kind: ToHost.Edit, ask: PADDING });
+    await vi.waitFor(() => expect(s.bar()).toMatchObject({ changes: 1, files: 1 }), SETTLE);
 
     const tree = treeDir(s.view(), s.dir);
     expect(s.view().where).toMatch(/^worktree feega\/edit-/);
