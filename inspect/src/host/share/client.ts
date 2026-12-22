@@ -461,6 +461,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     }
 
     const plan = book.attach(seat.visitor.userId, hello);
+    seat.owner && (plan.session.ownerSeen = true);
     plan.dropped.forEach((session) => {
       const gone = legs.get(session.session);
       legs.delete(session.session);

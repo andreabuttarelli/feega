@@ -3,6 +3,7 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
+import type { ViewMessage } from '../../inspect/src/messages';
 import { feegaHome } from '../../inspect/src/host/feega-home';
 import { appsAt, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
 import { readyLine } from './ready-line';
@@ -68,6 +69,8 @@ import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
 import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
+import { presenceTo } from './host/presence';
+import { attachLimitsOf } from '../../inspect/src/host/share/attach-limits';
 import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
 import { hostNotifier } from './host/host-notifier';
 import { hostPusher } from './host/host-pusher';
@@ -254,7 +257,7 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
     say(`feega host: the dev server did not start (${friendlyReason(started)}). The editor still opens.`);
   }
 
-  return { editorUrl: editor.url, appUrl, routines: editing.routines, close: async () => (await editing.stop(), await editor.close()) };
+  return { editorUrl: editor.url, appUrl, routines: editing.routines, post: (message: ViewMessage) => void transport.send(message), close: async () => (await editing.stop(), await editor.close()) };
 }
 
 async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number> {
@@ -309,7 +312,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       });
       feeding.abort();
       await editor.close();
