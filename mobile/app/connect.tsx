@@ -15,6 +15,7 @@ import { isExpiredCode } from '../src/transport/phone-auth';
 import { parsePairing, type PairingOffer } from '../src/transport/host-pair';
 import { lastUsedFirst, MachineRole, OFF_HINT, ofCloud, ofRole, roleOf, stateLine } from '../src/transport/machines';
 import { HostKind, listHosts, type Host } from '../src/transport/relay';
+import { pairHint } from '../src/state/pair-hint';
 
 const LAST_HOST_KEY = 'feega.lastHost';
 const ICON_SIZE = 16;
@@ -139,7 +140,7 @@ function Connect() {
           <>
             <Text style={styles.sub}>Open Feega on your computer and sign in with this account, and it shows up on the list. Or pair it with a code.</Text>
             <Button label="Scan code" onPress={() => setMode(Mode.Scan)} />
-            <Text style={styles.scanHint}>On your computer: Feega → Phone → show code. No Phone entry? Update Feega: run npx feega@latest.</Text>
+            <Text style={styles.scanHint}>{pairHint()}</Text>
             <View style={styles.ways}>
               <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="Paste a pairing link: feega://pair…" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
               <Button label="Connect with the link" look={ButtonLook.Quiet} disabled={!pasted.trim()} onPress={pastedLink} />

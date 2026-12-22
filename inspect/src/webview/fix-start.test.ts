@@ -23,6 +23,12 @@ describe('what opening the editor sends for the problems it found', () => {
     expect(message).toMatchObject({ agent: 'designer', findings: [{ route: '/pricing' }, { route: '/pricing' }] });
   });
 
+  it('names each kind in the singular and the plural', () => {
+    const [message] = fixMessages(runs, FixStart.Ask, context);
+
+    expect(message).toMatchObject({ findings: [{ text: 'tap target smaller than a finger', many: 'tap targets smaller than a finger' }, { text: 'image without a description', many: 'images without a description' }] });
+  });
+
   it('runs straight away only when the user approved the fixes', () => {
     expect(fixMessages(runs, FixStart.Run, context).map((message) => message.kind)).toEqual([ToHost.AiSend]);
   });

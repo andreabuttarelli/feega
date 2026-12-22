@@ -12,6 +12,17 @@ describe('the chat transcript', () => {
     expect(items).toEqual([{ kind: ItemKind.Agent, text: 'Hello' }]);
   });
 
+  it('drops the raw error of the agent when Feega says it plainly', () => {
+    const raw = 'API Error: Connection refused (ECONNREFUSED)';
+    const plain = 'Claude Code could not reach the network.';
+    const failing = (text: string, covers?: true) => heard(heard([], { kind: AgentEventKind.Text, text }), { kind: AgentEventKind.Failed, reason: covers ? plain : raw, covers });
+
+    expect(failing(raw, true)).toEqual([{ kind: ItemKind.Error, text: plain }]);
+    expect(failing(`Saving the flow.\n\n${raw}`, true)).toEqual([{ kind: ItemKind.Agent, text: 'Saving the flow.' }, { kind: ItemKind.Error, text: plain }]);
+    expect(failing(raw)).toEqual([{ kind: ItemKind.Agent, text: raw }, { kind: ItemKind.Error, text: raw }]);
+    expect(failing('The button is done.', true)[0]).toEqual({ kind: ItemKind.Agent, text: 'The button is done.' });
+  });
+
   it('starts a new message after a tool call', () => {
     let items = heard([], { kind: AgentEventKind.Text, text: 'a' });
     items = heard(items, { kind: AgentEventKind.Tool, tool: tool(ToolStatus.Running) });

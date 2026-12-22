@@ -64,7 +64,7 @@ export type AgentEvent =
   | { kind: AgentEventKind.Usage; used: number; size: number }
   | { kind: AgentEventKind.Notice; text: string }
   | { kind: AgentEventKind.Done; reason: string }
-  | { kind: AgentEventKind.Failed; reason: string };
+  | { kind: AgentEventKind.Failed; reason: string; covers?: true };
 
 export type AgentSession = {
   id: string;

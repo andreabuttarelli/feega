@@ -37,7 +37,7 @@ import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
-import { answered, CANCELLED, heard as transcribed, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { answered, CANCELLED, heard as transcribed, isWritten, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
@@ -460,7 +460,9 @@ export function aiChat(deps: AiChatDeps) {
     const info = acpAgents(deps.env()).find((a) => a.id === agent);
     const help = { label: info?.label ?? agent, install: info?.install ?? '', login: LOGIN[agent] ?? FALLBACK_LOGIN };
 
-    return { kind: AgentEventKind.Failed, reason: agentErrorText(agentErrorClass(event.reason), event.reason, help) };
+    const reason = agentErrorText(agentErrorClass(event.reason), event.reason, help);
+
+    return { kind: AgentEventKind.Failed, reason, ...(reason !== event.reason && { covers: true }) };
   };
 
   const silenced = (chat: Chat, alert: Alert): boolean => chat.quiet && SILENCED.includes(alert.kind);
@@ -1331,12 +1333,12 @@ export function aiChat(deps: AiChatDeps) {
     return true;
   }
 
-  function exchange(id: string | undefined, typed: string, reply: string) {
+  function exchange(id: string | undefined, typed: string, reply: string, by?: Sender) {
     const chat = target(id);
     if (!chat) {
       return;
     }
-    chat.record.items = [...said(chat.record.items, typed, null), { kind: ItemKind.Agent, text: reply }];
+    chat.record.items = [...said(chat.record.items, typed, null, [], by), { kind: ItemKind.Agent, text: reply }];
     chat.record.title ||= titleOf(typed);
     refreshed(chat);
   }
@@ -1707,6 +1709,11 @@ export function aiChat(deps: AiChatDeps) {
       load();
 
       return [...chats.values()].some(({ record }) => record.items.length > 0);
+    },
+    written: (): boolean => {
+      load();
+
+      return [...chats.values()].some(({ record }) => record.items.some(isWritten));
     },
     setup,
     endRun,

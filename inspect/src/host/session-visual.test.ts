@@ -51,6 +51,7 @@ function setup(flags: string[] = []) {
     log: () => undefined,
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
+    awakeHolder: { hold: () => () => undefined },
     chatImagesDir: join(dir, '.chat-images'),
     ai: { env: () => env, open }
   } as unknown as Platform;

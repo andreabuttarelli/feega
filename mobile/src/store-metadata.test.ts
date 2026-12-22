@@ -15,3 +15,18 @@ describe('the strings Apple shows before a permission', () => {
     expect(plugin('expo-image-picker').photosPermission).toMatch(/photos/);
   });
 });
+
+describe('the privacy manifest matches the App Privacy form', () => {
+  const collected = (type: string) => app.ios.privacyManifests.NSPrivacyCollectedDataTypes.find((entry: { NSPrivacyCollectedDataType: string }) => entry.NSPrivacyCollectedDataType === `NSPrivacyCollectedDataType${type}`);
+  const purposes = (type: string): string[] => collected(type)?.NSPrivacyCollectedDataTypePurposes ?? [];
+
+  it('declares purchases and ids for analytics and app functionality, as RevenueCat requires', () => {
+    for (const type of ['PurchaseHistory', 'UserID']) {
+      expect(purposes(type)).toEqual(expect.arrayContaining(['NSPrivacyCollectedDataTypePurposeAnalytics', 'NSPrivacyCollectedDataTypePurposeAppFunctionality']));
+    }
+  });
+
+  it('declares coarse location, linked and not for tracking', () => {
+    expect(collected('CoarseLocation')).toMatchObject({ NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false });
+  });
+});

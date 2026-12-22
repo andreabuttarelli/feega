@@ -60,7 +60,7 @@
   import FileIcon from '@lucide/svelte/icons/file';
   import Upload from '@lucide/svelte/icons/upload';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { lineOf, loadDismissed, saveDismissed } from './upgrade-line';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
@@ -87,7 +87,6 @@
   type Props = { opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
-  const ROLE_MAX_CHARS = 12;
   const INSTALL_HINTS = 2;
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
@@ -228,6 +227,7 @@
   const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
   const rules = $derived(DETAIL_RULES[chatDetail.level]);
+  const askedName = $derived((slug && title) || current?.label || null);
   const setupAsked = $derived.by(() => {
     const asked = store.items.findLast((item) => item.kind === ItemKind.User);
 
@@ -651,7 +651,7 @@
     </div>
     {#snippet chipBodyView()}
       {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={20} badge={Badge.Hidden} alive {busy} />{/if}
-      <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>{#if role && role.length <= ROLE_MAX_CHARS}<span class="agent-role" data-testid="overlay-role">{role}</span>{/if}
+      <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>{#if role}<span class="agent-role" data-testid="overlay-role" title={role}>{shortRole(role)}</span>{/if}
     {/snippet}
     {#if agentMenu && slug}
       <Popover.Root bind:open={agentChip}>
@@ -696,7 +696,7 @@
     {:else if !store.items.length}
       <div class="empty" data-testid="ai-empty">
         {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
-        <p>{current ? `Ask ${current.label} to change what you selected.` : 'Ask an agent to change what you selected.'}</p>
+        <p>{emptyLineOf(askedName, chip ? context : null)}</p>
         {#if ready}
           <div class="suggestions">{#each SUGGESTIONS as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
         {/if}
@@ -754,7 +754,7 @@
         {#if rules.plans}<ul class="plan">{#each item.entries as entry, e (e)}<li data-status={entry.status}>{entry.content}</li>{/each}</ul>{/if}
       {:else if item.kind === ItemKind.Permission}
         <div class="permission" data-testid="ai-permission">
-          <div class="permission-head"><ShieldQuestion size={14} /><span>{cardTitleOf(item.tool.title, (slug && title) || current?.label || 'The agent')}</span></div>
+          <div class="permission-head"><ShieldQuestion size={14} /><span>{cardTitleOf(item.tool.title, askedName ?? 'The agent')}</span></div>
           {@render diffs(item.tool.diffs)}
           <div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{option.name}</button>{/each}</div>
         </div>
@@ -863,7 +863,7 @@
         {/if}
       </div>
     {/if}
-    <textarea rows="1" placeholder={placeholderOf(current?.label ?? null, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = true)}></textarea>
+    <textarea rows="1" placeholder={placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = true)}></textarea>
     <div class="send">
       <div class="tools">
         <Popover.Root open={plus} onOpenChange={(open) => ((plus = open), (plusSheet = Sheet.Root))}>
@@ -1152,7 +1152,11 @@
   }
 
   .agent-role {
+    max-width: 120px;
     margin-left: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--ui-text-2);
     font-weight: 400;
   }

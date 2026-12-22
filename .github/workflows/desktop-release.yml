@@ -20,29 +20,35 @@ env:
   LATEST_TAG: desktop-latest
 
 jobs:
-  mac-queue:
+  mac-probe:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - run: echo started
+
+  mac-pick:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    env:
-      GH_TOKEN: ${{ github.token }}
+    timeout-minutes: 6
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
     steps:
-      - name: Say so when a Mac has not started in 10 minutes
-        run: |
-          for _ in $(seq 1 30); do
-            waiting=$(gh run view "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[] | select((.name | test("mac-")) and .status == "queued")] | length')
-            [ "$waiting" -eq 0 ] && exit 0
-            sleep 20
-          done
-          echo "No Mac started in 10 minutes: $waiting waiting. The extension and npx do not need one and are out without it." >> "$GITHUB_STEP_SUMMARY"
-          echo "::warning::A Mac has not started in 10 minutes"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/mac-runner.sh
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/mac-runner.sh mac-probe
 
   build:
+    needs: mac-pick
+    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.mac-pick.result) }}
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]' || '[{"os":"macos-latest","name":"mac-arm64","targets":"--mac zip dmg --arm64"},{"os":"macos-latest","name":"mac-x64","targets":"--mac zip dmg --x64"},{"os":"windows-latest","name":"win-x64","targets":"--win nsis --x64"},{"os":"ubuntu-24.04","name":"linux-x64","targets":"--linux AppImage deb --x64"}]') }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ startsWith(matrix.name, 'mac-') && needs.mac-pick.outputs.runner || matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

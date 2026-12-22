@@ -168,7 +168,9 @@ setting and feature a page names must exist in `inspect/` or `npx/`.
 ```bash
 npm run dev      # the web app on :5173
 npm run check    # svelte-check
-npm run test:unit
+npm run test:core   # the core set (scripts/core-tests.mjs): what CI and the release run
+npm run test:all    # every test, by hand
+npm run check:touched  # tests and types of what you changed, before a merge to dev
 ```
 
 Deploys do not run migrations: `node scripts/schema-drift-check.mjs` compares the schema and the

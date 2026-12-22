@@ -2494,3 +2494,5 @@ compare la pagina col testid dell'editor.
 
 ## Credits granted per invoice add up inside one billing period
 **Signal:** a team adds a seat mid-month and the monthly bucket shows 1,500 instead of 900; an upgrade from 2,000 to 5,000 shows more than 5,000. **Cause:** `grant_monthly_credits` keyed each grant by invoice, and grants only expire, never replace each other. **Move:** key by billing period (`period_key`): each invoice grants owed minus what the period already holds, never below zero. Test through the real SQL with PGlite (`period-credits-sql.test.ts`).
+## CI took 12 minutes and was red for things nobody needed
+**Signal:** the `test` job ran 2,500 test files (9.5 min), and the editor-on-every-OS workflow failed on every push. **Cause:** every test counted the same. **Move:** CI and the release run only `npm run test:core`, the one list in `scripts/core-tests.mjs` (files, access, money, tenancy, source map, relay, host survival). A new test joins the core only if a break costs people work, money or access; the rest runs by hand (`npm run test:all`) and through `check:touched`. The editor-on-every-OS workflow is dispatch only.

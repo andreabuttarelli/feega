@@ -39,28 +39,28 @@ export enum IssueKind {
   ViewportTied = 'viewport-tied'
 }
 
-export type Rule = { severity: Severity; group: Group; label: string; threshold: number | null };
+export type Rule = { severity: Severity; group: Group; label: string; many: string; threshold: number | null };
 
 export const RULES: Record<IssueKind, Rule> = {
-  [IssueKind.LinkBroken]: { severity: Severity.Error, group: Group.Links, label: 'Broken link', threshold: null },
-  [IssueKind.LinkUnreachable]: { severity: Severity.Warning, group: Group.Links, label: 'Link that did not answer', threshold: null },
-  [IssueKind.Exception]: { severity: Severity.Error, group: Group.Errors, label: 'Uncaught error', threshold: null },
-  [IssueKind.Console]: { severity: Severity.Warning, group: Group.Errors, label: 'Console error', threshold: null },
-  [IssueKind.Resource]: { severity: Severity.Warning, group: Group.Errors, label: 'File that failed to load', threshold: null },
-  [IssueKind.RequestServer]: { severity: Severity.Error, group: Group.Errors, label: 'Request failed on the server', threshold: null },
-  [IssueKind.RequestClient]: { severity: Severity.Warning, group: Group.Errors, label: 'Request refused', threshold: null },
-  [IssueKind.RequestFailed]: { severity: Severity.Warning, group: Group.Errors, label: 'Request without an answer', threshold: null },
-  [IssueKind.PageOverflow]: { severity: Severity.Error, group: Group.Mobile, label: 'Page scrolls sideways on a phone', threshold: 2 },
-  [IssueKind.ElementOverflow]: { severity: Severity.Warning, group: Group.Mobile, label: 'Element sticks out on a phone', threshold: 2 },
-  [IssueKind.TextClipped]: { severity: Severity.Warning, group: Group.Mobile, label: 'Text cut off on a phone', threshold: 2 },
-  [IssueKind.TitleLong]: { severity: Severity.Warning, group: Group.Design, label: 'Main title too long', threshold: 10 },
-  [IssueKind.PrimaryCrowd]: { severity: Severity.Warning, group: Group.Design, label: 'Several main buttons side by side', threshold: 1 },
-  [IssueKind.FontsMany]: { severity: Severity.Info, group: Group.Design, label: 'Too many fonts', threshold: 2 },
-  [IssueKind.SizesMany]: { severity: Severity.Info, group: Group.Design, label: 'Too many text sizes', threshold: 8 },
-  [IssueKind.CopySlop]: { severity: Severity.Info, group: Group.Design, label: 'Filler words', threshold: null },
-  [IssueKind.ImageNoAlt]: { severity: Severity.Warning, group: Group.Design, label: 'Image without a description', threshold: null },
-  [IssueKind.TapSmall]: { severity: Severity.Warning, group: Group.Design, label: 'Tap target smaller than a finger', threshold: 44 },
-  [IssueKind.ViewportTied]: { severity: Severity.Error, group: Group.Design, label: 'Height tied to the screen height', threshold: null }
+  [IssueKind.LinkBroken]: { severity: Severity.Error, group: Group.Links, label: 'Broken link', many: 'Broken links', threshold: null },
+  [IssueKind.LinkUnreachable]: { severity: Severity.Warning, group: Group.Links, label: 'Link that did not answer', many: 'Links that did not answer', threshold: null },
+  [IssueKind.Exception]: { severity: Severity.Error, group: Group.Errors, label: 'Uncaught error', many: 'Uncaught errors', threshold: null },
+  [IssueKind.Console]: { severity: Severity.Warning, group: Group.Errors, label: 'Console error', many: 'Console errors', threshold: null },
+  [IssueKind.Resource]: { severity: Severity.Warning, group: Group.Errors, label: 'File that failed to load', many: 'Files that failed to load', threshold: null },
+  [IssueKind.RequestServer]: { severity: Severity.Error, group: Group.Errors, label: 'Request failed on the server', many: 'Requests that failed on the server', threshold: null },
+  [IssueKind.RequestClient]: { severity: Severity.Warning, group: Group.Errors, label: 'Request refused', many: 'Requests refused', threshold: null },
+  [IssueKind.RequestFailed]: { severity: Severity.Warning, group: Group.Errors, label: 'Request without an answer', many: 'Requests without an answer', threshold: null },
+  [IssueKind.PageOverflow]: { severity: Severity.Error, group: Group.Mobile, label: 'Page scrolls sideways on a phone', many: 'Pages that scroll sideways on a phone', threshold: 2 },
+  [IssueKind.ElementOverflow]: { severity: Severity.Warning, group: Group.Mobile, label: 'Element sticks out on a phone', many: 'Elements that stick out on a phone', threshold: 2 },
+  [IssueKind.TextClipped]: { severity: Severity.Warning, group: Group.Mobile, label: 'Text cut off on a phone', many: 'Texts cut off on a phone', threshold: 2 },
+  [IssueKind.TitleLong]: { severity: Severity.Warning, group: Group.Design, label: 'Main title too long', many: 'Main titles too long', threshold: 10 },
+  [IssueKind.PrimaryCrowd]: { severity: Severity.Warning, group: Group.Design, label: 'Several main buttons side by side', many: 'Groups of main buttons side by side', threshold: 1 },
+  [IssueKind.FontsMany]: { severity: Severity.Info, group: Group.Design, label: 'Too many fonts', many: 'Pages with too many fonts', threshold: 2 },
+  [IssueKind.SizesMany]: { severity: Severity.Info, group: Group.Design, label: 'Too many text sizes', many: 'Pages with too many text sizes', threshold: 8 },
+  [IssueKind.CopySlop]: { severity: Severity.Info, group: Group.Design, label: 'Filler words', many: 'Texts with filler words', threshold: null },
+  [IssueKind.ImageNoAlt]: { severity: Severity.Warning, group: Group.Design, label: 'Image without a description', many: 'Images without a description', threshold: null },
+  [IssueKind.TapSmall]: { severity: Severity.Warning, group: Group.Design, label: 'Tap target smaller than a finger', many: 'Tap targets smaller than a finger', threshold: 44 },
+  [IssueKind.ViewportTied]: { severity: Severity.Error, group: Group.Design, label: 'Height tied to the screen height', many: 'Heights tied to the screen height', threshold: null }
 };
 
 export const LIMITS = { phoneWidth: 480, elements: 5, links: 200, linkConcurrency: 3 };
