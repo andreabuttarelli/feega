@@ -235,7 +235,7 @@ export const DESIGN_WITH_CLAUDE_CODE: Rich = {
   steps: OWN_STEPS,
   closing: 'Let the agent write the draft. Adjust it by hand, on the real page.',
   moreQuestions: [
-    { q: 'Does Feega need its own AI?', a: 'No. It has no AI of its own and writes your hand edits to the source.' },
+    { q: 'Does Feega need its own AI?', a: 'No. It works with the Claude Code you already have.' },
     { q: 'Is Claude Design included in my plan?', a: 'Yes, on every Claude plan, sharing its usage.' },
     { q: 'Which setup is best?', a: 'The one where the source of truth matches your team: design file or code.' }
   ]
