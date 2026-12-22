@@ -6,7 +6,7 @@ import { useApp } from '../src/app-state';
 import { CLOUD_ENABLED } from '../src/config';
 import { ChevronRight, Cloud, Laptop, Plus, Server } from 'lucide-react-native';
 import { persisted } from '../src/persisted';
-import { color, face, font, radius, space } from '../src/theme';
+import { color, face, font, leading, radius, space } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
@@ -116,7 +116,7 @@ function Connect() {
       <View style={[styles.screen, styles.scan]}>
         {permission?.granted ? <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} /> : <Button label="Allow the camera" onPress={() => void askPermission()} />}
         <Text style={styles.hint}>On your computer, run npx feega, open /phone-pairing and switch on allow phone.</Text>
-        <Button label="Back" look={ButtonLook.Quiet} onPress={() => setMode(Mode.AddComputer)} />
+        <Button label="Back" look={ButtonLook.Secondary} onPress={() => setMode(Mode.AddComputer)} />
       </View>
     );
   }
@@ -143,7 +143,7 @@ function Connect() {
             <Text style={styles.scanHint}>{pairHint()}</Text>
             <View style={styles.ways}>
               <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="Paste a pairing link: feega://pair…" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
-              <Button label="Connect with the link" look={ButtonLook.Quiet} disabled={!pasted.trim()} onPress={pastedLink} />
+              <Button label="Connect with the link" look={ButtonLook.Secondary} disabled={!pasted.trim()} onPress={pastedLink} />
             </View>
           </>
         ) : (
@@ -154,11 +154,11 @@ function Connect() {
             <Text style={styles.code}>{RELAY_COMMAND}</Text>
             <View style={styles.ways}>
               <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="Paste the link it printed" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
-              <Button label="Connect to my relay" look={ButtonLook.Quiet} disabled={!mine.trim()} onPress={myRelay} />
+              <Button label="Connect to my relay" look={ButtonLook.Secondary} disabled={!mine.trim()} onPress={myRelay} />
             </View>
           </>
         )}
-        <Button label="Back" look={ButtonLook.Link} onPress={() => setMode(Mode.Pick)} />
+        <Button label="Back" look={ButtonLook.Plain} onPress={() => setMode(Mode.Pick)} />
       </ScrollView>
     );
   }
@@ -216,7 +216,7 @@ function Connect() {
         ))}
       </View>
 
-      {session ? <Button label="Sign out" look={ButtonLook.Link} onPress={() => void signOut()} /> : null}
+      {session ? <Button label="Sign out" look={ButtonLook.Plain} onPress={() => void signOut()} /> : null}
 
       <Pressable accessibilityRole="button" accessibilityLabel="Try the demo" onPress={() => (tryDemo(), router.replace('/'))} style={styles.demo}>
         <Text style={styles.demoText}>
@@ -229,30 +229,30 @@ function Connect() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel },
-  scan: { padding: space.s5, paddingTop: 72, gap: space.s3 },
-  content: { flexGrow: 1, paddingHorizontal: space.s5, paddingTop: 62, paddingBottom: 34 },
-  title: { color: color.text, fontFamily: face.strong, fontSize: font.title, letterSpacing: -0.8, marginBottom: space.s1 },
-  sub: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20, marginBottom: space.s5 },
-  status: { backgroundColor: color.statusBg, color: color.statusInk, fontFamily: face.body, fontSize: font.md, paddingVertical: 10, paddingHorizontal: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.s5 },
-  label: { color: color.text2, fontFamily: face.body, fontSize: font.md, marginHorizontal: space.s1, marginBottom: space.s2 },
-  group: { backgroundColor: color.card, borderRadius: radius.group, overflow: 'hidden', marginBottom: space.s6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s3, paddingHorizontal: 14 },
+  scan: { padding: space.gutter, paddingTop: space.s12, gap: space.s3 },
+  content: { flexGrow: 1, paddingHorizontal: space.gutter, paddingTop: space.s12, paddingBottom: space.s8 },
+  title: { color: color.text, fontFamily: face.strong, fontSize: font.large, letterSpacing: -0.8, marginBottom: space.s1 },
+  sub: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b, marginBottom: space.gutter },
+  status: { backgroundColor: color.statusBg, color: color.statusInk, fontFamily: face.body, fontSize: font.label, paddingVertical: space.s3, paddingHorizontal: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.gutter },
+  label: { color: color.text2, fontFamily: face.body, fontSize: font.label, marginHorizontal: space.s1, marginBottom: space.s2 },
+  group: { backgroundColor: color.card, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.s6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s3, paddingHorizontal: space.s4 },
   divided: { borderTopWidth: 1, borderTopColor: color.divider },
-  tile: { width: 30, height: 30, borderRadius: radius.tile, backgroundColor: color.tile, alignItems: 'center', justifyContent: 'center' },
+  tile: { width: 30, height: 30, borderRadius: radius.lg, backgroundColor: color.tile, alignItems: 'center', justifyContent: 'center' },
   grow: { flex: 1 },
   name: { color: color.text, fontFamily: face.body, fontSize: font.body },
   off: { color: color.text3 },
-  meta: { color: color.text2, fontFamily: face.body, fontSize: font.sm, marginTop: 1 },
+  meta: { color: color.text2, fontFamily: face.body, fontSize: font.small, marginTop: space.s1 },
   dot: { width: 7, height: 7, borderRadius: radius.full },
   dotOn: { backgroundColor: color.online, borderWidth: 2, borderColor: color.onlineRing, width: 11, height: 11 },
   dotOff: { backgroundColor: color.offline },
-  scanHint: { color: color.text2, fontFamily: face.body, fontSize: font.sm, lineHeight: 17, textAlign: 'center', marginTop: space.s2, marginBottom: space.s6 },
-  hint: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20 },
-  ways: { gap: space.s2, marginBottom: space.s5 },
-  code: { color: color.text, backgroundColor: color.card, fontFamily: 'Courier', fontSize: font.md, padding: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.s5 },
+  scanHint: { color: color.text2, fontFamily: face.body, fontSize: font.small, lineHeight: leading.m, textAlign: 'center', marginTop: space.s2, marginBottom: space.s6 },
+  hint: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
+  ways: { gap: space.s2, marginBottom: space.gutter },
+  code: { color: color.text, backgroundColor: color.card, fontFamily: 'Courier', fontSize: font.label, padding: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.gutter },
   input: { height: 44, borderRadius: radius.lg, backgroundColor: color.tile, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: font.body },
   demo: { marginTop: 'auto', alignItems: 'center', paddingTop: space.s4 },
-  demoText: { color: color.text2, fontFamily: face.body, fontSize: font.md },
+  demoText: { color: color.text2, fontFamily: face.body, fontSize: font.label },
   demoLink: { color: color.text },
   camera: { flex: 1, borderRadius: radius.lg }
 });

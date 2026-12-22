@@ -66,7 +66,7 @@ export function AgentsSheet({ onClose }: Props) {
                     <Text style={styles.askText}>{ask}</Text>
                     <View style={styles.askButtons}>
                       <View style={styles.askButton}><Button label="Turn off" look={ButtonLook.Primary} onPress={() => (setAsking(null), change(agent.slug, AgentState.Off))} /></View>
-                      <View style={styles.askButton}><Button label="Keep on" look={ButtonLook.Quiet} onPress={() => setAsking(null)} /></View>
+                      <View style={styles.askButton}><Button label="Keep on" look={ButtonLook.Secondary} onPress={() => setAsking(null)} /></View>
                     </View>
                   </View>
                 ) : null}
@@ -81,19 +81,19 @@ export function AgentsSheet({ onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  search: { height: TAP, paddingHorizontal: space.s3, borderRadius: radius.group, backgroundColor: color.panel, color: color.text, fontFamily: face.body, fontSize: font.body },
-  note: { color: color.text3, fontFamily: face.body, fontSize: font.sub, paddingVertical: space.s3 },
+  search: { height: TAP, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.panel, color: color.text, fontFamily: face.body, fontSize: font.body },
+  note: { color: color.text3, fontFamily: face.body, fontSize: font.body, paddingVertical: space.s3 },
   group: { gap: 0 },
   card: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.divider },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + 12, paddingLeft: space.s3, paddingRight: space.s1 },
   off: { opacity: 0.55 },
-  text: { flex: 1, gap: 2 },
+  text: { flex: 1, gap: space.s1 },
   name: { color: color.text, fontFamily: face.body, fontSize: font.body },
-  role: { color: color.text3, fontFamily: face.body, fontSize: font.sm },
+  role: { color: color.text3, fontFamily: face.body, fontSize: font.small },
   tap: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
   ask: { gap: space.s2, padding: space.s3, borderTopWidth: 1, borderTopColor: color.divider },
-  askText: { color: color.statusInk, fontFamily: face.body, fontSize: font.sub },
+  askText: { color: color.statusInk, fontFamily: face.body, fontSize: font.body },
   askButtons: { flexDirection: 'row', gap: space.s2 },
   askButton: { flex: 1 },
-  import: { color: color.text3, fontFamily: face.body, fontSize: font.md, paddingVertical: space.s3 }
+  import: { color: color.text3, fontFamily: face.body, fontSize: font.label, paddingVertical: space.s3 }
 });

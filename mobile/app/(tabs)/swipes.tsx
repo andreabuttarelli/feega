@@ -5,20 +5,22 @@ import { router } from 'expo-router';
 import { useApp } from '../../src/app-state';
 import { Column } from '../../src/layout';
 import { Verdict } from '../../src/transport/types';
-import { color, font, radius, space } from '../../src/theme';
-import { Button, ButtonLook } from '../../src/ui/Button';
-import { inColumn } from '../../src/ui/Centered';
+import { color, radius, space, type } from '../../src/theme';
+import { Avatar } from '../../src/ui/Avatar';
+import { Centered } from '../../src/ui/Centered';
+import { Body, Screen } from '../../src/ui/kit/Screen';
+import { HeaderAction, Lead } from '../../src/ui/kit/Header';
+import { EmptyState } from '../../src/ui/kit/States';
 import { useDeck } from '../../src/ui/DeckProvider';
 import { SwipeCard, type CardHandle } from '../../src/ui/SwipeCard';
 import { TweakSheet } from '../../src/ui/TweakSheet';
 
 const STACK_SHOWN = 3;
-const BEHIND_SCALE_STEP = 0.035;
-const BEHIND_LIFT_PX = 10;
-const STACK_FOOT_PX = 14;
+const BEHIND_LIFT_PX = 8;
+const ICON = 22;
 const MIN_TO_DEFER = 2;
-const ACTION_SIZE = 48;
-const PRIMARY_SIZE = 52;
+const ACTION_SIZE = 56;
+const PRIMARY_SIZE = 56;
 
 const UNDO_LABEL: Record<Verdict, string> = {
   [Verdict.Accept]: 'Undo accept',
@@ -27,114 +29,108 @@ const UNDO_LABEL: Record<Verdict, string> = {
   [Verdict.Another]: 'Undo'
 };
 
-type ActionProps = { label: string; icon: ReactNode; onPress: () => void; disabled?: boolean };
-
-function Action({ label, icon, onPress, disabled = false }: ActionProps) {
-  return (
-    <Pressable style={[styles.action, disabled && styles.disabled]} disabled={disabled} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-      <View style={styles.circle}>{icon}</View>
-      <Text style={styles.actionLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function Swipes() {
+export default function Swipes() {
   const { connected } = useApp();
   const deck = useDeck();
   const card = useRef<CardHandle>(null);
   const [tweaking, setTweaking] = useState(false);
   const cards = deck.deck.cards;
   const top = cards[0];
+  const total = deck.deck.done + cards.length;
 
   const decided = (verdict: Verdict) => (verdict === Verdict.Tweak ? setTweaking(true) : deck.decide(verdict));
 
+  const actions = [
+    <HeaderAction key="later" label="Later" onPress={deck.defer}>
+      <Clock size={ICON} color={cards.length < MIN_TO_DEFER ? color.text3 : color.text} />
+    </HeaderAction>,
+    <HeaderAction key="another" label="Another" onPress={() => card.current?.fling(Verdict.Another)}>
+      <RefreshCw size={ICON} color={top ? color.text : color.text3} />
+    </HeaderAction>
+  ];
+
   return (
-    <View style={styles.screen}>
-      <View style={styles.head}>
-        <View style={styles.track}>
-          <View style={[styles.fill, { width: `${deck.progress * 100}%` }]} />
-        </View>
-        {deck.held ? (
-          <Pressable style={styles.undo} onPress={deck.undo} accessibilityRole="button" accessibilityLabel={UNDO_LABEL[deck.held.verdict]}>
-            <Undo2 size={14} color={color.text} />
-            <Text style={styles.undoText}>{UNDO_LABEL[deck.held.verdict]}</Text>
+    <Screen title="swipes" lead={Lead.None} actions={top ? actions : []} body={Body.Fixed}>
+      <Centered width={Column.Form} style={styles.screen}>
+        {top ? (
+          <>
+            <View style={styles.head}>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${deck.progress * 100}%` }]} />
+              </View>
+              <Text style={styles.count}>{deck.deck.done + 1} of {total}</Text>
+            </View>
+            {deck.held ? (
+              <Pressable style={styles.undo} onPress={deck.undo} accessibilityRole="button" accessibilityLabel={UNDO_LABEL[deck.held.verdict]}>
+                <Undo2 size={14} color={color.text} />
+                <Text style={styles.undoText}>{UNDO_LABEL[deck.held.verdict]}</Text>
+              </Pressable>
+            ) : null}
+            <View style={styles.stack}>
+              {cards
+                .slice(0, STACK_SHOWN)
+                .map((proposal, depth) => ({ proposal, depth }))
+                .slice(1)
+                .reverse()
+                .map(({ proposal, depth }) => (
+                  <View key={proposal.id} pointerEvents="none" style={[styles.behind, { top: -depth * BEHIND_LIFT_PX, left: depth * BEHIND_LIFT_PX, right: depth * BEHIND_LIFT_PX }]} />
+                ))}
+              <SwipeCard key={top.id} ref={card} proposal={top} onDecide={decided} />
+            </View>
+            <View style={styles.actions}>
+              <Pressable style={styles.round} onPress={() => card.current?.fling(Verdict.Discard)} accessibilityRole="button" accessibilityLabel="Discard">
+                <X size={ICON} color={color.text} />
+              </Pressable>
+              <Pressable style={styles.primary} onPress={() => card.current?.fling(Verdict.Accept)} accessibilityRole="button" accessibilityLabel="Accept">
+                <Check size={ICON} color={color.primaryInk} />
+                <Text style={styles.primaryText}>Apply changes</Text>
+              </Pressable>
+              <Pressable style={styles.round} onPress={() => card.current?.fling(Verdict.Tweak)} accessibilityRole="button" accessibilityLabel="Tweak">
+                <Avatar name={top.agent} size={ACTION_SIZE - space.s3} />
+              </Pressable>
+            </View>
+          </>
+        ) : (
+          <EmptyState
+            title="Nothing new right now"
+            note="Proposals and agent runs waiting for your review show up here."
+            action={connected ? undefined : { label: 'Connect a computer', onPress: () => router.push('/connect') }}
+          />
+        )}
+        {deck.trouble ? (
+          <Pressable style={styles.trouble} onPress={deck.dismissTrouble} accessibilityRole="alert" accessibilityLabel="Dismiss">
+            <Text style={styles.troubleText}>Could not apply it: {deck.trouble}</Text>
           </Pressable>
-        ) : cards.length > 0 ? (
-          <Text style={styles.count}>{cards.length} left</Text>
         ) : null}
-      </View>
-      {top ? (
-        <>
-          <View style={styles.stack}>
-            {cards
-              .slice(0, STACK_SHOWN)
-              .map((proposal, depth) => ({ proposal, depth }))
-              .slice(1)
-              .reverse()
-              .map(({ proposal, depth }) => (
-                <View key={proposal.id} pointerEvents="none" style={[styles.behind, { transform: [{ translateY: depth * BEHIND_LIFT_PX }, { scale: 1 - depth * BEHIND_SCALE_STEP }] }]} />
-              ))}
-            <SwipeCard key={top.id} ref={card} proposal={top} onDecide={decided} />
-          </View>
-          <Pressable style={styles.primary} onPress={() => card.current?.fling(Verdict.Accept)} accessibilityRole="button" accessibilityLabel="Accept">
-            <Check size={18} color={color.primaryInk} />
-            <Text style={styles.primaryText}>Apply changes</Text>
-          </Pressable>
-          <View style={styles.actions}>
-            <Action label="Discard" icon={<X size={18} color={color.text} />} onPress={() => card.current?.fling(Verdict.Discard)} />
-            <Action label="Later" icon={<Clock size={17} color={color.text} />} onPress={deck.defer} disabled={cards.length < MIN_TO_DEFER} />
-            <Action label="Tweak" icon={<Pencil size={17} color={color.text} />} onPress={() => card.current?.fling(Verdict.Tweak)} />
-            <Action label="Another" icon={<RefreshCw size={17} color={color.text} />} onPress={() => card.current?.fling(Verdict.Another)} />
-          </View>
-        </>
-      ) : (
-        <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>Nothing new right now</Text>
-          <Text style={styles.emptyHint}>Proposals and agent runs waiting for your review show up here.</Text>
-          {connected ? null : <Button label="Connect a computer" look={ButtonLook.Primary} onPress={() => router.push('/connect')} />}
-        </View>
-      )}
-      {deck.trouble ? (
-        <Pressable style={styles.trouble} onPress={deck.dismissTrouble} accessibilityRole="alert" accessibilityLabel="Dismiss">
-          <Text style={styles.troubleText}>Could not apply it: {deck.trouble}</Text>
-        </Pressable>
-      ) : null}
-      {tweaking && top ? (
-        <TweakSheet
-          about={top.title}
-          onClose={() => setTweaking(false)}
-          onSend={(say) => {
-            setTweaking(false);
-            deck.decide(Verdict.Tweak, say);
-          }}
-        />
-      ) : null}
-    </View>
+        {tweaking && top ? (
+          <TweakSheet
+            about={top.title}
+            onClose={() => setTweaking(false)}
+            onSend={(say) => {
+              setTweaking(false);
+              deck.decide(Verdict.Tweak, say);
+            }}
+          />
+        ) : null}
+      </Centered>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, gap: space.s4, paddingHorizontal: space.s4, paddingTop: space.s4, paddingBottom: space.s4, backgroundColor: color.panel },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: 44 },
-  track: { flex: 1, height: 4, overflow: 'hidden', borderRadius: radius.full, backgroundColor: color.divider },
-  fill: { height: 4, borderRadius: radius.full, backgroundColor: color.text },
-  count: { color: color.text2, fontSize: font.sm, fontWeight: '500' },
-  stack: { paddingBottom: STACK_FOOT_PX },
-  behind: { position: 'absolute', top: 0, left: 0, right: 0, bottom: STACK_FOOT_PX, borderRadius: radius.card, backgroundColor: color.card, borderWidth: 1, borderColor: color.divider },
-  primary: { height: PRIMARY_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: radius.full, backgroundColor: color.primary },
-  primaryText: { color: color.primaryInk, fontSize: font.body, fontWeight: '600', letterSpacing: -0.15 },
-  actions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.s2 },
-  action: { alignItems: 'center', gap: space.s1, minWidth: 64 },
-  circle: { width: ACTION_SIZE, height: ACTION_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card, borderWidth: 1, borderColor: color.lineStrong },
-  actionLabel: { color: color.text2, fontSize: font.xs },
-  disabled: { opacity: 0.4 },
-  empty: { alignItems: 'center', gap: 10, paddingVertical: 56, paddingHorizontal: 28, borderRadius: radius.card, backgroundColor: color.card, borderWidth: 1, borderColor: color.divider },
-  emptyTitle: { color: color.text, fontSize: font.body, fontWeight: '600', letterSpacing: -0.15 },
-  emptyHint: { maxWidth: 300, color: color.text2, fontSize: font.xs, lineHeight: 16.5, textAlign: 'center' },
-  undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: space.s4, borderWidth: 1, borderColor: color.lineStrong, borderRadius: radius.full, backgroundColor: color.dialog },
-  undoText: { color: color.text, fontSize: font.sm },
-  trouble: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.statusBg },
-  troubleText: { color: color.statusInk, fontSize: font.sm }
+  screen: { gap: space.s4, paddingHorizontal: space.gutter, paddingBottom: space.s4 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
+  track: { flex: 1, height: space.s1, overflow: 'hidden', borderRadius: radius.full, backgroundColor: color.divider },
+  fill: { height: space.s1, borderRadius: radius.full, backgroundColor: color.text },
+  count: { ...type.small, color: color.text2 },
+  stack: { flex: 1 },
+  behind: { position: 'absolute', bottom: BEHIND_LIFT_PX, borderRadius: radius.lg, backgroundColor: color.tile },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
+  round: { width: PRIMARY_SIZE, height: PRIMARY_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
+  primary: { flex: 1, height: PRIMARY_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s2, borderRadius: radius.full, backgroundColor: color.primary },
+  primaryText: { ...type.label, color: color.primaryInk },
+  undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.dialog },
+  undoText: type.small,
+  trouble: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.statusBg },
+  troubleText: { ...type.small, color: color.statusInk }
 });
-
-export default inColumn(Swipes, Column.Form);

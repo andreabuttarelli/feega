@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DiffLine } from '../state/diff';
 import { RunStatus, canDecide, totalsOf, whereOf, whyNot, worktreeName, type Run, type RunFile } from '../state/runs';
 import { useTransport } from '../transport/context';
-import { MONO, color, face, font, radius, space } from '../theme';
+import { MONO, color, face, font, leading, radius, space } from '../theme';
 import { useDeck } from './DeckProvider';
 import { Sheet, SheetSize } from './Sheet';
 import { useRuns } from './use-work';
@@ -167,37 +167,37 @@ export function RunScreen({ id }: { id: string }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel },
   content: { gap: space.s3, padding: space.s4, paddingBottom: space.s8 },
-  title: { color: color.text, fontFamily: face.strong, fontSize: font.card, lineHeight: 26 },
-  meta: { color: color.text3, fontFamily: face.body, fontSize: font.md },
-  status: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: 21 },
-  why: { padding: space.s3, borderRadius: radius.lg, backgroundColor: color.statusBg, color: color.statusInk, fontFamily: face.body, fontSize: font.md, lineHeight: 19 },
-  prompt: { color: color.text3, fontFamily: face.body, fontSize: font.md, lineHeight: 19 },
+  title: { color: color.text, fontFamily: face.strong, fontSize: font.title, lineHeight: leading.t },
+  meta: { color: color.text3, fontFamily: face.body, fontSize: font.label },
+  status: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
+  why: { padding: space.s3, borderRadius: radius.lg, backgroundColor: color.statusBg, color: color.statusInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
+  prompt: { color: color.text3, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.s3 },
-  section: { color: color.text3, fontFamily: face.strong, fontSize: font.sm, textTransform: 'uppercase', letterSpacing: 0.6 },
-  count: { color: color.text3, fontFamily: MONO, fontSize: font.sm },
+  section: { color: color.text3, fontFamily: face.strong, fontSize: font.small, textTransform: 'uppercase', letterSpacing: 0.6 },
+  count: { color: color.text3, fontFamily: MONO, fontSize: font.small },
   divider: { borderTopWidth: 1, borderTopColor: color.divider },
   file: { },
   fileHead: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, paddingVertical: space.s2 },
-  path: { flex: 1, color: color.text, fontFamily: MONO, fontSize: font.sm },
+  path: { flex: 1, color: color.text, fontFamily: MONO, fontSize: font.small },
   diff: { minWidth: '100%' },
-  line: { color: color.text3, fontFamily: MONO, fontSize: font.sm, lineHeight: 18, paddingHorizontal: space.s2 },
+  line: { color: color.text3, fontFamily: MONO, fontSize: font.small, lineHeight: leading.m, paddingHorizontal: space.s2 },
   addedLine: { color: color.text, backgroundColor: color.accentSoft },
   removedLine: { color: color.text, backgroundColor: color.statusBg },
-  gap: { color: color.text3, fontFamily: face.body, fontSize: font.sm, paddingVertical: space.s2 },
+  gap: { color: color.text3, fontFamily: face.body, fontSize: font.small, paddingVertical: space.s2 },
   links: { marginTop: space.s3, borderTopWidth: 1, borderTopColor: color.divider },
   link: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: 56, paddingVertical: space.s2 },
-  linkBody: { flex: 1, gap: 2 },
+  linkBody: { flex: 1, gap: space.s1 },
   linkText: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.body },
-  linkNote: { color: color.text3, fontFamily: face.body, fontSize: font.sm, lineHeight: 17 },
+  linkNote: { color: color.text3, fontFamily: face.body, fontSize: font.small, lineHeight: leading.m },
   bar: { flexDirection: 'row', gap: space.s3, padding: space.s4, borderTopWidth: 1, borderTopColor: color.divider, backgroundColor: color.panel },
   half: { flex: 1 },
-  body: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: 21 },
-  failure: { color: color.statusInk, fontFamily: face.body, fontSize: font.md, lineHeight: 19 },
+  body: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
+  failure: { color: color.statusInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
   primary: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.primary },
   primaryText: { color: color.primaryInk, fontFamily: face.strong, fontSize: font.body },
   secondary: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.tile },
   secondaryText: { color: color.text, fontFamily: face.strong, fontSize: font.body },
   dim: { opacity: 0.4 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.s6, backgroundColor: color.panel },
-  emptyText: { color: color.text3, fontFamily: face.body, fontSize: font.sub, textAlign: 'center' }
+  emptyText: { color: color.text3, fontFamily: face.body, fontSize: font.body, textAlign: 'center' }
 });

@@ -354,7 +354,9 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
       <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
       {id !== NEW_CHAT && <UpgradeLine thread={id} setup={setup} />}
-      <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
+      <View style={styles.gutter}>
+        <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
+      </View>
       {id !== NEW_CHAT && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
       <Composer
         value={draft}
@@ -413,8 +415,9 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel },
   listBox: { flex: 1 },
-  list: { padding: space.s4 },
+  list: { paddingHorizontal: space.gutter, paddingVertical: space.s4 },
+  gutter: { paddingHorizontal: space.gutter },
   entry: { gap: space.s2 },
   jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile, borderWidth: 1, borderColor: color.lineStrong },
-  working: { paddingTop: space.s3, color: color.text3, fontSize: font.md },
+  working: { paddingTop: space.s3, color: color.text3, fontSize: font.label },
 });

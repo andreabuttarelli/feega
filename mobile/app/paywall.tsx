@@ -7,10 +7,12 @@ import { LEGAL } from '../src/legal';
 import { useBilling } from '../src/purchases/billing';
 import { costLine } from '../src/purchases/credit-plan';
 import { PaywallView } from '../src/purchases/paywall';
-import { color, face, prose, radius, space } from '../src/theme';
+import { color, radius, space, type } from '../src/theme';
 import { Column } from '../src/layout';
 import { Button, ButtonLook } from '../src/ui/Button';
-import { inColumn } from '../src/ui/Centered';
+import { Centered } from '../src/ui/Centered';
+import { Lead } from '../src/ui/kit/Header';
+import { Screen } from '../src/ui/kit/Screen';
 
 const SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
@@ -33,7 +35,7 @@ const NOTES: Partial<Record<PaywallView, string>> = {
 
 const labelOf = (item: PurchasesPackage) => CREDITS_OF_PACKAGE[item.identifier] ?? { name: item.product.title, credits: '' };
 
-function Paywall() {
+export default function Paywall() {
   const { view, plan, packages, busy, note, buy, restore } = useBilling();
   const { signOut } = useApp();
   const [chosen, setChosen] = useState<string | null>(null);
@@ -41,11 +43,11 @@ function Paywall() {
   const selected = packages.find((item) => item.identifier === chosen) ?? packages[1] ?? packages[0];
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Credits</Text>
+    <Screen title="credits" lead={Lead.Close}>
+      <Centered width={Column.Form} style={styles.column}>
       <Text style={styles.note}>{SHARED_NOTE}</Text>
       {NOTES[view] ? <Text style={styles.note}>{NOTES[view]}</Text> : null}
-      {view === PaywallView.ManagedInStore ? <Button label="Manage in Apple subscriptions" look={ButtonLook.Quiet} onPress={() => void Linking.openURL(SUBSCRIPTIONS_URL)} /> : null}
+      {view === PaywallView.ManagedInStore ? <Button label="Manage in Apple subscriptions" look={ButtonLook.Secondary} onPress={() => void Linking.openURL(SUBSCRIPTIONS_URL)} /> : null}
       {selling ? (
         <View style={styles.group}>
           {packages.map((item) => {
@@ -71,7 +73,7 @@ function Paywall() {
         </View>
       ) : null}
       {note ? <Text style={styles.note}>{note}</Text> : null}
-      {view === PaywallView.Sell || view === PaywallView.ManagedInStore ? <Button label="Restore purchases" look={ButtonLook.Quiet} disabled={busy} onPress={() => void restore()} /> : null}
+      {view === PaywallView.Sell || view === PaywallView.ManagedInStore ? <Button label="Restore purchases" look={ButtonLook.Secondary} disabled={busy} onPress={() => void restore()} /> : null}
       <View style={styles.links}>
         <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(LEGAL.terms)}>
           <Text style={styles.link}>Terms</Text>
@@ -80,24 +82,21 @@ function Paywall() {
           <Text style={styles.link}>Privacy</Text>
         </Pressable>
       </View>
-    </ScrollView>
+      </Centered>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel },
-  content: { padding: space.s5, gap: space.s4, paddingTop: space.s8 },
-  title: { color: color.text, fontFamily: face.strong, fontSize: 28, letterSpacing: -0.8 },
+  column: { flex: 0, gap: space.s4 },
   group: { gap: space.s3 },
-  plan: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: color.card, borderWidth: 1, borderColor: color.card, borderRadius: radius.group, paddingVertical: space.s3, paddingHorizontal: 14 },
+  plan: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: color.card, borderWidth: 1, borderColor: color.card, borderRadius: radius.lg, padding: space.s4 },
   planOn: { borderColor: color.primary },
-  planName: { color: color.text, fontFamily: face.strong, fontSize: 15 },
-  perk: { color: color.text2, fontFamily: face.body, fontSize: 13 },
-  planPrice: { color: color.text, fontFamily: face.body, fontSize: 15 },
-  note: { color: color.text2, fontFamily: face.body, ...prose(14) },
-  fine: { color: color.text3, fontFamily: face.body, ...prose(12) },
-  links: { flexDirection: 'row', gap: space.s5 },
-  link: { color: color.text2, fontFamily: face.body, fontSize: 13 }
+  planName: type.label,
+  perk: { ...type.small, color: color.text2 },
+  planPrice: type.body,
+  note: { ...type.body, color: color.text2 },
+  fine: { ...type.small, color: color.text3 },
+  links: { flexDirection: 'row', gap: space.gutter },
+  link: { ...type.label, color: color.text2 }
 });
-
-export default inColumn(Paywall, Column.Form);

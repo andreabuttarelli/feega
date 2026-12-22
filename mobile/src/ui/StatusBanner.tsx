@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
-import { color, face, font, radius, space } from '../theme';
+import { TAP, color, face, font, radius, space } from '../theme';
 import { Banner, statusOf } from './status-banner';
 
 export function StatusBanner() {
@@ -36,14 +36,14 @@ export function StatusBanner() {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: space.s2, marginHorizontal: space.s4, marginBottom: space.s2, paddingHorizontal: space.s3, height: 36, borderRadius: radius.md, backgroundColor: color.input },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: space.s2, marginBottom: space.s3, paddingHorizontal: space.s3, minHeight: TAP, borderRadius: radius.sm, backgroundColor: color.input },
   dot: { width: 8, height: 8, borderRadius: radius.full },
   on: { backgroundColor: color.online },
   off: { backgroundColor: color.text3 },
-  label: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.md },
+  label: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.label },
   demoNote: { color: color.text2 },
-  state: { color: color.text3, fontSize: font.sm },
-  badge: { paddingHorizontal: 8, height: 20, justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.statusBg },
-  badgeText: { color: color.statusInk, fontFamily: face.strong, fontSize: font.sm },
-  link: { color: color.primary, fontFamily: face.strong, fontSize: font.md }
+  state: { color: color.text3, fontSize: font.small },
+  badge: { paddingHorizontal: space.s2, height: 20, justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.statusBg },
+  badgeText: { color: color.statusInk, fontFamily: face.strong, fontSize: font.small },
+  link: { color: color.primary, fontFamily: face.strong, fontSize: font.label }
 });

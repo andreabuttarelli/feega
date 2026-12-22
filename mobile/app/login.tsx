@@ -12,7 +12,7 @@ import { isCallback, Runtime } from '../src/auth/redirect';
 import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
 import { supabase } from '../src/auth/supabase';
 import { LEGAL } from '../src/legal';
-import { color, face, prose, radius, space } from '../src/theme';
+import { color, face, font, prose, radius, space } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
@@ -101,16 +101,16 @@ function Login() {
             onPress={() => void withApple()}
           />
         ) : null}
-        <Button label="Continue with GitHub" look={ButtonLook.Quiet} icon={<GithubLogo fill={color.primaryInk} />} onPress={() => void oauth('github')} />
-        <Button label="Continue with Google" look={ButtonLook.Quiet} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
+        <Button label="Continue with GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.primaryInk} />} onPress={() => void oauth('github')} />
+        <Button label="Continue with Google" look={ButtonLook.Secondary} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
       </View>
       <View style={styles.group}>
         <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={color.text3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
         <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder="Password" placeholderTextColor={color.text3} secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" />
-        <Button label="Sign in" look={ButtonLook.Quiet} disabled={!email.includes('@') || !password} onPress={() => void withPassword()} />
-        <Button label="Email me a link" look={ButtonLook.Quiet} disabled={!email.includes('@')} onPress={() => void magic()} />
+        <Button label="Sign in" look={ButtonLook.Secondary} disabled={!email.includes('@') || !password} onPress={() => void withPassword()} />
+        <Button label="Email me a link" look={ButtonLook.Secondary} disabled={!email.includes('@')} onPress={() => void magic()} />
       </View>
-      <Button label="Try the demo" look={ButtonLook.Link} onPress={tryDemo} />
+      <Button label="Try the demo" look={ButtonLook.Plain} onPress={tryDemo} />
       <Text style={styles.legal}>
         By continuing you agree to the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.terms)}>Terms</Text> and the <Text style={styles.legalLink} onPress={() => void Linking.openURL(LEGAL.privacy)}>Privacy policy</Text>.
       </Text>
@@ -120,13 +120,13 @@ function Login() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.s5, paddingTop: 64, gap: space.s4 },
-  title: { color: color.text, fontFamily: face.strong, fontSize: 28, letterSpacing: -0.8 },
-  sub: { color: color.text2, fontFamily: face.body, fontSize: 14 },
+  screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.gutter, paddingTop: space.s12, gap: space.s4 },
+  title: { color: color.text, fontFamily: face.strong, fontSize: font.large, letterSpacing: -0.8 },
+  sub: { color: color.text2, fontFamily: face.body, fontSize: font.body },
   group: { gap: space.s2 },
   apple: { height: APPLE_BUTTON_HEIGHT },
-  input: { height: 44, borderRadius: radius.lg, backgroundColor: color.card, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: 15 },
-  note: { color: color.text2, fontFamily: face.body, fontSize: 14 },
+  input: { height: 44, borderRadius: radius.lg, backgroundColor: color.card, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: font.body },
+  note: { color: color.text2, fontFamily: face.body, fontSize: font.body },
   legal: { color: color.text3, fontFamily: face.body, ...prose(12), textAlign: 'center' },
   legalLink: { color: color.text2, textDecorationLine: 'underline' }
 });

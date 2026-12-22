@@ -2,7 +2,7 @@ import { Download } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { ageOf } from '../age';
-import { color, face, font, space } from '../theme';
+import { color, face, font, leading, space } from '../theme';
 import { useTransport } from '../transport/context';
 import type { Session } from '../transport/types';
 import { ListStates } from './ListStates';
@@ -79,6 +79,6 @@ export function ImportSheet({ onClose, onBack, onOpen }: Props) {
 }
 
 const styles = StyleSheet.create({
-  hint: { color: color.text3, fontFamily: face.body, fontSize: font.md, lineHeight: 19 },
-  failure: { color: color.primary, fontFamily: face.body, fontSize: font.md, paddingVertical: space.s2 }
+  hint: { color: color.text3, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
+  failure: { color: color.primary, fontFamily: face.body, fontSize: font.label, paddingVertical: space.s2 }
 });

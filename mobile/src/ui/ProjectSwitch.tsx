@@ -4,7 +4,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { dash } from '../dashboard';
 import { projectNames } from '../transport/hub';
-import { color, face, radius, space } from '../theme';
+import { TAP, color, face, radius, space, type } from '../theme';
 
 export enum SwitchLook {
   Title = 'title',
@@ -43,7 +43,7 @@ export function ProjectSwitch({ look = SwitchLook.Title }: { look?: SwitchLook }
       ) : (
         <Pressable accessibilityRole="button" accessibilityLabel="Switch project" onPress={() => setOpen(true)} style={styles.trigger}>
           <Text style={styles.current} numberOfLines={1}>{project ?? ALL_LABEL}</Text>
-          <ChevronDown size={18} color={color.primary} />
+          <ChevronDown size={16} color={color.text3} />
         </Pressable>
       )}
       <Modal transparent animationType="fade" visible={open} onRequestClose={() => setOpen(false)}>
@@ -63,12 +63,12 @@ export function ProjectSwitch({ look = SwitchLook.Title }: { look?: SwitchLook }
 }
 
 const styles = StyleSheet.create({
-  trigger: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 240 },
+  trigger: { flexDirection: 'row', alignItems: 'center', gap: space.s1, minHeight: TAP },
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: dash.gap, height: dash.rowHeight, paddingHorizontal: dash.rowPadX, borderRadius: dash.rowRadius },
   pillText: { color: dash.ink2, fontFamily: face.body, fontSize: dash.fontSize, letterSpacing: dash.tracking, flexShrink: 1 },
-  current: { color: color.text, fontFamily: face.strong, fontSize: 28, lineHeight: 34, letterSpacing: -0.8, flexShrink: 1 },
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-start', paddingTop: 96, paddingHorizontal: space.s4 },
-  sheet: { backgroundColor: color.card, borderRadius: radius.group, padding: space.s2 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: space.s3, borderRadius: radius.md },
-  rowText: { color: color.text, fontFamily: face.strong, fontSize: 15 }
+  current: { ...type.label, color: color.text2, flexShrink: 1 },
+  scrim: { flex: 1, backgroundColor: color.scrim, justifyContent: 'flex-start', paddingTop: space.s12 * 2, paddingHorizontal: space.s4 },
+  sheet: { backgroundColor: color.card, borderRadius: radius.lg, padding: space.s2 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: space.s3, borderRadius: radius.sm },
+  rowText: type.body
 });

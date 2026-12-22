@@ -38,14 +38,14 @@ export function NewChatSheet({ selected, onPick, onManage, onClose }: Props) {
       {providers.map(rowOf)}
       {ready && shown.length === 0 && everyone.length > 0 ? <Text style={styles.empty}>Nothing matches.</Text> : null}
       <View style={styles.foot}>
-        <Button label="Hide or turn off agents" look={ButtonLook.Quiet} onPress={onManage} />
+        <Button label="Hide or turn off agents" look={ButtonLook.Secondary} onPress={onManage} />
       </View>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  search: { height: TAP, paddingHorizontal: space.s3, borderRadius: radius.group, backgroundColor: color.panel, color: color.text, fontFamily: face.body, fontSize: font.body },
-  empty: { color: color.text3, fontFamily: face.body, fontSize: font.sub, paddingVertical: space.s3 },
+  search: { height: TAP, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.panel, color: color.text, fontFamily: face.body, fontSize: font.body },
+  empty: { color: color.text3, fontFamily: face.body, fontSize: font.body, paddingVertical: space.s3 },
   foot: { paddingTop: space.s3, paddingBottom: space.s2 }
 });

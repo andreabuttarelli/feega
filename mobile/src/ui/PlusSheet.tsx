@@ -142,5 +142,5 @@ export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenC
 const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: space.s2, height: 44, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.card },
   field: { flex: 1, height: 44, color: color.text, fontFamily: face.body, fontSize: font.body },
-  cap: { color: color.text3, fontFamily: face.strong, fontSize: font.sm, paddingTop: space.s2 }
+  cap: { color: color.text3, fontFamily: face.strong, fontSize: font.small, paddingTop: space.s2 }
 });

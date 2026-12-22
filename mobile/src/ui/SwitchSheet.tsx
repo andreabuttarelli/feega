@@ -4,7 +4,7 @@ import { workLine } from '../state/agent-work';
 import type { Choice } from '../state/new-chat';
 import { confirmLine, switchChoices } from '../state/switch-agent';
 import type { Thread } from '../transport/types';
-import { color, face, font, space } from '../theme';
+import { color, face, font, leading, space } from '../theme';
 import { Avatar } from './Avatar';
 import { Button, ButtonLook } from './Button';
 import { Sheet, SheetSize } from './Sheet';
@@ -31,7 +31,7 @@ export function SwitchSheet({ now, busy, failure, onSwitch, onClose }: Props) {
         <Text style={styles.words}>{busy ? BUSY_LINE : confirmLine(chosen.name)}</Text>
         {failure ? <Text style={styles.failure}>{failure}</Text> : null}
         <Button label={`Switch to ${chosen.name}`} disabled={busy} onPress={() => onSwitch(chosen)} />
-        <Button label="Keep this agent" look={ButtonLook.Quiet} onPress={onClose} />
+        <Button label="Keep this agent" look={ButtonLook.Secondary} onPress={onClose} />
       </Sheet>
     );
   }
@@ -55,7 +55,7 @@ export function SwitchSheet({ now, busy, failure, onSwitch, onClose }: Props) {
 
 const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
-  name: { color: color.text, fontFamily: face.strong, fontSize: font.card },
-  words: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 21 },
-  failure: { color: color.primary, fontFamily: face.body, fontSize: font.md }
+  name: { color: color.text, fontFamily: face.strong, fontSize: font.title },
+  words: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
+  failure: { color: color.primary, fontFamily: face.body, fontSize: font.label }
 });

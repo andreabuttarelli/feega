@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../src/app-state';
 import { FixtureTransport } from '../src/transport/fixture';
 import { ItemKind, Verdict, type Item, type Proposal } from '../src/transport/types';
-import { color, face, space } from '../src/theme';
+import { color, face, font, leading, radius, space } from '../src/theme';
 import { Wordmark } from '../src/ui/Brand';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
@@ -96,26 +96,26 @@ function Onboarding() {
       </View>
       <View style={styles.actions}>
         <Button label={last ? 'Sign in' : 'Next'} look={ButtonLook.Primary} onPress={() => (last ? finish() : setStep(step + 1))} />
-        <Button label="Skip" look={ButtonLook.Link} onPress={finish} />
+        <Button label="Skip" look={ButtonLook.Plain} onPress={finish} />
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.s5, paddingTop: 64, paddingBottom: 36, gap: space.s5, justifyContent: 'space-between' },
-  sheet: { flex: 1, margin: space.s4, padding: space.s3, gap: space.s2, backgroundColor: 'rgba(24,24,24,0.9)', borderRadius: 18, overflow: 'hidden' },
+  screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.gutter, paddingTop: space.s12, paddingBottom: space.s8, gap: space.gutter, justifyContent: 'space-between' },
+  sheet: { flex: 1, margin: space.s4, padding: space.s3, gap: space.s2, backgroundColor: 'rgba(24,24,24,0.9)', borderRadius: radius.full, overflow: 'hidden' },
   deck: { flex: 1, margin: space.s4, overflow: 'hidden', justifyContent: 'flex-start' },
-  computer: { flexDirection: 'row', justifyContent: 'space-between', padding: space.s3, borderRadius: 12, backgroundColor: color.card },
-  computerName: { color: color.text, fontFamily: face.body, fontSize: 15 },
-  computerState: { color: color.text2, fontFamily: face.body, fontSize: 13 },
+  computer: { flexDirection: 'row', justifyContent: 'space-between', padding: space.s3, borderRadius: radius.lg, backgroundColor: color.card },
+  computerName: { color: color.text, fontFamily: face.body, fontSize: font.body },
+  computerState: { color: color.text2, fontFamily: face.body, fontSize: font.label },
   copy: { gap: space.s2 },
-  dots: { flexDirection: 'row', gap: 6, marginBottom: space.s2 },
-  dot: { width: 22, height: 4, borderRadius: 2, backgroundColor: color.divider },
+  dots: { flexDirection: 'row', gap: space.s2, marginBottom: space.s2 },
+  dot: { width: 22, height: 4, borderRadius: radius.sm, backgroundColor: color.divider },
   dotOn: { backgroundColor: color.primary },
-  title: { color: color.text, fontFamily: face.strong, fontSize: 28, lineHeight: 32, letterSpacing: -0.8 },
-  serif: { fontFamily: face.serif, fontSize: 34, lineHeight: 36, letterSpacing: -0.8 },
-  body: { color: color.text2, fontFamily: face.body, fontSize: 15, lineHeight: 22 },
+  title: { color: color.text, fontFamily: face.strong, fontSize: font.large, lineHeight: leading.l, letterSpacing: -0.8 },
+  serif: { fontFamily: face.serif, fontSize: font.large, lineHeight: leading.l, letterSpacing: -0.8 },
+  body: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
   actions: { gap: space.s2 }
 });
 

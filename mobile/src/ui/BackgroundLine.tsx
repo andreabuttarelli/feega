@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Kind, askToStop, elapsedOf, lineOf, Stop, type Working } from '../state/background';
-import { color, face, font, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 import { Sheet, SheetSize } from './Sheet';
 
 type Props = { items: Working[]; onOpen: (item: Working) => void; onStop: (item: Working) => Promise<void> };
@@ -95,20 +95,20 @@ export function BackgroundLine({ items, onOpen, onStop }: Props) {
 }
 
 const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginHorizontal: space.s2, marginBottom: 6, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.input },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP, marginBottom: space.s3, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.input },
   dot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.primary },
-  text: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.md },
+  text: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.label },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 72 },
   divider: { borderTopWidth: 1, borderTopColor: color.divider },
-  rowBody: { flex: 1, justifyContent: 'center', gap: 2, minHeight: TAP, paddingVertical: space.s3 },
+  rowBody: { flex: 1, justifyContent: 'center', gap: space.s1, minHeight: TAP, paddingVertical: space.s3 },
   title: { color: color.text, fontFamily: face.strong, fontSize: font.body },
-  status: { color: color.text2, fontFamily: face.body, fontSize: font.md },
-  place: { color: color.text3, fontFamily: face.body, fontSize: font.sm },
+  status: { color: color.text2, fontFamily: face.body, fontSize: font.label },
+  place: { color: color.text3, fontFamily: face.body, fontSize: font.small },
   stop: { minWidth: 64, height: TAP, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s3 },
-  stopText: { color: color.primary, fontFamily: face.strong, fontSize: font.md },
-  note: { color: color.text3, fontFamily: face.body, fontSize: font.md, lineHeight: 19, paddingTop: space.s3, paddingBottom: space.s2 },
-  body: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: 21 },
-  failure: { color: color.statusInk, fontFamily: face.body, fontSize: font.md, lineHeight: 19 },
+  stopText: { color: color.primary, fontFamily: face.strong, fontSize: font.label },
+  note: { color: color.text3, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m, paddingTop: space.s3, paddingBottom: space.s2 },
+  body: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
+  failure: { color: color.statusInk, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
   primary: { height: 50, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.primary },
   primaryText: { color: color.primaryInk, fontFamily: face.strong, fontSize: font.body },
   dim: { opacity: 0.5 },

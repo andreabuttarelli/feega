@@ -45,7 +45,7 @@ export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.scrim },
-  sheet: { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, backgroundColor: color.dialog },
+  sheet: { borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, backgroundColor: color.dialog },
   grabber: { alignSelf: 'center', width: 36, height: 4, marginTop: space.s2, borderRadius: radius.full, backgroundColor: color.lineStrong },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.s4, paddingRight: space.s2 },
   title: { flex: 1, color: color.text, fontFamily: face.strong, fontSize: font.body, paddingVertical: space.s3 },
