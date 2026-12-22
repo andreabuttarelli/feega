@@ -289,6 +289,9 @@ rosso quando la suite gira in parallelo (la gara con il timer la perde la promes
 lunga (secondi) dove la promessa deve risolversi, attesa corta solo nel test della promessa che non
 si risolve mai.
 
+### A page frame that grew once never shrinks, and a new bridge file is not served
+**Signal:** Desktop and Phone frames far taller than the page, black below the footer; the editor's height reports repeat the frame's own height. **Cause:** `scrollHeight` is never below the iframe's `innerHeight`, so a tall frame measures itself. **Move:** in that case `heightMeter` walks the layout (`content-bottom.js`) for the real bottom; the parent never shows less than the device and ignores a report from another route (`path`). A new file imported by the bridge goes in `inspect/src/host/bridge-files.json` and needs `node inspect/build.mjs`, or the dev server answers 500 for the module and no height ever arrives. Guard: `page-height.test.ts`.
+
 ### Una pagina alta quanto il viewport non smette mai di crescere in un frame a tutta altezza
 Segnale: in focus il frame Desktop si allunga a ogni report di altezza e mostra solo l'header;
 in un browser normale la pagina è stabile. Una sezione `min-h-[100svh]` segue l'iframe, e
