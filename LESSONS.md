@@ -2390,3 +2390,11 @@ compare la pagina col testid dell'editor.
 ## `vitest --maxWorkers=2` alone crashes here
 
 **Signal:** `RangeError: options.minThreads and options.maxThreads must not conflict`, no test runs. **Move:** pass `--minWorkers=1` with it.
+
+## Two currency spellings: `USD` from Stripe and the request, `usd` in the credit tables
+
+**Signal:** a team billed in dollars sees euro credit packs. **Cause:** `Currency` is `'USD'`, `CreditCurrency` is `'usd'`, and a strict compare fell back to euros. **Move:** go through `creditCurrencyOf`, which lowercases, and test with the uppercase value.
+
+## A non-persistent Vercel sandbox loses its files on stop
+
+**Signal:** a commit made inside the machine before a stop is gone when it reopens. **Cause:** `persistent: false` skips the snapshot, and no token in the machine can push. **Move:** a stop that must not lose work refuses while `changesProbe` is above zero, or waits for the save-out function.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MINUTE_MS } from '$lib/machine-rates';
 import { CREDITS_GRACE_MS, chargeAndStop } from './charge-and-stop';
 import type { Charging } from './machine-billing';
-import { StopResult, type Deps } from './service';
+import { StopCause, StopResult, type Deps } from './service';
 import type { SandboxRow } from './ledger-db';
 
 const NOW = 10_000_000_000;
@@ -44,6 +44,31 @@ describe('charging the machines in the cron', () => {
     await chargeAndStop(w.deps, empty, w.doStop);
 
     expect(w.stopped).toEqual(['s1']);
+  });
+
+  it('stops a machine with unsaved work only after the work is saved out, and says where', async () => {
+    const w = world([row({ creditsOutAtMs: NOW - CREDITS_GRACE_MS - 1 })], async () => StopResult.Stopped);
+    const asked: StopCause[] = [];
+    const stop = async (deps: Deps, target: SandboxRow, cause: StopCause) => {
+      asked.push(cause);
+
+      return cause === StopCause.Credits ? StopResult.Unsaved : w.doStop(deps, target);
+    };
+
+    const out = await chargeAndStop(w.deps, empty, stop, async () => ({ saved: true, where: 'feega/work-s1' }));
+
+    expect(asked).toEqual([StopCause.Credits, StopCause.Confirmed]);
+    expect(out?.savedTo).toEqual({ s1: 'feega/work-s1' });
+    expect(out?.kept).toEqual([]);
+  });
+
+  it('keeps a machine running when the work could not be saved out, and says why', async () => {
+    const w = world([row({ creditsOutAtMs: NOW - CREDITS_GRACE_MS - 1 })], async () => StopResult.Unsaved);
+
+    const out = await chargeAndStop(w.deps, empty, w.doStop, async () => ({ saved: false, why: 'repository not connected' }));
+
+    expect(out?.kept).toEqual(['s1']);
+    expect(out?.notSaved).toEqual({ s1: 'repository not connected' });
   });
 
   it('keeps a machine with unsaved work running after the grace period', async () => {

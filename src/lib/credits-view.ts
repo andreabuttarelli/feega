@@ -54,3 +54,21 @@ export function squaresOf(planCredits: number, left: number): SquareState[] {
 }
 
 export const columnsOf = (count: number): number => Math.min(MAX_COLUMNS, Math.ceil(count / 2));
+
+export enum Access {
+  Full = 'full',
+  ReadOnly = 'read_only',
+  ReadAndExport = 'read_and_export'
+}
+
+type Standing = { paymentFailed: boolean; planEnded: boolean; editors: number; seatsPaid: number };
+
+const NO_SEATS = 0;
+
+export function accessOf({ paymentFailed, planEnded, editors, seatsPaid }: Standing): Access {
+  if (paymentFailed || planEnded) {
+    return Access.ReadAndExport;
+  }
+
+  return seatsPaid > NO_SEATS && editors > seatsPaid ? Access.ReadOnly : Access.Full;
+}

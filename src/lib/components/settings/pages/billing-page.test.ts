@@ -38,6 +38,29 @@ describe('billing page, Feega credits', () => {
     expect(body).not.toContain('data-testid="credits-buy"');
   });
 
+  it('shows this month\'s use as AI and machines apart, with the one balance', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, aiUsed: 300, machineUsed: 120 } as never });
+
+    expect(body).toContain('data-testid="credits-use"');
+    expect(body).toContain('AI 300');
+    expect(body).toContain('Machines 120');
+    expect(body.match(/data-testid="credits-balance"/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ['read_and_export', 'readable and you can export them'],
+    ['read_only', 'Nobody was removed']
+  ])('says what a team can still do when its standing is %s', (access, text) => {
+    const body = html({ ...FREE, credits: subscribed, access } as never);
+
+    expect(body).toContain('data-testid="credits-access"');
+    expect(body).toContain(text);
+  });
+
+  it('says nothing about access when everything is in order', () => {
+    expect(html({ ...FREE, credits: subscribed, access: 'full' } as never)).not.toContain('data-testid="credits-access"');
+  });
+
   it('says what an hour of a machine and a small edit cost, and promises nothing as coming soon', () => {
     const body = html({ ...FREE, credits: subscribed });
 

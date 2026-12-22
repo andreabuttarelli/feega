@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { CreditCurrency, topUpsIn } from './credit-ladder';
 import { AddOnKind, plansOf } from './credit-plans';
-import { RECOMMENDED_PLAN_PRICE, Square, columnsOf, daysUntil, perThousand, smallEdits, squaresOf, usageOf } from './credits-view';
+import { Access, accessOf, RECOMMENDED_PLAN_PRICE, Square, columnsOf, daysUntil, perThousand, smallEdits, squaresOf, usageOf } from './credits-view';
+
+describe('what a team can do when its plan has a problem', () => {
+  const ok = { paymentFailed: false, planEnded: false, editors: 3, seatsPaid: 3 };
+
+  it.each([
+    ['everything in order', ok, Access.Full],
+    ['a failed payment', { ...ok, paymentFailed: true }, Access.ReadAndExport],
+    ['a plan that ended', { ...ok, planEnded: true }, Access.ReadAndExport],
+    ['more editors than paid seats', { ...ok, editors: 5 }, Access.ReadOnly],
+    ['a free team with editors', { ...ok, seatsPaid: 0, editors: 2 }, Access.Full]
+  ])('%s', (_name, input, access) => {
+    expect(accessOf(input)).toBe(access);
+  });
+});
 
 describe('what a plan buys, in small edits', () => {
   it('counts about 790 small edits for 2,000 credits, rounded to ten', () => {

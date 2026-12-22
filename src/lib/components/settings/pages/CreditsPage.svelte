@@ -6,15 +6,20 @@
   import { CREDITS_PLAN_ANCHOR, TOP_UP_ANCHOR } from '$lib/billing-path';
   import { AddOnState, creditsOf, type CreditPlan } from '$lib/credit-plans';
   import { CreditCurrency, type TopUp } from '$lib/credit-ladder';
-  import { RECOMMENDED_PLAN_PRICE, Square, columnsOf, perThousand, squaresOf } from '$lib/credits-view';
+  import { Access, RECOMMENDED_PLAN_PRICE, Square, columnsOf, perThousand, squaresOf } from '$lib/credits-view';
   import type { AddOnView } from '$lib/server/ai-credits/addon-subscription';
   import { formatAmount, formatDay } from './billing-format';
+  const ACCESS_TEXT: Record<Exclude<Access, Access.Full>, string> = {
+    [Access.ReadAndExport]: 'app.settings.billing.cpAccessEnded',
+    [Access.ReadOnly]: 'app.settings.billing.cpAccessSeats'
+  };
+
   import { MACHINE_HOUR_CREDITS, SMALL_EDIT_CREDITS_ABOUT } from '$lib/machine-rates';
 
 
-  type CreditsView = { balance: number; monthly: number; extra: number; monthlyEndsAt: string | null; currency: CreditCurrency; packs: readonly TopUp[]; plans: readonly CreditPlan[]; plansOpen: boolean; plan: AddOnView | null };
+  type CreditsView = { balance: number; monthly: number; extra: number; monthlyEndsAt: string | null; aiUsed: number; machineUsed: number; currency: CreditCurrency; packs: readonly TopUp[]; plans: readonly CreditPlan[]; plansOpen: boolean; plan: AddOnView | null };
 
-  let { credits, canManage, editors, seatsPaid, cloudPrice, onSeePlans, onManage, loading = false }: { credits: CreditsView; canManage: boolean; editors: number; seatsPaid: number; cloudPrice: string; onSeePlans: () => void; onManage: () => void; loading?: boolean } = $props();
+  let { credits, canManage, editors, seatsPaid, access = Access.Full, cloudPrice, onSeePlans, onManage, loading = false }: { credits: CreditsView; canManage: boolean; editors: number; seatsPaid: number; access?: Access; cloudPrice: string; onSeePlans: () => void; onManage: () => void; loading?: boolean } = $props();
 
   const ALMOST_OUT_SHARE = 0.1;
   const SQUARE_CREDITS = 100;
@@ -119,6 +124,9 @@
   {#if pastDue}
     <p class="alert" role="alert" data-testid="credits-failed">{$_('app.settings.billing.cpFailed')} {#if canManage}<button type="button" class="inline" onclick={onManage}>{$_('app.settings.billing.cpUpdateCard')}</button>{/if}</p>
   {/if}
+  {#if access !== Access.Full}
+    <p class="alert quiet-alert" data-testid="credits-access">{$_(ACCESS_TEXT[access])}</p>
+  {/if}
 
   {#if loading}
     <section class="hero" aria-busy="true" aria-label={$_('app.settings.billing.cpLoading')}>
@@ -134,6 +142,7 @@
         </div>
         <div class="q right">{ending ? $_('app.settings.billing.cpEnding', { values: { date: day(plan?.endsAt ?? credits.monthlyEndsAt) } }) : $_('app.settings.billing.cpRenews', { values: { date: renews } })}</div>
       </div>
+      <div class="q use" data-testid="credits-use">{$_('app.settings.billing.cpUse', { values: { ai: formatCredits(credits.aiUsed), machines: formatCredits(credits.machineUsed) } })}</div>
       <div class="px" style="--c:{columnsOf(squares.length)}" role="img" aria-label={ariaOf}>
         {#each squares as square, index (index)}
           <s class={squareClass(square)} style={typeof square === 'number' ? `--p:${square * 100}%` : ''}></s>
