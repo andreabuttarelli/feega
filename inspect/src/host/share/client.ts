@@ -599,12 +599,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   async function connectOnce(): Promise<number | null> {
     const issued = (await ticket?.().catch(() => null)) ?? null;
-    if (issued === null) {
-      return connectWith(hostToken, Refusal.Final);
-    }
-    const first = await connectWith(issued, Refusal.TryLongToken);
+    const first = await connectWith(issued ?? hostToken, issued === null ? Refusal.Final : Refusal.TryLongToken);
+    const code = first === TICKET_REFUSED ? await connectWith(hostToken, Refusal.Final) : first;
 
-    return first === TICKET_REFUSED ? connectWith(hostToken, Refusal.Final) : first;
+    return code === TICKET_REFUSED ? null : code;
   }
 
   function connectWith(token: string, onRefused: Refusal): Promise<number | null | typeof TICKET_REFUSED> {
