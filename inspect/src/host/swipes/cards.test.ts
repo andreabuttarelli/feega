@@ -6,7 +6,7 @@ import { Outcome } from '../routines/outcome';
 import type { RoutineRow } from '../routines/rows';
 import { DesignSeverity, type DesignFinding } from '../design-audit/design-audit';
 import { MessageState } from './outbox';
-import { fromDesignFinding, fromOutgoing, fromFailedRoutine, fromFlowFinding, fromGated, fromOffer, fromProposal, fromRun } from './cards';
+import { fromDesignFinding, fromOutgoing, fromFailedRoutine, fromFlowFinding, fromOffer, fromProposal, fromRun } from './cards';
 
 const proposal = { id: 'p1', agent: 'Designer', project: 'site', route: '/', line: 'Bolder hero', variant: 'bold', signal: { kind: 'manual', fingerprint: 'bold' }, state: ProposalState.Ready, at: '2026-12-17T10:00:00.000Z' } as Proposal;
 const run = { id: 'r1', chat: null, agent: 'Designer', branch: 'feega/pricing', prompt: 'Make the pricing page', status: RunStatus.Review, summary: 'Pricing page done', plan: [], files: [{ path: 'a.svelte' }, { path: 'b.svelte' }], conflicts: [], note: null, pr: null } as unknown as RunView;
@@ -32,6 +32,7 @@ describe('cards from the host', () => {
   it('a run in conflict or failed becomes a problem, one still working is no card', () => {
     expect(fromRun({ ...run, status: RunStatus.Conflict, conflicts: ['a.svelte'] }, 1)?.kind).toBe(CardKind.Problem);
     expect(fromRun({ ...run, status: RunStatus.Failed, note: 'Build broke' }, 1)?.kind).toBe(CardKind.Problem);
+    expect(fromRun({ ...run, status: RunStatus.Conflict }, 1)?.id).toBe('run-problem:r1');
     expect(fromRun({ ...run, status: RunStatus.Working }, 1)).toBeNull();
   });
 
@@ -41,11 +42,8 @@ describe('cards from the host', () => {
     expect(card).toMatchObject({ id: 'offer:o1', kind: CardKind.Offer, title: 'Shall I fix the 3 broken links?' });
   });
 
-  it('gated content changes come as one card with was and now', () => {
-    const card = fromGated([{ id: 'f', label: 'Headline', group: 'Hero', type: 'text', file: 'x', was: 'Old', now: 'New' }] as never, 'You', 9);
-
-    expect(card?.preview).toMatchObject({ fields: [{ label: 'Headline', before: 'Old', after: 'New' }] });
-    expect(fromGated([], 'You', 9)).toBeNull();
+  it('a title with a path or a tool name is replaced by plain words', () => {
+    expect(fromProposal({ ...proposal, line: 'Edited src/Hero.svelte' }).title).toBe('A change to your page');
   });
 
   it('flow findings of one kind group into one card on the deck', () => {

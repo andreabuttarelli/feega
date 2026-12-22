@@ -1,18 +1,19 @@
 import { CardKind, type SwipeCard } from '../../../../packages/swipe-model/src';
 import { RunStatus, type RunView } from '../agent-runs/run-view';
 import type { Pending } from '../ask-first/book';
-import type { ChangedField } from '../content/content-state';
 import type { DesignFinding } from '../design-audit/design-audit';
 import type { AgentFinding } from '../flow-record';
 import type { Proposal } from '../proposals/proposal';
 import type { ProposalShape } from '../proposals/overview';
 import { Outcome } from '../routines/outcome';
+import { plainTitle } from './plain-title';
 import { App, MessageState, type OutgoingMessage } from './outbox';
 import type { RoutineRow } from '../routines/rows';
 
 export enum Source {
   Proposal = 'proposal',
   Run = 'run',
+  RunProblem = 'run-problem',
   Offer = 'offer',
   Content = 'content',
   Flow = 'flow',
@@ -49,7 +50,16 @@ const APP_NAMES: Record<App, string> = { [App.Gmail]: 'Gmail' };
 const SIGNAL_WHY: Record<string, string> = { manual: 'You asked for it', 'data-health': 'The data has no view yet' };
 const NOTICED = 'Your agent noticed this';
 
-const base = (id: string, kind: CardKind, agent: string, title: string, why: string, at: number, groupKey: string) => ({ id, kind, agent, title, why, at, groupKey, yesLabel: YES[kind] });
+const FALLBACK_TITLE: Record<CardKind, string> = {
+  [CardKind.PageChange]: 'A change to your page',
+  [CardKind.ContentChange]: 'A change to your content',
+  [CardKind.AgentWork]: 'Work your agent finished',
+  [CardKind.Problem]: 'Something needs fixing',
+  [CardKind.Offer]: 'Your agent has a question',
+  [CardKind.Outside]: 'A message is ready'
+};
+
+const base = (id: string, kind: CardKind, agent: string, title: string, why: string, at: number, groupKey: string) => ({ id, kind, agent, title: plainTitle(title, FALLBACK_TITLE[kind]), why, at, groupKey, yesLabel: YES[kind] });
 
 export function fromProposal(proposal: Proposal, shape?: ProposalShape): SwipeCard {
   const id = idOf(Source.Proposal, proposal.id);
@@ -74,7 +84,7 @@ export function fromRun(run: RunView, at: number): SwipeCard | null {
   if (run.status === RunStatus.Conflict || run.status === RunStatus.Failed) {
     const broke = run.status === RunStatus.Conflict ? `It clashes with your changes in ${run.conflicts.join(', ')}` : (run.note ?? 'The work did not finish');
 
-    return { ...base(id, CardKind.Problem, run.agent, run.prompt, 'The work did not land', at, run.status), preview: { kind: CardKind.Problem, screen: run.branch, broke, fix: '' } };
+    return { ...base(idOf(Source.RunProblem, run.id), CardKind.Problem, run.agent, run.prompt, 'The work did not land', at, run.status), preview: { kind: CardKind.Problem, screen: run.branch, broke, fix: '' } };
   }
 
   return null;
@@ -84,16 +94,6 @@ export function fromOffer(offer: Pending): SwipeCard {
   const findings = offer.findings.map((finding) => finding.text);
 
   return { ...base(idOf(Source.Offer, offer.id), CardKind.Offer, offer.agent, offer.text, NOTICED, offer.askedAt, `${offer.agent}:${offer.starter}`), preview: { kind: CardKind.Offer, summary: offer.text, findings } };
-}
-
-export function fromGated(changed: ChangedField[], agent: string, at: number): SwipeCard | null {
-  if (changed.length === 0) {
-    return null;
-  }
-  const fields = changed.map((field) => ({ label: field.label, before: field.was, after: field.now }));
-  const title = changed.length === 1 ? `Change "${changed[0].label}"` : `Change ${changed.length} fields`;
-
-  return { ...base(idOf(Source.Content, changed.map((field) => field.id).join(',')), CardKind.ContentChange, agent, title, 'It waits for your approval before it goes live', at, 'gated'), preview: { kind: CardKind.ContentChange, entry: changed[0].group, fields } };
 }
 
 export function fromFlowFinding(flow: string, finding: AgentFinding, at: number): SwipeCard {
