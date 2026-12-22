@@ -9,6 +9,8 @@ import { asBearer } from '$lib/server/projects/handlers';
 import { isProjectId } from '$lib/server/projects/validate';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
+import { REFUSAL_SENTENCE, accessFor } from './edit-gate';
+import { Access } from '$lib/credits-view';
 import { githubFactsOf } from './github-facts';
 import { chosenAppOf } from './bootstrap';
 import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type Opened } from './service';
@@ -55,6 +57,12 @@ async function known(call: Call, body: Record<string, unknown>, action: OrgActio
   return { deps, userId: user.id, user, supabase, project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo } };
 }
 
+async function standingRefusal({ supabase, project, userId }: Known): Promise<Response | null> {
+  const access = await accessFor(supabase, project.orgId, userId);
+
+  return access === Access.Full ? null : json({ error: 'read_only', message: REFUSAL_SENTENCE[access] }, { status: Http.Forbidden });
+}
+
 const accountOf = (user: Signed): Account => ({ emailConfirmed: Boolean(user.email_confirmed_at), createdAtMs: Date.parse(user.created_at ?? '') || Date.now() });
 
 type Named = { id: string; name: string };
@@ -80,6 +88,11 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
   const found = await known(call, body, OrgAction.Edit);
   if (found instanceof Response) {
     return found;
+  }
+
+  const refused = await standingRefusal(found);
+  if (refused) {
+    return refused;
   }
   if (!call.hub) {
     return reject('github_not_connected', Http.Unauthorized);
@@ -109,6 +122,11 @@ export async function appHandler(call: Call, body: Record<string, unknown>): Pro
   const found = await known(call, body, OrgAction.Edit);
   if (found instanceof Response) {
     return found;
+  }
+
+  const refused = await standingRefusal(found);
+  if (refused) {
+    return refused;
   }
 
   const appDir = typeof body.app === 'string' ? chosenAppOf(body.app) : null;

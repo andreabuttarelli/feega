@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CreditCurrency, topUpsIn } from './credit-ladder';
 import { AddOnKind, plansOf } from './credit-plans';
-import { Access, accessOf, RECOMMENDED_PLAN_PRICE, Square, columnsOf, daysUntil, perThousand, smallEdits, squaresOf, usageOf } from './credits-view';
+import { Access, accessOf, editorAccessOf, RECOMMENDED_PLAN_PRICE, Square, columnsOf, daysUntil, perThousand, smallEdits, squaresOf, usageOf } from './credits-view';
 
 describe('what a team can do when its plan has a problem', () => {
   const ok = { paymentFailed: false, planEnded: false, editors: 3, seatsPaid: 3 };
@@ -14,6 +14,24 @@ describe('what a team can do when its plan has a problem', () => {
     ['a free team with editors', { ...ok, seatsPaid: 0, editors: 2 }, Access.Full]
   ])('%s', (_name, input, access) => {
     expect(accessOf(input)).toBe(access);
+  });
+});
+
+describe('what one editor can do when the team has more editors than seats', () => {
+  const over = { paymentFailed: false, planEnded: false, editors: 4, seatsPaid: 2 };
+
+  it.each([
+    ['the owner, even last', { rank: 4, isOwner: true }, Access.Full],
+    ['the first editor', { rank: 1, isOwner: false }, Access.Full],
+    ['the second editor', { rank: 2, isOwner: false }, Access.Full],
+    ['the third, joined later', { rank: 3, isOwner: false }, Access.ReadOnly],
+    ['the newest', { rank: 4, isOwner: false }, Access.ReadOnly]
+  ])('%s', (_name, who, access) => {
+    expect(editorAccessOf(over, who)).toBe(access);
+  });
+
+  it('keeps everyone to read and export after a failed payment, the owner too', () => {
+    expect(editorAccessOf({ ...over, paymentFailed: true }, { rank: 1, isOwner: true })).toBe(Access.ReadAndExport);
   });
 });
 

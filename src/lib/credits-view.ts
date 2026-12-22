@@ -65,6 +65,15 @@ type Standing = { paymentFailed: boolean; planEnded: boolean; editors: number; s
 
 const NO_SEATS = 0;
 
+export function editorAccessOf(standing: Standing, { rank, isOwner }: { rank: number; isOwner: boolean }): Access {
+  const team = accessOf(standing);
+  if (team !== Access.ReadOnly) {
+    return team;
+  }
+
+  return isOwner || rank <= standing.seatsPaid ? Access.Full : Access.ReadOnly;
+}
+
 export function accessOf({ paymentFailed, planEnded, editors, seatsPaid }: Standing): Access {
   if (paymentFailed || planEnded) {
     return Access.ReadAndExport;

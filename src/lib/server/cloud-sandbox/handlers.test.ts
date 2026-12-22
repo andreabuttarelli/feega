@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const CREATED_LONG_AGO = '2026-01-01T00:00:00Z';
 
-const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid' }));
+const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', access: 'full' }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: mocks.user, orgId: 'org-1' } })
@@ -14,6 +14,11 @@ vi.mock('$lib/server/cloud/plan', async (importActual) => ({
 }));
 
 vi.mock('./deps', () => ({ sandboxDeps: () => mocks.deps }));
+
+vi.mock('./edit-gate', async (importActual) => ({
+  ...(await importActual<typeof import('./edit-gate')>()),
+  accessFor: async () => mocks.access
+}));
 
 import { can, ORG_ROLES, OrgAction } from '$lib/org-roles';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
@@ -64,6 +69,7 @@ beforeEach(() => {
   mocks.deps = null;
   mocks.user = { id: 'ada', email_confirmed_at: CREATED_LONG_AGO, created_at: CREATED_LONG_AGO };
   mocks.plan = 'team_paid';
+  mocks.access = 'full';
 });
 
 describe('opening past the per-user limit', () => {
@@ -125,6 +131,27 @@ describe('the open handler', () => {
     mocks.deps = null;
 
     expect((await openHandler(call, { project: PROJECT })).status).toBe(503);
+  });
+
+  it.each([
+    ['open', openHandler],
+    ['app', appHandler]
+  ])('refuses the %s route to a read only editor with one plain sentence and no provider call', async (_name, handler) => {
+    const { provider } = world();
+    mocks.access = 'read_only';
+
+    const response = await handler(call, { project: PROJECT, appDir: 'apps/web' });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'read_only', message: expect.stringContaining('Ask the owner to add seats') });
+    expect(provider.calls).toEqual([]);
+  });
+
+  it('tells a team with a failed payment that projects can still be exported', async () => {
+    world();
+    mocks.access = 'read_and_export';
+
+    expect((await (await openHandler(call, { project: PROJECT })).json()).message).toContain('can still be exported');
   });
 
   it('shows a refusal as data, so the client can say why', async () => {
