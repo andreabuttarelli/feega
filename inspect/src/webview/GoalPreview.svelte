@@ -1,16 +1,16 @@
 <script lang="ts">
   import { Goal } from '../welcome/welcome';
 
-  type Props = { goal: Goal; main: string; second: string };
+  type Props = { goal: Goal };
 
-  let { goal, main, second }: Props = $props();
+  let { goal }: Props = $props();
 
   const ROWS = [0, 1, 2, 3];
   const BARS = [18, 30, 24, 40, 34];
   const DOTS = [-2, -1, 0, 1, 2];
 </script>
 
-<svg class="preview" viewBox="0 0 160 72" preserveAspectRatio="xMidYMid meet" aria-hidden="true" style:--main={main} style:--second={second}>
+<svg class="preview" viewBox="0 0 160 72" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
   {#if goal === Goal.Interface}
     <rect class="paper" x="22" y="10" width="116" height="52" rx="6" />
     <rect class="ink" x="34" y="20" width="44" height="5" rx="2.5" />
@@ -52,7 +52,7 @@
     <rect class="ink" x="30" y="18" width="24" height="8" rx="3" />
     <rect class="faint" x="30" y="31" width="32" height="4" rx="2" />
     <rect class="faint" x="30" y="39" width="22" height="4" rx="2" />
-    {#each BARS as height, at (at)}<rect class={at === 3 ? 'fill bar' : 'soft bar'} x={76 + at * 11.5} y={56 - height} width="7.5" {height} rx="2" style:--late={`${at * 0.12}s`} />{/each}
+    {#each BARS as height, at (at)}<rect class={at === 3 ? 'accent bar' : 'soft bar'} x={76 + at * 11.5} y={56 - height} width="7.5" {height} rx="2" style:--late={`${at * 0.12}s`} />{/each}
   {/if}
 </svg>
 
@@ -64,32 +64,36 @@
   }
 
   .paper {
-    fill: #f6f5f2;
+    fill: color-mix(in srgb, var(--ui-text) 11%, transparent);
   }
 
   .ink {
-    fill: #26262a;
+    fill: var(--ui-text-2);
   }
 
   .faint {
-    fill: #cfcdc8;
+    fill: color-mix(in srgb, var(--ui-text) 20%, transparent);
   }
 
   .fill {
-    fill: var(--main);
+    fill: color-mix(in srgb, var(--ui-text) 38%, transparent);
   }
 
   .other {
-    fill: var(--second);
+    fill: color-mix(in srgb, var(--ui-text) 26%, transparent);
+  }
+
+  .accent {
+    fill: var(--ui-accent);
   }
 
   .soft {
-    fill: color-mix(in srgb, var(--main) 32%, #f6f5f2);
+    fill: color-mix(in srgb, var(--ui-text) 22%, transparent);
   }
 
   .light,
   .dot {
-    fill: #fff;
+    fill: var(--ui-bg);
   }
 
   .outline,
@@ -111,7 +115,7 @@
 
   .line {
     fill: none;
-    stroke: #fff;
+    stroke: var(--ui-bg);
     stroke-width: 2.4;
   }
 
@@ -128,7 +132,7 @@
   }
 
   .row {
-    fill: color-mix(in srgb, var(--main) 18%, transparent);
+    fill: color-mix(in srgb, var(--ui-accent) 22%, transparent);
     opacity: 0;
     animation: lit 3.6s linear var(--late) infinite;
   }
@@ -168,14 +172,14 @@
   @keyframes recolour {
     0%,
     46% {
-      fill: #a9a7a2;
+      fill: color-mix(in srgb, var(--ui-text) 38%, transparent);
     }
     50%,
     90% {
-      fill: var(--main);
+      fill: var(--ui-accent);
     }
     100% {
-      fill: #a9a7a2;
+      fill: color-mix(in srgb, var(--ui-text) 38%, transparent);
     }
   }
 

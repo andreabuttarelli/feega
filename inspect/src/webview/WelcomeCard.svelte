@@ -5,7 +5,6 @@
   import { planLine, setupRefusal } from '../welcome/setup-guard';
   import ConnectCard from './ConnectCard.svelte';
   import WelcomeChoices from './WelcomeChoices.svelte';
-  import { Direction } from './welcome-choices';
   import { Cta, LINKS, cardOf } from './connect-card';
   import { connectors, openConnectors } from './connectors.svelte';
   import { SIGNIN_OFFER, SKIP_LABEL } from './signin-providers';
@@ -29,9 +28,6 @@
     onsignin: () => void;
   };
 
-  const DIRECTION_PARAM = 'welcome';
-  const wantedDirection = new URLSearchParams(location.search).get(DIRECTION_PARAM);
-  const direction = Object.values(Direction).find((one) => one === wantedDirection) ?? Direction.Tiles;
   const LOOKING = "I'm looking at your project.";
 
   let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, asks, onask, onconnect, onagent, onsignin }: Props = $props();
@@ -121,7 +117,7 @@
       <p>{helloOf(name)}</p>
       <p data-testid="welcome-found">{facts ? foundLine(facts) : LOOKING}</p>
       <p class="question">{FIRST_QUESTION}</p>
-      <WelcomeChoices {goals} {picked} colours={facts?.colours ?? []} {direction} onsurprise={surprise} ontoggle={toggle} />
+      <WelcomeChoices {goals} {picked} onsurprise={surprise} ontoggle={toggle} />
       {#if picked.includes(Goal.View)}
         <input class="wish" type="text" placeholder="What should it show?" aria-label="What should it show?" data-testid="welcome-wish" bind:value={wish} />
       {/if}
