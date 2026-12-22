@@ -33,7 +33,10 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
   return {
     show,
     async showCache() {
-      await post({ kind: ToView.FlowsCache, entries: (await (await cache())?.load()) ?? [] });
+      const first = await (await cache())?.loadFirst();
+      await post({ kind: ToView.FlowsCache, entries: first?.entries ?? [] });
+      const keys = (await first?.stale()) ?? [];
+      keys.length > 0 && (await post({ kind: ToView.FlowsCacheStale, keys }));
     },
     async showViews(board: string) {
       await post({ kind: ToView.BoardViews, board, entries: cacheDir ? await boardViewsCache({ dir: cacheDir, root: root() }).load(board) : [] });

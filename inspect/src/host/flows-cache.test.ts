@@ -160,5 +160,56 @@ describe('the picture cache of the Flows canvas', () => {
     expect(kept.length).toBeGreaterThan(0);
     void root;
   });
+
+  describe('showing the pictures before the freshness check', () => {
+    const source = async (root: string, name: string, at: number) => {
+      await mkdir(join(root, 'src'), { recursive: true });
+      await writeFile(join(root, name), 'x');
+      await utimes(join(root, name), new Date(at), new Date(at));
+    };
+
+    it('gives the pictures at once and names the stale ones after', async () => {
+      const { cache, root, store } = await setup();
+      await source(root, 'src/a.svelte', 1000);
+      await source(root, 'src/b.svelte', 1000);
+      await store.save([entry('a', { files: ['src/a.svelte'] }), entry('b', { files: ['src/b.svelte'] })]);
+      await source(root, 'src/a.svelte', Date.now() + 5000);
+
+      const first = await flowsCache({ dir: cache, root }).loadFirst();
+
+      expect(first.entries.map((e) => e.key).sort()).toEqual(['a', 'b']);
+      expect(await first.stale()).toEqual(['a']);
+    });
+
+    it('marks every picture when the git head moved', async () => {
+      const { cache, root, store } = await setup();
+      await source(root, 'src/a.svelte', 1000);
+      await store.save([entry('a', { files: ['src/a.svelte'] }), entry('b', { files: ['src/a.svelte'] })]);
+
+      const first = await flowsCache({ dir: cache, root, head: 'moved' }).loadFirst();
+
+      expect((await first.stale()).sort()).toEqual(['a', 'b']);
+    });
+
+    it('marks all pictures when a picture does not know its files and a source is newer', async () => {
+      const { cache, root, store } = await setup();
+      await store.save([entry('a', { files: [] })]);
+      await source(root, 'src/c.svelte', Date.now() + 5000);
+
+      const first = await flowsCache({ dir: cache, root }).loadFirst();
+
+      expect(await first.stale()).toEqual(['a']);
+    });
+
+    it('keeps every picture and marks none when nothing changed', async () => {
+      const { cache, root, store } = await setup();
+      await source(root, 'src/a.svelte', 1000);
+      await store.save([entry('a', { files: ['src/a.svelte'] })]);
+
+      const first = await flowsCache({ dir: cache, root }).loadFirst();
+
+      expect(await first.stale()).toEqual([]);
+    });
+  });
 });
 

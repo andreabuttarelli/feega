@@ -1012,6 +1012,7 @@ export enum ToView {
   Comments = 'comments',
   Flows = 'flows',
   FlowsCache = 'flows-cache',
+  FlowsCacheStale = 'flows-cache-stale',
   BoardViews = 'board-views',
   Externals = 'externals',
   ExternalOffers = 'external-offers',
@@ -1564,6 +1565,7 @@ export type ViewMessage =
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
+  | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }

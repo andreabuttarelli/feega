@@ -94,6 +94,34 @@ export function flowsCache({ dir, root, renderer = '', head = '' }: { dir: strin
       }
       await prune();
     },
+    async loadFirst() {
+      const stored: Stored[] = [];
+      for (const name of await names()) {
+        const one = await readStored(join(folder, name));
+        if (!one) {
+          continue;
+        }
+        if (one.renderer !== renderer) {
+          await rm(join(folder, name), { force: true });
+          continue;
+        }
+        stored.push(one);
+      }
+      const entries: CachedSnap[] = stored.map(({ key, target, files, snap }) => ({ key, target, files, snap }));
+
+      async function stale(): Promise<string[]> {
+        const moved = stored.filter((one) => one.head !== head);
+        const rest = stored.filter((one) => one.head === head);
+        const known = rest.filter((one) => one.files.length > 0);
+        const unknown = rest.filter((one) => one.files.length === 0);
+        const changed = await Promise.all(known.map(async (one) => ({ key: one.key, newer: (await Promise.all(one.files.map(async (file) => ((await stat(join(root, file)).catch(() => null))?.mtimeMs ?? 0) > one.savedAt))).some(Boolean) })));
+        const walked = unknown.length > 0 ? await newestSourceMs(root) : 0;
+
+        return [...moved.map((one) => one.key), ...changed.filter((one) => one.newer).map((one) => one.key), ...unknown.filter((one) => walked > one.savedAt).map((one) => one.key)];
+      }
+
+      return { entries, stale };
+    },
     async load(): Promise<CachedSnap[]> {
       const loaded: CachedSnap[] = [];
       const newest = await newestSourceMs(root);
