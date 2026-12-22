@@ -306,7 +306,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
           onScrollBeginDrag={() => (dragging.current = true)}
           onScrollEndDrag={() => (dragging.current = false)}
           scrollEventThrottle={64}
-          onContentSizeChange={() => following.current && list.current?.scrollToEnd({ animated: true })}
+          onContentSizeChange={() => following.current && list.current?.scrollToEnd({ animated: working })}
           onLayout={() => following.current && list.current?.scrollToEnd({ animated: false })}
           keyboardDismissMode="interactive"
           contentInsetAdjustmentBehavior="automatic"

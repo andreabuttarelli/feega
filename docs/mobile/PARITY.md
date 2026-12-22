@@ -80,7 +80,7 @@ Phone conventions used below, so rows stay short:
 | M16 | Error row and Retry on the last one | `ItemKind.Error` | `ai-retry` | Done | Error row and Retry seen on the simulator, Retry clears the error and the chat runs again |
 | M17 | Agent-to-agent messages ("Designer sent a message", "replied", Open run) | `PeerMessage.svelte` | `ai-chat` items kind `peer` | Missing | Collapsible row, Open run pushes that chat |
 | M18 | Feega-authored task messages with connect cards | `item.origin`, `item.connect`, `ConnectCard.svelte` | `connect-app` | Missing | Card inline, Connect opens the system browser |
-| M19 | Follow the bottom while streaming, stop following when you scroll up | `followBottom` | none | Partly | App always scrolls to the end on every size change and fights the thumb. Rule and "jump to latest" pill built and tested, not seen. |
+| M19 | Follow the bottom while streaming, stop following when you scroll up | `followBottom` | none | Done | Seen on a 200-line answer: scrolling up while it streams stops the follow, the arrow button returns to the end (agent-h1-away, agent-h2-end). |
 | M20 | Tap an image to enlarge | `zoomed` in `AiPanel.svelte` | none | Missing | Full-screen viewer, pinch and swipe down |
 
 ### 1.3 Tools and files

@@ -13,8 +13,6 @@ import { PolicySheet } from './PolicySheet';
 import { TAP } from './SheetRow';
 import { usePolicy, useWho } from './use-crew';
 
-const POLICY_SHORT: Record<string, string> = { ask: 'Ask', edits: 'Edits', auto: 'Auto' };
-
 type Props = { thread: string | null; info: Thread | null; target: Choice | null; setup: ChatSetup | null; onPickAgent: () => void; onSwitchAgent: () => void };
 
 enum Open {
@@ -46,9 +44,8 @@ export function ChatBar({ thread, info, target, setup, onPickAgent, onSwitchAgen
       ) : null}
       <View style={styles.fill} />
       {setup?.usage ? <ContextMeter usage={setup.usage} model={chip.model} /> : null}
-      <Pressable style={styles.chip} onPress={() => setOpen(Open.Policy)} accessibilityRole="button" accessibilityLabel={`Approvals: ${POLICY_ROWS.find((row) => row.id === policy)?.name}`}>
+      <Pressable style={[styles.chip, styles.fixed]} onPress={() => setOpen(Open.Policy)} accessibilityRole="button" accessibilityLabel={`Approvals: ${POLICY_ROWS.find((row) => row.id === policy)?.name}`}>
         <ShieldCheck size={16} color={policy === 'auto' ? color.primary : color.text2} />
-        <Text style={styles.text}>{POLICY_SHORT[policy]}</Text>
       </Pressable>
       {open === Open.Model && thread && setup ? <ModelSheet thread={thread} setup={setup} agentName={label || name} onClose={() => setOpen(Open.None)} /> : null}
       {open === Open.Policy ? <PolicySheet policy={policy} onChoose={choosePolicy} onClose={() => setOpen(Open.None)} /> : null}
@@ -62,6 +59,7 @@ const styles = StyleSheet.create({
   agent: { flexShrink: 1, minWidth: TAP },
   model: { flexShrink: 0, justifyContent: 'center' },
   fill: { flex: 1 },
+  fixed: { flexShrink: 0, minWidth: TAP, justifyContent: 'center' },
   whole: { flexShrink: 0 },
   text: { color: color.text2, fontFamily: face.body, fontSize: font.md, flexShrink: 1 }
 });
