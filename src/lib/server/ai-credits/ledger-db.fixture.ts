@@ -45,6 +45,7 @@ export type LedgerDb = {
   openHeld: () => Promise<number>;
   debited: () => Promise<number>;
   statusOf: (requestId: string) => Promise<string>;
+  db: PGlite;
 };
 
 const one = async <T>(db: PGlite, sql: string, args: unknown[] = []): Promise<T> => (await db.query<T>(sql, args)).rows[0];
@@ -57,6 +58,7 @@ export async function openLedgerDb(): Promise<LedgerDb> {
   }
 
   return {
+    db,
     grantPack: async (credits) => void (await db.query(`insert into public.credit_ledger (org_id, kind, source, amount) values ($1, 'grant', 'one_time_purchase', $2)`, [ORG, credits])),
     grantMonth: async (credits, key, endsIn = '20 days') => (await one<{ granted: boolean }>(db, 'select public.grant_monthly_credits($1, $2, $3, now() + $4::interval) as granted', [ORG, credits, key, endsIn])).granted,
     revoke: async (key) => (await one<{ taken: number }>(db, 'select public.revoke_monthly_credits($1, 1, 1) as taken', [key])).taken,

@@ -1,21 +1,48 @@
 import { chargeMachines, type Charged, type Charging } from './machine-billing';
-import { StopCause, stopSandbox, type Deps } from './service';
+import type { SandboxRow } from './ledger-db';
+import { StopCause, StopResult, stopSandbox, type Deps } from './service';
 
-export async function chargeAndStop(deps: Deps, charging: Charging | null): Promise<Charged | null> {
+export const CREDITS_GRACE_MS = 60 * 60 * 1000;
+
+type Stopper = (deps: Deps, row: SandboxRow, cause: StopCause) => Promise<StopResult>;
+
+export type ChargedAndStopped = Charged & { kept: string[] };
+
+async function wind(deps: Deps, row: SandboxRow, stop: Stopper, out: ChargedAndStopped): Promise<void> {
+  const nowMs = deps.nowMs();
+  if (row.creditsOutAtMs === null) {
+    await deps.store.patch(row.id, [row.state], { creditsOutAtMs: nowMs });
+    console.warn(JSON.stringify({ event: 'credits_out_grace_started', sandboxId: row.id, orgId: row.orgId }));
+
+    return;
+  }
+
+  if (nowMs - row.creditsOutAtMs < CREDITS_GRACE_MS) {
+    return;
+  }
+
+  if ((await stop(deps, row, StopCause.Credits)) === StopResult.Unsaved) {
+    out.kept.push(row.id);
+    console.warn(JSON.stringify({ event: 'credits_out_kept_unsaved_work', sandboxId: row.id, orgId: row.orgId }));
+  }
+}
+
+export async function chargeAndStop(deps: Deps, charging: Charging | null, stop: Stopper = stopSandbox): Promise<ChargedAndStopped | null> {
   if (!charging) {
     return null;
   }
 
-  const charged = await chargeMachines(charging, deps.nowMs());
-  if (!charged.exhausted.length) {
-    return charged;
-  }
-
+  const out: ChargedAndStopped = { ...(await chargeMachines(charging, deps.nowMs())), kept: [] };
   for (const row of await deps.store.live()) {
-    if (charged.exhausted.includes(row.orgId)) {
-      await stopSandbox(deps, row, StopCause.Credits);
+    if (out.exhausted.includes(row.orgId)) {
+      await wind(deps, row, stop, out);
+      continue;
+    }
+
+    if (row.creditsOutAtMs !== null) {
+      await deps.store.patch(row.id, [row.state], { creditsOutAtMs: null });
     }
   }
 
-  return charged;
+  return out;
 }

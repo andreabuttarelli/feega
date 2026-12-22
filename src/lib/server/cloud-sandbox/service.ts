@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, saveScript, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
@@ -392,7 +392,7 @@ const DISCARD_OF: Record<StopCause, Discard> = {
   [StopCause.Capped]: Discard.Allow,
   [StopCause.Restop]: Discard.Allow,
   [StopCause.Stray]: Discard.Allow,
-  [StopCause.Credits]: Discard.Allow
+  [StopCause.Credits]: Discard.Refuse
 };
 
 async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
@@ -434,23 +434,7 @@ async function refuseToStop(deps: Deps, row: SandboxRow): Promise<void> {
   await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops`);
 }
 
-const SAVES_FIRST: ReadonlySet<StopCause> = new Set([StopCause.Credits, StopCause.Expired, StopCause.Capped]);
-
-async function saveWork(deps: Deps, row: SandboxRow): Promise<void> {
-  try {
-    await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', saveScript()] });
-  } catch (error) {
-    if (!(error instanceof NotRunning)) {
-      console.error(JSON.stringify({ event: 'sandbox_save_failed', providerName: row.providerName, message: error instanceof Error ? error.message : String(error) }));
-    }
-  }
-}
-
 export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause = StopCause.Confirmed): Promise<StopResult> {
-  if (SAVES_FIRST.has(cause)) {
-    await saveWork(deps, row);
-  }
-
   if (DISCARD_OF[cause] === Discard.Refuse && (await unsavedOf(deps, row)) > 0) {
     return StopResult.Unsaved;
   }

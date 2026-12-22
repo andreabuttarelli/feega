@@ -31,11 +31,12 @@ export type SandboxRow = {
   lastActivityBy: string | null;
   deadlineAtMs: number | null;
   snapshotBytes: number | null;
+  creditsOutAtMs: number | null;
 };
 
 export type NewSandbox = { orgId: string; projectId: string; providerName: string; region: string; repo: string; shareSessionId: string | null; hostVersion: string; createdBy: string; baseSha: string | null };
 
-export type Patch = Partial<Pick<SandboxRow, 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'shareSessionId' | 'hostVersion'>>;
+export type Patch = Partial<Pick<SandboxRow, 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'shareSessionId' | 'hostVersion'>>;
 
 export type FlagRow = { id: string; subject: Subject; subjectId: string; reason: string; createdAtMs: number };
 
@@ -104,11 +105,12 @@ const COLUMNS_OF_PATCH: Record<keyof Patch, string> = {
   stoppedAtMs: 'stopped_at',
   deadlineAtMs: 'deadline_at',
   snapshotBytes: 'snapshot_bytes',
+  creditsOutAtMs: 'credits_out_at',
   shareSessionId: 'share_session_id',
   hostVersion: 'host_version'
 };
 
-const TIME_PATCHES: ReadonlySet<keyof Patch> = new Set(['startedAtMs', 'stoppedAtMs', 'deadlineAtMs']);
+const TIME_PATCHES: ReadonlySet<keyof Patch> = new Set(['startedAtMs', 'stoppedAtMs', 'deadlineAtMs', 'creditsOutAtMs']);
 
 function columnsOf(patch: Patch): Raw {
   return Object.fromEntries(
@@ -138,7 +140,8 @@ function rowOf(raw: Raw): SandboxRow {
     lastActivityAtMs: ms(raw.last_activity_at),
     lastActivityBy: text(raw.last_activity_by),
     deadlineAtMs: ms(raw.deadline_at),
-    snapshotBytes: count(raw.snapshot_bytes)
+    snapshotBytes: count(raw.snapshot_bytes),
+    creditsOutAtMs: ms(raw.credits_out_at)
   };
 }
 

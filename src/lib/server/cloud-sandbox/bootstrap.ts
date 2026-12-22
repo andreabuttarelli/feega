@@ -270,10 +270,6 @@ export function changesProbe(): string {
   ].join('\n');
 }
 
-export function saveScript(): string {
-  return [`cd ${APP_DIR}`, 'git add -A', `git -c user.name=Feega -c user.email=noreply@feega.app commit -q -m "Work saved by Feega before the machine stopped" || true`].join('\n');
-}
-
 export function wakeProbe(): string {
   const failed = `${FAILED_PREFIX}${Step.Share}:`;
 

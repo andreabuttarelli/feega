@@ -349,7 +349,7 @@ describe('stopping a sandbox that holds unsaved changes', () => {
     return { ...world, name: nameOf(ORG, PROJECT) };
   }
 
-  const refusing = [StopCause.User, StopCause.Idle, StopCause.Overdue, StopCause.Swap];
+  const refusing = [StopCause.User, StopCause.Idle, StopCause.Overdue, StopCause.Swap, StopCause.Credits];
   const forcing = [StopCause.Confirmed, StopCause.Expired, StopCause.Capped, StopCause.Restop, StopCause.Stray];
 
   it.each(refusing)('refuses to stop on %s, leaves it running, and counts the changes', async (cause) => {
@@ -628,23 +628,5 @@ describe('the app a sandbox opens', () => {
 
     expect(await switchApp(deps, { projectId: PROJECT, orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.NotRunning);
     expect(mutating(provider.calls)).toEqual([]);
-  });
-});
-
-describe('saving the work before a machine stops for lack of credits', () => {
-  it('commits what is there, then stops it', async () => {
-    const world = setup();
-    await openSandbox(world.deps, input());
-    const name = nameOf(ORG, PROJECT);
-    world.provider.setStage(name, 'ready');
-    await statusOf(world.deps, { projectId: PROJECT });
-    world.provider.setChanges(name, 2);
-
-    await stopSandbox(world.deps, (await world.store.byProject(PROJECT))!, StopCause.Credits);
-
-    const ops = world.provider.calls.map((call) => `${call.op}:${(call.args as { args?: string[] } | undefined)?.args?.join(' ').includes('commit -q') ? 'commit' : ''}`);
-    expect(ops.indexOf('run:commit')).toBeGreaterThan(-1);
-    expect(ops.indexOf('run:commit')).toBeLessThan(ops.indexOf('stop:'));
-    expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
   });
 });
