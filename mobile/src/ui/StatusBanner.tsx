@@ -23,8 +23,8 @@ export function StatusBanner() {
   }
 
   return (
-    <Pressable style={styles.line} accessibilityRole="button" accessibilityLabel="Connect your computer" onPress={() => router.push('/connect')}>
-      <Text style={styles.label} numberOfLines={1}>Demo, sample chats. Connect your computer</Text>
+    <Pressable style={styles.line} accessibilityRole="button" accessibilityLabel="Set up your own" onPress={() => router.push('/connect')}>
+      <Text style={styles.label} numberOfLines={1}>Sample chats. Set up your own</Text>
       <ChevronRight size={ICON} color={color.text3} />
     </Pressable>
   );
@@ -36,7 +36,7 @@ const DOT = 8;
 const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP },
   dot: { width: DOT, height: DOT, borderRadius: radius.full },
-  on: { backgroundColor: color.online },
+  on: { backgroundColor: color.accent },
   off: { backgroundColor: color.text3 },
   label: { ...type.small, flex: 1, color: color.text3 }
 });

@@ -28,6 +28,7 @@ import type { Proposal, Transport } from './transport/types';
 import { API_BASE, SUPABASE } from './config';
 
 export { API_BASE };
+const PASSWORD_RECOVERY = 'PASSWORD_RECOVERY';
 const ONBOARDED_KEY = 'feega.onboarded';
 const CONNECTIONS_KEY = 'feega.connections';
 
@@ -50,6 +51,8 @@ type AppState = {
   onboarded: boolean;
   session: Session | null;
   demo: boolean;
+  recovering: boolean;
+  recovered: () => void;
   account: AccountReach | null;
   transport: Transport;
   connected: boolean;
@@ -113,6 +116,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [onboarded, setOnboarded] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [demo, setDemo] = useState(!SUPABASE.configured);
+  const [recovering, setRecovering] = useState(false);
   const [links, setLinks] = useState<Linked[]>([]);
   const [project, setProject] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountReach | null>(null);
@@ -324,7 +328,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setPhase(Phase.Ready);
     })();
 
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      event === PASSWORD_RECOVERY && setRecovering(true);
+      setSession(next);
+    });
     const foreground = Foreground.addEventListener('change', (next) => {
       const active = next === 'active';
       linksNow.current.forEach((link) => link.host?.watching(active));
@@ -410,6 +417,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       onboarded,
       session,
       demo,
+      recovering,
+      recovered: () => setRecovering(false),
       account,
       transport: hub ?? (demo ? demoTransport : emptyTransport),
       connected: hub !== null,
@@ -442,7 +451,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, demo, account, openChat, hub, links, status, project, api, use, pairWith, drop, leaveRemote]
+    [phase, onboarded, session, demo, recovering, account, openChat, hub, links, status, project, api, use, pairWith, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

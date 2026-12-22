@@ -14,11 +14,14 @@ type Billing = {
   view: PaywallView;
   plan: CreditPlan | null;
   packages: PurchasesPackage[];
+  trials: ReadonlySet<string>;
   busy: boolean;
   note: string;
   buy: (item: PurchasesPackage) => Promise<void>;
   restore: () => Promise<void>;
 };
+
+const NO_TRIALS: ReadonlySet<string> = new Set();
 
 const Ctx = createContext<Billing | null>(null);
 
@@ -30,6 +33,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   const [plan, setPlan] = useState<CreditPlan | null>(null);
   const [mode, setMode] = useState(PurchaseMode.Unavailable);
   const [packages, setPackages] = useState<PurchasesPackage[] | null>(null);
+  const [trials, setTrials] = useState<ReadonlySet<string>>(NO_TRIALS);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
 
@@ -41,6 +45,12 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     return next;
   }, [api, orgId]);
 
+  const stock = useCallback(async (opened: PurchaseMode) => {
+    const found = opened === PurchaseMode.Unavailable ? [] : await store.packagesOnOffer().catch(() => []);
+    setTrials(await store.trialEligible(found).catch(() => NO_TRIALS));
+    setPackages(found);
+  }, []);
+
   useEffect(() => {
     if (!orgId || !session) {
       setPlan(null);
@@ -50,7 +60,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
         .then(store.openGuestStore)
         .then(async (opened) => {
           setMode(opened);
-          setPackages(opened === PurchaseMode.Unavailable ? [] : await store.packagesOnOffer().catch(() => []));
+          await stock(opened);
         })
         .catch(() => {
           setMode(PurchaseMode.Unavailable);
@@ -64,13 +74,13 @@ export function BillingProvider({ children }: { children: ReactNode }) {
       .openStore(orgId)
       .then(async (opened) => {
         setMode(opened);
-        setPackages(opened === PurchaseMode.Unavailable ? [] : await store.packagesOnOffer().catch(() => []));
+        await stock(opened);
       })
       .catch(() => {
         setMode(PurchaseMode.Unavailable);
         setPackages([]);
       });
-  }, [orgId, session, refresh]);
+  }, [orgId, session, refresh, stock]);
 
   const settle = useCallback(async () => {
     for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt++) {
@@ -119,7 +129,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
   );
 
   const view = paywallViewOf({ plan, mode, offered: packages ? packages.length : null, signedIn: Boolean(orgId && session) });
-  const value = useMemo(() => ({ view, plan, packages: packages ?? [], busy, note, buy, restore }), [view, plan, packages, busy, note, buy, restore]);
+  const value = useMemo(() => ({ view, plan, packages: packages ?? [], trials, busy, note, buy, restore }), [view, plan, packages, trials, busy, note, buy, restore]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

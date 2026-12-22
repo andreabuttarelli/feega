@@ -95,7 +95,7 @@ export default function Swipes() {
           <EmptyState
             title="Nothing new right now"
             note="Proposals and agent runs waiting for your review show up here."
-            action={connected ? undefined : { label: 'Connect a computer', onPress: () => router.push('/connect') }}
+            action={connected ? undefined : { label: 'Get started', onPress: () => router.push('/connect') }}
           />
         )}
         {deck.trouble ? (

@@ -104,13 +104,12 @@ export default function Projects() {
           keyExtractor={(row) => row.id}
           contentContainerStyle={styles.list}
           ListEmptyComponent={<Empty load={load} note={note} retry={fetchRows} />}
-          ItemSeparatorComponent={() => <View style={styles.sep} />}
           ListFooterComponent={
-            <Pressable accessibilityRole="button" accessibilityLabel="Add a computer" style={({ pressed }) => [styles.add, pressed && styles.pressed]} onPress={() => router.push('/connect')}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Connect Cloud or a computer" style={({ pressed }) => [styles.add, pressed && styles.pressed]} onPress={() => router.push('/connect')}>
               <View style={styles.tile}>
                 <Plus size={20} color={color.text2} />
               </View>
-              <Text style={styles.addText}>Add a computer</Text>
+              <Text style={styles.addText}>Connect Cloud or a computer</Text>
             </Pressable>
           }
           renderItem={({ item }) => {
@@ -143,18 +142,17 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: space.gutter, paddingBottom: space.s8 },
   row: { flexDirection: 'row', gap: space.s3, paddingVertical: space.s3, minHeight: TAP + space.s8 },
   pressed: { backgroundColor: color.card },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: color.divider },
   tile: { width: TILE, height: TILE, borderRadius: radius.sm, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: color.input },
   initials: { ...type.label, fontFamily: MONO, color: color.text2, textTransform: 'uppercase' },
-  body: { flex: 1, gap: space.s1 },
+  body: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   name: { ...type.body, fontFamily: face.strong, flexShrink: 1 },
-  live: { width: LIVE_DOT, height: LIVE_DOT, borderRadius: radius.full, backgroundColor: color.online },
+  live: { width: LIVE_DOT, height: LIVE_DOT, borderRadius: radius.full, backgroundColor: color.accent },
   time: { ...type.small, color: color.text3, marginLeft: 'auto' },
   status: { ...type.body, color: color.text2 },
   busy: { ...type.body, color: color.statusInk },
-  meta: { ...type.mono, color: color.text3 },
-  add: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + space.s8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
+  meta: { ...type.small, color: color.text3 },
+  add: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + space.s8 },
   addText: { ...type.body, color: color.text2 },
   empty: { marginTop: space.s12, alignItems: 'flex-start', gap: space.s3 },
   emptyText: { ...type.body, color: color.text3 }

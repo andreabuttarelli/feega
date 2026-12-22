@@ -6,7 +6,7 @@ import { color, face, font, radius, space } from '../theme';
 import { Sheet } from './Sheet';
 import { TAP } from './SheetRow';
 
-const TONE_COLOR: Record<Tone, string> = { [Tone.Ok]: color.online, [Tone.Warn]: color.statusInk, [Tone.Danger]: color.primary };
+const TONE_COLOR: Record<Tone, string> = { [Tone.Ok]: color.accent, [Tone.Warn]: color.statusInk, [Tone.Danger]: color.primary };
 
 const RING = 20;
 const STROKE = 3;

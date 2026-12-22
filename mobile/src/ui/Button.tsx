@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
-import { TAP, color, radius, space, type } from '../theme';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { TAP, color, face, radius, space, type } from '../theme';
 
 export enum ButtonLook {
   Primary = 'primary',
+  Light = 'light',
   Secondary = 'secondary',
   Plain = 'plain',
   Danger = 'danger'
@@ -13,6 +14,7 @@ type Look = { box: object; text: object };
 
 const LOOKS: Record<ButtonLook, Look> = {
   [ButtonLook.Primary]: { box: { backgroundColor: color.primary }, text: { color: color.primaryInk } },
+  [ButtonLook.Light]: { box: { backgroundColor: color.paper }, text: { color: color.paperInk } },
   [ButtonLook.Secondary]: { box: { backgroundColor: color.tile }, text: { color: color.text } },
   [ButtonLook.Plain]: { box: {}, text: { color: color.text2 } },
   [ButtonLook.Danger]: { box: { backgroundColor: color.tile }, text: { color: color.statusInk } }
@@ -29,17 +31,20 @@ export function Button({ label, onPress, look = ButtonLook.Primary, disabled = f
       onPress={onPress}
       style={({ pressed }) => [styles.base, LOOKS[look].box, pressed && styles.pressed, disabled && styles.disabled]}
     >
-      {icon}
-      <Text style={[type.label, LOOKS[look].text]}>{label}</Text>
+      {icon ? <View style={styles.icon}>{icon}</View> : null}
+      <Text style={[styles.label, LOOKS[look].text, disabled && styles.disabledText]}>{label}</Text>
     </Pressable>
   );
 }
 
+const ICON_BOX = 20;
 const PRESSED_OPACITY = 0.7;
-const DISABLED_OPACITY = 0.4;
 
 const styles = StyleSheet.create({
-  base: { minHeight: TAP + space.s1, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4, flexDirection: 'row', gap: space.s2 },
+  base: { minHeight: TAP + space.s1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4 },
+  icon: { position: 'absolute', left: space.s4, width: ICON_BOX, alignItems: 'center' },
+  label: { ...type.body, fontFamily: face.strong },
   pressed: { opacity: PRESSED_OPACITY },
-  disabled: { opacity: DISABLED_OPACITY }
+  disabled: { backgroundColor: color.tile },
+  disabledText: { color: color.text3 }
 });

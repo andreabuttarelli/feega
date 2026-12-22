@@ -4,7 +4,7 @@ import { askChoices } from '../state/ask-choices';
 import { relativeTo } from '../state/project-path';
 import { toolWords } from '../state/tool-words';
 import type { Diff, PermissionOption } from '../transport/types';
-import { color, font, leading, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 import { DiffBlock } from './DiffBlock';
 
 export enum AskSize {
@@ -62,18 +62,18 @@ export function AskCard({ ask, cwd, size, onAnswer, onMore }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.s2, marginHorizontal: space.s2, marginTop: space.s2, padding: space.s3, borderRadius: radius.lg, borderWidth: 1, borderColor: color.primary, backgroundColor: color.statusBg },
+  card: { gap: space.s2, marginHorizontal: space.gutter, marginTop: space.s2, padding: space.s3, borderRadius: radius.lg, backgroundColor: color.card },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  label: { color: color.statusInk, fontSize: font.small },
+  label: { color: color.statusInk, fontFamily: face.body, fontSize: font.small },
   body: { gap: space.s2 },
-  title: { color: color.text, fontSize: font.body, lineHeight: leading.b },
+  title: { color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
   column: { gap: space.s2 },
   row: { flexDirection: 'row', gap: space.s2 },
-  button: { minHeight: BUTTON_MIN, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s2, borderRadius: radius.lg },
+  button: { minHeight: BUTTON_MIN, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s2, borderRadius: radius.md },
   share: { flex: 1 },
   more: { backgroundColor: 'transparent' },
   reject: { backgroundColor: color.tile },
-  rejectText: { color: color.text, fontSize: font.label, fontWeight: '600', textAlign: 'center' },
+  rejectText: { color: color.text, fontSize: font.label, fontFamily: face.strong, textAlign: 'center' },
   allow: { backgroundColor: color.primary },
-  allowText: { color: color.primaryInk, fontSize: font.label, fontWeight: '600', textAlign: 'center' }
+  allowText: { color: color.primaryInk, fontSize: font.label, fontFamily: face.strong, textAlign: 'center' }
 });

@@ -1,0 +1,38 @@
+import type { ReactNode } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Column } from '../layout';
+import { color, space, type } from '../theme';
+import { Wordmark } from './Brand';
+import { Centered } from './Centered';
+import { Body, Screen } from './kit/Screen';
+
+type Props = { title: string; note?: string; art?: ReactNode; children: ReactNode };
+
+export function Stage({ title, note, art, children }: Props) {
+  const { bottom } = useSafeAreaInsets();
+
+  return (
+    <Screen center={<Wordmark />} body={Body.Fixed}>
+      <Centered width={Column.Form}>
+        <ScrollView style={styles.fill} contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottom, space.s4) }]} keyboardShouldPersistTaps="handled">
+          <View style={styles.art}>{art}</View>
+          <View style={styles.copy}>
+            <Text style={type.large}>{title}</Text>
+            {note ? <Text style={styles.note}>{note}</Text> : null}
+          </View>
+          <View style={styles.actions}>{children}</View>
+        </ScrollView>
+      </Centered>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: space.gutter, gap: space.s6 },
+  art: { flex: 1 },
+  copy: { gap: space.s3 },
+  note: { ...type.body, color: color.text2 },
+  actions: { gap: space.s2 }
+});

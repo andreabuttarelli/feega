@@ -5,7 +5,7 @@ import { color, face, font, radius, space } from '../theme';
 
 type Props = { where: Where; onOpen: (run: string) => void };
 
-const DOT: Record<Activity, string> = { [Activity.None]: color.text3, [Activity.Idle]: color.text3, [Activity.Working]: color.online };
+const DOT: Record<Activity, string> = { [Activity.None]: color.text3, [Activity.Idle]: color.text3, [Activity.Working]: color.accent };
 
 export function PlaceLine({ where, onOpen }: Props) {
   const text = where.branch ? `${where.label} · ${where.branch}` : where.label;

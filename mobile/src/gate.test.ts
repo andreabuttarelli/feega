@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Gate, gateOf, landingOf } from './gate';
 
-const base = { onboarded: true, signedIn: false, demo: false, paired: false, machines: 0 };
+const base = { onboarded: true, signedIn: false, demo: false, paired: false, machines: 0, recovering: false };
 
 describe('gateOf', () => {
   it('shows the carousel to someone new', () => {
@@ -24,6 +24,10 @@ describe('gateOf', () => {
 
   it('asks a signed in person with no machine where they work', () => {
     expect(gateOf({ ...base, signedIn: true })).toBe(Gate.Pick);
+  });
+
+  it('asks for the new password before anything else', () => {
+    expect(gateOf({ ...base, signedIn: true, machines: 1, recovering: true })).toBe(Gate.NewPassword);
   });
 
   it('lets a demo user in', () => {

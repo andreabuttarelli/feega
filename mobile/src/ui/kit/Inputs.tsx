@@ -1,7 +1,7 @@
 import { Search, X } from 'lucide-react-native';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { TAP, color, radius, space, type } from '../../theme';
+import { TAP, color, face, font, radius, space, type } from '../../theme';
 
 const MAX_SCALE = 1.2;
 const FIELD_HEIGHT = TAP + space.s1;
@@ -12,7 +12,18 @@ const THUMB = 22;
 const THUMB_INSET = (TRACK_H - THUMB) / 2;
 
 export function Field(props: TextInputProps) {
-  return <TextInput {...props} style={[styles.field, props.style]} placeholderTextColor={color.text3} maxFontSizeMultiplier={MAX_SCALE} />;
+  const [focused, setFocused] = useState(false);
+
+  return (
+    <TextInput
+      {...props}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={[styles.field, focused && styles.focused, props.style]}
+      placeholderTextColor={color.text3}
+      maxFontSizeMultiplier={MAX_SCALE}
+    />
+  );
 }
 
 type SearchProps = { value: string; onChange: (text: string) => void; placeholder: string };
@@ -66,13 +77,16 @@ export function FieldLabel({ text }: { text: string }) {
   return <Text style={styles.label}>{text}</Text>;
 }
 
+const FIELD_TEXT = { color: color.text, fontFamily: face.body, fontSize: font.field, outlineStyle: 'none' } as const;
+
 const styles = StyleSheet.create({
-  field: { ...type.body, minHeight: FIELD_HEIGHT, borderRadius: radius.sm, backgroundColor: color.input, paddingHorizontal: space.s3 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: FIELD_HEIGHT, paddingLeft: space.s3, borderRadius: radius.sm, backgroundColor: color.input },
-  searchInput: { ...type.body, flex: 1, minHeight: FIELD_HEIGHT },
+  field: { ...FIELD_TEXT, minHeight: FIELD_HEIGHT, borderRadius: radius.md, backgroundColor: color.input, paddingHorizontal: space.s4, borderWidth: 1, borderColor: color.fieldBorder },
+  focused: { borderColor: color.accent },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: FIELD_HEIGHT, paddingLeft: space.s3, borderRadius: radius.md, backgroundColor: color.input },
+  searchInput: { ...FIELD_TEXT, flex: 1, minHeight: FIELD_HEIGHT },
   clear: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
   track: { width: TRACK_W, height: TRACK_H, borderRadius: radius.full, backgroundColor: color.lineStrong, justifyContent: 'center' },
   on: { backgroundColor: color.primary },
-  thumb: { width: THUMB, height: THUMB, borderRadius: radius.full, backgroundColor: color.thumbInk },
+  thumb: { width: THUMB, height: THUMB, borderRadius: radius.full, backgroundColor: color.primaryInk },
   label: { ...type.small, color: color.text3 }
 });

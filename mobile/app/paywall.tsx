@@ -1,102 +1,138 @@
 import * as Linking from 'expo-linking';
+import { router } from 'expo-router';
+import { Check } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
-import { useApp } from '../src/app-state';
+import { Column } from '../src/layout';
 import { LEGAL } from '../src/legal';
 import { useBilling } from '../src/purchases/billing';
 import { costLine } from '../src/purchases/credit-plan';
+import { priceOf } from '../src/purchases/offer';
 import { PaywallView } from '../src/purchases/paywall';
-import { color, radius, space, type } from '../src/theme';
-import { Column } from '../src/layout';
+import { STOREFRONT } from '../src/purchases/storefront';
+import { useOffer } from '../src/purchases/use-offer';
+import { CloudStep } from '../src/start/cloud-step';
+import { useCloud } from '../src/start/use-cloud';
+import { color, face, radius, space, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Centered } from '../src/ui/Centered';
-import { Lead } from '../src/ui/kit/Header';
 import { Screen } from '../src/ui/kit/Screen';
+import { QuietLinks, type QuietLink } from '../src/ui/QuietLinks';
 
-const SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
+const PERKS = ['Your agents keep working with your computer off', 'Nothing to install', 'One credit balance for AI and machines, shared with your team'];
 
-const CREDITS_OF_PACKAGE: Record<string, { name: string; credits: string }> = {
+const PLANS: Record<string, { name: string; credits: string }> = {
   small: { name: 'Small', credits: '1,300 credits each month' },
   medium: { name: 'Medium', credits: '3,250 credits each month' },
   large: { name: 'Large', credits: '6,500 credits each month' }
 };
 
-const SHARED_NOTE = 'One credit balance pays for AI and for machines. It belongs to your whole team, not just to you.';
-
 const NOTES: Partial<Record<PaywallView, string>> = {
   [PaywallView.Loading]: 'Checking your plan…',
   [PaywallView.ManagedOnWeb]: 'Your team’s credit plan is managed on the web.',
-  [PaywallView.ManagedInStore]: 'Your team has a credit plan from the App Store.',
-  [PaywallView.SignInToBuy]: 'Sign in to subscribe. Only a team owner can buy a plan.',
+  [PaywallView.ManagedInStore]: 'Your team has Feega Cloud.',
   [PaywallView.OwnerOnly]: 'Only the team owner can buy a credit plan. Ask them.',
-  [PaywallView.Hidden]: 'Credit plans are not available right now. Your computer stays free: chats, swipes and your own agents keep working without credits.'
+  [PaywallView.Hidden]: 'Feega Cloud is not on sale here yet. Your own computer stays free, with chats, swipes and your own agents.'
 };
 
-const labelOf = (item: PurchasesPackage) => CREDITS_OF_PACKAGE[item.identifier] ?? { name: item.product.title, credits: '' };
+const CHECK = 18;
 
-export default function Paywall() {
-  const { view, plan, packages, busy, note, buy, restore } = useBilling();
-  const { signOut } = useApp();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const selling = view === PaywallView.Sell || view === PaywallView.SignInToBuy;
-  const selected = packages.find((item) => item.identifier === chosen) ?? packages[1] ?? packages[0];
+const labelOf = (item: PurchasesPackage) => PLANS[item.identifier] ?? { name: item.product.title, credits: '' };
+
+const open = (url: string) => () => void Linking.openURL(url);
+
+function Plans({ selected, onChoose }: { selected: PurchasesPackage | null; onChoose: (id: string) => void }) {
+  const { packages } = useBilling();
 
   return (
-    <Screen title="credits" lead={Lead.Close}>
-      <Centered width={Column.Form} style={styles.column}>
-      <Text style={styles.note}>{SHARED_NOTE}</Text>
-      {NOTES[view] ? <Text style={styles.note}>{NOTES[view]}</Text> : null}
-      {view === PaywallView.ManagedInStore ? <Button label="Manage in Apple subscriptions" look={ButtonLook.Secondary} onPress={() => void Linking.openURL(SUBSCRIPTIONS_URL)} /> : null}
-      {selling ? (
-        <View style={styles.group}>
-          {packages.map((item) => {
-            const label = labelOf(item);
+    <View accessibilityRole="radiogroup">
+      {packages.map((item) => {
+        const { name, credits } = labelOf(item);
+        const on = item.identifier === selected?.identifier;
 
-            return (
-              <Pressable key={item.identifier} accessibilityRole="button" accessibilityLabel={`${label.name} ${item.product.priceString}`} onPress={() => setChosen(item.identifier)} style={[styles.plan, item.identifier === selected?.identifier && styles.planOn]}>
-                <View>
-                  <Text style={styles.planName}>{label.name}</Text>
-                  <Text style={styles.perk}>{label.credits}</Text>
-                </View>
-                <Text style={styles.planPrice}>{item.product.priceString}</Text>
-              </Pressable>
-            );
-          })}
-          {view === PaywallView.SignInToBuy ? (
-            <Button label="Sign in to subscribe" look={ButtonLook.Primary} onPress={() => void signOut()} />
-          ) : (
-            <Button label={busy ? 'One moment' : 'Subscribe'} look={ButtonLook.Primary} disabled={busy || !selected} onPress={() => selected && void buy(selected)} />
-          )}
-          {plan?.costs ? <Text style={styles.fine}>{costLine(plan.costs)}</Text> : null}
-          <Text style={styles.fine}>Payment is charged to your Apple account. The plan renews every month until you cancel it in your Apple subscriptions. The balance starts fresh at each renewal: unused credits do not carry over.</Text>
-        </View>
+        return (
+          <Pressable key={item.identifier} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${name}, ${priceOf(item.product)}`} onPress={() => onChoose(item.identifier)} style={[styles.plan, on && styles.planOn]}>
+            <View style={styles.planText}>
+              <Text style={styles.planName}>{name}</Text>
+              <Text style={styles.credits}>{credits}</Text>
+            </View>
+            <Text style={type.body}>{item.product.priceString}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export default function Paywall() {
+  const { view, plan, busy, note, buy, restore } = useBilling();
+  const cloud = useCloud();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const { selected, offer } = useOffer(chosen);
+  const selling = view === PaywallView.Sell || view === PaywallView.SignInToBuy;
+
+  const signedIn = (action: () => void) => (view === PaywallView.SignInToBuy ? router.push('/login') : action());
+
+  const links: QuietLink[] = [
+    ...(selling || view === PaywallView.ManagedInStore ? [{ label: 'Restore', onPress: () => signedIn(() => void restore()) }] : []),
+    { label: 'Terms', onPress: open(LEGAL.terms) },
+    { label: 'Privacy', onPress: open(LEGAL.privacy) }
+  ];
+
+  const footer = (
+    <>
+      {note || cloud.note ? <Text style={styles.problem} accessibilityRole="alert">{note || cloud.note}</Text> : null}
+      {selling && offer ? (
+        <>
+          <Button label={busy ? 'One moment' : offer.button} disabled={busy} onPress={() => signedIn(() => selected && void buy(selected))} />
+          <Text style={styles.terms}>{offer.terms}</Text>
+        </>
       ) : null}
-      {note ? <Text style={styles.note}>{note}</Text> : null}
-      {view === PaywallView.Sell || view === PaywallView.ManagedInStore ? <Button label="Restore purchases" look={ButtonLook.Secondary} disabled={busy} onPress={() => void restore()} /> : null}
-      <View style={styles.links}>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(LEGAL.terms)}>
-          <Text style={styles.link}>Terms</Text>
-        </Pressable>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(LEGAL.privacy)}>
-          <Text style={styles.link}>Privacy</Text>
-        </Pressable>
-      </View>
+      {cloud.step === CloudStep.Open ? <Button label="Open Feega Cloud" disabled={cloud.busy} onPress={cloud.go} /> : null}
+      {view === PaywallView.ManagedInStore ? <Button label={STOREFRONT.manage} look={ButtonLook.Secondary} onPress={open(STOREFRONT.subscriptions)} /> : null}
+      <QuietLinks links={links} />
+    </>
+  );
+
+  return (
+    <Screen title="feega cloud" footer={footer}>
+      <Centered width={Column.Form} style={styles.column}>
+        {NOTES[view] ? <Text style={styles.note}>{NOTES[view]}</Text> : null}
+        {selling ? (
+          <>
+            <View style={styles.perks}>
+              {PERKS.map((perk) => (
+                <View key={perk} style={styles.perk}>
+                  <Check size={CHECK} color={color.primary} />
+                  <Text style={styles.perkText}>{perk}</Text>
+                </View>
+              ))}
+            </View>
+            <Plans selected={selected} onChoose={setChosen} />
+            <Text style={styles.fine}>
+              {plan?.costs ? `${costLine(plan.costs)} ` : ''}
+              {STOREFRONT.charge}. Renews until you cancel. Unused credits do not carry over.
+            </Text>
+          </>
+        ) : null}
       </Centered>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  column: { flex: 0, gap: space.s4 },
-  group: { gap: space.s3 },
-  plan: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: color.card, borderWidth: 1, borderColor: color.card, borderRadius: radius.lg, padding: space.s4 },
-  planOn: { borderColor: color.primary },
-  planName: type.label,
-  perk: { ...type.small, color: color.text2 },
-  planPrice: type.body,
+  column: { flex: 0, gap: space.s6 },
   note: { ...type.body, color: color.text2 },
-  fine: { ...type.small, color: color.text3 },
-  links: { flexDirection: 'row', gap: space.gutter },
-  link: { ...type.label, color: color.text2 }
+  perks: { gap: space.s3 },
+  perk: { flexDirection: 'row', gap: space.s3 },
+  perkText: { ...type.body, flex: 1 },
+  plan: { flexDirection: 'row', alignItems: 'center', gap: space.s3, marginHorizontal: -space.s3, padding: space.s3, borderRadius: radius.lg },
+  planOn: { backgroundColor: color.tile },
+  planText: { flex: 1 },
+  planName: { ...type.body, fontFamily: face.strong },
+  credits: { ...type.label, fontFamily: face.body, color: color.text2 },
+  terms: { ...type.body, color: color.text, textAlign: 'center' },
+  problem: { ...type.body, color: color.statusInk },
+  fine: { ...type.small, color: color.text3 }
 });

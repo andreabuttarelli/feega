@@ -129,7 +129,6 @@ export function ChatList({ selected, onPick, header }: Props) {
             <ConnectPrompt />
           )
         }
-        ItemSeparatorComponent={() => <View style={styles.sep} />}
         renderItem={({ item }) => {
           const who = whoOf(item, roster);
           const status = statusOf({ running: item.running, waiting: item.waiting ?? false });
@@ -172,17 +171,16 @@ const styles = StyleSheet.create({
   scope: { paddingBottom: space.s1 },
   fill: { flex: 1 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingBottom: space.s3 },
-  import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: color.input },
+  import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: color.input },
   none: { ...type.body, color: color.text3, textAlign: 'center', padding: space.s6 },
   selected: { backgroundColor: color.card },
   row: { flexDirection: 'row', gap: space.s3, paddingVertical: space.s3, minHeight: TAP + space.s8, backgroundColor: color.panel },
-  body: { flex: 1, gap: space.s1 },
+  body: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  dot: { marginLeft: space.s2, width: space.s2, height: space.s2, borderRadius: radius.full, backgroundColor: color.online },
+  dot: { marginLeft: space.s2, width: space.s2, height: space.s2, borderRadius: radius.full, backgroundColor: color.accent },
   title: { ...type.body, fontFamily: face.strong, flex: 1 },
   time: { ...type.small, color: color.text3 },
   last: { ...type.body, color: color.text2 },
   running: { ...type.body, color: color.statusInk },
-  meta: { ...type.mono, color: color.text3 },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: color.divider }
+  meta: { ...type.small, color: color.text3 }
 });

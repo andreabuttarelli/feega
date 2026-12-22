@@ -54,7 +54,7 @@ export default function Settings() {
           </Section>
         )}
 
-        <Section title="Computers">
+        <Section title="Where Feega runs">
           {demo ? <Row title="Demo computer" note="Sample chats, nothing is saved" /> : null}
           {linked.map((link) => (
             <Row
@@ -65,7 +65,7 @@ export default function Settings() {
             />
           ))}
           {linked.length || demo ? <Row title="Agents" chevron onPress={() => setAgents(true)} /> : null}
-          <Row title="Connect a computer" note="Scan a code or paste a pairing link" chevron onPress={() => router.push({ pathname: '/connect', params: { paste: '1' } })} />
+          <Row title="Add a place to run" note="Feega Cloud or your own computer" chevron onPress={() => router.push('/connect')} />
         </Section>
 
         {consent.granted.length ? (
