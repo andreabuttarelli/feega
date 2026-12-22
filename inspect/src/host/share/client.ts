@@ -118,6 +118,14 @@ const kindOf = (text: string): unknown => {
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+enum Refusal {
+  TryLongToken,
+  Final
+}
+
+const TICKET_REFUSED = Symbol('ticket refused');
+const TICKET_REFUSALS = new Set([401, 403]);
+
 export function shareClient(options: ShareClientOptions): ShareClient {
   const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, ownerRecheckMs = OWNER_RECHECK_MS, attach: attachOptions } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
@@ -590,7 +598,14 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   }
 
   async function connectOnce(): Promise<number | null> {
-    const token = (await ticket?.().catch(() => null)) ?? hostToken;
+    const issued = (await ticket?.().catch(() => null)) ?? null;
+    const first = await connectWith(issued ?? hostToken, issued === null ? Refusal.Final : Refusal.TryLongToken);
+    const code = first === TICKET_REFUSED ? await connectWith(hostToken, Refusal.Final) : first;
+
+    return code === TICKET_REFUSED ? null : code;
+  }
+
+  function connectWith(token: string, onRefused: Refusal): Promise<number | null | typeof TICKET_REFUSED> {
     return new Promise((resolve) => {
       const socket = new WebSocket(relayUrl, { headers: { authorization: `Bearer ${token}` } });
       relay = socket;
@@ -600,6 +615,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
         frame && onFrame(relayLane, frame);
       });
       socket.on('unexpected-response', (_request, response) => {
+        if (onRefused === Refusal.TryLongToken && TICKET_REFUSALS.has(response.statusCode ?? 0)) {
+          resolve(TICKET_REFUSED);
+          return;
+        }
         failed(new Error(`the relay refused the connection (${response.statusCode})`));
         stopped = true;
         resolve(null);
