@@ -9,6 +9,8 @@ import { FileCall, Frame, Op, lines, send, type Command, type Hello, type Messag
 
 const RETRY_MS = 50;
 const DIR_MODE = 0o700;
+const ATTACH_TRIES = 3;
+const GONE_WAIT_MS = 3000;
 
 export type DetachedPorts = {
   dir: string;
@@ -37,6 +39,8 @@ const connected = (path: string): Promise<Socket | null> =>
     socket.once('connect', () => resolve(socket));
     socket.once('error', () => resolve(null));
   });
+
+class Dropped extends Error {}
 
 type Answer = { error: string | null; injected: boolean };
 
@@ -89,7 +93,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
     return { socket: await reach(files, ports.readyMs), from: 0 };
   };
 
-  const open: OpenAgent = async (launch, deps) => {
+  const opened = async (launch: Launch, deps: AgentDeps): Promise<AgentSession> => {
     const files = filesOf(ports.dir, deps.chat);
     const { socket, from } = await started(files, launch, deps);
     if (!socket) {
@@ -100,11 +104,33 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
     return attach(socket, deps, from);
   };
 
+  const untilGone = async (files: RunFiles) => {
+    const until = ports.now() + GONE_WAIT_MS;
+    while (running(files) && ports.now() < until) {
+      await sleep(RETRY_MS);
+    }
+  };
+
+  const open: OpenAgent = async (launch, deps) => {
+    for (let left = ATTACH_TRIES; ; left--) {
+      try {
+        return await opened(launch, deps);
+      } catch (error) {
+        if (!(error instanceof Dropped) || left <= 1) {
+          throw error;
+        }
+
+        await untilGone(filesOf(ports.dir, deps.chat));
+      }
+    }
+  };
+
   const attach = (socket: Socket, deps: AgentDeps, from: number): Promise<AgentSession> =>
     new Promise((resolve, reject) => {
       let seen = from;
       let hello: Hello | null = null;
       let closing = false;
+      let working = false;
       let counter = 0;
       const pending: Pending = new Map();
 
@@ -150,7 +176,11 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
         images: ready.images,
         working: ready.working,
         seen: () => seen,
-        send: (prompt: string, images: Picture[] = []) => reported(request((rid) => ({ op: Op.Send, rid, prompt, images, policy: deps.policy() }))),
+        send: (prompt: string, images: Picture[] = []) => {
+          working = true;
+
+          return reported(request((rid) => ({ op: Op.Send, rid, prompt, images, policy: deps.policy() })));
+        },
         cancel: () => reported(request((rid) => ({ op: Op.Cancel, rid }))),
         ...(ready.steers && { steer }),
         answer: (id, optionId) => send(socket, { op: Op.Answer, id, optionId }),
@@ -172,10 +202,12 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
       const heard: { [F in Frame]: (frame: Extract<Message, { frame: F }>) => void } = {
         [Frame.Hello]: (frame) => {
           hello = frame;
+          working = frame.working;
           resolve(session(frame));
         },
         [Frame.Record]: (frame) => {
           seen = frame.n;
+          working = working && frame.event.kind !== AgentEventKind.Done && frame.event.kind !== AgentEventKind.Failed;
           deps.emit(frame.event, frame.n);
         },
         [Frame.Reply]: (frame) => {
@@ -198,7 +230,14 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
         }
 
         const dropped = 'the agent supervisor stopped';
-        hello ? deps.emit({ kind: AgentEventKind.Failed, reason: dropped }) : reject(new Error(dropped));
+        if (!hello) {
+          reject(new Dropped(dropped));
+        } else if (working) {
+          deps.emit({ kind: AgentEventKind.Failed, reason: dropped });
+        } else {
+          deps.lost?.();
+        }
+
         pending.forEach((done) => done({ error: null, injected: false }));
         pending.clear();
       });

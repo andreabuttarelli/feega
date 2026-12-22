@@ -567,7 +567,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: () => deps.policy.stance?.(record.agent) ?? deps.policy.get(), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), emit: (event, at) => heard(chat, event, at) });
+      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: () => deps.policy.stance?.(record.agent) ?? deps.policy.get(), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {

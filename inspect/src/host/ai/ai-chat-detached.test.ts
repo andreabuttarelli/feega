@@ -1,10 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AiState, ToView, type ViewMessage } from '../../messages';
 import { detachedRuns } from '../agent-runs/detached/client';
+import { pidAlive } from '../agent-runs/detached/stale';
 import { filesOf, type RunFiles } from '../agent-runs/detached/run-files';
 import { Exit, runSupervisor, type Supervisor } from '../agent-runs/detached/supervisor';
 import type { SupervisorSpec } from '../agent-runs/detached/wire';
@@ -29,6 +32,32 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+const realSupervisor = async (lingerMs: number): Promise<string> => {
+  const dir = mkdtempSync(join(tmpdir(), 'rs-'));
+  const entry = join(dir, 'entry.ts');
+  writeFileSync(
+    entry,
+    `import { readFileSync } from 'node:fs';
+import { openAcpAgent } from '${here('./acp-session.ts')}';
+import { filesOf } from '${here('../agent-runs/detached/run-files.ts')}';
+import { Exit, runSupervisor } from '${here('../agent-runs/detached/supervisor.ts')}';
+const [dir, chat] = process.argv.slice(2);
+const files = filesOf(dir, chat);
+const spec = JSON.parse(readFileSync(files.spec, 'utf8'));
+runSupervisor({ files, spec, open: openAcpAgent, now: Date.now, lingerMs: ${lingerMs} }).then((supervisor) => {
+  process.on('SIGTERM', () => void supervisor.stop());
+  void supervisor.closed.then((exit) => process.exit(exit === Exit.Failed ? 1 : 0));
+});
+`
+  );
+  const out = join(dir, 'supervisor.cjs');
+  await build({ entryPoints: [entry], outfile: out, bundle: true, platform: 'node', format: 'cjs', target: 'node20', logLevel: 'silent' });
+
+  return out;
+};
+
 const supervisors = new Map<string, Supervisor>();
 const hosts: { close: () => void }[] = [];
 
@@ -38,7 +67,7 @@ afterEach(async () => {
   supervisors.clear();
 });
 
-function machine(lingerMs = 60_000) {
+function machine(lingerMs = 60_000, bundle: string | null = null) {
   const dir = mkdtempSync(join(tmpdir(), 'acd-'));
   const root = join(dir, 'work');
   mkdirSync(root);
@@ -49,9 +78,13 @@ function machine(lingerMs = 60_000) {
     now: Date.now,
     readyMs: WAIT_MS,
     stopWaitMs: 50,
-    alive: (pid) => !dead.has(pid),
+    alive: (pid) => (bundle ? pidAlive(pid) : !dead.has(pid)),
     kill: () => undefined,
     spawn: (files: RunFiles) => {
+      if (bundle) {
+        spawn(process.execPath, [bundle, files.dir, files.chat], { detached: true, stdio: 'ignore' }).unref();
+        return;
+      }
       const spec = JSON.parse(readFileSync(files.spec, 'utf8')) as SupervisorSpec;
       void runSupervisor({ files, spec, open: openAcpAgent, now: Date.now, lingerMs }).then((each) => void supervisors.set(files.chat, each));
     }
@@ -180,6 +213,55 @@ describe('an agent run that outlives the editor', () => {
     expect(second.texts().join('')).toBe('Hello');
     expect(second.ended).toHaveLength(1);
     expect(existsSync(filesOf(m.runsDir, 'chat1').log)).toBe(false);
+  });
+
+  it('opens the chat as it was when its supervisor ends the moment the editor attaches', async () => {
+    const m = machine(60_000, await realSupervisor(400));
+    const first = m.host();
+    await first.chat.start(AcpId.Claude);
+    await first.chat.send('hello', null);
+    first.chat.close();
+    const { pid } = JSON.parse(readFileSync(filesOf(m.runsDir, 'chat1').meta, 'utf8')) as { pid: number };
+    process.kill(pid, 'SIGSTOP');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+
+    const second = m.host();
+    const reattached = second.chat.reattach();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    process.kill(pid, 'SIGCONT');
+    await reattached;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    expect(second.events().filter((event) => event.kind === AgentEventKind.Failed)).toEqual([]);
+  });
+
+  it('says nothing when the supervisor of an idle chat dies, and starts another when the person writes', async () => {
+    const m = machine(60_000, await realSupervisor(60_000));
+    const first = m.host();
+    await first.chat.start(AcpId.Claude);
+    await first.chat.send('hello', null);
+    const { pid } = JSON.parse(readFileSync(filesOf(m.runsDir, 'chat1').meta, 'utf8')) as { pid: number };
+
+    process.kill(pid, 'SIGKILL');
+    await eventually(() => !pidAlive(pid));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await first.chat.send('again', null);
+
+    expect(first.events().filter((event) => event.kind === AgentEventKind.Failed)).toEqual([]);
+    expect(first.texts().join('')).toBe('HelloHello');
+  });
+
+  it('still says so when the supervisor dies in the middle of a turn', async () => {
+    const m = machine(60_000, await realSupervisor(60_000));
+    const first = m.host();
+    await first.chat.start(AcpId.Claude);
+    void first.chat.send('slow 2000', null);
+    await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Text));
+    const { pid } = JSON.parse(readFileSync(filesOf(m.runsDir, 'chat1').meta, 'utf8')) as { pid: number };
+
+    process.kill(pid, 'SIGKILL');
+
+    await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Failed));
   });
 
   it('stops a supervisor whose chat no longer exists', async () => {
