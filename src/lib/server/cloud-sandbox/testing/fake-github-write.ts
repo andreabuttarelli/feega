@@ -57,9 +57,17 @@ export function fakeGithub(defaultBranch = 'main'): FakeGithub {
     isMerged: async (_repo, sha) => fake.merged.has(sha),
     deleteRef: async (_repo, ref) => void (fake.refs.delete(ref), fake.deleted.push(ref)),
     moveRef: async (_repo, ref, sha) => void (fake.refs.set(ref, sha), fake.moves.push(ref)),
+    findPull: async (_repo, head) => {
+      const index = fake.pulls.findIndex((pull) => pull.head === head);
+
+      return index < 0 ? null : `https://github.com/acme/site/pull/${index + 1}`;
+    },
     openPull: async (_repo, pull) => {
       if (fake.refuse.pull) {
         throw new GithubRefused(fake.refuse.pull);
+      }
+      if (fake.pulls.some((open) => open.head === pull.head)) {
+        throw new GithubRefused(GithubRefusal.Other);
       }
       fake.pulls.push(pull);
 

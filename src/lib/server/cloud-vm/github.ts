@@ -196,8 +196,14 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     return (await pages('/user/installations', 'installations')).map((i: Payload) => i.id);
   }
 
-  async function installationPages(): Promise<{ id: number; url: string }[]> {
-    return (await pages('/user/installations', 'installations')).map((i: Payload) => ({ id: i.id as number, url: i.html_url as string }));
+  async function installationPages(): Promise<{ id: number; url: string; owner: string }[]> {
+    return (await pages('/user/installations', 'installations')).map((i: Payload) => ({ id: i.id as number, url: i.html_url as string, owner: (i.account?.login ?? '') as string }));
+  }
+
+  async function ownerId(login: string): Promise<number | null> {
+    const response = await answer('GET', `/users/${encodeURIComponent(login)}`);
+
+    return response.ok ? ((await response.json()).id as number) : null;
   }
 
   async function account() {
@@ -319,5 +325,5 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true });
   }
 
-  return { token: keeper.current, user, account, installationPages, createRepo, startHistory, repos, canRead, permissionsOf, branches, pullOf, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
+  return { token: keeper.current, user, account, installationPages, ownerId, createRepo, startHistory, repos, canRead, permissionsOf, branches, pullOf, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
 }

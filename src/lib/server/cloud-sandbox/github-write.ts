@@ -74,6 +74,12 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
 
       await call('DELETE', `/repos/${repo}/git/${ref}`);
     },
+    findPull: async (repo, head) => {
+      const owner = repo.split('/')[0];
+      const open = await call('GET', `/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${head}`)}`);
+
+      return (open as unknown as { html_url: string }[])[0]?.html_url ?? null;
+    },
     openPull: async (repo, pull) => (await call('POST', `/repos/${repo}/pulls`, pull)).html_url,
     baseEntries: async (repo, commit) => {
       const listed = await call('GET', `/repos/${repo}/git/trees/${commit}?recursive=1`);

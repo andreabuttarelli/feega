@@ -322,10 +322,22 @@ test('startHistory replaces the auto commit with one root commit', async () => {
 });
 
 test('installation pages are the html_url GitHub returns, so an org installation points at its org', async () => {
-  const { send } = recorder([['/user/installations?', { total_count: 2, installations: [{ id: 7, html_url: 'https://github.com/settings/installations/7' }, { id: 9, html_url: 'https://github.com/organizations/acme/settings/installations/9' }] }]]);
+  const { send } = recorder([['/user/installations?', { total_count: 2, installations: [{ id: 7, account: { login: 'ada' }, html_url: 'https://github.com/settings/installations/7' }, { id: 9, account: { login: 'acme' }, html_url: 'https://github.com/organizations/acme/settings/installations/9' }] }]]);
 
   assert.deepEqual(await github(fixed('ghu_1'), { send }).installationPages(), [
-    { id: 7, url: 'https://github.com/settings/installations/7' },
-    { id: 9, url: 'https://github.com/organizations/acme/settings/installations/9' }
+    { id: 7, url: 'https://github.com/settings/installations/7', owner: 'ada' },
+    { id: 9, url: 'https://github.com/organizations/acme/settings/installations/9', owner: 'acme' }
   ]);
+});
+
+test('the id of an account that owns a repository is read from its public profile', async () => {
+  const { send } = recorder([['/users/acme', { id: 55 }]]);
+
+  assert.equal(await github(fixed('ghu_1'), { send }).ownerId('acme'), 55);
+});
+
+test('an unknown account has no id', async () => {
+  const { send } = recorder([['/users/ghost', new Response('{}', { status: 404 })]]);
+
+  assert.equal(await github(fixed('ghu_1'), { send }).ownerId('ghost'), null);
 });

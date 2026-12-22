@@ -113,4 +113,17 @@ describe('github write port', () => {
     expect(await refusedWith(port.deleteRef('acme/site', 'refs/heads/main'))).toBe(GithubRefusal.Other);
     expect(seen).toHaveLength(1);
   });
+
+  it('finds the open pull request of a branch', async () => {
+    const { seen, port } = api(() => ({ status: 200, body: [{ html_url: 'https://github.com/acme/site/pull/7' }] }));
+
+    expect(await port.findPull('acme/site', 'feega/x')).toBe('https://github.com/acme/site/pull/7');
+    expect(seen[0].path).toBe('/repos/acme/site/pulls?state=open&head=acme%3Afeega%2Fx');
+  });
+
+  it('finds none when no pull request is open', async () => {
+    const { port } = api(() => ({ status: 200, body: [] }));
+
+    expect(await port.findPull('acme/site', 'feega/x')).toBeNull();
+  });
 });

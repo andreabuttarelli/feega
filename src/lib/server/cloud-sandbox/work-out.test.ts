@@ -84,4 +84,20 @@ describe('saving the work out for real', () => {
 
     expect(gh.pulls).toHaveLength(1);
   });
+
+  it('opens the pull request from the saved branch when the tree already matches it, and keeps the resume point', async () => {
+    const { box, gh, store, ctx } = world();
+    box.edit('a.txt', 'two');
+    await saveWorkOut(ctx());
+    await store.put('p1', { ...(await store.get('p1'))!, lastSha: 'c0de00ff' });
+    const before = await store.get('p1');
+    box.edit('a.txt', 'one');
+    const result = await saveWorkOut(ctx({ pull: true }));
+    const after = await store.get('p1');
+
+    expect(result).toMatchObject({ outcome: SaveOutcome.Saved, pullUrl: 'https://github.com/acme/site/pull/1' });
+    expect(after?.lastSha).toBe(before?.lastSha);
+    expect(after?.visible).toEqual({ ...before?.visible, pullUrl: 'https://github.com/acme/site/pull/1' });
+    expect(gh.pulls).toHaveLength(1);
+  });
 });
