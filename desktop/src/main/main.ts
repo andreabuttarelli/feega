@@ -106,7 +106,7 @@ app.on('second-instance', (_event, argv) => {
 app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: pkg.version, copyright: 'Copyright 2026 Feega', website: WEBSITE, iconPath: ICON_PATH });
 
 app.whenReady().then(() => {
-  keepOriginsApart(session.defaultSession);
+  process.env.FEEGA_ORIGINS_TOGETHER || keepOriginsApart(session.defaultSession);
   nativeTheme.themeSource = 'dark';
   const icon = nativeImage.createFromPath(ICON_PATH);
   if (process.platform === 'darwin') {

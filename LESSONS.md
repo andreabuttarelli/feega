@@ -299,6 +299,9 @@ viewport allo `scrollHeight` misurato, sul dev server del progetto (il build pu√
 ### An editor on another site makes the app's own `document.cookie` third-party
 **Signal:** a page in the preview writes a cookie from its own JavaScript and reads nothing back; the same page works in a normal tab. The idea that caused it: serve the editor from `localhost` and the app from `127.0.0.1` so Chromium gives each its own renderer process (it keys processes by site, not by port). **Cause:** the app frame becomes cross-site, so Chromium rejects the cookies it writes, with or without SameSite; cookies set by the server still work, which hides it. `--disable-features=SameSiteByDefaultCookies` did not help. **Move:** keep editor and app on the same site; `desktop/test/app-frame-cookies.mts` fails if `document.cookie` stops working in the app frame.
 
+### `Origin-Agent-Cluster: ?1` separates the processes while `window.originAgentCluster` reads false
+**Signal:** a heavy script in the app's frame stalls the editor's menus and typing: the editor and the app frames, both on `127.0.0.1`, share one renderer pid (Chromium keys processes by site, not port). **Move:** `desktop/src/main/agent-cluster.ts` adds the header to loopback responses; the processes then split (editor and app in different pids, a 300 ms block stalls the editor 4 to 22 ms instead of 316 to 1571) with cookies still first party. `window.originAgentCluster` stays false in both frames, so never use it to check; use `desktop/test/process-sharing.mts` (pids and lag) and run it at every Electron update, with `desktop/test/app-frame-cookies.mts` and `desktop/test/origin-rows.mts`. `FEEGA_ORIGINS_TOGETHER=1` turns the header off for a control run.
+
 ## Test: distinguere il tuo difetto dal rumore
 
 ### Un test "lento a intermittenza" pu√≤ non essere lento affatto
