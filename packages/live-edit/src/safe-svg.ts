@@ -65,7 +65,7 @@ export function safeSvg(markup: string): string {
       continue;
     }
 
-    out.push(closing ? `</${name}>` : `<${name}${attributesOf(raw)}${selfClosing ? ' /' : ''}>`);
+    out.push(closing ? `</${name}>` : `<${name}${attributesOf(raw)}${selfClosing}>`);
   }
 
   return out.join('');
