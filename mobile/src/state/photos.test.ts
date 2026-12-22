@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_DENIED, MAX_PHOTOS, NO_CAMERA, NO_IMAGES, cameraFailure, leftOutNote, photoRows, withPhotos, withoutPhoto, type Photo } from './photos';
+import { MAX_PHOTOS, NO_IMAGES, leftOutNote, photoRows, withPhotos, withoutPhoto, type Photo } from './photos';
 
 const photo = (id: string): Photo => ({ id, uri: `file:///${id}.jpg`, width: 800, height: 600 });
 
@@ -41,20 +41,5 @@ describe('the picture rows of the plus menu', () => {
 
   it('wait for the first message of a new chat', () => {
     expect(photoRows(null)).toEqual({ disabled: true, hint: 'Send a first message, then add pictures' });
-  });
-});
-
-describe('why the camera did not open', () => {
-  it('says there is no camera on a simulator or a device without one', () => {
-    expect(cameraFailure('Camera not available on simulator')).toBe(NO_CAMERA);
-    expect(cameraFailure('Source type camera is not available')).toBe(NO_CAMERA);
-  });
-
-  it('says where to turn the camera on when it is denied', () => {
-    expect(cameraFailure('Missing camera permission')).toBe(CAMERA_DENIED);
-  });
-
-  it('keeps the words of an error it does not know', () => {
-    expect(cameraFailure('Disk full')).toBe('The camera did not open: Disk full');
   });
 });

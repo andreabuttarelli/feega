@@ -1,12 +1,15 @@
 import { useCallback, useRef, useState } from 'react';
-import { TAKE } from '../device/photos';
+import { TAKE, fromShot } from '../device/photos';
 import { MAX_PHOTOS, leftOutNote, withPhotos, withoutPhoto, type Photo, type Source } from '../state/photos';
+
+type Pickable = Exclude<Source, Source.Camera>;
 
 export type Photos = {
   photos: Photo[];
   preparing: number;
   notice: string | null;
-  add: (source: Source) => Promise<void>;
+  add: (source: Pickable) => Promise<void>;
+  addShot: (uri: string) => Promise<void>;
   remove: (id: string) => void;
   set: (photos: Photo[]) => void;
   tell: (notice: string | null) => void;
@@ -23,8 +26,8 @@ export function usePhotos(): Photos {
     setPhotos(next);
   }, []);
 
-  const add = useCallback(
-    async (source: Source) => {
+  const run = useCallback(
+    async (take: (room: number) => Promise<Photo[]>) => {
       setNotice(null);
       const room = MAX_PHOTOS - held.current.length;
       if (room <= 0) {
@@ -35,7 +38,7 @@ export function usePhotos(): Photos {
 
       setPreparing((count) => count + 1);
       try {
-        const got = await TAKE[source](room);
+        const got = await take(room);
         const { photos: next, leftOut } = withPhotos(held.current, got);
         keep(next);
         setNotice(leftOutNote(leftOut));
@@ -48,7 +51,10 @@ export function usePhotos(): Photos {
     [keep]
   );
 
+  const add = useCallback((source: Pickable) => run(TAKE[source]), [run]);
+  const addShot = useCallback((uri: string) => run(() => fromShot(uri)), [run]);
+
   const remove = useCallback((id: string) => keep(withoutPhoto(held.current, id)), [keep]);
 
-  return { photos, preparing, notice, add, remove, set: keep, tell: setNotice };
+  return { photos, preparing, notice, add, addShot, remove, set: keep, tell: setNotice };
 }

@@ -16,7 +16,7 @@ import { sentText } from '../state/sent';
 import { applyEvent, withFirst, withoutLastSaid } from '../state/thread';
 import { fitPhotos } from '../device/photos';
 import { bytesOf } from '../state/photo-fit';
-import { photoRows, type Photo } from '../state/photos';
+import { Source, photoRows, type Photo } from '../state/photos';
 import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import type { Choice } from '../state/new-chat';
@@ -31,6 +31,7 @@ import { ContextChips } from './ContextChips';
 import { NewChatSheet } from './NewChatSheet';
 import { PhotoStrip } from './PhotoStrip';
 import { PictureViewer } from './PictureViewer';
+import { CameraScreen } from './CameraScreen';
 import { PlusSheet } from './PlusSheet';
 import { QueueList } from './QueueList';
 import { ChangesChip } from './ChangesChip';
@@ -72,6 +73,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [draft, setDraft] = useDraft(id);
   const photos = usePhotos();
   const [looking, setLooking] = useState<number | null>(null);
+  const [shooting, setShooting] = useState(false);
   const setup = useSetup(id === NEW_CHAT ? null : id);
   const lastSent = useRef<Sent | null>(null);
   const draftNow = useRef(draft);
@@ -322,7 +324,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
           chips={chips}
           photoRows={photoRows(id === NEW_CHAT ? null : (setup?.images ?? true))}
           onPick={(chip) => setChips((current) => withChip(current, chip))}
-          onPhotos={(source) => (setPlus(false), setTimeout(() => void photos.add(source), SHEET_SETTLE_MS))}
+          onPhotos={(source) => (setPlus(false), setTimeout(() => (source === Source.Camera ? setShooting(true) : void photos.add(source)), SHEET_SETTLE_MS))}
           onClose={() => setPlus(false)}
           onOpenChat={(chat) => router.push(`/thread/${chat}`)}
         />
@@ -338,6 +340,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     )}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}
+    {shooting && <CameraScreen onUse={(uri) => (setShooting(false), void photos.addShot(uri))} onClose={() => setShooting(false)} />}
     {looking !== null && <PictureViewer chat={id} images={photos.photos.map((photo) => ({ uri: photo.uri }))} start={looking} onClose={() => setLooking(null)} />}
     </View>
   );

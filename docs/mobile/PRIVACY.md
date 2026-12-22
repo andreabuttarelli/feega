@@ -6,7 +6,8 @@ What the pictures feature (photo library, camera, paste) adds to the app's store
 
 | Module | Used for | Touches |
 |---|---|---|
-| `expo-image-picker` | Choose photos, take one | The photo library through the system picker, the camera |
+| `expo-image-picker` | Choose photos | The photo library through the system picker |
+| `expo-camera` | Take a picture, scan the pairing code | The camera |
 | `expo-image-manipulator` | Make the picture smaller, turn HEIC into JPEG, drop location data | Files the app itself made |
 | `expo-clipboard` | Paste a picture, copy code | The clipboard |
 
@@ -41,4 +42,4 @@ If the review team asks, the answer is: photos are processed on the device and s
 
 ## Not covered
 
-Real camera use is not seen on a device yet: the simulator has no camera (the app says "This device has no camera."), and the camera permission prompt text was not read on a real phone.
+Real camera use is not seen on a device yet: the simulator shows a test frame, and the camera permission prompt text was not read on a real phone.
