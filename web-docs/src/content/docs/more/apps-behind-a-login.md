@@ -76,5 +76,6 @@ Known limits:
   `signInWithPopup`. `signInWithRedirect` keeps the pending sign-in in the page's session storage,
   which the popup does not share, so it ends signed out.
 - A callback fixed on one port, such as `localhost:3000`, needs the app to run on that port.
+- In the desktop app a page cannot set `document.domain`, because the app and the editor run in separate processes.
 - The popup is tested in the browser editor (`npx feega`). The desktop app and VS Code are not
   tested yet.

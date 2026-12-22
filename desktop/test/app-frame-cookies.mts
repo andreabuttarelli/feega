@@ -44,7 +44,7 @@ try {
   await sleep(SETTLE_MS);
   const probed = page!.frames().find((one) => one.url().endsWith('/feega-cookie-probe.html')) as Frame;
   const probe = await probed.evaluate(() => (window as unknown as { __probe: Record<string, unknown> }).__probe);
-  console.log('cookies written by the app frame itself', JSON.stringify(probe), 'editor', new URL(page!.url()).origin);
+  console.log('cookies written by the app frame itself (domainSettable false is expected: the app runs in its own origin cluster)', JSON.stringify(probe), 'editor', new URL(page!.url()).origin);
   failed = !(probe.plain && probe.lax);
 } finally {
   rmSync(join(project, 'static/feega-cookie-probe.html'), { force: true });
