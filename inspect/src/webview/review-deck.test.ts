@@ -117,11 +117,11 @@ describe('staleNoteOf', () => {
     expect(staleNoteOf(take({ routes: ['/'], files: 1, added: 2, removed: 1 } as never))).toBeNull();
   });
 
-  it('says the page changed since, and names the choices that exist', () => {
+  it('says the page changed since, without repeating the buttons next to it', () => {
     const note = staleNoteOf(take({ routes: ['/'], files: 1, stale: ['src/App.module.css'] }));
 
     expect(note).toContain('changed since');
     expect(note).toContain('src/App.module.css');
-    expect(note).toMatch(/Another version.*Tweak.*Discard/);
+    expect(note).not.toMatch(/Another version|Tweak|Discard/);
   });
 });
