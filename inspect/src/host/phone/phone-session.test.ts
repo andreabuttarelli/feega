@@ -196,6 +196,26 @@ describe('a phone session', () => {
     expect(s.refused).toEqual(['git-push']);
   });
 
+  it('refuses a setting the phone may not change, and logs it', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    const heard: string[] = [];
+    s.adopted[0].on('message', (data) => heard.push(String(data)));
+    await session.receive({ kind: 'setting', key: 'feegaInspect.aiPermissions', value: 'allow' });
+    await session.receive({ kind: 'setting', key: 'feegaInspect.chatDetail', value: 'full' });
+
+    expect(heard.map((text) => JSON.parse(text).key)).toEqual(['feegaInspect.chatDetail']);
+    expect(s.refused).toEqual(['setting']);
+  });
+
+  it('sends the phone only the settings it may read', async () => {
+    const s = await setup();
+    await authed(s);
+    s.adopted[0].send('{"kind":"settings","values":{"feegaInspect.chatDetail":"full","feegaInspect.aiPermissions":"allow"},"facts":{}}');
+
+    expect(s.sent.at(-1)).toEqual({ kind: 'settings', values: { 'feegaInspect.chatDetail': 'full' } });
+  });
+
   it('keeps editor-only kinds off the phone until the editor set is granted', async () => {
     const s = await setup();
     await authed(s);
