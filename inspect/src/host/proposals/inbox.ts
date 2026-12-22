@@ -1,7 +1,11 @@
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { applyPlan } from '../../../../packages/source-map/src/variants-store';
 import type { Applied } from '../page-variants';
 import { applyDataProposal } from './data-apply';
 import { ProposalState, moveTo, type Proposal } from './proposal';
 import { listProposals, saveProposal } from './proposal-store';
+import { dropUndo, keepUndo, readUndo, restoreVariant, type UndoFile } from './undo-store';
 
 export type InboxVariants = {
   has: (id: string) => Promise<boolean>;
@@ -10,6 +14,10 @@ export type InboxVariants = {
 };
 
 const GONE = 'The proposal is gone';
+const NOTHING_TO_UNDO = 'There is nothing to undo here';
+const CHANGED_SINCE = (path: string) => `${path} changed since. Nothing was put back.`;
+
+const read = (path: string): Promise<string | null> => readFile(path, 'utf8').catch(() => null);
 
 export function proposalInbox(root: () => string, variants: InboxVariants, now: () => string = () => new Date().toISOString()) {
   async function ready(): Promise<Proposal[]> {
@@ -27,15 +35,28 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
     }
   }
 
+  async function writtenBy(proposal: Proposal): Promise<UndoFile[]> {
+    if (proposal.data) {
+      return Promise.all(proposal.data.files.map(async (file) => ({ path: file.path, before: await read(join(root(), file.path)), after: file.content })));
+    }
+    const plan = await applyPlan(root(), proposal.variant);
+
+    return plan.ok ? plan.changes.map(({ path, before, after }) => ({ path, before, after })) : [];
+  }
+
   async function accept(id: string): Promise<Applied> {
     const found = (await ready()).find((p) => p.id === id);
     if (!found) {
       return { ok: false, reason: GONE };
     }
+    await keepUndo(root(), id, await writtenBy(found), found.data ? null : found.variant);
     const out = found.data ? await applyDataProposal(root(), found) : await variants.apply(found.variant);
-    if (out.ok) {
-      await settle(id, ProposalState.Accepted);
+    if (!out.ok) {
+      await dropUndo(root(), id);
+
+      return out;
     }
+    await settle(id, ProposalState.Accepted);
 
     return out;
   }
@@ -43,6 +64,7 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
   async function discard(id: string): Promise<void> {
     const found = (await listProposals(root())).find((p) => p.id === id);
     if (found && !found.data && (await variants.has(found.variant))) {
+      await keepUndo(root(), id, [], found.variant);
       await variants.discard(found.variant);
     }
     await settle(id, ProposalState.Discarded);
@@ -52,5 +74,41 @@ export function proposalInbox(root: () => string, variants: InboxVariants, now: 
     return (await listProposals(root())).filter((p) => p.state === ProposalState.Accepted || p.state === ProposalState.Discarded);
   }
 
-  return { ready, decided, accept, discard };
+  async function put(file: UndoFile): Promise<void> {
+    const path = join(root(), file.path);
+    if (file.before === null) {
+      await rm(path, { force: true });
+
+      return;
+    }
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, file.before);
+  }
+
+  async function undo(id: string): Promise<Applied> {
+    const found = (await decided()).find((p) => p.id === id);
+    const files = found ? await readUndo(root(), id) : null;
+    if (!found || !files) {
+      return { ok: false, reason: NOTHING_TO_UNDO };
+    }
+
+    for (const file of files) {
+      const moved = (await read(join(root(), file.path))) !== file.after;
+      if (found.state === ProposalState.Accepted && moved) {
+        return { ok: false, reason: CHANGED_SINCE(file.path) };
+      }
+    }
+    for (const file of files) {
+      await put(file);
+    }
+    if (!found.data) {
+      await restoreVariant(root(), id, found.variant);
+    }
+    await settle(id, ProposalState.Ready);
+    await dropUndo(root(), id);
+
+    return { ok: true };
+  }
+
+  return { ready, decided, accept, discard, undo };
 }

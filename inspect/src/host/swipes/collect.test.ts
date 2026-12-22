@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { CardKind } from '../../../../packages/swipe-model/src';
+import { RunStatus } from '../agent-runs/run-view';
+import { ProposalState, type Proposal } from '../proposals/proposal';
+import { collectDeck, type Waiting } from './collect';
+
+const proposal = (id: string, route: string): Proposal => ({ id, agent: 'Designer', project: 'site', route, line: `Change ${id}`, variant: id, signal: { kind: 'manual', fingerprint: id }, state: ProposalState.Ready, at: '2026-12-17T10:00:00.000Z' }) as Proposal;
+
+const nothing: Waiting = { proposals: [], shapes: {}, runs: [], offers: [], gated: [], flowFindings: [], designFindings: [], routines: [], outgoing: [] };
+
+describe('the deck from everything that waits', () => {
+  it('is empty when nothing waits: no card is invented', () => {
+    expect(collectDeck(nothing, { agents: [], kinds: [] }, 1)).toEqual([]);
+  });
+
+  it('puts a broken run before an idea and groups equal ideas', () => {
+    const waiting: Waiting = {
+      ...nothing,
+      proposals: [proposal('a', '/'), proposal('b', '/')],
+      runs: [{ id: 'r', chat: null, agent: 'Designer', branch: 'b', prompt: 'Pricing', status: RunStatus.Failed, summary: '', plan: [], files: [], conflicts: [], note: 'Build broke', pr: null }]
+    };
+
+    const deck = collectDeck(waiting, { agents: [], kinds: [] }, 1);
+
+    expect(deck.map((card) => card.kind)).toEqual([CardKind.Problem, CardKind.PageChange]);
+    expect(deck[1].members).toHaveLength(2);
+  });
+
+  it('leaves out what the person hushed', () => {
+    const waiting: Waiting = { ...nothing, proposals: [proposal('a', '/')] };
+
+    expect(collectDeck(waiting, { agents: ['Designer'], kinds: [] }, 1)).toEqual([]);
+  });
+});
