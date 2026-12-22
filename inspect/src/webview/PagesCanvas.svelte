@@ -67,7 +67,7 @@
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
   import { Freezing } from './canvas-pool';
-  import { EXTRA_LABELS, PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, loadKeys, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage, type Measured } from './page-view';
+  import { EXTRA_LABELS, PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, liveWith, loadKeys, wokenKey, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, NEIGHBOUR_GAP, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -1404,8 +1404,27 @@
     }
   }
 
+  const WAKE_DWELL_MS = 100;
+  let woken = $state<string | null>(null);
+  let wakeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  $effect(() => {
+    focus;
+    selected;
+    woken = null;
+  });
+
+  function wakeOnDwell() {
+    clearTimeout(wakeTimer);
+    if (focus === null) {
+      return;
+    }
+    wakeTimer = setTimeout(() => (woken = wokenKey(woken, hoveredKey, moving, focusedKey(focus!, selected, extraByRoute))), WAKE_DWELL_MS);
+  }
+
   function hoverFrame(frame: CanvasFrame | null) {
     hoveredKey = frame?.key ?? null;
+    wakeOnDwell();
     if (!frame) {
       aimed = null;
       hover.leave();
@@ -1510,7 +1529,7 @@
   frames={layout.frames}
   {bounds}
   startBounds={focus === null ? startBoundsOf(bounds, recorded.bounds) : single ? bounds : topOf(bounds)}
-  liveOnly={focus === null ? null : singleKey ? [singleKey] : liveKeys(focus, selected, extraByRoute)}
+  liveOnly={focus === null ? null : singleKey ? [singleKey] : liveWith(liveKeys(focus, selected, extraByRoute), woken)}
   scrollInside={single && PAGE_MODES[pageView.mode].scroll === ScrollBehaviour.InsideFrame ? scrollFrame : null}
   still={single ? staged.view : null}
   onarea={(w, h) => ((pageView.area.w = w), (pageView.area.h = h))}

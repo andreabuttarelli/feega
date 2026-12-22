@@ -142,3 +142,7 @@ export function pageHeights(snaps: Record<string, Measured>, live: Record<string
 
   return heights;
 }
+
+export const wokenKey = (woken: string | null, hovered: string | null, moving: boolean, focused: string): string | null => (moving || hovered === null || hovered === focused ? woken : hovered);
+
+export const liveWith = (keys: string[], woken: string | null): string[] => (woken === null || keys.includes(woken) ? keys : [...keys, woken]);

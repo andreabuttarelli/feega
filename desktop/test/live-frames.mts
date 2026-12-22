@@ -35,6 +35,15 @@ try {
   await page!.locator('[data-testid=layers-section] [role=treeitem]').first().waitFor({ timeout: 90_000 });
   await sleep(SETTLE_MS);
   const frames = await page!.evaluate(() => ({ cards: document.querySelectorAll('[data-testid=pages-canvas] [data-testid=canvas-frame]').length, live: document.querySelectorAll('[data-testid=pages-canvas] [data-testid=canvas-frame][data-live=true]').length, iframes: document.querySelectorAll('[data-testid=pages-canvas] iframe').length, shown: document.querySelectorAll('[data-testid=pages-canvas] iframe.shown').length }));
+  const liveAfterHover = async () => {
+    const phone = page!.locator('[data-testid=pages-canvas] [data-testid=canvas-frame]').nth(1);
+    const box = (await phone.boundingBox())!;
+    await page!.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+    await sleep(800);
+
+    return page!.locator('[data-testid=pages-canvas] [data-testid=canvas-frame][data-live=true]').count();
+  };
+  console.log('live frames after hovering the phone for 800 ms', await liveAfterHover());
   process.env.SHOT && (await page!.screenshot({ path: process.env.SHOT }));
   const pids = await app.evaluate(({ webContents }) => [...new Set(webContents.getAllWebContents().flatMap((wc) => wc.mainFrame.framesInSubtree.filter((f) => /^http:\/\/127\.0\.0\.1/.test(f.url)).map((f) => f.osProcessId)))]);
   const before = pids.map(ps);
