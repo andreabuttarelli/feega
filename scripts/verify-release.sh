@@ -56,12 +56,21 @@ kill_tree() {
 }
 
 npx_answers() {
-  local dir log pid url status=1
+  local dir log pid app app_port url status=1
   dir=$(mktemp -d)
   log="$dir/log"
   [ "$(cd "$dir" && npx -y "feega@$VERSION" --version 2> /dev/null | tail -1)" = "$VERSION" ] || return 1
 
-  (cd "$dir" && exec npx -y "feega@$VERSION" --no-open) > "$log" 2>&1 &
+  (cd "$dir" && exec python3 -u -m http.server 0 --bind 127.0.0.1) > "$dir/app.log" 2>&1 &
+  app=$!
+  for _ in $(seq 1 10); do
+    app_port=$(sed -n 's/.*port \([0-9][0-9]*\).*/\1/p' "$dir/app.log" | head -1)
+    [ -n "$app_port" ] && break
+    sleep 1
+  done
+  [ -n "$app_port" ] || { kill_tree "$app"; return 1; }
+
+  (cd "$dir" && exec npx -y "feega@$VERSION" --url "http://127.0.0.1:$app_port" --no-open) > "$log" 2>&1 &
   pid=$!
   for _ in $(seq 1 45); do
     kill -0 "$pid" 2> /dev/null || break
@@ -73,6 +82,7 @@ npx_answers() {
     sleep 2
   done
   kill_tree "$pid"
+  kill_tree "$app"
   wait "$pid" 2> /dev/null
   return "$status"
 }
