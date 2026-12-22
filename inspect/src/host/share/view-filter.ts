@@ -198,6 +198,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.SettingsBackups]: Show.Nobody,
   [ToView.Plugin]: Show.Nobody,
   [ToView.Plugins]: Show.Nobody,
+  [ToView.PluginDryRun]: Show.Nobody,
   [ToView.ClientPreview]: Show.Nobody,
   [ToView.AiAgents]: Show.Nobody,
   [ToView.AgentDefs]: Show.Nobody,
