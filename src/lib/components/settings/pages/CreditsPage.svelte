@@ -276,8 +276,8 @@
     --line: #232323;
     --or: var(--sx-accent, #ff5100);
     --off: #262626;
-    --ai: #4d4d4d;
-    --machine: #333;
+    --ai: #6e6e6e;
+    --machine: #474747;
     width: min(1040px, 100%);
     margin: 0 auto;
     padding: 56px 0 120px;
