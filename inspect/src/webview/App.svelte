@@ -442,6 +442,7 @@ import { canvasSurface } from './canvas-surface';
   import { gitHeard } from './git-state.svelte';
   import { settingsHeard } from './settings-state.svelte';
   import { visualHeard } from './visual-state.svelte';
+  import { beforeEdit } from './before-edit';
   import { visualShots } from './visual-shots';
   import { downscaledPair } from './shot-scale';
   import { suggestionPrompt } from '../host/visual/verdict';
@@ -1864,7 +1865,8 @@ import { canvasSurface } from './canvas-surface';
   }
 
   let textSession: TextSession | null = null;
-  const beginText = () => (textSession = textSessionIn(boards.inside));
+  const editPicture = beforeEdit();
+  const beginText = () => (editPicture.now(), (textSession = textSessionIn(boards.inside)));
 
   const bridge = pageBridge(() => pageFrame() ?? liveFrame, {
     step: (step) => flows.step(step),
@@ -4745,7 +4747,6 @@ import { canvasSurface } from './canvas-surface';
 
   const shoot = (selection: boolean) => bridge.capture(selection && picked ? picked.source : null, picked?.instanceIndex);
 
-  const VISUAL_WAIT_MS = 100;
   const visualScope = $derived(activeCard ?? String(size));
   const instanceOfText = (text: string) => (picked && sourceText(picked.source) === text ? picked.instanceIndex : 0);
   const visualCapture = visualShots({
@@ -4768,8 +4769,8 @@ import { canvasSurface } from './canvas-surface';
     if (!bridged) {
       return;
     }
-    const timer = setTimeout(() => void visualCapture.baseline(at, scope), VISUAL_WAIT_MS);
-    return () => clearTimeout(timer);
+
+    return editPicture.want(() => void visualCapture.baseline(at, scope));
   });
 
   function applySuggestion(id: number) {
@@ -5086,7 +5087,7 @@ import { canvasSurface } from './canvas-surface';
   const fileName = (s: Source) => `${s.file.split('/').pop()}:${s.line}`;
 </script>
 
-<svelte:window bind:innerWidth={windowW} onmessage={noteLoader} onkeydowncapture={noteEscape} onkeydown={onKey} onpaste={pasted} onfocusout={fieldBlurred} />
+<svelte:window bind:innerWidth={windowW} onmessage={noteLoader} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={onKey} onpaste={pasted} onfocusout={fieldBlurred} />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 {#snippet changesTab()}
@@ -5433,7 +5434,7 @@ import { canvasSurface } from './canvas-surface';
   {#if libraryOpen}<LibraryDialog items={libraryItems} canInsert={!!libraryAt} oninsert={insertPicked} onlink={(link) => external.link(link)} onclose={() => (libraryOpen = false)} />{/if}
   {#if pluginsOpen}<PluginBrowser cards={cardsOf(plugins.rows)} problems={plugins.problems} canInstall={plugins.canInstall} onenable={(id, enabled) => toHost({ kind: ToHost.PluginEnable, id, enabled })} onremove={(id) => toHost({ kind: ToHost.PluginRemove, id })} oninstall={(source) => toHost({ kind: ToHost.PluginInstall, source })} onlink={(link) => external.link(link)} onclose={() => (pluginsOpen = false)} />{/if}
 
-  <aside class="right" class:closed={(barClosed || barYields) && !resultsOn} inert={isViewOnly(account)} data-testid="right-bar" data-view-only={isViewOnly(account) ? "true" : undefined}>
+  <aside class="right" class:closed={(barClosed || barYields) && !resultsOn} inert={isViewOnly(account)} onpointerenter={editPicture.now} onfocusin={editPicture.now} data-testid="right-bar" data-view-only={isViewOnly(account) ? "true" : undefined}>
     {#if resultsOn}
       <div class="results" data-testid="swarm-results">
         <header><span>Test results</span><button type="button" class="results-close" aria-label="Close results" data-testid="swarm-results-close" onclick={() => swarmDock.hidePanel()}><X size={14} /></button></header>
