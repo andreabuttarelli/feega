@@ -39,11 +39,15 @@ export type SavedWork = {
   held: Held[];
   lastError: string | null;
   visible?: { branch: string; sha: string; pullUrl: string | null } | null;
-  copy?: { path: string; expiresAtMs: number } | null;
+  copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
 };
 
-export type SavedStore = { get: (projectId: string) => Promise<SavedWork | null>; put: (projectId: string, saved: SavedWork) => Promise<void> };
+export type SavedStore = {
+  get: (projectId: string) => Promise<SavedWork | null>;
+  put: (projectId: string, saved: SavedWork) => Promise<void>;
+  list: () => Promise<{ projectId: string; repo: string; saved: SavedWork }[]>;
+};
 
 export type TickContext = {
   run: Run;
@@ -90,7 +94,7 @@ export const resumeShaOf = (saved: SavedWork | null, fallback: string): string =
 export function memorySaved(): SavedStore {
   const held = new Map<string, SavedWork>();
 
-  return { get: async (id) => held.get(id) ?? null, put: async (id, value) => void held.set(id, value) };
+  return { get: async (id) => held.get(id) ?? null, put: async (id, value) => void held.set(id, value), list: async () => [] };
 }
 
 async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork | null): Promise<SavedWork> {

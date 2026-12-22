@@ -6,19 +6,19 @@ import { emptySaved, type SavedWork } from './autosave';
 const NOW = Date.UTC(2026, 11, 22);
 const DAY = 86_400_000;
 
-type World = { merged: Set<string>; removedRefs: string[]; downloaded: Set<string> };
+type World = { merged: Set<string>; removedRefs: string[]; mails: string[] };
 
 function setup(rows: Record<string, SavedWork>) {
   const copies = memoryCopies();
-  const world: World = { merged: new Set(), removedRefs: [], downloaded: new Set() };
+  const world: World = { merged: new Set(), removedRefs: [], mails: [] };
   const stored = new Map(Object.entries(rows));
   const cleaning: Cleaning = {
     all: async () => [...stored.entries()].map(([projectId, saved]) => ({ projectId, repo: 'acme/site', saved })),
     put: async (projectId, saved) => void stored.set(projectId, saved),
     copies,
-    isMerged: async (_repo, sha) => world.merged.has(sha),
-    removeRef: async (_repo, ref) => void world.removedRefs.push(ref),
-    wasDownloaded: async (path) => world.downloaded.has(path),
+    isMerged: async (_org, _repo, sha) => world.merged.has(sha),
+    removeRef: async (_org, _repo, ref) => void world.removedRefs.push(ref),
+    notifyKept: async (projectId) => void world.mails.push(projectId),
     nowMs: () => NOW
   };
 
@@ -45,9 +45,9 @@ describe('cleaning up refs and copies', () => {
   });
 
   it('removes an expired copy that was downloaded', async () => {
-    const { cleaning, copies, world, stored } = setup({ p1: withCopy('c1', 20) });
+    const { cleaning, copies, stored } = setup({ p1: withCopy('c1', 20) });
     await copies.put('c1', new Uint8Array([1]));
-    world.downloaded.add('c1');
+    stored.set('p1', { ...withCopy('c1', 20), copy: { ...withCopy('c1', 20).copy!, downloadedAtMs: NOW - DAY } });
     await cleanSaved(cleaning);
 
     expect(copies.held.has('c1')).toBe(false);
@@ -79,5 +79,31 @@ describe('cleaning up refs and copies', () => {
     await cleanSaved(cleaning);
 
     expect(world.removedRefs).toEqual([]);
+  });
+
+  it('tells the person once, at 14 days, that the copy is kept longer', async () => {
+    const { cleaning, copies, world } = setup({ p1: { ...withCopy('c1', 15), lastSha: 'c0de0001' } });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+    await cleanSaved(cleaning);
+
+    expect(world.mails).toEqual(['p1']);
+  });
+
+  it('does not tell anyone when the copy is removed because it was downloaded', async () => {
+    const downloaded = { ...withCopy('c1', 20), copy: { ...withCopy('c1', 20).copy!, downloadedAtMs: NOW - DAY } };
+    const { cleaning, copies, world } = setup({ p1: downloaded });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+
+    expect(world.mails).toEqual([]);
+  });
+
+  it('removes a copy nobody came for after 60 days', async () => {
+    const { cleaning, copies } = setup({ p1: { ...withCopy('c1', 61), lastSha: 'c0de0001' } });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(false);
   });
 });
