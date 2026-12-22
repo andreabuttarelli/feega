@@ -16,6 +16,7 @@ export type ProxyDeps = {
 enum Failure {
   InvalidRequest = 'invalid_request_error',
   InsufficientCredits = 'insufficient_credits',
+  TrialMachineOnly = 'trial_credits_machine_only',
   RateLimit = 'rate_limit_error',
   Unavailable = 'api_error'
 }
@@ -73,6 +74,10 @@ const worstCaseCredits = (model: string, raw: string, maxTokens: number): number
 };
 
 const refusal = (outcome: Reserve, deps: ProxyDeps): Response => {
+  if (outcome === Reserve.TrialOnly) {
+    return failure(HTTP_PAYMENT_REQUIRED, Failure.TrialMachineOnly, `Trial credits run cloud machines, not Feega AI. Use your own agent, or start the plan at ${deps.buyUrl}`, { buy_url: deps.buyUrl });
+  }
+
   const retryAfter = RETRY_AFTER_SECONDS[outcome];
   if (retryAfter) {
     return failure(HTTP_TOO_MANY, Failure.RateLimit, 'Too many Feega requests. Try again shortly.', {}, { 'retry-after': String(retryAfter) });

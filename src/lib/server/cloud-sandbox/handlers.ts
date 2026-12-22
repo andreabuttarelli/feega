@@ -3,7 +3,9 @@ import { json } from '@sveltejs/kit';
 import { can, OrgAction } from '$lib/org-roles';
 import { openOrg, type Signed } from '$lib/server/cli-auth';
 import { Http, orgRoleOf, reject } from '$lib/server/cloud/access';
-import { planOf, SANDBOX_ALLOWANCE } from '$lib/server/cloud/plan';
+import { allowanceOf, planOf } from '$lib/server/cloud/plan';
+import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
+import { trialModeOf, trialStateOf } from '$lib/server/ai-credits/trial-state';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
 import { asBearer } from '$lib/server/projects/handlers';
 import { isProjectId } from '$lib/server/projects/validate';
@@ -105,7 +107,7 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     resumeSha: saved?.lastSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
-    allowance: SANDBOX_ALLOWANCE[state]
+    allowance: allowanceOf(state, trialModeOf(await trialStateOf(supabase as unknown as LedgerRpc, project.orgId)))
   });
 
   return json(await withNames(supabase, opened));
