@@ -3106,10 +3106,6 @@ import { canvasSurface } from './canvas-surface';
         }
         problem = { text: m.reason ?? 'Not saved', at: m.at };
         saved = null;
-        if (picked) {
-          bridge.clear(picked.source, writtenState);
-          refresh();
-        }
         return;
       }
       held = null;
