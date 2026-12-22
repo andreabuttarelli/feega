@@ -1,9 +1,11 @@
+import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../src/app-state';
+import { appleAvailable, signInWithApple } from '../src/auth/apple';
 import { finish } from '../src/auth/finish';
 import { isCallback, Runtime } from '../src/auth/redirect';
 import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
@@ -22,12 +24,18 @@ type Provider = 'github' | 'google';
 
 const COVER_HEIGHT = 150;
 const COVER_SEED = 5;
+const APPLE_BUTTON_HEIGHT = 44;
 
 function Login() {
   const [email, setEmail] = useState('');
   const [note, setNote] = useState('');
   const incoming = Linking.useURL();
+  const [apple, setApple] = useState(false);
   const { tryDemo } = useApp();
+
+  useEffect(() => {
+    appleAvailable().then(setApple, () => setApple(false));
+  }, []);
 
   useEffect(() => {
     if (incoming && isCallback(incoming, redirectHere())) {
@@ -38,6 +46,11 @@ function Login() {
   const magic = async () => {
     const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirectHere() } });
     setNote(error ? error.message : 'Check your email and open the link on this phone.');
+  };
+
+  const withApple = async () => {
+    const problem = await signInWithApple();
+    problem && setNote(problem);
   };
 
   const oauth = async (provider: Provider) => {
@@ -70,6 +83,15 @@ function Login() {
       </View>
       <Text style={styles.sub}>Or sign in, to reach it from anywhere.</Text>
       <View style={styles.group}>
+        {apple ? (
+          <AppleAuthentication.AppleAuthenticationButton
+            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+            cornerRadius={radius.lg}
+            style={styles.apple}
+            onPress={() => void withApple()}
+          />
+        ) : null}
         <Button label="Continue with GitHub" look={ButtonLook.Quiet} icon={<GithubLogo fill={color.primaryInk} />} onPress={() => void oauth('github')} />
         <Button label="Continue with Google" look={ButtonLook.Quiet} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
       </View>
@@ -88,6 +110,7 @@ const styles = StyleSheet.create({
   title: { color: color.text, fontFamily: face.strong, fontSize: 28, letterSpacing: -0.8 },
   sub: { color: color.text2, fontFamily: face.body, fontSize: 14 },
   group: { gap: space.s2 },
+  apple: { height: APPLE_BUTTON_HEIGHT },
   input: { height: 44, borderRadius: radius.lg, backgroundColor: color.card, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: 15 },
   note: { color: color.text2, fontFamily: face.body, fontSize: 14 }
 });
