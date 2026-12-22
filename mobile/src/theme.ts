@@ -2,6 +2,7 @@ export const color = {
   accent: '#0a84ff',
   accentInk: '#ffffff',
   accentSoft: 'rgba(10,132,255,0.15)',
+  accentFaint: 'rgba(10,132,255,0.08)',
   primary: '#ff5100',
   primaryInk: '#ffffff',
   statusBg: 'rgba(255,81,0,0.14)',

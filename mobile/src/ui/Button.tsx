@@ -20,16 +20,23 @@ const LOOKS: Record<ButtonLook, Look> = {
   [ButtonLook.Danger]: { box: { backgroundColor: color.tile }, text: { color: color.statusInk } }
 };
 
-type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean; icon?: ReactNode };
+export enum ButtonSize {
+  Regular = 'regular',
+  Large = 'large'
+}
 
-export function Button({ label, onPress, look = ButtonLook.Primary, disabled = false, icon }: Props) {
+const LARGE_HEIGHT = 56;
+
+type Props = { label: string; onPress: () => void; look?: ButtonLook; disabled?: boolean; icon?: ReactNode; size?: ButtonSize };
+
+export function Button({ label, onPress, look = ButtonLook.Primary, disabled = false, icon, size = ButtonSize.Regular }: Props) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.base, LOOKS[look].box, pressed && styles.pressed, disabled && styles.disabled]}
+      style={({ pressed }) => [styles.base, size === ButtonSize.Large && styles.large, LOOKS[look].box, pressed && styles.pressed, disabled && styles.disabled]}
     >
       {icon ? <View style={styles.icon}>{icon}</View> : null}
       <Text style={[styles.label, LOOKS[look].text, disabled && styles.disabledText]}>{label}</Text>
@@ -42,6 +49,7 @@ const PRESSED_OPACITY = 0.7;
 
 const styles = StyleSheet.create({
   base: { minHeight: TAP + space.s1, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.s4 },
+  large: { minHeight: LARGE_HEIGHT },
   icon: { position: 'absolute', left: space.s4, width: ICON_BOX, alignItems: 'center' },
   label: { ...type.body, fontFamily: face.strong },
   pressed: { opacity: PRESSED_OPACITY },
