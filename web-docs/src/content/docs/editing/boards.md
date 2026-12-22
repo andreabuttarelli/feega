@@ -12,7 +12,7 @@ Boards are in beta. They work, some details will change, and we want to hear wha
 
 A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail (its tooltip reads "Flows and boards"). With no board yet, the left bar explains what a board is and offers New board. The left bar lists your boards above their items.
 
-There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bar above the canvas, fits all its visible items in view, clear of the bars over the canvas. When a board's saved position would show none of its items, it opens fitted instead. Entering an item always fits it in the free area, never beyond 100%. Choosing an item in the list, adding it, pasting it, opening a link to it, or an agent adding it while you watch moves the camera only if the item is not whole in the free area or is drawn under 25%: it then fits the item there, never beyond 100%. If you moved the camera yourself, an agent's new item leaves it alone.
+There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bottom bar, fits all its visible items in view, clear of that bar. When a board's saved position would show none of its items, it opens fitted instead. Entering an item always fits it in the free area, never beyond 100%. Choosing an item in the list, adding it, pasting it, opening a link to it, or an agent adding it while you watch moves the camera only if the item is not whole in the free area or is drawn under 25%: it then fits the item there, never beyond 100%. If you moved the camera yourself, an agent's new item leaves it alone.
 
 ## Items
 
@@ -25,7 +25,7 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 | Graphic frame | A poster or social post written in code, at a fixed size | Select it, double-click to select elements inside |
 | Component | One component of your app with its variants side by side | Select a variant to edit its props, double-click to select elements inside |
 
-Add an item from the bar above the canvas, or paste or drop onto the canvas: an image becomes an image (also when the new board's name field has focus), a link becomes a link (in the name field it stays text), a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
+Add an item from the bottom bar, or paste or drop onto the canvas: an image becomes an image (also when the new board's name field has focus), a link becomes a link (in the name field it stays text), a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
 
 Feega reopens on the board you left, at the position and zoom you left it, in the mode you had selected.
 
@@ -35,7 +35,7 @@ A new board's folder in `.feega/boards` follows its title until you add somethin
 
 ## Graphic frames
 
-The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a project of another framework the frame button is disabled and says why.
+The frame button in the bottom bar adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a project of another framework the frame button is disabled and says why.
 
 Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to finish editing a text and stay inside, and `Esc` again to go back to the frame.
 
@@ -51,7 +51,7 @@ Saving a frame through `feega_boards` returns facts measured in the rendered fra
 
 A component item shows one component of your app on its own, with its variants in a row and each variant's name under it. It is rendered by your dev server, in its own frame, so it uses your styles. Without a dev server the item says "Start the app". A component that cannot render on its own shows its name and what it needs on that item only. When its props cannot be read from the source, the right bar takes them as JSON.
 
-- **Add component** in the board toolbar lists your project's components, with search. In the Components panel, **Add to board** (or a drag onto the board) does the same. In Focus view, **Add to board** keeps the props you set.
+- **Add component** in the bottom bar lists your project's components, with search. In the Components panel, **Add to board** (or a drag onto the board) does the same. In Focus view, **Add to board** keeps the props you set.
 - **Add variant** duplicates the selected variant. **Suggest variants** builds variants from the prop types: one per option of a select, the opposite of each toggle. It makes no model call, and says so when no prop can vary. The bar also sets the width.
 - Selecting a variant shows its props in the right bar. They are saved in the board file only. Your app is not changed, and the bar says so.
 - Double-click to go inside and select an element. That edits the component's own source file, which the bar names, and every variant updates.
@@ -72,7 +72,7 @@ Components use the same mount route as frames: React, Vue and Svelte. A componen
 
 ## Arranging items
 
-Select two or more items and the bar under the add toolbar aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo. `Cmd` or `Ctrl` with `C` copies the selected items and `V` pastes them into any board, keeping how they sit against each other.
+The bottom bar holds Talk and Ask, the board's tools (text, image, link, doc, app view, graphic frame, component), then undo, redo and Zoom to fit. When the window is narrow the least used tools move under the three dots, never into a second row. Select items and a small bar floats above the selection, below it when there is no room above. With two or more items it aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo. `Cmd` or `Ctrl` with `C` copies the selected items and `V` pastes them into any board, keeping how they sit against each other.
 
 ## The layers tree
 
@@ -121,7 +121,7 @@ An agent or a teammate that edits these files changes the open board within a se
 
 An app view is the running app on the board, in a specific state: a page on a device, scrolled to a point, with some elements already clicked. It is a live frame, not a picture.
 
-- **Add app view** in the board toolbar asks for a page from your pages list and a device.
+- **Add app view** in the bottom bar asks for a page from your pages list and a device.
 - **Add to board** in the page editor bar, in the Play bar and on a step of a Flow adds the view you are looking at: route, device, scroll and, from Play, the steps done since Play started (a new address resets them). From a Flow step the view replays the flow up to that step. Pick a board or New board; a toast with **Open** takes you to the new view.
 - **Use the app** lets you click inside the view like in Play. **Save this state** records the steps, and **Reset** goes back to the saved state.
 - The state lives in its own file under the board: route, device, scroll (the page and inner scrollers) and steps (click, fill, select, hover).

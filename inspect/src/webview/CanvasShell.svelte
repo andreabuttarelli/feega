@@ -71,6 +71,7 @@
     insets?: Insets;
     keeps?: ((view: CanvasView, viewport: Viewport) => boolean) | null;
     onview?: (view: CanvasView, viewport: Viewport, touched: boolean) => void;
+    onmoving?: (moving: boolean, settled: CanvasView, viewport: Viewport) => void;
     world?: Snippet;
     overlay?: Snippet;
     hud?: Snippet;
@@ -92,7 +93,7 @@
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -377,6 +378,10 @@
 
   $effect(() => {
     onview?.(view, viewport, touched);
+  });
+
+  $effect(() => {
+    onmoving(moving, settledView, viewport);
   });
 
   $effect(() => {

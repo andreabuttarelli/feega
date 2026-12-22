@@ -147,7 +147,8 @@
   import { viewFacts } from './view-facts.svelte';
   import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
   import { outlineKey, outlineOf } from './content-outline';
-  import { BottomItem, PAGE_VIEW_ITEMS, bottomItemsOf } from './bottom-bar';
+  import { BOARD_ITEMS, BottomItem, PAGE_VIEW_ITEMS, bottomItemsOf } from './bottom-bar';
+  import BoardTools from './BoardTools.svelte';
   import EditDestinationMenu from './EditDestinationMenu.svelte';
   import { EditDestination } from '../host/edit-destination/destination';
   import type { SessionView } from '../host/git-session/view';
@@ -1134,7 +1135,8 @@ import { canvasSurface } from './canvas-surface';
   const cms = $derived(active === SwitchMode.Cms);
   const dataMode = $derived(active === SwitchMode.Data);
   const listed = $derived(cms || dataMode);
-  const bottom = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null ? PAGE_VIEW_ITEMS : bottomItemsOf(editorMode));
+  const boardBar = $derived(shown === ViewKind.PagesCanvas && boardOf(boards.open) !== null);
+  const bottom = $derived(boardBar ? BOARD_ITEMS : shown === ViewKind.PagesCanvas && pageFocus !== null ? PAGE_VIEW_ITEMS : bottomItemsOf(editorMode));
   const inBottom = (item: BottomItem) => bottom.includes(item);
   let changesPanel = $state(false);
   const LEFT_COLUMN: Record<LeftPanel, () => number> = {
@@ -1627,6 +1629,7 @@ import { canvasSurface } from './canvas-surface';
   const treeItem = $derived(treeNow ? (treeActivity.latest[treeNow] ?? null) : null);
   const barCompare = $derived(barCompareOf(treesState.view, treeActivity.latest));
   const mainTarget = $derived(barCompare.kind === BarCompare.Direct && barCompare.target.tree.current ? barCompare.target : null);
+  const STRIP_EDGE_PX = 12;
   const NARROW_BAR_PX = 480;
   const TINY_BAR_PX = 400;
   const COMPARE_PROBE_MS = 250;
@@ -1700,6 +1703,7 @@ import { canvasSurface } from './canvas-surface';
   const stripRoom = $derived(viewW - leftPx - barPx - wins.insets.left - wins.insets.right);
   const narrowBar = $derived(stripRoom < NARROW_BAR_PX);
   const tinyBar = $derived(stripRoom < TINY_BAR_PX);
+  const boardRoom = $derived(stripRoom - 2 * STRIP_EDGE_PX);
   const compareInMore = $derived(inBottom(BottomItem.Compare) && narrowBar && barCompare.kind !== BarCompare.Hidden);
   const othersLive = $derived(switchable(treesState.view).some((row) => !row.current && isLive(row, ai.chats)));
   const HMR_SETTLE_MS = 700;
@@ -5385,6 +5389,7 @@ import { canvasSurface } from './canvas-surface';
     <footer class="strip" class:docked={barDocked} class:over-compare={treesState.compare !== null} data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask</span></button>{/if}
+      {#if boardBar}<BoardTools room={boardRoom} />{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !tinyBar}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.DesignSwitch) && !tinyBar && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
       {#if inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden}<CompareButton entry={barCompare} open={treesState.compare !== null} component={selectedComponent !== undefined} oncomponent={compareSelected} onopen={(target) => void openCompare(target)} onclose={closeCompare} />{/if}

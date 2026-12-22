@@ -28,3 +28,5 @@ const TABLE: Record<EditorMode, BottomItem[]> = {
 export const PAGE_VIEW_ITEMS = [BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Compare, BottomItem.Undo, BottomItem.Redo, BottomItem.Motion, BottomItem.Warnings, BottomItem.Logs];
 
 export const bottomItemsOf = (mode: EditorMode): BottomItem[] => TABLE[mode];
+
+export const BOARD_ITEMS = [BottomItem.Talk, BottomItem.AskAgent];
