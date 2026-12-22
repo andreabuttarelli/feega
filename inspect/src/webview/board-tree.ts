@@ -106,9 +106,21 @@ export function settled(reply: Reply, before: ItemTree): ItemTree {
 
 export type InnerActions = {
   select: (item: string, source: Source, instance: number, e?: MouseEvent) => void;
+  edit: (item: string, source: Source, instance: number) => void;
   hover: (item: string | null, source: Source | null, instance: number) => void;
   move: (from: Source, to: Source, place: Place) => void;
   remove: (source: Source, instance: number) => void;
   toggle: (flag: 'hidden' | 'locked', source: Source) => void;
   context: (item: string, source: Source, instance: number, at: { x: number; y: number }) => void;
 };
+
+export async function answered<T>(ask: () => Promise<T | null>, attempts: number): Promise<T | null> {
+  for (let left = attempts; left > 0; left--) {
+    const reply = await ask();
+    if (reply) {
+      return reply;
+    }
+  }
+
+  return null;
+}

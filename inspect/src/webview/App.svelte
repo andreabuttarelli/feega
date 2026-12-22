@@ -4612,6 +4612,13 @@ import { canvasSurface } from './canvas-surface';
       const box = picked && frameBox(item, picked.rect);
       box && revealItem(item, box);
     },
+    edit: async (item, source, instance) => {
+      if (!(await enterFrame(item))) {
+        return;
+      }
+      await selectRow(source, instance);
+      picked && editInCanvas({ x: picked.rect.x + picked.rect.width / 2, y: picked.rect.y + picked.rect.height / 2 });
+    },
     hover: (item, source, instance) => {
       if (!item || !source || boards.inside !== item) {
         boards.lit = null;

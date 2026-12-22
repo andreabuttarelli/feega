@@ -88,6 +88,11 @@
     additive || revealItem(id);
   }
 
+  function edit(source: Source) {
+    const owner = idOfSource(source) ? null : ownerOf(source);
+    owner && inner.edit(owner, source, 0);
+  }
+
   function hover(source: Source | null, instance: number) {
     const id = source ? idOfSource(source) : null;
     const owner = source && !id ? ownerOf(source) : null;
@@ -191,7 +196,7 @@
     <div class="head"><h3 class="title">{current ? current.title : 'Layers'}</h3></div>
     {#if current}
       <div role="tree" aria-label="Board items" data-testid="board-items">
-        <LayersTree {nodes} {picked} selected={selectedKeys} lit={litKey} {open} onselect={select} onhover={hover} onopen={noop} onmove={move} onusage={noop} {dragging} hidden={hiddenKeys} locked={lockedKeys} ontoggle={toggle} oncontext={context} onadd={noop} onfocus={noop} ondelete={remove} onrename={(id, name) => renameItem(current.id, id, name)} />
+        <LayersTree {nodes} {picked} selected={selectedKeys} lit={litKey} {open} onselect={select} onhover={hover} onopen={edit} onmove={move} onusage={noop} {dragging} hidden={hiddenKeys} locked={lockedKeys} ontoggle={toggle} oncontext={context} onadd={noop} onfocus={noop} ondelete={remove} onrename={(id, name) => renameItem(current.id, id, name)} />
       </div>
     {:else}
       <p class="hint">Open a board to see its items.</p>

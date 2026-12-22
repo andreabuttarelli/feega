@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { RowState, type LayerNode } from '../messages';
-import { LOADING, Load, boardNodes, componentRowsOf, frameRowsOf, innerFileOf, settled, variantOfSource, type ItemTree } from './board-tree';
+import { LOADING, Load, answered, boardNodes, componentRowsOf, frameRowsOf, innerFileOf, settled, variantOfSource, type ItemTree } from './board-tree';
 
 const BOARD = 'launch';
 
@@ -210,3 +210,20 @@ describe('component items in the tree', () => {
   });
 });
 
+
+describe('answered', () => {
+  it('retries a view that does not answer the first time', async () => {
+    const replies = [null, null, ['row']];
+    const ask = async () => replies.shift() ?? null;
+
+    expect(await answered(ask, 3)).toEqual(['row']);
+  });
+
+  it('stops after the attempts it was given', async () => {
+    let calls = 0;
+    const ask = async () => (calls++, null);
+
+    expect(await answered(ask, 3)).toBeNull();
+    expect(calls).toBe(3);
+  });
+});

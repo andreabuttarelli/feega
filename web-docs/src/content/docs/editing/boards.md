@@ -62,7 +62,7 @@ Select two or more items and the bar under the add toolbar aligns them (left, ce
 
 The left bar lists the board, its items, and every element inside each frame, with the same names, icons and nesting as Layers in the page editor. The tree is there as soon as the board opens: frames are read from their files, so nothing needs to be selected or expanded first. A frame that cannot be read (a syntax error, say) shows "Can't read" on its own row, and the others are not affected. Expansion is remembered per board while the app is open.
 
-Click a row to select the element: the frame is brought into view and mounted if needed, and the right bar shows its properties. Selecting on the canvas opens and scrolls to its row. Hover a row to outline the element, and the other way round. Shift or cmd-click selects several, the eye and lock buttons hide and lock, drag reorders, and right-click opens the same menu as in Layers. Long trees scroll smoothly: only the visible rows are drawn. Native items (text, image, link, doc) have no children.
+Click a row to select the element: the frame is brought into view and mounted if needed, and the right bar shows its properties. Selecting on the canvas opens and scrolls to its row. Hover a row to outline the element, and the other way round. Shift or cmd-click selects several, the eye and lock buttons hide and lock, drag reorders, and right-click opens the same menu as in Layers. Long trees scroll smoothly: only the visible rows are drawn. Native items (text, image, link, doc) have no children. Press Enter on a text element's row to edit its text on the canvas.
 
 ## Select and move
 

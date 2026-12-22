@@ -4,7 +4,7 @@ import { replayView, type Driver } from '../../../packages/boards/src/view-repla
 import type { ViewEntry } from '../host/board-views-cache';
 import { BRIDGE_READY, RECORD, STEP, TREE, TREE_RESULT, ToHost, type LayerNode } from '../messages';
 import { toHost } from './host';
-import { Load, type ItemTree } from './board-tree';
+import { Load, answered, type ItemTree } from './board-tree';
 import { setViewTree, trees } from './board-tree.svelte';
 import { OUTDATED, REPLAYING, Phase, runOf, stepOf, viewOf, viewUrlOf, type Run } from './board-view';
 import { boardOf, checkpoint, writeContent } from './boards-state.svelte';
@@ -17,6 +17,7 @@ const SCROLL_TIMEOUT_MS = 12000;
 const PROBE_TIMEOUT_MS = 4000;
 
 const TREE_TIMEOUT_MS = 8000;
+const TREE_ATTEMPTS = 3;
 const LOAD_TIMEOUT_MS = 20000;
 const BACKGROUND_DELAY_MS = 1500;
 
@@ -83,7 +84,7 @@ function heardTree(frame: HTMLIFrameElement): Promise<LayerNode[] | null> {
 }
 
 async function readTree(board: string, id: string, frame: HTMLIFrameElement) {
-  const rows = await heardTree(frame);
+  const rows = await answered(() => heardTree(frame), TREE_ATTEMPTS);
   const next: ItemTree = rows ? { load: Load.Ready, rows, stamp: String(Date.now()), reason: '' } : { load: Load.Failed, rows: trees[board]?.[id]?.rows ?? [], stamp: '', reason: NO_TREE };
   setViewTree(board, id, next);
   const item = boardOf(board)?.items.find((one) => one.id === id)?.content;
