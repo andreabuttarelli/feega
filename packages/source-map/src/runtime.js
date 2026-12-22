@@ -1,4 +1,5 @@
 import { layerName } from './layer-names.js';
+import { perStyles } from './style-memo.js';
 
 export const SOURCE_ATTR = 'data-feega-src';
 export const ICON_ATTR = 'data-feega-icon';
@@ -679,21 +680,25 @@ function sheetRules(sheet) {
   }
 }
 
-function declaringRules(element, rules) {
+const customNames = (style) => Array.from({ length: style.length }, (_, i) => style[i]).filter((name) => CUSTOM_PROPERTY.test(name));
+
+function rulesNaming(rules) {
   return rules.flatMap((rule) => {
     if (rule.cssRules && !rule.selectorText) {
-      return declaringRules(element, [...rule.cssRules]);
+      return rulesNaming([...rule.cssRules]);
     }
+    const names = rule.selectorText ? customNames(rule.style) : [];
 
-    return rule.selectorText && matching(element, rule.selectorText) ? [rule.style] : [];
+    return names.length > 0 ? [{ selector: rule.selectorText, names }] : [];
   });
 }
 
+const variableRules = perStyles((doc) => rulesNaming([...doc.styleSheets].flatMap(sheetRules)));
+
 function declaredVariables(element) {
-  const sheets = [...element.ownerDocument.styleSheets].flatMap(sheetRules);
-  const styles = [...declaringRules(element, sheets), element.style].filter(Boolean);
-  const names = (style) => Array.from({ length: style.length }, (_, i) => style[i]);
-  return [...new Set(styles.flatMap((style) => names(style).filter((name) => CUSTOM_PROPERTY.test(name))))];
+  const inRules = variableRules(element.ownerDocument).flatMap(({ selector, names }) => (matching(element, selector) ? names : []));
+
+  return [...new Set([...inRules, ...customNames(element.style ?? [])])];
 }
 
 function isColour(doc, value) {
