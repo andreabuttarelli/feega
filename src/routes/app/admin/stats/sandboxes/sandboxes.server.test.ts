@@ -18,9 +18,9 @@ const { NotReady } = await import('$lib/server/cloud-sandbox/ledger-db');
 
 const FLAG = '99999999-9999-4999-8999-999999999999';
 const USER = 'a1b2c3d4-e5f6-4718-8a9b-0c1d2e3f4a5b';
-const BOSS = { id: 'boss-id', email: 'boss@feega.app' };
+const BOSS = { id: 'boss-id', email: 'boss@feega.app', email_confirmed_at: '2026-01-01T00:00:00Z' };
 
-const formEvent = (user: { id?: string; email: string } | null, entries: Record<string, string>) => {
+const formEvent = (user: { id?: string; email: string; email_confirmed_at?: string } | null, entries: Record<string, string>) => {
   const data = new FormData();
   for (const [name, value] of Object.entries(entries)) {
     data.set(name, value);

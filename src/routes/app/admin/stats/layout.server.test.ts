@@ -14,7 +14,7 @@ vi.mock('$env/dynamic/private', () => ({
 const { load } = await import('./+layout.server');
 
 const NOW = new Date();
-const run = (user: { email: string } | null, query = '') =>
+const run = (user: { email: string; email_confirmed_at?: string } | null, query = '') =>
   (load as any)({ url: new URL(`http://localhost/app/admin/stats/usage?${query}`), locals: { safeGetSession: async () => ({ session: user ? {} : null, user }) } });
 
 beforeEach(() => {
@@ -23,7 +23,7 @@ beforeEach(() => {
 
 describe('admin stats layout', () => {
   it('lets an admin through, matching the email case-insensitively, with the range from the URL', async () => {
-    const data = await run({ email: 'Second@Feega.app' }, 'range=7d');
+    const data = await run({ email: 'Second@Feega.app', email_confirmed_at: '2026-01-01T00:00:00Z' }, 'range=7d');
 
     expect(data.range.preset).toBe('7d');
     expect(data.range.to).toBe(NOW.toISOString().slice(0, 10));
@@ -38,7 +38,7 @@ describe('admin stats layout', () => {
   it('answers 404 to everyone when no allowlist is set', async () => {
     adminEmails.value = undefined;
 
-    const error = await run({ email: 'boss@feega.app' }).catch((e: unknown) => e);
+    const error = await run({ email: 'boss@feega.app', email_confirmed_at: '2026-01-01T00:00:00Z' }).catch((e: unknown) => e);
 
     expect(isHttpError(error, 404)).toBe(true);
   });

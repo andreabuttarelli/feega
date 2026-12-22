@@ -19,6 +19,9 @@ const npmManifest = readJson('npx/package.json');
 const pluginMcp = readJson('plugins/feega/.mcp.json');
 const readme = readText('README.md');
 const checklist = readText('docs/mcp-distribution.md');
+const agentsDocs = readText('web-docs/src/content/docs/more/ai-agents.md');
+
+const AGENTS_DOCS_URL = 'https://docs.feega.app/more/ai-agents/';
 
 const REGISTRY_DESCRIPTION_MAX = 100;
 
@@ -93,25 +96,19 @@ describe('install links', () => {
     expect(params.get('cmd')).toBe('npx');
     expect(params.getAll('arg')).toEqual(['-y', 'feega', 'mcp']);
   });
-
-  it.each([
-    ['cursor', cursorLink],
-    ['vscode', vscodeLink],
-    ['goose remote', gooseLink],
-    ['goose stdio', gooseStdioLink]
-  ])('the README ships the %s link as generated', (_, link) => {
-    expect(readme).toContain(link());
-  });
 });
 
 describe('README and checklist', () => {
-  it('every snippet names the real mcp url', () => {
-    const section = readme.split('## MCP server')[1]?.split('\n## ')[0] ?? '';
+  it('the README names the real mcp url and links the docs page', () => {
+    expect(readme).toContain(MCP_URL);
+    expect(readme).toContain(AGENTS_DOCS_URL);
+  });
 
-    expect(section).toContain(MCP_URL);
-    expect(section).toContain('npx -y feega mcp');
+  it('the docs page names the clients and both ways to connect', () => {
+    expect(agentsDocs).toContain(MCP_URL);
+    expect(agentsDocs).toContain('npx -y feega mcp');
     for (const client of ['Claude', 'Cursor', 'VS Code', 'Windsurf', 'Codex', 'Goose', 'Warp', 'Zed']) {
-      expect(section).toContain(client);
+      expect(agentsDocs).toContain(client);
     }
   });
 

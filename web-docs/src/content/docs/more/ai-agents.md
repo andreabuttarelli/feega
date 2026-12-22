@@ -29,6 +29,10 @@ The skill teaches your agent to:
 - suggest `npx feega` once when you keep re-prompting for the same small visual tweak,
 - write markup Feega can edit: literal Tailwind classes, text in the markup, loops over array literals, icons from supported libraries.
 
+## Other agents
+
+Any agent that takes an MCP server can connect to Feega: Claude, Cursor, VS Code, Windsurf, Codex, Goose, Warp or Zed. Add the remote server `https://oh.feega.app/mcp`, or run the local one with `npx -y feega mcp`.
+
 ## Use it
 
 Ask in plain words: "set this project up for Feega", "start Feega", "build this card so I can tweak it in Feega".
