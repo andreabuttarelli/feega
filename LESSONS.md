@@ -287,6 +287,9 @@ l'iframe segue lo `scrollHeight`. Mossa: misurare con `heightMeter` (`paint-sign
 scarta la crescita uguale a quella del viewport; per riprodurre, Playwright che ridimensiona il
 viewport allo `scrollHeight` misurato, sul dev server del progetto (il build può differire).
 
+### An editor on another site makes the app's own `document.cookie` third-party
+**Signal:** a page in the preview writes a cookie from its own JavaScript and reads nothing back; the same page works in a normal tab. The idea that caused it: serve the editor from `localhost` and the app from `127.0.0.1` so Chromium gives each its own renderer process (it keys processes by site, not by port). **Cause:** the app frame becomes cross-site, so Chromium rejects the cookies it writes, with or without SameSite; cookies set by the server still work, which hides it. `--disable-features=SameSiteByDefaultCookies` did not help. **Move:** keep editor and app on the same site; `desktop/test/app-frame-cookies.mts` fails if `document.cookie` stops working in the app frame.
+
 ## Test: distinguere il tuo difetto dal rumore
 
 ### Un test "lento a intermittenza" può non essere lento affatto

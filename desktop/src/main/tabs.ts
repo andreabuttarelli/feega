@@ -9,7 +9,6 @@ import { OpenStep, openStep } from './open-plan';
 import { ViewKind } from '../../../inspect/src/webview/views';
 import { TAB_BAR_HEIGHT } from './platform';
 import { FrameDecision, frameAfterFailure, frameDecision } from './frame-nav';
-import { editorUrlFor } from './editor-site';
 import { Channel, TabStatus, type TabInfo, type ViewInfo } from './types';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
@@ -161,8 +160,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
           tab.origins = { app: new URL(app), preview: new URL(preview).origin };
         }
       },
-      onUrl: async (cliUrl) => {
-        const url = await editorUrlFor(cliUrl);
+      onUrl: (url) => {
         patch(id, { status: TabStatus.Ready, url });
         void view.webContents.loadURL(url);
       },
