@@ -3,9 +3,8 @@ import { mkdtemp, readFile, readdir, rm, writeFile, mkdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { newNote } from './flow-record';
 import { FlowAudience, StepKind, type Flow } from './flow-record';
-import { loadFlows, loadNotes, saveFlow, saveNotes } from './flow-files';
+import { loadFlows, saveFlow } from './flow-files';
 
 const PNG = PICTURE_DATA.replace('data:image/webp;base64,', '');
 const flow = (): Flow => ({ name: 'Onboarding', slug: 'onboarding', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Go'", src: null, box: null, image: 'onboarding/01.webp' }] });
@@ -118,19 +117,14 @@ describe('saveFlow and loadFlows', () => {
   });
 });
 
-describe('notes', () => {
-  it('round trips through .feega/flows/notes.json', async () => {
+describe('a notes.json left by an older version', () => {
+  it('is not read as a flow and is never rewritten', async () => {
     await fresh();
-    const notes = [newNote('n1', { x: 5, y: 6 })];
+    await mkdir(join(root, '.feega/flows'), { recursive: true });
+    const theirs = '[{"id":"n1","x":1,"y":2,"w":240,"h":160,"text":"mine","tone":"orange"}]\n';
+    await writeFile(join(root, '.feega/flows/notes.json'), theirs);
 
-    await saveNotes(root, notes);
-
-    expect(await loadNotes(root)).toEqual(notes);
-  });
-
-  it('is empty when there is no file', async () => {
-    await fresh();
-
-    expect(await loadNotes(root)).toEqual([]);
+    expect(await loadFlows(root)).toEqual([]);
+    expect(await readFile(join(root, '.feega/flows/notes.json'), 'utf8')).toBe(theirs);
   });
 });

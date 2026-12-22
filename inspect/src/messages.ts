@@ -27,7 +27,7 @@ import type { ReviewNote } from './personas/reviews';
 import type { ReviewPatch } from './host/reviews-store';
 import type { Cmd as SwarmCmd, CmdReply as SwarmCmdReply } from './swarm/command';
 import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } from './swarm/types';
-import type { Flow, FlowImage, LoadedFlow, Note, PictureStore, Viewport } from './host/flow-record';
+import type { Flow, FlowImage, LoadedFlow, PictureStore, Viewport } from './host/flow-record';
 import type { FlowLayout } from './host/flow-layout-file';
 import type { CachedSnap } from './host/flows-cache';
 import type { ViewEntry } from './host/board-views-cache';
@@ -526,7 +526,6 @@ export enum ToHost {
   BoardViewsSave = 'board-views-save',
   Externals = 'externals',
   ExternalOffersList = 'external-offers-list',
-  NotesSave = 'notes-save',
   LayoutSave = 'layout-save',
   CommentAdd = 'comment-add',
   CommentResolve = 'comment-resolve',
@@ -1331,7 +1330,6 @@ export type HostMessage =
   | { kind: ToHost.BoardViewsSave; entry: ViewEntry }
   | { kind: ToHost.Externals; urls: string[] }
   | { kind: ToHost.ExternalOffersList }
-  | { kind: ToHost.NotesSave; notes: Note[] }
   | { kind: ToHost.LayoutSave; layout: FlowLayout }
   | { kind: ToHost.CommentAdd; draft: CommentDraft }
   | { kind: ToHost.CommentResolve; id: string; as?: ResolveAs }
@@ -1583,7 +1581,7 @@ export type ViewMessage =
   | { kind: ToView.Wiring; at: string; instance?: number; wiring: Wiring }
   | { kind: ToView.Classes; view: ClassesView }
   | { kind: ToView.Motion; model: MotionModel }
-  | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
+  | { kind: ToView.Flows; flows: LoadedFlow[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
   | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }

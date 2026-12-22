@@ -7,7 +7,7 @@ import { ToView, type ViewMessage } from '../messages';
 import { flowsHost } from './flows-host';
 import type { CachedSnap } from './flows-cache';
 import { emptyFlowLayout } from './flow-layout-file';
-import { FlowAudience, PictureStore, StepKind, newNote, serializeFlow, type Flow } from './flow-record';
+import { FlowAudience, PictureStore, StepKind, serializeFlow, type Flow } from './flow-record';
 
 const flow: Flow = { name: 'F', slug: 'f', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, box: null, image: 'f/01.webp' }] };
 const OPENING_BUDGET_BYTES = 256 * 1024;
@@ -27,7 +27,7 @@ describe('flowsHost', () => {
 
     await h.show();
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [], layout: emptyFlowLayout(), swarm: null, account: null }]);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], layout: emptyFlowLayout(), swarm: null, account: null }]);
   });
 
   it('sends the test account the project documents in its env example', async () => {
@@ -46,7 +46,7 @@ describe('flowsHost', () => {
 
     await h.show();
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], notes: [], layout: emptyFlowLayout(), swarm: '{"personas":[]}', account: null }]);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [], layout: emptyFlowLayout(), swarm: '{"personas":[]}', account: null }]);
   });
 
   it('saves a flow and tells the view what is on disk now', async () => {
@@ -54,16 +54,7 @@ describe('flowsHost', () => {
 
     await h.save(flow, [{ path: 'f/01.webp', data: PICTURE_DATA }]);
 
-    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow: { ...flow, audience: FlowAudience.Human }, images: { 'f/01.webp': PICTURE_DATA } }], notes: [], layout: emptyFlowLayout(), swarm: null, account: null }]);
-  });
-
-  it('keeps notes for the next time', async () => {
-    const { host: h, posted } = await host();
-
-    await h.saveNotes([newNote('n1', { x: 1, y: 1 })]);
-    await h.show();
-
-    expect((posted[0] as { notes: unknown[] }).notes).toHaveLength(1);
+    expect(posted).toEqual([{ kind: ToView.Flows, flows: [{ flow: { ...flow, audience: FlowAudience.Human }, images: { 'f/01.webp': PICTURE_DATA } }], layout: emptyFlowLayout(), swarm: null, account: null }]);
   });
 
   it('hands the cached pictures to the view when the canvas asks', async () => {
