@@ -1922,7 +1922,7 @@ import { canvasSurface } from './canvas-surface';
     },
     settled: (_source, unapplied) => {
       warning = unapplied.length ? `Saved, but ${unapplied.join(', ')} has no effect on this page` : '';
-      refresh();
+      void refresh().then(reread);
       bridge.tree();
     },
     textEnded: () => (editing = false),
@@ -2838,13 +2838,30 @@ import { canvasSurface } from './canvas-surface';
     }
   });
 
-  function refresh() {
+  function refresh(): Promise<void> {
     if (several) {
       hydrateOthers();
     }
-    if (picked) {
-      bridge.again(picked.source, picked.instanceIndex).then((p) => (picked = p ?? picked));
+    if (!picked) {
+      return Promise.resolve();
     }
+
+    return bridge.again(picked.source, picked.instanceIndex).then((p) => void (picked = p ?? picked));
+  }
+
+  let rereading = $state(false);
+  let rereadTimer: ReturnType<typeof setTimeout> | undefined;
+  const REREAD_LIMIT_MS = 2000;
+
+  function staleUntilReread() {
+    rereading = true;
+    clearTimeout(rereadTimer);
+    rereadTimer = setTimeout(() => (rereading = false), REREAD_LIMIT_MS);
+  }
+
+  function reread() {
+    clearTimeout(rereadTimer);
+    rereading = false;
   }
 
   let sectionsClosed = $state<string[]>([]);
@@ -3825,6 +3842,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     preview(row, value);
+    staleUntilReread();
     if (several) {
       toHost({ kind: ToHost.EditMany, asks: multiAsksOf(selectedPicks().map(marked), row, value, token, askContext), google: false });
       return;
@@ -3837,6 +3855,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     const keyOf = (ask: EditAsk) => JSON.stringify([ask.breakpoint, ask.prop, ask.family, ask.side, ask.css]);
+    staleUntilReread();
     const asks = items.flatMap(({ row, ranges }) => resetAsks(marked(picked!), row, ranges, askContext, wiringState.wiring?.layers ?? []));
     asks.filter((ask, i) => asks.findIndex((other) => keyOf(other) === keyOf(ask)) === i).forEach((ask) => toHost({ kind: ToHost.Edit, ask }));
   }
@@ -5407,7 +5426,7 @@ import { canvasSurface } from './canvas-surface';
             </div>
           </div>
           {#if picked}
-            <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} />
+            <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
           {/if}
         {:else if picked}
           <ElementTabs value={tabShown} issues={pickedProblems.length} changes={changes.length} onPage={viewsPage} onpick={(next) => (elementTab = next)} />
@@ -5438,7 +5457,7 @@ import { canvasSurface } from './canvas-surface';
           </div>
           {/if}
           {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
-          <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} />
+          <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
           <PluginSections {plugins} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
