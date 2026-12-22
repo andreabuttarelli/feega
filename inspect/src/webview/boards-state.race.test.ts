@@ -175,6 +175,18 @@ describe('the person is the truth on a board', () => {
     expect(s.boards.unsaved).toBe(false);
   });
 
+  it('an item held by a gesture is the same object after an arrival', async () => {
+    const s = await setup([board(item('a'))]);
+    const held = itemOf(s.boards, 'a');
+    s.host.disk[0].items[0].w = 333;
+
+    s.boardsChanged();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+    expect(itemOf(s.boards, 'a')).toBe(held);
+    expect(held.w).toBe(333);
+  });
+
   it('an arrival does not touch the undo history', async () => {
     const s = await setup([board(item('a'))]);
     s.place('b', [{ id: 'a', x: 40, y: 0, w: 100, h: 100 }], true);

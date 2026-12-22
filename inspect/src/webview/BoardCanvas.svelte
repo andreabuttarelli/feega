@@ -134,6 +134,7 @@
     e.stopPropagation();
     choose(item.id, e.shiftKey && grip === Grip.Move);
     const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
+    const live = (one: Item): Item => board.items.find((it) => it.id === one.id) ?? one;
     const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map((one) => ({ id: one.id, ...shape(one) })) };
     const target = e.currentTarget as HTMLElement;
     const resizes = item.kind === ItemKind.Component && grip !== Grip.Move ? grip : null;
@@ -157,8 +158,8 @@
       target.removeEventListener('pointerup', end);
       target.removeEventListener('pointercancel', end);
       gesturing = false;
-      moved && place(board.id, moving.map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
-      moved && resizes && endResize(board.id, item, resizes);
+      moved && place(board.id, moving.map(live).map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
+      moved && resizes && endResize(board.id, live(item), resizes);
     };
     target.setPointerCapture(e.pointerId);
     target.addEventListener('pointermove', move);

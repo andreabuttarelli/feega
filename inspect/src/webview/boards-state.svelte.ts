@@ -207,11 +207,31 @@ export async function refresh() {
   stale && inflight === 0 && void refresh();
 }
 
+function adopted(next: Board): Board {
+  const own = boardOf(next.id);
+  if (!own) {
+    return next;
+  }
+  const items = next.items.map((made) => {
+    const mine = own.items.find((one) => one.id === made.id);
+    if (!mine) {
+      return made;
+    }
+    (Object.keys(mine) as (keyof Item)[]).forEach((key) => key in made || delete mine[key]);
+
+    return Object.assign(mine, made);
+  });
+  own.title = next.title;
+  own.items = items;
+
+  return own;
+}
+
 function take(remote: Board[], frames: FrameSupport | undefined) {
   const open = boards.open;
   const before = boardOf(open)?.items.map((one) => one.id) ?? null;
   const merged = mergeBoards(boards.list, known, remote);
-  boards.list = merged.boards;
+  boards.list = merged.boards.map(adopted);
   known.clear();
   remote.forEach((one) => known.set(one.id, { title: one.title, items: one.items.map((it) => ({ ...it })) }));
   const arrived = arrivedItem(before, boardOf(open)?.items.map((one) => one.id) ?? []);
