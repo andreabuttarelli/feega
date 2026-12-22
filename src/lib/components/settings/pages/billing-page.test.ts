@@ -38,6 +38,15 @@ describe('billing page, Feega credits', () => {
     expect(body).not.toContain('data-testid="credits-buy"');
   });
 
+  it('says what an hour of a machine and a small edit cost, and promises nothing as coming soon', () => {
+    const body = html({ ...FREE, credits: subscribed });
+
+    expect(body).toContain('data-testid="credits-costs"');
+    expect(body).toContain('20 credits an hour');
+    expect(body).toContain('nothing while it sleeps');
+    expect(body).not.toContain('Coming soon');
+  });
+
   it('shows the credits left as one picture with its text, the renewal and the extra credits', () => {
     const body = html({ ...FREE, credits: subscribed });
 

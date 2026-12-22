@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MachineProvider, MINUTE_MS } from '$lib/machine-rates';
-import { chargeMachines, type Charging, type RunningMachine } from './machine-billing';
+import { chargeMachines, warningOf, type Charging, type RunningMachine } from './machine-billing';
 
 const START = 1_000_000;
 
@@ -61,6 +61,15 @@ describe('charging running machines by the minute', () => {
     await chargeMachines(charging, START + 8 * MINUTE_MS);
 
     expect(taken.map((t) => t.id)).toEqual(['machine:s1:5', 'machine:s1:6', 'machine:s1:7']);
+  });
+
+  it.each([
+    [1000, 100, null],
+    [200, 1000, 'low_20'],
+    [50, 1000, 'low_5'],
+    [49, 1000, 'low_5']
+  ])('warns by level: %i left of %i is %s', (left, total, level) => {
+    expect(warningOf(left, total)).toBe(level);
   });
 
   it('stops at an empty balance and reports the team', async () => {
