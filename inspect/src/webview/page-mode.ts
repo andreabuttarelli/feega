@@ -73,6 +73,9 @@ export function placeFor(mode: PageMode, frames: CanvasFrame[], device: Device, 
   return place === null ? { frames, view: null } : place(frames, device, area);
 }
 
+export const cardOf = ({ mode, device }: { mode: PageMode; device: Size }, route: string, picked: string | null): string =>
+  PAGE_MODES[mode].layout === Layout.Staged ? frameKey(route, device) : (picked ?? frameKey(route, Size.Desktop));
+
 export const modeFromPrefs = (saved: Saved | undefined): PageMode => Object.values(PageMode).find((mode) => mode === saved?.pageMode) ?? PageMode.Canvas;
 
 export const singleOf = (saved: Saved | undefined): Size => Object.values(Size).find((size) => size === saved?.singleDevice) ?? DEFAULT_DEVICE;

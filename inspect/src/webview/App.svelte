@@ -303,7 +303,7 @@ import { canvasSurface } from './canvas-surface';
   import FrameSizeBox from './FrameSizeBox.svelte';
   import { deviceChoice, deviceModeOf, pageCommand, pageView } from './flow-devices.svelte';
   import PageModeSwitch from './PageModeSwitch.svelte';
-  import { BottomBar, PAGE_MODES as VIEW_MODES, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
+  import { BottomBar, PAGE_MODES as VIEW_MODES, cardOf, customOf, modeFromPrefs, prefsOf, singleOf } from './page-mode';
   import SiteChecks from './SiteChecks.svelte';
   import { probePagesOf } from './canvas-layout';
   import { parseScenario } from './swarm-scenario';
@@ -463,7 +463,6 @@ import { canvasSurface } from './canvas-surface';
   import { browseHistory } from './history';
   import { PRESETS, SIZES, Size, Snap, fitOf, frameOf, pageBoxOf, savedSize, sizeForKey, snapped } from './sizes';
   import { breakpointOfSize } from './usage-report';
-  import { frameKey } from './flow-boxes';
   import { Where } from '@feega/plugin-api/manifest';
   import type { Place as PluginPlace } from '@feega/plugin-api/protocol';
   import PluginSections from './PluginSections.svelte';
@@ -506,7 +505,7 @@ import { canvasSurface } from './canvas-surface';
     if (pageFocus === null || shown !== ViewKind.PagesCanvas) {
       return null;
     }
-    const key = pickedCard ?? frameKey(pageFocus, Size.Desktop);
+    const key = cardOf(pageView, pageFocus, pickedCard);
     const card = [...document.querySelectorAll<HTMLElement>('[data-testid=pages-canvas] [data-key]')].find((el) => el.getAttribute('data-key') === key);
 
     return card?.querySelector('iframe') ?? null;
@@ -4707,7 +4706,12 @@ import { canvasSurface } from './canvas-surface';
   }
 
   const ADOPT_POLL_MS = 200;
-  const activeCard = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null ? (pickedCard ?? frameKey(pageFocus, Size.Desktop)) : null);
+  const activeCard = $derived(shown === ViewKind.PagesCanvas && pageFocus !== null ? cardOf(pageView, pageFocus, pickedCard) : null);
+
+  $effect(() => {
+    void pageView.mode;
+    untrack(() => (pickedCard = null));
+  });
 
   function adoptReady(): boolean {
     const card = pageFrame();
@@ -4729,7 +4733,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   function replayPreview(key: string) {
-    if (injected && key === (pickedCard ?? frameKey(pageFocus!, Size.Desktop))) {
+    if (injected && key === activeCard) {
       bridge.preview(injected.source, injected.css, injected.inner, injected.state);
     }
   }
