@@ -36,6 +36,7 @@ import type { StartCause } from './host/start-cause';
 import type { VariantsView } from './host/page-variants';
 import type { Proposal as ProposalRecord } from './host/proposals/proposal';
 import type { ProposalOverview } from './host/proposals/overview';
+import type { PictureSide } from './host/proposals/pictures';
 import type { RoutineRow } from './host/routines/rows';
 import type { RoutineProblem } from './host/routines/store';
 import type { DynamicChoice, SharedChoice } from './host/variant-choice';
@@ -591,6 +592,7 @@ export enum ToHost {
   ProposalsList = 'proposals-list',
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
+  ProposalPictures = 'proposal-pictures',
   RoutinesList = 'routines-list',
   RoutineRun = 'routine-run',
   RoutineEnable = 'routine-enable',
@@ -1073,6 +1075,7 @@ export enum ToView {
   PageCreated = 'page-created',
   PageVariants = 'page-variants',
   Proposals = 'proposals',
+  ProposalPicture = 'proposal-picture',
   Routines = 'routines',
   Git = 'git',
   GitResult = 'git-result',
@@ -1374,6 +1377,7 @@ export type HostMessage =
   | { kind: ToHost.ProposalsList }
   | { kind: ToHost.ProposalAccept; id: string }
   | { kind: ToHost.ProposalDiscard; id: string }
+  | { kind: ToHost.ProposalPictures; id: string }
   | { kind: ToHost.RoutinesList }
   | { kind: ToHost.RoutineRun; id: string }
   | { kind: ToHost.RoutineEnable; id: string; enabled: boolean }
@@ -1596,6 +1600,7 @@ export type ViewMessage =
   | { kind: ToView.PageCreated; route: string }
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
+  | { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string }
   | { kind: ToView.Routines; routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
   | { kind: ToView.Preview; ask: EditAsk; reason: string; files: DiffFile[]; by?: Author }

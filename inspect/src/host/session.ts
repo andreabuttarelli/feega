@@ -246,6 +246,8 @@ import { swarmCommands } from './swarm-commands';
 import { machineEnv } from './agents';
 import { listRoutes, listRoutesFast, listedFiles } from './project-routes';
 import { pageRenderer, realRender } from './render-page';
+import { proposalPictures } from './proposals/pictures';
+import { Viewport } from '../../../packages/share-protocol/src/ask';
 import { generatorPages, routeRuntime } from './route-runtime';
 import { listComponents, scanComponents } from './component-list';
 import { componentPreviews, diskPreviewStore } from './component-previews';
@@ -1146,6 +1148,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await pageVariantsShown();
     await proposalsShown();
   };
+  const picturesOfProposal = proposalPictures({
+    ready: () => proposalsNow.ready(),
+    beforeUrl: () => running?.upstream ?? null,
+    afterUrl: async (variant) => (await pageVariantsNow.view()).rows.find((row) => row.id === variant)?.url ?? null,
+    render: (base, route) => pageRenderer(realRender(() => base))(route, Viewport.Mobile)
+  });
   const SIGNAL_SCAN_MS = 60_000;
   const ANALYTICS_REFRESH_MS = 6 * 3600_000;
   let analyticsTriedAt = 0;
@@ -2767,6 +2775,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.RoutineEnable]: (m) => routineSwitched(m.id, m.enabled),
     [ToHost.ProposalAccept]: (m) => proposalAccepted(m.id),
     [ToHost.ProposalDiscard]: (m) => proposalDiscarded(m.id),
+    [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.Plugin]: async (m) => post({ kind: ToView.Plugin, id: m.id, result: await pluginRun(m.ask) }),
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
@@ -2920,7 +2929,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id) });
+    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id) });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;

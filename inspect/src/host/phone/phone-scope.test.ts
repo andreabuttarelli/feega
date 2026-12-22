@@ -18,7 +18,7 @@ const project = () => {
   return root;
 };
 
-const scope = (root: string): PhoneScope => ({ root, ownsChat: (id) => id === 'mine' });
+const scope = (root: string): PhoneScope => ({ root, ownsChat: (id) => id === 'mine', sees: async () => true });
 
 const refuses = async (root: string, message: Record<string, unknown>) => (await phoneScopeLimit(message, scope(root))) !== null;
 

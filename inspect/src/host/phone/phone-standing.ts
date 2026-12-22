@@ -116,6 +116,8 @@ const setting: Said = (message) => {
   return accepts?.(message.value) ? pick(message, ['kind', 'key', 'value']) : null;
 };
 
+const cardId: Said = (message) => (isShort(message.id, MAX_ID) && SAFE_ID.test(message.id) ? pick(message, ['kind', 'id']) : null);
+
 const policy: Said = (message) => (isOneOf(Policy, message.policy) ? pick(message, ['kind', 'policy']) : null);
 
 const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentState, message.state) ? pick(message, ['kind', 'slug', 'state']) : null);
@@ -137,10 +139,11 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'ai-queue-remove': textFields(['id'], ['chat']),
     'ai-answer': answer,
     'proposals-list': passing,
-    'proposal-accept': textFields(['id']),
-    'proposal-discard': textFields(['id']),
-    'agent-run-approve': textFields(['id']),
-    'agent-run-reject': textFields(['id']),
+    'proposal-accept': cardId,
+    'proposal-discard': cardId,
+    'agent-run-approve': cardId,
+    'agent-run-reject': cardId,
+    'proposal-pictures': cardId,
     'ai-retry': textFields([], ['chat']),
     'ai-mode': textFields(['id'], ['chat']),
     'ai-config': textFields(['id', 'value'], ['chat']),
@@ -182,6 +185,7 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'ai-upgrade': whole,
     'agent-defs': team,
     proposals: whole,
+    'proposal-picture': whole,
     'agent-runs': whole,
     settings: readable
   },
