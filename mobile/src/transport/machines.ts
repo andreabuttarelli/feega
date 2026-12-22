@@ -32,3 +32,9 @@ export function stateLine(host: Pick<Host, 'online' | 'lastSeenAt'>, now: number
 export const ofRole = (hosts: Host[], role: MachineRole): Host[] => hosts.filter((host) => roleOf(host) === role);
 
 export const ofCloud = (hosts: Host[]): Host[] => hosts.filter((host) => host.kind === HostKind.Cloud);
+
+export function lastUsedFirst(hosts: Host[], lastUsedId: string | null): Host[] {
+  const rank = (host: Host) => (host.id === lastUsedId ? 0 : host.online ? 1 : 2);
+
+  return [...hosts].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}

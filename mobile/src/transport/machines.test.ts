@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MachineRole, ofCloud, ofRole, roleOf, stateLine } from './machines';
+import { lastUsedFirst, MachineRole, ofCloud, ofRole, roleOf, stateLine } from './machines';
 import { HostKind, type Host } from './relay';
 
 const host = (over: Partial<Host>): Host => ({ id: 'h', name: 'Mac', kind: HostKind.Own, online: true, projectId: null, lastSeenAt: null, platform: 'darwin', ...over });
@@ -17,6 +17,15 @@ describe('roleOf', () => {
     expect(roleOf(cloud)).toBeNull();
     expect(ofRole([cloud], MachineRole.Server)).toEqual([]);
     expect(ofCloud([cloud])).toEqual([cloud]);
+  });
+});
+
+describe('lastUsedFirst', () => {
+  it('puts the last used machine first, then the ones that are on', () => {
+    const hosts = [host({ id: 'a', name: 'A', online: false }), host({ id: 'b', name: 'B' }), host({ id: 'c', name: 'C', online: false })];
+
+    expect(lastUsedFirst(hosts, 'c').map((item) => item.id)).toEqual(['c', 'b', 'a']);
+    expect(lastUsedFirst(hosts, null).map((item) => item.id)).toEqual(['b', 'a', 'c']);
   });
 });
 

@@ -64,7 +64,7 @@ function Login() {
     <View style={styles.screen}>
       <Wordmark />
       <PixelCover seed={COVER_SEED} height={COVER_HEIGHT} />
-      <Text style={styles.title}>Connect your computer</Text>
+      <Text style={styles.title}>Your coding agents, on your phone</Text>
       <View style={styles.group}>
         <Button label="Connect your computer" look={ButtonLook.Primary} onPress={() => router.push('/connect')} />
       </View>

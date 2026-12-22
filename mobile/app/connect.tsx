@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '../src/app-state';
 import { CLOUD_ENABLED } from '../src/config';
-import { ChevronRight, Cloud, Laptop, Server } from 'lucide-react-native';
+import { ChevronRight, Cloud, Laptop, Plus, Server } from 'lucide-react-native';
+import { persisted } from '../src/persisted';
 import { color, face, font, radius, space } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
@@ -12,67 +13,52 @@ import { inColumn } from '../src/ui/Centered';
 import { ConnectionKind } from '../src/transport/connect';
 import { isExpiredCode } from '../src/transport/phone-auth';
 import { parsePairing, type PairingOffer } from '../src/transport/host-pair';
-import { MachineRole, OFF_HINT, ofCloud, ofRole, roleOf, stateLine } from '../src/transport/machines';
+import { lastUsedFirst, MachineRole, OFF_HINT, ofCloud, ofRole, roleOf, stateLine } from '../src/transport/machines';
 import { HostKind, listHosts, type Host } from '../src/transport/relay';
 
-const HOST_LOOK: Record<HostKind, { to: ConnectionKind.Remote | ConnectionKind.Cloud; meta: string; Icon: typeof Laptop }> = {
-  [HostKind.Own]: { to: ConnectionKind.Remote, meta: 'This account', Icon: Laptop },
-  [HostKind.Cloud]: { to: ConnectionKind.Cloud, meta: 'Feega Cloud', Icon: Cloud }
-};
-
+const LAST_HOST_KEY = 'feega.lastHost';
 const ICON_SIZE = 16;
+const RELAY_COMMAND = 'npx feega relay token --client --sid <host id> --relay <wss://your-relay>';
+const HOST_COMMAND = 'npx feega host';
+
+const HOST_TO: Record<HostKind, ConnectionKind.Remote | ConnectionKind.Cloud> = { [HostKind.Own]: ConnectionKind.Remote, [HostKind.Cloud]: ConnectionKind.Cloud };
+
+const ICON_OF_ROLE: Record<MachineRole, typeof Laptop> = { [MachineRole.Computer]: Laptop, [MachineRole.Server]: Server };
+
+const iconOf = (host: Host): typeof Laptop => {
+  const role = roleOf(host);
+
+  return role ? ICON_OF_ROLE[role] : Cloud;
+};
 
 enum Mode {
   Pick = 'pick',
-  Computer = 'computer',
-  Server = 'server',
-  Cloud = 'cloud',
+  AddComputer = 'add-computer',
+  AddServer = 'add-server',
   Scan = 'scan'
 }
 
-type Choice = Mode.Computer | Mode.Server | Mode.Cloud;
-
-type Entry = { mode: Choice; title: string; line: string; Icon: typeof Laptop };
-
-const ALL_CHOICES: Entry[] = [
-  { mode: Mode.Computer, title: 'My computer', line: 'Free. Pair with the Feega app or npx feega.', Icon: Laptop },
-  { mode: Mode.Server, title: 'My server', line: 'Free. A machine running npx feega host.', Icon: Server },
-  { mode: Mode.Cloud, title: 'Feega Cloud', line: 'A machine of ours.', Icon: Cloud }
-];
-
-const CHOICES = ALL_CHOICES.filter((choice) => choice.mode !== Mode.Cloud || CLOUD_ENABLED);
-
-type Room = { title: string; how: string; empty: string; emptyHow: string };
-
-const ROOMS: Record<Choice, Room> = {
-  [Mode.Computer]: { title: 'My computer', how: 'Pick a computer running Feega, or pair a new one.', empty: 'No computers yet', emptyHow: 'Open Feega on your computer and sign in with this account. It shows up here.' },
-  [Mode.Server]: { title: 'My server', how: 'A machine running npx feega host, signed in with this account.', empty: 'No servers yet', emptyHow: 'On the server run npx feega host and sign in. It shows up here.' },
-  [Mode.Cloud]: { title: 'Feega Cloud', how: 'Machines of ours that run for you.', empty: 'No Cloud machine', emptyHow: 'Start one from Feega on the web.' }
-};
-
-const CHOICE_OF_ROLE: Record<MachineRole, Choice> = { [MachineRole.Computer]: Mode.Computer, [MachineRole.Server]: Mode.Server };
-
-const CHOICE_OF_HOST = (host: Host): Choice => {
-  const role = roleOf(host);
-
-  return role ? CHOICE_OF_ROLE[role] : Mode.Cloud;
+const ADD_LINES: Record<MachineRole, string> = {
+  [MachineRole.Computer]: 'Pair with the Feega app or npx feega.',
+  [MachineRole.Server]: `Run ${HOST_COMMAND} on it.`
 };
 
 function Connect() {
   const { use, pairWith, tryDemo, api } = useApp();
   const router = useRouter();
   const { paste } = useLocalSearchParams<{ paste?: string }>();
-  const [mode, setMode] = useState(Mode.Pick);
+  const [mode, setMode] = useState(paste === '1' ? Mode.AddComputer : Mode.Pick);
   const [hosts, setHosts] = useState<Host[]>([]);
+  const [lastUsed, setLastUsed] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [pasted, setPasted] = useState('');
   const [mine, setMine] = useState('');
-  const [more, setMore] = useState(paste === '1');
   const [expired, setExpired] = useState(false);
   const [permission, askPermission] = useCameraPermissions();
   const pairing = useRef(false);
 
   useEffect(() => {
+    void persisted.get(LAST_HOST_KEY).then(setLastUsed);
     const current = api();
     current && listHosts(current).then(setHosts, (error) => setNote(String(error.message ?? error)));
   }, [api]);
@@ -82,6 +68,7 @@ function Connect() {
     setNote('name' in connection ? `Connecting to ${connection.name}…` : 'Connecting…');
     try {
       await ('kind' in connection ? use(connection) : pairWith(connection));
+      'hostId' in connection && (await persisted.set(LAST_HOST_KEY, connection.hostId));
       router.replace('/');
     } catch (error) {
       pairing.current = false;
@@ -90,6 +77,8 @@ function Connect() {
       setMode(Mode.Pick);
     }
   };
+
+  const open = (host: Host) => void attach({ kind: HOST_TO[host.kind], hostId: host.id, name: host.name });
 
   const pastedLink = () => {
     const offer = parsePairing(pasted.trim());
@@ -104,7 +93,7 @@ function Connect() {
   const myRelay = () => {
     const address = mine.trim();
     if (!/^https?:\/\/\S+\/__feega\/auth\?token=\S+$/.test(address)) {
-      setNote('That is not a relay link. Run npx feega relay token --client on your computer.');
+      setNote(`That is not a relay link. Run ${RELAY_COMMAND} on your relay and paste the link it prints.`);
       return;
     }
 
@@ -126,110 +115,111 @@ function Connect() {
       <View style={[styles.screen, styles.scan]}>
         {permission?.granted ? <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} /> : <Button label="Allow the camera" onPress={() => void askPermission()} />}
         <Text style={styles.hint}>On your computer, run npx feega, open /phone-pairing and switch on allow phone.</Text>
-        <Button label="Back" look={ButtonLook.Quiet} onPress={() => setMode(Mode.Pick)} />
+        <Button label="Back" look={ButtonLook.Quiet} onPress={() => setMode(Mode.AddComputer)} />
       </View>
     );
   }
 
   const now = Date.now();
-  const shown = mode === Mode.Computer ? ofRole(hosts, MachineRole.Computer) : mode === Mode.Server ? ofRole(hosts, MachineRole.Server) : ofCloud(hosts);
-  const room = mode === Mode.Pick ? null : ROOMS[mode];
-  const onCount = (choice: Choice) => hosts.filter((host) => host.online && CHOICE_OF_HOST(host) === choice).length;
+  const sections: { title: string; items: Host[] }[] = [
+    { title: 'Computers', items: lastUsedFirst(ofRole(hosts, MachineRole.Computer), lastUsed) },
+    { title: 'Servers', items: lastUsedFirst(ofRole(hosts, MachineRole.Server), lastUsed) },
+    ...(CLOUD_ENABLED ? [{ title: 'Feega Cloud', items: lastUsedFirst(ofCloud(hosts), lastUsed) }] : [])
+  ].filter((section) => section.items.length);
 
-  if (room === null) {
+  if (mode === Mode.AddComputer || mode === Mode.AddServer) {
+    const computer = mode === Mode.AddComputer;
+
     return (
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Where do you work?</Text>
-        <Text style={styles.sub}>Pick the machine your agents run on. You can change it later.</Text>
+        <Text style={styles.title}>{computer ? 'Add a computer' : 'Add a server'}</Text>
         {note ? <Text style={styles.status}>{note}</Text> : null}
-        <View style={styles.group}>
-          {CHOICES.map((choice, index) => (
-            <Pressable key={choice.mode} accessibilityRole="button" accessibilityLabel={choice.title} onPress={() => setMode(choice.mode)} style={[styles.row, index > 0 && styles.divided]}>
-              <View style={styles.tile}>
-                <choice.Icon size={ICON_SIZE} color={color.text2} />
-              </View>
-              <View style={styles.grow}>
-                <Text style={styles.name}>{choice.title}</Text>
-                <Text style={styles.meta}>{choice.line}</Text>
-              </View>
-              {onCount(choice.mode) ? <View style={[styles.dot, styles.dotOn]} /> : null}
-              <ChevronRight size={ICON_SIZE} color={color.text3} />
-            </Pressable>
-          ))}
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Try the demo" onPress={() => (tryDemo(), router.replace('/'))} style={styles.demo}>
-          <Text style={styles.demoText}>
-            No machine? <Text style={styles.demoLink}>Try the demo</Text>
-          </Text>
-        </Pressable>
+        {expired ? <Button label="Try again" onPress={() => (setExpired(false), setNote(''), setMode(Mode.Scan))} /> : null}
+        {computer ? (
+          <>
+            <Text style={styles.sub}>Open Feega on your computer and sign in with this account, and it shows up on the list. Or pair it with a code.</Text>
+            <Button label="Scan code" onPress={() => setMode(Mode.Scan)} />
+            <Text style={styles.scanHint}>On your computer: Feega → Phone → show code.</Text>
+            <View style={styles.ways}>
+              <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="Paste a pairing link: feega://pair…" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
+              <Button label="Connect with the link" look={ButtonLook.Quiet} disabled={!pasted.trim()} onPress={pastedLink} />
+            </View>
+          </>
+        ) : (
+          <>
+            <Text style={styles.sub}>On the server, run this and sign in with this account. It shows up on the list.</Text>
+            <Text style={styles.code}>{HOST_COMMAND}</Text>
+            <Text style={styles.sub}>If you run your own relay, run this on it and paste the link it prints.</Text>
+            <Text style={styles.code}>{RELAY_COMMAND}</Text>
+            <View style={styles.ways}>
+              <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="Paste the link it printed" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
+              <Button label="Connect to my relay" look={ButtonLook.Quiet} disabled={!mine.trim()} onPress={myRelay} />
+            </View>
+          </>
+        )}
+        <Button label="Back" look={ButtonLook.Link} onPress={() => setMode(Mode.Pick)} />
       </ScrollView>
     );
   }
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>{room.title}</Text>
-      <Text style={styles.sub}>{room.how}</Text>
+      <Text style={styles.title}>Where do you work?</Text>
+      <Text style={styles.sub}>{sections.length ? 'Pick a machine. One tap connects.' : 'Add the machine your agents run on.'}</Text>
 
       {note ? <Text style={styles.status}>{note}</Text> : null}
       {expired ? <Button label="Try again" onPress={() => (setExpired(false), setNote(''), setMode(Mode.Scan))} /> : null}
 
-      <View style={styles.group}>
-        {shown.length ? (
-          shown.map((host, index) => {
-            const look = HOST_LOOK[host.kind];
-            const role = roleOf(host);
+      {sections.map((section) => (
+        <View key={section.title}>
+          <Text style={styles.label}>{section.title}</Text>
+          <View style={styles.group}>
+            {section.items.map((host, index) => {
+              const Icon = iconOf(host);
+              const role = roleOf(host);
 
-            return (
-              <Pressable key={host.id} accessibilityRole="button" accessibilityLabel={host.name} disabled={!host.online} onPress={() => void attach({ kind: look.to, hostId: host.id, name: host.name })} style={[styles.row, index > 0 && styles.divided]}>
-                <View style={styles.tile}>
-                  <look.Icon size={ICON_SIZE} color={color.text2} />
-                </View>
-                <View style={styles.grow}>
-                  <Text style={[styles.name, !host.online && styles.off]}>{host.name}</Text>
-                  <Text style={styles.meta}>{stateLine(host, now)}</Text>
-                  {!host.online && role ? <Text style={styles.meta}>{OFF_HINT[role]}</Text> : null}
-                </View>
-                <View style={[styles.dot, host.online ? styles.dotOn : styles.dotOff]} />
-                {host.online ? <ChevronRight size={ICON_SIZE} color={color.text3} /> : null}
-              </Pressable>
-            );
-          })
-        ) : (
-          <View style={styles.emptyRow}>
-            <Text style={styles.name}>{room.empty}</Text>
-            <Text style={styles.emptyMeta}>{room.emptyHow}</Text>
+              return (
+                <Pressable key={host.id} accessibilityRole="button" accessibilityLabel={host.name} disabled={!host.online} onPress={() => open(host)} style={[styles.row, index > 0 && styles.divided]}>
+                  <View style={styles.tile}>
+                    <Icon size={ICON_SIZE} color={color.text2} />
+                  </View>
+                  <View style={styles.grow}>
+                    <Text style={[styles.name, !host.online && styles.off]}>{host.name}</Text>
+                    <Text style={styles.meta}>{stateLine(host, now)}</Text>
+                    {!host.online && role ? <Text style={styles.meta}>{OFF_HINT[role]}</Text> : null}
+                  </View>
+                  <View style={[styles.dot, host.online ? styles.dotOn : styles.dotOff]} />
+                  {host.online ? <ChevronRight size={ICON_SIZE} color={color.text3} /> : null}
+                </Pressable>
+              );
+            })}
           </View>
-        )}
+        </View>
+      ))}
+
+      <View style={styles.group}>
+        {[
+          { role: MachineRole.Computer, title: 'Add a computer', mode: Mode.AddComputer },
+          { role: MachineRole.Server, title: 'Add a server', mode: Mode.AddServer }
+        ].map((entry, index) => (
+          <Pressable key={entry.title} accessibilityRole="button" accessibilityLabel={entry.title} onPress={() => setMode(entry.mode)} style={[styles.row, index > 0 && styles.divided]}>
+            <View style={styles.tile}>
+              <Plus size={ICON_SIZE} color={color.text2} />
+            </View>
+            <View style={styles.grow}>
+              <Text style={styles.name}>{entry.title}</Text>
+              {sections.length ? null : <Text style={styles.meta}>{ADD_LINES[entry.role]}</Text>}
+            </View>
+            <ChevronRight size={ICON_SIZE} color={color.text3} />
+          </Pressable>
+        ))}
       </View>
 
-      {mode === Mode.Computer ? (
-        <>
-          <Button label="Scan code" onPress={() => setMode(Mode.Scan)} />
-          <Text style={styles.scanHint}>On your computer: Feega → Phone → show code.</Text>
-          <View style={styles.group}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Paste a pairing link" onPress={() => setMore(!more)} style={styles.row}>
-              <Text style={[styles.name, styles.grow]}>Paste a pairing link</Text>
-              <ChevronRight size={ICON_SIZE} color={color.text3} style={more ? styles.open : undefined} />
-            </Pressable>
-            {more ? (
-              <View style={[styles.divided, styles.ways]}>
-                <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="feega://pair…" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
-                <Button label="Connect with the link" look={ButtonLook.Quiet} disabled={!pasted.trim()} onPress={pastedLink} />
-              </View>
-            ) : null}
-          </View>
-        </>
-      ) : null}
-
-      {mode === Mode.Server ? (
-        <View style={styles.ways}>
-          <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="Paste the link from feega relay token" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
-          <Button label="Connect to my relay" look={ButtonLook.Quiet} disabled={!mine.trim()} onPress={myRelay} />
-        </View>
-      ) : null}
-
-      <Button label="Back" look={ButtonLook.Link} onPress={() => setMode(Mode.Pick)} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Try the demo" onPress={() => (tryDemo(), router.replace('/'))} style={styles.demo}>
+        <Text style={styles.demoText}>
+          No machine? <Text style={styles.demoLink}>Try the demo</Text>
+        </Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -239,7 +229,7 @@ const styles = StyleSheet.create({
   scan: { padding: space.s5, paddingTop: 72, gap: space.s3 },
   content: { flexGrow: 1, paddingHorizontal: space.s5, paddingTop: 62, paddingBottom: 34 },
   title: { color: color.text, fontFamily: face.strong, fontSize: font.title, letterSpacing: -0.8, marginBottom: space.s1 },
-  sub: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20, marginBottom: space.s6 },
+  sub: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20, marginBottom: space.s5 },
   status: { backgroundColor: color.statusBg, color: color.statusInk, fontFamily: face.body, fontSize: font.md, paddingVertical: 10, paddingHorizontal: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.s5 },
   label: { color: color.text2, fontFamily: face.body, fontSize: font.md, marginHorizontal: space.s1, marginBottom: space.s2 },
   group: { backgroundColor: color.card, borderRadius: radius.group, overflow: 'hidden', marginBottom: space.s6 },
@@ -253,12 +243,10 @@ const styles = StyleSheet.create({
   dot: { width: 7, height: 7, borderRadius: radius.full },
   dotOn: { backgroundColor: color.online, borderWidth: 2, borderColor: color.onlineRing, width: 11, height: 11 },
   dotOff: { backgroundColor: color.offline },
-  open: { transform: [{ rotate: '90deg' }] },
-  emptyRow: { paddingVertical: space.s5, paddingHorizontal: 14, gap: space.s1 },
-  emptyMeta: { color: color.text2, fontFamily: face.body, fontSize: font.md, lineHeight: 18 },
   scanHint: { color: color.text2, fontFamily: face.body, fontSize: font.sm, lineHeight: 17, textAlign: 'center', marginTop: space.s2, marginBottom: space.s6 },
   hint: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20 },
-  ways: { padding: 14, gap: space.s2 },
+  ways: { gap: space.s2, marginBottom: space.s5 },
+  code: { color: color.text, backgroundColor: color.card, fontFamily: 'Courier', fontSize: font.md, padding: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.s5 },
   input: { height: 44, borderRadius: radius.lg, backgroundColor: color.tile, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: font.body },
   demo: { marginTop: 'auto', alignItems: 'center', paddingTop: space.s4 },
   demoText: { color: color.text2, fontFamily: face.body, fontSize: font.md },
