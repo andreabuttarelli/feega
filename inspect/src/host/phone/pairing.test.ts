@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAIRING_TTL_MS, Pairing } from './pairing';
+import { MAX_WRONG_TOKENS, PAIRING_TTL_MS, Pairing } from './pairing';
 
 const counter = () => {
   let n = 0;
@@ -10,63 +10,57 @@ const counter = () => {
 const pairing = (clock: { at: number }) => new Pairing({ now: () => clock.at, random: counter() });
 
 describe('Pairing', () => {
-  it('is off until the owner allows a phone', () => {
+  it('is closed until the owner opens it', () => {
     const clock = { at: 0 };
 
-    expect(pairing(clock).redeem('token-1')).toBeNull();
+    expect(pairing(clock).isOpen()).toBe(false);
+    expect(pairing(clock).redeem('token-1')).toBe(false);
   });
 
-  it('turns a one-time token into a session', () => {
+  it('accepts a one-time token', () => {
     const clock = { at: 0 };
     const active = pairing(clock);
-    const token = active.enable();
-    const session = active.redeem(token);
 
-    expect(session).not.toBeNull();
-    expect(active.admits(session!)).toBe(true);
+    expect(active.redeem(active.open())).toBe(true);
   });
 
   it('refuses the same token twice', () => {
     const clock = { at: 0 };
     const active = pairing(clock);
-    const token = active.enable();
+    const token = active.open();
     active.redeem(token);
 
-    expect(active.redeem(token)).toBeNull();
+    expect(active.redeem(token)).toBe(false);
   });
 
-  it('refuses a token after it expired', () => {
+  it('refuses a token after 120 seconds', () => {
     const clock = { at: 0 };
     const active = pairing(clock);
-    const token = active.enable();
+    const token = active.open();
     clock.at = PAIRING_TTL_MS + 1;
 
-    expect(active.redeem(token)).toBeNull();
+    expect(active.redeem(token)).toBe(false);
+    expect(active.isOpen()).toBe(false);
   });
 
-  it('refuses a token it never issued', () => {
+  it('closes after too many wrong guesses, even for the right token', () => {
     const clock = { at: 0 };
     const active = pairing(clock);
-    active.enable();
+    const token = active.open();
+    for (let i = 0; i < MAX_WRONG_TOKENS; i++) {
+      active.redeem('guess');
+    }
 
-    expect(active.redeem('guess')).toBeNull();
+    expect(active.isOpen()).toBe(false);
+    expect(active.redeem(token)).toBe(false);
   });
 
-  it('drops every session when the owner turns the phone off', () => {
+  it('forgets the token when closed', () => {
     const clock = { at: 0 };
     const active = pairing(clock);
-    const session = active.redeem(active.enable())!;
-    active.disable();
+    const token = active.open();
+    active.close();
 
-    expect(active.admits(session)).toBe(false);
-    expect(active.redeem(active.enable())).not.toBe(session);
-  });
-
-  it('does not admit an unknown session', () => {
-    const clock = { at: 0 };
-    const active = pairing(clock);
-    active.enable();
-
-    expect(active.admits('nope')).toBe(false);
+    expect(active.redeem(token)).toBe(false);
   });
 });

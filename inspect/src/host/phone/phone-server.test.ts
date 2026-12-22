@@ -1,96 +1,194 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
+import { openBook, type BookStorage } from './device-book';
+import { enroll, newKeys, reconnect, sealedLive, wait, type Offer } from './fake-phone';
 import { Pairing } from './pairing';
-import { PHONE_SOCKET_PATH, phoneServer, type PhoneServer } from './phone-server';
+import type { Peer } from './phone-session';
+import { phoneServer, type PhoneServer } from './phone-server';
+import { proofText } from './proof';
 
 let server: PhoneServer | null = null;
 
 afterEach(async () => {
-  await server?.disable();
+  await server?.close();
   server = null;
 });
 
-const adopted: WebSocket[] = [];
+const memory = (): BookStorage => {
+  let text: string | null = null;
 
-const started = () => {
-  server = phoneServer({ pairing: new Pairing(), adopt: (socket) => void adopted.push(socket as unknown as WebSocket), address: () => '127.0.0.1' });
-
-  return server;
+  return { read: () => text, write: (next) => void (text = next) };
 };
 
-const pair = (offer: { host: string; port: number }, token: string) =>
-  fetch(`http://${offer.host}:${offer.port}/pair`, { method: 'POST', body: JSON.stringify({ token }) });
-
-const opens = (offer: { host: string; port: number }, session: string) =>
-  new Promise<boolean>((resolve) => {
-    const socket = new WebSocket(`ws://${offer.host}:${offer.port}${PHONE_SOCKET_PATH}?session=${session}`);
-    socket.once('open', () => (socket.close(), resolve(true)));
-    socket.once('error', () => resolve(false));
+async function started(storage: BookStorage = memory()) {
+  const peers: Peer[] = [];
+  const heard: string[] = [];
+  const book = await openBook(storage);
+  server = phoneServer({
+    book,
+    pairing: new Pairing(),
+    adopt: (peer) => {
+      peers.push(peer);
+      peer.on('message', (data) => heard.push(String(data)));
+    },
+    address: () => '127.0.0.1',
+    names: () => ['ada-mac.local']
   });
 
-describe('the phone server', () => {
-  it('does not listen until the owner allows a phone', async () => {
-    expect(started().offer()).toBeNull();
+  return { server, peers, heard, book, storage };
+}
+
+const opened = async (s: Awaited<ReturnType<typeof started>>) => (await s.server.openPairing()) as Offer;
+
+describe('the phone listener', () => {
+  it('does not listen while no phone is paired and pairing is closed', async () => {
+    const s = await started();
+    await s.server.start();
+
+    expect(s.server.offer()).toBeNull();
+    expect(await fetch(`http://127.0.0.1:${s.book.port ?? 47633}/`).then(() => true, () => false)).toBe(false);
   });
 
-  it('trades the token for a session, once', async () => {
-    const offer = await started().enable();
-    const first = await pair(offer, offer.token);
-    const second = await pair(offer, offer.token);
+  it('pairs a phone once, then lets it back in by proving its key', async () => {
+    const s = await started();
+    const { live, paired } = await enroll(await opened(s));
+    live.close();
+    await live.closed;
+    const again = await reconnect(paired);
+    await again.until((heard) => heard.some((m) => m.kind === 'phone-ready'));
 
-    expect(first.status).toBe(200);
-    expect(typeof (await first.json()).session).toBe('string');
-    expect(second.status).toBe(401);
+    expect(again.heard.map((m) => m.kind)).toEqual(['phone-challenge', 'phone-ready']);
+    expect(s.server.devices()).toHaveLength(1);
+    expect(s.book.find(paired.deviceId)?.lastUsedAt).not.toBeNull();
+    again.close();
   });
 
-  it('answers the preflight of a browser pairing from another origin', async () => {
-    const offer = await started().enable();
-    const reply = await fetch(`http://${offer.host}:${offer.port}/pair`, { method: 'OPTIONS', headers: { origin: 'http://localhost:8081', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } });
+  it('refuses a second phone with the same one-time code', async () => {
+    const s = await started();
+    const offer = await opened(s);
+    await enroll(offer);
+    const second = await sealedLive(`ws://${offer.host}:${offer.port}/phone?enroll=1`, offer.hostKey, offer.hostId).catch(() => null);
 
-    expect(reply.status).toBe(204);
-    expect(reply.headers.get('access-control-allow-origin')).toBe('*');
-    expect(reply.headers.get('access-control-allow-methods')).toContain('POST');
-    expect(reply.headers.get('access-control-allow-headers')?.toLowerCase()).toContain('content-type');
+    expect(second).toBeNull();
+    expect(s.server.devices()).toHaveLength(1);
   });
 
-  it('lets the browser read the pairing reply, and nothing else', async () => {
-    const offer = await started().enable();
-    const paired = await pair(offer, offer.token);
-    const elsewhere = await fetch(`http://${offer.host}:${offer.port}/other`, { method: 'OPTIONS' });
+  it('refuses a device the host does not know', async () => {
+    const s = await started();
+    const offer = await opened(s);
+    const stranger = await reconnect({ deviceId: 'ghost', hostId: offer.hostId, hostKey: offer.hostKey, host: offer.host, port: offer.port, keys: newKeys() });
+    await stranger.until((heard) => heard.length > 0);
 
-    expect(paired.headers.get('access-control-allow-origin')).toBe('*');
-    expect(elsewhere.headers.get('access-control-allow-origin')).toBeNull();
+    expect(stranger.refusal()).toBe('unknown-device');
+    expect(s.peers).toHaveLength(0);
   });
 
-  it('takes a socket only with a session it issued', async () => {
-    const offer = await started().enable();
-    const { session } = await (await pair(offer, offer.token)).json();
+  it('refuses an answer signed with another key', async () => {
+    const s = await started();
+    const { paired } = await enroll(await opened(s));
+    const impostor = newKeys();
+    const live = await reconnect(paired, (challenge) => impostor.sign(proofText(paired.hostId, paired.deviceId, challenge)));
+    await live.until((heard) => heard.some((m) => m.kind === 'phone-refused'));
 
-    expect(await opens(offer, 'guess')).toBe(false);
-    expect(await opens(offer, session)).toBe(true);
+    expect(live.refusal()).toBe('bad-proof');
+    expect(s.peers).toHaveLength(1);
   });
 
-  it('hands the admitted socket to the editor', async () => {
-    adopted.length = 0;
-    const offer = await started().enable();
-    const { session } = await (await pair(offer, offer.token)).json();
-    await opens(offer, session);
+  it('refuses a web page: any request that carries an Origin', async () => {
+    const s = await started();
+    const offer = await opened(s);
 
-    expect(adopted).toHaveLength(1);
+    await expect(sealedLive(`ws://${offer.host}:${offer.port}/phone?enroll=1`, offer.hostKey, offer.hostId, { origin: 'http://evil.test' })).rejects.toThrow();
   });
 
-  it('closes the door when switched off', async () => {
-    const live = started();
-    const offer = await live.enable();
-    await live.disable();
+  it('refuses a name that is not this computer', async () => {
+    const s = await started();
+    const offer = await opened(s);
 
-    await expect(pair(offer, offer.token)).rejects.toThrow();
-    expect(live.offer()).toBeNull();
+    await expect(sealedLive(`ws://${offer.host}:${offer.port}/phone?enroll=1`, offer.hostKey, offer.hostId, { host: `rebind.test:${offer.port}` })).rejects.toThrow();
   });
 
-  it('refuses when no LAN address exists', async () => {
-    server = phoneServer({ pairing: new Pairing(), adopt: () => undefined, address: () => null });
+  it('answers plain http with nothing and allows no cross-origin read', async () => {
+    const s = await started();
+    const offer = await opened(s);
+    const reply = await fetch(`http://${offer.host}:${offer.port}/pair`, { method: 'POST', body: JSON.stringify({ token: offer.token }), headers: { origin: 'http://evil.test' } });
 
-    await expect(server.enable()).rejects.toThrow(/network/);
+    expect(reply.status).toBe(404);
+    expect(reply.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('refuses to enroll when pairing is closed', async () => {
+    const s = await started();
+    const offer = await opened(s);
+    await s.server.closePairing();
+    await s.server.openPairing();
+    await s.server.closePairing();
+
+    await expect(sealedLive(`ws://${offer.host}:${offer.port}/phone?enroll=1`, offer.hostKey, offer.hostId)).rejects.toThrow();
+  });
+
+  it('ends a live session at once when its phone is removed, and the key stops working', async () => {
+    const s = await started();
+    const offer = await opened(s);
+    const { live, paired } = await enroll(offer);
+    await s.server.remove(paired.deviceId);
+    await live.until((heard) => heard.some((m) => m.kind === 'phone-refused'));
+    await s.server.openPairing();
+    const retry = await reconnect(paired);
+    await retry.until((heard) => heard.some((m) => m.kind === 'phone-refused'));
+
+    expect(live.refusal()).toBe('removed');
+    expect(retry.refusal()).toBe('unknown-device');
+  });
+
+  it('stays on for a paired phone after the pairing page is closed, and off when the last one is removed', async () => {
+    const s = await started();
+    const offer = await opened(s);
+    const { paired } = await enroll(offer);
+    await s.server.closePairing();
+    const back = await reconnect(paired);
+    await back.until((heard) => heard.some((m) => m.kind === 'phone-ready'));
+    back.close();
+    await s.server.remove(paired.deviceId);
+
+    await expect(reconnect(paired)).rejects.toThrow();
+  });
+
+  it('comes back on the same port after the editor restarts, with the phone still paired', async () => {
+    const first = await started();
+    const offer = await opened(first);
+    const { paired } = await enroll(offer);
+    await first.server.close();
+    const second = await started(first.storage);
+    await second.server.start();
+    const back = await reconnect(paired);
+    await back.until((heard) => heard.some((m) => m.kind === 'phone-ready'));
+
+    expect(second.book.port).toBe(offer.port);
+    expect(back.refusal()).toBeNull();
+  });
+
+  it('hands a message to the editor once even when the phone resends it after a reconnection', async () => {
+    const s = await started();
+    const { live, paired } = await enroll(await opened(s));
+    live.say({ kind: 'ai-send', text: 'hi', cid: 'm1' });
+    await live.until((heard) => heard.some((m) => m.kind === 'phone-ack'));
+    live.close();
+    await live.closed;
+    const back = await reconnect(paired);
+    await back.until((heard) => heard.some((m) => m.kind === 'phone-ready'));
+    back.say({ kind: 'ai-send', text: 'hi', cid: 'm1' });
+    await back.until((heard) => heard.some((m) => m.kind === 'phone-ack'));
+    await wait(() => false, 5);
+
+    expect(s.heard.filter((text) => text.includes('"hi"'))).toHaveLength(1);
+  });
+
+  it('sends what the editor says to the phone, sealed', async () => {
+    const s = await started();
+    const { live } = await enroll(await opened(s));
+    s.peers[0].send(JSON.stringify({ kind: 'ai-chats', chats: [] }));
+    await live.until((heard) => heard.some((m) => m.kind === 'ai-chats'));
+
+    expect(live.heard.at(-1)).toEqual({ kind: 'ai-chats', chats: [] });
   });
 });

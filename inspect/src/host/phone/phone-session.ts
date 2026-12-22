@@ -1,0 +1,193 @@
+import { EventEmitter } from 'node:events';
+import { isHostPublicKey } from '../../../../packages/share-protocol/src/host-proof';
+import type { DeviceBook } from './device-book';
+import type { Pairing } from './pairing';
+import { proofText, proofValid, type Challenges } from './proof';
+
+export enum SessionKind {
+  Device = 'device',
+  Enroll = 'enroll'
+}
+
+enum Stage {
+  Waiting = 'waiting',
+  Open = 'open',
+  Ended = 'ended'
+}
+
+export enum Refusal {
+  UnknownDevice = 'unknown-device',
+  BadProof = 'bad-proof',
+  BadToken = 'bad-token',
+  BadKey = 'bad-key',
+  Removed = 'removed'
+}
+
+export type Where = { addresses: string[]; port: number; label: string };
+
+export type SessionDeps = { book: DeviceBook; pairing: Pairing; challenges: Challenges; where: () => Where; adopt: (peer: Peer) => void };
+
+export type SessionIo = { say: (text: string) => void; close: () => void };
+
+type Wire = { kind?: unknown; [field: string]: unknown };
+
+const DEFAULT_NAME = 'Phone';
+const NAME_LIMIT = 60;
+
+export class Peer extends EventEmitter {
+  constructor(private write: (text: string) => void) {
+    super();
+  }
+
+  send(text: string): void {
+    this.write(text);
+  }
+
+  terminate(): void {
+    this.emit('close');
+  }
+}
+
+export class PhoneSession {
+  private stage = Stage.Waiting;
+  private peer: Peer | null = null;
+  private owner: string;
+  private challenge = '';
+
+  constructor(
+    private deps: SessionDeps,
+    private mode: { kind: SessionKind; deviceId: string },
+    private io: SessionIo
+  ) {
+    this.owner = mode.deviceId;
+  }
+
+  get deviceId(): string {
+    return this.owner;
+  }
+
+  isOpen(): boolean {
+    return this.stage === Stage.Open;
+  }
+
+  start(): void {
+    if (this.mode.kind === SessionKind.Enroll) {
+      return;
+    }
+
+    if (!this.deps.book.find(this.owner)) {
+      this.refuse(Refusal.UnknownDevice);
+
+      return;
+    }
+
+    this.challenge = this.deps.challenges.issue(this.owner);
+    this.tell({ kind: 'phone-challenge', challenge: this.challenge });
+  }
+
+  async receive(message: Wire): Promise<void> {
+    if (this.stage === Stage.Ended) {
+      return;
+    }
+
+    if (this.stage === Stage.Open) {
+      this.heard(message);
+
+      return;
+    }
+
+    if (message.kind === 'phone-proof' && this.mode.kind === SessionKind.Device) {
+      await this.prove(String(message.signature ?? ''));
+
+      return;
+    }
+
+    if (message.kind === 'phone-enroll' && this.mode.kind === SessionKind.Enroll) {
+      this.enroll(message);
+    }
+  }
+
+  revoke(): void {
+    this.refuse(Refusal.Removed);
+  }
+
+  end(): void {
+    this.stage = Stage.Ended;
+    this.peer?.emit('close');
+    this.peer = null;
+  }
+
+  private tell(message: Wire): void {
+    this.io.say(JSON.stringify(message));
+  }
+
+  private refuse(reason: Refusal): void {
+    this.tell({ kind: 'phone-refused', reason });
+    this.end();
+    this.io.close();
+  }
+
+  private async prove(signature: string): Promise<void> {
+    const device = this.deps.book.find(this.owner);
+    const fresh = this.deps.challenges.consume(this.owner, this.challenge);
+    const valid = device && fresh && (await proofValid(device.publicKey, signature, proofText(this.deps.book.hostId, device.id, this.challenge)));
+    if (!valid) {
+      this.refuse(Refusal.BadProof);
+
+      return;
+    }
+
+    this.deps.book.touch(this.owner);
+    this.tell({ kind: 'phone-ready', ...this.deps.where() });
+    this.open();
+  }
+
+  private enroll(message: Wire): void {
+    const { token, name, publicKey } = message;
+    if (typeof token !== 'string' || !this.deps.pairing.redeem(token)) {
+      this.refuse(Refusal.BadToken);
+
+      return;
+    }
+
+    if (!isHostPublicKey(publicKey)) {
+      this.refuse(Refusal.BadKey);
+
+      return;
+    }
+
+    const label = typeof name === 'string' && name.trim() ? name.trim().slice(0, NAME_LIMIT) : DEFAULT_NAME;
+    const device = this.deps.book.add({ name: label, publicKey });
+    this.owner = device.id;
+    this.deps.book.touch(device.id);
+    this.tell({ kind: 'phone-enrolled', deviceId: device.id, hostId: this.deps.book.hostId, ...this.deps.where() });
+    this.open();
+  }
+
+  private open(): void {
+    this.stage = Stage.Open;
+    this.peer = new Peer((text) => this.io.say(text));
+    this.deps.adopt(this.peer);
+  }
+
+  private heard(message: Wire): void {
+    if (message.kind === 'phone-ping') {
+      this.tell({ kind: 'phone-pong' });
+
+      return;
+    }
+
+    const { cid, ...editorMessage } = message;
+    if (typeof cid !== 'string') {
+      this.peer?.emit('message', JSON.stringify(editorMessage), false);
+
+      return;
+    }
+
+    if (this.deps.book.firstDelivery(this.owner, cid)) {
+      this.peer?.emit('message', JSON.stringify(editorMessage), false);
+    }
+
+    this.tell({ kind: 'phone-ack', cid });
+  }
+}

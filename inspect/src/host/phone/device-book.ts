@@ -1,0 +1,128 @@
+import { randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { hostKeyPair, type HostKeyPair } from '../../../../packages/share-protocol/src/host-proof';
+
+const DELIVERED_KEPT = 300;
+const ID_BYTES = 16;
+const PRIVATE_FILE = 0o600;
+
+export type Device = { id: string; name: string; publicKey: string; pairedAt: number; lastUsedAt: number | null };
+
+export type BookStorage = { read: () => string | null; write: (text: string) => void };
+
+export type BookPorts = { now: () => number; random: () => string };
+
+type Saved = { hostId: string; hostKey: HostKeyPair; port: number | null; devices: Device[]; delivered: Record<string, string[]> };
+
+export const realBookPorts: BookPorts = { now: Date.now, random: () => randomBytes(ID_BYTES).toString('hex') };
+
+export const fileStorage = (path: string): BookStorage => ({
+  read: () => (existsSync(path) ? readFileSync(path, 'utf8') : null),
+  write: (text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    const partial = `${path}.tmp`;
+    writeFileSync(partial, text, { mode: PRIVATE_FILE });
+    chmodSync(partial, PRIVATE_FILE);
+    renameSync(partial, path);
+  }
+});
+
+const loaded = (storage: BookStorage): Saved | null => {
+  try {
+    const saved = JSON.parse(storage.read() ?? 'null') as Saved | null;
+
+    return saved?.hostId && saved.hostKey?.privateKey && Array.isArray(saved.devices) ? { ...saved, delivered: saved.delivered ?? {} } : null;
+  } catch {
+    return null;
+  }
+};
+
+export async function openBook(storage: BookStorage, ports: BookPorts = realBookPorts): Promise<DeviceBook> {
+  const saved = loaded(storage) ?? { hostId: ports.random(), hostKey: await hostKeyPair(), port: null, devices: [], delivered: {} };
+  const book = new DeviceBook(storage, ports, saved);
+  book.save();
+
+  return book;
+}
+
+export class DeviceBook {
+  private removals: ((id: string) => void)[] = [];
+
+  constructor(
+    private storage: BookStorage,
+    private ports: BookPorts,
+    private saved: Saved
+  ) {}
+
+  get hostId(): string {
+    return this.saved.hostId;
+  }
+
+  get hostKey(): HostKeyPair {
+    return this.saved.hostKey;
+  }
+
+  get port(): number | null {
+    return this.saved.port;
+  }
+
+  save(): void {
+    this.storage.write(JSON.stringify(this.saved));
+  }
+
+  setPort(port: number): void {
+    this.saved.port = port;
+    this.save();
+  }
+
+  devices(): Device[] {
+    return [...this.saved.devices];
+  }
+
+  find(id: string): Device | null {
+    return this.saved.devices.find((device) => device.id === id) ?? null;
+  }
+
+  add({ name, publicKey }: { name: string; publicKey: string }): Device {
+    const device: Device = { id: this.ports.random(), name, publicKey, pairedAt: this.ports.now(), lastUsedAt: null };
+    this.saved.devices.push(device);
+    this.save();
+
+    return device;
+  }
+
+  remove(id: string): void {
+    this.saved.devices = this.saved.devices.filter((device) => device.id !== id);
+    delete this.saved.delivered[id];
+    this.save();
+    this.removals.forEach((handle) => handle(id));
+  }
+
+  onRemoved(handle: (id: string) => void): void {
+    this.removals.push(handle);
+  }
+
+  touch(id: string): void {
+    const device = this.find(id);
+    if (!device) {
+      return;
+    }
+
+    device.lastUsedAt = this.ports.now();
+    this.save();
+  }
+
+  firstDelivery(id: string, messageId: string): boolean {
+    const seen = (this.saved.delivered[id] ??= []);
+    if (seen.includes(messageId)) {
+      return false;
+    }
+
+    seen.push(messageId);
+    seen.splice(0, Math.max(0, seen.length - DELIVERED_KEPT));
+    this.save();
+
+    return true;
+  }
+}
