@@ -1,0 +1,140 @@
+import type { Outbox } from './outbox';
+import { Route, type Item, type Proposal, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+
+export type SnapshotStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
+
+type Saved = { threads: Thread[]; histories: Record<string, Item[]> };
+
+const THREADS_KEPT = 30;
+const ITEMS_KEPT = 60;
+const HISTORIES_KEPT = 12;
+const UNREACHABLE = "Can't reach your computer.";
+
+export class Snapshots {
+  private writing: Promise<void> = Promise.resolve();
+
+  private constructor(
+    private store: SnapshotStore,
+    private rows: Saved
+  ) {}
+
+  static async open(store: SnapshotStore): Promise<Snapshots> {
+    try {
+      const rows = JSON.parse((await store.load()) ?? 'null') as Saved | null;
+
+      return new Snapshots(store, rows?.threads ? { threads: rows.threads, histories: rows.histories ?? {} } : { threads: [], histories: {} });
+    } catch {
+      return new Snapshots(store, { threads: [], histories: {} });
+    }
+  }
+
+  threads(): Thread[] {
+    return this.rows.threads;
+  }
+
+  history(id: string): Item[] {
+    return this.rows.histories[id] ?? [];
+  }
+
+  keepThreads(threads: Thread[]): void {
+    this.rows.threads = threads.slice(0, THREADS_KEPT);
+    this.persist();
+  }
+
+  keepHistory(id: string, items: Item[]): void {
+    const { [id]: _replaced, ...others } = this.rows.histories;
+    const recent = Object.entries(others).slice(-(HISTORIES_KEPT - 1));
+    this.rows.histories = { ...Object.fromEntries(recent), [id]: items.slice(-ITEMS_KEPT) };
+    this.persist();
+  }
+
+  saved(): Promise<void> {
+    return this.writing;
+  }
+
+  private persist(): void {
+    const text = JSON.stringify(this.rows);
+    this.writing = this.writing.then(() => this.store.save(text)).catch(() => undefined);
+  }
+}
+
+export function remembering(inner: Transport, snapshots: Snapshots): Transport {
+  return new Proxy(inner, {
+    get: (target, property, receiver) => {
+      if (property === 'listThreads') {
+        return async () => {
+          const threads = await target.listThreads();
+          snapshots.keepThreads(threads);
+
+          return threads;
+        };
+      }
+
+      if (property === 'history') {
+        return async (id: string) => {
+          const items = await target.history(id);
+          snapshots.keepHistory(id, items);
+
+          return items;
+        };
+      }
+
+      const value = Reflect.get(target, property, receiver);
+
+      return typeof value === 'function' ? value.bind(target) : value;
+    }
+  });
+}
+
+export class OfflineTransport implements Transport {
+  readonly route = Route.Host;
+
+  constructor(
+    private snapshots: Snapshots,
+    private outbox: Outbox | null
+  ) {}
+
+  async listThreads(): Promise<Thread[]> {
+    return this.snapshots.threads().map((thread) => ({ ...thread, offline: true }));
+  }
+
+  async history(threadId: string): Promise<Item[]> {
+    return this.snapshots.history(threadId);
+  }
+
+  watch(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async send(threadId: string, text: string): Promise<void> {
+    if (!this.outbox) {
+      throw new Error(UNREACHABLE);
+    }
+
+    this.outbox.add({ kind: 'ai-send', text, context: null, images: [], chat: threadId });
+  }
+
+  async start(_text?: string): Promise<string> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async proposals(): Promise<Proposal[]> {
+    return [];
+  }
+
+  async answer(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async stop(_threadId?: string): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async unqueue(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async decide(_id: string, _verdict: Verdict): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+}

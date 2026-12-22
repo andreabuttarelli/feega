@@ -46,7 +46,7 @@ export function ChatList({ selected, onPick }: { selected: string | null; onPick
               <Text style={styles.time}>{ago(item.updatedAt)}</Text>
             </View>
             <Text style={item.running ? styles.running : styles.last} numberOfLines={1}>{item.running ? 'working. ' : ''}{item.last}</Text>
-            <Text style={styles.meta}>{item.agent.toLowerCase()} · {item.project}</Text>
+            <Text style={styles.meta}>{item.agent.toLowerCase()} · {item.project}{item.offline ? ' · offline' : ''}</Text>
           </View>
         </Pressable>
       )}

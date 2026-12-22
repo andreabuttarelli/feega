@@ -10,6 +10,7 @@ export type SealableSocket = {
   readyState: number;
   send: (text: string) => void;
   close?: () => void;
+  refused?: () => boolean;
   addEventListener: (type: string, handler: (event: Event) => void) => void;
 };
 
@@ -79,6 +80,7 @@ export function sealedSocket(raw: SealableSocket, { hostKey, hostId }: { hostKey
       refused || held.length >= HELD_LIMIT || held.push(text);
     },
     close: () => raw.close?.(),
+    refused: () => refused,
     addEventListener: (type, handler) => void (handlers[type] ??= []).push(handler)
   };
 }

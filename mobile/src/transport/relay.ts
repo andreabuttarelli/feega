@@ -1,3 +1,5 @@
+import type { Authed, PhoneAuth } from './phone-auth';
+
 export enum HostKind {
   Own = 'own',
   Cloud = 'cloud'
@@ -5,7 +7,9 @@ export enum HostKind {
 
 export type Host = { id: string; name: string; kind: HostKind; online: boolean; projectId: string | null };
 
-export type SocketTarget = { url: string; headers?: Record<string, string>; seal?: { hostKey: string; hostId: string } };
+export type PhoneTarget = { auth: PhoneAuth; done: (authed: Authed, url: string) => void };
+
+export type SocketTarget = { url: string; alternates?: string[]; headers?: Record<string, string>; seal?: { hostKey: string; hostId: string }; phone?: PhoneTarget };
 
 type Reply = { ok: boolean; status: number; headers: Headers; json: () => Promise<any> };
 

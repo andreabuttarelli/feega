@@ -1,27 +1,49 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { openSocket } from './socket-link';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PairingLost, type PhoneAuth } from './phone-auth';
+import { CONNECT_TIMEOUT_MS, HEARTBEAT_MS, openSocket } from './socket-link';
 
 class FakeSocket {
-  static last: FakeSocket;
+  static all: FakeSocket[] = [];
+  static get last() {
+    return FakeSocket.all.at(-1)!;
+  }
   onopen: () => void = () => undefined;
   onerror: () => void = () => undefined;
   onclose: () => void = () => undefined;
   onmessage: (event: { data: string }) => void = () => undefined;
+  sent: any[] = [];
+  closes = 0;
   constructor(readonly url: string) {
-    FakeSocket.last = this;
+    FakeSocket.all.push(this);
   }
-  send() {}
+  send(text: string) {
+    this.sent.push(JSON.parse(text));
+  }
+  close() {
+    this.closes++;
+  }
+  hear(message: object) {
+    this.onmessage({ data: JSON.stringify(message) });
+  }
 }
 
 const original = globalThis.WebSocket;
 
+beforeEach(() => {
+  FakeSocket.all = [];
+  globalThis.WebSocket = FakeSocket as never;
+});
+
 afterEach(() => {
   globalThis.WebSocket = original;
+  vi.useRealTimers();
 });
+
+const PROVE: PhoneAuth = { kind: 'prove', deviceId: 'dev', hostId: 'host', sign: () => 'sig' };
+const READY = { kind: 'phone-ready', addresses: ['10.0.0.2'], port: 47633, label: 'Ada Mac', local: 'ada-mac.local' };
 
 describe('openSocket', () => {
   it('tells the listeners when the socket closes after it opened', async () => {
-    globalThis.WebSocket = FakeSocket as never;
     const opening = openSocket({ url: 'ws://host/phone' });
     FakeSocket.last.onopen();
     const link = await opening;
@@ -34,7 +56,6 @@ describe('openSocket', () => {
   });
 
   it('closes a link that is already closed for a late listener', async () => {
-    globalThis.WebSocket = FakeSocket as never;
     const opening = openSocket({ url: 'ws://host/phone' });
     FakeSocket.last.onopen();
     const link = await opening;
@@ -43,5 +64,106 @@ describe('openSocket', () => {
     link.closed(() => seen.push('late'));
 
     expect(seen).toEqual(['late']);
+  });
+});
+
+describe('a computer with several addresses', () => {
+  it('tries the next address when the first cannot be reached', async () => {
+    const opening = openSocket({ url: 'ws://10.0.0.2:1/phone', alternates: ['ws://ada-mac.local:1/phone'] });
+    FakeSocket.last.onerror();
+    await Promise.resolve();
+    await Promise.resolve();
+    FakeSocket.last.onopen();
+    await opening;
+
+    expect(FakeSocket.all.map((socket) => socket.url)).toEqual(['ws://10.0.0.2:1/phone', 'ws://ada-mac.local:1/phone']);
+  });
+
+  it('gives up on an address that never answers, and says it could not reach the computer', async () => {
+    vi.useFakeTimers();
+    const opening = openSocket({ url: 'ws://10.0.0.2:1/phone' });
+    const failed = expect(opening).rejects.toThrow(/reach/i);
+    await vi.advanceTimersByTimeAsync(CONNECT_TIMEOUT_MS + 1);
+
+    await failed;
+    expect(FakeSocket.last.closes).toBe(1);
+  });
+
+  it('reports the address that worked', async () => {
+    let worked = '';
+    const opening = openSocket({ url: 'ws://a/phone', alternates: ['ws://b/phone'], phone: { auth: PROVE, done: (_authed, url) => (worked = url) } });
+    FakeSocket.last.onerror();
+    await Promise.resolve();
+    await Promise.resolve();
+    FakeSocket.last.onopen();
+    FakeSocket.last.hear({ kind: 'phone-challenge', challenge: 'c' });
+    FakeSocket.last.hear(READY);
+    await opening;
+
+    expect(worked).toBe('ws://b/phone');
+  });
+});
+
+describe('a link to a paired computer', () => {
+  it('opens only once the computer accepted the key, and answers the challenge', async () => {
+    const opening = openSocket({ url: 'ws://h/phone', phone: { auth: PROVE, done: () => undefined } });
+    let opened = false;
+    void opening.then(() => (opened = true));
+    FakeSocket.last.onopen();
+    FakeSocket.last.hear({ kind: 'phone-challenge', challenge: 'c1' });
+    await Promise.resolve();
+
+    expect(opened).toBe(false);
+    expect(FakeSocket.last.sent).toEqual([{ kind: 'phone-proof', signature: 'sig' }]);
+
+    FakeSocket.last.hear(READY);
+    const link = await opening;
+
+    expect(link.acks).toBe(true);
+  });
+
+  it('fails with the reason when the computer refuses the phone', async () => {
+    const opening = openSocket({ url: 'ws://h/phone', phone: { auth: PROVE, done: () => undefined } });
+    const failed = expect(opening).rejects.toBeInstanceOf(PairingLost);
+    FakeSocket.last.onopen();
+    FakeSocket.last.hear({ kind: 'phone-refused', reason: 'removed' });
+
+    await failed;
+    expect(FakeSocket.last.closes).toBe(1);
+  });
+
+  it('notices a computer that went to sleep: no answer to the ping closes the link', async () => {
+    vi.useFakeTimers();
+    const opening = openSocket({ url: 'ws://h/phone', phone: { auth: PROVE, done: () => undefined } });
+    FakeSocket.last.onopen();
+    FakeSocket.last.hear({ kind: 'phone-challenge', challenge: 'c' });
+    FakeSocket.last.hear(READY);
+    const link = await opening;
+    const seen: string[] = [];
+    link.closed(() => seen.push('closed'));
+
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    expect(FakeSocket.last.sent.at(-1)).toEqual({ kind: 'phone-ping' });
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
+
+    expect(seen).toEqual(['closed']);
+  });
+
+  it('stays open while the computer answers', async () => {
+    vi.useFakeTimers();
+    const opening = openSocket({ url: 'ws://h/phone', phone: { auth: PROVE, done: () => undefined } });
+    FakeSocket.last.onopen();
+    FakeSocket.last.hear({ kind: 'phone-challenge', challenge: 'c' });
+    FakeSocket.last.hear(READY);
+    const link = await opening;
+    const seen: string[] = [];
+    link.closed(() => seen.push('closed'));
+
+    for (let i = 0; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+      FakeSocket.last.hear({ kind: 'phone-pong' });
+    }
+
+    expect(seen).toEqual([]);
   });
 });
