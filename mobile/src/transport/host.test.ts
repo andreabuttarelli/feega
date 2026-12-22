@@ -444,6 +444,8 @@ describe('closing the link', () => {
     new HostTransport({ ...link, close: () => void closed++ }).close();
 
     expect(closed).toBe(1);
+  });
+});
 
 describe('starting a chat with an agent of the team or a provider', () => {
   it('starts a team agent on its own provider', async () => {
