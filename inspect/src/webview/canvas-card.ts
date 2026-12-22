@@ -2,6 +2,7 @@ import type { CellSize } from './canvas-layout';
 
 export enum CardState {
   Loading = 'loading',
+  Waiting = 'waiting',
   Failed = 'failed'
 }
 

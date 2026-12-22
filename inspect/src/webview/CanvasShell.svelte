@@ -129,6 +129,8 @@
   let navigations = 0;
   let queue: Promise<void> = Promise.resolve();
 
+  const stateOf = (key: string) => (cannotRender(key) ? CardState.Failed : mounted.has(key) ? CardState.Loading : CardState.Waiting);
+
   const labels = $derived(labelMetrics(view.scale, 0));
   const imageOf = (key: string) => (snapshots ? snapshots[key]?.url : shots[key]);
   const trusted = (key: string) => imageOf(key) !== undefined && !refreshing.includes(key);
@@ -754,7 +756,7 @@
       <div class="frame" class:snug style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-testid="canvas-frame" data-key={frame.key} data-live={live.includes(frame.key)} data-rendered={!cannotRender(frame.key)} data-snap={Boolean(imageOf(frame.key))}>
         {#if titleRow}<div class="frame-label row" data-testid="frame-title">{@render titleRow(frame)}</div>{:else}<span class="frame-label" class:onhover={frameLabels === 'hover'} class:grab={onlabeldown !== undefined} data-testid="frame-title" onpointerdown={(e) => onlabeldown?.(frame, e)}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>{/if}
         {#if imageOf(frame.key)}<img class="shot" class:refreshing={revalidating(frame)} src={imageOf(frame.key)} alt="" draggable="false" decoding="async" />{#if revalidating(frame)}<span class="refreshing-badge" data-testid="canvas-refreshing" role="status" aria-label="Updating picture"></span>{/if}{:else}
-          <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={cannotRender(frame.key) ? CardState.Failed : CardState.Loading}>{@render card(frame, cannotRender(frame.key) ? CardState.Failed : CardState.Loading, reasons[frame.key] ?? '')}</div>
+          <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={stateOf(frame.key)}>{@render card(frame, stateOf(frame.key), reasons[frame.key] ?? '')}</div>
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
@@ -957,7 +959,8 @@
     right: 0;
   }
 
-  .card[data-state='loading']:not([data-covered='true']) {
+  .card[data-state='loading']:not([data-covered='true']),
+  .card[data-state='waiting'] {
     background:
       linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ui-text) 7%, transparent) 50%, transparent 70%) 0 0 / 200% 100%,
       linear-gradient(var(--skeleton), var(--skeleton)) 8% 7% / 18% 3% no-repeat,
@@ -966,6 +969,9 @@
       linear-gradient(var(--skeleton), var(--skeleton)) 8% 48% / 84% 24% no-repeat,
       linear-gradient(var(--skeleton), var(--skeleton)) 8% 78% / 40% 4% no-repeat,
       linear-gradient(var(--skeleton), var(--skeleton)) 8% 86% / 54% 4% no-repeat;
+  }
+
+  .card[data-state='loading']:not([data-covered='true']) {
     animation: shimmer 1.4s linear infinite;
   }
 
