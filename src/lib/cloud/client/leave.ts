@@ -13,10 +13,10 @@ export enum Ask {
 type Words = { go: string; pending: string; clean: string };
 
 const WORDS: Record<Leaving, Words> = {
-  [Leaving.Projects]: { go: 'Leave anyway', pending: 'Your changes in this session are not saved. If you leave, they are lost.', clean: 'Back to your projects.' },
+  [Leaving.Projects]: { go: 'Leave anyway', pending: 'Changes made since the last save are not on GitHub yet. If you leave now, they can be lost.', clean: 'Back to your projects.' },
   [Leaving.Reboot]: {
     go: 'Reboot anyway',
-    pending: 'Rebooting restarts the VM from the repository. What you saved stays, your changes that are not saved are lost.',
+    pending: 'Rebooting restarts the VM from what was last saved. Changes made since then can be lost.',
     clean: 'Rebooting restarts the VM from the repository. Nothing is waiting to be saved.'
   }
 };
