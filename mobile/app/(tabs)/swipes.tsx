@@ -1,6 +1,6 @@
 import { Check, Clock, Pencil, Undo2, X } from 'lucide-react-native';
-import { useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../../src/app-state';
 import { Column } from '../../src/layout';
@@ -12,7 +12,7 @@ import { Centered } from '../../src/ui/Centered';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { EmptyState } from '../../src/ui/kit/States';
-import { useDeck } from '../../src/ui/DeckProvider';
+import { UNDO_WINDOW_MS, useDeck } from '../../src/ui/DeckProvider';
 import { SwipeCard, type CardHandle } from '../../src/ui/SwipeCard';
 import { Button, ButtonLook } from '../../src/ui/Button';
 import { TweakSheet } from '../../src/ui/TweakSheet';
@@ -23,6 +23,16 @@ const ICON = 22;
 const MIN_TO_DEFER = 2;
 const ACTION_SIZE = 56;
 const PRIMARY_SIZE = 56;
+
+function Countdown() {
+  const left = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.timing(left, { toValue: 0, duration: UNDO_WINDOW_MS, easing: Easing.linear, useNativeDriver: false }).start();
+  }, [left]);
+
+  return <Animated.View style={[styles.countdown, { width: left.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />;
+}
 
 export default function Swipes() {
   const { connected } = useApp();
@@ -51,6 +61,7 @@ export default function Swipes() {
             </View>
             {deck.canUndo ? (
               <Pressable style={styles.undo} onPress={() => (feel(Feel.Select), deck.undo())} accessibilityRole="button" accessibilityLabel="Undo">
+                <Countdown key={done} />
                 <Undo2 size={14} color={color.text} />
                 <Text style={styles.undoText}>Undo</Text>
               </Pressable>
@@ -125,7 +136,8 @@ const styles = StyleSheet.create({
   round: { width: PRIMARY_SIZE, height: PRIMARY_SIZE, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.card },
   primary: { flex: 1, height: PRIMARY_SIZE, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s2, borderRadius: radius.full, backgroundColor: color.primary },
   primaryText: { ...type.label, color: color.primaryInk },
-  undo: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.dialog },
+  countdown: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: color.lineStrong },
+  undo: { overflow: 'hidden', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s4, borderRadius: radius.full, backgroundColor: color.dialog },
   undoText: type.small,
   trouble: { minHeight: 44, justifyContent: 'center', paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.statusBg },
   troubleText: { ...type.small, color: color.statusInk }

@@ -147,8 +147,8 @@ export function ChatList({ selected, onPick, header }: Props) {
                 <Avatar name={who.seed} size={AVATAR} />
                 <View style={styles.body}>
                   <View style={styles.top}>
-                    {unread && <View style={styles.dot} accessibilityLabel="Unread" />}
                     <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
+                    {unread && <View style={styles.dot} accessibilityLabel="Unread" />}
                     <Text style={styles.time}>{ageOf(item.updatedAt, Date.now())}</Text>
                   </View>
                   <Text style={status === ChatStatus.Idle ? styles.last : styles.running} numberOfLines={1}>{status === ChatStatus.Idle ? '' : `${LABEL[status]}. `}{relativeTo(item.cwd, item.last)}</Text>
@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.s3, paddingVertical: space.s3, minHeight: TAP + space.s8, backgroundColor: color.panel },
   body: { flex: 1, gap: space.s1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  dot: { width: space.s2, height: space.s2, borderRadius: radius.full, backgroundColor: color.online },
+  dot: { marginLeft: space.s2, width: space.s2, height: space.s2, borderRadius: radius.full, backgroundColor: color.online },
   title: { ...type.body, fontFamily: face.strong, flex: 1 },
   time: { ...type.small, color: color.text3 },
   last: { ...type.body, color: color.text2 },

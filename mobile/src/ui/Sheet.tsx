@@ -28,7 +28,7 @@ export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children
                 <ChevronLeft size={20} color={color.text2} />
               </Pressable>
             )}
-            <Text style={styles.title} numberOfLines={1}>{title}</Text>
+            <Text style={styles.title} numberOfLines={1}>{title.toLowerCase()}</Text>
             <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
               <X size={18} color={color.text2} />
             </Pressable>

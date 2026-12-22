@@ -15,8 +15,10 @@ type Deps = {
   onChange: (card: DeckCard) => void;
 };
 
-export function heldPort({ windowMs, send, onTrouble, onChange }: Deps): DeckPort {
-  const held = new Map<string, ReturnType<typeof setTimeout>>();
+export type HeldPort = DeckPort & { cancelAll: () => string[] };
+
+export function heldPort({ windowMs, send, onTrouble, onChange }: Deps): HeldPort {
+  const held = new Map<string, { timer: ReturnType<typeof setTimeout>; members: string[] }>();
 
   const sendAll = (card: DeckCard, verdict: Verdict) => {
     held.delete(card.id);
@@ -27,22 +29,29 @@ export function heldPort({ windowMs, send, onTrouble, onChange }: Deps): DeckPor
     run: async (card, decision): Promise<Outcome> => {
       const verdict = VERDICT_OF[decision];
       if (verdict) {
-        held.set(card.id, setTimeout(() => sendAll(card, verdict), windowMs));
+        held.set(card.id, { timer: setTimeout(() => sendAll(card, verdict), windowMs), members: card.members });
       }
 
       return { ok: true };
     },
     revert: async (card): Promise<Outcome> => {
-      const timer = held.get(card.id);
-      if (!timer) {
+      const entry = held.get(card.id);
+      if (!entry) {
         return { ok: false, reason: SENT_OUT };
       }
 
-      clearTimeout(timer);
+      clearTimeout(entry.timer);
       held.delete(card.id);
 
       return { ok: true };
     },
-    change: onChange
+    change: onChange,
+    cancelAll: () => {
+      const ids = [...held.values()].flatMap((entry) => entry.members);
+      held.forEach((entry) => clearTimeout(entry.timer));
+      held.clear();
+
+      return ids;
+    }
   };
 }

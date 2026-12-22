@@ -30,7 +30,7 @@ const NOTES: Partial<Record<PaywallView, string>> = {
   [PaywallView.ManagedInStore]: 'Your team has a credit plan from the App Store.',
   [PaywallView.SignInToBuy]: 'Sign in to subscribe. Only a team owner can buy a plan.',
   [PaywallView.OwnerOnly]: 'Only the team owner can buy a credit plan. Ask them.',
-  [PaywallView.Hidden]: 'Credit plans are not available right now.'
+  [PaywallView.Hidden]: 'Credit plans are not available right now. Your computer stays free: chats, swipes and your own agents keep working without credits.'
 };
 
 const labelOf = (item: PurchasesPackage) => CREDITS_OF_PACKAGE[item.identifier] ?? { name: item.product.title, credits: '' };
