@@ -8,7 +8,7 @@
 - Agents ask before working alone, remember in plain Markdown, and answer while subagents work
 - Routines run an agent on a schedule, a webhook or a GitHub event
 - Agents build tools, dashboards, pages and Data views for your project
-- Chat with your agents on Telegram, or from the Feega app on your phone
+- Chat with your agents on Telegram
 
 ### Boards
 - Boards hold notes, images, links, graphic frames and live app views, saved as files in your project
@@ -22,13 +22,10 @@
 - A failed save puts every file back, and a text edit is refused if the source changed while you typed
 - Swipe to accept or discard proposals, and undo either
 
-### Hosts and phone
+### Hosts
 - Run Feega as a host on any computer with Node, on your own relay if you like
-- Pair your phone, chat, review runs and send pictures from it
-- The computer stays awake while an agent works
 
-### Account and Cloud
-- Buy credits or take a monthly plan, and Cloud machines use credits by the minute
+### Account
 - Older accounts confirm their email at sign-in
 - Export my data now covers Studios, drafts, shares, hosts and Cloud sessions
 
