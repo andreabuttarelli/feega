@@ -2290,3 +2290,7 @@ compare la pagina col testid dell'editor.
 ### Driving the app socket from Node: `ws` rejects the React Native constructor
 
 **Signal:** `An invalid or duplicated subprotocol was specified` when `mobile/src/transport/socket-link.ts` opens a socket under `ws`. **Cause:** the app calls `new WebSocket(url, null, { headers })`; `ws` reads `null` as a protocol. **Move:** in the test, subclass `ws` and pass `protocols ?? []` (see `relay/e2e/owner-chat.e2e.test.ts`). Also: `expo/tsconfig.base` is missing without `mobile/node_modules`, so Vitest from `relay/` needs `oxc: { tsconfig: false }`.
+
+### A board "at rest" still burns a core: look at the launcher and the rail first
+
+**Signal:** `ps` shows 90-120% CPU for an editor with a board open and nothing moving, mostly in `cli.cjs` (the launcher), the rest in renderer and GPU. **Cause:** the component scan built a new `Scopes` per component and re-resolved every import (80 s of one core on landing); `AgentRail` faces looped `requestAnimationFrame` forever; skeleton cards for frames not yet loading ran an infinite `shimmer`; board views never received `REST`. **Move:** profile every process before touching the webview; one `Scopes` per scan; `still` on idle faces; shimmer only while `loading`; boards post `REST` through `restsNow`. Test: `desktop/test/boards-rest.mts`.

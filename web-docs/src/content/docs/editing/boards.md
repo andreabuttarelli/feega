@@ -104,6 +104,7 @@ An app view is the running app on the board, in a specific state: a page on a de
 - **Use the app** lets you click inside the view like in Play. **Save this state** records the steps, and **Reset** goes back to the saved state.
 - The state lives in its own file under the board: route, device, scroll (the page and inner scrollers) and steps (click, fill, select, hover).
 - While a view replays its steps, the last picture stays on screen.
+- A view you have not selected, hovered or started using rests: its animations pause and its animation frames hold, so a board with nothing moving costs almost no CPU. It wakes the moment you touch it. Every view rests while you pan or zoom.
 - If a step cannot run because the app changed, the view names that step and keeps the last good picture.
 - A step that submits a form, or whose label deletes or pays, is never replayed by itself. The view stops before it and offers **Run it**.
 - Replay works with the `feega-source-map` plugin your project already has. On Vite projects Feega runs its own bridge in place of the plugin's, so there is nothing to update.
