@@ -11,6 +11,8 @@ No model runs for this. The greeting comes from files on your computer, and you 
 
 ## Pick what you want to do
 
+Six tiles, two by two, each with an icon, a name and one line.
+
 **Surprise me** starts at once. Feego makes a board of posts in your style, then the one other thing that fits your project most: a map when there are many pages, a table when there are data files. It says why in one sentence.
 
 Or pick one or more of the others, or write to Feego in your own words. The numbers 1 to 6 on the keyboard pick them too.
