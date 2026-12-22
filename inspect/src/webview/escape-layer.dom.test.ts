@@ -26,6 +26,15 @@ describe('escape layer', () => {
     expect(escapeHeldByLayer(escape)).toBe(true);
   });
 
+  it('an open menu holds Escape, so closing it does not also leave the page', () => {
+    document.body.innerHTML = '<div role="menu"></div>';
+    const escape = keydown('Escape');
+
+    noteEscape(escape);
+
+    expect(escapeHeldByLayer(escape)).toBe(true);
+  });
+
   it('senza popover Escape passa', () => {
     const escape = keydown('Escape');
 
