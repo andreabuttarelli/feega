@@ -15,6 +15,7 @@ import { planLedger } from '$lib/server/ai-credits/ledger-db';
 import { reconcilePaidCheckouts } from '$lib/server/ai-credits/paid-checkouts';
 import { closeStaleHolds } from '$lib/server/ai-credits/stale-holds';
 import { reconcilePlanInvoices } from '$lib/server/ai-credits/paid-plans';
+import { grantYearlyMonths } from '$lib/server/subscription/yearly-credits-db';
 
 const USE_PATH = 'src/routes/api/v1/billing/seats/reconcile';
 const HTTP_BAD_GATEWAY = 502;
@@ -57,11 +58,12 @@ export const GET: RequestHandler = async ({ request, url }) => {
   }
 
   const signals = await processSignals(signalStore(db), signalEffects(db, url, aiOffered(env) ? planLedger().grantMonthly : null));
+  const yearly = aiOffered(env) ? await grantYearlyMonths(db, planLedger().grantMonthly, Date.now()).catch(() => -1) : 0;
   const notices = aiOffered(env) ? await sendCreditNotices(creditNoticePort(db, planLedger()), Date.now()).catch(() => -1) : 0;
   const credits = await reconcilePaidCheckouts();
   const plans = await reconcilePlanInvoices(db);
   const holds = await closeStaleHolds();
   const broken = failed.length > 0 || 'error' in credits || 'error' in plans || 'error' in holds;
 
-  return json({ checked: (data ?? []).length, outcomes, failed, signals, notices, credits, plans, holds }, { status: broken ? HTTP_BAD_GATEWAY : 200 });
+  return json({ checked: (data ?? []).length, outcomes, failed, signals, yearly, notices, credits, plans, holds }, { status: broken ? HTTP_BAD_GATEWAY : 200 });
 };

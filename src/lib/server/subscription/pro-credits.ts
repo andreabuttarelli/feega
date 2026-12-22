@@ -30,3 +30,38 @@ export async function grantProCredits(grant: MonthlyGrant, input: Input): Promis
 
   return proGrant ? grant(input.orgId, proGrant.credits, proGrant.key, proGrant.periodEnd, proGrant.periodKey) : false;
 }
+
+type YearInput = { orgId: string; editors: number; periodEnd: Date; nowMs: number };
+
+const MONTHS_PER_YEAR = 12;
+
+function monthsInto(periodEnd: Date, nowMs: number): number {
+  const start = new Date(periodEnd);
+  start.setUTCFullYear(start.getUTCFullYear() - 1);
+  const now = new Date(nowMs);
+  const months = (now.getUTCFullYear() - start.getUTCFullYear()) * MONTHS_PER_YEAR + now.getUTCMonth() - start.getUTCMonth();
+  const reached = new Date(start);
+  reached.setUTCMonth(start.getUTCMonth() + months);
+
+  return reached.getTime() > nowMs ? months - 1 : months;
+}
+
+export function monthOfYearGrantOf({ orgId, editors, periodEnd, nowMs }: YearInput): ProGrant | null {
+  if (editors <= 0 || nowMs >= periodEnd.getTime()) {
+    return null;
+  }
+
+  const month = monthsInto(periodEnd, nowMs);
+  const opens = new Date(periodEnd);
+  opens.setUTCFullYear(opens.getUTCFullYear() - 1);
+  opens.setUTCMonth(opens.getUTCMonth() + month + 1);
+  const periodKey = `${PRO_KEY_PREFIX}${orgId}:${periodEnd.getTime()}:m${month}`;
+
+  return { credits: editors * PRO_CREDITS_PER_EDITOR, key: `${periodKey}:e${editors}`, periodKey, periodEnd: new Date(Math.min(opens.getTime(), periodEnd.getTime())) };
+}
+
+export async function grantYearMonth(grant: MonthlyGrant, input: YearInput): Promise<boolean> {
+  const proGrant = monthOfYearGrantOf(input);
+
+  return proGrant ? grant(input.orgId, proGrant.credits, proGrant.key, proGrant.periodEnd, proGrant.periodKey) : false;
+}

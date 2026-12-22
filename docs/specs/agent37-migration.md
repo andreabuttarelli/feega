@@ -261,7 +261,7 @@ Do it in this order. Each step names how to check it and how to go back.
    4. `20261222150000_cloud_saved_work_alert.sql`;
    5. `20261222160000_cloud_saved_work_copy_state.sql`;
    6. `20261222170000_cloud_saved_work_warned.sql`;
-   7. the credits migrations, in this order: `20261220120000_feega_ai_credits.sql`, `20261222145000_feega_ai_credit_holds.sql`, `20261223120000_feega_monthly_credits.sql`, `20261223130000_feega_addon_subscriptions.sql`, `20261223140000_feega_machine_charges.sql`, `20261224100000_credits_by_period.sql`.
+   7. the credits migrations, in this order: `20261220120000_feega_ai_credits.sql`, `20261222145000_feega_ai_credit_holds.sql`, `20261223120000_feega_monthly_credits.sql`, `20261223130000_feega_addon_subscriptions.sql`, `20261223140000_feega_machine_charges.sql`, `20261224100000_credits_by_period.sql`, `20261224110000_store_credits_by_period.sql`.
    Back: the new tables and columns are unused while the variables below are unset; do not drop them.
 3. **Bucket**: confirm `cloud-work-archives` exists and is private (Supabase dashboard, Storage). Check: an unsigned URL answers 400/403.
 4. **Agent37 workspace**: dedicated for production, automatic top-up off, a balance of a few days of expected spend.

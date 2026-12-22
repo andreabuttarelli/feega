@@ -31,6 +31,7 @@ const SUBSCRIPTION_READERS: Record<string, Means> = {
   'src/lib/server/subscription/stripe-subscription.ts': Means.Pro,
   'src/lib/server/ai-credits/addon-store.ts': Means.CreditsOnly,
   'src/lib/server/subscription/signals-db.ts': Means.CreditsOnly,
+  'src/lib/server/subscription/yearly-credits-db.ts': Means.Pro,
   'src/lib/server/settings/pages/billing.ts': Means.CreditsOnly,
   'src/routes/api/v1/me/credits/+server.ts': Means.CreditsOnly,
   'src/routes/api/v1/billing/credit-plan/+server.ts': Means.CreditsOnly,
