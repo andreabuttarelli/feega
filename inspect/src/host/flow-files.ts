@@ -4,7 +4,7 @@ import { plainName } from './plain-name';
 import { writeAtomic } from './settings-safe/atomic-write';
 import { pictureFault } from './picture-check';
 import { flowLayoutFile, parseFlowLayout, serializeFlowLayout, type FlowLayout } from './flow-layout-file';
-import { flowFile, notesFile, parseFlow, parseNotes, serializeFlow, serializeNotes, stepWithoutPicture, type Flow, type FlowImage, type LoadedFlow, type Note } from './flow-record';
+import { flowFile, parseFlow, serializeFlow, stepWithoutPicture, type Flow, type FlowImage, type LoadedFlow } from './flow-record';
 
 const FLOWS_DIR = join('.feega', 'flows');
 const DATA_URL = /^data:[^;]+;base64,/;
@@ -76,12 +76,6 @@ export async function loadFlows(root: string, cached?: CachedPicture): Promise<L
   }
 
   return loaded;
-}
-
-export const saveNotes = (root: string, notes: Note[]) => write(join(root, notesFile()), serializeNotes(notes));
-
-export async function loadNotes(root: string): Promise<Note[]> {
-  return parseNotes((await readText(join(root, notesFile()))) ?? '');
 }
 
 export const saveLayout = (root: string, layout: FlowLayout) => write(join(root, flowLayoutFile()), serializeFlowLayout(layout));
