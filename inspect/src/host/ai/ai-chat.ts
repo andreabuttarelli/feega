@@ -38,6 +38,7 @@ import { RECHECK_MS } from './sdk-update';
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
+const HOST_RESTARTED_NOTE = 'Interrupted: the host restarted while the agent was working. The turn was not started again.';
 const TITLE_MAX = 40;
 const LAST_LINE_MAX = 120;
 const NOT_IN_CHAT = 'This tool works only inside a Feega agent chat.';
@@ -1498,6 +1499,10 @@ export function aiChat(deps: AiChatDeps) {
     for (const meta of found.finished) {
       const chat = chats.get(meta.chat);
       chat ? await reattachFinished(chat) : deps.detached.collect(meta.chat, 0);
+    }
+    for (const meta of found.interrupted) {
+      const chat = chats.get(meta.chat);
+      chat && (chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: HOST_RESTARTED_NOTE }]);
     }
     for (const chat of chats.values()) {
       !chat.live && (await settleRun(chat));

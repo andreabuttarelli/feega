@@ -20,6 +20,7 @@ export type RunHost = {
 };
 
 export type RunsDeps = {
+  alive?: (chat: string) => boolean;
   host?: RunHost;
   store?: RunStore;
   branch?: () => Promise<string | null>;
@@ -37,14 +38,16 @@ const NUL = 0;
 const TITLE_MAX = 72;
 const COMMIT_SUBJECT_MAX = 72;
 const IGNORED_SHOWN = 3;
-const NOT_REVIEWABLE: RunStatus[] = [RunStatus.Working, RunStatus.Applying];
+const NOT_REVIEWABLE: RunStatus[] = [RunStatus.Working, RunStatus.Applying, RunStatus.Interrupted];
+const INTERRUPTED_NOTE = 'The host restarted while the agent was working. Nothing was started again.';
 
 const RESTORED_AS: Record<RunStatus, RunStatus> = {
   [RunStatus.Working]: RunStatus.Working,
   [RunStatus.Review]: RunStatus.Review,
   [RunStatus.Applying]: RunStatus.Review,
   [RunStatus.Conflict]: RunStatus.Review,
-  [RunStatus.Failed]: RunStatus.Failed
+  [RunStatus.Failed]: RunStatus.Failed,
+  [RunStatus.Interrupted]: RunStatus.Interrupted
 };
 
 const titleOf = (prompt: string): string => {
@@ -126,8 +129,9 @@ export function agentRuns(deps: RunsDeps) {
   };
 
   async function adopted(saved: SavedRun): Promise<Row> {
-    const status = RESTORED_AS[saved.status];
-    const row: Row = { checkout: saved.checkout, view: { id: saved.id, chat: saved.chat, agent: saved.agent, branch: saved.checkout.branch, prompt: saved.prompt, status, summary: saved.summary, plan: saved.plan, files: [], conflicts: [], note: saved.note, pr: saved.pr } };
+    const lost = saved.status === RunStatus.Working && deps.alive?.(saved.chat) === false;
+    const status = lost ? RunStatus.Interrupted : RESTORED_AS[saved.status];
+    const row: Row = { checkout: saved.checkout, view: { id: saved.id, chat: saved.chat, agent: saved.agent, branch: saved.checkout.branch, prompt: saved.prompt, status, summary: saved.summary, plan: saved.plan, files: [], conflicts: [], note: lost ? INTERRUPTED_NOTE : saved.note, pr: saved.pr } };
     if (status !== RunStatus.Review) {
       return row;
     }

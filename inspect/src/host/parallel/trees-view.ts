@@ -21,7 +21,8 @@ const PHASES: Record<RunStatus, RunPhase> = {
   [RunStatus.Review]: RunPhase.Review,
   [RunStatus.Applying]: RunPhase.Other,
   [RunStatus.Conflict]: RunPhase.Other,
-  [RunStatus.Failed]: RunPhase.Other
+  [RunStatus.Failed]: RunPhase.Other,
+  [RunStatus.Interrupted]: RunPhase.Other
 };
 
 const lines = (out: string) => out.split('\n').map((line) => line.trim()).filter(Boolean);

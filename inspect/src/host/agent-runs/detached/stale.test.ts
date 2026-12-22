@@ -34,6 +34,24 @@ describe('cleaning up runs on startup', () => {
     expect([files.socket, files.log, files.meta, files.spec].some((path) => existsSync(path))).toBe(false);
   });
 
+  it('lists a dead supervisor that died mid-turn as interrupted, and one that finished as neither', () => {
+    const dir = dirOf();
+    plant(dir, { chat: 'cut', phase: RunPhase.Working });
+    plant(dir, { chat: 'done', phase: RunPhase.Idle, endedAt: NOW - 1 });
+
+    const survey = sweepRuns(dir, deps);
+
+    expect(survey.interrupted.map((each) => each.chat)).toEqual(['cut']);
+    expect(survey.finished.map((each) => each.chat)).toEqual(['done']);
+  });
+
+  it('does not list a run that ended long ago as interrupted', () => {
+    const dir = dirOf();
+    plant(dir, { phase: RunPhase.Idle, endedAt: NOW - RETAIN_MS - 1 });
+
+    expect(sweepRuns(dir, deps).interrupted).toEqual([]);
+  });
+
   it('leaves a live supervisor alone and lists it', () => {
     const dir = dirOf();
     const files = plant(dir, { pid: ALIVE });

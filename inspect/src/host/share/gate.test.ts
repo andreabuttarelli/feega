@@ -20,6 +20,14 @@ describe('editGate', () => {
     }
   });
 
+  it('says why a viewer and an editor cannot run an agent on the host', () => {
+    const gate = editGate();
+    const run = { kind: ToHost.AiSend, text: 'go', context: null, images: [] };
+
+    expect(gate.check(viewer, run)).toEqual({ ok: false, reason: 'viewers cannot run agents' });
+    expect(gate.check(ada, run)).toEqual({ ok: false, reason: 'only the owner runs agents on this host' });
+  });
+
   it('knows only the kinds it lists, never the names every object has', () => {
     const gate = editGate();
 

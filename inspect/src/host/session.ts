@@ -592,6 +592,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), warm.listed(warmable(runs)), showWarm(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
         make: (project, publish) =>
           agentRuns({
+            alive: (chat) => detached?.survey().live.some((meta) => meta.chat === chat) ?? false,
             worktrees: worktreesAt(project),
             store: platform.runsDir ? fileRunStore(platform.runsDir, project) : undefined,
             host: ghHost(project),
