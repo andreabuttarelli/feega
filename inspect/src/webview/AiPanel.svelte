@@ -128,8 +128,8 @@
   const COPIED_MS = 1200;
   const STATUS_AVATAR_PX = 18;
   const FALLBACK_AGENT = 'agent';
-  const QUEUED_NEXT_STEP = 'Sending at next step…';
-  const QUEUED_NEXT_TURN = 'Queued';
+  const QUEUED_NEXT_STEP = 'Next';
+  const QUEUED_NEXT_TURN = 'Next';
 
   function copyCode(event: MouseEvent) {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-copy]');
