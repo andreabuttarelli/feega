@@ -26,16 +26,17 @@ async function setup() {
   const challenges = new Challenges({ now: () => 5, random: () => `chal${++n}` });
   const sent: any[] = [];
   const adopted: Peer[] = [];
+  const refused: string[] = [];
   let closed = 0;
 
   const session = (kind: SessionKind, deviceId = '') =>
     new PhoneSession(
-      { book, pairing, challenges, where: () => ({ addresses: ['10.0.0.2'], port: 47633, label: 'Ada Mac' }), adopt: (peer) => void adopted.push(peer) },
+      { book, pairing, challenges, where: () => ({ addresses: ['10.0.0.2'], port: 47633, label: 'Ada Mac', local: 'ada-mac.local' }), adopt: (peer) => void adopted.push(peer), refuse: (kind) => void refused.push(kind) },
       { kind, deviceId },
       { say: (text) => void sent.push(JSON.parse(text)), close: () => void closed++ }
     );
 
-  return { book, pairing, challenges, sent, adopted, session, closed: () => closed };
+  return { book, pairing, challenges, sent, adopted, refused, session, closed: () => closed };
 }
 
 const authed = async (s: Awaited<ReturnType<typeof setup>>) => {
@@ -172,6 +173,47 @@ describe('a phone session', () => {
     await second.receive({ kind: 'ai-send', text: 'hello', cid: 'm1' });
 
     expect(heard).toEqual([]);
+  });
+
+  it('forgets the phone when the phone asks to leave', async () => {
+    const s = await setup();
+    const { session, device } = await authed(s);
+    await session.receive({ kind: 'phone-unpair' });
+
+    expect(s.book.find(device.id)).toBeNull();
+    expect(s.closed()).toBe(1);
+  });
+
+  it('refuses a message kind that is not on the phone list, and logs it', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    const heard: string[] = [];
+    s.adopted[0].on('message', (data) => heard.push(String(data)));
+    await session.receive({ kind: 'git-push', cid: 'g1' });
+    await session.receive({ kind: 'ai-list' });
+
+    expect(heard.map((text) => JSON.parse(text).kind)).toEqual(['ai-list']);
+    expect(s.refused).toEqual(['git-push']);
+  });
+
+  it('keeps editor-only kinds off the phone until the editor set is granted', async () => {
+    const s = await setup();
+    await authed(s);
+    s.adopted[0].send('{"kind":"files-changed"}');
+    s.adopted[0].send('{"kind":"ai-chats","chats":[]}');
+
+    expect(s.sent.at(-1)).toEqual({ kind: 'ai-chats', chats: [] });
+    expect(s.sent.some((m) => m.kind === 'files-changed')).toBe(false);
+  });
+
+  it('gives a removed phone nothing', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    session.revoke();
+    const before = s.sent.length;
+    s.adopted[0].send('{"kind":"ai-chats","chats":[]}');
+
+    expect(s.sent).toHaveLength(before);
   });
 
   it('answers a ping', async () => {

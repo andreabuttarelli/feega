@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { isHostPublicKey } from '../../../../packages/share-protocol/src/host-proof';
 import type { DeviceBook } from './device-book';
 import type { Pairing } from './pairing';
+import { phoneMayHear, phoneMaySay } from './phone-standing';
 import { proofText, proofValid, type Challenges } from './proof';
 
 export enum SessionKind {
@@ -23,9 +24,9 @@ export enum Refusal {
   Removed = 'removed'
 }
 
-export type Where = { addresses: string[]; port: number; label: string };
+export type Where = { addresses: string[]; port: number; label: string; local: string };
 
-export type SessionDeps = { book: DeviceBook; pairing: Pairing; challenges: Challenges; where: () => Where; adopt: (peer: Peer) => void };
+export type SessionDeps = { book: DeviceBook; pairing: Pairing; challenges: Challenges; where: () => Where; adopt: (peer: Peer) => void; refuse?: (kind: string) => void };
 
 export type SessionIo = { say: (text: string) => void; close: () => void };
 
@@ -108,7 +109,7 @@ export class PhoneSession {
   }
 
   revoke(): void {
-    this.refuse(Refusal.Removed);
+    this.stage !== Stage.Ended && this.refuse(Refusal.Removed);
   }
 
   end(): void {
@@ -166,13 +167,35 @@ export class PhoneSession {
 
   private open(): void {
     this.stage = Stage.Open;
-    this.peer = new Peer((text) => this.io.say(text));
+    this.peer = new Peer((text) => this.stage === Stage.Open && this.mayHear(text) && this.io.say(text));
     this.deps.adopt(this.peer);
+  }
+
+  private mayHear(text: string): boolean {
+    try {
+      return phoneMayHear(JSON.parse(text).kind);
+    } catch {
+      return false;
+    }
   }
 
   private heard(message: Wire): void {
     if (message.kind === 'phone-ping') {
       this.tell({ kind: 'phone-pong' });
+
+      return;
+    }
+
+    if (message.kind === 'phone-unpair') {
+      this.end();
+      this.io.close();
+      this.deps.book.remove(this.owner);
+
+      return;
+    }
+
+    if (!phoneMaySay(message.kind)) {
+      this.deps.refuse?.(String(message.kind));
 
       return;
     }

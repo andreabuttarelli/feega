@@ -75,13 +75,13 @@ export function phoneServer(ports: PhonePorts): PhoneServer {
   let bound = 0;
   let expiry: NodeJS.Timeout | null = null;
 
-  const where = () => ({ addresses: addresses(), port: bound, label: label() });
+  const where = () => ({ addresses: addresses(), port: bound, label: label(), local: names().at(-1) ?? '' });
 
   const serve = (socket: WebSocket, request: IncomingMessage) => {
     const wire = sealedWire({ identity: ports.book.hostKey, hostId: ports.book.hostId });
     const send = (text: string) => socket.readyState === SOCKET_OPEN && socket.send(text);
     const session: PhoneSession = new PhoneSession(
-      { book: ports.book, pairing: ports.pairing, challenges, where, adopt: ports.adopt },
+      { book: ports.book, pairing: ports.pairing, challenges, where, adopt: ports.adopt, refuse: (kind) => console.warn(`feega: phone message refused: ${kind}`) },
       modeOf(request),
       { say: (text) => wire.toVisitor(text, send), close: () => void setTimeout(() => socket.close(), CLOSE_AFTER_REFUSAL_MS) }
     );
