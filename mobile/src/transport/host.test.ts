@@ -263,6 +263,14 @@ describe('a file a reply named', () => {
     await expect(pending).rejects.toThrow(/would not show/);
   });
 
+  it('says a private file is private, not only that it was not named', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).file('c1', '.env.local');
+    hear({ kind: 'message-refused', of: 'phone-file' });
+
+    await expect(pending).rejects.toThrow(/private/);
+  });
+
   it('fails when the computer goes away while the file is coming', async () => {
     const { link, drop } = fakeLink();
     const pending = new HostTransport(link).file('c1', 'out/a.png');

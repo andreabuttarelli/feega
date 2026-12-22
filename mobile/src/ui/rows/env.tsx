@@ -5,6 +5,7 @@ import type { Artifact } from '../../state/artifacts';
 
 export type RowEnv = {
   chat: string;
+  cwd: string | undefined;
   pictures: Artifact[];
   detail: ChatDetail;
   lastKey: string;
@@ -15,7 +16,7 @@ export type RowEnv = {
 
 export type RowProps<K extends Item['kind'] = Item['kind']> = { item: Extract<Item, { kind: K }>; rowKey: string };
 
-const NOTHING: RowEnv = { chat: '', pictures: [], detail: ChatDetail.Conversation, lastKey: '', answer: () => undefined, retry: () => undefined, openChat: () => undefined };
+const NOTHING: RowEnv = { chat: '', cwd: undefined, pictures: [], detail: ChatDetail.Conversation, lastKey: '', answer: () => undefined, retry: () => undefined, openChat: () => undefined };
 
 export const RowContext = createContext<RowEnv>(NOTHING);
 

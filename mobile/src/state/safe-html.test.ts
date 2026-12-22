@@ -22,6 +22,10 @@ describe('a picture or page shown in a closed frame', () => {
     expect(html).toContain('data:image/svg+xml');
   });
 
+  it('leaves the picture background to the tile it sits in', () => {
+    expect(pictureHtml('image/svg+xml', '<svg/>', false)).toContain('background:transparent');
+  });
+
   it('shows a picture from base64', () => {
     expect(pictureHtml('image/png', 'AAAA', true)).toContain('data:image/png;base64,AAAA');
   });

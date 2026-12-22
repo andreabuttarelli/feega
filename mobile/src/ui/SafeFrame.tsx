@@ -3,7 +3,12 @@ import { WebView } from 'react-native-webview';
 
 const BLANK = 'about:blank';
 
-export function SafeFrame({ html, label }: { html: string; label: string }) {
+export enum Scroll {
+  Free = 'free',
+  Locked = 'locked'
+}
+
+export function SafeFrame({ html, label, scroll = Scroll.Free }: { html: string; label: string; scroll?: Scroll }) {
   return (
     <WebView
       style={styles.frame}
@@ -13,6 +18,9 @@ export function SafeFrame({ html, label }: { html: string; label: string }) {
       domStorageEnabled={false}
       cacheEnabled={false}
       incognito
+      opaque={false}
+      scrollEnabled={scroll === Scroll.Free}
+      bounces={scroll === Scroll.Free}
       allowsLinkPreview={false}
       setSupportMultipleWindows={false}
       onShouldStartLoadWithRequest={(request) => request.url === BLANK}
@@ -22,5 +30,5 @@ export function SafeFrame({ html, label }: { html: string; label: string }) {
 }
 
 const styles = StyleSheet.create({
-  frame: { flex: 1, backgroundColor: '#181818' }
+  frame: { flex: 1, backgroundColor: 'transparent' }
 });

@@ -154,7 +154,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
   const rows = useMemo(() => shown(items, detail).filter((row) => row.item.kind !== ItemKind.Permission), [items, detail]);
   const env = useMemo(
-    () => ({ chat: id, pictures: picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), detail, lastKey: String(items.length - 1), answer, retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)), openChat: (chat: string) => router.push(`/thread/${chat}`) }),
+    () => ({ chat: id, cwd: info?.cwd, pictures: picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), detail, lastKey: String(items.length - 1), answer, retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)), openChat: (chat: string) => router.push(`/thread/${chat}`) }),
     [detail, items, transport, id]
   );
 

@@ -1,3 +1,5 @@
+import { relativeTo } from './project-path';
+
 export enum LinkKind {
   Table = 'table',
   View = 'view',
@@ -34,4 +36,10 @@ export function fileOf(text: string): FileAt | null {
   const lines = LINES.exec(text);
 
   return { path: text.replace(LINES, ''), line: lines ? Number(lines[1]) : null, endLine: lines?.[2] ? Number(lines[2]) : null };
+}
+
+export function fileInProject(cwd: string | undefined, text: string): FileAt | null {
+  const file = fileOf(relativeTo(cwd, text));
+
+  return file && { ...file, path: text.replace(LINES, '') };
 }

@@ -109,6 +109,19 @@ describe('a file a phone may not have', () => {
     expect(await ask('src')).toMatchObject({ ok: false });
   });
 
+  it('says a file of the project that is gone is not there any more', async () => {
+    expect(await ask('gone.png')).toMatchObject({ ok: false, reason: 'That file is not there any more.' });
+    expect(await ask('src/gone.ts')).toMatchObject({ ok: false, reason: 'That file is not there any more.' });
+  });
+
+  it('keeps a private name private even when the file is not there', async () => {
+    expect(await ask('.env.missing')).toMatchObject({ ok: false, reason: expect.stringContaining('private') });
+  });
+
+  it('says a path outside the project is not in the project', async () => {
+    expect(await ask('../gone.png')).toMatchObject({ ok: false, reason: 'That file is not in the project.' });
+  });
+
   it('gives a reason a person can read', async () => {
     const reply = await ask('.env');
 

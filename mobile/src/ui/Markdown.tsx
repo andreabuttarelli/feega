@@ -2,10 +2,11 @@ import { Copy } from 'lucide-react-native';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { BlockKind, InlineKind, parseMarkdown, type Block, type Inline } from '../markdown';
-import { chipOf, fileOf, type Chip, type FileAt } from '../state/links';
-import { CodeLook, codeLookOf } from '../state/inline-code';
+import { chipOf, fileInProject, type Chip, type FileAt } from '../state/links';
+import { CodeLook, chipTextOf, codeLookOf } from '../state/inline-code';
 import { sameBlock } from '../state/stream';
 import { FileSheet } from './FileSheet';
+import { useRow } from './rows/env';
 import { Sheet } from './Sheet';
 import { color, font, MONO, radius, space } from '../theme';
 
@@ -17,16 +18,20 @@ const rangeOf = (at: FileAt): string => (at.line === null ? '' : `:${at.line}${a
 
 const nameOf = (path: string): string => path.split('/').at(-1) ?? path;
 
+const chipStyle = (label: string) => (codeLookOf(label) === CodeLook.Filled ? styles.chip : styles.chipPlain);
+
 function Inlines({ inlines, open }: { inlines: Inline[]; open: Open }) {
+  const { cwd } = useRow();
+
   return (
     <>
       {inlines.map((part, index) => {
         switch (part.kind) {
           case InlineKind.Code: {
-            const file = fileOf(part.text);
+            const file = fileInProject(cwd, part.text);
 
             return file ? (
-              <Text key={index} style={styles.chip} accessibilityRole="button" onPress={() => open(file)}>{` ${nameOf(file.path)}${rangeOf(file)} `}</Text>
+              <Text key={index} style={chipStyle(`${nameOf(file.path)}${rangeOf(file)}`)} accessibilityRole="button" onPress={() => open(file)}>{chipTextOf(`${nameOf(file.path)}${rangeOf(file)}`)}</Text>
             ) : (
               <Text key={index} style={codeLookOf(part.text) === CodeLook.Filled ? styles.code : styles.codePlain}>{part.text}</Text>
             );
@@ -39,7 +44,7 @@ function Inlines({ inlines, open }: { inlines: Inline[]; open: Open }) {
             const chip = chipOf(part.text, part.url);
 
             return chip ? (
-              <Text key={index} style={styles.chip} accessibilityRole="button" onPress={() => open(chip)}>{` ${part.text} `}</Text>
+              <Text key={index} style={chipStyle(part.text)} accessibilityRole="button" onPress={() => open(chip)}>{chipTextOf(part.text)}</Text>
             ) : (
               <Text key={index} style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL(part.url)}>{part.text}</Text>
             );
@@ -153,6 +158,7 @@ const styles = StyleSheet.create({
   copyText: { color: color.text2, fontSize: font.sm },
   block: { padding: space.s3 },
   chip: { fontFamily: MONO, fontSize: font.md, color: color.accent, backgroundColor: color.accentSoft },
+  chipPlain: { fontFamily: MONO, fontSize: font.md, color: color.accent },
   sheetText: { color: color.text2, fontSize: font.body, lineHeight: 22 },
   sheetPath: { color: color.text, fontFamily: MONO, fontSize: font.md },
   sheetButton: { height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.tile },

@@ -1,25 +1,22 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Image, Modal, PanResponder, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Image, Modal, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nextIndex, pictureAt, shouldClose, type Artifact } from '../state/artifacts';
 import { pictureHtml } from '../state/safe-html';
 import { FileShape } from '../transport/types';
 import { color, font, radius, space } from '../theme';
-import { SafeFrame } from './SafeFrame';
+import { SafeFrame, Scroll } from './SafeFrame';
 import { Load, useFile } from './use-file';
 
 const MAX_ZOOM = 5;
-const SWIPE_START = 12;
-const SWIPE_DOMINANCE = 1.5;
-const UNZOOMED = 1.01;
 const NAME_MAX_LINES = 1;
 
 const nameOf = (path: string): string => path.split('/').at(-1) ?? path;
 
-type PageProps = { chat: string; path: string; width: number; height: number; zoom: React.MutableRefObject<number> };
+type PageProps = { chat: string; path: string; width: number; height: number };
 
-function Page({ chat, path, width, height, zoom }: PageProps) {
+function Page({ chat, path, width, height }: PageProps) {
   const { loaded, retry } = useFile(chat, path);
 
   if (loaded.load === Load.Loading) {
@@ -44,8 +41,8 @@ function Page({ chat, path, width, height, zoom }: PageProps) {
   const { view } = loaded;
   if (view.shape === FileShape.Svg) {
     return (
-      <View style={[styles.page, { width, height }]} accessibilityLabel={`Picture ${nameOf(path)}`}>
-        <SafeFrame html={pictureHtml('image/svg+xml', view.data, false)} label={nameOf(path)} />
+      <View style={{ width, height }} accessibilityLabel={`Picture ${nameOf(path)}`}>
+        <SafeFrame html={pictureHtml('image/svg+xml', view.data, false)} label={nameOf(path)} scroll={Scroll.Locked} />
       </View>
     );
   }
@@ -57,10 +54,10 @@ function Page({ chat, path, width, height, zoom }: PageProps) {
       maximumZoomScale={MAX_ZOOM}
       minimumZoomScale={1}
       centerContent
+      alwaysBounceVertical={false}
+      alwaysBounceHorizontal={false}
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}
-      scrollEventThrottle={32}
-      onScroll={(event: NativeSyntheticEvent<NativeScrollEvent & { zoomScale?: number }>) => (zoom.current = event.nativeEvent.zoomScale ?? 1)}
     >
       <Image source={{ uri: `data:${view.mime};base64,${view.data}` }} style={{ width, height }} resizeMode="contain" accessibilityLabel={`Picture ${nameOf(path)}`} />
     </ScrollView>
@@ -74,35 +71,26 @@ export function Viewer({ chat, pictures, start, onClose }: Props) {
   const { top, bottom } = useSafeAreaInsets();
   const [at, setAt] = useState(start);
   const pager = useRef<ScrollViewInstance>(null);
-  const zoom = useRef(1);
-  const drag = useRef(new Animated.Value(0)).current;
 
   const goTo = (index: number) => {
     setAt(index);
     pager.current?.scrollTo({ x: index * width, animated: true });
   };
 
-  const swipe = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, move) => zoom.current <= UNZOOMED && move.dy > SWIPE_START && move.dy > Math.abs(move.dx) * SWIPE_DOMINANCE,
-        onPanResponderMove: (_, move) => drag.setValue(Math.max(0, move.dy)),
-        onPanResponderRelease: (_, move) => (shouldClose(move.dy, move.vy) ? onClose() : Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()),
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start()
-      }),
-    [drag, onClose]
-  );
+  const pulled = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, velocity } = event.nativeEvent;
+    shouldClose(-contentOffset.y, -(velocity?.y ?? 0)) && onClose();
+  };
 
   const settled = (event: NativeSyntheticEvent<NativeScrollEvent>) => setAt(pictureAt(event.nativeEvent.contentOffset.x, width, pictures.length));
   const current = pictures[at];
-  const faded = drag.interpolate({ inputRange: [0, height / 2], outputRange: [1, 0.3], extrapolate: 'clamp' });
 
   return (
     <Modal animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait']}>
-      <Animated.View style={[styles.root, { opacity: faded, transform: [{ translateY: drag }] }]} {...swipe.panHandlers} accessibilityViewIsModal>
-        <ScrollView ref={pager} horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: start * width, y: 0 }} onMomentumScrollEnd={settled} scrollEventThrottle={32}>
-          {pictures.map((one, index) => (
-            <Page key={one.path} chat={chat} path={one.path} width={width} height={height} zoom={index === at ? zoom : { current: 1 }} />
+      <View style={styles.root} accessibilityViewIsModal>
+        <ScrollView ref={pager} horizontal pagingEnabled directionalLockEnabled alwaysBounceVertical showsHorizontalScrollIndicator={false} contentOffset={{ x: start * width, y: 0 }} onMomentumScrollEnd={settled} onScrollEndDrag={pulled} scrollEventThrottle={32}>
+          {pictures.map((one) => (
+            <Page key={one.path} chat={chat} path={one.path} width={width} height={height} />
           ))}
         </ScrollView>
 
@@ -126,7 +114,7 @@ export function Viewer({ chat, pictures, start, onClose }: Props) {
             </Pressable>
           </View>
         )}
-      </Animated.View>
+      </View>
     </Modal>
   );
 }

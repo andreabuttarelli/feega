@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LinkKind, chipOf, fileOf } from './links';
+import { LinkKind, chipOf, fileInProject, fileOf } from './links';
 
 describe('chipOf', () => {
   it('reads a feega board link', () => {
@@ -30,5 +30,23 @@ describe('fileOf', () => {
   it('does not take commands or identifiers for files', () => {
     expect(fileOf('npm run dev')).toBeNull();
     expect(fileOf('useState')).toBeNull();
+  });
+});
+
+describe('fileInProject', () => {
+  const CWD = '/tmp/fart/proj';
+
+  it('takes a full path inside the project for a file', () => {
+    expect(fileInProject(CWD, '/private/tmp/fart/proj/out/logo.svg')).toEqual({ path: '/private/tmp/fart/proj/out/logo.svg', line: null, endLine: null });
+    expect(fileInProject(CWD, '/tmp/fart/proj/src/a.ts:4')).toEqual({ path: '/tmp/fart/proj/src/a.ts', line: 4, endLine: null });
+  });
+
+  it('keeps a relative path as it is', () => {
+    expect(fileInProject(CWD, 'src/a.ts:12')).toEqual({ path: 'src/a.ts', line: 12, endLine: null });
+  });
+
+  it('leaves a path outside the project as code', () => {
+    expect(fileInProject(CWD, '/etc/hosts.conf')).toBeNull();
+    expect(fileInProject(undefined, '/tmp/fart/proj/out/logo.svg')).toBeNull();
   });
 });

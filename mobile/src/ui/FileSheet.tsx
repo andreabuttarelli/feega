@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { windowOf } from '../state/file-window';
 import type { FileAt } from '../state/links';
+import { relativeTo } from '../state/project-path';
 import { useTransport } from '../transport/context';
 import { color, font, MONO, radius, space } from '../theme';
 import { Sheet, SheetSize } from './Sheet';
@@ -31,13 +32,13 @@ function Lines({ text, line }: { text: string; line: number }) {
 
 export function FileSheet({ at, onClose }: { at: FileAt; onClose: () => void }) {
   const transport = useTransport();
-  const { chat } = useRow();
+  const { chat, cwd } = useRow();
   const line = at.line ?? FIRST_LINE;
   const { loaded, retry } = useFile(chat, at.path, line);
 
   return (
     <Sheet title={nameOf(at.path)} size={SheetSize.Tall} onClose={onClose}>
-      <Text style={styles.path} selectable>{at.path}{at.line === null ? '' : `:${at.line}`}</Text>
+      <Text style={styles.path} selectable>{relativeTo(cwd, at.path)}{at.line === null ? '' : `:${at.line}`}</Text>
       {loaded.load === Load.Loading && <ActivityIndicator color={color.text3} />}
       {loaded.load === Load.Failed && (
         <View style={styles.refusal} accessibilityRole="alert">

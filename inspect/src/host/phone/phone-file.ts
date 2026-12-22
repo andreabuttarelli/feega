@@ -1,5 +1,5 @@
 import { readFile, realpath, stat } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { Access, protectedPath } from '../../../../packages/share-protocol/src/file-path';
 import { FileKind, MIME_OF_EXTENSION, extensionOf, fileKindOf } from '../../file-kind';
 import { IMAGE_SIGNATURES, headOf } from '../artifact-files';
@@ -9,6 +9,8 @@ export const PHONE_MESSAGE_BYTES = 1024 * 1024;
 
 const KIBIBYTE = 1024;
 const MEGABYTE = KIBIBYTE * KIBIBYTE;
+const PARENT = '..';
+const NOT_FOUND = 'ENOENT';
 const PICTURE_BYTES = 600 * KIBIBYTE;
 const PICTURE_READ_LIMIT = 25 * MEGABYTE;
 const TEXT_LIMIT = 256 * KIBIBYTE;
@@ -49,6 +51,31 @@ const refused = (ask: PhoneFileAsk, path: string, reason: string): PhoneFileRepl
 const fits = (reply: PhoneFileReply): boolean => JSON.stringify(reply).length < PHONE_MESSAGE_BYTES;
 
 const isPrivate = (root: string, real: string): boolean => protectedPath(relative(root, real), Access.Read);
+
+const isOutside = (way: string): boolean => way === PARENT || way.startsWith(`${PARENT}${sep}`) || isAbsolute(way);
+
+async function wasInProject(root: string, path: string): Promise<boolean> {
+  const at = isAbsolute(path) ? path : join(root, path);
+  const way = relative(root, at);
+  if (isOutside(way) || path.split(/[\\/]/).includes(PARENT)) {
+    return false;
+  }
+
+  return stat(at).then(
+    () => false,
+    (error: NodeJS.ErrnoException) => error.code === NOT_FOUND
+  );
+}
+
+async function missingReply(ask: PhoneFileAsk): Promise<PhoneFileReply> {
+  if (!(await wasInProject(ask.root, ask.path))) {
+    return refused(ask, ask.path, REASONS.outside);
+  }
+
+  const isHidden = protectedPath(relative(ask.root, join(ask.root, ask.path)), Access.Read);
+
+  return refused(ask, ask.path, isHidden ? REASONS.private : REASONS.gone);
+}
 
 async function pictureOf(file: string, size: number, shrink: Shrink): Promise<Shrunk | null> {
   if (size <= PICTURE_BYTES) {
@@ -118,7 +145,7 @@ export async function showable(root: string, path: string): Promise<string | nul
 export async function phoneFile(ask: PhoneFileAsk, shrink: Shrink): Promise<PhoneFileReply> {
   const inside = await projectFile(ask.root, ask.path);
   if (inside === null) {
-    return refused(ask, ask.path, REASONS.outside);
+    return missingReply(ask);
   }
 
   try {

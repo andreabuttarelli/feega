@@ -87,7 +87,7 @@ Phone conventions used below, so rows stay short:
 
 | # | Ability | Desktop code | Host | State | Phone |
 |---|---|---|---|---|---|
-| T1 | A file path in a reply opens the file in the code editor at the line | `openChip`, `OpenFile` | `open-file` (opens on the computer) | Missing | Read-only file view (text, line range highlighted). `agent-file` with `AgentAsk.Read` already returns project file text (`host/session.ts` `AgentFile`): confirm it can serve this, else X7 |
+| T1 | A file path in a reply opens the file in the code editor at the line | `openChip`, `OpenFile` | `open-file` (opens on the computer) | Works | Read-only file view (text, line range highlighted). `agent-file` with `AgentAsk.Read` already returns project file text (`host/session.ts` `AgentFile`): confirm it can serve this, else X7 Seen on the simulator against a real computer, 2026-12-22. |
 | T2 | Which paths in a reply exist and are safe to show | `unaskedPaths`, `file-refs.svelte.ts` | `file-refs` -> | Missing | Same, invisible |
 | T3 | Open the same file on the computer | `ShowFile` | `show-file` | Missing | "Show on computer" in the file sheet. Rarely wanted, cheap |
 
@@ -135,11 +135,11 @@ Phone conventions used below, so rows stay short:
 
 | # | Ability | Desktop code | Host | State | Phone |
 |---|---|---|---|---|---|
-| R1 | Images in a reply as a thumbnail grid | `Artifacts.svelte` `thumbs` | `file-refs`, `artifact-get`, `artifact-data` -> | Missing | Grid, tap opens the viewer |
-| R2 | Viewer with previous and next over all images in the chat, Esc closes | `lightboxOf`, `keys` | none | Missing | Full screen, swipe between, swipe down closes |
+| R1 | Images in a reply as a thumbnail grid | `Artifacts.svelte` `thumbs` | `file-refs`, `artifact-get`, `artifact-data` -> | Works | Grid, tap opens the viewer Seen on the simulator against a real computer, 2026-12-22. |
+| R2 | Viewer with previous and next over all images in the chat, Esc closes | `lightboxOf`, `keys` | none | Works | Full screen, swipe between, swipe down closes Seen on the simulator against a real computer, 2026-12-22. |
 | R3 | Video player inline | `Inline.Player` | `artifact-data` -> | Missing | Native player. Large files need X6 |
-| R4 | HTML artifact in a sandboxed frame scaled from 1280 px, open to read | `Inline.Frame`, `FRAME_WIDTH_PX` | `artifact-data` -> | Missing | WebView with no network, `originWhitelist=[]`, scaled to the card width |
-| R5 | Markdown note card (title and six lines), open to read | `Inline.Reader`, `previewOf` | `artifact-data` -> | Missing | Card, tap opens the rendered note |
+| R4 | HTML artifact in a sandboxed frame scaled from 1280 px, open to read | `Inline.Frame`, `FRAME_WIDTH_PX` | `artifact-data` -> | Works | WebView with no network, `originWhitelist=[]`, scaled to the card width Seen on the simulator against a real computer, 2026-12-22. |
+| R5 | Markdown note card (title and six lines), open to read | `Inline.Reader`, `previewOf` | `artifact-data` -> | Works | Card, tap opens the rendered note Seen on the simulator against a real computer, 2026-12-22. |
 | R6 | Add an image or note to a board ("Add to board", pick a board or New board) | `addToBoard`, `artifact-board.ts` | `boards` (`id`, `ask`) | Missing | Action sheet on the viewer. Boards list is in section 4 |
 | R7 | Reveal in Finder, Open with the default app | `ShowFile` | `show-file` | Missing | Replace with the system Share sheet (save to Photos, Files, send). "Show on computer" as the last row |
 | R8 | Pending placeholder while bytes load | `pending` classes | `artifact-get` | Missing | Skeleton card |

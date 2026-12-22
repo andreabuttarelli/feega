@@ -28,7 +28,7 @@ const REFUSED_AS: Record<string, string> = {
   'import-list': 'Your computer would not list the conversations.',
   'import-session': 'Your computer would not import that conversation.',
   'proposal-pictures': 'Your computer would not send the pictures of that proposal.',
-  'phone-file': 'Your computer would not show that file. It was not named in this chat.',
+  'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
   'phone-show': 'Your computer would not open that file.'
 };
 
