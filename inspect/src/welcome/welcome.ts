@@ -38,9 +38,9 @@ export type Step = { id: StepId; label: string; folder: string; count: number };
 
 export type Missing = Partial<Record<StepId, number>>;
 
-export type Welcome = { phase: Phase; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: Partial<Record<StepId, string>>; error?: string };
+export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: Partial<Record<StepId, string>>; error?: string };
 
-export const FRESH: Welcome = { phase: Phase.New, goals: [], steps: [], wish: '', facts: null, missing: {}, apps: [], components: [], dataFiles: [], made: {} };
+export const FRESH: Welcome = { phase: Phase.New, scanned: false, goals: [], steps: [], wish: '', facts: null, missing: {}, apps: [], components: [], dataFiles: [], made: {} };
 
 type GoalSpec = { label: string; detail: string; place: Place; step: StepId | null; fits: (facts: Facts) => boolean; tryLabel: string; tryText: string };
 

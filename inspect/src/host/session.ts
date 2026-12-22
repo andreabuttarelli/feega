@@ -1703,6 +1703,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  const FIRST_DRAW_MS = 600;
+
   const welcome = welcomeHost({
     onboarding: platform.onboarding,
     store: { load: () => platform.stored<SavedWelcome>(Stored.Welcome), save: (saved) => platform.store(Stored.Welcome, saved) },
@@ -1710,6 +1712,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     clues: () => projectClues(root, workspace),
     dataFiles: async () => (await dataFacts(root).candidates()).filter(({ format }) => format !== 'markdown').map(({ path }) => path),
     components: async () => (await listComponents(root, async () => [])).map(({ name, file }) => ({ name, file })),
+    drawn: () => new Promise((done) => setTimeout(done, FIRST_DRAW_MS)),
     stop: () => ai.endRun(QUICK_ASK_SLUG),
     setup: (text) => ai.setup(QUICK_ASK_SLUG, text),
     exchange: async (typed, reply) => {

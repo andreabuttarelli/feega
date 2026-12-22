@@ -17,6 +17,7 @@ export type WelcomeDeps = {
   clues: () => Promise<AppClue[]>;
   dataFiles: () => Promise<string[]>;
   components: () => Promise<Component[]>;
+  drawn: () => Promise<unknown>;
   stop: () => Promise<unknown>;
   setup: (text: string) => Promise<{ reply: string } | { error: string }>;
   exchange: (typed: string, reply: string) => Promise<unknown>;
@@ -90,8 +91,9 @@ export function welcomeHost(deps: WelcomeDeps) {
       return;
     }
     await show(FRESH);
+    await deps.drawn();
     const [apps, dataFiles, components] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => [])]);
-    current.phase === Phase.New && (await show({ ...FRESH, apps, dataFiles, components }));
+    current.phase === Phase.New && (await show({ ...FRESH, scanned: true, apps, dataFiles, components }));
   }
 
   async function run(ask: SetupAsk, before: Inventory): Promise<void> {

@@ -20,7 +20,7 @@ function host({ made = {}, saved }: { made?: Partial<Inventory>; saved?: SavedWe
   });
   const stop = vi.fn(async () => undefined);
   const open = () =>
-    welcomeHost({ onboarding, store: { load: () => stored, save: (next) => (stored = next) }, inventory: async () => inventory, clues: async () => [], dataFiles: async () => [], components: async () => [], stop, setup, exchange: async () => undefined, shown: (welcome) => shown.push(welcome) });
+    welcomeHost({ onboarding, store: { load: () => stored, save: (next) => (stored = next) }, inventory: async () => inventory, clues: async () => [], dataFiles: async () => [], components: async () => [], drawn: async () => undefined, stop, setup, exchange: async () => undefined, shown: (welcome) => shown.push(welcome) });
 
   return { open, setup, stop, saved: () => stored, onboarding, last: () => shown.at(-1)! };
 }

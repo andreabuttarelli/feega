@@ -1531,7 +1531,7 @@ import { canvasSurface } from './canvas-surface';
   let factsDue = $state(false);
 
   const welcomeFacts = $derived.by<Facts | null>(() => {
-    if (listedPages.length === 0 && !factsDue) {
+    if (!factsDue && !(welcome.scanned && listedPages.length > 0)) {
       return null;
     }
 
