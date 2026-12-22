@@ -72,6 +72,15 @@ describe('charging running machines by the minute', () => {
     expect(warningOf(left, total)).toBe(level);
   });
 
+  it('notes a warning from the real balance after charging', async () => {
+    const { charging } = setup([machine()]);
+    const notes: { event: string; warning?: string }[] = [];
+
+    await chargeMachines({ ...charging, level: async () => ({ left: 40, total: 1000 }), note: (event, fields) => void notes.push({ event, ...fields }) }, START + MINUTE_MS);
+
+    expect(notes).toContainEqual(expect.objectContaining({ event: 'credits_warning', warning: 'low_5' }));
+  });
+
   it('stops at an empty balance and reports the team', async () => {
     const { charging, charged } = setup([machine()], 0);
 

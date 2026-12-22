@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { MachineProvider } from '$lib/machine-rates';
 import { Reserve, type Ledger } from '$lib/server/ai-credits/ledger';
+import type { PlanLedger } from '$lib/server/ai-credits/plan-ledger';
 import type { Charging } from './machine-billing';
 import { SandboxState } from './states';
 
@@ -11,7 +12,7 @@ const NO_LIMIT = 1_000_000;
 const ONE_CREDIT = 1;
 const BILLED_STATES = [SandboxState.Running, SandboxState.Warning];
 
-export function machineCharging(db: SupabaseClient, ledger: Ledger): Charging {
+export function machineCharging(db: SupabaseClient, ledger: Ledger, plans: Pick<PlanLedger, 'buckets'>): Charging {
   const sandboxes = () => db.from('cloud_sandboxes');
 
   return {
@@ -45,6 +46,11 @@ export function machineCharging(db: SupabaseClient, ledger: Ledger): Charging {
       }
     },
     settle: async (requestId, millicredits) => void (await ledger.settle(requestId, millicredits)),
+    level: async (orgId) => {
+      const buckets = await plans.buckets(orgId);
+
+      return { left: buckets.monthly, total: buckets.monthlyTotal };
+    },
     note: (event, fields) => console.warn(JSON.stringify({ event, ...fields }))
   };
 }

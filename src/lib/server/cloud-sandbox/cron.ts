@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
-import { creditLedger } from '$lib/server/ai-credits/ledger-db';
+import { creditLedger, planLedger } from '$lib/server/ai-credits/ledger-db';
 import { cronAuthorized } from '$lib/server/cron-auth';
 import { chargeAndStop } from './charge-and-stop';
 import { machineCharging } from './machine-billing-db';
@@ -40,7 +40,7 @@ async function guarded(request: Request, work: (deps: Deps) => Promise<object>):
 
 async function reapAndCharge(deps: Deps): Promise<object> {
   const tally = await reap(deps);
-  const charging = aiOffered(env) ? machineCharging(sandboxDb(), creditLedger()) : null;
+  const charging = aiOffered(env) ? machineCharging(sandboxDb(), creditLedger(), planLedger()) : null;
 
   const charged = await chargeAndStop(deps, charging);
 

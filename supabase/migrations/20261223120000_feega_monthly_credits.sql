@@ -66,12 +66,18 @@ revoke execute on function public.credit_purchased_net(uuid) from public, anon, 
 revoke execute on function public.ai_spendable(uuid) from public, anon, authenticated;
 grant execute on function public.ai_spendable(uuid) to service_role;
 
-create or replace function public.org_credit_buckets(_org_id uuid) returns table (monthly integer, extra integer, monthly_ends_at timestamptz)
+create or replace function public.org_credit_buckets(_org_id uuid) returns table (monthly integer, extra integer, monthly_ends_at timestamptz, monthly_total integer, machine_used integer, ai_used integer)
   language sql stable security definer set search_path = '' as $$
   select
     public.monthly_credits_left(_org_id),
     greatest(0, public.credit_total_net(_org_id) - public.monthly_credits_left(_org_id))::integer,
-    public.monthly_credits_ends_at(_org_id)
+    public.monthly_credits_ends_at(_org_id),
+    coalesce((select sum(amount) from public.credit_ledger
+      where org_id = _org_id and kind = 'grant' and source = 'monthly_credits' and expires_at > now()), 0)::integer,
+    coalesce((select sum(amount) from public.credit_ledger
+      where org_id = _org_id and kind = 'debit' and source = 'ai_usage' and note = 'Feega machine' and created_at >= date_trunc('month', now())), 0)::integer,
+    coalesce((select sum(amount) from public.credit_ledger
+      where org_id = _org_id and kind = 'debit' and source = 'ai_usage' and note <> 'Feega machine' and created_at >= date_trunc('month', now())), 0)::integer
   where auth.role() = 'service_role' or _org_id in (select public.auth_org_ids());
 $$;
 

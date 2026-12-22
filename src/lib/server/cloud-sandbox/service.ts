@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { MINUTE_MS, MachineProvider, MachineSize, millicreditsPerMinute } from '$lib/machine-rates';
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
@@ -340,6 +341,10 @@ export async function bookSessions(deps: Deps, row: SandboxRow): Promise<Provide
     const startedAtMs = one.startedAtMs ?? row.startedAtMs ?? nowMs;
     const finished = one.stoppedAtMs !== null;
     const { micros, worstCase } = finished ? bookSession({ durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, deadlineWallMs: (row.deadlineAtMs ?? nowMs) - startedAtMs }) : { micros: 0, worstCase: true };
+
+    if (finished) {
+      console.warn(JSON.stringify({ event: 'machine_session_margin', sandboxId: row.id, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, costMicros: micros, millicreditsCharged: Math.floor(one.durationMs / MINUTE_MS) * millicreditsPerMinute(MachineProvider.Vercel, MachineSize.TwoCpuFourGb) }));
+    }
 
     await deps.store.book({ providerSessionId: one.id, sandboxId: row.id, orgId: row.orgId, projectId: row.projectId, startedAtMs, stoppedAtMs: one.stoppedAtMs, stopReason: null, durationMs: one.durationMs, activeCpuMs: one.activeCpuMs, ingressBytes: one.ingressBytes, egressBytes: one.egressBytes, costMicros: micros, costIsWorstCase: worstCase, reconciledAtMs: finished ? nowMs : null });
   }
