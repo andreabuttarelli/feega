@@ -54,7 +54,7 @@ export function AskCard({ ask, cwd, size, onAnswer }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { gap: space.s2, marginHorizontal: space.s2, padding: space.s3, borderRadius: radius.group, borderWidth: 1, borderColor: color.primary, backgroundColor: color.statusBg },
+  card: { gap: space.s2, marginHorizontal: space.s2, marginTop: space.s2, padding: space.s3, borderRadius: radius.group, borderWidth: 1, borderColor: color.primary, backgroundColor: color.statusBg },
   head: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   label: { color: color.statusInk, fontSize: font.sm },
   body: { gap: space.s2 },

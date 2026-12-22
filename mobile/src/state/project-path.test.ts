@@ -16,6 +16,14 @@ describe('relativeTo', () => {
     expect(relativeTo(CWD, `Write ${CWD}-old/a.ts`)).toBe(`Write ${CWD}-old/a.ts`);
   });
 
+  it('does not cut a longer path that only ends like the project', () => {
+    expect(relativeTo('/tmp/site', 'Write /other/tmp/site/a.ts')).toBe('Write /other/tmp/site/a.ts');
+  });
+
+  it('reads the macOS private alias of the project folder', () => {
+    expect(relativeTo('/tmp/site', 'Write /private/tmp/site/a.ts')).toBe('Write a.ts');
+  });
+
   it('leaves the text alone without a project folder', () => {
     expect(relativeTo('', 'Write /a/b')).toBe('Write /a/b');
   });
