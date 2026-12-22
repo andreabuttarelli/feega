@@ -206,7 +206,7 @@ describe('limits against abuse', () => {
 });
 
 describe('the hourly reconcile', () => {
-  const close = async (olderThan = '30 minutes') => (await db.query<{ settled: number; released: number }>('select * from public.close_stale_ai_holds($1::interval)', [olderThan])).rows[0];
+  const close = async (olderThan = '30 minutes') => (await db.query<{ settled: number; released: number; unbilled_millicredits: number }>('select * from public.close_stale_ai_holds($1::interval)', [olderThan])).rows[0];
 
   it('charges the hold of a request that was forwarded and never settled', async () => {
     await buy(ORG, 100);
@@ -214,8 +214,31 @@ describe('the hourly reconcile', () => {
     await db.query(`select public.mark_ai_forwarded('r1')`);
     await age('r1', '2 hours');
 
-    expect(await close()).toEqual({ settled: 1, released: 0 });
-    expect(await balance()).toBe(60);
+    expect(await close()).toEqual({ settled: 1, released: 0, unbilled_millicredits: 40_000 });
+    expect(await balance()).toBe(100);
+  });
+
+  it('charges only what was recorded while the reply streamed, and counts the rest as our loss', async () => {
+    await buy(ORG, 100);
+    await reserve('r1', 40);
+    await db.query(`select public.mark_ai_forwarded('r1')`);
+    await db.query(`select public.record_ai_progress('r1', 5000)`);
+    await db.query(`select public.record_ai_progress('r1', 3000)`);
+    await age('r1', '2 hours');
+
+    expect(await close()).toEqual({ settled: 1, released: 0, unbilled_millicredits: 35_000 });
+    expect(await balance()).toBe(95);
+  });
+
+  it('never records more progress than the hold reserved', async () => {
+    await buy(ORG, 100);
+    await reserve('r1', 10);
+    await db.query(`select public.mark_ai_forwarded('r1')`);
+    await db.query(`select public.record_ai_progress('r1', 99000)`);
+    await age('r1', '2 hours');
+
+    expect(await close()).toEqual({ settled: 1, released: 0, unbilled_millicredits: 0 });
+    expect(await balance()).toBe(90);
   });
 
   it('frees the hold of a request that never reached the model', async () => {
@@ -223,7 +246,7 @@ describe('the hourly reconcile', () => {
     await reserve('r1', 40);
     await age('r1', '2 hours');
 
-    expect(await close()).toEqual({ settled: 0, released: 1 });
+    expect(await close()).toEqual({ settled: 0, released: 1, unbilled_millicredits: 0 });
     expect(await balance()).toBe(100);
   });
 
@@ -232,19 +255,20 @@ describe('the hourly reconcile', () => {
     await reserve('r1', 40);
     await db.query(`select public.mark_ai_forwarded('r1')`);
 
-    expect(await close()).toEqual({ settled: 0, released: 0 });
+    expect(await close()).toEqual({ settled: 0, released: 0, unbilled_millicredits: 0 });
   });
 
   it('never charges twice when it runs again, or after a late settle', async () => {
     await buy(ORG, 100);
     await reserve('r1', 40);
     await db.query(`select public.mark_ai_forwarded('r1')`);
+    await db.query(`select public.record_ai_progress('r1', 10000)`);
     await age('r1', '2 hours');
 
     await close();
     await close();
-    expect(await settle('r1', 10_000)).toBe(0);
-    expect(await balance()).toBe(60);
+    expect(await settle('r1', 20_000)).toBe(0);
+    expect(await balance()).toBe(90);
     expect(await debits()).toBe(1);
   });
 });
@@ -255,6 +279,7 @@ describe('who can call it', () => {
     ['settle', `select public.settle_ai_credits('x', 1)`],
     ['release', `select public.release_ai_credits('x')`],
     ['forward mark', `select public.mark_ai_forwarded('x')`],
+    ['progress', `select public.record_ai_progress('x', 1)`],
     ['stale close', `select * from public.close_stale_ai_holds('1 hour')`],
     ['spendable', `select public.ai_spendable('${ORG}')`],
     ['holds table', 'select * from public.ai_request_holds']

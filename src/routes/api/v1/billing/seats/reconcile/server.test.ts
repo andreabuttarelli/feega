@@ -29,7 +29,7 @@ const run = () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  closeStaleHolds.mockResolvedValue({ settled: 0, released: 0 });
+  closeStaleHolds.mockResolvedValue({ settled: 0, released: 0, unbilledMillicredits: 0 });
 });
 
 describe('the hourly reconcile', () => {
@@ -53,12 +53,12 @@ describe('the hourly reconcile', () => {
 
   it('closes the holds of requests that never settled, and says how many', async () => {
     reconcilePaidCheckouts.mockResolvedValue({ checked: 0, granted: 0 });
-    closeStaleHolds.mockResolvedValue({ settled: 2, released: 1 });
+    closeStaleHolds.mockResolvedValue({ settled: 2, released: 1, unbilledMillicredits: 7500 });
 
     const response = await run();
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ holds: { settled: 2, released: 1 } });
+    expect(await response.json()).toMatchObject({ holds: { settled: 2, released: 1, unbilledMillicredits: 7500 } });
   });
 
   it('shows red when the holds cannot be closed', async () => {

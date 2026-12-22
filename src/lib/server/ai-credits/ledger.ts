@@ -15,12 +15,13 @@ export type RateLimits = { orgMinute: number; orgDay: number; userMinute: number
 
 export type Hold = { orgId: string; userId: string | null; requestId: string; model: string; credits: number; limits: RateLimits };
 
-export type Closed = { settled: number; released: number };
+export type Closed = { settled: number; released: number; unbilledMillicredits: number };
 
 export type Ledger = {
   balance: (orgId: string) => Promise<number>;
   reserve: (hold: Hold) => Promise<Reserve>;
   markForwarded: (requestId: string) => Promise<void>;
+  progress: (requestId: string, millicredits: number) => Promise<void>;
   settle: (requestId: string, millicredits: number) => Promise<number>;
   release: (requestId: string) => Promise<void>;
   closeStale: (olderThanMinutes: number) => Promise<Closed>;
@@ -56,12 +57,13 @@ export const ledgerOf = (db: LedgerRpc): Ledger => ({
     return firstRow<{ outcome: Reserve }>(data).outcome;
   },
   markForwarded: async (requestId) => void (await called(db, 'mark_ai_forwarded', { _request_id: requestId })),
+  progress: async (requestId, millicredits) => void (await called(db, 'record_ai_progress', { _request_id: requestId, _millicredits: millicredits })),
   settle: async (requestId, millicredits) => Number(await called(db, 'settle_ai_credits', { _request_id: requestId, _millicredits: millicredits })) || 0,
   release: async (requestId) => void (await called(db, 'release_ai_credits', { _request_id: requestId })),
   closeStale: async (olderThanMinutes) => {
-    const row = firstRow<Closed>(await called(db, 'close_stale_ai_holds', { _older_than: `${olderThanMinutes} minutes` }));
+    const row = firstRow<{ settled: number; released: number; unbilled_millicredits: number }>(await called(db, 'close_stale_ai_holds', { _older_than: `${olderThanMinutes} minutes` }));
 
-    return { settled: Number(row?.settled) || 0, released: Number(row?.released) || 0 };
+    return { settled: Number(row?.settled) || 0, released: Number(row?.released) || 0, unbilledMillicredits: Number(row?.unbilled_millicredits) || 0 };
   },
   grantCheckout: async (orgId, credits, checkoutId) => (await called(db, 'grant_checkout_credits', { _org_id: orgId, _credits: credits, _checkout_id: checkoutId })) === true
 });

@@ -39,9 +39,9 @@ describe('ledger', () => {
   });
 
   it('closes the stale holds and reports both counts', async () => {
-    const rpc = rpcReturning([{ settled: 2, released: 1 }]);
+    const rpc = rpcReturning([{ settled: 2, released: 1, unbilled_millicredits: 7500 }]);
 
-    expect(await ledgerOf({ rpc }).closeStale(30)).toEqual({ settled: 2, released: 1 });
+    expect(await ledgerOf({ rpc }).closeStale(30)).toEqual({ settled: 2, released: 1, unbilledMillicredits: 7500 });
     expect(rpc).toHaveBeenCalledWith('close_stale_ai_holds', { _older_than: '30 minutes' });
   });
 

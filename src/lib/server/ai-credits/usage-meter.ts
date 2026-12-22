@@ -5,6 +5,7 @@ export type Metered = { model: string; usage: TokenUsage };
 export type MeterHooks = {
   done: (seen: Metered) => unknown;
   cut: (seen: Metered | null) => unknown;
+  progress?: (seen: Metered) => unknown;
 };
 
 type RawUsage = {
@@ -116,6 +117,11 @@ function meterStream(reply: Response, hooks: MeterHooks): Response {
     return { model, usage: { ...usage, output } };
   };
 
+  const reportProgress = () => {
+    const seen = estimate();
+    seen && void hooks.progress?.(seen);
+  };
+
   const settle = async () => {
     if (settled) {
       return;
@@ -139,6 +145,7 @@ function meterStream(reply: Response, hooks: MeterHooks): Response {
           return;
         }
         feed(decoder.decode(value, { stream: true }));
+        reportProgress();
         controller.enqueue(value);
       } catch {
         controller.error(new Error('upstream stream failed'));

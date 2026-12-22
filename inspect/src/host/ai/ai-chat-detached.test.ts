@@ -57,16 +57,18 @@ function machine(lingerMs = 60_000) {
     }
   });
   let stored: ChatRecord[] = [];
+  const launches: Record<string, string>[] = [];
 
-  const host = (saved: ChatRecord[] = stored, restoredWorking: string[] = [], at: string = root) => {
+  const host = (saved: ChatRecord[] = stored, restoredWorking: string[] = [], at: string = root, feega = false) => {
     stored = saved;
     const sent: ViewMessage[] = [];
     const ended: { chat: string; summary: string }[] = [];
     const working = new Set<string>(restoredWorking);
-    const open: OpenAgent = (_launch, deps) => detached.open({ command: process.execPath, args: [FAKE] }, deps);
+    const open: OpenAgent = (launch, deps) => (launches.push(launch.env ?? {}), detached.open({ command: process.execPath, args: [FAKE], env: launch.env }, deps));
     const chat = aiChat({
       root: () => at,
-      env: () => ({ path: ['/bin'], home: '/h', exists: (path) => path === '/bin/claude', appName: '', extensions: [] }),
+      env: () => ({ path: ['/bin'], home: '/h', exists: (path) => path === '/bin/claude', appName: '', extensions: [], feega }),
+      gateway: async () => (feega ? { url: 'https://oh.test/api/v1/ai', token: 'jwt-fresh' } : null),
       open,
       detached,
       confirm: async () => true,
@@ -106,7 +108,7 @@ function machine(lingerMs = 60_000) {
     return { chat, sent, ended, events, texts, states };
   };
 
-  return { dir, runsDir, detached, host, dead, stored: () => stored };
+  return { dir, runsDir, detached, host, dead, launches, stored: () => stored };
 }
 
 describe('an agent run that outlives the editor', () => {
@@ -216,5 +218,60 @@ describe('an agent run that outlives the editor', () => {
     await host.chat.reattach();
 
     expect(host.events()).toEqual([]);
+  });
+});
+
+describe('a Feega chat that outlives the editor', () => {
+  const lastEnv = (m: ReturnType<typeof machine>) => m.launches[m.launches.length - 1];
+  const answers = async (env: Record<string, string>) => {
+    try {
+      return (await fetch(`${env.ANTHROPIC_BASE_URL}/v1/messages`, { method: 'POST', body: '{}' })).status;
+    } catch {
+      return 0;
+    }
+  };
+
+  it('gives an idle chat a live relay after the editor restarts, keeping the conversation', async () => {
+    const m = machine();
+    const first = m.host(undefined, [], undefined, true);
+    await first.chat.start(AcpId.Feega);
+    await first.chat.send('slow 50', null);
+    await eventually(() => first.texts().join('').includes('end'));
+    const before = lastEnv(m);
+    first.chat.close();
+    expect(await answers(before)).toBe(0);
+
+    const second = m.host(m.stored(), [], undefined, true);
+    await second.chat.reattach();
+    await second.chat.open('chat1');
+    await second.chat.send('slow 50', null);
+    await eventually(() => m.launches.length === 2);
+    const after = lastEnv(m);
+
+    expect(after.ANTHROPIC_BASE_URL).not.toBe(before.ANTHROPIC_BASE_URL);
+    expect(await answers(after)).toBe(401);
+    expect(JSON.stringify(after)).not.toContain('jwt-fresh');
+    expect(m.stored().find((record) => record.id === 'chat1')!.items.length).toBeGreaterThan(0);
+  });
+
+  it('ends a turn cut by the editor closing and tells the person to send again', async () => {
+    const m = machine();
+    const first = m.host(undefined, [], undefined, true);
+    await first.chat.start(AcpId.Feega);
+    void first.chat.send('slow 2000', null);
+    await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Text));
+    first.chat.close();
+
+    const second = m.host(m.stored(), ['chat1'], undefined, true);
+    await second.chat.reattach();
+    const notes = m.stored().find((record) => record.id === 'chat1')!.items.flatMap((item) => (item.kind === ItemKind.Note ? [item.text] : []));
+
+    expect(notes.join(' ')).toContain('Feega stopped when the editor closed');
+    expect(second.ended).toHaveLength(1);
+
+    await second.chat.open('chat1');
+    await second.chat.send('slow 50', null);
+    await eventually(() => second.texts().join('').includes('end'));
+    expect(await answers(lastEnv(m))).toBe(401);
   });
 });

@@ -35,7 +35,7 @@
       {#each packs as pack (pack.credits)}
         <button type="button" class="pack" disabled={buying !== null} onclick={() => buy(pack.credits)} data-testid="credits-buy" data-credits={pack.credits}>
           <span class="amount">{formatCredits(pack.credits)}</span>
-          <span class="price">{buying === pack.credits ? $_('app.settings.billing.creditsOpening') : formatMoney(pack.price, Currency.Eur)}</span>
+          <span class="price">{buying === pack.credits ? $_('app.settings.billing.creditsOpening') : formatMoney(pack.price, Currency.Eur)} <small class="vat">{$_('app.settings.billing.creditsVat')}</small></span>
         </button>
       {/each}
     </div>

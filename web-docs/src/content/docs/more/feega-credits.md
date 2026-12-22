@@ -13,7 +13,7 @@ Feega credits pay for models that run on Feega. In the editor, **Feega** shows u
 2. Under **Feega credits**, pick a pack. Only the owner of the workspace can buy.
 3. Pay on the Stripe checkout page. The credits land on the workspace as soon as you come back, and at the latest within the hour.
 
-Credits belong to the workspace, not to a person, and they do not expire. Prices exclude tax.
+Credits belong to the workspace, not to a person, and they do not expire. Prices are shown + VAT: VAT is added at checkout.
 
 ## Use them in the editor
 

@@ -40,6 +40,7 @@ import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
+const FEEGA_CUT_OFF = 'Feega stopped when the editor closed. Its relay on this computer went with it, so the turn could not go on. Send your message again to continue.';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
 const TITLE_MAX = 40;
 const LAST_LINE_MAX = 120;
@@ -1486,6 +1487,14 @@ export function aiChat(deps: AiChatDeps) {
     }
   }
 
+  async function endCutOffTurn(chat: Chat) {
+    await deps.detached?.stop(chat.record.id);
+    chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: FEEGA_CUT_OFF }];
+    chat.opening = false;
+    chat.waiters.splice(0).forEach((wake) => wake());
+    await settleRun(chat);
+  }
+
   async function reattachFinished(chat: Chat) {
     try {
       deps.detached?.collect(chat.record.id, chat.record.logSeen ?? 0).forEach(({ event, n }) => heard(chat, event, n));
@@ -1515,6 +1524,11 @@ export function aiChat(deps: AiChatDeps) {
     await deps.runs?.restored?.();
     for (const meta of found.live) {
       const chat = chats.get(meta.chat);
+      if (chat && usesGateway(chat.record.agent)) {
+        await endCutOffTurn(chat);
+        continue;
+      }
+
       if (chat) {
         await reattachLive(chat);
         continue;

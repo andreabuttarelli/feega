@@ -2,6 +2,12 @@ export const PRICING_PAGE = 'https://platform.claude.com/docs/en/about-claude/pr
 
 export const PRICING_FETCHED_ON = '2026-12-22';
 
+export const MODELS_PAGE = 'https://platform.claude.com/docs/en/about-claude/models/overview';
+
+export const CONFIRMED_MODEL_IDS = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'];
+
+export const CONFIRMED_MAX_OUTPUT_TOKENS = 128_000;
+
 export type PublishedPrice = { models: string[]; input: number; write5m: number; write1h: number; read: number; output: number; longPrompt?: { input: number; write5m: number; write1h: number; read: number; output: number } };
 
 export const PUBLISHED_PRICES: readonly PublishedPrice[] = [

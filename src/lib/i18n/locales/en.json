@@ -291,6 +291,7 @@
         "creditsBalance": "{count} credits left",
         "creditsNote": "Credits pay for models that run on Feega, pick Feega as the provider in the editor.",
         "creditsOpening": "Opening checkout",
+        "creditsVat": "+ VAT",
         "paid": "Payment received. Cloud turns on in a moment.",
         "canceled": "Checkout canceled. Nothing was charged.",
         "error": {

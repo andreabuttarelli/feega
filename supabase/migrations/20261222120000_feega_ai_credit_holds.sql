@@ -18,6 +18,7 @@ create table if not exists public.ai_request_holds (
   status text not null default 'open' check (status in ('open', 'settled', 'released')),
   forwarded_at timestamptz,
   millicredits integer,
+  progress_millicredits integer not null default 0 check (progress_millicredits >= 0),
   created_at timestamptz not null default now(),
   closed_at timestamptz
 );
@@ -191,15 +192,26 @@ $$;
 revoke execute on function public.release_ai_credits(text) from public, anon, authenticated;
 grant execute on function public.release_ai_credits(text) to service_role;
 
-create or replace function public.close_stale_ai_holds(_older_than interval) returns table (settled integer, released integer)
+create or replace function public.record_ai_progress(_request_id text, _millicredits integer) returns void
+  language sql security definer set search_path = '' as $$
+  update public.ai_request_holds
+    set progress_millicredits = greatest(progress_millicredits, least(_millicredits, reserved * 1000))
+    where request_id = _request_id and status = 'open' and forwarded_at is not null;
+$$;
+
+revoke execute on function public.record_ai_progress(text, integer) from public, anon, authenticated;
+grant execute on function public.record_ai_progress(text, integer) to service_role;
+
+create or replace function public.close_stale_ai_holds(_older_than interval) returns table (settled integer, released integer, unbilled_millicredits integer)
   language plpgsql security definer set search_path = '' as $$
 declare
   _hold record;
   _settled integer := 0;
   _released integer := 0;
+  _unbilled integer := 0;
 begin
   for _hold in
-    select request_id, reserved, forwarded_at
+    select request_id, reserved, forwarded_at, progress_millicredits
       from public.ai_request_holds
       where status = 'open' and created_at < now() - _older_than
       order by created_at
@@ -209,12 +221,13 @@ begin
       perform public.release_ai_credits(_hold.request_id);
       _released := _released + 1;
     else
-      perform public.settle_ai_credits(_hold.request_id, _hold.reserved * 1000);
+      perform public.settle_ai_credits(_hold.request_id, _hold.progress_millicredits);
       _settled := _settled + 1;
+      _unbilled := _unbilled + (_hold.reserved * 1000 - _hold.progress_millicredits);
     end if;
   end loop;
 
-  return query select _settled, _released;
+  return query select _settled, _released, _unbilled;
 end; $$;
 
 revoke execute on function public.close_stale_ai_holds(interval) from public, anon, authenticated;

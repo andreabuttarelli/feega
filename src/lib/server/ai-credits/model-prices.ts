@@ -4,7 +4,7 @@ type Rates = { input: number; write5m: number; write1h: number; read: number; ou
 
 export type ModelPrice = Rates & { models: string[]; longPrompt?: Rates };
 
-export const MARKUP_PERCENT = 0;
+export const MARKUP_PERCENT = 15;
 
 export const CREDITS_PER_USD_OF_COST = 100;
 
@@ -18,12 +18,8 @@ const MILLICREDITS_PER_MICRO_USD = (CREDITS_PER_USD_OF_COST * MILLICREDITS_PER_C
 
 export const MODEL_PRICES: readonly ModelPrice[] = [
   { models: ['claude-opus-5-6'], input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 },
-  { models: ['claude-opus-5-5'], input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 },
   { models: ['claude-sonnet-5-6'], input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 },
-  { models: ['claude-sonnet-5-5'], input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 },
-  { models: ['claude-sonnet-5'], input: 2, write5m: 2.5, write1h: 4, read: 0.2, output: 10 },
-  { models: ['claude-haiku-5-5'], input: 0.1, write5m: 0.125, write1h: 0.2, read: 0.01, output: 0.5, longPrompt: { input: 0.5, write5m: 0.625, write1h: 1, read: 0.05, output: 2.5 } },
-  { models: ['claude-haiku-4-5'], input: 1, write5m: 1.25, write1h: 2, read: 0.1, output: 5 }
+  { models: ['claude-haiku-5-5'], input: 0.1, write5m: 0.125, write1h: 0.2, read: 0.01, output: 0.5, longPrompt: { input: 0.5, write5m: 0.625, write1h: 1, read: 0.05, output: 2.5 } }
 ];
 
 const escaped = (id: string): string => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

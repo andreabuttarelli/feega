@@ -26,7 +26,9 @@ class FakeLedger implements Ledger {
   outcome = Reserve.Ok;
 
   balance = async () => 0;
-  closeStale = async () => ({ settled: 0, released: 0 });
+  closeStale = async () => ({ settled: 0, released: 0, unbilledMillicredits: 0 });
+  progressed = new Map<string, number>();
+  progress = async (id: string, millicredits: number) => void this.progressed.set(id, millicredits);
   grantCheckout = async () => true;
 
   reserve = async (hold: Hold) => {
@@ -289,6 +291,16 @@ describe('a stream the client cut', () => {
 
     expect([...ledger.settled.values()]).toEqual([millicreditsFor(SONNET, { input: 1000, output: 300, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 })]);
     expect(ledger.open.size).toBe(0);
+  });
+
+  it('records what has streamed while the reply is still going, so a lost settle can be charged fairly', async () => {
+    const { deps, ledger } = setup(cutStream);
+
+    const response = await forwardMessages(messages(body({ stream: true })), ORG, deps);
+    await response.body!.getReader().read();
+
+    expect([...ledger.progressed.values()]).toEqual([millicreditsFor(SONNET, { input: 1000, output: 300, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 })]);
+    expect(ledger.settled.size).toBe(0);
   });
 
   it('is released when it was cut before the model said anything', async () => {

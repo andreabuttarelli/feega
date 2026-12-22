@@ -21,9 +21,10 @@ const SEEN: Metered = { model: MODEL, usage: { input: 12, output: 34, cacheRead:
 const hooks = () => {
   const done: Metered[] = [];
   const cut: (Metered | null)[] = [];
-  const on: MeterHooks = { done: (m) => done.push(m), cut: (m) => cut.push(m) };
+  const progress: Metered[] = [];
+  const on: MeterHooks = { done: (m) => done.push(m), cut: (m) => cut.push(m), progress: (m) => progress.push(m) };
 
-  return { done, cut, on };
+  return { done, cut, progress, on };
 };
 
 const start = (usage: object) => sse('message_start', { type: 'message_start', message: { model: MODEL, usage } });
@@ -137,5 +138,15 @@ describe('usage meter', () => {
 
     expect(h.cut).toHaveLength(1);
     expect(h.cut[0]?.usage.input).toBe(7);
+  });
+
+  it('reports what has streamed so far, before the reply ends', async () => {
+    const h = hooks();
+
+    const reply = await metered(new Response(stream([start({ input_tokens: 12, output_tokens: 1 }), text('abcdef'), text('abcdef')]), { headers: SSE_HEADERS }), h.on);
+    await reply.text();
+
+    expect(h.progress.map((seen) => seen.usage.output)).toEqual([1, 2, 4]);
+    expect(h.progress.every((seen) => seen.usage.input === 12)).toBe(true);
   });
 });

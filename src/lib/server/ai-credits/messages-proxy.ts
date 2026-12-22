@@ -120,7 +120,18 @@ export async function forwardMessages(request: Request, orgId: string, deps: Pro
 
   const price = (seen: Metered) => millicreditsFor(seen.model, seen.usage) ?? millicreditsFor(body.model!, seen.usage) ?? 0;
 
+  let recorded = -PROGRESS_STEP_MILLICREDITS;
+
   return metered(reply, {
+    progress: (seen) => {
+      const worth = price(seen);
+      if (worth - recorded < PROGRESS_STEP_MILLICREDITS) {
+        return;
+      }
+
+      recorded = worth;
+      void deps.ledger.progress(requestId, worth).catch((error) => console.error('[ai-credits] progress failed', requestId, error));
+    },
     done: (seen) => settle(deps, requestId, price(seen)),
     cut: (seen) => (seen ? settle(deps, requestId, price(seen)) : release(deps, requestId))
   });
@@ -153,6 +164,8 @@ async function release(deps: ProxyDeps, requestId: string): Promise<void> {
     console.error('[ai-credits] release failed', requestId, error);
   }
 }
+
+const PROGRESS_STEP_MILLICREDITS = 1000;
 
 async function settle(deps: ProxyDeps, requestId: string, millicredits: number): Promise<void> {
   let last: unknown;
