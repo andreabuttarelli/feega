@@ -82,7 +82,7 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page; started
   await app.firstWindow();
   let page: Page | undefined;
   for (let i = 0; i < 240 && !page; i++) {
-    page = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
+    page = app.context().pages().find((one) => one.url().match(/^http:\/\/(127\.0\.0\.1|localhost)/) !== null);
     page ?? (await sleep(250));
   }
   return { app, page: page!, started };
