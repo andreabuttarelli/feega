@@ -13,7 +13,7 @@ import { githubFactsOf } from './github-facts';
 import { Pull, saveRow } from './save-row';
 import { SaveOutcome } from './save-out';
 import { chosenAppOf } from './bootstrap';
-import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type Opened } from './service';
+import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, unsavedOf, type Deps, type Opened } from './service';
 import { SandboxState } from './states';
 
 const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null> = {
@@ -165,7 +165,33 @@ export async function stopHandler(call: Call, body: Record<string, unknown>): Pr
   const stopped = row ? await stopSandbox(found.deps, row, body.discard === true ? StopCause.Confirmed : StopCause.User) : StopResult.Stopped;
   const failure = STOP_FAILURE[stopped];
 
+  if (stopped === StopResult.Unsaved && row) {
+    const files = await unsavedOf(found.deps, row);
+
+    return json({ ok: false, error: failure!.error, files, message: lossMessage(files) }, { status: failure!.status });
+  }
+
   return failure ? json({ ok: false, error: failure.error }, { status: failure.status }) : json({ ok: true });
+}
+
+const lossMessage = (files: number): string => `Stopping now loses ${files} ${files === 1 ? 'file' : 'files'} changed since the last save.`;
+
+export async function copyHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
+  const found = await known(call, body, OrgAction.Edit);
+  if (found instanceof Response) {
+    return found;
+  }
+
+  const { deps } = found;
+  const saved = await deps.saved?.get(found.project.id);
+  if (!saved?.copy || !deps.copies || !deps.saved) {
+    return reject('no_copy', Http.NotFound);
+  }
+
+  const url = await deps.copies.link(saved.copy.path);
+  await deps.saved.put(found.project.id, { ...saved, copy: { ...saved.copy, downloadedAtMs: deps.nowMs() } });
+
+  return json({ ok: true, url });
 }
 
 const GITHUB_WEB = 'https://github.com';

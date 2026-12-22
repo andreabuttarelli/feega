@@ -182,6 +182,8 @@ up-to-date `origin/dev` and targets `dev` (`gh pr create --base dev`); it is mer
 `test` passes. `main` only receives batched releases `dev → main`, and only when the user says so.
 A production hotfix straight to `main` happens only when the user asks for that specific fix.
 
+CI does not run on `dev`, so before every merge run `npm run check:touched`: it runs the tests of the files changed against `origin/dev` and of their direct importers, and type checks those packages, in two minutes. A red result blocks the merge.
+
 ## The commit author, or Vercel won't build
 
 Vercel blocks the deploy when the commit author is not a team member — and "member" is decided

@@ -56,7 +56,7 @@ async function manifestOf(root: string, id: string): Promise<Manifest | null> {
   }
   const parsed = JSON.parse(text) as Manifest;
 
-  return { ...parsed, shared: parsed.shared === true };
+  return { ...parsed, id, shared: parsed.shared === true };
 }
 
 const saveManifest = async (root: string, manifest: Manifest) => writeFile(join(dirOf(root, manifest.id), MANIFEST), JSON.stringify(manifest, null, 2));

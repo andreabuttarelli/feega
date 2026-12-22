@@ -29,9 +29,16 @@
 
   const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
   const savedView = $derived(savedViewOf(status.saved ?? null, { nowMs: now, member: data.member }));
-  const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: 'https://github.com/settings/installations', [BarAction.Retry]: '' };
+  const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: status.saved?.allowUrl ?? 'https://github.com/settings/installations', [BarAction.Retry]: '', [BarAction.Download]: '' };
 
   async function barClick(action: BarAction) {
+    if (action === BarAction.Download) {
+      const reply = await (await post('copy')).json().catch(() => null);
+      if (reply?.url) {
+        location.assign(reply.url);
+      }
+      return;
+    }
     if (action === BarAction.Retry) {
       await post('save');
       await poll();
@@ -137,6 +144,10 @@
     {#if savedView.button}
       {@const button = savedView.button}
       <button type="button" onclick={() => barClick(button.action)} data-testid="saved-bar-button">{button.label}</button>
+    {/if}
+    {#if savedView.extra}
+      {@const extra = savedView.extra}
+      <button type="button" onclick={() => barClick(extra.action)} data-testid="saved-bar-download">{extra.label}</button>
     {/if}
   </aside>
 {:else if savedView?.kind === 'saved'}

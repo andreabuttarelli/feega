@@ -180,4 +180,12 @@ describe('design variants store', () => {
 
     expect(readFileSync(join(root, '.feega/variants/.gitignore'), 'utf8')).toBe('/b/\n');
   });
+
+  it('takes the id from the folder, not from a manifest that claims another', async () => {
+    const root = project({ '.feega/variants/hero/manifest.json': JSON.stringify({ id: '../..', name: 'Hero', routes: ['/'], base: {}, createdAt: 1, shared: true }) });
+
+    const listed = await listVariants(root);
+
+    expect(listed.map((m) => m.id)).toEqual(['hero']);
+  });
 });

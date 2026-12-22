@@ -1,3 +1,4 @@
+import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
 import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
@@ -107,6 +108,9 @@ async function settle(deps: Deps, tally: Tally, verdict: Acting, row: SandboxRow
   await noteReconcile(deps, action, { row, providerName: name }, reason);
   tally[key]++;
 }
+
+const CLEANING_WINDOW_MINUTES = 5;
+const isCleaningHour = (nowMs: number): boolean => new Date(nowMs).getUTCMinutes() < CLEANING_WINDOW_MINUTES;
 
 async function attempt(tally: Tally, name: string, work: () => Promise<void>): Promise<void> {
   try {
@@ -241,6 +245,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   await reapStrays(deps, tally, seen);
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));
   await reapIdle(deps, tally, nowMs);
+  await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));
   await attempt(tally, 'snapshots', () => reapSnapshots(deps, tally, nowMs));
   await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
   tally.flagged = await flagWhereReady(deps);

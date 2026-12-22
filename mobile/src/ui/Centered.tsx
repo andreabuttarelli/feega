@@ -1,12 +1,17 @@
 import type { ComponentType, ReactNode } from 'react';
-import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
-import { Column, layoutFor } from '../layout';
+import { Platform, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Column, layoutFor, Size } from '../layout';
 
 export const useLayout = () => layoutFor(useWindowDimensions().width);
 
+const WIDE_WEB_ZOOM = 1.3;
+
 export function Centered({ width, style, children }: { width: Column; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const { size } = useLayout();
+  const zoom = Platform.OS === 'web' && size === Size.Wide ? ({ zoom: WIDE_WEB_ZOOM } as object) : null;
+
   return (
-    <View style={styles.outer}>
+    <View style={[styles.outer, zoom]}>
       <View style={[styles.inner, { maxWidth: width }, style]}>{children}</View>
     </View>
   );

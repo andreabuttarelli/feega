@@ -4,6 +4,11 @@
       "sentTitle": "Check your inbox",
       "sentSub": "If an account exists for {email}, we sent a link to reset your password. It expires in 1 hour."
     },
+    "confirm": {
+      "sentTitle": "Check your inbox",
+      "sentSub": "We sent a link to {email}. Open it to confirm your address and continue. It expires in 1 hour.",
+      "resend": "Send the link again"
+    },
     "start": {
       "title": "Welcome",
       "sub": "Create your account with an email and password."
@@ -30,6 +35,9 @@
       "weakPassword": "Password must be at least 6 characters.",
       "invalidCredentials": "Wrong email or password.",
       "emailExists": "An account with this email already exists. Sign in instead.",
+      "emailNotConfirmed": "Confirm your email first. Open the link we sent you, or ask for a new one.",
+      "mailFailed": "We could not send the email. Try again in a minute.",
+      "resendWait": "A link was sent a moment ago. Wait a minute before asking again.",
       "blockedDomain": "Please use a work or personal email address.",
       "captchaFailed": "We could not verify you are human. Reload the page and try again.",
       "mismatch": "Passwords don't match.",

@@ -10,6 +10,8 @@ export type FakeGithub = GithubWrite & {
   pulls: { head: string; base: string; title: string }[];
   forced: number;
   moves: string[];
+  merged: Set<string>;
+  deleted: string[];
   refuse: { create?: GithubRefusal; update?: GithubRefusal; pull?: GithubRefusal };
   protectedBranches: Set<string>;
 };
@@ -50,6 +52,10 @@ export function fakeGithub(defaultBranch = 'main'): FakeGithub {
       fake.refs.set(branch, sha);
     },
     moves: [],
+    merged: new Set(),
+    deleted: [],
+    isMerged: async (_repo, sha) => fake.merged.has(sha),
+    deleteRef: async (_repo, ref) => void (fake.refs.delete(ref), fake.deleted.push(ref)),
     moveRef: async (_repo, ref, sha) => void (fake.refs.set(ref, sha), fake.moves.push(ref)),
     openPull: async (_repo, pull) => {
       if (fake.refuse.pull) {
