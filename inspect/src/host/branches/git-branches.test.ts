@@ -6,10 +6,10 @@ import { gitBranches } from './git-branches';
 
 const FS = '\x1f';
 const OK: GitOut = { code: 0, out: '', err: '' };
-const CLEAN = '# branch.oid abc\n# branch.head main\n';
-const DIRTY = `${CLEAN}1 .M N... 100644 100644 100644 a b src/Hero.svelte\n? notes.txt\n`;
-const FEEGA_ONLY = `${CLEAN}? .feega/agents/claude.json\n? landing/.feega/swarm.json\n`;
-const DETACHED = '# branch.oid abc\n# branch.head (detached)\n';
+const CLEAN = '# branch.oid abc\0# branch.head main\0';
+const DIRTY = `${CLEAN}1 .M N... 100644 100644 100644 a b src/Hero.svelte\0? notes.txt\0`;
+const FEEGA_ONLY = `${CLEAN}? .feega/agents/claude.json\0? landing/.feega/swarm.json\0`;
+const DETACHED = '# branch.oid abc\0# branch.head (detached)\0';
 const BRANCHES = `main${FS}1700000900\nfeat/hero${FS}1700000100\nold${FS}1600000000\n`;
 const WORKTREES = 'worktree /work/app\nHEAD abc\nbranch refs/heads/main\n\nworktree /work/app-hero\nHEAD def\nbranch refs/heads/feat/hero\n\nworktree /work/app-detached\nHEAD 123\ndetached\n';
 const LOG = `aaaaaaa1111${FS}aaaaaaa${FS}Ana${FS}1700000900${FS}Fix hero\nbbbbbbb2222${FS}bbbbbbb${FS}Bo${FS}1700000800${FS}Add nav\n`;
@@ -20,7 +20,7 @@ function fake(status: string, extra: Script = {}) {
   const calls: string[] = [];
   const script: Script = {
     'rev-parse --show-prefix': { out: '\n' },
-    'status --porcelain=v2 --branch --untracked-files=all': { out: status },
+    'status --porcelain=v2 -z --branch --untracked-files=all': { out: status },
     'rev-parse --short HEAD': { out: 'abc1234\n' },
     'for-each-ref --sort=-committerdate --format=%(refname:short)%1f%(committerdate:unix) refs/heads': { out: BRANCHES },
     'worktree list --porcelain': { out: WORKTREES },

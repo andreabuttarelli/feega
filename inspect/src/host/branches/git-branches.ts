@@ -13,7 +13,7 @@ type Head = { branch: string | null; detached: string | null; dirty: number };
 
 const FIELD = '\x1f';
 const COMMIT_LIMIT = 20;
-const STATUS_ARGS = ['status', '--porcelain=v2', '--branch', '--untracked-files=all'];
+const STATUS_ARGS = ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'];
 const BRANCH_ARGS = ['for-each-ref', '--sort=-committerdate', `--format=%(refname:short)%1f%(committerdate:unix)`, 'refs/heads'];
 const LOG_ARGS = ['log', '-n', String(COMMIT_LIMIT), '--format=%H%x1f%h%x1f%an%x1f%ct%x1f%s'];
 const COMMIT_ID = /^[0-9a-f]{7,40}$/i;
