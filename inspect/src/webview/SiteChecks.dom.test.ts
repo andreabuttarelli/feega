@@ -173,6 +173,29 @@ describe('SiteChecks: the phone probe', () => {
     expect(probe()).toBeNull();
   });
 
+  it('waits while the person touches the editor, and drops what was loading', () => {
+    showLive({ moving: false });
+    vi.advanceTimersByTime(PROBE.gapMs);
+    flushSync();
+    expect(probe()).not.toBeNull();
+
+    window.dispatchEvent(new WheelEvent('wheel'));
+    flushSync();
+    expect(probe()).toBeNull();
+
+    vi.advanceTimersByTime(PROBE.idleMs - 1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    vi.advanceTimersByTime(PROBE.idleMs - 1);
+    flushSync();
+    expect(probe()).toBeNull();
+
+    vi.advanceTimersByTime(PROBE.idleMs);
+    flushSync();
+    vi.advanceTimersByTime(PROBE.gapMs);
+    flushSync();
+    expect(probe()?.getAttribute('src')).toBe(`${ORIGIN}/pricing`);
+  });
+
   it('does not load a page a phone card already checked', () => {
     showLive({ moving: false });
     say(card('/pricing::phone'), { type: CHECKED, report: report({ viewport: { w: 390, h: 844 } }) });

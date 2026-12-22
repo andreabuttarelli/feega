@@ -21,6 +21,8 @@
 
   let probing = $state<{ route: string; url: string }[]>([]);
   const tried = new Set<string>();
+  let idle = $state(true);
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const giveUps = new Map<string, ReturnType<typeof setTimeout>>();
 
   function launch(route: string, url: string) {
@@ -33,6 +35,19 @@
     clearTimeout(giveUps.get(route));
     giveUps.delete(route);
     probing = probing.filter((one) => one.route !== route);
+  }
+
+  function touched() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => (idle = true), PROBE.idleMs);
+    if (!idle) {
+      return;
+    }
+    idle = false;
+    for (const one of [...probing]) {
+      tried.delete(one.route);
+      drop(one.route);
+    }
   }
 
   const probeOf = (win: Window) => [...document.querySelectorAll<HTMLIFrameElement>(PROBES)].find((one) => one.contentWindow === win);
@@ -92,7 +107,7 @@
   });
 
   const nextProbes = $derived.by(() => {
-    if (moving) {
+    if (moving || !idle) {
       return '[]';
     }
     const open = new Set(probing.map((one) => one.route));
@@ -117,10 +132,10 @@
     return () => clearTimeout(timer);
   });
 
-  $effect(() => () => giveUps.forEach((timer) => clearTimeout(timer)));
+  $effect(() => () => (clearTimeout(idleTimer), giveUps.forEach((timer) => clearTimeout(timer))));
 </script>
 
-<svelte:window {onmessage} />
+<svelte:window {onmessage} onwheel={touched} onpointerdown={touched} onkeydown={touched} />
 
 {#each probing as one (one.url)}
   <iframe {...canvasFrame} class="probe" src={one.url} title="" tabindex="-1" aria-hidden="true" data-testid="site-probe" data-route={one.route} style={`width:${PROBE.width}px;height:${PROBE.height}px`}></iframe>
