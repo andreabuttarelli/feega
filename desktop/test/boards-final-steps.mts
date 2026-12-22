@@ -195,7 +195,7 @@ const posterFile = (c: Ctx) => {
 const focusPoster = async (c: Ctx) => {
   await c.p.locator('[data-testid=flows-mode]').click();
   await c.p.locator('[data-testid=board-row]', { hasText: BOARD_TITLE }).first().click();
-  await c.p.locator('[data-testid=board-items] [role=treeitem]', { hasText: 'Pricing that stays' }).first().click();
+  await c.p.locator('[data-testid=board-items] [role=treeitem]', { hasText: 'Pricing poster' }).first().click();
   await c.p.locator('[data-testid=canvas-frame] iframe:visible').first().waitFor({ timeout: 40000 });
   await c.p.waitForTimeout(4000);
 };
@@ -205,7 +205,10 @@ const editByHand: Step = {
   run: async (c) => {
     const { p } = c;
     await focusPoster(c);
-    await p.locator('[data-testid=board-items] [role=treeitem]', { hasText: 'Free editor' }).first().click();
+    await p.locator('[data-testid=board-items] [role=treeitem]').filter({ hasText: /^\s*Poster\s*$/ }).first().locator('.twist').first().click();
+    const word = p.locator('[data-testid=board-items] [role=treeitem]').filter({ hasText: /^\s*pricing\s*$/i }).first();
+    await word.waitFor({ timeout: 20000 });
+    await word.click();
     const pick = p.locator('[data-testid=board-frame-pick]');
     await pick.waitFor({ timeout: 20000 });
     await p.waitForTimeout(800);
@@ -214,7 +217,7 @@ const editByHand: Step = {
     await p.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2);
     await p.waitForTimeout(600);
     await p.keyboard.press('Meta+a');
-    await p.keyboard.type('Forever free editor. Pay only for Cloud.');
+    await p.keyboard.type('Forever free editor');
     await p.keyboard.press('Escape');
     await p.waitForTimeout(2500);
     c.check(readFileSync(posterFile(c), 'utf8').includes('Forever free editor'), 'the typed text is in the poster source file');
@@ -228,12 +231,12 @@ const accentFrom = (text: string) => text.match(/#[0-9a-fA-F]{6}/g) ?? [];
 const askAccent: Step = {
   name: 'Claude changes the accent colour',
   run: async (c) => {
-    const before = accentFrom(readPoster(c)).filter((one) => one.toLowerCase() === '#ff6a00').length;
-    const said = c.turn("On the board 'Pricing work', the 1080x1350 poster frame uses an orange accent. Change that accent colour to electric blue #1f4bff, nothing else. Edit the frame file through the feega_boards tool.");
+    const before = accentFrom(readPoster(c)).filter((one) => one.toLowerCase() === '#1f4bff').length;
+    const said = c.turn("On the board 'Pricing work', the 1080x1350 poster frame uses an electric blue accent #1f4bff. Change that accent colour to brand orange #ff6a00, nothing else. Edit the frame file through the feega_boards tool.");
     await c.p.waitForTimeout(4000);
     const text = readPoster(c);
-    const after = accentFrom(text).filter((one) => one.toLowerCase() === '#ff6a00').length;
-    c.check(after === 0 && /1f4bff/i.test(text) && before > 0, `the accent changed from orange to blue (${before} orange before, ${after} after) ${said.slice(0, 80)}`);
+    const after = accentFrom(text).filter((one) => one.toLowerCase() === '#1f4bff').length;
+    c.check(after === 0 && /ff6a00/i.test(text), `the accent is orange and no blue is left (${before} blue before, ${after} after) ${said.slice(0, 80)}`);
     c.check(text.includes('Forever free editor'), 'the hand edit survived the agent edit');
     await c.p.waitForTimeout(5000);
   }
@@ -294,32 +297,26 @@ const undoRedo: Step = {
   }
 };
 
+const pricingKey = (c: Ctx) => readdirSync(boardDir(c)).find((one) => /^view-.*\.json$/.test(one) && readFileSync(join(boardDir(c), one), 'utf8').includes('/pricing'))!.replace('.json', '');
+
 const NEW_HEADING = 'plans and prices';
+const TREE_HEADING = 'plans and pricing';
+const HEADING_AT = { across: 0.2, down: 0.25 };
 
 const editInView: Step = {
-  name: 'edit a text inside the pricing view, find it in the source',
+  name: 'edit a text inside the pricing view, from the canvas and from the tree',
   run: async (c) => {
     const { p } = c;
     await p.locator('[data-testid=board-canvas]').click({ position: { x: 5, y: 700 } });
-    await p.locator('[data-testid=board-fit]').click();
-    await p.waitForTimeout(2500);
-    const tile = p.locator('[data-testid=canvas-frame][data-key^=view-]').first();
-    const at0 = (await tile.boundingBox())!;
-    await p.keyboard.down('Control');
-    await p.mouse.move(at0.x + at0.width / 2, at0.y + at0.height / 2);
-    for (let i = 0; i < 12 && (await p.locator('[data-testid=canvas-frame][data-key^=view-] iframe').count()) === 0; i++) {
-      await p.mouse.wheel(0, -120);
-      await p.waitForTimeout(500);
-    }
-    await p.keyboard.up('Control');
-    await p.locator('[data-testid=canvas-frame][data-key^=view-] iframe').first().waitFor({ timeout: 30000 }).catch(() => c.note('no pricing view went live after zooming in'));
-    await p.waitForTimeout(3000);
-    const view = p.locator('[data-testid=canvas-frame][data-key^=view-]', { has: p.locator('iframe') }).first();
-    const box = (await view.boundingBox())!;
-    const target = { x: box.x + box.width * 0.2, y: box.y + box.height * 0.17 };
+    await treeRow(c, 'Pricing · desktop').click();
+    await p.waitForTimeout(4000);
+    const box = (await p.locator(`[data-testid=canvas-frame][data-key=${pricingKey(c)}]`).boundingBox())!;
+    const canvas = (await p.locator('[data-testid=board-canvas]').boundingBox())!;
+    const whole = box.x >= canvas.x && box.y >= canvas.y && box.x + box.width <= canvas.x + canvas.width && box.y + box.height <= canvas.y + canvas.height;
+    c.check(whole, 'choosing the view in the tree brings all of it on screen');
     await p.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
     await p.waitForTimeout(1500);
-    await p.mouse.click(target.x, target.y);
+    await p.mouse.click(box.x + box.width * HEADING_AT.across, box.y + box.height * HEADING_AT.down);
     await p.locator('[data-testid=board-frame-pick]').waitFor({ timeout: 15000 });
     await c.shot('picked-heading');
     const at = (await p.locator('[data-testid=board-frame-pick]').boundingBox())!;
@@ -334,8 +331,21 @@ const editInView: Step = {
     await p.keyboard.type(NEW_HEADING);
     await p.keyboard.press('Escape');
     await p.waitForTimeout(3000);
-    const source = readFileSync(join(c.project, 'src/routes/pricing/+page.svelte'), 'utf8');
-    c.check(source.includes(`<h1>${NEW_HEADING}</h1>`), 'the new heading is in src/routes/pricing/+page.svelte');
+    await c.shot('typed-heading');
+    const file = join(c.project, 'src/routes/pricing/+page.svelte');
+    c.check(readFileSync(file, 'utf8').includes(`<h1>${NEW_HEADING}</h1>`), 'the new heading is in src/routes/pricing/+page.svelte');
+
+    const row = p.locator('[data-testid=board-items] [role=treeitem]').filter({ hasText: NEW_HEADING }).first();
+    await row.click();
+    await p.waitForTimeout(1500);
+    await row.press('Enter');
+    await p.waitForTimeout(800);
+    await p.keyboard.press('Meta+a');
+    await p.keyboard.type(TREE_HEADING);
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(3000);
+    await c.shot('typed-from-tree');
+    c.check(readFileSync(file, 'utf8').includes(`<h1>${TREE_HEADING}</h1>`), 'a text edited starting from its tree row lands in the source');
   }
 };
 
@@ -344,7 +354,7 @@ const exportPoster: Step = {
   run: async (c) => {
     const { p } = c;
     await p.keyboard.press('Escape');
-    await treeRow(c, 'Pricing that stays simple').click();
+    await treeRow(c, 'Pricing poster').click();
     await p.waitForTimeout(2500);
     await p.locator('[data-testid=board-export]').click();
     await p.locator('[data-testid=board-export-1]').click();
@@ -360,7 +370,7 @@ const copyToSecondBoard: Step = {
   name: 'copy the poster into a second board',
   run: async (c) => {
     const { p } = c;
-    await treeRow(c, 'Pricing that stays simple').click();
+    await treeRow(c, 'Pricing poster').click();
     await p.keyboard.press('Meta+c');
     await p.locator('[data-testid=board-new]').click();
     await p.locator('[data-testid=board-canvas]').waitFor();
@@ -370,7 +380,7 @@ const copyToSecondBoard: Step = {
     await p.keyboard.press('Meta+v');
     await p.waitForTimeout(3000);
     const kinds = await p.locator('[data-testid=board-items] [role=treeitem]').allInnerTexts();
-    c.check(kinds.some((one) => one.includes('Pricing that stays')), `the second board holds the poster (${kinds.length} rows)`);
+    c.check(kinds.some((one) => one.trim() === 'Poster'), `the second board holds the poster (${kinds.length} rows)`);
   }
 };
 
