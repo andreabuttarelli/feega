@@ -35,6 +35,7 @@ try {
 
   const child = page!.frames().find((frame) => frame !== page!.mainFrame() && isEditorUrl(frame.url()));
   console.log('app frame', child?.url());
+  console.log('originAgentCluster editor', await page!.evaluate(() => (window as unknown as { originAgentCluster: boolean }).originAgentCluster), 'app', await child!.evaluate(() => (window as unknown as { originAgentCluster: boolean }).originAgentCluster));
   await page!.evaluate(() => {
     const w = window as unknown as { __lag: number[] };
     w.__lag = [];

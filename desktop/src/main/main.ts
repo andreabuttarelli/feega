@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
+import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { pageShot, pageShotAskOf } from './page-shot';
@@ -38,6 +38,7 @@ import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
 import { reopenPlan } from './last-session';
+import { keepOriginsApart } from './agent-cluster';
 import { firstLaunchWanted } from './chat-onboarding';
 import { Launch, launchCandidates, launchPlan } from './first-launch';
 import { diskTree } from './app-tree';
@@ -105,6 +106,7 @@ app.on('second-instance', (_event, argv) => {
 app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: pkg.version, copyright: 'Copyright 2026 Feega', website: WEBSITE, iconPath: ICON_PATH });
 
 app.whenReady().then(() => {
+  keepOriginsApart(session.defaultSession);
   nativeTheme.themeSource = 'dark';
   const icon = nativeImage.createFromPath(ICON_PATH);
   if (process.platform === 'darwin') {
