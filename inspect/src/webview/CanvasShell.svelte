@@ -6,7 +6,8 @@
   import type { Snippet } from 'svelte';
   import type { Bounds } from './canvas-layout';
   import { calm } from './calm';
-  import { LIVE_CAP, liveSet, mayBeLive, touches } from './canvas-live';
+  import { pictureLane } from './picture-lane';
+  import { LIVE_CAP, gapToCentre, liveSet, mayBeLive, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
   import { labelMetrics, tagScale } from './canvas-labels';
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
@@ -91,12 +92,13 @@
     onuser?: () => void;
     onpaint?: (key: string, frame: HTMLIFrameElement, geometry: Geometry) => void;
     onshot?: (key: string, picture: string) => void;
+    ondrawn?: (all: boolean) => void;
     onheight?: (key: string, height: number) => void;
     onpress?: (frame: F, event: PointerEvent) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, native = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, onmoving = () => undefined, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, ondrawn = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -115,6 +117,7 @@
   let fitted = false;
   let failed = $state<string[]>([]);
   let reasons = $state<Record<string, string>>({});
+  let unanswered = $state<string[]>([]);
   let held = $state(false);
   let panning = $state(false);
   let shots = $state<Record<string, string>>({});
@@ -137,9 +140,8 @@
   let retries = $state<Record<string, number>>({});
   let slotted: Record<string, string> = {};
   let navigations = 0;
-  let queue: Promise<void> = Promise.resolve();
 
-  const stateOf = (key: string) => (cannotRender(key) ? CardState.Failed : mounted.has(key) ? CardState.Loading : CardState.Waiting);
+  const stateOf = (key: string) => (cannotRender(key) ? CardState.Failed : mounted.has(key) ? CardState.Loading : unanswered.includes(key) ? CardState.Unanswered : CardState.Waiting);
 
   const labels = $derived(labelMetrics(view.scale, 0));
   const imageOf = (key: string) => (snapshots ? snapshots[key]?.url : shots[key]);
@@ -326,23 +328,47 @@
   });
 
   function shoot(key: string): Promise<void> {
-    if (snapshots) {
-      return queue;
-    }
-    queue = queue.then(async () => {
-      await calm.rest();
-      const el = frameEls[key];
-      const now = shotNow(key);
-      const png = el ? await shotOf(el, now?.scale) : null;
-      if (png) {
-        shots[key] = png;
-        now && (taken[key] = now);
-        onshot(key, png);
-      }
-    });
-
-    return queue;
+    return snapshots ? Promise.resolve() : lane.ask(key);
   }
+
+  const PICTURE_LIMIT_MS = 5000;
+  const PICTURES_AT_ONCE = 2;
+  const OUT_OF_VIEW = 1e9;
+
+  async function takePicture(key: string): Promise<boolean> {
+    const el = frameEls[key];
+    const now = shotNow(key);
+    const png = el ? await shotOf(el, now?.scale) : null;
+    if (!png) {
+      return el === undefined;
+    }
+    shots[key] = png;
+    unanswered = unanswered.filter((one) => one !== key);
+    now && (taken[key] = now);
+    onshot(key, png);
+
+    return true;
+  }
+
+  function distanceOf(key: string): number {
+    const frame = frames.find((one) => one.key === key);
+
+    return frame ? gapToCentre(frame, view, viewport) + (touches(frame, view, viewport, 0) ? 0 : OUT_OF_VIEW) : Infinity;
+  }
+
+  const giveUpOn = (key: string) => imageOf(key) === undefined && !unanswered.includes(key) && (unanswered = [...unanswered, key]);
+
+  const lane = pictureLane({ parallel: PICTURES_AT_ONCE, limitMs: PICTURE_LIMIT_MS, ready: calm.rest, rank: distanceOf, take: takePicture, missed: giveUpOn });
+
+  export function retryPicture(key: string) {
+    unanswered = unanswered.filter((one) => one !== key);
+  }
+
+  const drawn = $derived(viewport.w > 0 && frames.every((f) => srcOf(f) === null || !touches(f, settledView, viewport, 0) || imageOf(f.key) !== undefined || unanswered.includes(f.key) || cannotRender(f.key)));
+
+  $effect(() => {
+    ondrawn(drawn);
+  });
 
   $effect(() => {
     const keys = stale?.keys;
@@ -367,6 +393,7 @@
     untrack(() => {
       for (const key of Object.keys(now).filter((k) => now[k] !== reloaded[k])) {
         failed = failed.filter((k) => k !== key);
+        unanswered = unanswered.filter((k) => k !== key);
         delete reasons[key];
         delete shots[key];
         forget(key);
@@ -395,7 +422,7 @@
     if (touched && moving) {
       return;
     }
-    const next = liveSet(mayBeLive(frames.filter((f) => srcOf(f) !== null), liveOnly, trusted), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined);
+    const next = liveSet(mayBeLive(frames.filter((f) => srcOf(f) !== null), liveOnly, trusted), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined, (key) => unanswered.includes(key));
     if (next.join() !== untrack(() => live).join()) {
       live = next;
     }
@@ -423,7 +450,7 @@
 
   function evict(key: string) {
     retiring = [...retiring, key];
-    void shoot(key).finally(() => {
+    void (unanswered.includes(key) ? Promise.resolve() : shoot(key)).finally(() => {
       retiring = retiring.filter((k) => k !== key);
       forget(key);
     });

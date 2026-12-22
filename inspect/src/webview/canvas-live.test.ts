@@ -113,3 +113,18 @@ describe('who may be live', () => {
     expect(mayBeLive(frames, ['a'], (key) => key === 'b').map((f) => f.key)).toEqual(['a', 'c']);
   });
 });
+
+describe('a page that never gives its picture', () => {
+  const VIEW = { scale: 1, x: 0, y: 0 };
+  const SCREEN = { w: 1000, h: 1000 };
+  const at = (key: string, x: number) => ({ key, target: `/${key}`, x, y: 400, width: 300, height: 200 });
+  const pages = [at('silent', 350), at('left', 0), at('right', 700)];
+
+  it('gives its place to the others while they need it', () => {
+    expect(liveSet(pages, VIEW, SCREEN, ['silent'], 100, 2, [], () => true, (key) => key === 'silent').sort()).toEqual(['left', 'right']);
+  });
+
+  it('is live again when there is room', () => {
+    expect(liveSet(pages, VIEW, SCREEN, [], 100, 3, [], () => true, (key) => key === 'silent')).toContain('silent');
+  });
+});

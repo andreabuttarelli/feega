@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import { installBridge } from './bridge.js';
-import { captureFull, captureTab } from './capture.js';
+import { MEDIA_WAIT_MS, captureFull, captureTab } from './capture.js';
 
 const PNG = 'iVBORw0KGgo=';
 const URL_PNG = `data:image/png;base64,${PNG}`;
@@ -51,6 +51,19 @@ describe('capturing the tab', () => {
 
     expect(painted.drawn[0].options.backgroundColor).toBe('rgb(10, 10, 10)');
     expect(bare.drawn[0].options.backgroundColor).toBe('#ffffff');
+  });
+
+  it('loads the lazy images for the picture, waits little for each, and leaves the page as it was', async () => {
+    const win = page();
+    const image = win.document.createElement('img');
+    image.setAttribute('loading', 'lazy');
+    win.document.body.append(image);
+    const during: unknown[] = [];
+
+    await captureTab(win, {}, async (_: Element, options: Record<string, unknown>) => (during.push(image.getAttribute('loading'), options.timeout), URL_PNG));
+
+    expect(during).toEqual(['eager', MEDIA_WAIT_MS]);
+    expect(image.getAttribute('loading')).toBe('lazy');
   });
 
   it('draws only the selected element, without its own margin shifting it out of the picture', async () => {

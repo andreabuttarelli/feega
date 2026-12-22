@@ -25,6 +25,8 @@ const REST_MS = 6000;
 const QUIET_MS = 1500;
 const MANY = 20;
 const MARKER = '.strain-copy';
+const MAX_LOAD = 20;
+const CALM_WAIT_MS = 120_000;
 const TYPED = 'the quick brown fox jumps over it ';
 
 if (!existsSync(join(PROJECT, MARKER))) {
@@ -32,6 +34,18 @@ if (!existsSync(join(PROJECT, MARKER))) {
 }
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+async function calmMachine() {
+  const until = Date.now() + CALM_WAIT_MS;
+  while (loadavg()[0] > MAX_LOAD && Date.now() < until) {
+    await sleep(2000);
+  }
+  if (loadavg()[0] > MAX_LOAD) {
+    console.log(`Stopped: load ${loadavg()[0].toFixed(0)} is over ${MAX_LOAD}, the figures would not hold.`);
+    process.exit(2);
+  }
+}
+
+await calmMachine();
 const HOME = mkdtempSync(join(tmpdir(), 'strain-'));
 
 type Editor = { cli: ChildProcess; url: string; app: string };
@@ -110,7 +124,7 @@ const COUNT = () => {
   const frames = [...document.querySelectorAll('iframe')];
   const live = frames.filter((one) => one.closest('[data-testid=canvas-frame]')).length;
 
-  return { tiles: tiles.length, seen: seen.length, filledSeen: seen.filter(filled).length, filled: tiles.filter(filled).length, live, hidden: frames.length - live };
+  return { silent: root?.querySelectorAll('[data-testid=board-frame-unanswered]').length ?? 0, tiles: tiles.length, seen: seen.length, filledSeen: seen.filter(filled).length, filled: tiles.filter(filled).length, live, hidden: frames.length - live };
 };
 
 type Cost = { action: string; steps: number; mainMs: number; styleMs: number; layoutMs: number; scriptMs: number; long: number; longest: number; p95: number; worst: number };
@@ -147,7 +161,7 @@ async function paced(steps: number, step: (i: number) => Promise<unknown>) {
 
 async function fill(page: Page) {
   const begun = Date.now();
-  const got = { screenMs: 0, allMs: 0, quietMs: 0, maxLive: 0, maxHidden: 0, filled: 0, tiles: 0 };
+  const got = { screenMs: 0, allMs: 0, quietMs: 0, maxLive: 0, maxHidden: 0, filled: 0, silent: 0, tiles: 0 };
   let quietSince = 0;
   while (Date.now() - begun < FILL_CAP_MS) {
     const now = await page.evaluate(COUNT);
@@ -156,6 +170,7 @@ async function fill(page: Page) {
     got.maxHidden = Math.max(got.maxHidden, now.hidden);
     got.filled = now.filled;
     got.tiles = now.tiles;
+    got.silent = now.silent;
     now.tiles > 0 && now.filledSeen === now.seen && (got.screenMs ||= spent);
     now.tiles > 0 && now.filled === now.tiles && (got.allMs ||= spent);
     quietSince = now.hidden === 0 && got.screenMs > 0 ? quietSince || spent : 0;
@@ -255,7 +270,7 @@ const sec = (ms: number) => (ms ? `${(ms / 1000).toFixed(1)}s` : `>${FILL_CAP_MS
 
 function print({ board, pages, items, fill, memory, live, costs, errors, load }: Result) {
   console.log(`\n${board}: ${pages} pages, ${items} items, load ${load}`);
-  console.log(`  filled on screen ${sec(fill.screenMs)}, all ${sec(fill.allMs)} (${fill.filled} of ${fill.tiles}), background quiet ${sec(fill.quietMs)}. Most live at once ${fill.maxLive}, hidden ${fill.maxHidden}. Now live ${live}. Memory ${memory.renderers} MB renderers, ${memory.total} MB browser`);
+  console.log(`  filled on screen ${sec(fill.screenMs)}, all ${sec(fill.allMs)} (${fill.filled} of ${fill.tiles}, ${fill.silent} say they didn't load), background quiet ${sec(fill.quietMs)}. Most live at once ${fill.maxLive}, hidden ${fill.maxHidden}. Now live ${live}. Memory ${memory.renderers} MB renderers, ${memory.total} MB browser`);
   console.log(`  ${'action'.padEnd(9)}${['main', 'style', 'layout', 'script', 'long', 'longest', 'p95 gap', 'worst'].map((name) => name.padStart(9)).join('')}`);
   for (const one of costs) {
     console.log(`  ${one.action.padEnd(9)}${[one.mainMs, one.styleMs, one.layoutMs, one.scriptMs, one.long, one.longest, one.p95, one.worst].map((value) => String(value).padStart(9)).join('')}`);

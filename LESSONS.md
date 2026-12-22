@@ -2447,3 +2447,8 @@ compare la pagina col testid dell'editor.
 ## The editor is on screen but nothing answers
 
 **Signal:** menus open, but edits, pages and data never come back; the desktop tab still says ready. `~/Library/Logs/Feega/diagnostics.log` has a `host-exit`, with a `host-crash`, `host-rejection` or `host-handler-failed` before it. **Cause:** the host is its own Node process: one rejected promise or one handler that throws ends it, and the desktop only looked at its exit while starting. **Move:** read the log first. Handlers are awaited and caught in `editor-server.ts`, stray rejections in `host-health.ts`; `tabs.ts` starts the host again on the same port, and the page hands over the messages it held. Held by `host-exit.test.ts` and `editor-server.test.ts`.
+
+
+## A board of many pages stops at "Rendering…" with the computer idle
+
+**Signal:** 11 to 18 pages of 25 or 50 are drawn, the rest wait for ever, and nothing uses the processor. **Cause:** `modern-screenshot` waits for every image and video of the page, up to 30 s each, also outside the picture. An image with `loading="lazy"` below the fold never loads in a frame nobody scrolls. Pictures were taken one at a time and a live place was freed only by a picture, so a few such pages blocked the board. **Move:** the capture makes lazy images eager for its duration and waits 2 s per media (`capture.js`). `picture-lane.ts` gives a page 5 s, then the turn goes to the next. Measure with `npx/test/board-strain.mts`: headless, on a copy of the project marked with `.strain-copy`.
