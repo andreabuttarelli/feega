@@ -22,6 +22,8 @@
     onfinish: () => void;
     onclose: () => void;
     ontry: (goal: Goal, made: string | undefined) => void;
+    asks: string[];
+    onask: (text: string) => void;
     onconnect: (app: ConnectAction) => void;
     onagent: () => void;
     onsignin: () => void;
@@ -32,7 +34,7 @@
   const direction = Object.values(Direction).find((one) => one === wantedDirection) ?? Direction.Tiles;
   const LOOKING = "I'm looking at your project.";
 
-  let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, onconnect, onagent, onsignin }: Props = $props();
+  let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, asks, onask, onconnect, onagent, onsignin }: Props = $props();
 
   let stage = $state(Stage.Goals);
   let picked = $state<Goal[]>([]);
@@ -178,6 +180,7 @@
         <p class="question">Try this</p>
         <p>{tryText}</p>
         <button type="button" onclick={() => ontry(next.goal, next.id)}>{tryLabel}</button>
+        {#if next.goal === Goal.Boards}{#each asks as text (text)}<button type="button" data-testid="welcome-ask" onclick={() => onask(text)}>{text}</button>{/each}{/if}
       </div>
     {/if}
     {#if welcome.apps.length > 0 && !welcome.error}

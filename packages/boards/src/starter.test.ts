@@ -41,10 +41,10 @@ describe('the first board', () => {
     expect(items.find(({ name }) => name === 'Colours')!.content.split(LONG).length - 1).toBeLessThanOrEqual(MOST_COLOURS * 3);
   });
 
-  it.each([1, 2])('fills the row with %i components', (count) => {
-    const tiles = starterItems(pick({ components: Array.from({ length: count }, () => pick().components[0]) }), FrameFlavor.React).slice(6);
+  it.each([0, 1])('fills the row with %i components', (count) => {
+    const tiles = starterItems(pick({ components: Array.from({ length: count }, () => pick().components[0]) }), FrameFlavor.React).slice(4);
 
-    expect(tiles).toHaveLength(count);
+    expect(tiles).toHaveLength(2 + count);
     expect(tiles.at(-1)!.x + tiles.at(-1)!.w).toBeGreaterThanOrEqual(1797);
   });
 
@@ -100,6 +100,14 @@ describe('the first board', () => {
 
   it('writes line heights React reads as pixels, not as multiples', () => {
     expect(starterItems(pick(), FrameFlavor.React).find(({ name }) => name === 'Colours')!.content).toContain('lineHeight: "18px"');
+  });
+
+  it('leads with the brand colour and shows no colour twice', () => {
+    const colours = [{ name: 'Paper', value: '#FAF7F2' }, { name: 'Page', value: '#faf7f2' }, { name: 'Brand', value: '#d9480f' }];
+    const { content } = starterItems(pick({ colours }), FrameFlavor.Svelte).find(({ name }) => name === 'Colours')!;
+
+    expect(content.indexOf('Brand')).toBeLessThan(content.indexOf('#faf7f2'));
+    expect(content).not.toContain('Paper');
   });
 
   it('puts the real components of the app on the board', () => {

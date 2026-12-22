@@ -16,26 +16,22 @@ type Style = Record<string, string | number>;
 
 type Node = { tag: string; style: Style; attrs?: Record<string, string>; xmlns?: true; text?: string; children?: Node[]; component?: StarterComponent };
 
-export const MOST_COLOURS = 8;
-export const MOST_COMPONENTS = 2;
+export const MOST_COLOURS = 6;
+export const MOST_COMPONENTS = 1;
 
-const DETAIL_HEIGHT = 320;
-const PAD = 28;
-const COLUMNS = 4;
-const SWATCH_GAP = 12;
-const SWATCH_TEXT = 40;
-const ROWS = 2;
-const SWATCH_HEIGHT = Math.floor((DETAIL_HEIGHT - PAD * 2 - SWATCH_GAP) / ROWS) - SWATCH_TEXT;
+const DETAIL_HEIGHT = 420;
+const PAD = 32;
+const COMPONENT_ZOOM = 1.5;
 
 const cellWidth = (cells: number): number => Math.floor((POSTS_WIDTH - POSTS_GAP * (cells - 1)) / cells);
 
-export const COMPONENT_SPACE = { w: cellWidth(2 + MOST_COMPONENTS), h: DETAIL_HEIGHT };
+const inside = (side: number): number => Math.floor((side - PAD * 2) / COMPONENT_ZOOM);
+
+export const COMPONENT_SPACE = { w: inside(cellWidth(2 + MOST_COMPONENTS)), h: inside(DETAIL_HEIGHT) };
 const DARK = '#111111';
 const LIGHT = '#ffffff';
-const MUTED = '#6b6b6b';
-const LINE = '#e5e5e5';
 const FALLBACK_FONT = 'inherit';
-const TYPE_SIZES = [{ size: 56, label: 'Title' }, { size: 28, label: 'Heading' }, { size: 16, label: 'Text' }];
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789';
 const SAFE_COLOUR = /^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch|color)\([\w\s.,%/+-]+\)|[a-z]+)$/i;
 const SAFE_FONT = /^[\w\s,'"-]+$/;
 const oneLine: Style = { overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' };
@@ -44,30 +40,33 @@ const colourOf = (value: string, fallback: string): string => (SAFE_COLOUR.test(
 
 const fontOf = (value: string): string => (SAFE_FONT.test(value.trim()) ? value.trim().replace(/"/g, "'") : FALLBACK_FONT);
 
+const readable = (background: string): string => (rgbOf(background) ? inkFor(background) : DARK);
+
 const sheet = (w: number, h: number, style: Style, children: Node[]): Node => ({ tag: 'div', style: { width: `${w}px`, height: `${h}px`, 'box-sizing': 'border-box', overflow: 'hidden', padding: `${PAD}px`, ...style }, children });
 
-const swatch = ({ name, value }: StarterColour): Node => ({
+const stripe = ({ name, value }: StarterColour, at: number): Node => ({
   tag: 'div',
-  style: { 'min-width': 0 },
+  style: { flex: at === 0 ? '2.2 1 0' : '1 1 0', 'min-width': 0, 'box-sizing': 'border-box', display: 'flex', 'flex-direction': 'column', 'justify-content': 'flex-end', padding: '18px 14px', background: colourOf(value, LIGHT), color: readable(value) },
   children: [
-    { tag: 'div', style: { height: `${SWATCH_HEIGHT}px`, 'box-sizing': 'border-box', background: colourOf(value, 'transparent'), border: `1px solid ${LINE}`, 'border-radius': '10px' } },
-    { tag: 'div', style: { ...oneLine, height: '18px', 'margin-top': '4px', 'font-size': '12px', 'line-height': '18px', 'font-weight': 600 }, text: name },
-    { tag: 'div', style: { ...oneLine, height: '18px', 'font-size': '11px', 'line-height': '18px', color: MUTED }, text: value }
+    { tag: 'div', style: { ...oneLine, 'font-size': at === 0 ? '26px' : '15px', 'line-height': 1.25, 'font-weight': 600, 'letter-spacing': '-0.02em' }, text: name },
+    { tag: 'div', style: { ...oneLine, 'font-size': '13px', 'line-height': '18px', opacity: 0.75 }, text: value }
   ]
 });
 
-const coloursSheet = (colours: StarterColour[], width: number): Node => sheet(width, DETAIL_HEIGHT, { display: 'grid', 'grid-template-columns': `repeat(${COLUMNS}, minmax(0, 1fr))`, gap: `${SWATCH_GAP}px`, 'align-content': 'center', background: LIGHT, color: DARK, 'font-family': 'system-ui, sans-serif' }, colours.map(swatch));
+const paintFirst = (colours: StarterColour[], accent: string): StarterColour[] => {
+  const known = [...new Map(colours.map((one) => [one.value.trim().toLowerCase(), one])).values()];
+  const main = known.find(({ value }) => value.trim().toLowerCase() === accent.trim().toLowerCase());
 
-const typeSheet = (font: string, width: number): Node =>
-  sheet(width, DETAIL_HEIGHT, { display: 'flex', 'flex-direction': 'column', 'justify-content': 'space-between', background: LIGHT, color: DARK, 'font-family': fontOf(font) }, [
-    ...TYPE_SIZES.map(({ size, label }): Node => ({
-      tag: 'div',
-      style: { 'min-width': 0 },
-      children: [
-        { tag: 'div', style: { ...oneLine, 'font-size': `${size}px`, 'line-height': 1.2 }, text: font.split(',')[0].replace(/['"]/g, '').trim() },
-        { tag: 'div', style: { 'font-family': 'system-ui, sans-serif', 'font-size': '13px', 'line-height': '20px', color: MUTED }, text: `${label} ${size}` }
-      ]
-    }))
+  return (main ? [main, ...known.filter((one) => one !== main)] : known).slice(0, MOST_COLOURS);
+};
+
+const coloursSheet = (colours: StarterColour[], width: number): Node => sheet(width, DETAIL_HEIGHT, { display: 'flex', padding: 0, background: LIGHT, 'font-family': 'system-ui, sans-serif' }, colours.map(stripe));
+
+const typeSheet = (font: string, width: number, paper: string): Node =>
+  sheet(width, DETAIL_HEIGHT, { display: 'flex', 'flex-direction': 'column', 'justify-content': 'space-between', background: paper, color: readable(paper), 'font-family': fontOf(font) }, [
+    { tag: 'div', style: { height: '190px', 'font-size': '230px', 'line-height': '190px', 'font-weight': 600, 'letter-spacing': '-0.05em' }, text: 'Aa' },
+    { tag: 'div', style: { ...oneLine, 'font-size': '38px', 'line-height': 1.2, 'font-weight': 600, 'letter-spacing': '-0.03em' }, text: font.split(',')[0].replace(/['"]/g, '').trim() },
+    { tag: 'div', style: { 'font-size': '17px', 'line-height': 1.45, opacity: 0.7 }, text: LETTERS }
   ]);
 
 const TILE_PAPER: Record<Mood, string> = { [Mood.Dark]: '#141415', [Mood.Light]: LIGHT };
@@ -102,10 +101,10 @@ function postSheet(post: Placed, { name, logo, font }: StarterPick): Node {
   };
 }
 
-const readable = (background: string): string => (rgbOf(background) ? inkFor(background) : DARK);
-
 const tileSheet = (component: StarterComponent, background: string, font: string, width: number): Node =>
-  sheet(width, COMPONENT_SPACE.h, { display: 'flex', 'align-items': 'center', 'justify-content': 'center', padding: '24px', background, color: readable(background), 'font-family': fontOf(font) }, [{ tag: 'span', style: { ...oneLine, 'font-size': '16px' }, text: component.name, component }]);
+  sheet(width, DETAIL_HEIGHT, { display: 'flex', 'align-items': 'center', 'justify-content': 'center', background, color: readable(background), 'font-family': fontOf(font) }, [
+    { tag: 'div', style: { zoom: COMPONENT_ZOOM }, children: [{ tag: 'span', style: { ...oneLine, 'font-size': '16px' }, text: component.name, component }] }
+  ]);
 
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;' };
 
@@ -174,11 +173,11 @@ const sourceOf = (tree: Node, flavor: FrameFlavor): string => FILE[flavor](tree,
 
 type Drawn = { name: string; tree: Node; post?: Placed; box: { x: number; y: number; w: number; h: number } };
 
-function detailsOf({ colours, font, components, mood }: StarterPick, y: number): Drawn[] {
+function detailsOf({ accent, colours, font, components, mood }: StarterPick, y: number): Drawn[] {
   const tiles = components.slice(0, MOST_COMPONENTS);
   const w = cellWidth(2 + tiles.length);
   const paper = TILE_PAPER[mood];
-  const sheets: { name: string; tree: Node }[] = [{ name: 'Colours', tree: coloursSheet(colours.slice(0, MOST_COLOURS), w) }, { name: 'Font', tree: typeSheet(font, w) }, ...tiles.map((one) => ({ name: one.name, tree: tileSheet(one, paper, font, w) }))];
+  const sheets: { name: string; tree: Node }[] = [{ name: 'Colours', tree: coloursSheet(paintFirst(colours, accent), w) }, { name: 'Font', tree: typeSheet(font, w, paper) }, ...tiles.map((one) => ({ name: one.name, tree: tileSheet(one, paper, font, w) }))];
 
   return sheets.map((one, at) => ({ ...one, box: { x: at * (w + POSTS_GAP), y, w, h: DETAIL_HEIGHT } }));
 }

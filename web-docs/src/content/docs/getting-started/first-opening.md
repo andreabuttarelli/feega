@@ -19,7 +19,7 @@ Or pick one or more of the others, or write to Feego in your own words. The numb
 | --- | --- |
 | Change the UI | Editor. Click an element and edit it. |
 | Check the UX | Flows. A map of the main paths of your app. |
-| Design freely | Boards. Moving posts in your colours, with your font and components. |
+| Design freely | Boards. Moving posts in your colours, with your font and a component. |
 | Work with data | Data. A table of the data files in your project, or a CSV you bring in. |
 | A view made for you | Data. Numbers, a chart or a list you describe. |
 
@@ -29,7 +29,7 @@ Feega leaves out what cannot work yet. An app that is not running gets no map.
 
 ## The first board
 
-The board opens with three or four large posts. The words come from your app, the colours from your brand, and each has a moving picture: a planet, a sunset, contour lines, a flower, ribbons or tiles. Your colours, font and components sit in a row below.
+The board opens with three or four large posts. The words come from your app, the colours from your brand, and each has a moving picture: a planet, a sunset, contour lines, a flower, ribbons or tiles. Your colours, your font and one of your components sit in a row below.
 
 They are normal frames. Double click a title to rewrite it. Click the picture and the **Shader** section on the right changes the picture, speed, size and colours. Export gives a still image. The pictures stop while you move the canvas, when they are off screen, and when your system asks for less motion.
 

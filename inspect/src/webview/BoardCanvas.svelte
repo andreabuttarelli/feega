@@ -35,6 +35,7 @@
   import { KeyAction, KeyFrom, canvasTakes, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
   import { isShown } from './board-area-shown';
+  import { MOVING_PICTURE, sheetOf } from './board-offer';
   import { Reveal, naturals, addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
   import { isTyping, isWhole, showsAny } from './canvas-view';
   import { SHELF_MARK } from './board-shelf';
@@ -81,7 +82,6 @@
   });
 
   const selected = $derived(new Set(boards.selected));
-  const MOVING_PICTURE = 'data-feega-shader';
   const moves = (key: string): boolean => board.items.find((one) => one.id === key)?.content.includes(MOVING_PICTURE) === true;
   const restsFrame = (key: string) => !moves(key) && restsNow(key, { active: selected.has(key) || views.using === key || boards.inside === key ? key : null, hovered: boards.hover, waking: views.runs[key]?.phase === Phase.Replaying, playing: false, moving: false });
   const tiles = $derived(tilesOf(board.items, board.id, base, flaggedIds(board, 'hidden')));
@@ -663,6 +663,8 @@
       <span class="note" data-testid="board-frame-failed" title={reason}>{reason}</span>
     {:else if state === CardState.Unanswered}
       <span class="note unanswered" data-testid="board-frame-unanswered">Didn't load<button type="button" data-testid="board-frame-retry" onpointerdown={(e) => e.stopPropagation()} onclick={() => shell?.retryPicture(tile.key)}>Retry</button></span>
+    {:else if sheetOf(tile.item.content)}
+      <span class="sheet" data-testid="board-post-sheet" style:background={sheetOf(tile.item.content)}></span>
     {:else}
       <span class="note">Rendering…</span>
     {/if}
@@ -783,6 +785,25 @@
 </CanvasShell>
 
 <style>
+  .sheet {
+    position: absolute;
+    inset: 0;
+    min-width: 100%;
+    animation: land 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes land {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sheet {
+      animation: none;
+    }
+  }
+
   .label-rename {
     font: inherit;
     color: inherit;
