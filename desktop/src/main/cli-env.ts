@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { SETTINGS_FILE_ENV, SettingKey } from '../../../inspect/src/settings';
+import { AWAKE_HOST_ENV } from '../../../inspect/src/host/awake/line-holder';
 import { Editor, SURFACE_ENV } from '../../../inspect/src/host/usage';
 import { editorSettings, editorSettingsPath } from './editor-settings';
 
@@ -18,6 +19,7 @@ export function cliEnv(base: NodeJS.ProcessEnv, options: EnvOptions, userData: s
     ...rest,
     ELECTRON_RUN_AS_NODE: ON,
     [STOP_ON_STDIN_END]: ON,
+    [AWAKE_HOST_ENV]: ON,
     FORCE_COLOR: '0',
     XDG_CACHE_HOME: join(userData, CACHE_DIR),
     [SETTINGS_FILE_ENV]: editorSettingsPath(userData),

@@ -27,7 +27,7 @@ export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps)
   const startedAt = new Map<string, number>();
   let waitingForArea: model.Saved | null = null;
   const deliveries = new Map<string, Delivery[]>();
-  const room = (): Rect => ({ ...area(), w: Math.max(0, area().w - avoid()) });
+  const clear = (): Rect => ({ ...area(), w: Math.max(0, area().w - avoid()) });
 
   const apply = (next: model.Windows) => {
     windows = next;
@@ -74,7 +74,7 @@ export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps)
     if (area().w <= 0) {
       return;
     }
-    windows = waitingForArea ? model.restoredFrom(waitingForArea, room()) : model.change(windows, room());
+    windows = waitingForArea ? model.restoredFrom(waitingForArea, area(), clear()) : model.change(windows, area(), clear());
     waitingForArea = null;
   }
 
@@ -92,9 +92,6 @@ export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps)
     },
     get insets() {
       return model.canvasInsets(windows, area());
-    },
-    get room() {
-      return room();
     },
     get dockWidth() {
       return windows.width;
@@ -126,14 +123,14 @@ export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps)
     store: (slug: string) => (chatStores.slugs.includes(slug) ? chatStores.store(slug) : null),
     frame: (one: model.ChatWindow) => model.frameOf(one, area()),
     sync,
-    open: (def: AgentDef) => apply(model.open(windows, def.slug, room())),
+    open: (def: AgentDef) => apply(model.open(windows, def.slug, clear())),
     deliver: (def: AgentDef, deliver: Delivery) => {
-      apply(model.open(windows, def.slug, room()));
+      apply(model.open(windows, def.slug, clear()));
       deliveries.set(def.slug, [...(deliveries.get(def.slug) ?? []), deliver]);
       flush();
     },
     openChat: (def: AgentDef, chat: string) => {
-      apply(model.open(windows, def.slug, room()));
+      apply(model.open(windows, def.slug, clear()));
       chatStores.show(def, chat);
     },
     get preview() {
@@ -141,7 +138,7 @@ export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps)
     },
     showPreview: (on: boolean) => apply(model.withPreview(windows, on)),
     fresh: (def: AgentDef) => {
-      apply(model.open(windows, def.slug, room()));
+      apply(model.open(windows, def.slug, clear()));
       chatStores.fresh(def);
     },
     focus: (slug: string) => apply(model.focus(windows, slug)),
@@ -150,11 +147,11 @@ export function chatWindows({ tohost, chats, area, avoid, changed }: WindowDeps)
     expand: (slug: string) => apply(model.expand(windows, slug)),
     collapse: (slug: string) => apply(model.collapse(windows, slug)),
     close: (slug: string) => (leave(slug), apply(model.close(windows, slug))),
-    move: (slug: string, dx: number, dy: number) => apply(model.move(windows, slug, dx, dy, room())),
-    resize: (slug: string, edge: Edge, dx: number, dy: number) => apply(model.resize(windows, slug, edge, dx, dy, room())),
-    width: (slug: string, px: number) => apply(model.resized(windows, slug, px, room())),
-    dock: (slug: string, side: Side.Left | Side.Right) => apply(model.dock(windows, slug, side, room())),
-    float: (slug: string, at: { x: number; y: number }) => apply(model.float(windows, slug, at, room())),
+    move: (slug: string, dx: number, dy: number) => apply(model.move(windows, slug, dx, dy, area())),
+    resize: (slug: string, edge: Edge, dx: number, dy: number) => apply(model.resize(windows, slug, edge, dx, dy, area())),
+    width: (slug: string, px: number) => apply(model.resized(windows, slug, px, clear())),
+    dock: (slug: string, side: Side.Left | Side.Right) => apply(model.dock(windows, slug, side, clear())),
+    float: (slug: string, at: { x: number; y: number }) => apply(model.float(windows, slug, at, area())),
     fit,
     saved: () => waitingForArea ?? model.savedOf(windows),
     restoreFrom: (saved: model.Saved | undefined) => {

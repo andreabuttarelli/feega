@@ -64,7 +64,7 @@
         def={defOf(one.slug)}
         {store}
         {rect}
-        area={windows.room}
+        {area}
         z={windows.order.indexOf(one.slug)}
         front={windows.front === one.slug}
         onfocus={() => windows.front !== one.slug && windows.focus(one.slug)}

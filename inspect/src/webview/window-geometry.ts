@@ -21,7 +21,7 @@ export enum Edge {
 export const DEFAULT_WINDOW: Size = { w: 400, h: 560 };
 export const MIN_WINDOW: Size = { w: 320, h: 360 };
 export const MIN_CANVAS_PX = 360;
-export const SNAP_ZONE_PX = 24;
+export const SNAP_ZONE_PX = 8;
 export const OVERLAY_BELOW_PX = 900;
 export const DOCK_PX = 420;
 const SMALL_HEIGHT_SHARE = 0.7;
@@ -45,7 +45,7 @@ export function snapAt(pointerX: number, area: Rect): Side {
   if (pointerX < area.x + SNAP_ZONE_PX) {
     return Side.Left;
   }
-  if (pointerX > area.x + area.w - SNAP_ZONE_PX) {
+  if (pointerX >= area.x + area.w - SNAP_ZONE_PX) {
     return Side.Right;
   }
 

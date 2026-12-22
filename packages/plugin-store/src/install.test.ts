@@ -155,7 +155,7 @@ describe('removePlugin', () => {
     await installPlugin({ root, fetch: serving({ [GITHUB_TAG]: archive() }), approve: yes }, 'github:acme/hello@v1.0.0');
     writeFileSync(registryPath(root), JSON.stringify(setEnabled(readRegistry(root), 'acme.hello', false)));
     expect(await removePlugin(root, 'acme.hello')).toEqual({ ok: true });
-    expect(readRegistry(root)).toEqual({ installed: {}, disabled: [] });
+    expect(readRegistry(root)).toEqual({ installed: {}, disabled: [], approved: {} });
     expect(existsSync(join(root, 'acme.hello'))).toBe(false);
   });
 

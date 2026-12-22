@@ -148,13 +148,16 @@
     cursor: pointer;
   }
 
-  .row:hover,
-  .row[aria-current='true'] {
+  .row:hover {
     background: var(--ui-hover);
   }
 
   .row[aria-current='true'] {
-    box-shadow: inset 2px 0 0 var(--ui-accent);
+    background: var(--ui-input);
+  }
+
+  .row[aria-current='true'] .name {
+    font-weight: 600;
   }
 
   .text {

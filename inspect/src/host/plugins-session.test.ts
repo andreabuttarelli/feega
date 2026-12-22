@@ -6,7 +6,9 @@ import { Origin } from '@feega/plugin-api/external';
 import { readRegistry } from '@feega/plugin-store/registry';
 import { tarball } from '@feega/plugin-store/tar-fixture';
 import { ToView, type ViewMessage } from '../messages';
-import { pluginsSession } from './plugins-session';
+import { saveProjectPlugin } from '@feega/plugin-store/project';
+import { dryRunLink, pluginsSession, Standing } from './plugins-session';
+import { pluginRoutes } from './plugin-routes';
 
 const MANIFEST = JSON.stringify({ id: 'acme.hello', name: 'Hello', version: '1.0.0', permissions: ['selection'] });
 
@@ -111,3 +113,118 @@ describe('pluginsSession', () => {
     vi.useRealTimers();
   });
 });
+
+describe('a plugin that came with the project', () => {
+  let project: string;
+  const asProject = (extra: { dry?: Parameters<typeof pluginsSession>[0]['dry'] } = {}) =>
+    pluginsSession({ host: { root, project, dev: () => [] }, post: (message) => void sent.push(message), notify: (text) => void told.push(text), watch: () => () => undefined, ...extra });
+  const pendingNow = () => lastCatalog().pending;
+  const written = (script = 'api.notify("a");') => saveProjectPlugin(project, { name: 'radius', manifest: { name: 'Radius', permissions: ['selection', 'edit.style'], contributions: { command: [{ id: 'go', title: 'Go' }] } }, script });
+
+  beforeEach(() => {
+    project = mkdtempSync(join(tmpdir(), 'feega-project-session-'));
+  });
+
+  it('does not run until this person approves that exact content', async () => {
+    await written();
+    const session = asProject();
+    await session.show();
+    expect(lastCatalog().plugins).toEqual([]);
+    expect(pendingNow()).toMatchObject([{ id: 'project.radius', changed: false }]);
+    expect((await session.status('radius')).standing).toBe(Standing.WaitingForApproval);
+
+    expect(await session.approveProject('project.radius', pendingNow()[0].hash)).toEqual({ ok: true });
+    expect(lastCatalog().plugins).toMatchObject([{ id: 'project.radius' }]);
+    expect(readRegistry(root).approved[`${project}::project.radius`]).toMatchObject({ hash: expect.any(String) });
+  });
+
+  it('refuses an approval of content that changed after the person looked at it', async () => {
+    await written();
+    const session = asProject();
+    await session.show();
+    const looked = pendingNow()[0].hash;
+    await written('api.notify("something else");');
+    await session.show();
+
+    expect(await session.approveProject('project.radius', looked)).toMatchObject({ ok: false });
+    expect(lastCatalog().plugins).toEqual([]);
+  });
+
+  it('refuses to approve what is not waiting', async () => {
+    await asProject().show();
+    expect(await asProject().approveProject('project.ghost', 'x')).toMatchObject({ ok: false });
+  });
+
+  it('asks again, and says it changed, when a colleague edits an approved plugin', async () => {
+    await written();
+    const session = asProject();
+    await session.show();
+    await session.approveProject('project.radius', pendingNow()[0].hash);
+    await written('api.notify("colleague");');
+    await session.show();
+
+    expect(lastCatalog().plugins).toEqual([]);
+    expect(pendingNow()).toMatchObject([{ changed: true }]);
+    expect((await session.status('radius')).standing).toBe(Standing.ChangedWaitingForApproval);
+  });
+
+  it('keeps what the plugin prints, and says when it stopped', async () => {
+    await written();
+    const session = asProject();
+    await session.show();
+    await session.approveProject('project.radius', pendingNow()[0].hash);
+    session.noticed('project.radius', 'loaded' as never, '');
+    session.noticed('project.radius', 'warn' as never, 'radius is 4');
+    expect((await session.status('radius')).standing).toBe(Standing.Running);
+    session.noticed('project.radius', 'stopped' as never, 'it did not answer for 5 s and was stopped');
+    const status = await session.status('radius');
+    expect(status.standing).toBe(Standing.Stopped);
+    expect(status.console).toEqual([
+      { level: 'warn', text: 'radius is 4' },
+      { level: 'stopped', text: 'it did not answer for 5 s and was stopped' }
+    ]);
+  });
+
+  it('gives an agent no route that approves, trusts or grants', () => {
+    const routes = Object.keys(pluginRoutes({ status: async () => null, check: async () => null, refresh: async () => null }));
+    expect(routes).toEqual(['/plugins/status', '/plugins/check', '/plugins/refresh']);
+  });
+
+  it('checks a plugin and runs its dry run through the editor', async () => {
+    await written();
+    const report = { problems: [], proposals: [], sections: [], handles: 0, notified: ['a'], console: [] };
+    const out = await asProject({ dry: async () => report }).check('radius');
+    expect(out.checked).toMatchObject({ ok: true });
+    expect(out.dryRun).toEqual(report);
+  });
+
+  it('does not start a dry run for a plugin that fails the static check', async () => {
+    await saveProjectPlugin(project, { name: 'quiet', manifest: { name: 'Quiet', permissions: [], contributions: {} }, script: 'api.notify("a");' });
+    let ran = false;
+    const out = await asProject({ dry: async () => ((ran = true), { problems: [], proposals: [], sections: [], handles: 0, notified: [], console: [] }) }).check('quiet');
+    expect(out.checked).toMatchObject({ ok: false });
+    expect(ran).toBe(false);
+  });
+});
+
+describe('the dry run link', () => {
+  it('hands the editor the plugin and gets the report back', async () => {
+    const posted: ViewMessage[] = [];
+    const link = dryRunLink((message) => void posted.push(message));
+    const report = { problems: [], proposals: [], sections: [], handles: 0, notified: [], console: [] };
+    const asking = link.ask({ id: 'project.a' }, 'code');
+    const request = (posted[0] as { request: number }).request;
+    link.done(request, report);
+    expect(await asking).toEqual(report);
+  });
+
+  it('answers with a problem, not a hang, when the editor never answers', async () => {
+    vi.useFakeTimers();
+    const link = dryRunLink(() => undefined);
+    const asking = link.ask({}, 'code');
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect((await asking).problems).toHaveLength(1);
+    vi.useRealTimers();
+  });
+});
+

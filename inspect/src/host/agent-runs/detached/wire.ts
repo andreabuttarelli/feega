@@ -51,7 +51,7 @@ export type Message =
   | { frame: Frame.File; id: number; call: FileCall; path: string; from?: number; count?: number; content?: string }
   | { frame: Frame.Failed; reason: string };
 
-export type SupervisorSpec = { chat: string; launch: Launch; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; policy: Stance };
+export type SupervisorSpec = { chat: string; launch: Launch; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; policy: Stance; keepAwake?: boolean };
 
 export const send = (socket: Socket, message: Command | Message) => {
   if (!socket.destroyed) {

@@ -31,6 +31,10 @@
       "schedule": "17 * * * *"
     },
     {
+      "path": "/api/v1/apps/triggers/reconcile",
+      "schedule": "41 * * * *"
+    },
+    {
       "path": "/api/v1/cloud/digest/tick",
       "schedule": "*/15 * * * *"
     },

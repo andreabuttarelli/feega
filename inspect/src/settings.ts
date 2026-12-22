@@ -24,6 +24,8 @@ export enum SettingKey {
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
   KeepRunning = 'feega.agents.keepRunning',
+  KeepAwake = 'feega.agents.keepAwake',
+  StayReachable = 'feega.agents.stayReachable',
   AutoUpdateAgents = 'feega.agents.autoUpdate',
   RelayUrl = 'feegaInspect.relayUrl'
 }
@@ -148,6 +150,18 @@ export const SETTINGS: SettingRow[] = [
     hint: 'Even after the editor closes: a running agent carries on when you close the window, reload the extension or quit the app, and the chat picks it up when you reopen. Only while the editor is open: closing the editor stops the agent.',
     fallback: DEFAULT_KEEP_RUNNING,
     choices: Object.values(KeepRunning).map((value) => ({ value, label: KEEP_RUNNING[value].label }))
+  },
+  {
+    key: SettingKey.KeepAwake, group: SettingGroup.Agents,
+    label: 'Keep the computer awake while agents work',
+    hint: 'The computer does not fall asleep while an agent is in a turn, and may sleep again when the last turn ends or an agent has waited ten minutes for your answer. The display may still turn off. Nothing is held under 20% battery. Works on macOS, Windows and Linux with systemd. A closed laptop lid still sleeps the computer.',
+    fallback: true
+  },
+  {
+    key: SettingKey.StayReachable, group: SettingGroup.Agents,
+    label: 'Stay reachable from my phone',
+    hint: 'While Feega runs, a paired phone and a plugged-in computer: the computer stays awake so the phone can always reach it. On battery it can sleep. A closed laptop lid still sleeps the computer.',
+    fallback: false
   },
   {
     key: SettingKey.EditDestination, group: SettingGroup.General,

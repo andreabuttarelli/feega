@@ -23,6 +23,16 @@ describe('window geometry', () => {
     expect(moveBy({ x: 100, y: 100, w: 400, h: 560 }, 50, -500, AREA)).toEqual({ x: 150, y: 0, w: 400, h: 560 });
   });
 
+  it('snaps only within a few pixels of the edge, the same on both sides', () => {
+    const FEW_PX = 8;
+    const reach = Array.from({ length: 40 }, (_, depth) => depth);
+
+    expect(SNAP_ZONE_PX).toBeLessThanOrEqual(FEW_PX);
+    reach.forEach((depth) => {
+      expect(snapAt(AREA.x + AREA.w - 1 - depth, AREA) === Side.Right).toBe(snapAt(AREA.x + depth, AREA) === Side.Left);
+    });
+  });
+
   it('snaps when the pointer reaches the left or right edge', () => {
     expect(snapAt(AREA.x + SNAP_ZONE_PX - 1, AREA)).toBe(Side.Left);
     expect(snapAt(AREA.x + AREA.w - SNAP_ZONE_PX + 1, AREA)).toBe(Side.Right);

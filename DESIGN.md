@@ -12,6 +12,7 @@ tokens live in `src/app.css`; Tailwind exposes them in `src/lib/styles/tailwind.
 | Greyscale | a 13-step pure-grey ramp (`--grey-0…12`, light and dark) and semantic roles on top (`--ui-app`, `--ui-panel`, `--ui-input`, `--ui-divider`, `--ui-text*`). Components use roles, never a ramp step and never a hex. Every text role reads at WCAG AA on every surface role (`src/lib/greyscale-tokens.test.ts`). |
 | Accent | one hue: `--ui-accent` for focus rings and selection, `--ui-accent-solid` under white text, `--ui-accent-text` for accent text. Nothing else is blue. |
 | Borders | almost none. Separate with space and a slightly different surface; a hairline only where a boundary is functional (inputs). |
+| Side bars | never a coloured border or inset bar on one side of a row, card, quote or note. Selected: a fill (`aria-current`); quote: indent and quieter text; note: soft background. Held by `src/lib/side-borders.test.ts`. |
 | Density | small, clean type, generous space, one primary action per view. |
 
 ## type

@@ -9,6 +9,8 @@ import { ToHost, type HostMessage, type Pick } from '../messages';
 import { cascade, createSteps, diffItems, type Reverted, type Steps } from './board-edit';
 import { forgetBoards, type BoardsAt } from './board-resume';
 import { distinctName } from './board-name';
+import { settledBox } from './board-picture';
+import type { Natural } from '../../../packages/boards/src/picture';
 import { arrivedItem } from './board-arrival';
 import { viewName } from './board-view';
 import type { CanvasView } from './canvas-view';
@@ -236,6 +238,20 @@ export const idOf = (kind: ItemKind): string => `${kind}${ID_SEPARATOR[kind]}${M
 
 export type Fresh = { kind: ItemKind; content: string; at?: { x: number; y: number }; ext?: string; author?: string | null; size?: { w: number; h: number } };
 
+export const naturals = $state<Record<string, Natural>>({});
+
+const unsized = new Set<string>();
+
+export function pictureLoaded(id: string, natural: Natural) {
+  naturals[id] = natural;
+  if (!unsized.delete(id)) {
+    return;
+  }
+  const board = boards.open && boardOf(boards.open);
+  const item = board && board.items.find((one) => one.id === id);
+  item && place(board.id, [settledBox(item, natural)], false);
+}
+
 export function addItem(boardId: string, fresh: Fresh): string | null {
   const board = boardOf(boardId);
   if (!board || !KINDS[fresh.kind].valid(fresh.content)) {
@@ -248,6 +264,7 @@ export function addItem(boardId: string, fresh: Fresh): string | null {
   const item: Item = { id, kind: fresh.kind, ...slot, ...size, author: fresh.author ?? null, source: `${id}.${fresh.ext ?? spec.ext}`, content: fresh.content };
   const input: NewItem = { kind: fresh.kind, content: fresh.content, id, ...slot, ...size, ext: fresh.ext, author: item.author };
   mutate(board, () => board.items.push(item));
+  fresh.kind === ItemKind.Image && !fresh.size && unsized.add(id);
   void ask({ op: 'add', board: boardId, item: input }).then((reply) => fresh.kind === ItemKind.Link && reply.ok && unfurl(boardId, id));
   boards.selected = [id];
   boardId === boards.open && revealItem(id);

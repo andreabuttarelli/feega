@@ -10,13 +10,16 @@ const VIEWERS_CANNOT = 'viewers cannot edit';
 const GUESTS_CANNOT = 'guests cannot comment';
 const HOST_ONLY = 'only the host can do that';
 const NOT_SHARED = 'clients can only edit the fields their agency shared';
+const VIEWERS_CANNOT_RUN = 'viewers cannot run agents';
+const OWNER_RUNS = 'only the owner runs agents on this host';
 
 type Message = { kind?: string; [key: string]: unknown };
 
 enum Access {
   Anyone = 'anyone',
   Editors = 'editors',
-  Members = 'members'
+  Members = 'members',
+  Owner = 'owner'
 }
 
 enum Lock {
@@ -35,6 +38,7 @@ const from = (message: Message) => (typeof message.from === 'string' ? message.f
 const READ: Rule = { access: Access.Anyone };
 const MEMBER: Rule = { access: Access.Members };
 const EDIT: Rule = { access: Access.Editors };
+const AGENT: Rule = { access: Access.Owner };
 const onElement = (element: Rule['element']): Rule => ({ access: Access.Editors, element, lock: Lock.Element });
 const onFile = (file: Rule['element']): Rule => ({ access: Access.Editors, element: file, lock: Lock.File });
 const WRITES = new Set(['write', 'remove']);
@@ -78,6 +82,7 @@ const RULES: Partial<Record<string, Rule>> = {
   [ToHost.Link]: onElement(at),
   [ToHost.Attribute]: onElement(at),
   [ToHost.Go]: onElement(at),
+  [ToHost.AiSend]: AGENT,
   [ToHost.Undo]: EDIT,
   [ToHost.AgentUndo]: EDIT,
   [ToHost.AgentPause]: EDIT,
@@ -130,6 +135,9 @@ export function editGate(now: () => number = Date.now) {
       }
       if (rule.access === Access.Anyone) {
         return ALLOWED;
+      }
+      if (rule.access === Access.Owner) {
+        return refused(canEdit(visitor.role) ? OWNER_RUNS : VIEWERS_CANNOT_RUN);
       }
       if (rule.access === Access.Members) {
         return isGuest(visitor.userId) ? refused(GUESTS_CANNOT) : ALLOWED;

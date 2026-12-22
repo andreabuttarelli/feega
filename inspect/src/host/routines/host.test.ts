@@ -8,7 +8,7 @@ import { DEFAULTS } from '../wake/settings';
 import type { Job, WakePorts } from '../wake/wake';
 import { routineHost } from './host';
 import { TriggerKind, type Routine } from './routine';
-import { ROUTINES_DIR, Outcome, loadNext, loadRuns, saveRoutine } from './store';
+import { ROUTINES_DIR, Outcome, deleteRoutine, loadNext, loadRuns, saveRoutine } from './store';
 
 const at = (d: number, h: number) => new Date(2026, 0, d, h, 0).getTime();
 
@@ -85,6 +85,31 @@ describe('routine host', () => {
     expect(run?.trigger).toBe(TriggerKind.Manual);
     expect(jobs).toHaveLength(1);
     expect(await routines.runNow('missing')).toBeNull();
+  });
+
+  it('try leaves the question with the estimate and runs nothing, even when the routine is off', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'routines-'));
+    await saveRoutine(root, { ...daily, enabled: false });
+    const { routines, jobs, offers } = host(root, { now: at(5, 12) });
+
+    const run = await routines.tryOut('daily');
+
+    expect(run?.outcome).toBe(Outcome.Asked);
+    expect(offers).toHaveLength(1);
+    expect(jobs).toEqual([]);
+    expect(await routines.tryOut('missing')).toBeNull();
+  });
+
+  it('forgets the next run of a routine whose file was deleted', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'routines-'));
+    await saveRoutine(root, daily);
+    const { routines } = host(root, { now: at(5, 12) });
+    await routines.tick();
+
+    await deleteRoutine(root, 'daily');
+    await routines.tick();
+
+    expect(await loadNext(root)).toEqual({});
   });
 
   it('enables and disables a routine in its file', async () => {

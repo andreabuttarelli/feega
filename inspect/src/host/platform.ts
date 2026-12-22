@@ -1,4 +1,5 @@
 import type { NotifyOutcome, Outgoing } from './notify/notify-host';
+import type { Holder } from './awake/keeper';
 import type { PushEvent } from '../../../packages/share-protocol/src/push';
 import type { PhoneOutcome } from './push/phone-push';
 import type { GitRun } from './git-panel';
@@ -127,6 +128,7 @@ export type Platform = Transport & {
   agents?: () => AgentId[];
   adapterDir?: string;
   runsDir?: string;
+  awakeHolder?: Holder;
   chatImagesDir?: string;
   dictationDir?: string;
   dictationApp?: string;

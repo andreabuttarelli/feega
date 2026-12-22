@@ -37,6 +37,11 @@ const INPUTS: Record<TriggerKind, (event: RoutineEvent) => Input> = {
     const github = event as Extract<RoutineEvent, { kind: TriggerKind.Github }>;
 
     return { context: `GitHub event ${github.event}${github.action ? `.${github.action}` : ''}`, untrusted: payloadText(github.payload) };
+  },
+  [TriggerKind.App]: (event) => {
+    const app = event as Extract<RoutineEvent, { kind: TriggerKind.App }>;
+
+    return { context: `${app.count} event${app.count === 1 ? '' : 's'} from ${app.app}: ${app.event}`, untrusted: payloadText(app.payloads) };
   }
 };
 
@@ -46,12 +51,17 @@ const digestOf = (event: RoutineEvent): string => {
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex').slice(0, DIGEST_CHARS);
 };
 
-const CAUSE: Record<TriggerKind, string> = {
-  [TriggerKind.Cron]: 'its schedule came due',
-  [TriggerKind.Manual]: 'it was run by hand',
-  [TriggerKind.Signal]: 'a signal fired',
-  [TriggerKind.Webhook]: 'a webhook arrived',
-  [TriggerKind.Github]: 'a GitHub event arrived'
+const CAUSE: Record<TriggerKind, (event: RoutineEvent) => string> = {
+  [TriggerKind.Cron]: () => 'its schedule came due',
+  [TriggerKind.Manual]: () => 'it was run by hand',
+  [TriggerKind.Signal]: () => 'a signal fired',
+  [TriggerKind.Webhook]: () => 'a webhook arrived',
+  [TriggerKind.Github]: () => 'a GitHub event arrived',
+  [TriggerKind.App]: (event) => {
+    const { count, app } = event as Extract<RoutineEvent, { kind: TriggerKind.App }>;
+
+    return `${count} new event${count === 1 ? '' : 's'} from ${app} arrived`;
+  }
 };
 
 export const stanceOf = (routine: Routine, event: RoutineEvent): Stance => (routine.agent === DATA_AGENT ? Stance.Direct : TRIGGERS[event.kind].stance);
@@ -59,7 +69,7 @@ export const stanceOf = (routine: Routine, event: RoutineEvent): Stance => (rout
 const offerOf = (routine: Routine, event: RoutineEvent, digest: string): Offer => ({
   starter: Starter.Routine,
   agent: routine.agent,
-  findings: [{ key: `${routine.id}:${digest}`, text: `Routine ${routine.name} is waiting: ${CAUSE[event.kind]}`, route: routine.scope[0] ?? null }],
+  findings: [{ key: `${routine.id}:${digest}`, text: `Routine ${routine.name} is waiting: ${CAUSE[event.kind](event)}`, route: routine.scope[0] ?? null }],
   payload: { id: routine.id, event }
 });
 

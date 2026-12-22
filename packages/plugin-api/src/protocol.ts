@@ -67,6 +67,7 @@ export enum Call {
 
 export enum Control {
   Slider = 'slider',
+  Number = 'number',
   Colour = 'colour',
   Toggle = 'toggle',
   Select = 'select',
@@ -81,6 +82,7 @@ export type GridItem = { id: string; label: string; image?: string; swatch?: str
 
 export type UiNode =
   | { type: Control.Slider; id: string; label: string; min: number; max: number; step: number; value: number }
+  | { type: Control.Number; id: string; label: string; min: number; max: number; step: number; value: number }
   | { type: Control.Colour; id: string; label: string; value: string }
   | { type: Control.Toggle; id: string; label: string; value: boolean }
   | { type: Control.Select; id: string; label: string; value: string; options: { value: string; label: string }[] }
@@ -151,7 +153,33 @@ export type Signals = {
 export type HostMessage =
   | { type: 'result'; id: number; ok: true; value: unknown }
   | { type: 'result'; id: number; ok: false; reason: string }
-  | { type: 'signal'; signal: Signal; payload: unknown };
+  | { type: 'signal'; signal: Signal; payload: unknown }
+  | HostPing;
+
+export enum NoticeLevel {
+  Log = 'log',
+  Info = 'info',
+  Warn = 'warn',
+  Error = 'error',
+  Stopped = 'stopped'
+}
+
+export type WorkerNotice = { type: 'log'; level: NoticeLevel.Log | NoticeLevel.Info | NoticeLevel.Warn | NoticeLevel.Error; text: string } | { type: 'error'; text: string } | { type: 'pong' };
+
+export enum PluginState {
+  Loaded = 'loaded'
+}
+
+export type DryRunReport = {
+  problems: string[];
+  proposals: { label: string; kinds: string[] }[];
+  sections: { contribution: string; controls: string[] }[];
+  handles: number;
+  notified: string[];
+  console: { level: string; text: string }[];
+};
+
+export type HostPing = { type: 'ping' };
 
 export enum Framework {
   Svelte = 'svelte',

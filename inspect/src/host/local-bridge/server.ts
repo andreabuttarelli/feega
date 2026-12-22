@@ -14,6 +14,7 @@ import type { AgentEdit } from '../edit-destination/agent-edit';
 import { editRoutes } from '../edit-destination/edit-routes';
 import { driftRoutes, type DriftBridge } from '../drift-routes';
 import { propRoutes, type PropsBridge } from '../prop-routes';
+import { pluginRoutes, type PluginsBridge } from '../plugin-routes';
 import type { BranchHost } from '../branches/branch-host';
 import { teamRoutes, type TeamState } from './team-routes';
 import { worktreeRoutes, type WorktreeState } from './worktree-routes';
@@ -26,6 +27,7 @@ import { pointRoutes, type PointState } from './point-routes';
 import { canvasRoutes, type CanvasShotState } from './canvas-routes';
 import { flowRoutes, type FlowState } from './flow-routes';
 import { boardRoutes, type BoardState } from './board-routes';
+import { routineRoutes, type RoutineState } from './routine-routes';
 
 const HOST = '127.0.0.1';
 const HTTP_OK = 200;
@@ -40,7 +42,7 @@ const NO_SWARM = 'Feega is not running a swarm test. Click Test with agents in t
 
 export type SwarmState = { next: () => Promise<NextReply>; act: (persona: string, action: NonNullable<ReturnType<typeof parseAction>>) => ActReply; command: (cmd: Cmd) => Promise<CmdReply> };
 
-export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; memory?: MemoryState; notify?: NotifyState; worktree?: WorktreeState; delegate?: DelegateState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; props?: PropsBridge; point?: PointState; canvasShot?: CanvasShotState; flows?: FlowState; boards?: BoardState };
+export type BridgeState = { root?: () => string; selection: () => string | null; where?: () => Record<string, string> | null; changes: () => ChangeRow[]; screenshot: (selection: boolean) => Promise<string | null>; context: () => Promise<string | null>; session?: () => Record<string, unknown>; loop?: AgentLoop; score?: (ask: ScoreAsk) => Promise<Record<string, unknown>>; swarm?: SwarmState; team?: TeamState; memory?: MemoryState; notify?: NotifyState; worktree?: WorktreeState; delegate?: DelegateState; apps?: AppToolsApi; git?: BranchHost; sync?: SyncHost; edit?: AgentEdit; drift?: DriftBridge; props?: PropsBridge; plugins?: PluginsBridge; point?: PointState; canvasShot?: CanvasShotState; flows?: FlowState; boards?: BoardState; routines?: RoutineState };
 
 export type Bridge = { host: string; port: number; token: string; close: () => Promise<void> };
 
@@ -98,10 +100,12 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
     ...(state.edit ? editRoutes(state.edit) : {}),
     ...(state.drift ? driftRoutes(state.drift) : {}),
     ...(state.props ? propRoutes(state.props) : {}),
+    ...(state.plugins ? pluginRoutes(state.plugins) : {}),
     ...(state.point ? pointRoutes(state.point) : {}),
     ...(state.canvasShot ? canvasRoutes(state.canvasShot) : {}),
     ...(state.flows ? flowRoutes(state.flows) : {}),
-    ...(state.boards ? boardRoutes(state.boards) : {})
+    ...(state.boards ? boardRoutes(state.boards) : {}),
+    ...(state.routines ? routineRoutes(state.routines) : {})
   };
 
   const server = createServer(async (request, response) => {

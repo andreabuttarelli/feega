@@ -31,10 +31,12 @@ const UNREACHABLE_AFTER = 3;
 
 export const stateAfter = (failedAttempts: number): LinkState => (failedAttempts < UNREACHABLE_AFTER ? LinkState.Reconnecting : LinkState.Unreachable);
 
+export const MAY_BE_ASLEEP = 'It may be asleep. To keep it reachable, turn on "Stay reachable from my phone" in Feega settings on the computer.';
+
 export const STATE_LINE: Record<LinkState, string> = {
   [LinkState.Connected]: 'Connected',
   [LinkState.Reconnecting]: 'Reconnecting',
-  [LinkState.Unreachable]: "Can't reach your computer",
+  [LinkState.Unreachable]: `Can't reach your computer. ${MAY_BE_ASLEEP}`,
   [LinkState.Repair]: 'Scan its code again'
 };
 

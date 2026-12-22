@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type OpenAgent } from '../../ai/agent-session';
 import type { Stance } from '../../ai/permission-policy';
+import type { Keeper } from '../../awake/keeper';
 import { directFiles } from './direct-files';
 import type { RunFiles } from './run-files';
 import { appendRecord, eventsOf, lastOf, readRecords } from './run-log';
@@ -20,7 +21,9 @@ export enum Exit {
   Failed = 'failed'
 }
 
-export type SupervisorOptions = { files: RunFiles; spec: SupervisorSpec; open: OpenAgent; now: () => number; lingerMs: number };
+export type Awake = Pick<Keeper, 'turns' | 'release'>;
+
+export type SupervisorOptions = { files: RunFiles; spec: SupervisorSpec; open: OpenAgent; now: () => number; lingerMs: number; awake?: Awake };
 
 export type Supervisor = { closed: Promise<Exit>; stop: () => Promise<void> };
 
@@ -30,7 +33,7 @@ type Waiting = { call: FileCall; path: string; from?: number; count?: number; co
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export const runSupervisor = async ({ files, spec, open, now, lingerMs }: SupervisorOptions): Promise<Supervisor> => {
+export const runSupervisor = async ({ files, spec, open, now, lingerMs, awake }: SupervisorOptions): Promise<Supervisor> => {
   mkdirSync(files.dir, { recursive: true, mode: DIR_MODE });
   rmSync(files.socket, { force: true });
   rmSync(files.spec, { force: true });
@@ -49,9 +52,14 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
   const sockets = new Set<Socket>();
   const direct = directFiles(spec.cwd, spec.directories);
 
+  const asking = new Set<string>();
+
+  const breathe = () => awake?.turns([{ id: spec.chat, running: meta.phase === RunPhase.Working, waiting: asking.size > 0 }]);
+
   const saveMeta = (next: Partial<RunMeta>) => {
     meta = { ...meta, ...next };
     writeMeta(files.meta, meta);
+    breathe();
   };
 
   const unrest = () => {
@@ -73,7 +81,13 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
     const n = ++last;
     appendRecord(files.log, { n, event });
     host && send(host.socket, { frame: Frame.Record, n, event });
+    if (event.kind === AgentEventKind.Permission) {
+      asking.add(event.id);
+      breathe();
+    }
+
     if (event.kind === AgentEventKind.Done || event.kind === AgentEventKind.Failed) {
+      asking.clear();
       saveMeta({ phase: RunPhase.Idle, endedAt: now() });
       rest();
     }
@@ -124,6 +138,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
     }
 
     finishing = true;
+    awake?.release();
     unrest();
     session?.stop();
     [...waiting.values()].forEach((request) => request.reject(new Error('the run was stopped')));
@@ -187,6 +202,8 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
     ),
     [Op.Answer]: (_socket, command) => {
       appendRecord(files.log, { n: ++last, answered: command.id });
+      asking.delete(command.id);
+      breathe();
       session!.answer(command.id, command.optionId);
     },
     [Op.Mode]: (socket, command) => reply(socket, command.rid, session!.setMode(command.id)),

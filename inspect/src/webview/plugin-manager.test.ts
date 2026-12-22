@@ -7,7 +7,7 @@ const manifest = (id: string): Manifest => ({ id, name: `Name ${id}`, version: '
 
 const external = (id: string, origin: Origin, enabled = true): ExternalPlugin => ({ id, name: `Name ${id}`, version: '2.0.0', origin, enabled, words: ['Change the styles of elements in your code'], manifest: manifest(id), code: '' });
 
-const catalog = (plugins: ExternalPlugin[], disabled: string[] = []): Catalog => ({ plugins, disabled, problems: [] });
+const catalog = (plugins: ExternalPlugin[], disabled: string[] = []): Catalog => ({ plugins, disabled, problems: [], pending: [] });
 
 describe('rowsOf', () => {
   const rows = rowsOf([manifest('feega.mesh')], catalog([external('acme.a', Origin.Installed), external('me.dev', Origin.Dev)], ['feega.mesh']));

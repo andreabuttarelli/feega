@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
   list: { gap: 4 },
   item: { flexDirection: 'row', gap: space.s2 },
   itemText: { flex: 1 },
-  quote: { borderLeftWidth: 3, borderLeftColor: color.divider, paddingLeft: space.s3 },
+  quote: { paddingLeft: space.s3 },
   quoteText: { color: color.text2, fontSize: font.body, lineHeight: 24 },
   rule: { height: 1, backgroundColor: color.divider, marginVertical: space.s2 },
   codeWrap: { overflow: 'hidden', borderRadius: radius.md, backgroundColor: color.input },

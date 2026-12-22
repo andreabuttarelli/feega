@@ -31,6 +31,9 @@ export function createApi(port: Port) {
   const listeners = new Map<Signal, Listener<Signal>[]>();
 
   port.listen((message) => {
+    if (message.type === 'ping') {
+      return;
+    }
     if (message.type === 'signal') {
       listeners.get(message.signal)?.forEach((listener) => listener(message.payload as never));
       return;

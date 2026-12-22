@@ -172,7 +172,7 @@
               {/snippet}
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content class="quick-menu" side="top" sideOffset={6} data-testid="quick-ask-agents">
+              <DropdownMenu.Content class="quick-menu" side="top" sideOffset={6} collisionPadding={8} data-testid="quick-ask-agents">
                 {#each defs as def (def.slug)}
                   <DropdownMenu.Item class="quick-menu-item" data-testid="quick-ask-agent-option" data-slug={def.slug} onSelect={() => onslug(def.slug)}><AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={18} />{def.name}</DropdownMenu.Item>
                 {/each}

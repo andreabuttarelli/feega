@@ -1,12 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Origin, type Catalog, type ExternalPlugin } from '@feega/plugin-api/external';
+import { Origin, type Catalog, type ExternalPlugin, type PendingPlugin } from '@feega/plugin-api/external';
 import type { Manifest } from '@feega/plugin-api/manifest';
 import { wordsOf } from '@feega/plugin-api/permission-words';
 import { MANIFEST_FILE, bundleOf, permissionsOf, type Read } from './bundle';
-import { enabledIn, readRegistry, type Registry } from './registry';
+import { projectPluginId, projectPluginNames, projectPluginsDir, readFolder as readHashed } from './project';
+import { approvedHash, enabledIn, readRegistry, type Registry } from './registry';
 
-export type CatalogDeps = { root: string; dev: string[] };
+export type CatalogDeps = { root: string; dev: string[]; project?: string };
 
 const text = (path: string) => readFile(path, 'utf8').then((content) => content, () => undefined);
 
@@ -61,11 +62,36 @@ async function devPlugins(dev: string[], registry: Registry, problems: string[])
   return out;
 }
 
-export async function catalogOf({ root, dev }: CatalogDeps): Promise<Catalog> {
+async function projectPlugins(project: string, registry: Registry, problems: string[]): Promise<{ plugins: ExternalPlugin[]; pending: PendingPlugin[] }> {
+  const plugins: ExternalPlugin[] = [];
+  const pending: PendingPlugin[] = [];
+  for (const name of await projectPluginNames(project)) {
+    const dir = join(projectPluginsDir(project), name);
+    const read = await readHashed(dir);
+    if (!read.ok) {
+      problems.push(`${dir}: ${read.reason}`);
+      continue;
+    }
+    if (read.manifest.id !== projectPluginId(name)) {
+      problems.push(`${dir}: the id must be ${projectPluginId(name)}`);
+      continue;
+    }
+    const approved = approvedHash(registry, project, read.manifest.id);
+    if (approved === read.hash) {
+      plugins.push(entry(read, Origin.Project, registry));
+      continue;
+    }
+    pending.push({ id: read.manifest.id, name: read.manifest.name, version: read.manifest.version, words: wordsOf(read.manifest), hash: read.hash, changed: approved !== null });
+  }
+  return { plugins, pending };
+}
+
+export async function catalogOf({ root, dev, project }: CatalogDeps): Promise<Catalog> {
   const registry = readRegistry(root);
   const problems: string[] = [];
   const mine = await devPlugins(dev, registry, problems);
-  const names = new Set(mine.map((one) => one.id));
+  const fromProject = project ? await projectPlugins(project, registry, problems) : { plugins: [], pending: [] };
+  const names = new Set([...mine, ...fromProject.plugins].map((one) => one.id));
   const installed = (await installedPlugins(root, registry, problems)).filter((one) => !names.has(one.id));
-  return { plugins: [...installed, ...mine], disabled: registry.disabled, problems };
+  return { plugins: [...installed, ...fromProject.plugins, ...mine], disabled: registry.disabled, problems, pending: fromProject.pending };
 }

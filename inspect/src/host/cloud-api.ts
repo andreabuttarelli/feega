@@ -161,7 +161,8 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     connect: (toolkit) => call<{ redirectUrl: string }>(Verb.Post, '/apps', { toolkit }),
     disconnect: (toolkit) => call<unknown>(Verb.Delete, `/apps?${new URLSearchParams({ toolkit })}`),
     findTools: async (query) => (await call<{ tools: unknown[] }>(Verb.Get, `/apps/tools?${new URLSearchParams({ query })}`)).tools,
-    runTool: async (tool, args) => (await call<{ data: unknown }>(Verb.Post, '/apps/run', { tool, arguments: args })).data
+    runTool: async (tool, args) => (await call<{ data: unknown }>(Verb.Post, '/apps/run', { tool, arguments: args })).data,
+    triggers: () => call<unknown>(Verb.Get, '/apps/triggers')
   };
 
   return {

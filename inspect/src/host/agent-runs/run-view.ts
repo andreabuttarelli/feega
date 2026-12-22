@@ -5,7 +5,8 @@ export enum RunStatus {
   Review = 'review',
   Applying = 'applying',
   Conflict = 'conflict',
-  Failed = 'failed'
+  Failed = 'failed',
+  Interrupted = 'interrupted'
 }
 
 export enum FileKind {

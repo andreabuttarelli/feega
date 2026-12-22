@@ -129,6 +129,10 @@ import { sessions, type Saved } from './git-session/sessions';
 import { agentEntry } from './agent-runs/entry';
 import { detachedHost } from './agent-runs/detached/host';
 import { KeepRunning, keepRunningOf } from './agent-runs/detached/keep-running';
+import { fileStorage, hasPairedPhone, phoneBookPath } from './phone/device-book';
+import { machineNameOf } from './awake/machine-name';
+import { systemKeeper } from './awake/system-keeper';
+import { TurnSource, turnSources } from './awake/turn-sources';
 import { fileRunStore, savedProjects } from './agent-runs/run-store';
 import { RunStatus, type RunView } from './agent-runs/run-view';
 import { agentEdit } from './edit-destination/agent-edit';
@@ -177,7 +181,7 @@ import { INCLUDED_IN_CLOUD, entriesOf, insertAskOf } from './library';
 import { newPage, type ProParts } from './new-page';
 import { PRICING_URL, ProRefusal, SEE_PRICING, SIGN_IN, SIGN_IN_FOR_PRO, proItemFor } from './pro-insert';
 import { pluginCalls } from './plugin-calls';
-import { pluginsSession } from './plugins-session';
+import { dryRunLink, pluginsSession } from './plugins-session';
 import { dependenciesOf, offerInstall } from './install-offer';
 import { revertPlan } from './revert-plan';
 import { Recovery, devCommandOf, friendlyReason, recoveryOf } from './first-run';
@@ -586,16 +590,17 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return found ? [{ dir: found.dir, working: run.status === RunStatus.Working }] : [];
   });
   const showWarm = (runs: { dir: string; working: boolean }[]) => runs.filter((run) => run.working).forEach((run) => void treePreviews.ensure(run.dir));
-  const detached = platform.runsDir ? detachedHost(platform.launcher, platform.runsDir) : undefined;
+  const detached = platform.runsDir ? detachedHost(platform.launcher, platform.runsDir, () => platform.settings()[SettingKey.KeepAwake] !== false) : undefined;
   const keepRunning = () => keepRunningOf(platform.settings()[SettingKey.KeepRunning]);
   const outlivesEditor = (view: RunView) => detached !== undefined && keepRunning() === KeepRunning.Always && (view.status === RunStatus.Working || view.status === RunStatus.Review);
   const runsNow = platform.agentWorktrees
     ? runRouter({
         current: () => root,
         saved: () => (platform.runsDir ? savedProjects(platform.runsDir) : []),
-        post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), warm.listed(warmable(runs)), showWarm(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
+        post: (runs) => void (post({ kind: ToView.AgentRuns, runs }), awakeBy(TurnSource.Runs, runs.map((run) => ({ id: run.id, running: run.status === RunStatus.Working, waiting: false }))), warm.listed(warmable(runs)), showWarm(warmable(runs)), entry.listed(runs.map((run) => ({ id: run.id, working: run.status === RunStatus.Working })))),
         make: (project, publish) =>
           agentRuns({
+            alive: (chat) => detached?.survey().live.some((meta) => meta.chat === chat) ?? false,
             worktrees: worktreesAt(project),
             store: platform.runsDir ? fileRunStore(platform.runsDir, project) : undefined,
             host: ghHost(project),
@@ -698,7 +703,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     view: () => (viewNow ? viewBlock(viewNow) : null),
     where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm, smoke: smokeTest, published: npmVersions, bundledCli: npmBundledCli, updates: () => platform.settings()[SettingKey.AutoUpdateAgents] !== false }),
-    post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), platform.send(message)),
+    post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting }))), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
     images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
@@ -769,6 +774,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return platform.send(message);
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
+  const awake = systemKeeper({
+    holder: platform.awakeHolder,
+    settings: () => ({ keepAwake: platform.settings()[SettingKey.KeepAwake] !== false, reachable: platform.settings()[SettingKey.StayReachable] === true }),
+    phonePaired: () => hasPairedPhone(fileStorage(phoneBookPath())),
+    changed: (hold) => void post({ kind: ToView.Awake, machine: hold === null ? null : machineNameOf(process.platform) }),
+    failed: (why) => void platform.notify(why)
+  });
+  const awakeBy = turnSources(awake);
   const viewAsks = viewAsker(post);
   const dictationPort = machinePort(platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), platform.dictationApp);
   const speechLocale = Intl.DateTimeFormat().resolvedOptions().locale;
@@ -823,6 +836,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       projectSeen = true;
       usage?.track(UsageKind.ProjectDetected, { styling: styling === Styling.Tailwind ? 'tailwind' : 'plain_css' });
     }
+    awake.poke();
     await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling } });
   }
 
@@ -1200,7 +1214,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   signalsScanned();
   const signalsTimer = setInterval(signalsScanned, SIGNAL_SCAN_MS);
   signalsTimer.unref();
-  const routinesShown = async (note?: string) => post({ kind: ToView.Routines, routines: (await routinesNow.list()).map(rowOf), problems: await routinesNow.problems(), note });
+  const routinesShown = async (note?: string) => {
+    const routines = (await routinesNow.list()).map(rowOf);
+    awakeBy(TurnSource.Routines, routines.map(({ id, running }) => ({ id, running, waiting: false })));
+
+    return post({ kind: ToView.Routines, routines, problems: await routinesNow.problems(), note });
+  };
   const routineRan = async (id: string) => {
     const run = await routinesNow.runNow(id);
     await routinesShown(run ? undefined : 'Another agent run is in progress. Try again in a minute.');
@@ -1400,8 +1419,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     fetch
   });
 
+  const pluginDry = dryRunLink(post);
   const pluginList = platform.plugins
-    ? pluginsSession({ host: { root: platform.plugins.root, dev: () => platform.plugins!.dev().map((folder) => resolve(root, folder)) }, post, notify: platform.notify, onInstalled: () => usage?.track(UsageKind.PluginInstalled) })
+    ? pluginsSession({ host: { root: platform.plugins.root, project: root, dev: () => platform.plugins!.dev().map((folder) => resolve(root, folder)) }, post, notify: platform.notify, onInstalled: () => usage?.track(UsageKind.PluginInstalled), dry: pluginDry.ask })
     : null;
 
   const gitChanges = gitPanel({ opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
@@ -1838,12 +1858,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       worktree: { add: worktreeFor },
       delegate: { start: ai.delegate },
       apps: platform.teams?.apps,
+      routines: { tryOut: routinesNow.tryOut },
       loop: designLoop.loop,
       score: designScore.ask,
       git: branchesNow,
       sync: { sync: gitChanges.refresh, update: gitChanges.update, pr: prWatching.refresh },
       drift: { apply: (ask) => drift.apply(ask) },
       props: propsBridge(root, (ask) => applyProps(ask, Gate.Apply)),
+      ...(pluginList ? { plugins: { status: (name: string) => pluginList.status(name), check: (name: string) => pluginList.check(name), refresh: async () => (await pluginList.restart(), { ok: true }) } } : {}),
       point: { agentOf: ai.nameOf, show: (point) => void post({ kind: ToView.AgentPoint, point }) }
     })
     ?.catch(() => null);
@@ -2808,6 +2830,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.PluginEnable]: (m) => pluginList?.enable(m.id, m.enabled),
     [ToHost.PluginRemove]: (m) => pluginList?.remove(m.id),
     [ToHost.PluginInstall]: (m) => pluginList?.install(m.source),
+    [ToHost.PluginNotice]: (m) => pluginList?.noticed(m.plugin, m.level, m.text),
+    [ToHost.PluginApprove]: async (m) => {
+      const out = await pluginList?.approveProject(m.id, m.hash);
+      out && !out.ok && platform.notify(out.reason);
+    },
+    [ToHost.PluginDryRunDone]: (m) => pluginDry.done(m.request, m.report),
     [ToHost.PreviewReady]: () => (phases.finish(), usage?.previewReady()),
     [ToHost.PickApp]: (m) => pickApp(m.app, m.route),
     [ToHost.PreviewStalled]: (m) => usage?.track(START_FAILURES[m.cause], { error_class: m.cause }),
@@ -3039,6 +3067,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       forgetOauth();
       close();
       ai.close();
+      awake.release();
       await runsNow?.closeAll(outlivesEditor);
       live.dispose();
       usages.dispose();

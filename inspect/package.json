@@ -221,6 +221,16 @@
           ],
           "description": "Whether a running AI agent outlives the editor. Always: it carries on after you close the window, reload the extension or quit the app, and the chat picks it up when you reopen. WhileOpen: closing the editor stops it."
         },
+        "feega.agents.keepAwake": {
+          "type": "boolean",
+          "default": true,
+          "description": "The computer does not fall asleep while an AI agent is in a turn, and may sleep again when the last turn ends or an agent has waited ten minutes for your answer. The display may still turn off. Nothing is held under 20% battery. A closed laptop lid still sleeps the computer."
+        },
+        "feega.agents.stayReachable": {
+          "type": "boolean",
+          "default": false,
+          "description": "While Feega runs with a paired phone and the computer plugged in, keep the computer awake so the phone can always reach it. On battery it can sleep. A closed laptop lid still sleeps the computer."
+        },
         "feegaInspect.editDestination": {
           "type": "string",
           "default": "current-branch",

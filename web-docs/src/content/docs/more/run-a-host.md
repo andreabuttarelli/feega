@@ -23,6 +23,8 @@ The host appears in the list with its state, version and last seen time. Until y
 
 `--name` sets the name on the page (default: the computer name). `--root` can be repeated.
 
+A host keeps its computer awake while an agent works, and with **Stay reachable from my phone** (`feega.agents.stayReachable`) on and the computer plugged in, for as long as it runs. See [Keeping the computer awake](/more/ask-your-agent/#keeping-the-computer-awake).
+
 ## Keep it running
 
 ```bash

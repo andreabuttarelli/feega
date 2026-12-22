@@ -1,8 +1,9 @@
 import type { Catalog } from '@feega/plugin-api/external';
 import { createPluginHost } from '@feega/plugin-api/host';
 import { parseManifest, Point, type Manifest } from '@feega/plugin-api/manifest';
-import type { Source } from '@feega/plugin-api/protocol';
-import type { HostMessage, Pick } from '../messages';
+import { NoticeLevel, PluginState, type Source } from '@feega/plugin-api/protocol';
+import { ToHost, type HostMessage, type Pick } from '../messages';
+import { dryRun } from './plugin-dry-run';
 import { BUILT_IN } from './builtin-plugins';
 import { pickFile } from './file-pick';
 import { holds } from '@feega/plugin-api/when';
@@ -11,7 +12,7 @@ import { rowsOf } from './plugin-manager';
 import { reconcile, wantedOf } from './plugin-sync';
 import { workerSandbox } from './worker-sandbox';
 
-const NO_EXTERNAL: Catalog = { plugins: [], disabled: [], problems: [] };
+const NO_EXTERNAL: Catalog = { plugins: [], disabled: [], problems: [], pending: [] };
 
 export type PluginDeps = {
   pick: () => Pick | null;
@@ -24,7 +25,16 @@ export function createPlugins(deps: PluginDeps) {
   let version = $state(0);
   const calls = hostCalls(deps.send);
   const workers = Object.fromEntries(BUILT_IN.map(({ manifest, worker }) => [(manifest as { id: string }).id, worker]));
-  const host = createPluginHost({ sandbox: workerSandbox(workers), editor: editorPort({ pick: deps.pick, calls, preview: deps.preview, notify: deps.notify, pickFile }) });
+  const health = {
+    notice: (plugin: string, level: NoticeLevel, text: string) => {
+      deps.send({ kind: ToHost.PluginNotice, plugin, level, text });
+      if (level === NoticeLevel.Stopped) {
+        host.unload(plugin);
+        deps.notify(`${plugin} stopped: ${text}`);
+      }
+    }
+  };
+  const host = createPluginHost({ sandbox: workerSandbox(workers, undefined, health), editor: editorPort({ pick: deps.pick, calls, preview: deps.preview, notify: deps.notify, pickFile }) });
   host.subscribe(() => version++);
 
   const builtIn = BUILT_IN.flatMap(({ manifest }) => {
@@ -46,6 +56,7 @@ export function createPlugins(deps: PluginDeps) {
       const out = host.load(one.manifest as Manifest, one.code);
       if (out.ok) {
         loaded.set(one.id, one.stamp);
+        deps.send({ kind: ToHost.PluginNotice, plugin: one.id, level: PluginState.Loaded, text: '' });
         continue;
       }
       deps.notify(`Plugin not loaded: ${out.reason}`);
@@ -63,6 +74,10 @@ export function createPlugins(deps: PluginDeps) {
   return {
     host,
     answer: calls.answer,
+    dryRun: async (request: number, manifest: Manifest, code: string) => {
+      const notices = (notice: (level: NoticeLevel, text: string) => void) => workerSandbox({}, undefined, { notice: (_plugin, level, text) => notice(level, text) });
+      deps.send({ kind: ToHost.PluginDryRunDone, request, report: await dryRun({ sandbox: notices }, manifest, code) });
+    },
     sync: (next: Catalog, installable: boolean) => ((canInstall = installable), sync(next)),
     get rows() {
       return rowsOf(builtIn, catalog);

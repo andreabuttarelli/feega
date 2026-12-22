@@ -14,6 +14,7 @@ Open the panel with the branch icon at the bottom of the rail, or the branch pil
 - Every worktree of the project with its branch, and local branches that have no worktree yet.
 - The chats of each worktree, matched by the folder the agent ran in.
 - A green dot where an agent is working. A **review** badge where an agent run waits for you.
+- An **interrupted** badge where the host restarted while an agent was working. The run is never started again on its own: discard it and ask again.
 - A pull request icon on branches with an open pull request. This needs the GitHub CLI (`gh`) signed in. Without it the icon is skipped.
 - **Closed**: branches already merged into the base, and worktrees whose folder was removed.
 

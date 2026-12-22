@@ -6,7 +6,8 @@ import { FrameFlavor, flavorOfFile, mismatchOf, supportOf, type FrameSupport } f
 import { stampedTree, type Reader, type Stamped } from './frame-tree';
 import { compilerOf, readSvelteTree, readVueTree, type SvelteCompiler, type VueCompiler } from './frame-tree-sfc';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
-import { unfurl, type Fetch } from './unfurl';
+import { pictureSize, sizeAsked } from './picture';
+import { unfurl,type Fetch } from './unfurl';
 import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, clearSpot, isSafeId, nextSlot, nextToBox, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
 
 export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string; nextTo?: string[] };
@@ -207,7 +208,7 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
   if (input.kind === ItemKind.Image && !image) {
     return fail('Image must be a png, jpg, webp, gif or svg data url under 8 MB');
   }
-  const size = { w: input.w ?? spec.size.w, h: input.h ?? spec.size.h };
+  const size = sizeAsked({ w: input.w, h: input.h }, image ? pictureSize(image.bytes, image.ext) : null, spec.size);
   const neighbours = layout.items.filter((one) => input.nextTo?.includes(one.id));
   if (input.nextTo && neighbours.length === 0) {
     return fail('nextTo names no item of this board');

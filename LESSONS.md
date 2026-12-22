@@ -2382,3 +2382,11 @@ compare la pagina col testid dell'editor.
 ## A second subscription on the customer changed what every "the subscription" read meant
 
 **Signal:** a team with Pro and a credits plan lost its seats, its Cloud entitlement or its trial, or kept being charged after the account was deleted. **Cause:** `billing_subscriptions`, the org link trigger, the invoice grant trigger, `hadSubscription` and account deletion all assumed one subscription per customer. **Move:** add-ons are recognised in one place (`addon_kind` in SQL, `isAddOnLookupKey` in code); the Pro view leaves them out and `billing_addon_subscriptions` reads them by kind. Every reader of subscriptions is listed in `subscription-readers.test.ts`: a new one fails that test until it says which subscription it means.
+
+## A generated file committed minified fails its own freshness test
+
+**Signal:** `sdk.test.ts` says the committed `sdk-script.ts` is stale right after regenerating it. **Cause:** esbuild `minify` renames identifiers in an order that changes between runs. **Move:** a file that is committed and compared with its build is built without `minify`.
+
+## `vitest --maxWorkers=2` alone crashes here
+
+**Signal:** `RangeError: options.minThreads and options.maxThreads must not conflict`, no test runs. **Move:** pass `--minWorkers=1` with it.

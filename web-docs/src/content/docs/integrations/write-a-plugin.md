@@ -13,6 +13,24 @@ or an npm package.
 A working example is in the repository at
 [`examples/feega-plugin-hello`](https://github.com/andreabuttarelli/feega/tree/main/examples/feega-plugin-hello).
 
+## Let an agent build it
+
+Ask any agent chat that has Feega's MCP tools for a tool: "build me a control for the radius of
+the four corners", "add a button that copies this section as HTML". The agent writes a plugin with
+`feega_plugin` (read `guide` first, then `write`, `check`, `status`, `screenshot`), and the plugin
+lands in `.feega/plugins/<name>/` of your project, so your team gets it with git.
+
+- The plugin runs in the same sandbox as any other, with only the permissions in its manifest. An
+  agent cannot approve anything: Feega shows the permissions in plain words in the editor and asks
+  you, once.
+- A project plugin does not run on a computer until the person there approves that exact content.
+  If anyone changes the manifest or the script, Feega asks again.
+- `check` runs a dry run in the sandbox against a fake selection: what the plugin draws, what it
+  proposes, what it prints and what throws.
+- Every `write` is a version, kept in `.feega/plugins/<name>/.versions/`. `revert` makes an
+  earlier version the current one, and the plugin reloads in place with your selection kept.
+- A plugin that hangs or throws many errors is stopped, and `status` says so.
+
 ## The manifest
 
 ```json
@@ -90,7 +108,8 @@ esbuild src/plugin.js --bundle --format=iife --outfile=plugin.js
 
 The example folder has this setup, with a `build.mjs` that does the bundling.
 
-The SDK offers `api.selection.get/on/watch`, `api.project.info`, `api.source.text`,
+Controls drawn by Feega (`slider`, `number`, `colour`, `toggle`, `select`, `button`, `list`,
+`search`, `grid`, `note`) keep a plugin looking like Feega. The SDK offers `api.selection.get/on/watch`, `api.project.info`, `api.source.text`,
 `api.propose(label, ops)`, `api.preview`, `api.fetch`, `api.pickFile`, `api.notify`,
 `api.section(id).render/on`, `api.overlay(id).render/on`, and `api.menu`, `api.command` and
 `api.action` with `.on`. Each needs the permission listed below.

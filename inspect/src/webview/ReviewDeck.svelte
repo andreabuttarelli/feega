@@ -633,7 +633,6 @@
   .article :global(blockquote) {
     margin: 10px 0;
     padding: 4px 12px;
-    border-left: 3px solid var(--ui-line-strong);
     color: var(--ui-text-2);
   }
 

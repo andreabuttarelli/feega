@@ -38,13 +38,15 @@
   import { insideTile, tilesOf, type Tile } from './board-frame';
   import { labelRoom } from './board-label';
   import type { Bounds } from './canvas-layout';
-  import { GRIPS, Grip, dragged, type Resize } from './board-drag';
+  import { GRIPS, Grip, dragged, draggedKeeping, type Resize } from './board-drag';
+  import { naturalOf, visibleBox } from './board-picture';
+  import { firstSize } from '../../../packages/boards/src/picture';
   import { inside, rectOf } from './board-edit';
   import { Align, Axis, Layer, align, distribute, isNudgeKey, layered, nudged } from './board-arrange';
   import { VIEWS } from './board-kinds';
   import { KeyAction, KeyFrom, canvasTakes, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
-  import { Reveal, addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
+  import { Reveal, naturals, addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
   import { isTyping, isWhole, showsAny } from './canvas-view';
   import { SHELF_MARK } from './board-shelf';
   import type { ComponentRow } from '../host/component-list';
@@ -102,14 +104,15 @@
   const SIZE_EPSILON = 0.5;
   const FRAME_LIVE_CAP = 6;
   const FRAME_MIN_LIVE_PX = 240;
-  const shown = $derived(board.items.filter((one) => !one.hidden));
+  const shape = (item: Item): Box => visibleBox(item, naturals[item.id] ?? null);
+  const shown = $derived(board.items.filter((one) => !one.hidden).map(shape));
   const spread = $derived(hull(shown));
   const pad = (box: Box, by: number): Bounds => ({ x: box.x - by, y: box.y - by, width: box.w + 2 * by, height: box.h + 2 * by });
   const whole = $derived<Bounds>(spread ? pad(spread, FIT_PAD) : EMPTY_WORLD);
   const start = $derived.by<Bounds>(() => {
     const one = board.items.find((it) => it.id === untrack(() => focus));
 
-    return one ? pad(one, FOCUS_PAD) : whole;
+    return one ? pad(shape(one), FOCUS_PAD) : whole;
   });
 
   const focused = $derived(board.items.find((one) => one.id === untrack(() => focus)) ?? null);
@@ -154,7 +157,7 @@
     e.stopPropagation();
     choose(item.id, e.shiftKey && grip === Grip.Move);
     const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
-    const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map(({ id, x, y, w, h }) => ({ id, x, y, w, h })) };
+    const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map((one) => ({ id: one.id, ...shape(one) })) };
     const target = e.currentTarget as HTMLElement;
     let moved = false;
     const move = (ev: PointerEvent) => {
@@ -167,19 +170,21 @@
         checkpoint(board.id);
         moved = true;
       }
-      from.boxes.forEach((box) => Object.assign(board.items.find((one) => one.id === box.id) ?? {}, grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : dragged(box, grip, dx, dy)));
+      from.boxes.forEach((box) => Object.assign(board.items.find((one) => one.id === box.id) ?? {}, grip === Grip.Move ? { x: box.x + dx, y: box.y + dy } : (resizer(box.id))(box, grip, dx, dy)));
     };
     const end = () => {
       target.removeEventListener('pointermove', move);
       target.removeEventListener('pointerup', end);
       target.removeEventListener('pointercancel', end);
-      moved && place(board.id, moving.map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
+      moved && place(board.id, moving.map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
     };
     target.setPointerCapture(e.pointerId);
     target.addEventListener('pointermove', move);
     target.addEventListener('pointerup', end);
     target.addEventListener('pointercancel', end);
   }
+
+  const resizer = (id: string) => (board.items.find((one) => one.id === id)?.kind === ItemKind.Image ? draggedKeeping : dragged);
 
   function sweep(e: PointerEvent) {
     if ((e.target as Element).classList.contains('hit')) {
@@ -196,7 +201,7 @@
       }
       moved = true;
       marquee = rectOf(from, worldOf(ev));
-      boards.selected = [...new Set([...base, ...inside(board.items, marquee)])];
+      boards.selected = [...new Set([...base, ...inside(board.items.map((one) => ({ id: one.id, ...shape(one) })), marquee)])];
     };
     const end = () => {
       window.removeEventListener('pointermove', move);
@@ -386,7 +391,13 @@
   function readFile(file: File, at: { x: number; y: number }) {
     const ext = extOfImage(file.name) ?? file.type.replace('image/', '').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
     const reader = new FileReader();
-    reader.onload = () => typeof reader.result === 'string' && addItem(board.id, { kind: ItemKind.Image, content: reader.result, ext, at });
+    reader.onload = async () => {
+      if (typeof reader.result !== 'string') {
+        return;
+      }
+      const natural = await naturalOf(reader.result);
+      addItem(board.id, { kind: ItemKind.Image, content: reader.result, ext, at, ...(natural && { size: firstSize(natural) }) });
+    };
     reader.readAsDataURL(file);
   }
 
@@ -484,7 +495,7 @@
   const NEEDS_SELECTION = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Clear, KeyAction.Front, KeyAction.Back]);
 
   const movable = (): Item[] => board.items.filter((one) => selected.has(one.id) && !one.locked);
-  const boxOf = ({ id, x, y, w, h }: Item) => ({ id, x, y, w, h });
+  const boxOf = (item: Item) => ({ id: item.id, ...shape(item) });
 
   function arrange(boxes: ({ id: string } & Box)[]) {
     boxes.length && place(board.id, boxes.map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w, h })), true);
@@ -585,7 +596,7 @@
   startBounds={start}
   startView={resume.views[board.id] ?? null}
   insets={FIT_INSETS}
-  keeps={(view, size) => (focused ? isWhole(view, size, pad(focused, 0), FIT_INSETS) : showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h }))))}
+  keeps={(view, size) => (focused ? isWhole(view, size, pad(shape(focused), 0), FIT_INSETS) : showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h }))))}
   onuser={() => (cameraMoved = true)}
   onview={(view, size, touched) => ((boards.hover = null), touched && size.w > 0 && size.h > 0 && rememberView(board.id, view))}
   label={`Board ${board.title}`}
@@ -704,7 +715,7 @@
           data-testid="board-item"
           data-item={item.id}
           data-kind={item.kind}
-          style={`left:${item.x}px;top:${item.y}px;width:${item.w}px;height:${item.h}px`}
+          style={`left:${shape(item).x}px;top:${shape(item).y}px;width:${shape(item).w}px;height:${shape(item).h}px`}
           onpointerdown={(e) => grab(item, Grip.Move, e)}
           onpointerenter={() => (boards.hover = item.id)}
           onpointerleave={() => (boards.hover = null)}

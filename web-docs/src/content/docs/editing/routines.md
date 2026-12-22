@@ -19,6 +19,12 @@ A routine is a JSON file in `.feega/routines/<id>.json`. The file name is the ro
 }
 ```
 
+## From a sentence
+
+Ask an agent in chat: "every Monday at 9 check the home page", or "when a push lands, have the Designer look at it". The agent writes the same file with the `feega_routines` tool, answers in one line with what it set and its next run, and asks one question when something is missing. The routine is always created **off**: you switch it on in the Routines panel. The same tool lists, changes, tries and removes routines for every trigger kind below. Changing a routine never switches it on or off.
+
+**try** leaves the usual question in the agent's chat, with a token estimate, and runs nothing until you say yes. It works while the routine is off and needs the editor open.
+
 ## Triggers
 
 | Kind | Fires |

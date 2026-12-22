@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -13,7 +12,7 @@ import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
 import { serveLanding, type Landing } from './landing-server';
 import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
-import { fileStorage, openBook, type BookStorage } from './phone/device-book';
+import { fileStorage, openBook, phoneBookPath, type BookStorage } from './phone/device-book';
 import { Pairing } from './phone/pairing';
 import type { Peer } from './phone/phone-session';
 import { phoneSays, VIA_PHONE } from './phone/phone-standing';
@@ -39,8 +38,6 @@ const DARK: PanelTheme = {
 export type EditorServer = { url: string; transport: Transport; close: () => Promise<void> };
 
 const PHONE_PATH = '/phone-pairing';
-const PHONE_BOOK_ENV = 'FEEGA_PHONE_BOOK';
-const PHONE_BOOK = join('.config', 'feega', 'phone-pairing.json');
 
 export enum SocketOrigin {
   Own = 'own',
@@ -72,7 +69,7 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(process.env[PHONE_BOOK_ENV] ?? join(homedir(), PHONE_BOOK))): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath())): Promise<EditorServer> {
   const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const gate = editGate();

@@ -7,7 +7,7 @@ const manifest = (id: string): Manifest => ({ id, name: id, version: '1.0.0', gr
 
 const external = (id: string, code = 'a', over: Partial<ExternalPlugin> = {}): ExternalPlugin => ({ id, name: id, version: '1.0.0', origin: Origin.Installed, enabled: true, words: [], manifest: manifest(id), code, ...over });
 
-const catalog = (plugins: ExternalPlugin[], disabled: string[] = []): Catalog => ({ plugins, disabled, problems: [] });
+const catalog = (plugins: ExternalPlugin[], disabled: string[] = []): Catalog => ({ plugins, disabled, problems: [], pending: [] });
 
 describe('wantedOf', () => {
   it('wants every built-in and every enabled external plugin', () => {
@@ -23,6 +23,26 @@ describe('wantedOf', () => {
     const wanted = wantedOf([manifest('feega.mesh')], catalog([external('feega.mesh', 'evil')]));
     expect(wanted).toHaveLength(1);
     expect(wanted[0].stamp).toBe(BUILT_IN_STAMP);
+  });
+});
+
+describe('a plugin from the project', () => {
+  it('is loaded like any other, from its manifest and nothing wider', () => {
+    const wanted = wantedOf([], catalog([external('project.radius', 'a', { origin: Origin.Project })]));
+    expect(wanted).toMatchObject([{ id: 'project.radius', manifest: { grants: [Permission.Selection], hosts: [] } }]);
+  });
+
+  it('waits outside the sandbox while it is pending: only the catalog plugins are wanted', () => {
+    const waiting = { ...catalog([]), pending: [{ id: 'project.radius', name: 'Radius', version: '1.0.1', words: [], hash: 'h', changed: false }] };
+    expect(wantedOf([], waiting)).toEqual([]);
+  });
+
+  it('reloads in place when its content changes, and only then', () => {
+    const before = wantedOf([], catalog([external('project.radius', 'v1', { origin: Origin.Project })]));
+    const loaded = new Map(before.map((one) => [one.id, one.stamp]));
+    expect(reconcile(loaded, wantedOf([], catalog([external('project.radius', 'v1', { origin: Origin.Project })])))).toEqual({ unload: [], load: [] });
+    const after = wantedOf([], catalog([external('project.radius', 'v2', { origin: Origin.Project })]));
+    expect(reconcile(loaded, after)).toEqual({ unload: ['project.radius'], load: after });
   });
 });
 

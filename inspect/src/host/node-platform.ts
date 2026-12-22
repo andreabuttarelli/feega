@@ -1,4 +1,5 @@
 import { runsDirOf } from './agent-runs/detached/run-files';
+import { AWAKE_HOST_ENV, lineHolder } from './awake/line-holder';
 import { publishLocal } from './local-bridge/publish';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
@@ -42,6 +43,7 @@ const ADAPTERS_DIR = 'adapters';
 const CHAT_IMAGES_DIR = 'chat-images';
 const DICTATION_DIR = 'dictation';
 const DICTATION_APP_ENV = 'FEEGA_DICTATION_APP';
+const HOST_HOLDS = '1';
 const FLOWS_CACHE_DIR = 'flows-cache';
 const SETTINGS_FILE = 'settings.json';
 const STATE_FILE = 'state.json';
@@ -249,6 +251,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     localBridge: publishLocal,
     adapterDir: adapterDirOf(env),
     runsDir: runsDirOf(env),
+    awakeHolder: env[AWAKE_HOST_ENV] === HOST_HOLDS ? lineHolder(print) : undefined,
     chatImagesDir: join(stateDir, CHAT_IMAGES_DIR),
     dictationDir: join(cacheRoot(env), DICTATION_DIR),
     dictationApp: env[DICTATION_APP_ENV],

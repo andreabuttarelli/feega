@@ -194,8 +194,8 @@ export function float(windows: Windows, slug: string, at: { x: number; y: number
   return raised(update(windows, slug, (each) => ({ ...each, state: WindowState.Floating, rect })), slug);
 }
 
-export function change(windows: Windows, area: Rect): Windows {
-  return { ...windows, width: clampDock(windows.width, 0, area), list: windows.list.map((one) => ({ ...one, rect: clampRect(one.rect, area), dockWidth: clampDock(one.dockWidth, 0, area) })) };
+export function change(windows: Windows, area: Rect, clear: Rect = area): Windows {
+  return { ...windows, width: clampDock(windows.width, 0, clear), list: windows.list.map((one) => ({ ...one, rect: clampRect(one.rect, area), dockWidth: clampDock(one.dockWidth, 0, clear) })) };
 }
 
 export const forget = (windows: Windows, keep: string[]): Windows => ({ ...windows, list: windows.list.filter((one) => keep.includes(one.slug)), order: windows.order.filter((slug) => keep.includes(slug)) });
@@ -212,12 +212,12 @@ function sound(value: unknown): value is ChatWindow {
   return typeof one?.slug === 'string' && STATES.includes(one.state) && STATES.includes(one.back) && number(one.dockWidth) && number(rect?.x) && number(rect?.y) && number(rect?.w) && number(rect?.h);
 }
 
-export function restoredFrom(saved: Saved | undefined, area: Rect): Windows {
+export function restoredFrom(saved: Saved | undefined, area: Rect, clear: Rect = area): Windows {
   const list = (saved?.list ?? []).filter(sound);
   const slugs = list.map((one) => one.slug);
   const order = [...(saved?.order ?? []).filter((slug) => slugs.includes(slug)), ...slugs.filter((slug) => !(saved?.order ?? []).includes(slug))];
 
-  return change({ list, order, width: number(saved?.width) ? saved.width : DOCK_PX, preview: saved?.preview !== false }, area);
+  return change({ list, order, width: number(saved?.width) ? saved.width : DOCK_PX, preview: saved?.preview !== false }, area, clear);
 }
 
 export function releasable(windows: Windows, live: string[], cap: number): string[] {

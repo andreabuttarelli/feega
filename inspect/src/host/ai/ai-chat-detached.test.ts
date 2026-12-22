@@ -9,6 +9,7 @@ import { AiState, ToView, type ViewMessage } from '../../messages';
 import { detachedRuns } from '../agent-runs/detached/client';
 import { pidAlive } from '../agent-runs/detached/stale';
 import { filesOf, type RunFiles } from '../agent-runs/detached/run-files';
+import { readMeta } from '../agent-runs/detached/run-meta';
 import { Exit, runSupervisor, type Supervisor } from '../agent-runs/detached/supervisor';
 import type { SupervisorSpec } from '../agent-runs/detached/wire';
 import { AcpId } from './acp-agents';
@@ -264,6 +265,27 @@ describe('an agent run that outlives the editor', () => {
     process.kill(pid, 'SIGKILL');
 
     await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Failed));
+  });
+
+  it('marks the chat interrupted when the agent died with the host, and never starts the turn again', async () => {
+    const m = machine();
+    const first = m.host();
+    await first.chat.start(AcpId.Claude);
+    void first.chat.send('slow 30000', null);
+    await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Text));
+    first.chat.close();
+    const gone = readMeta(filesOf(m.runsDir, 'chat1').meta)!.pid;
+    m.dead.add(gone);
+
+    const second = m.host(m.stored());
+    await second.chat.reattach();
+
+    const items = m.stored().find((record) => record.id === 'chat1')!.items;
+    const notes = items.flatMap((item) => (item.kind === ItemKind.Note ? [item.text] : []));
+    expect(notes).toEqual([expect.stringMatching(/^Interrupted: the host restarted/)]);
+    expect(second.ended).toEqual([]);
+    expect(second.states()).not.toContain(AiState.Busy);
+    expect(items.filter((item) => item.kind === ItemKind.User)).toHaveLength(1);
   });
 
   it('stops a supervisor whose chat no longer exists', async () => {

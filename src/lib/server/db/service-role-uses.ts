@@ -229,6 +229,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['routine_hooks', 'routine_events', 'hosts']
   },
   {
+    path: 'src/lib/server/app-events/app-db.ts — appDb (routes POST /api/v1/apps/events, POST /api/v1/hosts/[id]/routines/apps, cron GET /api/v1/apps/triggers/reconcile)',
+    why: "Composio calls the events route from its servers with no Supabase session, and the headless host (npx feega host) that registers its app routines holds no JWT. The events route refuses the request unless the Composio signature verifies against COMPOSIO_WEBHOOK_SECRET and the timestamp is under five minutes old, then reads the one app_triggers row named by the trigger id in the payload: its org comes from that row, never from the request, and an event whose connection, trigger or user does not match the row is dropped. It inserts routine_events rows only for the routines of that org subscribed to that trigger (a repeated event id hits a unique key). The host route proves the caller with the ed25519 signature of the pairing key and replaces only that host's app_subscriptions rows. The reconcile cron walks the orgs that hold subscriptions or triggers and makes the app_triggers rows match what those subscriptions need. Nothing is read or written for any other org.",
+    tables: ['app_subscriptions', 'app_triggers', 'routine_hooks', 'routine_events', 'hosts']
+  },
+  {
     path: 'src/routes/api/v1/billing/revenuecat — storeSubscriptionPort (route POST /api/v1/billing/revenuecat)',
     why: "RevenueCat calls this webhook from its servers when a store subscription changes: no user and no JWT exist, and billing_store_subscriptions grants the authenticated role select only. The route refuses any request whose Authorization header is not the REVENUECAT_WEBHOOK_SECRET bearer, then reads and writes the one row of the org named in the event's app_user_id (a UUID; anything else is ignored), skips events whose store is Stripe, and moves a row between two orgs only on a TRANSFER event. The org id comes from the secret-authenticated RevenueCat payload, never from a user request.",
     tables: ['billing_store_subscriptions']

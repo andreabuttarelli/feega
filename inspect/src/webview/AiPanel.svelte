@@ -3,6 +3,7 @@
   import { followBottom } from './follow-bottom';
   import { tick, untrack, type Snippet } from 'svelte';
   import { Popover, Tooltip } from 'bits-ui';
+  import { scrollbarWidth, wheelToChat } from './chat-wheel';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
   import Check from '@lucide/svelte/icons/check';
@@ -623,7 +624,7 @@
   </p>
 {/snippet}
 
-<div class="ai" data-testid="ai-panel">
+<div class="ai" data-testid="ai-panel" use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
   <header>
     <RailTip label="History" side="bottom"><button type="button" class="agent-trigger float history" class:on={chatsOpen} aria-label="History" aria-pressed={chatsOpen} data-testid="ai-history" onclick={() => (chatsOpen = !chatsOpen)}><History size={14} /></button></RailTip>
@@ -639,7 +640,7 @@
           {@render chipBodyView()}<ChevronDown size={HEADER_CHEVRON_PX} />
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content class="agent-menu" align="center" sideOffset={6} data-testid="ai-agent-chip-menu">
+          <Popover.Content class="agent-menu" align="center" sideOffset={6} collisionPadding={8} data-testid="ai-agent-chip-menu">
             {@render agentMenu(() => (agentChip = false))}
           </Popover.Content>
         </Popover.Portal>
@@ -660,7 +661,7 @@
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" data-testid="ai-thread" use:followBottom>
+  <div class="thread" data-testid="ai-thread" data-chat-scroller use:followBottom use:scrollbarWidth>
     {#if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
@@ -1046,7 +1047,9 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 0 max(clamp(16px, 6%, 56px), calc((100% - 820px) / 2)) 8px;
+    --chat-pad: max(clamp(16px, 6cqw, 56px), calc((100cqw - 820px) / 2));
+    container-type: inline-size;
+    padding: 0 0 8px;
     font-size: var(--ui-text-sm);
     color: var(--ui-text);
   }
@@ -1517,10 +1520,15 @@
     font-size: var(--ui-text-xs);
   }
 
+  .ai > :global(:not(.thread, header, aside)) {
+    margin-inline: var(--chat-pad);
+  }
+
   .thread {
     flex: 1;
     min-height: 0;
-    padding-top: 60px;
+    padding: 60px calc(var(--chat-pad) - var(--chat-sbw, 0px)) 0 var(--chat-pad);
+    scrollbar-gutter: stable;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -1657,7 +1665,6 @@
 
   .agent :global(blockquote) {
     padding-left: 10px;
-    border-left: 2px solid var(--ui-divider);
     color: var(--ui-text-2);
   }
 
