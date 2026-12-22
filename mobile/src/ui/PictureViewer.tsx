@@ -60,10 +60,10 @@ export function PictureViewer({ chat, images, start, onClose }: Props) {
     <Modal animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <View style={[styles.root, { paddingTop: top, paddingBottom: bottom }]}>
         <View style={styles.head}>
-          <Text style={styles.count} accessibilityLabel={`Picture ${at + 1} of ${images.length}`}>{images.length > 1 ? `${at + 1} of ${images.length}` : ''}</Text>
           <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close picture">
             <X size={22} color={color.text} />
           </Pressable>
+          <Text style={styles.count} accessibilityLabel={`Picture ${at + 1} of ${images.length}`}>{images.length > 1 ? `${at + 1} of ${images.length}` : ''}</Text>
         </View>
         <FlatList
           data={images}
@@ -81,9 +81,11 @@ export function PictureViewer({ chat, images, start, onClose }: Props) {
   );
 }
 
+const CLOSE_GLYPH_INSET = 11;
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000000' },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingLeft: space.s4, paddingRight: space.s2 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingLeft: space.gutter - CLOSE_GLYPH_INSET, paddingRight: space.gutter },
   count: { color: color.text2, fontFamily: face.body, fontSize: font.label },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   page: { alignItems: 'center', justifyContent: 'center' },
