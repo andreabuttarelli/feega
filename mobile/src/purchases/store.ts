@@ -3,7 +3,8 @@ import { Platform } from 'react-native';
 import Purchases, { PURCHASES_ERROR_CODE, type PurchasesPackage } from 'react-native-purchases';
 import { PURCHASE_KEYS, PurchaseMode, purchaseModeOf, type PurchaseSetup } from './mode';
 
-export const PRO_ENTITLEMENT = 'pro';
+export const CREDITS_ENTITLEMENT = 'credits';
+export const CREDITS_OFFERING = 'credits';
 
 export enum PurchaseResult {
   Bought = 'bought',
@@ -43,10 +44,10 @@ export async function closeStore(): Promise<void> {
 export async function packagesOnOffer(): Promise<PurchasesPackage[]> {
   const offerings = await Purchases.getOfferings();
 
-  return offerings.current?.availablePackages ?? [];
+  return offerings.all[CREDITS_OFFERING]?.availablePackages ?? [];
 }
 
-const hasPro = (info: { entitlements: { active: Record<string, unknown> } }): boolean => PRO_ENTITLEMENT in info.entitlements.active;
+const hasCredits = (info: { entitlements: { active: Record<string, unknown> } }): boolean => CREDITS_ENTITLEMENT in info.entitlements.active;
 
 export async function buy(item: PurchasesPackage): Promise<PurchaseResult> {
   try {
@@ -63,9 +64,9 @@ export async function buy(item: PurchasesPackage): Promise<PurchaseResult> {
 }
 
 export async function restore(): Promise<boolean> {
-  return hasPro(await Purchases.restorePurchases());
+  return hasCredits(await Purchases.restorePurchases());
 }
 
-export async function holdsPro(): Promise<boolean> {
-  return hasPro(await Purchases.getCustomerInfo());
+export async function holdsCredits(): Promise<boolean> {
+  return hasCredits(await Purchases.getCustomerInfo());
 }

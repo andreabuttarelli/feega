@@ -1,5 +1,7 @@
 # AI credits and machine charges rollout
 
+Part of the switch-on checklist, step 9, in `docs/specs/agent37-migration.md`. Switch on after saving works (its step 10).
+
 Everything is off until `FEEGA_AI_ENABLED` is set. With it unset, the billing page, the API and the sandboxes behave as before, and every query tolerates the migrations not being applied.
 
 ## 1. Migrations, in this order
@@ -31,7 +33,7 @@ A live key needs `--live`. The script creates the `feega_ai_credits` product and
 | Variable | Effect |
 |---|---|
 | `FEEGA_AI_ENABLED` | Turns on credit plans, machine charging, the grace period and the stop |
-| `SANDBOX_SAVE_OUT` | `on` saves work out before a machine stops; credits-out stops wait for it |
+| `SANDBOX_SAVE_OUT` | `1` saves work out before a machine stops; credits-out stops wait for it |
 | `SANDBOX_PROVIDER` | Machine rate: Vercel 20 credits an hour, Agent37 5 |
 
 ## 4. Check

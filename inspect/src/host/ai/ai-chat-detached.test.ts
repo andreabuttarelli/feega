@@ -108,7 +108,7 @@ function machine(lingerMs = 60_000, bundle: string | null = null) {
       confirm: async () => true,
       where: () => '',
       view: () => null,
-      adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: process.execPath, args: [FAKE] }) },
+      adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: process.execPath, args: [FAKE] }), runtime: () => ({ kind: 'private' }) },
       post: (message) => void sent.push(message),
       write: async () => undefined,
       record: async () => undefined,

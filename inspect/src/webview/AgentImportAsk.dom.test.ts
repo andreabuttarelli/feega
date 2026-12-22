@@ -36,7 +36,7 @@ describe('the import question', () => {
     ask();
 
     expect(id('agent-import-ask')?.textContent).toContain('We found agents from Claude Code and Codex');
-    expect(id('agent-import-ask')?.textContent).toContain('1/1');
+    expect(id('agent-import-ask')?.textContent).not.toContain('1/1');
   });
 
   it('stays away when nothing was found, when it was answered, or when another card is up', () => {

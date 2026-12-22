@@ -1,56 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import type { Entitlement } from './entitlement';
+import { ManagedOn, type CreditPlan } from './credit-plan';
 import { PurchaseMode } from './mode';
-import { needsPaywall, PaywallView, paywallViewOf } from './paywall';
+import { PaywallView, paywallViewOf, showsEntry } from './paywall';
 
-const free: Entitlement = { orgId: 'o1', pro: false, source: null, canBuy: true };
+const none: CreditPlan = { orgId: 'o1', canBuy: true, managedOn: null };
 
-const view = (entitlement: Entitlement | null, mode: PurchaseMode = PurchaseMode.Store) => paywallViewOf({ entitlement, mode });
+const view = (plan: CreditPlan | null, mode: PurchaseMode = PurchaseMode.Store, offered: number | null = 3) => paywallViewOf({ plan, mode, offered });
 
 describe('paywallViewOf', () => {
   it('waits for the server before saying anything', () => {
     expect(view(null)).toBe(PaywallView.Loading);
   });
 
-  it('sells to a free org that may buy', () => {
-    expect(view(free)).toBe(PaywallView.Sell);
+  it('sells to a team with no plan that may buy', () => {
+    expect(view(none)).toBe(PaywallView.Sell);
   });
 
-  it('sells in preview mode too', () => {
-    expect(view(free, PurchaseMode.Preview)).toBe(PaywallView.Sell);
+  it('says managed on the web when the team has a web plan, even with no products', () => {
+    expect(view({ ...none, managedOn: ManagedOn.Web })).toBe(PaywallView.ManagedOnWeb);
+    expect(view({ ...none, managedOn: ManagedOn.Web }, PurchaseMode.Unavailable, 0)).toBe(PaywallView.ManagedOnWeb);
   });
 
-  it('says managed on web when the org pays through Stripe, and never sells', () => {
-    expect(view({ ...free, pro: true, source: 'web' })).toBe(PaywallView.ManagedOnWeb);
-  });
-
-  it('says managed on web even where purchases are unavailable', () => {
-    expect(view({ ...free, pro: true, source: 'web' }, PurchaseMode.Unavailable)).toBe(PaywallView.ManagedOnWeb);
-  });
-
-  it('shows the store subscription as the current plan', () => {
-    expect(view({ ...free, pro: true, source: 'store' })).toBe(PaywallView.ManagedInStore);
+  it('shows the plan bought in the app as the current plan', () => {
+    expect(view({ ...none, managedOn: ManagedOn.Store })).toBe(PaywallView.ManagedInStore);
   });
 
   it('asks a member who may not bill to ask the owner', () => {
-    expect(view({ ...free, canBuy: false })).toBe(PaywallView.OwnerOnly);
+    expect(view({ ...none, canBuy: false })).toBe(PaywallView.OwnerOnly);
   });
 
-  it('points to the web where purchases are unavailable', () => {
-    expect(view(free, PurchaseMode.Unavailable)).toBe(PaywallView.Unavailable);
+  it('shows nothing where there is no store or no product on offer', () => {
+    expect(view(none, PurchaseMode.Unavailable, null)).toBe(PaywallView.Hidden);
+    expect(view(none, PurchaseMode.Store, 0)).toBe(PaywallView.Hidden);
+  });
+
+  it('waits while the products load', () => {
+    expect(view(none, PurchaseMode.Store, null)).toBe(PaywallView.Loading);
   });
 });
 
-describe('needsPaywall', () => {
-  it('opens for a free org', () => {
-    expect(needsPaywall(free)).toBe(true);
-  });
-
-  it('opens while the entitlement is unknown, so a gate never lets a free org through', () => {
-    expect(needsPaywall(null)).toBe(true);
-  });
-
-  it('stays closed for a pro org', () => {
-    expect(needsPaywall({ ...free, pro: true, source: 'web' })).toBe(false);
+describe('showsEntry', () => {
+  it('shows the purchase entry only to sell or to manage', () => {
+    expect([PaywallView.Sell, PaywallView.ManagedInStore].every(showsEntry)).toBe(true);
+    expect([PaywallView.Hidden, PaywallView.Loading, PaywallView.ManagedOnWeb, PaywallView.OwnerOnly].some(showsEntry)).toBe(false);
   });
 });

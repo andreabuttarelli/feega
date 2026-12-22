@@ -181,7 +181,7 @@ The server writes it with the service role (same entry as the sandbox ledger, to
 
 - Backstop (`backstop.ts`): GitHub, then the private copy (`copy.ts`, bucket `cloud-work-archives`, 14 days), then the machine stays on and the creator is emailed once; six hours past the limit (`OVERRUN_LIMIT_MS`) one last copy is tried, then it stops and says the work may be lost.
 - `POST /api/cloud/sandbox/copy` (org editors): signed link, the download is recorded.
-- Clean-up (`clean-saved.ts`, `clean-live.ts`, hourly window of the reaper): autosave ref deleted once its commit is on the default branch; a copy goes when downloaded or merged; an unclaimed copy is kept past 14 days, announced once by email, removed at 60 days.
+- Clean-up (`clean-saved.ts`, `clean-live.ts`, hourly window of the reaper): autosave ref deleted once its commit is on the default branch; a copy goes when downloaded or merged; an unclaimed copy is kept past 14 days, announced by email with the exact deletion date, warned again a week before day 60, and removed only after both warnings and a week after the second.
 - Status carries `saved` and `bar`; the cloud page and the editor (`CloudSaveBar.svelte`) draw them. In a cloud machine the editor's Save goes through `POST /api/cloud/sandbox/save` (`cloud-save.ts`), never `git push`.
 - A stop that would lose work answers 409 with the number of files and the sentence to show.
 
@@ -259,7 +259,9 @@ Do it in this order. Each step names how to check it and how to go back.
    2. the ticket table `cloud_tarball_tickets`, below;
    3. `20261222140000_cloud_saved_work.sql` (table and the private bucket `cloud-work-archives`);
    4. `20261222150000_cloud_saved_work_alert.sql`;
-   5. `20261222160000_cloud_saved_work_copy_state.sql`.
+   5. `20261222160000_cloud_saved_work_copy_state.sql`;
+   6. `20261222170000_cloud_saved_work_warned.sql`;
+   7. the credits migrations, in this order: `20261220120000_feega_ai_credits.sql`, `20261222140000_feega_ai_credit_holds.sql`, `20261223120000_feega_monthly_credits.sql`, `20261223130000_feega_addon_subscriptions.sql`, `20261223140000_feega_machine_charges.sql`.
    Back: the new tables and columns are unused while the variables below are unset; do not drop them.
 3. **Bucket**: confirm `cloud-work-archives` exists and is private (Supabase dashboard, Storage). Check: an unsigned URL answers 400/403.
 4. **Agent37 workspace**: dedicated for production, automatic top-up off, a balance of a few days of expected spend.
@@ -270,7 +272,11 @@ Do it in this order. Each step names how to check it and how to go back.
    2. `SANDBOX_SAVE_OUT=1`;
    3. `SANDBOX_PROVIDER=agent37` and `SANDBOX_ORG_IDS=<one org>` last.
 8. **Cron**: add to `vercel.json` `{"path": "/api/v1/cloud/sandbox/autosave", "schedule": "* * * * *"}` (it was taken out so 1,440 useless calls a day are not made). The reaper (every 5 minutes) also autosaves and runs the clean-up in the first five minutes of each hour.
-9. **Credits and machine billing**: the credits runbook (written by the credits branch) goes here, after the steps above, so machines are never billed before saving works.
+9. **Credits and machine billing**, only after step 10 passes, so machines are never billed before saving works. Full text: `docs/runbooks/ai-credits-rollout.md`.
+   1. Stripe on test first: `STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup-prices.mjs`; a live key needs `--live`. Set the printed price ids.
+   2. Set `FEEGA_AI_ENABLED=1` in Vercel (Production). Machine charging also needs the migration `20261223140000_feega_machine_charges.sql` applied.
+   3. Check: buy a plan on test and see the credits land; open a machine and see machine use on the credits page within five minutes; take a test org to zero and see the notice with the stop time in local time, then the machine saving out and sleeping after an hour.
+   4. Go back: unset `FEEGA_AI_ENABLED` and redeploy. The page returns to the old one, charging and the stop end. Never roll applied migrations back.
 10. **Check with the real case** on a test org: edit, wait three minutes, kill the machine, reopen; the edit is there. Disconnect GitHub: the red bar appears and a private copy is made. Download it.
 11. **Go back**: unset `SANDBOX_PROVIDER` (projects return to Vercel at their next open), unset `SANDBOX_SAVE_OUT` (saving stops, existing rows stay), remove the autosave cron. Copies in the bucket stay until their rule removes them (14 days, 60 if unclaimed).
 

@@ -1,9 +1,12 @@
+import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
+import { LEGAL } from '../src/legal';
 import { useBilling } from '../src/purchases/billing';
+import { PaywallView, showsEntry } from '../src/purchases/paywall';
 import { color, face, radius, space } from '../src/theme';
 import { LinkState, STATE_LINE } from '../src/transport/reconnect';
 import { Button, ButtonLook } from '../src/ui/Button';
@@ -22,7 +25,7 @@ const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
 function Settings() {
   const { session, account, linked, demo, drop, signOut } = useApp();
   const router = useRouter();
-  const { entitlement } = useBilling();
+  const { view } = useBilling();
   const known = account?.reach === Reach.Ok ? account.account : null;
   const [agents, setAgents] = useState(false);
 
@@ -41,10 +44,10 @@ function Settings() {
           <Text style={styles.key}>{known.role}</Text>
         </View>
       ) : null}
-      {known ? (
+      {known && view === PaywallView.ManagedOnWeb ? (
         <View style={styles.block}>
-          <Text style={styles.key}>Plan</Text>
-          <Text style={styles.value}>{entitlement?.pro ? 'Pro' : 'Free'}</Text>
+          <Text style={styles.key}>Credit plan</Text>
+          <Text style={styles.value}>Managed on the web</Text>
         </View>
       ) : null}
       <View style={styles.block}>
@@ -63,13 +66,24 @@ function Settings() {
           </View>
         ))}
       </View>
-      {known && !entitlement?.pro ? <Button label="Upgrade" look={ButtonLook.Primary} onPress={() => router.push('/paywall')} /> : null}
-      {known && entitlement?.pro ? <Button label="Manage your plan" look={ButtonLook.Quiet} onPress={() => router.push('/paywall')} /> : null}
+      {known && showsEntry(view) ? <Button label={view === PaywallView.Sell ? 'Credit plans' : 'Your credit plan'} look={ButtonLook.Quiet} onPress={() => router.push('/paywall')} /> : null}
       {linked.length || demo ? <Button label="Agents" look={ButtonLook.Quiet} onPress={() => setAgents(true)} /> : null}
       {agents ? <AgentsSheet onClose={() => setAgents(false)} /> : null}
       <Button label="Connect a computer" look={ButtonLook.Quiet} onPress={() => router.push('/connect')} />
       <Button label="Paste a pairing link" look={ButtonLook.Quiet} onPress={() => router.push({ pathname: '/connect', params: { paste: '1' } })} />
       <Button label={demo ? 'Leave the demo' : 'Sign out'} look={ButtonLook.Link} onPress={() => void signOut()} />
+      {known ? <Button label="Delete account" look={ButtonLook.Link} onPress={() => router.push('/delete-account')} /> : null}
+      <View style={styles.legal}>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(LEGAL.terms)}>
+          <Text style={styles.remove}>Terms</Text>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(LEGAL.privacy)}>
+          <Text style={styles.remove}>Privacy</Text>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(LEGAL.support)}>
+          <Text style={styles.remove}>Support</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -81,6 +95,7 @@ const styles = StyleSheet.create({
   value: { color: color.text, fontFamily: face.body, fontSize: 15 },
   row: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: color.card, alignItems: 'center', borderRadius: radius.group, paddingVertical: space.s3, paddingHorizontal: 14 },
   name: { flex: 1, gap: 2 },
+  legal: { flexDirection: 'row', justifyContent: 'center', gap: space.s5, marginTop: space.s2 },
   online: { color: color.online, fontFamily: face.body, fontSize: 12 },
   offline: { color: color.statusInk, fontFamily: face.body, fontSize: 12 },
   remove: { color: color.text2, fontFamily: face.body, fontSize: 13 }

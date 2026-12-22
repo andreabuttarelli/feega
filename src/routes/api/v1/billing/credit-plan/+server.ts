@@ -1,12 +1,19 @@
 import { json } from '@sveltejs/kit';
 import { bearerOf, ORG_PARAM } from '$lib/server/api/bearer-page';
+import { addOnStore } from '$lib/server/ai-credits/addon-store';
+import { storePlanActive } from '$lib/server/ai-credits/store-plan';
+import { AddOnKind } from '$lib/credit-plans';
 import { mayBill } from '$lib/server/org-billing';
-import { entitlementOfSources } from '$lib/server/subscription/paid-source';
-import { readSources } from '$lib/server/subscription/paid-source-db';
+import { MACHINE_HOUR_CREDITS, SMALL_EDIT_CREDITS_ABOUT } from '$lib/machine-rates';
 import type { RequestHandler } from './$types';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
+
+enum ManagedOn {
+  Web = 'web',
+  Store = 'store'
+}
 
 export const GET: RequestHandler = async ({ request, url }) => {
   const bearer = await bearerOf(request);
@@ -25,9 +32,8 @@ export const GET: RequestHandler = async ({ request, url }) => {
     return json({ error: 'no_organization' }, { status: HTTP_NOT_FOUND });
   }
 
-  const nowMs = Date.now();
-  const [sources, canBuy] = await Promise.all([readSources(db, orgId, nowMs), mayBill(db, orgId, user.id)]);
-  const { source } = entitlementOfSources({ sources, freeWindowOpen: false, nowMs });
+  const [web, store, canBuy] = await Promise.all([addOnStore(db).ofOrg(orgId, AddOnKind.AiCredits), storePlanActive(db, orgId), mayBill(db, orgId, user.id)]);
+  const managedOn = web ? ManagedOn.Web : store ? ManagedOn.Store : null;
 
-  return json({ data: { orgId, pro: source !== null, source, canBuy } });
+  return json({ data: { orgId, canBuy, managedOn, costs: { machineHourCredits: MACHINE_HOUR_CREDITS, smallEditCredits: SMALL_EDIT_CREDITS_ABOUT } } });
 };

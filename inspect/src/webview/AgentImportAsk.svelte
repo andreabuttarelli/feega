@@ -12,7 +12,6 @@
 {#if found.length > 0 && !asked && !blocked}
   <section class="card" data-testid="agent-import-ask" aria-label={countTitle(found.length)} style:--lift="{lift}px" style:--aside="{aside}px">
     <h2>{countTitle(found.length)}</h2>
-    <p class="count">1/1</p>
     <p class="question">We found agents from {appsLine(found)}. Import them?</p>
     <p class="later" data-testid="agent-import-ask-hint">Decide later: review them any time from the more button in the rail.</p>
     <div class="cards">
@@ -51,14 +50,8 @@
     color: var(--ui-text-2);
   }
 
-  .count {
-    margin-top: 12px;
-    font-size: 11px;
-    color: var(--vscode-descriptionForeground, #9a9a9a);
-  }
-
   .question {
-    margin-top: 4px;
+    margin-top: 12px;
     color: var(--vscode-descriptionForeground, #9a9a9a);
   }
 
@@ -78,6 +71,7 @@
   .choice {
     display: flex;
     align-items: center;
+    justify-content: center;
     min-height: 32px;
     padding: 6px 10px;
     border: 0;
@@ -86,7 +80,7 @@
     color: inherit;
     font: inherit;
     font-size: 13px;
-    text-align: left;
+    text-align: center;
     cursor: pointer;
   }
 

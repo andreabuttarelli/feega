@@ -49,7 +49,7 @@ export type Deps = {
   saved?: SavedStore;
   copies?: CopyStore;
   cleaning?: Cleaning;
-  installUrl?: (orgId: string) => Promise<string | null>;
+  installUrl?: (orgId: string, repo: string) => Promise<string | null>;
   alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
   github?: (orgId: string) => Promise<GithubSave | null>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
@@ -616,7 +616,7 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     error: saved.lastError,
     copyUntilMs: saved.copy?.expiresAtMs ?? null,
     hasCopy: Boolean(saved.copy),
-    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId)) ?? null) : null
+    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };
 }
 

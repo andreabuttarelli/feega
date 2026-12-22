@@ -137,6 +137,7 @@ import { TurnSource, turnSources } from './awake/turn-sources';
 import { fileRunStore, savedProjects } from './agent-runs/run-store';
 import { RunStatus, type RunView } from './agent-runs/run-view';
 import { agentEdit } from './edit-destination/agent-edit';
+import { removeStaleTemps } from './stale-temps';
 import { editDestination, type Saved as SavedDestination } from './edit-destination/controller';
 import { userAsk } from './edit-destination/user-ask';
 import { DEFAULT_DESTINATION, EditOutcome, type EditReply, isDestination } from './edit-destination/destination';
@@ -615,6 +616,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       })
     : undefined;
   void runsNow?.sweep();
+  void removeStaleTemps(root);
   const previewReady = (dir: string | undefined) => treePreviews.list().some((preview) => preview.path === dir && preview.state === PreviewState.Ready);
   const quietSwitch = (state: TreeSwitch) => state.phase === SwitchPhase.Moving && state.run !== null && previewReady(runsNow?.enterable(state.run)?.dir);
   const entry = agentEntry({

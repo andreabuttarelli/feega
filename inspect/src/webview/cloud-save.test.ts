@@ -31,4 +31,19 @@ describe('saving from the editor inside a cloud machine', () => {
 
     expect(reply).toEqual({ ok: false, text: 'Could not reach Feega. Try again.' });
   });
+
+  it('asks for a pull request and gives its address', async () => {
+    let body = '';
+    const send = (async (_url: string, init: RequestInit) => ((body = String(init.body)), new Response(JSON.stringify({ ok: true, branch: 'feega/x', pullUrl: 'https://github.com/acme/site/pull/7' })))) as unknown as typeof fetch;
+    const reply = await cloudSave('p1', send, { pull: true });
+
+    expect(JSON.parse(body)).toEqual({ project: 'p1', pull: true });
+    expect(reply).toEqual({ ok: true, text: 'Pull request opened on feega/x.', url: 'https://github.com/acme/site/pull/7' });
+  });
+
+  it('says the pull request failed while the work is saved', async () => {
+    const reply = await cloudSave('p1', answer(200, { ok: true, branch: 'feega/x', pullUrl: null, pullError: 'A pull request is already open.' }), { pull: true });
+
+    expect(reply).toEqual({ ok: true, text: 'Saved on feega/x. A pull request is already open.' });
+  });
 });

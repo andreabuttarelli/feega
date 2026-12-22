@@ -327,7 +327,6 @@ import { canvasSurface } from './canvas-surface';
   import { PATH_SETTLE_MS, type PathStep } from './branch-path';
   import type { CanvasOpen } from './canvas-open';
   import { RecordPhase, flowsState } from './flows-state.svelte';
-  import { pictureFiller } from './flow-pictures';
   import { FlowMark, StepStatus, marksOf, stepKey } from './flow-status';
   import { autoReplay, type BrokenNotice } from './flow-auto-replay';
   import { FocusKind, type FlowsFocus } from './flows-focus';
@@ -1976,7 +1975,6 @@ import { canvasSurface } from './canvas-surface';
       })
   );
   const autoReplayOn = $derived(settings?.[SettingKey.AutoReplayFlows] !== false);
-  const pictures = pictureFiller({ flows: () => flows.state.flows, replay: flows.replay, ready: () => autoReplayOn && server === ServerState.Running && flows.state.phase === RecordPhase.Idle && !hostedPending });
   const replayFirst = $derived([
     ...(landing?.kind === FocusKind.Flow ? [landing.slug] : []),
     ...flows.state.flows.filter((one) => hostedOrigins([one.flow], hostedHosts).length > 0).map((one) => one.flow.slug)
@@ -1985,10 +1983,6 @@ import { canvasSurface } from './canvas-surface';
   $effect(() => {
     const idle = server === ServerState.Running && flows.state.phase === RecordPhase.Idle && autoReplayOn;
     untrack(() => idle && autoFlows.poke());
-  });
-  $effect(() => {
-    const idle = server === ServerState.Running && flows.state.phase === RecordPhase.Idle && autoReplayOn;
-    untrack(() => idle && void pictures.poke());
   });
   const showBrokenFlow = (slug: string) => {
     pickSwitch(SwitchMode.Flows);
@@ -3349,7 +3343,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.ComponentPreviews]: (m) => shots.seed(m.previews),
     [ToView.ComponentExamples]: (m) => (projectComponents = withExamples(projectComponents, m)),
     [ToView.FilesChanged]: (m) => (m.files.some(touchesNav) && toHost({ kind: ToHost.Nav }), m.files.some(touchesViews) && (toHost({ kind: ToHost.Data }), dataOpen && toHost({ kind: ToHost.DataRun, id: dataOpen }), editorMode === EditorMode.Data && (toHost({ kind: ToHost.Dashboards }), dataAt?.kind === DataKind.Dashboard && runDashboard(dataAt.id))), m.files.some(touchesEntries) && (editorMode === EditorMode.Cms || editorMode === EditorMode.Data) && toHost({ kind: ToHost.CollectionsList }), canvasShown !== CanvasKind.Pages && forgetPages(sessionSnaps, m.files), (autoFlows.touch(m.files), (filesChanged = { files: m.files }))),
-    [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm), void pictures.poke()),
+    [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm)),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
     [ToView.BoardViews]: (m) => adoptViews(m.board, m.entries),

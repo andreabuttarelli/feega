@@ -53,6 +53,7 @@ export interface SitePort {
   readView(id: string): Promise<ViewRows>;
   collections?: CollectionsPort;
   previewBase?: string;
+  signInHref?: string;
 }
 
 export enum Layout {

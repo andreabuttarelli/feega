@@ -7,7 +7,7 @@ const FEEGA_DIR = '.feega';
 const PLUGINS_DIR = 'plugins';
 const INDENT = 2;
 
-export type Installed = { version: string; source: string; sha256: string; permissions: string[] };
+export type Installed = { version: string; source: string; sha256: string; permissions: string[]; commit?: string };
 
 export type Approval = { hash: string; permissions: string[] };
 

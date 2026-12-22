@@ -26,7 +26,7 @@ const RULES: Rule[] = [
   { when: (status) => status === Http.Forbidden || status === Http.NotFound, refusal: GithubRefusal.NoWrite }
 ];
 
-const refusalOf = (status: number, message: string): GithubRefusal => RULES.find((rule) => rule.when(status, message))?.refusal ?? GithubRefusal.Other;
+export const refusalOf = (status: number, message: string): GithubRefusal => RULES.find((rule) => rule.when(status, message))?.refusal ?? GithubRefusal.Other;
 
 export function githubWrite({ token, send = fetch }: Options): GithubSave {
   async function call(method: string, path: string, body?: object): Promise<Record<string, any>> {
@@ -73,6 +73,12 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
       }
 
       await call('DELETE', `/repos/${repo}/git/${ref}`);
+    },
+    findPull: async (repo, head) => {
+      const owner = repo.split('/')[0];
+      const open = await call('GET', `/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${head}`)}`);
+
+      return (open as unknown as { html_url: string }[])[0]?.html_url ?? null;
     },
     openPull: async (repo, pull) => (await call('POST', `/repos/${repo}/pulls`, pull)).html_url,
     baseEntries: async (repo, commit) => {

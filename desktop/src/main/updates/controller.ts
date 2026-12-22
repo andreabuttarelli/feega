@@ -37,7 +37,28 @@ type Ready = { version: string; bundle: string };
 export enum CheckMode {
   Manual = 'manual',
   Background = 'background',
-  Detect = 'detect'
+  Detect = 'detect',
+  Install = 'install'
+}
+
+const ASKED = new Set([CheckMode.Manual, CheckMode.Install]);
+
+const UNEXPECTED_REPLY = 'The update server sent something unexpected. Try again later.';
+const UNREACHABLE = 'Could not reach the update server. Check your connection.';
+const UPDATE_FAILED = 'The update failed. Try again later.';
+const OWN_FAILURES = new Set(['the download does not match its checksum', 'the download has no app inside', 'the downloaded app is not Feega']);
+const NETWORK_FAILURE = /ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|offline|network/i;
+
+function plainMessage(error: unknown): string {
+  if (error instanceof SyntaxError) {
+    return UNEXPECTED_REPLY;
+  }
+  const message = error instanceof Error ? error.message : '';
+  if (OWN_FAILURES.has(message)) {
+    return message;
+  }
+
+  return NETWORK_FAILURE.test(message) ? UNREACHABLE : UPDATE_FAILED;
 }
 
 const loopbackOverride = (raw: string | undefined): string | null => {
@@ -55,13 +76,16 @@ export function updateController(host: UpdateHost) {
   let ready: Ready | null = null;
   let busy = false;
   let wired = false;
+  let running = CheckMode.Background;
 
   const set = (next: Partial<UpdateInfo> & { state: UpdateState }) => {
     info = { ...idle(), ...next };
     host.changed(info);
   };
 
-  const fail = (error: unknown) => set({ state: UpdateState.Failed, message: error instanceof Error ? error.message : 'update failed' });
+  const failLoudly = (error: unknown) => set({ state: UpdateState.Failed, message: plainMessage(error) });
+
+  const fail = (error: unknown) => (ASKED.has(running) ? failLoudly(error) : set({ state: UpdateState.Idle }));
 
   const currentBundle = () => {
     let path = host.execPath;
@@ -134,6 +158,7 @@ export function updateController(host: UpdateHost) {
       return;
     }
     busy = true;
+    running = mode;
     if (mode === CheckMode.Manual) {
       set({ state: UpdateState.Checking, message: 'checking' });
     }
@@ -166,7 +191,7 @@ export function updateController(host: UpdateHost) {
         host.quit();
       }
     } catch (error) {
-      fail(error);
+      failLoudly(error);
     }
   };
 
@@ -175,7 +200,7 @@ export function updateController(host: UpdateHost) {
     check,
     install: async () => {
       if (info.state === UpdateState.Available) {
-        await check(CheckMode.Background);
+        await check(CheckMode.Install);
         return;
       }
       if (strategy === Strategy.DarwinSwap) {

@@ -32,6 +32,12 @@ export async function saveWorkOut(ctx: WorkOutContext): Promise<SaveResult> {
     return result;
   }
 
+  if (previous?.visible && result.sha === previous.visible.sha) {
+    await store.put(project.id, { ...previous, visible: { ...previous.visible, pullUrl: result.pullUrl ?? previous.visible.pullUrl } });
+
+    return result;
+  }
+
   const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: freshAutosave(null, nowMs), ref: '', lastSha: null, held: [], lastError: null };
   await store.put(project.id, { ...base, held, lastError: null, lastSha: result.sha, visible: { branch: result.branch, sha: result.sha, pullUrl: result.pullUrl ?? previous?.visible?.pullUrl ?? null } });
 

@@ -83,3 +83,69 @@ describe('install', () => {
     expect(io.downloadTo).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a failing check', () => {
+  it('stays quiet in the background and tries again later', async () => {
+    const seen: UpdateInfo[] = [];
+    const controller = updateController(hostWith(true, seen));
+    io.fetchText.mockRejectedValueOnce(new Error('getaddrinfo ENOTFOUND github.com'));
+
+    controller.start();
+    await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+
+    expect(seen.map((info) => info.state)).not.toContain(UpdateState.Failed);
+    expect(controller.info().state).toBe(UpdateState.Idle);
+
+    io.fetchText.mockResolvedValue(manifest('0.2.0'));
+    await vi.advanceTimersByTimeAsync(CHECK_EVERY_HOURS * HOUR_MS);
+
+    expect(io.fetchText).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays quiet when the automatic download fails', async () => {
+    const seen: UpdateInfo[] = [];
+    const controller = updateController(hostWith(true, seen));
+    io.downloadTo.mockRejectedValue(new Error('offline'));
+
+    await controller.check(CheckMode.Background);
+
+    expect(controller.info().state).toBe(UpdateState.Idle);
+  });
+
+  it('stays quiet when only looking for a newer version', async () => {
+    const controller = updateController(hostWith(false, []));
+    io.fetchText.mockResolvedValue('<html>502</html>');
+
+    await controller.check(CheckMode.Detect);
+
+    expect(controller.info().state).toBe(UpdateState.Idle);
+  });
+
+  it('shows an error in plain words when the person asked', async () => {
+    const controller = updateController(hostWith(true, []));
+    io.fetchText.mockResolvedValue('<html>502</html>');
+
+    await controller.check(CheckMode.Manual);
+
+    expect(controller.info()).toEqual({ state: UpdateState.Failed, version: '', message: 'The update server sent something unexpected. Try again later.' });
+  });
+
+  it('says the network is down instead of the raw error', async () => {
+    const controller = updateController(hostWith(true, []));
+    io.fetchText.mockRejectedValue(new Error('getaddrinfo ENOTFOUND github.com'));
+
+    await controller.check(CheckMode.Manual);
+
+    expect(controller.info().message).toBe('Could not reach the update server. Check your connection.');
+  });
+
+  it('shows an error when the person asked to install an available update', async () => {
+    const controller = updateController(hostWith(false, []));
+    io.downloadTo.mockRejectedValue(new Error('offline'));
+
+    await controller.check(CheckMode.Detect);
+    await controller.install();
+
+    expect(controller.info().state).toBe(UpdateState.Failed);
+  });
+});

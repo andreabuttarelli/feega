@@ -3,18 +3,26 @@ import { COPY_TTL_MS, type CopyStore } from './copy';
 
 export type SavedRowOf = { projectId: string; repo: string; saved: SavedWork };
 
+export enum WarningKind {
+  Longer = 'longer',
+  Final = 'final'
+}
+
+export type Warning = { kind: WarningKind; deleteOnMs: number };
+
 export type Cleaning = {
   all: () => Promise<SavedRowOf[]>;
   put: (projectId: string, saved: SavedWork) => Promise<void>;
   copies: CopyStore;
   isMerged: (orgId: string, repo: string, sha: string) => Promise<boolean>;
   removeRef: (orgId: string, repo: string, ref: string) => Promise<void>;
-  notifyKept: (projectId: string, repo: string) => Promise<void>;
+  notifyKept: (projectId: string, repo: string, warning: Warning) => Promise<void>;
   nowMs: () => number;
 };
 
 const DAY_MS = 86_400_000;
 export const KEEP_UNCLAIMED_MS = 60 * DAY_MS;
+const FINAL_NOTICE_MS = 7 * DAY_MS;
 
 async function cleanCopy(cleaning: Cleaning, { projectId, repo, saved }: SavedRowOf): Promise<SavedWork> {
   const copy = saved.copy;
@@ -22,20 +30,31 @@ async function cleanCopy(cleaning: Cleaning, { projectId, repo, saved }: SavedRo
     return saved;
   }
 
+  const now = cleaning.nowMs();
+  const deleteOnMs = copy.expiresAtMs - COPY_TTL_MS + KEEP_UNCLAIMED_MS;
   const claimed = Boolean(copy.downloadedAtMs) || (saved.lastSha !== null && (await cleaning.isMerged(saved.orgId, repo, saved.lastSha)));
-  const abandoned = cleaning.nowMs() >= copy.expiresAtMs - COPY_TTL_MS + KEEP_UNCLAIMED_MS;
-  if (claimed || abandoned) {
+  if (claimed) {
     await cleaning.copies.remove(copy.path);
 
     return { ...saved, copy: null };
   }
-  if (copy.mailedAtMs) {
-    return saved;
+  if (!copy.mailedAtMs) {
+    await cleaning.notifyKept(projectId, repo, { kind: WarningKind.Longer, deleteOnMs });
+
+    return { ...saved, copy: { ...copy, mailedAtMs: now } };
+  }
+  if (!copy.warnedAtMs && now >= deleteOnMs - FINAL_NOTICE_MS) {
+    await cleaning.notifyKept(projectId, repo, { kind: WarningKind.Final, deleteOnMs });
+
+    return { ...saved, copy: { ...copy, warnedAtMs: now } };
+  }
+  if (copy.warnedAtMs && now >= deleteOnMs && now >= copy.warnedAtMs + FINAL_NOTICE_MS) {
+    await cleaning.copies.remove(copy.path);
+
+    return { ...saved, copy: null };
   }
 
-  await cleaning.notifyKept(projectId, repo);
-
-  return { ...saved, copy: { ...copy, mailedAtMs: cleaning.nowMs() } };
+  return saved;
 }
 
 async function cleanRef(cleaning: Cleaning, { repo }: SavedRowOf, saved: SavedWork): Promise<SavedWork> {

@@ -3,6 +3,7 @@ import { CHANNEL, Msg } from '@feega/site-overlay/messages';
 import { Verdict } from '@feega/site-text/match';
 import { Surface } from '@feega/site-text/service';
 import { Decision, Preview } from '@feega/cms-ui/port';
+import { PortFailed } from './port-failed';
 import { webPort } from './web-port';
 
 const ORIGIN = 'https://cliente.com';
@@ -196,5 +197,75 @@ describe('webPort', () => {
     expect(calls).toContain('PUT /api/v1/site-edit/collections/entry');
     expect(bodies[0]).toMatchObject({ origin: ORIGIN, path: 'blog/a.md', text: 'text' });
     expect(counts).toEqual([1]);
+  });
+});
+
+describe('webPort when Feega does not answer', () => {
+  const UNAUTHORIZED = 401;
+  const UNAVAILABLE = 503;
+
+  function failing(reply: (path: string) => { status: number; body: Record<string, unknown> } | Error) {
+    return webPort({
+      origin: ORIGIN,
+      call: async (path) => {
+        const out = reply(path.split('?')[0]);
+        if (out instanceof Error) {
+          throw out;
+        }
+
+        return out as never;
+      },
+      post: () => undefined,
+      listen: () => () => undefined,
+      show: () => undefined,
+      waitMs: 5
+    });
+  }
+
+  const down = () => new Error('offline');
+  const refused = (status: number) => ({ status, body: { ok: false } });
+
+  it.each([
+    ['pages', (port: ReturnType<typeof failing>) => port.pages()],
+    ['drafts', (port: ReturnType<typeof failing>) => port.drafts()],
+    ['schedules', (port: ReturnType<typeof failing>) => port.schedules()],
+    ['views', (port: ReturnType<typeof failing>) => port.views()],
+    ['reviewer', (port: ReturnType<typeof failing>) => port.reviewer()],
+    ['fields', (port: ReturnType<typeof failing>) => port.fields('/')]
+  ])('%s fails loudly instead of answering empty when the network is down', async (_name, read) => {
+    const port = failing(down);
+
+    await expect(read(port)).rejects.toMatchObject({ signedOut: false });
+    await expect(read(port)).rejects.toBeInstanceOf(PortFailed);
+  });
+
+  it('says the session ended when Feega answers 401', async () => {
+    const port = failing(() => refused(UNAUTHORIZED));
+
+    await expect(port.pages()).rejects.toMatchObject({ signedOut: true });
+  });
+
+  it('fails on a server error too', async () => {
+    const port = failing(() => refused(UNAVAILABLE));
+
+    await expect(port.drafts()).rejects.toMatchObject({ signedOut: false });
+  });
+
+  it('answers published already when a timed out publish left nothing to publish', async () => {
+    const port = failing((path) => (path.endsWith('/publish') ? down() : { status: 200, body: { drafts: [] } }));
+
+    expect(await port.publish()).toEqual({ ok: true, sha: '' });
+  });
+
+  it('keeps the error when the publish timed out and drafts are still waiting', async () => {
+    const port = failing((path) => (path.endsWith('/publish') ? down() : { status: 200, body: { drafts: [{ route: '/' }] } }));
+
+    expect(await port.publish()).toMatchObject({ ok: false });
+  });
+
+  it('keeps the error when the publish timed out and the drafts cannot be read either', async () => {
+    const port = failing(down);
+
+    expect(await port.publish()).toMatchObject({ ok: false });
   });
 });

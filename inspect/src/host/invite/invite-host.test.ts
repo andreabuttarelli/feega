@@ -15,7 +15,7 @@ function setup(options: { github?: boolean[]; signedIn?: boolean; api?: boolean;
     askAdmin: async () => {},
     registerSite: async () => {},
     putKeys: async () => {},
-    invite: async () => ({ emailSent: true }),
+    invite: async () => ({ emailSent: true, link: null, note: null }),
     origin: 'https://oh.feega.app',
     connectUrl: 'https://oh.feega.app/api/cloud/github',
     studioUrl: (origin) => `https://oh.feega.app/studio/${new URL(origin).host}`

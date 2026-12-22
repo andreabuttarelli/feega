@@ -250,7 +250,7 @@ describe('the model and effort pickers', () => {
 
 describe('the default agent', () => {
   const agent = (id: AcpId, installed = true): AcpAgent => ({ id, label: id, installed, install: '', adapter: false });
-  const chat = (id: string, agentId: AcpId, updatedAt: number) => ({ id, agent: agentId, title: '', updatedAt, running: false });
+  const chat = (id: string, agentId: AcpId, updatedAt: number) => ({ id, agent: agentId, slug: null, title: '', updatedAt, running: false });
 
   it('is the first detected one in the preference order', () => {
     const agents = [agent(AcpId.Gemini), agent(AcpId.Codex), agent(AcpId.Claude, false), agent(AcpId.OpenCode)];

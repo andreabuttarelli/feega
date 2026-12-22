@@ -83,6 +83,42 @@ describe('saving the work out', () => {
     expect(saved.outcome === SaveOutcome.Saved && saved.pullError).toMatch(/pull request/i);
   });
 
+  it('gives the pull request that is already open instead of failing', async () => {
+    const gh = fakeGithub();
+    const first = await saveWork(gh, ask({ pull: true }));
+    const branch = first.outcome === SaveOutcome.Saved ? first.branch : '';
+    const again = await saveWork(gh, ask({ pull: true, existing: { branch, sha: 'c0de0001', pullUrl: null } }));
+
+    expect(again.outcome === SaveOutcome.Saved && again.pullUrl).toBe('https://github.com/acme/site/pull/1');
+    expect(again.outcome === SaveOutcome.Saved && again.pullError).toBeNull();
+    expect(gh.pulls).toHaveLength(1);
+  });
+
+  it('opens the pull request from the saved branch when nothing changed since the last save', async () => {
+    const gh = fakeGithub();
+    const saved = await saveWork(gh, ask());
+    const branch = saved.outcome === SaveOutcome.Saved ? saved.branch : '';
+    const commits = gh.commits.length;
+    const pulled = await saveWork(gh, ask({ pull: true, changes: [], existing: { branch, sha: 'c0de0001', pullUrl: null } }));
+
+    expect(pulled).toMatchObject({ outcome: SaveOutcome.Saved, branch, sha: 'c0de0001', pullUrl: 'https://github.com/acme/site/pull/1' });
+    expect(gh.commits).toHaveLength(commits);
+  });
+
+  it('returns the pull request already open when nothing changed either', async () => {
+    const gh = fakeGithub();
+    await saveWork(gh, ask({ pull: true }));
+    const branch = gh.pulls[0].head;
+    const again = await saveWork(gh, ask({ pull: true, changes: [], existing: { branch, sha: 'c0de0001', pullUrl: 'https://github.com/acme/site/pull/1' } }));
+
+    expect(again).toMatchObject({ outcome: SaveOutcome.Saved, pullUrl: 'https://github.com/acme/site/pull/1' });
+    expect(gh.pulls).toHaveLength(1);
+  });
+
+  it('has no pull request to open when nothing was ever saved', async () => {
+    expect((await saveWork(fakeGithub(), ask({ pull: true, changes: [] }))).outcome).toBe(SaveOutcome.Nothing);
+  });
+
   it.each([
     [GithubRefusal.NoWrite, SaveOutcome.NoWrite, /write/i],
     [GithubRefusal.Protected, SaveOutcome.Protected, /protected/i],

@@ -188,7 +188,13 @@ type Connecting = { orgId: string; grant: HeldGrant['grant']; app: GitHubApp; se
 
 async function connectWith({ orgId, grant, app, secret, connectedBy }: Connecting) {
   let current = grant;
-  const keeper = keeperOf({ grant, app: { clientId: app.clientId, secret: app.secret }, onRenew: (renewed: HeldGrant['grant']) => (current = renewed) });
+  const keeper = keeperOf({
+    grant,
+    app: { clientId: app.clientId, secret: app.secret },
+    onRenew: (renewed: HeldGrant['grant']) => {
+      current = renewed;
+    }
+  });
 
   return connectAccount({ userId: orgId, grant: () => current, secret, hub: github(keeper), vault: orgGithubVault(), extra: connectedBy ? { connected_by: connectedBy } : undefined });
 }

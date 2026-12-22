@@ -27,6 +27,7 @@ export type GithubWrite = {
   moveRef: (repo: string, ref: string, sha: string) => Promise<void>;
   isMerged: (repo: string, sha: string) => Promise<boolean>;
   deleteRef: (repo: string, ref: string) => Promise<void>;
+  findPull: (repo: string, head: string) => Promise<string | null>;
   openPull: (repo: string, pull: { head: string; base: string; title: string; body: string }) => Promise<string>;
 };
 
@@ -39,7 +40,7 @@ export type SaveAsk = {
   baseSha: string;
   name: string;
   changes: Change[];
-  existing: { branch: string; sha: string } | null;
+  existing: { branch: string; sha: string; pullUrl?: string | null } | null;
   pull: boolean;
   nowMs: number;
 };
@@ -85,6 +86,8 @@ const REFUSAL_OUTCOME: Record<GithubRefusal, Exclude<SaveOutcome, SaveOutcome.Sa
   [GithubRefusal.Other]: SaveOutcome.Failed
 };
 
+export const refusalMessage = (refusal: GithubRefusal): string => MESSAGES[REFUSAL_OUTCOME[refusal]];
+
 const notSaved = (outcome: NotSaved['outcome']): NotSaved => ({ outcome, message: MESSAGES[outcome] });
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX).replace(/-+$/, '') || 'work';
@@ -101,22 +104,24 @@ async function entryOf(gh: GithubWrite, repo: string, change: Change): Promise<E
   return { path: change.path, mode: change.mode, type: 'blob', sha: await gh.blob(repo, change.base64) };
 }
 
-async function pullOf(gh: GithubWrite, { repo, name }: SaveAsk, branch: string): Promise<Pick<Saved, 'pullUrl' | 'pullError'>> {
+async function pullOf(gh: GithubWrite, { repo, name, existing }: SaveAsk, branch: string): Promise<Pick<Saved, 'pullUrl' | 'pullError'>> {
   try {
     const base = await gh.defaultBranch(repo);
 
     return { pullUrl: await gh.openPull(repo, { head: branch, base, title: `${COMMIT_TITLE}: ${name}`, body: 'Saved from Feega Cloud.' }), pullError: null };
   } catch {
-    return { pullUrl: null, pullError: PULL_ERROR };
+    const open = (existing?.pullUrl ?? null) || (await gh.findPull(repo, branch).catch(() => null));
+
+    return open ? { pullUrl: open, pullError: null } : { pullUrl: null, pullError: PULL_ERROR };
   }
 }
 
 export async function saveWork(gh: GithubWrite, ask: SaveAsk): Promise<SaveResult> {
-  if (ask.changes.length === 0) {
-    return notSaved(SaveOutcome.Nothing);
-  }
   if (ask.existing && !ask.existing.branch.startsWith(BRANCH_PREFIX)) {
     return notSaved(SaveOutcome.Failed);
+  }
+  if (ask.changes.length === 0) {
+    return ask.pull && ask.existing ? { outcome: SaveOutcome.Saved, branch: ask.existing.branch, sha: ask.existing.sha, ...(await pullOf(gh, ask, ask.existing.branch)) } : notSaved(SaveOutcome.Nothing);
   }
 
   const { repo } = ask;

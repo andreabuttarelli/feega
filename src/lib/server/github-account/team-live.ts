@@ -1,3 +1,4 @@
+import { installationPageFor } from '$lib/server/cloud-vm/installation-page';
 import type { OrgRole } from '$lib/org-roles';
 import { cloudSecret, githubApp } from '$lib/server/cloud-vm/config';
 import { github, installUrlOf, keeperOf } from '$lib/server/cloud-vm/github';
@@ -49,6 +50,16 @@ export async function teamInstallationIds(orgId: string): Promise<number[]> {
   await teamGrantOf(liveTeamDeps(), orgId);
 
   return orgGithubVault().installationIdsOf(orgId);
+}
+
+export async function teamInstallationUrl(orgId: string, repo: string): Promise<string | null> {
+  const app = githubApp();
+  const client = app ? await teamGithubOf(orgId) : null;
+  if (!app || !client) {
+    return null;
+  }
+
+  return installationPageFor({ pages: await client.installationPages(), repo, installUrl: installUrlOf(app.slug), ownerId: client.ownerId });
 }
 
 export const adoptTeamGrant = async (orgId: string): Promise<void> => void (await teamGrantOf(liveTeamDeps(), orgId));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Kept, sendMail, type Mail, type Mailer } from './alert-mail';
+import { sendMail, type Mail, type Mailer } from './alert-mail';
 import { Alert } from './backstop';
+import { WarningKind } from './clean-saved';
 
 function mailer(email: string | null) {
   const sent: Mail[] = [];
@@ -10,6 +11,7 @@ function mailer(email: string | null) {
   return { sent, asked, port };
 }
 
+const DELETE_ON = Date.UTC(2027, 1, 20);
 const who = { userId: 'ada', projectId: 'p1', repo: 'acme/site' };
 
 describe('the emails about saving', () => {
@@ -22,9 +24,9 @@ describe('the emails about saving', () => {
     expect(sent[0].text).toContain('https://oh.feega.app/app/sandbox/p1');
   });
 
-  it.each([Alert.Lost, Kept.Longer])('has its own words for %s', async (kind) => {
+  it.each([Alert.Lost, WarningKind.Longer, WarningKind.Final])('has its own words for %s', async (kind) => {
     const { sent, port } = mailer('ada@example.com');
-    await sendMail(port, who, kind);
+    await sendMail(port, who, kind, DELETE_ON);
 
     expect(sent[0].subject).toContain('acme/site');
     expect(sent[0].text).toContain('/app/sandbox/p1');
@@ -35,5 +37,13 @@ describe('the emails about saving', () => {
 
     expect(await sendMail(port, who, Alert.Lost)).toBe(false);
     expect(sent).toEqual([]);
+  });
+
+  it.each([WarningKind.Longer, WarningKind.Final])('names the exact day the copy is deleted in the %s notice', async (kind) => {
+    const { sent, port } = mailer('ada@example.com');
+    await sendMail(port, who, kind, DELETE_ON);
+
+    expect(sent[0].text).toContain('20 February 2027');
+    expect(sent[0].text).toContain('merge or download');
   });
 });

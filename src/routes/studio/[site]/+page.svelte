@@ -44,7 +44,8 @@
 
         return () => window.removeEventListener('message', hear);
       },
-      show: (url) => (previewUrl = url)
+      show: (url) => (previewUrl = url),
+      signInHref: loginPathFor(new URL(location.href))
     });
     webPortRef = made;
     made.openPage('/');

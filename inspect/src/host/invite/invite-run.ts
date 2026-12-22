@@ -27,12 +27,14 @@ export type InvitePorts = {
     askAdmin: (request: AdminRequest) => Promise<void>;
     registerSite: (site: SiteTarget) => Promise<void>;
     putKeys: (origin: string, vars: { key: string; value: string }[]) => Promise<void>;
-    invite: (orgId: string, email: string) => Promise<{ emailSent: boolean }>;
+    invite: (orgId: string, email: string) => Promise<InviteReply>;
     studioUrl: (origin: string) => string;
   };
 };
 
 type LocalPorts = Pick<InvitePorts, 'files' | 'git'>;
+
+export type InviteReply = { emailSent: boolean; link: string | null; note: string | null };
 
 export type InviteInput = { emails: string[]; site?: string; uploadKeys: boolean };
 
@@ -120,7 +122,7 @@ async function inviteAll(ports: InvitePorts, orgId: string, emails: string[], re
   for (const who of emails) {
     try {
       const sent = await ports.cloud.invite(orgId, who);
-      report({ step: Step.Invite, who, result: sent.emailSent ? Result.Done : Result.Warn, text: sent.emailSent ? `Invite sent to ${who}` : `Invite created for ${who}, but the email could not be sent` });
+      report({ step: Step.Invite, who, result: sent.emailSent ? Result.Done : Result.Warn, text: sent.emailSent ? `Invite sent to ${who}` : [sent.note, sent.link].filter(Boolean).join(' ') });
     } catch (error) {
       report({ step: Step.Invite, who, result: Result.Failed, text: `${who}: ${(error as Error).message}` });
     }

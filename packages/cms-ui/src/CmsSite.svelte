@@ -26,6 +26,12 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
 
   let { port, site = '', layout = Layout.Wide, route = '/', pagesOpen = true, oni18n }: Props = $props();
 
+  enum Problem {
+    None = '',
+    Failed = 'failed',
+    SignedOut = 'signedOut'
+  }
+
   const POLL_MS = 2000;
   const MS_PER_MINUTE = 60_000;
   const PENDING_NOTE = 'Waiting for approval';
@@ -48,6 +54,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   let runAt = $state('');
   let moving = $state<{ id: string; at: string } | null>(null);
   let notice = $state('');
+  let problem = $state<Problem>(Problem.None);
   let viewItems = $state<ViewItem[]>([]);
   let viewOpen = $state<string | null>(null);
   let viewRows = $state<ViewRows | null>(null);
@@ -82,13 +89,33 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     await refresh();
   }
 
+  function failedWith(error: unknown): undefined {
+    problem = (error as { signedOut?: boolean })?.signedOut ? Problem.SignedOut : Problem.Failed;
+  }
+
+  function loadLists() {
+    void port.pages().then((list) => (routes = list), failedWith);
+    void port.views().then((list) => (viewItems = list), failedWith);
+    void port.reviewer().then((can) => (reviewer = can), failedWith);
+  }
+
+  async function retry() {
+    problem = Problem.None;
+    loadLists();
+    await load(here);
+  }
+
   async function load(next: string) {
     here = next;
     viewOpen = null;
     openSet = null;
     loading = true;
     if (!states[next]) {
-      const loaded = await port.fields(next);
+      const loaded = await port.fields(next).catch(failedWith);
+      if (!loaded) {
+        loading = false;
+        return;
+      }
       states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview, i18n: loaded.i18n ?? null, seo: loaded.seo ?? null };
     }
     oni18n?.(states[next].i18n);
@@ -109,7 +136,11 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
 
   async function refresh() {
     const mark = saves.mark();
-    const [saved, listed] = await Promise.all([port.drafts(), port.schedules()]);
+    const read = await Promise.all([port.drafts(), port.schedules()]).catch(failedWith);
+    if (!read) {
+      return;
+    }
+    const [saved, listed] = read;
     if (saves.busy() || saves.startedSince(mark)) {
       return;
     }
@@ -297,9 +328,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       void load(next);
     });
     const poll = setInterval(() => void refresh(), POLL_MS);
-    void port.pages().then((list) => (routes = list));
-    void port.views().then((list) => (viewItems = list));
-    void port.reviewer().then((can) => (reviewer = can));
+    loadLists();
     const stopSets = port.collections?.watch((list) => (sets = list));
     const stopPending = port.collections?.watchPending?.((count) => (entryChanges = count));
     port.collections?.refresh();
@@ -343,6 +372,16 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       <button type="button" class="publish" data-testid="publish" disabled={idle} onclick={() => void publish()}>{phase === Phase.Sending ? 'Publishing' : 'Publish'}</button>
     </div>
     <div class="banners">
+      {#if problem !== Problem.None}
+        <p class="alert" data-testid="load-problem">
+          {problem === Problem.SignedOut ? 'Your session ended.' : 'Could not load. Check your connection.'}
+          {#if problem === Problem.SignedOut && port.signInHref}
+            <a href={port.signInHref} data-testid="sign-in-again">Sign in again</a>
+          {:else}
+            <button type="button" class="chip" data-testid="retry-load" onclick={() => void retry()}>Try again</button>
+          {/if}
+        </p>
+      {/if}
       {#if notice}
         <p class="alert" data-testid="schedule-failed">A scheduled publish failed: {notice}</p>
       {/if}
@@ -404,7 +443,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
         </section>
       {:else}
         {#if page?.preview === Preview.Unavailable}
-          <p class="note" data-testid="no-preview">The live page is not connected. Add the Feega script to the site or install the Feega extension to edit on the page. You can still change the texts below.</p>
+          <p class="note" data-testid="no-preview">The live page did not connect in time. Add the Feega script to the site or install the Feega extension to edit on the page, or reload if it was slow. You can still change the texts below.</p>
         {/if}
         <PageForm title={pageTitle(here, localeCodes)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} onsibling={(item, sibling, value) => void editSibling(sibling, value)} />
         <section class="seo-section" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={page?.seo ?? null} route={here} origin={site} base="" developer={reviewer} uploads={false} pending={seoPending} onsave={saveSeo} onupload={() => undefined} /></section>
