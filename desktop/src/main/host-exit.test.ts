@@ -30,6 +30,7 @@ vi.mock('electron', () => ({
   WebContentsView: class {
     webContents = {
       id: 1,
+      ipc: { on: () => undefined },
       on: (event: string, listener: (...args: unknown[]) => void) => void fake.listeners.set(event, listener),
       close: () => undefined,
       setWindowOpenHandler: () => undefined,

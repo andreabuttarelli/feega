@@ -71,6 +71,7 @@ const FAILURE_LINES = 3;
 const TRAY_ICON_SIZE = 18;
 const RELOAD_CHOICE = 0;
 const WAIT_CHOICE = 1;
+const LAYER_CHECK_MS = 3000;
 const PROPOSAL_POLL_MS = 5000;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
@@ -168,14 +169,19 @@ app.whenReady().then(() => {
 
   const menuView = new WebContentsView({ webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true } });
   menuView.setBackgroundColor(TRANSPARENT);
-  window.contentView.addChildView(menuView);
   const accountMenu = menuLayer(
-    { setVisible: (visible) => menuView.setVisible(visible), setBounds: (bounds) => menuView.setBounds(bounds), focus: () => menuView.webContents.focus() },
-    { raise: () => window.contentView.addChildView(menuView), size: () => window.getContentSize() }
+    { setBounds: (bounds) => menuView.setBounds(bounds), focus: () => menuView.webContents.focus() },
+    { attach: () => window.contentView.addChildView(menuView), detach: () => window.contentView.removeChildView(menuView), attached: () => window.contentView.children.includes(menuView), size: () => window.getContentSize() },
+    () => log('menu-layer-left', {})
   );
+  const closeMenu = () => accountMenu.show(MenuState.Closed);
   window.on('resize', () => accountMenu.resize());
+  window.on('focus', () => accountMenu.check());
+  window.on('blur', closeMenu);
+  menuView.webContents.on('unresponsive', closeMenu);
+  setInterval(() => accountMenu.check(), LAYER_CHECK_MS).unref();
   menuView.webContents.on('render-process-gone', () => {
-    accountMenu.show(MenuState.Closed);
+    closeMenu();
     menuView.webContents.reload();
   });
   window.webContents.on('render-process-gone', () => window.webContents.reload());
