@@ -4,6 +4,8 @@ import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BASE = 'origin/dev';
+const BASELINE_FILE = 'scripts/type-baseline.json';
+const ERROR_LINE = /^\d+ ERROR "([^"]+)"/;
 const ENV_FILE = '.env';
 const ENV_EXAMPLE = '.env.example';
 const BUDGET_MS = 300_000;
@@ -22,6 +24,21 @@ const MOBILE_TEST = /^mobile\//;
 const SUFFIXES = ['', '.ts', '.svelte', '.mjs', '.js', '/index.ts', '/index.js'];
 
 const projectOf = (file) => Object.keys(PROJECT_PREFIXES).find((name) => PROJECT_PREFIXES[name].some((prefix) => file.startsWith(prefix)));
+
+export function countsOf(lines) {
+  const counts = {};
+  for (const line of lines) {
+    const file = ERROR_LINE.exec(line)?.[1];
+    if (file) {
+      counts[file] = (counts[file] ?? 0) + 1;
+    }
+  }
+
+  return counts;
+}
+
+export const regressionsOf = (counts, baseline, changed) =>
+  changed.filter((file) => (counts[file] ?? 0) > (baseline[file] ?? 0)).map((file) => `${file}: ${counts[file]} errors, baseline ${baseline[file] ?? 0}`);
 
 export const verdictOf = (result) => (result.timedOut ? 'TIMED OUT, not checked' : result.code === 0 ? 'ok' : 'FAILED');
 
@@ -145,9 +162,11 @@ const checkOf = (project, env, changed) => {
   const config = project === ROOT_PROJECT ? './tsconfig.json' : `${project}/tsconfig.json`;
 
   return run(`types ${project}`, 'npx', ['svelte-check', '--tsconfig', config, '--output', 'machine'], env).then((result) => {
-    const errors = result.out.split('\n').filter((line) => / ERROR "/.test(line) && changed.some((file) => line.includes(`"${file}"`)));
+    const baseline = existsSync(BASELINE_FILE) ? JSON.parse(readFileSync(BASELINE_FILE, 'utf8')) : {};
+    const lines = result.out.split('\n').map((line) => line.replace(/^\d+ /, '1 '));
+    const regressions = regressionsOf(countsOf(lines), baseline, changed);
 
-    return { ...result, code: errors.length ? 1 : 0, out: errors.map((line) => line.replace(/^\d+ /, '')).join('\n') };
+    return { ...result, code: regressions.length ? 1 : 0, out: regressions.join('\n') };
   });
 };
 

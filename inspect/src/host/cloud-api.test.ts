@@ -216,6 +216,13 @@ describe('cloud api client', () => {
     expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/sessions/s1/close', method: 'POST' });
   });
 
+  it('asks for a short host ticket for a session', async () => {
+    const { api, calls } = recorder(200, { ticket: 't.t', expiresIn: 60 });
+
+    expect(await api.hostTicket('s1')).toEqual({ ticket: 't.t', expiresIn: 60 });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/sessions/s1/ticket', method: 'POST' });
+  });
+
   it('lists live sessions', async () => {
     const { api, calls } = recorder(200, { sessions: [{ id: 's1' }] });
 

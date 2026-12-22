@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPlan, exitCodeOf, verdictOf } from './check-touched.mjs';
+import { checkPlan, countsOf, exitCodeOf, regressionsOf, verdictOf } from './check-touched.mjs';
 
 const graph = {
   'inspect/src/host/a.ts': ['inspect/src/host/b.ts'],
@@ -80,5 +80,24 @@ describe('what check:touched reports', () => {
     expect(exitCodeOf([ok])).toBe(0);
     expect(exitCodeOf([ok, slow])).toBe(2);
     expect(exitCodeOf([ok, slow, bad])).toBe(1);
+  });
+});
+
+describe('the type error ratchet', () => {
+  const lines = ['1 ERROR "inspect/src/a.ts" 3:1 "x"', '1 ERROR "inspect/src/a.ts" 4:1 "y"', '1 ERROR "inspect/src/b.ts" 1:1 "z"', '1 WARNING "inspect/src/a.ts" 1:1 "w"'];
+
+  it('counts errors per file and ignores warnings', () => {
+    expect(countsOf(lines)).toEqual({ 'inspect/src/a.ts': 2, 'inspect/src/b.ts': 1 });
+  });
+
+  it('fails a touched file only when its count rose above the baseline', () => {
+    const counts = countsOf(lines);
+
+    expect(regressionsOf(counts, { 'inspect/src/a.ts': 2, 'inspect/src/b.ts': 0 }, ['inspect/src/a.ts', 'inspect/src/b.ts'])).toEqual(['inspect/src/b.ts: 1 errors, baseline 0']);
+    expect(regressionsOf(counts, { 'inspect/src/a.ts': 3 }, ['inspect/src/a.ts'])).toEqual([]);
+  });
+
+  it('ignores a file that was not touched', () => {
+    expect(regressionsOf(countsOf(lines), {}, ['inspect/src/c.ts'])).toEqual([]);
   });
 });

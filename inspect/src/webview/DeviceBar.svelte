@@ -16,6 +16,7 @@
   const ICONS: Record<Size, Component> = {
     [Size.Full]: MonitorSmartphone,
     [Size.Desktop]: Monitor,
+    [Size.Xl]: Monitor,
     [Size.Laptop]: Laptop,
     [Size.TabletLandscape]: Tablet,
     [Size.Tablet]: Tablet,
