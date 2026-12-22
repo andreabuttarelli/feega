@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { RowState, type LayerNode } from '../messages';
-import { LOADING, Load, answered, boardNodes, componentRowsOf, frameRowsOf, innerFileOf, settled, variantOfSource, type ItemTree } from './board-tree';
+import { LOADING, Load, answered, boardNodes, componentRowsOf, frameRowsOf, innerFileOf, settled, unanswered, variantOfSource, type ItemTree } from './board-tree';
 
 const BOARD = 'launch';
 
@@ -225,5 +225,31 @@ describe('answered', () => {
 
     expect(await answered(ask, 3)).toBeNull();
     expect(calls).toBe(3);
+  });
+});
+
+describe('unanswered', () => {
+  it('shows a calm loading row for a page that has not answered yet', () => {
+    const next = unanswered(undefined);
+
+    expect(next.load).toBe(Load.Loading);
+    expect(boardNodes({ id: BOARD, items: POST }, { post: next }, null, describeItem)[0].state).toBe(RowState.Loading);
+  });
+
+  it('keeps the rows it already had', () => {
+    const rows = [row('h1', FILE, 3, 5)];
+
+    expect(unanswered(ready(rows)).rows).toBe(rows);
+  });
+
+  it('turns red only after the page stayed silent several times', () => {
+    let tree: ItemTree | undefined;
+    const loads: Load[] = [];
+    for (let miss = 0; miss < 3; miss++) {
+      tree = unanswered(tree);
+      loads.push(tree.load);
+    }
+
+    expect(loads).toEqual([Load.Loading, Load.Loading, Load.Failed]);
   });
 });

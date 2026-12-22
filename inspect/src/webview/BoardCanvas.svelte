@@ -23,7 +23,7 @@
   import { BRIDGE_READY } from '../messages';
   import { Size } from './sizes';
   import { Phase, boxOfDevice, noteOf } from './board-view';
-  import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, reset, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
+  import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, retryTree, woke, reset, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
   import { FRAME_PRESETS, customSize, type FrameSize } from '../../../packages/boards/src/frame';
   import { sourceOf } from '../../../packages/boards/src/frame-flavor';
   import { extOfImage } from '../../../packages/boards/src/kinds';
@@ -44,7 +44,7 @@
   import { KeyAction, KeyFrom, canvasTakes, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
   import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
-  import { isTyping, showsAny } from './canvas-view';
+  import { isTyping, isWhole, showsAny } from './canvas-view';
   import { SHELF_MARK } from './board-shelf';
   import type { ComponentRow } from '../host/component-list';
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
@@ -78,7 +78,7 @@
   };
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
-  let shell = $state<{ focusOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void } | null>(null);
+  let shell = $state<{ revealOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -110,6 +110,8 @@
     return one ? pad(one, FOCUS_PAD) : whole;
   });
 
+  const focused = $derived(board.items.find((one) => one.id === untrack(() => focus)) ?? null);
+
   const scaleOf = (): number => Number(canvasEl?.dataset.scale ?? 1);
 
   function worldOf(e: { clientX: number; clientY: number }): { x: number; y: number } {
@@ -127,19 +129,7 @@
 
   const landing = () => pointer ?? centre();
 
-  function revealIfHidden(id: string | null) {
-    const item = board.items.find((one) => one.id === id);
-    if (!item || !canvasEl || !plane) {
-      return;
-    }
-    const view = canvasEl.getBoundingClientRect();
-    const origin = plane.getBoundingClientRect();
-    const scale = scaleOf();
-    const left = origin.left + item.x * scale;
-    const top = origin.top + item.y * scale;
-    const whole = left >= view.left + FIT_INSETS.left && top >= view.top + FIT_INSETS.top && left + item.w * scale <= view.right - FIT_INSETS.right && top + item.h * scale <= view.bottom - FIT_INSETS.bottom;
-    whole || revealItem(item.id);
-  }
+  const revealIfHidden = (id: string | null) => id && revealItem(id);
 
   function choose(id: string, additive: boolean) {
     if (additive) {
@@ -242,6 +232,7 @@
     }
     boards.selected = [tile.key];
     boards.inside = tile.key;
+    revealItem(tile.key);
   }
 
   function leave() {
@@ -338,6 +329,20 @@
     touched && untrack(() => void refreshViewTrees(board, base));
   });
 
+  const retriedAtMount = untrack(() => boards.retry?.tick ?? 0);
+
+  $effect(() => {
+    const retry = boards.retry;
+    retry && retry.tick !== retriedAtMount && untrack(() => void retryTree(board, retry.id, base));
+  });
+
+  $effect(() => {
+    const wake = () => document.visibilityState === 'visible' && void rereadWaiting(board, base);
+    document.addEventListener('visibilitychange', wake);
+
+    return () => document.removeEventListener('visibilitychange', wake);
+  });
+
   function bridged(e: MessageEvent) {
     if (e.data?.type !== BRIDGE_READY || !e.source) {
       return;
@@ -345,6 +350,7 @@
     const el = [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=board-canvas] [data-key] iframe')].find((one) => one.contentWindow === e.source);
     const item = el && viewOf(el.closest('[data-key]')!.getAttribute('data-key')!);
     item && painted(board.id, item, el);
+    item && woke(board.id, item, el);
   }
 
   const lastContent = new Map<string, string>();
@@ -518,7 +524,18 @@
     const one = target && untrack(() => board.items.find((it) => it.id === target.id));
     const box = target?.rect ?? one;
     const canvas = shell;
-    box && canvas && untrack(() => canvas.focusOn(pad(box, FOCUS_PAD)));
+    box && canvas && untrack(() => canvas.revealOn(pad(box, 0)));
+  });
+
+  const arrivedAtMount = untrack(() => boards.arrival?.tick ?? 0);
+  let cameraMoved = false;
+
+  $effect(() => {
+    const arrival = boards.arrival;
+    if (!arrival || arrival.tick === arrivedAtMount) {
+      return;
+    }
+    untrack(() => cameraMoved || revealItem(arrival.id));
   });
 
   function pick(e: Event) {
@@ -557,7 +574,8 @@
   startBounds={start}
   startView={resume.views[board.id] ?? null}
   insets={FIT_INSETS}
-  keeps={(view, size) => showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h })))}
+  keeps={(view, size) => (focused ? isWhole(view, size, pad(focused, 0), FIT_INSETS) : showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h }))))}
+  onuser={() => (cameraMoved = true)}
   onview={(view, size, touched) => touched && size.w > 0 && size.h > 0 && rememberView(board.id, view)}
   label={`Board ${board.title}`}
   testid="board-canvas"

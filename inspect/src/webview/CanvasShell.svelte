@@ -19,7 +19,7 @@
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
   import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
-  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
+  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, revealView, stepView, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
   import { escapeHeldByLayer } from './escape-layer';
   import { onDestroy, onMount, untrack } from 'svelte';
 
@@ -212,6 +212,15 @@
     }
     touched = true;
     glideTo(fitView(target, viewport, insets));
+  }
+
+  export function revealOn(target: Bounds) {
+    const goal = revealView(view, viewport, target, insets);
+    if (goal === view) {
+      return;
+    }
+    touched = true;
+    glideTo(goal);
   }
 
   export function follow(point: Point, scale: number) {

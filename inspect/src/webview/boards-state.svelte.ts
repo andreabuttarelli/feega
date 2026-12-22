@@ -9,6 +9,7 @@ import { ToHost, type HostMessage, type Pick } from '../messages';
 import { cascade, createSteps, diffItems, type Reverted, type Steps } from './board-edit';
 import { forgetBoards, type BoardsAt } from './board-resume';
 import { distinctName } from './board-name';
+import { arrivedItem } from './board-arrival';
 import { viewName } from './board-view';
 import type { CanvasView } from './canvas-view';
 
@@ -18,7 +19,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0 });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -67,7 +68,11 @@ export async function refresh() {
   const reply = await ask({ op: 'list' });
   if (reply.ok && reply.boards && !pending()) {
     boards.list.forEach((one) => history.get(one.id)?.settle(copyItems(one)));
+    const open = boards.open;
+    const known = boardOf(open)?.items.map((one) => one.id) ?? null;
     boards.list = reply.boards;
+    const arrived = arrivedItem(known, boardOf(open)?.items.map((one) => one.id) ?? []);
+    arrived && (boards.arrival = { id: arrived, tick: (boards.arrival?.tick ?? 0) + 1 });
     boards.frames = reply.frames ?? null;
     boards.loaded = true;
     forgetMissing(reply.boards.map((one) => one.id));
@@ -245,6 +250,7 @@ export function addItem(boardId: string, fresh: Fresh): string | null {
   mutate(board, () => board.items.push(item));
   void ask({ op: 'add', board: boardId, item: input }).then((reply) => fresh.kind === ItemKind.Link && reply.ok && unfurl(boardId, id));
   boards.selected = [id];
+  boardId === boards.open && revealItem(id);
 
   return id;
 }
@@ -444,6 +450,8 @@ export function toggleFlag(flag: 'hidden' | 'locked', boardId: string, id: strin
   mutate(board, () => (item[flag] = on || undefined));
   void ask({ op: 'update', board: boardId, id, patch: { [flag]: on } });
 }
+
+export const retryRead = (id: string) => (boards.retry = { id, tick: (boards.retry?.tick ?? 0) + 1 });
 
 export const revealItem = (id: string, rect: Box | null = null) => (boards.reveal = { id, rect, tick: (boards.reveal?.tick ?? 0) + 1 });
 

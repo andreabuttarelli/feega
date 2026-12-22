@@ -24,7 +24,7 @@ const eventually = async (check: () => boolean) => {
 
 const SHOT_SERVER = { name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: '/work/app' } };
 
-const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = []) => {
+const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: string | null = null, preferred: Record<string, string> = {}, mcp = [SHOT_SERVER], directories: string[] = [], fork: string | null = null) => {
   const dir = mkdtempSync(join(tmpdir(), 'acp-'));
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};
@@ -35,6 +35,7 @@ const open = async (policy: Stance = Policy.Ask, flags: string[] = [], resume: s
       from: 0,
       cwd: dir,
       resume,
+      fork,
       preferred,
       mcp,
       directories,
@@ -486,6 +487,23 @@ describe('the ACP session', () => {
     expect(session.id).toBe('old-session');
     expect(events.some((e) => e.kind === AgentEventKind.Text)).toBe(false);
     expect(events.find((e) => e.kind === AgentEventKind.Modes)).toMatchObject({ current: 'plan' });
+  });
+
+  it('continues in a copy of the session and leaves the original alone', async () => {
+    const { events, session } = await open(Policy.Ask, ['fork'], null, {}, [], [], 'old-session');
+    sessions.push(session);
+
+    expect(session.resumed).toBe(true);
+    expect(session.id).toBe('forked-session');
+    expect(events.some((e) => e.kind === AgentEventKind.Text)).toBe(false);
+  });
+
+  it('starts a new session when the agent cannot fork one', async () => {
+    const { session } = await open(Policy.Ask, ['load'], null, {}, [], [], 'old-session');
+    sessions.push(session);
+
+    expect(session.resumed).toBe(false);
+    expect(session.id).toBe('fake-session');
   });
 
   it('starts a new session when the agent cannot load one', async () => {

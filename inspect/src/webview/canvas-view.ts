@@ -49,6 +49,21 @@ export function fitView(bounds: Bounds, viewport: Viewport, insets: Insets = PAD
   return { scale, x: insets.left + (room.w - bounds.width * scale) / 2 - bounds.x * scale, y: insets.top + (room.h - bounds.height * scale) / 2 - bounds.y * scale };
 }
 
+export const isWhole = (view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets): boolean => {
+  const left = view.x + box.x * view.scale;
+  const top = view.y + box.y * view.scale;
+
+  return left >= insets.left && top >= insets.top && left + box.width * view.scale <= viewport.w - insets.right && top + box.height * view.scale <= viewport.h - insets.bottom;
+};
+
+export function revealView(view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets = PADDED): CanvasView {
+  if (!measured(viewport) || isWhole(view, viewport, box, insets)) {
+    return view;
+  }
+
+  return fitView(box, viewport, insets);
+}
+
 export function showsAny(view: CanvasView, viewport: Viewport, boxes: Bounds[]): boolean {
   if (boxes.length === 0) {
     return true;

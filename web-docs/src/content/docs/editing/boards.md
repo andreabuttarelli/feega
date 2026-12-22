@@ -7,7 +7,7 @@ sidebar:
 
 A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail (its tooltip reads "Flows and boards"). With no board yet, the left bar explains what a board is and offers New board. The left bar lists your boards above their items.
 
-There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bar above the canvas, fits all its visible items in view, clear of the bars over the canvas. When a board's saved position would show none of its items, it opens fitted instead.
+There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bar above the canvas, fits all its visible items in view, clear of the bars over the canvas. When a board's saved position would show none of its items, it opens fitted instead. Choosing an item in the list, entering it, adding it, pasting it, opening a link to it, or an agent adding it while you watch moves the camera only if the item is not already whole in the free area: it then fits the item there, never beyond 100%. If you moved the camera yourself, an agent's new item leaves it alone.
 
 ## Items
 
@@ -60,7 +60,7 @@ Select two or more items and the bar under the add toolbar aligns them (left, ce
 
 ## The layers tree
 
-The left bar lists the board, its items, and every element inside each frame, with the same names, icons and nesting as Layers in the page editor. The tree is there as soon as the board opens: frames are read from their files, so nothing needs to be selected or expanded first. A frame that cannot be read (a syntax error, say) shows "Can't read" on its own row, and the others are not affected. Expansion is remembered per board while the app is open.
+The left bar lists the board, its items, and every element inside each frame, with the same names, icons and nesting as Layers in the page editor. The tree is there as soon as the board opens: frames are read from their files, so nothing needs to be selected or expanded first. A frame that cannot be read (a syntax error, say) shows "Can't read" and a Retry on its own row, and the others are not affected. An app view that is slow or asleep shows "Loading…" and is read again when it wakes; it turns to "Can't read" only after it stays silent three times. Expansion is remembered per board while the app is open.
 
 Click a row to select the element: the frame is brought into view and mounted if needed, and the right bar shows its properties. Selecting on the canvas opens and scrolls to its row. Hover a row to outline the element, and the other way round. Shift or cmd-click selects several, the eye and lock buttons hide and lock, drag reorders, and right-click opens the same menu as in Layers. Long trees scroll smoothly: only the visible rows are drawn. Native items (text, image, link, doc) have no children. Press Enter on a text element's row to edit its text on the canvas.
 

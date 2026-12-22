@@ -11,7 +11,7 @@ export enum Load {
   Failed = 'failed'
 }
 
-export type ItemTree = { load: Load; rows: LayerNode[]; stamp: string; reason: string };
+export type ItemTree = { load: Load; rows: LayerNode[]; stamp: string; reason: string; misses?: number };
 
 export type LiveRows = { item: string; rows: LayerNode[] };
 
@@ -62,7 +62,7 @@ export const LOADING: ItemTree = { load: Load.Loading, rows: [], stamp: '', reas
 function innerOf(item: Item, tree: ItemTree, live: LiveRows | null): Pick<LayerNode, 'children' | 'state' | 'note'> {
   const rows = live?.item === item.id && live.rows.length > 0 ? live.rows : tree.rows;
 
-  return { children: rows, ...STATES[tree.load], ...(tree.load === Load.Failed && { note: tree.reason }) };
+  return { children: rows, ...STATES[tree.load], ...(tree.load === Load.Failed && { note: tree.reason, retryId: item.id }) };
 }
 
 const RENAMABLE = new Set([ItemKind.Frame, ItemKind.View]);
@@ -102,6 +102,15 @@ export function settled(reply: Reply, before: ItemTree): ItemTree {
   }
 
   return before.load === Load.Ready && before.stamp === tree.stamp ? before : { load: Load.Ready, rows: tree.rows, stamp: tree.stamp, reason: '' };
+}
+
+const MAX_MISSES = 3;
+const NO_ANSWER = 'The page did not answer';
+
+export function unanswered(before: ItemTree | undefined): ItemTree {
+  const misses = (before?.misses ?? 0) + 1;
+
+  return { load: misses >= MAX_MISSES ? Load.Failed : Load.Loading, rows: before?.rows ?? [], stamp: '', reason: NO_ANSWER, misses };
 }
 
 export type InnerActions = {

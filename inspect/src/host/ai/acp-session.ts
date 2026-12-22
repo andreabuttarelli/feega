@@ -83,9 +83,12 @@ const configsOf = (options: SessionConfigOption[] | null | undefined): ConfigVie
 
 const SESSION_MODEL_ID = 'model';
 const SET_MODEL_METHOD = 'session/set_model';
+const FORK_METHOD = 'session/fork';
 const STEER_METHOD = '_session/steering';
 const STEER_INJECTED = 'injected';
 const STEER_ONLY_WHILE_RUNNING = { steering: { idleBehavior: 'promptRequired' } };
+
+type ForkReply = { sessionId: string; modes?: { currentModeId: string; availableModes: { id: string; name: string; description?: string | null }[] }; configOptions?: SessionConfigOption[]; models?: SessionModels };
 
 type SessionModels = { currentModelId: string; availableModels: { modelId: string; name: string; description?: string | null }[] };
 
@@ -295,6 +298,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
 
   const takesMcp = (hello.agentCapabilities as { mcpCapabilities?: { http?: boolean; sse?: boolean } } | undefined)?.mcpCapabilities ?? {};
 
+  const takesFork = (hello.agentCapabilities as { sessionCapabilities?: { fork?: object } } | undefined)?.sessionCapabilities?.fork !== undefined;
   const takesDirectories = (hello.agentCapabilities as { sessionCapabilities?: { additionalDirectories?: object } } | undefined)?.sessionCapabilities?.additionalDirectories !== undefined;
 
   const directoriesOf = () => (takesDirectories && deps.directories.length ? { additionalDirectories: deps.directories } : {});
@@ -331,7 +335,22 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
     }
   };
 
-  const resumed = deps.resume !== null && hello.agentCapabilities?.loadSession === true ? await alive(loaded(deps.resume)) : null;
+  const forked = async (id: string) => {
+    replaying = true;
+    try {
+      const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<ForkReply>;
+      const response = await rawRequest.call(connection.agent, FORK_METHOD, { sessionId: id, cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf() });
+
+      return { sessionId: response.sessionId, modes: response.modes, configOptions: response.configOptions, models: response.models };
+    } catch {
+      return null;
+    } finally {
+      replaying = false;
+    }
+  };
+
+  const copied = deps.fork && takesFork ? await alive(forked(deps.fork)) : null;
+  const resumed = copied ?? (deps.resume !== null && hello.agentCapabilities?.loadSession === true ? await alive(loaded(deps.resume)) : null);
   const created = resumed ?? (await alive(fresh()));
   sessionId = created.sessionId;
   if (created.modes?.availableModes.length) {

@@ -81,7 +81,7 @@ function setup({ flags = [], confirmed = true, saved = [], ready = [], failing, 
   };
   const closedSessions: string[] = [];
   const open: OpenAgent = async (launch, deps) => {
-    opened.push(deps.resume);
+    opened.push(deps.fork ?? deps.resume);
     launched.push(launch);
     const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps);
     const close = session.close;
@@ -1225,15 +1225,29 @@ describe('importing a conversation', () => {
     { kind: ItemKind.Agent as const, text: 'Done.' }
   ];
 
-  it('binds a resumed chat to the old session and shows its history', async () => {
-    const t = setup({ flags: ['load'] });
+  it('continues an imported chat in a copy of the old session and shows its history', async () => {
+    const t = setup({ flags: ['fork'] });
 
     await t.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
 
     expect(t.opened).toEqual(['old-session']);
+    expect(t.saved()[0]?.sessionId).toBe('forked-session');
     expect(t.snapshot()?.items).toEqual(HISTORY);
     expect(t.rows()[0]?.title).toBe('Hero');
     t.chat.close();
+  });
+
+  it('reopens an imported chat on its own copy, never on the old session', async () => {
+    const first = setup({ flags: ['fork', 'load'] });
+    await first.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
+    first.chat.close();
+
+    const second = setup({ flags: ['fork', 'load'], saved: first.saved() });
+    second.chat.list();
+    await second.chat.send('again', null);
+
+    expect(second.opened).toEqual(['forked-session']);
+    second.chat.close();
   });
 
   it('falls back to the summary when the agent cannot load the session', async () => {

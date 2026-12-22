@@ -134,7 +134,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
     settle(exit);
   }
 
-  const opened = open(spec.launch, { chat: spec.chat, from: 0, cwd: spec.cwd, resume: spec.resume, preferred: spec.preferred, mcp: spec.mcp, directories: spec.directories, files: relayed, policy: () => policy, emit: logged }).then(
+  const opened = open(spec.launch, { chat: spec.chat, from: 0, cwd: spec.cwd, resume: spec.resume, fork: spec.fork, preferred: spec.preferred, mcp: spec.mcp, directories: spec.directories, files: relayed, policy: () => policy, emit: logged }).then(
     (agent) => {
       session = agent;
       saveMeta({ phase: RunPhase.Idle, sessionId: agent.id });

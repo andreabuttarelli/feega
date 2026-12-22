@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, showsAny, isTyping, glideView, groupBounds, panBy, percentOf, stepView, viewChanged, wheelOf, zoomAround } from './canvas-view';
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, showsAny, isTyping, glideView, groupBounds, panBy, revealView, percentOf, stepView, viewChanged, wheelOf, zoomAround } from './canvas-view';
 
 const press = (over: Partial<Parameters<typeof canvasKeyOf>[0]> = {}) => ({ key: '', code: '', shiftKey: false, metaKey: false, ctrlKey: false, ...over });
 const wheel = (over: Partial<Parameters<typeof wheelOf>[0]> = {}) => ({ deltaX: 0, deltaY: 0, ctrlKey: false, metaKey: false, ...over });
@@ -237,5 +237,33 @@ describe('viewChanged', () => {
     expect(viewChanged({ view: at, viewport: screen }, { view: { ...at, x: 11 }, viewport: screen })).toBe(true);
     expect(viewChanged({ view: at, viewport: screen }, { view: { ...at, scale: 0.6 }, viewport: screen })).toBe(true);
     expect(viewChanged({ view: at, viewport: screen }, { view: at, viewport: { w: 1000, h: 800 } })).toBe(true);
+  });
+});
+
+describe('revealView', () => {
+  const screen = { w: 1440, h: 864 };
+  const insets = { top: 120, right: 48, bottom: 100, left: 48 };
+  const poster = { x: 0, y: 0, width: 1080, height: 1350 };
+
+  it('shows a big item whole inside the free area', () => {
+    const next = revealView({ scale: 1, x: 300, y: 600 }, screen, poster, insets);
+
+    expect(next.scale).toBeLessThan(1);
+    expect(next.x).toBeGreaterThanOrEqual(insets.left);
+    expect(next.y).toBeGreaterThanOrEqual(insets.top);
+    expect(next.x + poster.width * next.scale).toBeLessThanOrEqual(screen.w - insets.right);
+    expect(next.y + poster.height * next.scale).toBeLessThanOrEqual(screen.h - insets.bottom);
+  });
+
+  it('never zooms in beyond 100%', () => {
+    const next = revealView({ scale: 0.1, x: 5000, y: 5000 }, screen, { x: 0, y: 0, width: 100, height: 80 }, insets);
+
+    expect(next.scale).toBe(1);
+  });
+
+  it('leaves the camera alone when the item is already whole', () => {
+    const view = { scale: 0.5, x: 200, y: 150 };
+
+    expect(revealView(view, screen, { x: 0, y: 0, width: 400, height: 300 }, insets)).toBe(view);
   });
 });

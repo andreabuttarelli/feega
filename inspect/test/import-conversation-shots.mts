@@ -71,7 +71,7 @@ const panel = await openPanel(
   {
     home,
     env: () => ({ path: ['/bin'], home: '/none', exists: (p) => BINARIES.some((b) => p === `/bin/${b}`), appName: '', extensions: [] }),
-    open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE, 'load', `log=${promptLog}`] }, deps)
+    open: (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE, 'fork', `log=${promptLog}`] }, deps)
   }
 );
 const { page } = panel;

@@ -167,8 +167,8 @@ Each row has the agent, the title or first message, the date and the message cou
 
 Click a row to continue it:
 
-- **Resume.** If the agent can load the session (Claude Code and Codex both can), the chat is bound to that session. The agent keeps its full context and the past messages appear in the thread.
-- **Summary.** If you pick another agent under **Continue with**, the agent is not installed, or it cannot load the session, Feega starts a new chat. The first message carries a condensed summary: what you asked, the files changed, the errors and the decisions, with the latest messages in full. The original conversation sits collapsed at the top of the thread.
+- **Resume.** If the agent can fork the session (Claude Code and Codex both can), Feega continues in a copy of it. The agent keeps its full context, the past messages appear in the thread, and new messages go only to the copy. The original session is never written. If the fork fails, the chat falls back to the summary.
+- **Summary.** If you pick another agent under **Continue with**, the agent is not installed, or it cannot fork the session, Feega starts a new chat. The first message carries a condensed summary: what you asked, the files changed, the errors and the decisions, with the latest messages in full. The original conversation sits collapsed at the top of the thread.
 
 **Paste conversation** takes text copied from claude.ai or ChatGPT. **Import file** takes an exported `.json` or `.md` transcript. Both always use the summary.
 

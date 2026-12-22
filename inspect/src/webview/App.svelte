@@ -4597,6 +4597,8 @@ import { canvasSurface } from './canvas-surface';
     return false;
   }
 
+  const revealsElement = (key: string): boolean => boardOf(boards.open)?.items.find((one) => one.id === key)?.kind === ItemKind.View;
+
   const frameBox = (key: string, rect: { x: number; y: number; width: number; height: number }) => {
     const item = boardOf(boards.open)?.items.find((one) => one.id === key);
 
@@ -4610,7 +4612,7 @@ import { canvasSurface } from './canvas-surface';
       }
       await selectRow(source, instance, e);
       const box = picked && frameBox(item, picked.rect);
-      box && revealItem(item, box);
+      box && revealItem(item, revealsElement(item) ? box : null);
     },
     edit: async (item, source, instance) => {
       if (!(await enterFrame(item))) {
