@@ -488,8 +488,42 @@ const BLOCK_KEYS = {
   Backspace: { type: TEXT_REMOVE }
 };
 
+const INLINE_MARKS = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'i', 'ins', 'kbd', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var', 'wbr']);
+const NEAREST_TEXT_PX = 24;
+
+function writesText(element) {
+  return element.textContent.trim() !== '' && [...element.querySelectorAll('*')].every((child) => INLINE_MARKS.has(child.tagName.toLowerCase()));
+}
+
+function distanceTo(element, { x, y }) {
+  const r = element.getBoundingClientRect();
+  const dx = Math.max(r.x - x, 0, x - (r.x + r.width));
+  const dy = Math.max(r.y - y, 0, y - (r.y + r.height));
+  return Math.hypot(dx, dy);
+}
+
+function nearestText(container, request) {
+  if (typeof request.x !== 'number' || typeof request.y !== 'number') {
+    return null;
+  }
+  const near = [...container.querySelectorAll(`[${SOURCE_ATTR}]`)]
+    .filter((candidate) => writesText(candidate) && distanceTo(candidate, request) <= NEAREST_TEXT_PX)
+    .sort((a, b) => distanceTo(a, request) - distanceTo(b, request));
+
+  return near[0] ?? null;
+}
+
+function textHostOf(target, request) {
+  const closest = target?.closest(`[${SOURCE_ATTR}]`);
+  if (!closest || writesText(closest)) {
+    return closest;
+  }
+
+  return nearestText(closest, request);
+}
+
 function editText(win, target, request, reply, unsaved) {
-  const element = target?.closest(`[${SOURCE_ATTR}]`);
+  const element = textHostOf(target, request);
   if (!element) {
     reply({ type: TEXT_CANCEL });
     return;
