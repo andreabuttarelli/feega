@@ -2,6 +2,7 @@ import { Check, CircleAlert, LoaderCircle, ShieldQuestion } from 'lucide-react-n
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ItemKind, ToolState, type Item, type PermissionOption } from '../transport/types';
 import { color, font, radius, space } from '../theme';
+import { Markdown } from './Markdown';
 import { ProposalCard } from './ProposalCard';
 import { Spin } from './Spin';
 import { Thumb } from './Thumb';
@@ -31,7 +32,7 @@ export function Row({ item, onAnswer }: Props) {
         </View>
       );
     case ItemKind.Agent:
-      return <Text style={styles.agent}>{item.text}</Text>;
+      return <Markdown source={item.text} />;
     case ItemKind.Tool:
       return (
         <View style={styles.tool}>
@@ -81,7 +82,6 @@ export function Row({ item, onAnswer }: Props) {
 const styles = StyleSheet.create({
   user: { alignSelf: 'flex-end', maxWidth: '90%', paddingVertical: space.s2, paddingHorizontal: space.s3, borderRadius: radius.md, backgroundColor: color.input },
   userText: { color: color.text, fontSize: font.body, lineHeight: 24 },
-  agent: { color: color.text, fontSize: font.body, lineHeight: 24 },
   tool: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: space.s2, borderRadius: radius.md, backgroundColor: color.input },
   status: { width: 14, alignItems: 'center' },
   toolTitle: { flex: 1, color: color.text2, fontSize: font.md },

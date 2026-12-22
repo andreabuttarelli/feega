@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { applyEvent } from '../state/thread';
 import { useTransport } from '../transport/context';
-import { EventKind, ItemKind, type Item, type Queued } from '../transport/types';
+import { EventKind, ItemKind, type Item, type Queued, type Thread } from '../transport/types';
 import { color, font, radius, space } from '../theme';
 import { Composer } from './Composer';
 import { Row } from './Row';
 
 export const NEW_CHAT = 'new';
 
-export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: string) => void }) {
+export function ThreadView({ id, onThread, onNeedsYou }: { id: string; onThread?: (thread: Thread) => void; onNeedsYou?: (needsYou: boolean) => void }) {
   const transport = useTransport();
   const [items, setItems] = useState<Item[]>([]);
   const [working, setWorking] = useState(false);
@@ -23,7 +23,10 @@ export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: stri
     }
 
     setItems([]);
-    onTitle && transport.listThreads().then((threads) => onTitle(threads.find((t) => t.id === id)?.title ?? ''));
+    onThread && transport.listThreads().then((threads) => {
+      const found = threads.find((t) => t.id === id);
+      found && onThread(found);
+    });
     transport.history(id).then(setItems);
 
     return transport.watch(id, (event) => {
@@ -33,6 +36,15 @@ export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: stri
       setItems((current) => applyEvent(current, event));
     });
   }, [transport, id]);
+
+  useEffect(() => {
+    onNeedsYou?.(items.some((item) => item.kind === ItemKind.Permission));
+  }, [items]);
+
+  const answer = (permission: string, option: string | null) => {
+    setItems((current) => applyEvent(current, { kind: EventKind.Answered, id: permission }));
+    transport.answer(id, permission, option);
+  };
 
   const send = (text: string) => {
     if (id === NEW_CHAT) {
@@ -55,7 +67,7 @@ export function ThreadView({ id, onTitle }: { id: string; onTitle?: (title: stri
         keyExtractor={(_, index) => String(index)}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={() => <View style={{ height: space.s3 }} />}
-        renderItem={({ item }) => <Row item={item} onAnswer={(permission, option) => transport.answer(id, permission, option)} />}
+        renderItem={({ item }) => <Row item={item} onAnswer={answer} />}
         onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
       />
       {queue.map((row) => (
