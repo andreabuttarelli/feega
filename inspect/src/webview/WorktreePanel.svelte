@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clickThrough } from './click-through';
   import { Tooltip } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -93,11 +94,13 @@
       onclose();
     }
   }
+
+  const goOn = clickThrough();
 </script>
 
 <svelte:window onkeydowncapture={keydown} />
 
-<button type="button" class="scrim" aria-label="Close branches" data-testid="worktree-scrim" onclick={onclose}></button>
+<button type="button" class="scrim" aria-label="Close branches" data-testid="worktree-scrim" onclick={(event) => (onclose(), void goOn(event))}></button>
 <Tooltip.Provider delayDuration={250}>
 <section class="overlay" data-testid="worktree-panel" aria-label="Branches and worktrees">
   <header>

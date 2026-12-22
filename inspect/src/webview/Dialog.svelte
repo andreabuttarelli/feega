@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clickThrough } from './click-through';
   import type { Snippet } from 'svelte';
   import { DialogSize } from './dialog';
 
@@ -37,6 +38,8 @@
     }
   }
 
+  const goOn = clickThrough();
+
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Tab') {
       trap(e);
@@ -53,7 +56,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && onclose()}>
+<div class="scrim" role="presentation" onclick={(e) => e.target === e.currentTarget && (onclose(), void goOn(e))}>
   <div class="box {size}" role="dialog" aria-modal="true" aria-label={label} data-testid={testid} bind:this={box}>
     {@render children()}
   </div>
