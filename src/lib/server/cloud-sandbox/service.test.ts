@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
@@ -570,7 +570,7 @@ describe('the status', () => {
   it('is unknown for a project that never opened one', async () => {
     const { deps } = setup();
 
-    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null });
+    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null });
   });
 });
 
@@ -628,5 +628,18 @@ describe('the app a sandbox opens', () => {
 
     expect(await switchApp(deps, { projectId: PROJECT, orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.NotRunning);
     expect(mutating(provider.calls)).toEqual([]);
+  });
+});
+
+describe('telling the person their credits are out', () => {
+  it('reports until when the machine stays on, and nothing before', async () => {
+    const { deps, store } = setup();
+    await openSandbox(deps, input());
+    expect((await statusOf(deps, { projectId: PROJECT })).creditsOutUntilMs).toBeNull();
+
+    const row = (await store.byProject(PROJECT))!;
+    await store.patch(row.id, [row.state], { creditsOutAtMs: 5_000 });
+
+    expect((await statusOf(deps, { projectId: PROJECT })).creditsOutUntilMs).toBe(5_000 + CREDITS_GRACE_MS);
   });
 });

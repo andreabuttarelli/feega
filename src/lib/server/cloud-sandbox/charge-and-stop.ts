@@ -1,8 +1,11 @@
 import { chargeMachines, type Charged, type Charging } from './machine-billing';
 import type { SandboxRow } from './ledger-db';
+import { CREDITS_GRACE_MS } from './limits';
 import { StopCause, StopResult, stopSandbox, type Deps } from './service';
 
-export const CREDITS_GRACE_MS = 60 * 60 * 1000;
+export { CREDITS_GRACE_MS };
+
+
 
 type Stopper = (deps: Deps, row: SandboxRow, cause: StopCause) => Promise<StopResult>;
 
