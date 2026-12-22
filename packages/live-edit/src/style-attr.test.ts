@@ -40,6 +40,13 @@ describe('styleAttr', () => {
     expect(out.ok && out.change.after).toBe(`<h1 className="t" style={{ fontWeight: '700', paddingTop: '8px' }}>Hi</h1>\n`);
   });
 
+  it('keeps the numbers of a JSX style object when it adds a declaration', async () => {
+    const page = '<main>\n  <p style={{ margin: 0, padding: 96 }}>Hi</p>\n</main>\n';
+    const out = await styleAttr(async () => page, { file: 'src/Card.tsx', line: 2, col: 3 }, { color: '#fff' });
+
+    expect(out.ok && out.change.after).toContain("<p style={{ margin: 0, padding: 96, color: '#fff' }}>");
+  });
+
   it('an empty value removes the declaration, and the attribute when nothing is left', async () => {
     const once = await styleAttr(readOf(SOURCE), at(3), { color: '' });
     const twice = await styleAttr(readOf(once.ok ? once.change.after : ''), at(3), { margin: '' });

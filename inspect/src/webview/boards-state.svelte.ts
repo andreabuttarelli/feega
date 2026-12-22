@@ -1,4 +1,5 @@
 import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
+import { centreOf, shelved, type Shelved } from './board-shelf';
 import { withFrameSize, type FrameSize } from '../../../packages/boards/src/frame';
 import type { FrameSupport } from '../../../packages/boards/src/frame-flavor';
 import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
@@ -280,6 +281,24 @@ export function duplicate(boardId: string, ids: string[]) {
   const made = sources.flatMap((one) => {
     const id = addItem(boardId, { kind: one.kind, content: one.content, at: { x: one.x + one.w / 2 + OFFSET, y: one.y + one.h / 2 + OFFSET }, ext: one.source.split('.').pop(), author: one.author });
     id && place(boardId, [{ id, x: one.x + OFFSET, y: one.y + OFFSET, w: one.w, h: one.h }], false);
+
+    return id ? [id] : [];
+  });
+  boards.selected = made;
+}
+
+let shelf: Shelved[] = [];
+
+export function shelve(boardId: string, ids: string[]): boolean {
+  const items = boardOf(boardId)?.items.filter((one) => ids.includes(one.id)) ?? [];
+  shelf = items.length ? shelved(items) : [];
+
+  return shelf.length > 0;
+}
+
+export function unshelve(boardId: string, at: { x: number; y: number }) {
+  const made = shelf.flatMap((one) => {
+    const id = addItem(boardId, { kind: one.kind, content: one.content, at: centreOf(one, at), ext: one.ext, author: one.author, size: { w: one.w, h: one.h } });
 
     return id ? [id] : [];
   });

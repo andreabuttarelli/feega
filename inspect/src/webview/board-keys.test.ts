@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind } from '../../../packages/boards/src/model';
-import { KeyAction, keyActionOf, pastedItem } from './board-keys';
+import { KeyAction, WHOLE_ITEM_ONLY, keyActionOf, pastedItem } from './board-keys';
 
 const press = (key: string, over = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...over });
 
 describe('board keys', () => {
+  it('leaves delete to the element when the selection is inside a frame', () => {
+    expect(WHOLE_ITEM_ONLY.has(KeyAction.Delete)).toBe(true);
+    expect(WHOLE_ITEM_ONLY.has(KeyAction.Clear)).toBe(false);
+  });
+
   it('maps edit shortcuts the same way for every kind', () => {
     expect(keyActionOf(press('Backspace'))).toBe(KeyAction.Delete);
     expect(keyActionOf(press('z', { metaKey: true }))).toBe(KeyAction.Undo);

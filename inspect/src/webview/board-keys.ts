@@ -12,6 +12,8 @@ export enum KeyAction {
   Back = 'back'
 }
 
+export const WHOLE_ITEM_ONLY = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Front, KeyAction.Back, KeyAction.Undo, KeyAction.Redo]);
+
 type Press = { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean };
 
 const WITH_COMMAND: Record<string, (shift: boolean) => KeyAction> = {

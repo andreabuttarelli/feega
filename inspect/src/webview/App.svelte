@@ -292,7 +292,7 @@ import { canvasSurface } from './canvas-surface';
   import { parseBoardsAt } from './board-resume';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
-  import { boardSummaryOf, frameShotUrlOf, insideTarget } from './board-frame';
+  import { boardSummaryOf, frameShotUrlOf, insideTarget, textDeviceOf } from './board-frame';
   import { blankComponent, serializeComponent } from '../../../packages/boards/src/component';
   import { componentView, specOf as componentSpecOf } from './board-component.svelte';
   import ComponentItemBar from './ComponentItemBar.svelte';
@@ -1937,7 +1937,7 @@ import { canvasSurface } from './canvas-surface';
       }
       textPending = source;
       afterSave = kind ? () => insertBlock(source, kind, Placement.After) : null;
-      toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk(), breakpoint: insideKind === ItemKind.View ? undefined : deviceTarget() } });
+      toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
     }
   }, Hearing.ActiveFrameOnly, canvasFrames);
 
@@ -3773,12 +3773,13 @@ import { canvasSurface } from './canvas-surface';
     menu = picked ? { x: e.clientX, y: e.clientY, where: Where.Preview } : null;
   }
 
-  async function hitAt(e: MouseEvent): Promise<Pick | null> {
-    const { x, y } = pagePoint(e);
-    const hit = await bridge.at(x, y);
+  async function unlockedAt(at: { x: number; y: number }): Promise<Pick | null> {
+    const hit = await bridge.at(at.x, at.y);
     const target = hit ? passThrough(hit, lockedNow) : null;
     return target && hit && sourceText(target) !== sourceText(hit.source) ? await bridge.again(target) : target ? hit : null;
   }
+
+  const hitAt = (e: MouseEvent): Promise<Pick | null> => unlockedAt(pagePoint(e));
 
   async function onPick(e: MouseEvent) {
     if (releaseOverlay()) {
@@ -4522,7 +4523,7 @@ import { canvasSurface } from './canvas-surface';
   });
 
   async function pickInBoard(at: { x: number; y: number } | null) {
-    const hit = at ? await bridge.at(at.x, at.y) : null;
+    const hit = at ? await unlockedAt(at) : null;
     setSingle(hit);
   }
 

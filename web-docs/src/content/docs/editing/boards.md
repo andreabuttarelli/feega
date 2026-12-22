@@ -54,7 +54,7 @@ Components use the same mount route as frames: React, Vue and Svelte. A componen
 
 ## Arranging items
 
-Select two or more items and the bar under the add toolbar aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo.
+Select two or more items and the bar under the add toolbar aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo. `Cmd` or `Ctrl` with `C` copies the selected items and `V` pastes them into any board, keeping how they sit against each other.
 
 ## The layers tree
 

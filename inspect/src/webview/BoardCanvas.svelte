@@ -41,10 +41,11 @@
   import { inside, rectOf } from './board-edit';
   import { Align, Axis, Layer, align, distribute, isNudgeKey, layered, nudged } from './board-arrange';
   import { VIEWS } from './board-kinds';
-  import { KeyAction, keyActionOf, pastedItem } from './board-keys';
+  import { KeyAction, WHOLE_ITEM_ONLY, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
-  import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, undo } from './boards-state.svelte';
+  import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
   import { isTyping } from './canvas-view';
+  import { SHELF_MARK } from './board-shelf';
   import type { ComponentRow } from '../host/component-list';
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
   import { pushedBelow } from './board-component';
@@ -414,12 +415,26 @@
     boards.inside && lit(tileOf(boards.inside));
   }
 
+  function copied(e: ClipboardEvent) {
+    if (isTyping(e.target as HTMLElement | null) || !shelve(board.id, boards.selected)) {
+      return;
+    }
+    e.preventDefault();
+    e.clipboardData?.setData('text/plain', SHELF_MARK);
+  }
+
   function pasted(e: ClipboardEvent) {
     if (isTyping(e.target as HTMLElement | null)) {
       return;
     }
     const image = [...(e.clipboardData?.files ?? [])].find((file) => file.type.startsWith('image/'));
     const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (text === SHELF_MARK) {
+      e.preventDefault();
+      unshelve(board.id, landing());
+
+      return;
+    }
     if (!image && !text.trim()) {
       return;
     }
@@ -472,7 +487,7 @@
       return;
     }
     const action = keyActionOf(e);
-    if (!action || (NEEDS_SELECTION.has(action) && boards.selected.length === 0)) {
+    if (!action || (NEEDS_SELECTION.has(action) && boards.selected.length === 0) || (boards.inside !== null && WHOLE_ITEM_ONLY.has(action))) {
       return;
     }
     e.preventDefault();
@@ -520,7 +535,7 @@
   const open = (item: Item) => item.kind === ItemKind.Link && !editingId && openUrl(JSON.parse(item.content).url);
 </script>
 
-<svelte:window onmessage={bridged} onpointermove={tracked} onpaste={pasted} ondragover={(e) => (e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]') && e.preventDefault()} ondrop={dropped} />
+<svelte:window onmessage={bridged} onpointermove={tracked} oncopy={copied} onpaste={pasted} ondragover={(e) => (e.target as HTMLElement | null)?.closest?.('[data-testid=board-canvas]') && e.preventDefault()} ondrop={dropped} />
 
 <CanvasShell
   bind:this={shell}
