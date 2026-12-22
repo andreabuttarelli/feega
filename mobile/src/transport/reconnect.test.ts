@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ConnectionKind } from './connect';
 import { PairingLost } from './phone-auth';
-import { Keeper, LinkState, Recovery, recoveryOf, retryDelay, stateAfter } from './reconnect';
+import { Keeper, LinkState, MAY_BE_ASLEEP, Recovery, STATE_LINE, recoveryOf, retryDelay, stateAfter } from './reconnect';
 
 describe('recoveryOf', () => {
   it('retries remote and Cloud links by itself', () => {
@@ -77,5 +77,18 @@ describe('the keeper of a paired computer', () => {
     await k.keeper.run();
 
     expect(k.calls()).toBe(0);
+  });
+});
+
+describe('an unreachable computer', () => {
+  it('says it may be asleep and where the switch is', () => {
+    expect(STATE_LINE[LinkState.Unreachable]).toContain('It may be asleep');
+    expect(MAY_BE_ASLEEP).toContain('Stay reachable from my phone');
+    expect(MAY_BE_ASLEEP).toContain('Feega settings on the computer');
+  });
+
+  it('says nothing about sleep while connected or reconnecting', () => {
+    expect(STATE_LINE[LinkState.Connected]).not.toContain('asleep');
+    expect(STATE_LINE[LinkState.Reconnecting]).not.toContain('asleep');
   });
 });

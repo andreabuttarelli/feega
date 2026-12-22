@@ -16,5 +16,5 @@ const spawnSupervisor = (entry: string) => (files: RunFiles) => {
   child.unref();
 };
 
-export const detachedHost = (launcher: string, dir: string = runsDirOf()): DetachedRuns =>
-  detachedRuns({ dir, now: Date.now, readyMs: READY_MS, stopWaitMs: STOP_WAIT_MS, alive: pidAlive, kill: (pid) => killTree(pid, 'SIGTERM'), spawn: spawnSupervisor(join(launcher, SUPERVISOR_BUNDLE)) });
+export const detachedHost = (launcher: string, dir: string = runsDirOf(), keepAwake: () => boolean = () => true): DetachedRuns =>
+  detachedRuns({ dir, now: Date.now, readyMs: READY_MS, stopWaitMs: STOP_WAIT_MS, alive: pidAlive, kill: (pid) => killTree(pid, 'SIGTERM'), spawn: spawnSupervisor(join(launcher, SUPERVISOR_BUNDLE)), keepAwake });

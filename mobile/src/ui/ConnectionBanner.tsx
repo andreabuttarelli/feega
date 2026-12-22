@@ -2,12 +2,12 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useApp } from '../app-state';
 import { color, face, space } from '../theme';
-import { LinkState } from '../transport/reconnect';
+import { LinkState, MAY_BE_ASLEEP } from '../transport/reconnect';
 import { troubleOf } from './status-banner';
 
 const LINE: Record<Exclude<LinkState, LinkState.Connected>, (label: string, note: string) => string> = {
   [LinkState.Reconnecting]: (label) => `Reconnecting to ${label}`,
-  [LinkState.Unreachable]: (label) => `Can't reach ${label}. Showing its last chats.`,
+  [LinkState.Unreachable]: (label) => `Can't reach ${label}. Showing its last chats. ${MAY_BE_ASLEEP}`,
   [LinkState.Repair]: (_label, note) => note
 };
 

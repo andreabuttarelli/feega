@@ -3,7 +3,7 @@
   import WorkingDot from './WorkingDot.svelte';
   import { elapsedText } from './background-agents';
   import { BACKGROUND_KINDS, Placement, workingLine } from './background-kinds';
-  import { backgroundItems, backgroundPorts } from './background.svelte';
+  import { background, backgroundItems, backgroundPorts } from './background.svelte';
 
   type Props = { placement: Placement };
 
@@ -47,6 +47,9 @@
     <Popover.Portal>
       <Popover.Content class="agent-menu bg-menu" align="start" side={placement === Placement.Chat ? 'top' : 'right'} sideOffset={6} collisionPadding={8} data-testid="background-menu">
         <p class="bg-head">{label}</p>
+        {#if background.awake}
+          <p class="bg-head" data-testid="background-awake">Keeping your {background.awake} awake</p>
+        {/if}
         {#each items as item (item.id)}
           {@const rule = BACKGROUND_KINDS[item.kind]}
           {@const stop = rule.stop(item)}

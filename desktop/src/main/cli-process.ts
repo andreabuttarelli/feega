@@ -1,9 +1,10 @@
-import { app } from 'electron';
+import { app, powerSaveBlocker } from 'electron';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { OAUTH_READY_LINE } from '../../../inspect/src/host/oauth-cookies';
 import { killTree } from '../../../inspect/src/host/process-tree';
+import { awakeBlocker } from './awake-blocker';
 import { cliEnv, type EnvOptions } from './cli-env';
 import { type PidFile } from './pid-file';
 import { GracefulStop, platformRow } from './platform';
@@ -71,6 +72,7 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
     pids.add({ pid: child.pid, command: [process.execPath, ...args].join(' ') });
   }
 
+  const awake = awakeBlocker(powerSaveBlocker);
   const lines: string[] = [];
   let exited = false;
   let buffer = '';
@@ -80,6 +82,10 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
     const parts = buffer.split('\n');
     buffer = parts.pop() ?? '';
     for (const line of parts.map((l) => l.trim()).filter(Boolean)) {
+      if (awake.heard(line)) {
+        continue;
+      }
+
       lines.push(line);
       events.onLine(line);
       const url = EDITOR_READY.exec(line)?.[1];
@@ -100,6 +106,7 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
   child.stderr.on('data', take);
   child.on('exit', () => {
     exited = true;
+    awake.end();
     reserved.delete(port);
     if (child.pid) {
       pids.remove(child.pid);

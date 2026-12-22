@@ -36,6 +36,19 @@ The setting **Agents keep running** (`feega.agents.keepRunning`) picks the behav
 
 The run's transcript is kept in `~/.feega/runs/<chat id>.jsonl` while the run lasts.
 
+## Keeping the computer awake
+
+While at least one agent is in a turn (a chat, a delegated run, a worktree run or a routine), Feega keeps the computer from falling asleep, so you can leave, follow from your phone and find the work done. The screen may still turn off. When the last turn ends, or an agent has waited ten minutes for your answer, the computer may sleep again. Feega holds nothing for the whole day just because it is open. The working line of the chat then says **Keeping your Mac awake** in its details.
+
+Two settings control it:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Keep the computer awake while agents work** (`feega.agents.keepAwake`) | on | Holds the computer awake during turns, as above. |
+| **Stay reachable from my phone** (`feega.agents.stayReachable`) | off | With a phone paired and the computer plugged in, keeps it awake the whole time Feega runs, so the phone can always reach it. On battery it does not. |
+
+Nothing is held on battery under 20%. A closed laptop lid still puts the computer to sleep. In the desktop app the hold goes through Electron. For `npx feega`, `npx feega host`, the VS Code extension and a run that outlives the editor, Feega uses the system's own tool: `caffeinate` on macOS, `SetThreadExecutionState` through PowerShell on Windows, `systemd-inhibit` on Linux. Where that tool is missing, Feega says so and the computer sleeps as usual. The hold is tied to the Feega process: if Feega quits or crashes, the system drops it.
+
 ## Attach files
 
 Drop any file or folder on the message box, paste files from the clipboard, or drag a file from the VS Code Explorer or an editor tab. While you drag, the box shows **Drop here**. VS Code only lets a webview take a drop while you hold Shift, so the box adds "Hold Shift to drop into Feega".

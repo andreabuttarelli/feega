@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openBook, type BookStorage } from './device-book';
+import { hasPairedPhone, openBook, type BookStorage } from './device-book';
 
 const memory = (): BookStorage & { text: string | null } => {
   const held = { text: null as string | null, read: () => held.text, write: (text: string) => void (held.text = text) };
@@ -69,5 +69,29 @@ describe('the device book', () => {
     storage.text = '{not json';
 
     expect((await openBook(storage, ports)).devices()).toEqual([]);
+  });
+});
+
+describe('hasPairedPhone', () => {
+  it('is false for a missing or empty book', async () => {
+    const storage = memory();
+
+    expect(hasPairedPhone(storage)).toBe(false);
+
+    await openBook(storage, ports);
+
+    expect(hasPairedPhone(storage)).toBe(false);
+  });
+
+  it('is true once a phone is paired and false after it is removed', async () => {
+    const storage = memory();
+    const book = await openBook(storage, ports);
+    const device = book.add({ name: 'Ada iPhone', publicKey: 'pk' });
+
+    expect(hasPairedPhone(storage)).toBe(true);
+
+    book.remove(device.id);
+
+    expect(hasPairedPhone(storage)).toBe(false);
   });
 });

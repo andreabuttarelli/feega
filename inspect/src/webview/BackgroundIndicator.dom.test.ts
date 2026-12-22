@@ -15,6 +15,7 @@ const reset = () => {
   ai.chats = [];
   ai.chat = null;
   background.routines = [];
+  background.awake = null;
 };
 
 beforeEach(reset);
@@ -92,6 +93,19 @@ describe('the background agents indicator', () => {
     unmount(mounted!);
     show(Placement.Rail);
     expect(indicator()!.querySelector('[data-testid="background-count"]')!.textContent).toBe('4');
+  });
+
+  it('says in its details that it keeps the computer awake, only while it does', async () => {
+    everything();
+    show();
+    await opened();
+
+    expect(document.querySelector('[data-testid="background-awake"]')).toBeNull();
+
+    background.awake = 'Mac';
+    flushSync();
+
+    expect(document.querySelector('[data-testid="background-awake"]')!.textContent).toBe('Keeping your Mac awake');
   });
 
   it('offers Stop only where the host can stop the work', async () => {

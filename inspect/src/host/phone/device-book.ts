@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { hostKeyPair, type HostKeyPair } from '../../../../packages/share-protocol/src/host-proof';
 
+export const PHONE_BOOK_ENV = 'FEEGA_PHONE_BOOK';
+
+const PHONE_BOOK = join('.config', 'feega', 'phone-pairing.json');
 const DELIVERED_KEPT = 300;
 const ID_BYTES = 16;
 const PRIVATE_FILE = 0o600;
@@ -37,6 +41,10 @@ const loaded = (storage: BookStorage): Saved | null => {
     return null;
   }
 };
+
+export const phoneBookPath = (env: NodeJS.ProcessEnv = process.env): string => env[PHONE_BOOK_ENV] ?? join(homedir(), PHONE_BOOK);
+
+export const hasPairedPhone = (storage: BookStorage): boolean => (loaded(storage)?.devices.length ?? 0) > 0;
 
 export async function openBook(storage: BookStorage, ports: BookPorts = realBookPorts): Promise<DeviceBook> {
   const saved = loaded(storage) ?? { hostId: ports.random(), hostKey: await hostKeyPair(), port: null, devices: [], delivered: {} };

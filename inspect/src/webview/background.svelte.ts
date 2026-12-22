@@ -4,13 +4,17 @@ import { ai } from './ai-state.svelte';
 import { backgroundWatch, type BackgroundItem } from './background-agents';
 import { roster } from './roster.svelte';
 
-export const background = $state<{ routines: RoutineRow[] }>({ routines: [] });
+export const background = $state<{ routines: RoutineRow[]; awake: string | null }>({ routines: [], awake: null });
 
 export const backgroundPorts: { send: (message: HostMessage) => void; show: (item: BackgroundItem) => void } = { send: () => undefined, show: () => undefined };
 
 export function backgroundHeard(message: ViewMessage) {
   if (message.kind === ToView.Routines) {
     background.routines = message.routines;
+  }
+
+  if (message.kind === ToView.Awake) {
+    background.awake = message.machine;
   }
 }
 

@@ -1067,6 +1067,7 @@ export enum ToView {
   Visual = 'visual',
   AgentRuns = 'agent-runs',
   Subagents = 'subagents',
+  Awake = 'awake',
   AgentEntered = 'agent-entered',
   TreeSwitch = 'tree-switch',
   Alert = 'alert',
@@ -1657,6 +1658,7 @@ export type ViewMessage =
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
   | { kind: ToView.AgentRuns; runs: RunView[] }
   | { kind: ToView.Subagents; subagents: SubagentView[] }
+  | { kind: ToView.Awake; machine: string | null }
   | { kind: ToView.AgentEntered; entered: Entered | null }
   | { kind: ToView.TreeSwitch; state: TreeSwitch }
   | { kind: ToView.AiChats; chats: ChatRow[]; active: string | null }
