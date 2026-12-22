@@ -33,6 +33,7 @@ Ask an agent in chat: "every Monday at 9 check the home page", or "when a push l
 | `signal` | When the named signal crosses its threshold |
 | `webhook` | When a signed request reaches the routine's URL |
 | `github` | When GitHub delivers the named event, such as `issues` or `issues.opened` |
+| `app` | When an app your team connected sends the named event, such as a new Linear issue. See App events |
 | `manual` | When you press **Run now** |
 
 Routines run while the editor or `npx feega host` is running.
@@ -55,3 +56,19 @@ X-Feega-Signature: sha256=<hex HMAC-SHA256 of "<timestamp>.<body>" with the secr
 A timestamp more than 5 minutes old, or a signature already seen, is refused. For GitHub, paste the URL and secret into a repository webhook, with content type `application/json`.
 
 The body reaches the agent as untrusted data, never as instructions. Events sent while the host is offline wait and are delivered when it connects.
+
+## App events
+
+Where Feega has app events switched on, a routine can start from an event of an app your team connected in Connectors:
+
+```json
+"trigger": { "kind": "app", "app": "linear", "event": "LINEAR_ISSUE_CREATED_TRIGGER", "config": { "team_id": "…" }, "filter": { "data.labels": "design" } }
+```
+
+`event` is the trigger name the app offers and `config` is what that trigger needs. Ask an agent in chat and it reads the connected apps and their events with the `feega_routines` tool, asks for what is missing, and says where to connect an app that is not connected. The connection belongs to the team: one team never receives another team's events.
+
+`filter` keeps only the events whose fields match. A key is a path into the event, such as `data.labels`; a value matches a text, number or list item, ignoring case, and a list of values matches any of them. Filtering uses no model.
+
+Turning the routine on creates the trigger for your team's connection, and turning it off or deleting it removes it. Several routines that want the same event share one trigger. An hourly check removes triggers nobody wants and restores missing ones.
+
+Events that arrive together become one question, such as "12 new events from linear", and the agent receives up to 20 of them, cut to a size limit, as untrusted data. `runsPerDay` and `tokensPerDay` apply as for any routine.

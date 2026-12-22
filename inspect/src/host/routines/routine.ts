@@ -6,6 +6,7 @@ export enum TriggerKind {
   Signal = 'signal',
   Webhook = 'webhook',
   Github = 'github',
+  App = 'app',
   Manual = 'manual'
 }
 
@@ -19,6 +20,7 @@ export type Trigger =
   | { kind: TriggerKind.Signal; signal: SignalKind }
   | { kind: TriggerKind.Webhook }
   | { kind: TriggerKind.Github; event: string }
+  | { kind: TriggerKind.App; app: string; event: string; config: Record<string, unknown>; filter: Record<string, unknown> }
   | { kind: TriggerKind.Manual };
 
 export type RoutineEvent =
@@ -26,6 +28,7 @@ export type RoutineEvent =
   | { kind: TriggerKind.Signal; signal: Signal; at: number }
   | { kind: TriggerKind.Webhook; routineId: string; payload: unknown; at: number }
   | { kind: TriggerKind.Github; routineId: string; event: string; action?: string; payload: unknown; at: number }
+  | { kind: TriggerKind.App; routineId: string; app: string; event: string; payloads: unknown[]; count: number; at: number }
   | { kind: TriggerKind.Manual; routineId: string; at: number };
 
 export type Limits = { runsPerDay: number; tokensPerDay: number };
@@ -39,6 +42,8 @@ const HOME = '/';
 const SIGNAL_KINDS = new Set<string>(Object.values(SignalKind));
 
 type Raw = Record<string, unknown>;
+
+const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 type Row = {
   fed: boolean;
@@ -88,6 +93,25 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
     label: (trigger) => `GitHub ${(trigger as Extract<Trigger, { kind: TriggerKind.Github }>).event}`,
     parse: (raw) => (typeof raw.event === 'string' && raw.event !== '' ? { kind: TriggerKind.Github, event: raw.event } : null),
     fires: (trigger, id, event) => trigger.kind === TriggerKind.Github && event.kind === TriggerKind.Github && forRoutine(trigger, id, event) && [event.event, `${event.event}.${event.action}`].includes(trigger.event)
+  },
+  [TriggerKind.App]: {
+    needs: 'app (the connected app, such as linear), event (the trigger slug the app offers, such as LINEAR_ISSUE_CREATED_TRIGGER), config (what the trigger needs, such as { "team_id": "..." }) and an optional filter ({ "data.labels": "design" } keeps only matching events, no model is used)',
+    stance: Stance.Ask,
+    alone: true,
+    fed: true,
+    label: (trigger) => {
+      const { app, event } = trigger as Extract<Trigger, { kind: TriggerKind.App }>;
+
+      return `App ${app} ${event}`;
+    },
+    parse: (raw) => {
+      const config = raw.config ?? {};
+      const filter = raw.filter ?? {};
+      const valid = typeof raw.app === 'string' && /^[a-z0-9_]{1,64}$/.test(raw.app) && typeof raw.event === 'string' && /^[A-Z0-9_]{1,128}$/.test(raw.event) && isObject(config) && isObject(filter);
+
+      return valid ? { kind: TriggerKind.App, app: raw.app as string, event: raw.event as string, config: config as Raw, filter: filter as Raw } : null;
+    },
+    fires: (trigger, id, event) => trigger.kind === TriggerKind.App && event.kind === TriggerKind.App && forRoutine(trigger, id, event)
   },
   [TriggerKind.Manual]: {
     needs: 'nothing more',

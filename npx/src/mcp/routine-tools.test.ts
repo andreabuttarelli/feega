@@ -85,6 +85,41 @@ describe('routine tools', () => {
     await expect(tools.feega_routine_remove.run({ id: 'every-monday-home-check' })).rejects.toThrow(/No routine/);
   });
 
+  describe('app events', () => {
+    const linear = { app: 'linear', events: [{ slug: 'LINEAR_ISSUE_CREATED_TRIGGER', name: 'Issue created', description: 'A new issue.', config: { required: ['team_id'] } }] };
+    const withApps = (reply: Record<string, unknown>) => routineTools({ answer: async (path) => (path === '/root' ? { root } : path === '/apps/triggers' ? reply : {}), cwd: '/elsewhere', now: () => monday });
+    const trigger = { kind: 'app', app: 'linear', event: 'LINEAR_ISSUE_CREATED_TRIGGER', config: { team_id: 't1' }, filter: { 'data.labels': 'design' } };
+    const issues = { name: 'Design issues', agent: 'designer', prompt: 'Look at it.', trigger };
+
+    it('shows the connected apps with their events', async () => {
+      expect(await withApps({ available: true, apps: [linear] }).feega_routine_apps.run({})).toEqual({ available: true, apps: [{ app: 'linear', events: [{ slug: 'LINEAR_ISSUE_CREATED_TRIGGER', description: 'A new issue.', config: { required: ['team_id'] } }] }] });
+    });
+
+    it('says where to connect when nothing is connected', async () => {
+      expect(await withApps({ available: true, apps: [] }).feega_routine_apps.run({})).toMatchObject({ apps: [], note: expect.stringMatching(/Connectors/) });
+    });
+
+    it('is not shown when the account has app events off', async () => {
+      expect(await withApps({ available: false, apps: [] }).feega_routine_apps.run({})).toMatchObject({ available: false, apps: [] });
+      expect(tools.feega_routine_create.description).not.toMatch(/\bapp\b/);
+      await expect(withApps({ available: false, apps: [] }).feega_routine_create.run(issues)).rejects.toThrow(/not switched on/);
+    });
+
+    it('writes the app routine, off, when the app is connected and the event exists', async () => {
+      const made = (await withApps({ available: true, apps: [linear] }).feega_routine_create.run(issues)) as { set: string };
+
+      expect(made.set).toBe('Design issues: App linear LINEAR_ISSUE_CREATED_TRIGGER, agent designer. Off. It runs when the event arrives, after you say yes.');
+      expect(await fileOf('design-issues')).toMatchObject({ enabled: false, trigger });
+    });
+
+    it('asks for what is missing, and says where to connect an app that is not', async () => {
+      const on = withApps({ available: true, apps: [linear] });
+
+      await expect(on.feega_routine_create.run({ ...issues, trigger: { ...trigger, config: {} } })).rejects.toThrow(/needs team_id/);
+      await expect(on.feega_routine_create.run({ ...issues, trigger: { ...trigger, app: 'stripe' } })).rejects.toThrow(/Connectors/);
+    });
+  });
+
   it('writes the routine into the project of the editor, not the folder it was started from', async () => {
     await tools.feega_routine_create.run(weekly);
 

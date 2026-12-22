@@ -15,7 +15,36 @@ export type Changes = Partial<Omit<Draft, 'id'>>;
 
 export type Composed = { routine: Routine } | { problem: string };
 
-export type Context = { taken: string[]; agents: string[] };
+export type AppCatalog = { app: string; events: { slug: string; required: string[] }[] }[];
+
+export type Context = { taken: string[]; agents: string[]; apps?: AppCatalog | null };
+
+const SHOWN_EVENTS = 12;
+
+const SKIP = 'skip' as const;
+
+const OFF_APPS = 'Events of connected apps are not switched on for this account.';
+
+function appProblem(trigger: Raw, apps: AppCatalog | null | undefined): string | null {
+  if (trigger.kind !== TriggerKind.App) {
+    return null;
+  }
+  if (!apps) {
+    return OFF_APPS;
+  }
+  const app = apps.find((one) => one.app === trigger.app);
+  if (!app) {
+    return `${String(trigger.app)} is not connected to this team. Connect it from Connectors in the Feega editor, then ask again. Connected: ${apps.map((one) => one.app).join(', ') || 'none'}.`;
+  }
+  const event = app.events.find((one) => one.slug === trigger.event);
+  if (!event) {
+    return `${app.app} has no event "${String(trigger.event)}". It offers: ${app.events.slice(0, SHOWN_EVENTS).map((one) => one.slug).join(', ')}.`;
+  }
+  const config = (trigger.config ?? {}) as Raw;
+  const missing = event.required.filter((key) => config[key] === undefined);
+
+  return missing.length ? `${event.slug} needs ${missing.join(', ')} in config. Ask the person for it.` : null;
+}
 
 export const idFrom = (name: string): string =>
   name
@@ -35,8 +64,8 @@ const triggerProblem = (trigger: Raw): string | null => {
 
 const agentProblem = (agent: string, agents: string[]): string | null => (agents.includes(agent) ? null : `The agent "${agent}" is not in this team. Use one of ${agents.join(', ')}.`);
 
-function validated(id: string, enabled: boolean, draft: Changes & Required<Pick<Draft, 'name' | 'agent' | 'prompt' | 'trigger'>>, agents: string[]): Composed {
-  const problem = triggerProblem(draft.trigger) ?? agentProblem(draft.agent, agents);
+function validated(id: string, enabled: boolean, draft: Changes & Required<Pick<Draft, 'name' | 'agent' | 'prompt' | 'trigger'>>, agents: string[], apps?: AppCatalog | null | typeof SKIP): Composed {
+  const problem = triggerProblem(draft.trigger) ?? (apps === SKIP ? null : appProblem(draft.trigger, apps)) ?? agentProblem(draft.agent, agents);
   if (problem) {
     return { problem };
   }
@@ -46,19 +75,19 @@ function validated(id: string, enabled: boolean, draft: Changes & Required<Pick<
   return unreadable ? { problem: unreadable } : { routine: parseRoutine(id, text) as Routine };
 }
 
-export function compose(draft: Draft, { taken, agents }: Context): Composed {
+export function compose(draft: Draft, { taken, agents, apps }: Context): Composed {
   const id = draft.id ?? idFrom(draft.name);
   if (taken.includes(id)) {
     return { problem: `A routine "${id}" already exists. Change it with update, or give this one another name.` };
   }
 
-  return validated(id, false, draft, agents);
+  return validated(id, false, draft, agents, apps);
 }
 
-export function amend(routine: Routine, changes: Changes, agents: string[]): Composed {
+export function amend(routine: Routine, changes: Changes, agents: string[], apps?: AppCatalog | null): Composed {
   const { id, enabled, name, agent, prompt, trigger, scope, limits } = routine;
 
-  return validated(id, enabled, { name, agent, prompt, scope, limits, trigger: trigger as unknown as Raw, ...definedOnly(changes) }, agents);
+  return validated(id, enabled, { name, agent, prompt, scope, limits, trigger: trigger as unknown as Raw, ...definedOnly(changes) }, agents, changes.trigger === undefined ? SKIP : apps);
 }
 
 const definedOnly = (changes: Changes): Changes => Object.fromEntries(Object.entries(changes).filter(([key, value]) => value !== undefined && ['name', 'agent', 'prompt', 'trigger', 'scope', 'limits'].includes(key)));

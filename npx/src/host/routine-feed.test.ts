@@ -12,8 +12,18 @@ const ID = 'abcdefghij';
 
 const routineOf = (id: string, trigger: Routine['trigger']): Routine => ({ id, name: id, enabled: true, trigger, agent: 'growth', prompt: 'p', scope: ['/'], limits: { runsPerDay: 3, tokensPerDay: 100 } });
 
-async function rig(incoming: Incoming[][] = []) {
+const linearTrigger = (filter: Record<string, unknown> = {}): Routine['trigger'] => ({ kind: TriggerKind.App, app: 'linear', event: 'LINEAR_ISSUE_CREATED_TRIGGER', config: { team_id: 't1' }, filter });
+
+const appIncoming = (id: string, payload: unknown, routine = 'issues'): Incoming => ({ id, routine, kind: 'app', event: 'LINEAR_ISSUE_CREATED_TRIGGER', action: 'linear', payload, receivedAt: '2026-12-22T10:00:00.000Z' });
+
+const issue = (label: string) => ({ action: 'create', data: { labels: [{ name: label }] } });
+
+async function rig(incoming: Incoming[][] = [], { appsOn = true, extra = [] as Routine[] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'feed-'));
+  for (const routine of extra) {
+    await saveRoutine(root, routine);
+  }
+  const appCalls: unknown[][] = [];
   await saveRoutine(root, routineOf('hooked', { kind: TriggerKind.Webhook }));
   await saveRoutine(root, routineOf('gh', { kind: TriggerKind.Github, event: 'issues' }));
   await saveRoutine(root, routineOf('daily', { kind: TriggerKind.Cron, schedule: '0 9 * * *' }));
@@ -23,12 +33,82 @@ async function rig(incoming: Incoming[][] = []) {
   const fired: RoutineEvent[] = [];
   const api: RoutineFeedApi = {
     hook: async (_id, proof, routine) => (proofs.push(proof), registered.push(routine), { url: `https://oh.feega.app/api/v1/routines/hook/hk_${routine}`, secret: `whsec_${routine}` }),
-    events: async (_id, proof) => (proofs.push(proof), incoming.shift() ?? [])
+    events: async (_id, proof) => (proofs.push(proof), incoming.shift() ?? []),
+    apps: async (_id, proof, routines) => (proofs.push(proof), appCalls.push(routines), appsOn)
   };
   const feed = routineFeed({ id: ID, privateKey: keys.privateKey, root, api, fire: async (event) => void fired.push(event), now: () => 1_000_000 });
 
-  return { root, keys, registered, proofs, fired, feed };
+  return { root, keys, registered, proofs, fired, feed, appCalls };
 }
+
+describe('routine feed for app events', () => {
+  const issues = (over: Partial<Routine> = {}): Routine => ({ ...routineOf('issues', linearTrigger({ 'data.labels': 'design' })), ...over });
+
+  it('tells the account which app events the routines that are on want, once', async () => {
+    const { feed, appCalls } = await rig([], { extra: [issues(), { ...issues(), id: 'off', enabled: false }] });
+
+    await feed.poll();
+    await feed.poll();
+
+    expect(appCalls).toEqual([[{ routine: 'issues', app: 'linear', event: 'LINEAR_ISSUE_CREATED_TRIGGER', config: { team_id: 't1' } }]]);
+  });
+
+  it('sends the new list when a routine is switched off, so the trigger can go', async () => {
+    const { feed, appCalls, root } = await rig([], { extra: [issues()] });
+    await feed.poll();
+
+    await saveRoutine(root, issues({ enabled: false }));
+    await feed.poll();
+
+    expect(appCalls.at(-1)).toEqual([]);
+  });
+
+  it('says nothing to the account when no routine uses app events', async () => {
+    const { feed, appCalls } = await rig();
+
+    await feed.poll();
+
+    expect(appCalls).toEqual([]);
+  });
+
+  it('keeps only the events that pass the filter and makes one event of them, with the count', async () => {
+    const { feed, fired } = await rig([[appIncoming('1', issue('design')), appIncoming('2', issue('sales')), appIncoming('3', issue('Design'))]], { extra: [issues()] });
+
+    await feed.poll();
+    await feed.settled();
+
+    expect(fired).toEqual([expect.objectContaining({ kind: TriggerKind.App, routineId: 'issues', app: 'linear', count: 2, payloads: [issue('design'), issue('Design')] })]);
+  });
+
+  it('fires nothing when every event is filtered out', async () => {
+    const { feed, fired } = await rig([[appIncoming('1', issue('sales'))]], { extra: [issues()] });
+
+    await feed.poll();
+    await feed.settled();
+
+    expect(fired).toEqual([]);
+  });
+
+  it('turns twelve events into one event that carries the count and a few of them', async () => {
+    const many = Array.from({ length: 12 }, (_, n) => appIncoming(String(n), issue('design')));
+    const { feed, fired } = await rig([many], { extra: [issues()] });
+
+    await feed.poll();
+    await feed.settled();
+
+    expect(fired).toHaveLength(1);
+    expect(fired[0]).toMatchObject({ count: 12 });
+  });
+
+  it('does not fire an event for a routine that is off or not an app routine', async () => {
+    const { feed, fired } = await rig([[appIncoming('1', issue('design'), 'off'), appIncoming('2', issue('design'), 'hooked')]], { extra: [{ ...issues(), id: 'off', enabled: false }] });
+
+    await feed.poll();
+    await feed.settled();
+
+    expect(fired).toEqual([]);
+  });
+});
 
 describe('routine feed', () => {
   it('registers a hook for each webhook and github routine once, and keeps its url and secret', async () => {

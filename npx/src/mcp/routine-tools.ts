@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { DEFAULT_AGENTS } from '../../../inspect/src/agents/agent-def';
 import { loadAgents } from '../../../inspect/src/host/agent-files';
 import { DATA_AGENT } from '../../../inspect/src/host/data/data-agent';
-import { amend, compose, describeRoutine, nextText, type Changes } from '../../../inspect/src/host/routines/compose';
-import { TRIGGERS, type Routine } from '../../../inspect/src/host/routines/routine';
+import { amend, compose, describeRoutine, nextText, type AppCatalog, type Changes } from '../../../inspect/src/host/routines/compose';
+import { TRIGGERS, TriggerKind, type Routine } from '../../../inspect/src/host/routines/routine';
 import { deleteRoutine, loadProblems, loadRoutines, saveRoutine } from '../../../inspect/src/host/routines/store';
 import type { Tool } from './tools';
 
@@ -15,6 +15,7 @@ const PROJECT = z.string().optional().describe('Project folder; defaults to the 
 const OFF_NOTE = 'It is off. The person switches it on in the Routines panel.';
 
 const kindsText = Object.entries(TRIGGERS)
+  .filter(([kind]) => kind !== TriggerKind.App)
   .map(([kind, row]) => `${kind} needs ${row.needs}`)
   .join('; ');
 
@@ -25,6 +26,17 @@ const fileOf = (id: string): string => `.feega/routines/${id}.json`;
 const failure = (reply: Record<string, unknown>): Error => new Error(String(reply.error));
 
 type Fields = Changes & { project?: string };
+
+type Offered = { app: string; events: { slug: string; name: string; description: string; config: unknown }[] };
+
+const requiredOf = (config: unknown): string[] => {
+  const required = (config as { required?: unknown } | null)?.required;
+
+  return Array.isArray(required) ? required.filter((key): key is string => typeof key === 'string') : [];
+};
+
+const NO_APPS_NOTE = 'Events of connected apps are not switched on for this account.';
+const NONE_CONNECTED_NOTE = 'No app is connected to this team. Connect one from Connectors in the Feega editor.';
 
 export function routineTools({ answer, cwd, now = Date.now }: RoutineDeps): Record<string, Tool> {
   async function rootOf(project?: string): Promise<string> {
@@ -37,6 +49,18 @@ export function routineTools({ answer, cwd, now = Date.now }: RoutineDeps): Reco
     const team = (await loadAgents(root)).map((agent) => agent.slug);
 
     return [...new Set([...(team.length ? team : DEFAULT_AGENTS.map((agent) => agent.slug)), DATA_AGENT])];
+  }
+
+  async function offered(project?: string): Promise<{ available: boolean; apps: Offered[] }> {
+    const reply = await answer('/apps/triggers', { project }).catch(() => ({}) as Record<string, unknown>);
+
+    return reply.available === true && Array.isArray(reply.apps) ? { available: true, apps: reply.apps as Offered[] } : { available: false, apps: [] };
+  }
+
+  async function catalogOf(project?: string): Promise<AppCatalog | null> {
+    const { available, apps } = await offered(project);
+
+    return available ? apps.map((one) => ({ app: one.app, events: one.events.map((event) => ({ slug: event.slug, required: requiredOf(event.config) })) })) : null;
   }
 
   async function found(root: string, id: string): Promise<Routine> {
@@ -64,7 +88,8 @@ export function routineTools({ answer, cwd, now = Date.now }: RoutineDeps): Reco
       input: { name: z.string().describe('Short title, also the id'), agent: z.string().describe('Slug of the agent, from feega_team'), prompt: z.string().describe('What the agent does on each run'), trigger: TRIGGER, scope: z.array(z.string()).optional().describe('Routes the run may touch, default ["/"]'), limits: z.object({ runsPerDay: z.number().optional(), tokensPerDay: z.number().optional() }).optional(), project: PROJECT },
       run: async ({ project, ...draft }: Fields & Required<Pick<Fields, 'name' | 'agent' | 'prompt' | 'trigger'>>) => {
         const root = await rootOf(project);
-        const made = compose(draft, { taken: (await loadRoutines(root)).map((routine) => routine.id), agents: await agentsOf(root) });
+        const apps = draft.trigger.kind === 'app' ? await catalogOf(project) : null;
+        const made = compose(draft, { taken: (await loadRoutines(root)).map((routine) => routine.id), agents: await agentsOf(root), apps });
         if ('problem' in made) {
           throw new Error(made.problem);
         }
@@ -78,13 +103,27 @@ export function routineTools({ answer, cwd, now = Date.now }: RoutineDeps): Reco
       input: { id: z.string(), name: z.string().optional(), agent: z.string().optional(), prompt: z.string().optional(), trigger: TRIGGER.optional(), scope: z.array(z.string()).optional(), limits: z.object({ runsPerDay: z.number().optional(), tokensPerDay: z.number().optional() }).optional(), project: PROJECT },
       run: async ({ id, project, ...changes }: Fields & { id: string }) => {
         const root = await rootOf(project);
-        const changed = amend(await found(root, id), changes, await agentsOf(root));
+        const apps = changes.trigger?.kind === 'app' ? await catalogOf(project) : null;
+        const changed = amend(await found(root, id), changes, await agentsOf(root), apps);
         if ('problem' in changed) {
           throw new Error(changed.problem);
         }
         await saveRoutine(root, changed.routine);
 
         return { id, set: describeRoutine(changed.routine, now()), file: fileOf(id) };
+      }
+    },
+    feega_routine_apps: {
+      description: 'The apps this team connected and the events each can start a routine with, for a trigger of kind app: { kind: "app", app, event (the slug), config (what the event needs), filter (optional, { "data.labels": "design" } keeps only matching events, no model is used) }. Answers available false when app events are not switched on. Ask the person for any config you lack, in one question. Needs sign-in and Feega open.',
+      input: { project: PROJECT },
+      run: async ({ project }: { project?: string }) => {
+        const { available, apps } = await offered(project);
+        if (!available) {
+          return { available, apps: [], note: NO_APPS_NOTE };
+        }
+        const shown = apps.map((one) => ({ app: one.app, events: one.events.map((event) => ({ slug: event.slug, description: event.description, config: event.config })) }));
+
+        return shown.length ? { available, apps: shown } : { available, apps: shown, note: NONE_CONNECTED_NOTE };
       }
     },
     feega_routine_try: {

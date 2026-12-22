@@ -45,6 +45,39 @@ describe('compose', () => {
   });
 });
 
+describe('compose for an app event', () => {
+  const apps = [{ app: 'linear', events: [{ slug: 'LINEAR_ISSUE_CREATED_TRIGGER', required: ['team_id'] }, { slug: 'LINEAR_COMMENT_EVENT_TRIGGER', required: ['team_id'] }] }];
+  const trigger = { kind: 'app', app: 'linear', event: 'LINEAR_ISSUE_CREATED_TRIGGER', config: { team_id: 't1' }, filter: { 'data.labels': 'design' } };
+
+  it('writes the app trigger, off, with its config and filter', () => {
+    const made = compose({ ...draft, trigger }, { taken: [], agents, apps });
+
+    expect(made).toEqual({ routine: expect.objectContaining({ enabled: false, trigger: { kind: TriggerKind.App, app: 'linear', event: 'LINEAR_ISSUE_CREATED_TRIGGER', config: { team_id: 't1' }, filter: { 'data.labels': 'design' } } }) });
+  });
+
+  it('is not offered when the account has no app events', () => {
+    expect(compose({ ...draft, trigger }, { taken: [], agents, apps: null })).toEqual({ problem: expect.stringMatching(/not switched on/) });
+  });
+
+  it('says where to connect an app that is not connected', () => {
+    expect(compose({ ...draft, trigger: { ...trigger, app: 'stripe' } }, { taken: [], agents, apps })).toEqual({ problem: expect.stringMatching(/stripe is not connected.*Connectors.*Connected: linear/) });
+  });
+
+  it('lists what the app offers when the event does not exist', () => {
+    expect(compose({ ...draft, trigger: { ...trigger, event: 'LINEAR_NOPE' } }, { taken: [], agents, apps })).toEqual({ problem: expect.stringMatching(/offers: LINEAR_ISSUE_CREATED_TRIGGER, LINEAR_COMMENT_EVENT_TRIGGER/) });
+  });
+
+  it('asks for what the event needs to be set up', () => {
+    expect(compose({ ...draft, trigger: { ...trigger, config: {} } }, { taken: [], agents, apps })).toEqual({ problem: expect.stringMatching(/needs team_id/) });
+  });
+
+  it('lets the prompt of an app routine change while the app events are off', () => {
+    const routine = (compose({ ...draft, trigger }, { taken: [], agents, apps }) as { routine: Routine }).routine;
+
+    expect(amend(routine, { prompt: 'New' }, agents, null)).toEqual({ routine: { ...routine, prompt: 'New' } });
+  });
+});
+
 describe('amend', () => {
   it('changes a field and keeps the routine switched as it was', () => {
     const on = { ...made(), enabled: true };

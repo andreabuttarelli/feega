@@ -86,6 +86,7 @@ export const FAMILIES: Family[] = [
       list: { tool: 'feega_routine_list', hint: 'routines with on or off, trigger, agent and next run, and the files that cannot be read' },
       create: { tool: 'feega_routine_create', hint: 'make one, off; needs name, agent (from feega_team), prompt and trigger (kind cron with a five field schedule, signal, webhook, github with event); answer with the one line it returns' },
       update: { tool: 'feega_routine_update', hint: 'change name, agent, prompt, trigger, scope or limits; needs id; never switches it on' },
+      apps: { tool: 'feega_routine_apps', hint: 'connected apps and their events for a trigger of kind app; says when app events are not switched on' },
       try: { tool: 'feega_routine_try', hint: 'leave the question with a token estimate as if it fired; nothing runs before the person says yes; needs id and Feega open' },
       remove: { tool: 'feega_routine_remove', hint: 'delete a routine and its history; needs id' }
     }
