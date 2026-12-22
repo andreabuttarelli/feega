@@ -30,6 +30,18 @@ const clock = () => {
 };
 
 describe('settings backup', () => {
+  it('keeps two snapshots taken in the same millisecond apart and in order', async () => {
+    const { root, home } = await project();
+    const backup = settingsBackup({ root, home, now: () => 5_000_000 });
+
+    await backup.snapshot(Reason.Change);
+    await writeFile(join(root, '.feega', 'swarm.json'), '{"agents":3}');
+    await backup.snapshot(Reason.Discard);
+
+    const list = (await backup.list()).filter((s) => s.place === Place.Home);
+    expect(list.map((s) => s.reason)).toEqual([Reason.Discard, Reason.Change]);
+  });
+
   it('copies .feega into the git dir and into the home folder', async () => {
     const { root, home } = await project();
     const backup = settingsBackup({ root, home, now: clock() });
