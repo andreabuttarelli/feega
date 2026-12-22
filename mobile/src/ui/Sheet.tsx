@@ -52,5 +52,5 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.gutter, paddingRight: space.s2 },
   title: { ...type.title, flex: 1, paddingVertical: space.s3 },
   close: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
-  body: { gap: space.s3, paddingHorizontal: space.gutter, paddingTop: space.s1 }
+  body: { paddingHorizontal: space.gutter, paddingBottom: space.s4 }
 });
