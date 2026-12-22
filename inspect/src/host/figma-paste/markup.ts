@@ -1,4 +1,5 @@
 import { AddStyle, classAttribute, isJsxFile } from '@feega/live-edit/add-node';
+import { fontFamilyOf, idOf, numberOf } from '@feega/live-edit/known-values';
 import { SPACING_STEPS, tailwindToken } from '@feega/live-edit/tailwind-property';
 import type { SheetRule } from '@feega/plugin-api/protocol';
 import type { FigmaMessage, FigmaNode, Guid, Matrix, NodePatch, Paint, Rgba } from './clipboard';
@@ -74,14 +75,14 @@ const WEIGHTS: [RegExp, number][] = [
 ];
 const REGULAR = 400;
 
-const round = (n: number) => Math.round(n * DIGITS) / DIGITS;
+const round = (n: number) => Math.round(numberOf(n) * DIGITS) / DIGITS;
 const px = (n: number) => `${round(n)}px`;
 const keyOf = (g: Guid) => `${g.sessionID}:${g.localID}`;
 const channel = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * BYTE);
 const hex = (c: Rgba) => `#${[c.r, c.g, c.b].map((v) => channel(v).toString(16).padStart(2, '0')).join('')}`;
 const weightOf = (style: string) => WEIGHTS.find(([re]) => re.test(style))?.[1] ?? REGULAR;
-const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;' };
-const escaped = (text: string) => text.replace(/[&<>{}]/g, (c) => ENTITIES[c]);
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;', '`': '&#96;' };
+const escaped = (text: string) => text.replace(/[&<>{}`]/g, (c) => ENTITIES[c]);
 const SVG_JSX: Record<string, string> = { 'fill-rule': 'fillRule', 'stroke-width': 'strokeWidth', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity' };
 const shown = (n: FigmaNode) => n.visible !== false;
 
@@ -235,8 +236,9 @@ function typeOf(n: FigmaNode): Decl[] {
   if (colour) {
     decls.push(['color', colour]);
   }
-  if (n.fontName) {
-    decls.push(['font-family', `"${n.fontName.family}", ${FONT_FALLBACK}`]);
+  const family = fontFamilyOf(n.fontName?.family);
+  if (family) {
+    decls.push(['font-family', `"${family}", ${FONT_FALLBACK}`]);
   }
   if (n.fontSize) {
     decls.push(['font-size', px(n.fontSize)]);
@@ -452,8 +454,8 @@ function childrenOf(nodes: FigmaNode[]): Map<string, FigmaNode[]> {
 }
 
 const sheetOf = (rules: Rule[], pasteID: number | undefined): SheetRule => ({
-  marker: `${SHEET_MARKER}-${pasteID ?? rules[0].name}`,
-  css: `/* ${SHEET_MARKER}-${pasteID ?? rules[0].name} */\n${rules.map((r) => `.${r.name} {\n${r.decls.map(([p, v]) => `  ${p}: ${v};`).join('\n')}\n}`).join('\n')}\n`
+  marker: `${SHEET_MARKER}-${idOf(pasteID) || rules[0].name}`,
+  css: `/* ${SHEET_MARKER}-${idOf(pasteID) || rules[0].name} */\n${rules.map((r) => `.${r.name} {\n${r.decls.map(([p, v]) => `  ${p}: ${v};`).join('\n')}\n}`).join('\n')}\n`
 });
 
 export function figmaMarkup(message: FigmaMessage, options: PasteOptions): FigmaMarkup | null {
