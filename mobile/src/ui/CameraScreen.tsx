@@ -83,12 +83,12 @@ export function CameraScreen({ onUse, onClose }: Props) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel },
   round: { width: 44, height: 44, borderRadius: radius.full, backgroundColor: color.tile, alignItems: 'center', justifyContent: 'center' },
-  close: { position: 'absolute', left: space.s4, zIndex: 1 },
-  words: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s6 },
+  close: { position: 'absolute', left: space.gutter, zIndex: 1 },
+  words: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.gutter },
   text: { color: color.text2, fontFamily: face.body, fontSize: font.body, textAlign: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.s6 },
   side: { width: 44, height: 44 },
   shutter: { width: SHUTTER, height: SHUTTER, borderRadius: SHUTTER / 2, borderWidth: 4, borderColor: color.text, backgroundColor: color.text2 },
-  review: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: space.s3, paddingHorizontal: space.s4 },
+  review: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: space.s3, paddingHorizontal: space.gutter },
   choice: { flex: 1 }
 });
