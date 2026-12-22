@@ -7,7 +7,9 @@ export enum KeyAction {
   Undo = 'undo',
   Redo = 'redo',
   All = 'all',
-  Clear = 'clear'
+  Clear = 'clear',
+  Front = 'front',
+  Back = 'back'
 }
 
 type Press = { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean };
@@ -16,7 +18,9 @@ const WITH_COMMAND: Record<string, (shift: boolean) => KeyAction> = {
   z: (shift) => (shift ? KeyAction.Redo : KeyAction.Undo),
   y: () => KeyAction.Redo,
   d: () => KeyAction.Duplicate,
-  a: () => KeyAction.All
+  a: () => KeyAction.All,
+  ']': () => KeyAction.Front,
+  '[': () => KeyAction.Back
 };
 
 const PLAIN: Record<string, KeyAction> = { Delete: KeyAction.Delete, Backspace: KeyAction.Delete, Escape: KeyAction.Clear };

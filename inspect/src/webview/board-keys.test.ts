@@ -14,6 +14,13 @@ describe('board keys', () => {
   });
 });
 
+describe('stacking keys', () => {
+  it('command and a closing or opening bracket bring to front and send to back', () => {
+    expect(keyActionOf(press(']', { metaKey: true }))).toBe(KeyAction.Front);
+    expect(keyActionOf(press('[', { ctrlKey: true }))).toBe(KeyAction.Back);
+  });
+});
+
 describe('paste', () => {
   it('turns a link, a note and a long markdown paste into the matching item', () => {
     expect(pastedItem('https://feega.app/docs')?.kind).toBe(ItemKind.Link);

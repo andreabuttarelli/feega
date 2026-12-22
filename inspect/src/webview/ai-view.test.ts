@@ -21,6 +21,22 @@ describe('the composer placeholder', () => {
   it('stays an invitation to type when there is no agent', () => {
     expect(placeholderOf(null)).toBe('Ask an agent about this element…');
   });
+
+  it('says board when the context is a board with nothing selected', () => {
+    expect(placeholderOf('Claude Code', 'Board: Pricing (pricing)\nselected: none (2 items on the board)')).toBe('Ask Claude Code about this board…');
+  });
+
+  it('names the one selected item on a board', () => {
+    const context = 'Board: Pricing (pricing)\nselected:\n- a (doc) "Launch notes" at 1,2 size 3x4';
+
+    expect(placeholderOf('Claude Code', context)).toBe('Ask Claude Code about Launch notes…');
+  });
+
+  it('says board when several items are selected', () => {
+    const context = 'Board: Pricing (pricing)\nselected:\n- a (doc) "A" at 1,2 size 3x4\n- b (doc) "B" at 1,2 size 3x4';
+
+    expect(placeholderOf('Claude Code', context)).toBe('Ask Claude Code about this board…');
+  });
 });
 
 describe('the agent mark', () => {

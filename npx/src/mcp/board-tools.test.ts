@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -56,6 +56,48 @@ describe('board tools', () => {
     const frame = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: 'export default () => <div style={{ width: 1080, height: 1350 }} />' })) as { w: number; h: number };
 
     expect(frame).toMatchObject({ w: 1080, h: 1350 });
+  });
+
+  it('tells the agent which framework to write a frame in', async () => {
+    const { root, tools } = await rig();
+    await writeFile(join(root, 'package.json'), JSON.stringify({ devDependencies: { svelte: '5' } }));
+
+    const { frames } = (await tools.feega_board_list.run({})) as { frames: { framework: string; file: string; write: string } };
+
+    expect(frames).toMatchObject({ framework: 'Svelte', file: '.svelte' });
+    expect(frames.write).toContain('.svelte file');
+  });
+
+  it('says there are no frames in a project of another framework', async () => {
+    const { root, tools } = await rig();
+    await writeFile(join(root, 'package.json'), JSON.stringify({ dependencies: { astro: '5' } }));
+
+    const { frames } = (await tools.feega_board_list.run({})) as { frames: { unsupported: string } };
+
+    expect(frames.unsupported).toContain('React, Svelte or Vue');
+  });
+
+  it('keeps an agent Svelte frame as a svelte file sized by its style', async () => {
+    const { root, tools } = await rig();
+    await writeFile(join(root, 'package.json'), JSON.stringify({ devDependencies: { svelte: '5' } }));
+    const { board } = (await tools.feega_board_create.run({ title: 'Posters' })) as { board: { id: string } };
+
+    const frame = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: '<div style="width: 1080px; height: 1350px"><h1>Hi</h1></div>' })) as { w: number; h: number; file: string };
+
+    expect(frame).toMatchObject({ w: 1080, h: 1350 });
+    expect(frame.file).toMatch(/\.svelte$/);
+  });
+
+  it('hands the agent a link that opens the item it just added', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Links' })) as { board: { id: string } };
+
+    const doc = (await tools.feega_board_item_add.run({ board: board.id, kind: 'doc', content: '# Plan', name: 'Plan' })) as { id: string; link: string };
+    const view = (await tools.feega_board_view_add.run({ board: board.id, route: '/', nextTo: [doc.id] })) as { id: string; link: string };
+
+    expect(doc.link).toBe(`[Plan](feega:element/${board.id}/${doc.id})`);
+    expect(view.link).toBe(`[${view.id}](feega:element/${board.id}/${view.id})`);
+    expect(BOARD_INSTRUCTIONS).toContain('feega:element');
   });
 
   it('tells agents a poster needs large type and few words', () => {

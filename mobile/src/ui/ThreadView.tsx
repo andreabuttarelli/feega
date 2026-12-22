@@ -11,11 +11,15 @@ import { afterQueue, injected, type Pending } from '../state/pending';
 import { left, rowsOf, withSent } from '../state/queue';
 import { applyEvent, withFirst } from '../state/thread';
 import { useTransport } from '../transport/context';
+import type { Choice } from '../state/new-chat';
 import { EventKind, ItemKind, type Item, type Queued, type Subagent, type Thread } from '../transport/types';
-import { color, font, space } from '../theme';
+import { color, font, radius, space } from '../theme';
+import { AgentsSheet } from './AgentsSheet';
 import { BackgroundLine } from './BackgroundLine';
+import { ChatBar } from './ChatBar';
 import { Composer } from './Composer';
 import { ContextChips } from './ContextChips';
+import { NewChatSheet } from './NewChatSheet';
 import { PlusSheet } from './PlusSheet';
 import { QueueList } from './QueueList';
 import { ChangesChip } from './ChangesChip';
@@ -29,6 +33,8 @@ export const NEW_CHAT = 'new';
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
+
+let lastChoice: string | null = null;
 
 type Props = { id: string; onThread?: (thread: Thread) => void; onNeedsYou?: (needsYou: boolean) => void };
 
@@ -49,6 +55,10 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
   const screen = useRef<ComponentRef<typeof View>>(null);
   const [top, setTop] = useState(0);
   const [detail] = useDetail();
+  const [info, setInfo] = useState<Thread | null>(null);
+  const [target, setTarget] = useState<Choice | null>(null);
+  const [picking, setPicking] = useState(id === NEW_CHAT);
+  const [managing, setManaging] = useState(false);
   const following = useRef(true);
   useEffect(() => {
     if (id === NEW_CHAT) {
@@ -60,9 +70,9 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     setPending([]);
     setChips([]);
     waiting.current = [];
-    onThread && transport.listThreads().then((threads) => {
+    transport.listThreads().then((threads) => {
       const found = threads.find((t) => t.id === id);
-      found && onThread(found);
+      found && (setInfo(found), onThread?.(found));
     });
     transport.history(id).then((history) => setItems(withFirst(history, firstOf(id))));
 
@@ -136,13 +146,16 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     if (id === NEW_CHAT) {
       setItems([{ kind: ItemKind.User, text }]);
       setWorking(true);
-      transport.start(text, attach).then((created) => (rememberFirst(created, text), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
+      transport.start(text, target?.target, attach).then((created) => (rememberFirst(created, text), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
 
       return;
     }
 
     working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text }));
-    transport.send(id, text, attach);
+    transport.send(id, text, attach).catch((error) => {
+      setPending((current) => current.filter((one) => one.text !== text));
+      setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) }));
+    });
   };
 
   const unqueue = (queued: string) => {
@@ -185,6 +198,7 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
       <Composer
         value={draft}
         onChange={setDraft}
+        bar={<ChatBar thread={id === NEW_CHAT ? null : id} info={info} target={target} onPickAgent={() => setPicking(true)} />}
         above={<ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />}
         tools={<ThreadMenu />}
         onSend={send}
@@ -195,6 +209,15 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
       />
       {plus && <PlusSheet chips={chips} onPick={(chip) => setChips((current) => withChip(current, chip))} onClose={() => setPlus(false)} onOpenChat={(chat) => router.push(`/thread/${chat}`)} />}
     </KeyboardAvoidingView>
+    {picking && !managing && (
+      <NewChatSheet
+        selected={target?.id ?? lastChoice}
+        onPick={(choice) => ((lastChoice = choice.id), setTarget(choice), setPicking(false))}
+        onManage={() => setManaging(true)}
+        onClose={() => (setPicking(false), target === null && id === NEW_CHAT && router.back())}
+      />
+    )}
+    {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     </View>
   );
 }

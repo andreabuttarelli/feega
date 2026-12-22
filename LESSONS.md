@@ -2286,3 +2286,18 @@ compare la pagina col testid dell'editor.
 
 - **Signal**: a toast shows in Flows but never in the page editor, or cannot be clicked.
 - **Move**: the toast lives under `.backdrop` (`visibility: hidden` there). Give it `visibility: visible` and a z-index above the canvas.
+
+### Driving the app socket from Node: `ws` rejects the React Native constructor
+
+**Signal:** `An invalid or duplicated subprotocol was specified` when `mobile/src/transport/socket-link.ts` opens a socket under `ws`. **Cause:** the app calls `new WebSocket(url, null, { headers })`; `ws` reads `null` as a protocol. **Move:** in the test, subclass `ws` and pass `protocols ?? []` (see `relay/e2e/owner-chat.e2e.test.ts`). Also: `expo/tsconfig.base` is missing without `mobile/node_modules`, so Vitest from `relay/` needs `oxc: { tsconfig: false }`.
+
+### A board "at rest" still burns a core: look at the launcher and the rail first
+
+**Signal:** `ps` shows 90-120% CPU for an editor with a board open and nothing moving, mostly in `cli.cjs` (the launcher), the rest in renderer and GPU. **Cause:** the component scan built a new `Scopes` per component and re-resolved every import (80 s of one core on landing); `AgentRail` faces looped `requestAnimationFrame` forever; skeleton cards for frames not yet loading ran an infinite `shimmer`; board views never received `REST`. **Move:** profile every process before touching the webview; one `Scopes` per scan; `still` on idle faces; shimmer only while `loading`; boards post `REST` through `restsNow`. Test: `desktop/test/boards-rest.mts`.
+
+### A second Feega window is not a second connection to the host
+**Signal:** a two-window board test passes or fails for a bare page that has no connection to the host. **Cause:** the desktop app is single-instance with one window and one tab per folder (opening the same folder focuses its tab), and `npx feega` always starts its own host on its own port. Two hosts share a board only through the files and the lock. **Move:** test with the desktop window, a browser tab on the `npx feega` url and a browser tab on the desktop editor url (`desktop/test/boards-twowin.mts`); never a page without the websocket.
+
+## The editor e2e passes locally and fails in CI: the local run restores saved prefs
+
+**Signal:** `editor.e2e.mjs` / `editing.e2e.mjs` green on your machine, red on a fresh runner, around a click or an address typed right after the load. **Cause:** the editor keeps its state (mode, routes) under `~/.cache/<feega dir>/<hash of the app root>`; a second local run starts from a saved Design mode and never meets the race. In the webview, `ToView.Routes` can arrive before `ToView.App`, and `App` used to wipe the routes (`replacesProject`). **Move:** run the e2e with `XDG_CACHE_HOME=$(mktemp -d)`. Before diagnosing, check that `npm ci` did not skip dev dependencies (`node npx/build.mjs` failing on `@babel/preset-typescript` means it did). A fake fifo made of a regular file hides a reader that stops at the end of the file: use a real `mkfifo` and start the fake writer late. A poll that returns at the first sign of a write (the file changed) is not a signal that the webview has re-read it: Remove fill pressed in that gap diffs against the stale pick and writes nothing. After an edit that the next click builds on, wait the settle time, and poll the effect, not the cause (the selected layer row, not only the DOM count).

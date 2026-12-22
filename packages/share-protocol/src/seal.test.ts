@@ -18,6 +18,14 @@ async function pair(): Promise<{ client: Channel; host: Channel; identity: Await
 }
 
 describe('end to end encryption between a client and a host', () => {
+  it('carries a message as large as a whole chat history', async () => {
+    const { client, host } = await pair();
+    const history = 'x'.repeat(400_000);
+
+    expect(host.openText(client.sealText(history))).toBe(history);
+    expect(client.openText(host.sealText(history))).toBe(history);
+  });
+
   it('carries text both ways and shows nothing readable on the wire', async () => {
     const { client, host } = await pair();
 

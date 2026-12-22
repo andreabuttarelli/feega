@@ -28,6 +28,19 @@ describe('relayConnector', () => {
     expect(made[1].seal).toBeUndefined();
   });
 
+  it('lets the host client ask who is the owner, in the account mode only', () => {
+    const made: ShareClientOptions[] = [];
+    const owner = async () => ({ reply: 'refused' as never });
+    const connect = relayConnector({ relay: 'wss://r/host', web: 'https://w', editorUrl: 'http://e', root: '/r', owner, client: (options) => (made.push(options), fakeClient()) });
+    const without = relayConnector({ relay: 'wss://r/host', web: 'https://w', editorUrl: 'http://e', root: '/r', client: (options) => (made.push(options), fakeClient()) });
+
+    connect({ token: 't', origin: 'https://o', ticket: async () => 't', onEnded: () => undefined });
+    without({ token: 't', origin: 'https://o', ticket: async () => 't', onEnded: () => undefined });
+
+    expect(made[0].owner).toBe(owner);
+    expect(made[1].owner).toBeUndefined();
+  });
+
   it('reports the end of the connection so the next heartbeat can open a new one', () => {
     const made: ShareClientOptions[] = [];
     let ended = 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
+import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch, tipOf } from './editor-mode';
 import { ViewKind } from './views';
 import { Tab } from './tabs';
 
@@ -123,6 +123,11 @@ describe('picking a mode before the routes are listed', () => {
 
   it('focuses the page of Design when its route is already known', () => {
     expect(landingOfPick(SwitchMode.Design, '/about', '/')).toBe('/about');
+  });
+
+  it('says in its tooltip that Flows holds the boards', () => {
+    expect(tipOf(SwitchMode.Flows)).toBe('Flows and boards');
+    expect(tipOf(SwitchMode.Data)).toBe('Data');
   });
 
   it('shows the Flows map with no page focused', () => {

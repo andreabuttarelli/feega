@@ -1,5 +1,6 @@
 import { sealedSocket, type SealableSocket } from '../seal/sealed-socket';
 import type { HostLink } from './host';
+import { OwnerRefused, claimOwner } from './owner-claim';
 import { PairingLost, handshake } from './phone-auth';
 import type { SocketTarget } from './relay';
 
@@ -11,6 +12,11 @@ export const HEARTBEAT_MS = 8000;
 const MISSED_BEATS = 3;
 const UNREACHABLE = 'Could not reach the computer.';
 const HOST_CHANGED = 'host-changed';
+const RELAY_MESSAGE_BYTES = 1024 * 1024;
+const SEALED_OVERHEAD_BYTES = 48;
+const SEALED_PREFIX_CHARS = 3;
+const BASE64_RATIO = 3 / 4;
+export const SEALED_PLAIN_LIMIT = Math.floor((RELAY_MESSAGE_BYTES - SEALED_PREFIX_CHARS) * BASE64_RATIO) - SEALED_OVERHEAD_BYTES;
 const STOPS_THE_SEARCH = new Set(['unknown-device', 'removed', 'bad-proof', 'bad-token', 'bad-key']);
 
 export async function openSocket(target: SocketTarget): Promise<HostLink> {
@@ -19,7 +25,7 @@ export async function openSocket(target: SocketTarget): Promise<HostLink> {
     try {
       return await openOne(target, url);
     } catch (error) {
-      if (error instanceof PairingLost && STOPS_THE_SEARCH.has(error.reason)) {
+      if ((error instanceof PairingLost && STOPS_THE_SEARCH.has(error.reason)) || error instanceof OwnerRefused) {
         throw error;
       }
 
@@ -80,7 +86,8 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       send: write,
       listen,
       close: drop,
-      acks: target.phone !== undefined,
+      acks: target.phone !== undefined || target.owner !== undefined,
+      ...(target.owner && target.seal && { limit: SEALED_PLAIN_LIMIT }),
       closed: (handle) => {
         if (shut) {
           handle();
@@ -101,6 +108,22 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
 
     const onOpen = async () => {
       clearTimeout(timeout);
+      if (target.owner) {
+        try {
+          await claimOwner(target.owner.grant, { say: write, listen });
+          stop();
+          opened = true;
+          beat = setInterval(() => (Date.now() - lastHeard > HEARTBEAT_MS * MISSED_BEATS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+          resolve(link());
+        } catch (error) {
+          shut = true;
+          stop();
+          socket.close();
+          reject(error);
+        }
+
+        return;
+      }
       if (!target.phone) {
         stop();
         opened = true;

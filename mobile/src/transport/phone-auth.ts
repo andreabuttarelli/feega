@@ -19,21 +19,25 @@ const SILENT = 'The computer did not answer. Is Feega open on it?';
 export const proofText = (hostId: string, deviceId: string, challenge: string): string => `${PROOF_DOMAIN}\n${hostId}\n${deviceId}\n${challenge}`;
 
 const REFUSAL: Record<string, string> = {
-  'unknown-device': 'This computer no longer knows this phone. Scan its code again.',
+  'unknown-device': 'This computer removed this phone. Scan its code again.',
   removed: 'This computer removed this phone. Scan its code again.',
   'bad-proof': 'This computer did not accept this phone. Scan its code again.',
-  'bad-token': 'The computer refused the code. It works once for two minutes: switch it off and on for a new one.',
+  'bad-token': 'This code expired. A code works once, for two minutes. On your computer, open Feega, go to Phone and show a new code.',
   'bad-key': 'This phone could not make a key. Scan the code again.',
   'host-changed': "This computer's identity changed. Scan its code again."
 };
 
 const UNKNOWN_REFUSAL = 'The computer refused this phone. Scan its code again.';
 
+const EXPIRED_CODE = 'bad-token';
+
 export class PairingLost extends Error {
   constructor(readonly reason: string) {
     super(REFUSAL[reason] ?? UNKNOWN_REFUSAL);
   }
 }
+
+export const isExpiredCode = (error: unknown): boolean => error instanceof PairingLost && error.reason === EXPIRED_CODE;
 
 export function handshake(auth: PhoneAuth, io: AuthIo, timeoutMs: number = ANSWER_TIMEOUT_MS): Promise<Authed> {
   return new Promise((resolve, reject) => {

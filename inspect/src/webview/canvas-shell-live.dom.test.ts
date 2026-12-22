@@ -115,3 +115,19 @@ describe('a picture being revalidated', () => {
     expect([dimmed('k1'), badged('k1')]).toEqual([true, true]);
   });
 });
+
+describe('a frame with no picture', () => {
+  const cardOf = (key: string) => document.querySelector(`[data-key=${key}] .card`) as HTMLElement;
+
+  it('shimmers only while its page is loading, not while it waits for room to be live', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 3000 });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 3000 });
+    const frames = [frameAt(0, '/p0'), { ...frameAt(1, '/p1'), width: 40 }];
+    show(frames, (f) => `http://x${f.target}`, { snapshots: {}, minLiveWidth: 100 });
+    await settleView();
+    flushSync();
+
+    expect(cardOf('k0').dataset.state).toBe('loading');
+    expect(cardOf('k1').dataset.state).toBe('waiting');
+  });
+});

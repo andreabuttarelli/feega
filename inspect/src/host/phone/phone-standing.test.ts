@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { phoneMayHear, phoneMaySay } from './phone-standing';
+import { phoneHears, phoneMayHear, phoneMaySay, phoneSays } from './phone-standing';
 
-const CHAT_SCREENS_SAY = ['ai-list', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete'];
-const CHAT_SCREENS_HEAR = ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'settings', 'subagents', 'files-found', 'boards-reply', 'import-sessions', 'import-result'];
+const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete'];
+const CHAT_SCREENS_HEAR = ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'settings', 'subagents', 'files-found', 'boards-reply', 'import-sessions', 'import-result', 'message-refused'];
 
 describe('what the phone chat screens may send and receive', () => {
   it.each(CHAT_SCREENS_SAY)('lets the phone say %s', (kind) => {
@@ -16,5 +16,212 @@ describe('what the phone chat screens may send and receive', () => {
   it('keeps the editor out of reach', () => {
     expect(phoneMaySay('write-file')).toBe(false);
     expect(phoneMaySay('import-text')).toBe(false);
+  });
+});
+
+describe('what a phone may change in the settings', () => {
+  it('changes the chat detail', () => {
+    const message = { kind: 'setting', key: 'feegaInspect.chatDetail', value: 'full' };
+
+    expect(phoneSays(message)).toEqual(message);
+  });
+
+  it.each(['feegaInspect.aiPermissions', 'feegaInspect.devCommand', 'feegaInspect.relayUrl', 'feegaInspect.telemetry', 'feega.agents.keepRunning', 'nope'])('refuses to change %s', (key) => {
+    expect(phoneSays({ kind: 'setting', key, value: 'allow' })).toBeNull();
+  });
+
+  it('refuses a chat detail value that is not a level', () => {
+    expect(phoneSays({ kind: 'setting', key: 'feegaInspect.chatDetail', value: 'rm -rf' })).toBeNull();
+    expect(phoneSays({ kind: 'setting', key: 'feegaInspect.chatDetail', value: true })).toBeNull();
+  });
+
+  it('drops fields the setting message does not define', () => {
+    expect(phoneSays({ kind: 'setting', key: 'feegaInspect.chatDetail', value: 'steps', extra: 1 })).toEqual({ kind: 'setting', key: 'feegaInspect.chatDetail', value: 'steps' });
+  });
+});
+
+describe('what a phone may read of the settings', () => {
+  const settings = { kind: 'settings', values: { 'feegaInspect.chatDetail': 'full', 'feegaInspect.aiPermissions': 'allow', 'feegaInspect.devCommand': 'npm run dev', 'feegaInspect.relayUrl': 'https://x' }, facts: { version: '1', framework: 'svelte', styling: 'css' } };
+
+  it('sends the readable values only, and no facts', () => {
+    const text = phoneHears(JSON.stringify(settings));
+
+    expect(JSON.parse(text!)).toEqual({ kind: 'settings', values: { 'feegaInspect.chatDetail': 'full' } });
+  });
+
+  it('sends empty values for a settings message with none', () => {
+    expect(phoneHears('{"kind":"settings"}')).toBe('{"kind":"settings","values":{}}');
+  });
+
+  it('passes other allowed messages as they are', () => {
+    const text = '{"kind":"ai-chats","chats":[]}';
+
+    expect(phoneHears(text)).toBe(text);
+  });
+
+  it('sends nothing for a kind off the list or text that is not a message', () => {
+    expect(phoneHears('{"kind":"files-changed"}')).toBeNull();
+    expect(phoneHears('nope')).toBeNull();
+  });
+});
+
+describe('what a phone message may carry', () => {
+  const send = (extra: Record<string, unknown>) => phoneSays({ kind: 'ai-send', text: 'look', context: null, images: [], ...extra });
+
+  it('attaches project files by relative path', () => {
+    expect(send({ files: [{ name: 'a.ts', path: 'src/a.ts' }] })).toEqual({ kind: 'ai-send', text: 'look', context: null, images: [], files: [{ name: 'a.ts', path: 'src/a.ts' }] });
+  });
+
+  it.each(['/etc/passwd', '/Users/x/.ssh/id_rsa', '../secrets/k', 'src/../../k', 'C:/x'])('refuses a file at %s', (path) => {
+    expect(send({ files: [{ name: 'k', path }] })).toBeNull();
+  });
+
+  it.each(['.env', '.env.local', 'app/.env.production', 'keys/server.pem', 'id_rsa', '.ssh/config', '.aws/credentials', '.npmrc', 'a/b.key', '.git/config'])('refuses the secret file %s', (path) => {
+    expect(send({ files: [{ name: 'k', path }] })).toBeNull();
+  });
+
+  it('refuses files that carry their own data', () => {
+    expect(send({ files: [{ name: 'a.bin', data: 'AAAA' }] })).toBeNull();
+  });
+
+  it('allows at most ten files', () => {
+    const files = Array.from({ length: 11 }, (_, n) => ({ name: `f${n}`, path: `f${n}` }));
+
+    expect(send({ files })).toBeNull();
+    expect(send({ files: files.slice(0, 10) })).not.toBeNull();
+  });
+
+  it('sends no images yet', () => {
+    expect(send({ images: [{ data: 'AA' }] })).toBeNull();
+  });
+
+  it('keeps text and context short', () => {
+    expect(send({ text: 'x'.repeat(100_001) })).toBeNull();
+    expect(send({ context: 'x'.repeat(20_001) })).toBeNull();
+  });
+
+  it('drops a via the phone claims for itself', () => {
+    expect(send({ via: 'desktop' })).not.toHaveProperty('via');
+  });
+
+  it('does not let the phone pose as Feega or hand the chat a task card', () => {
+    const sent = phoneSays({ kind: 'ai-send', text: 'hi', context: null, images: [], origin: 'feega', task: { title: 't', rows: [], queued: 0 } });
+
+    expect(sent).toEqual({ kind: 'ai-send', text: 'hi', context: null, images: [] });
+  });
+
+  it('refuses a send with no text', () => {
+    expect(phoneSays({ kind: 'ai-send', text: 5, context: null, images: [] })).toBeNull();
+  });
+
+  it.each(['ai-open', 'ai-answer', 'ai-queue-remove', 'proposal-accept', 'proposal-discard', 'agent-run-approve', 'agent-run-reject'])('refuses %s with an id that is not text', (kind) => {
+    expect(phoneSays({ kind, id: { $ne: 1 }, chat: ['x'], optionId: null })).toBeNull();
+  });
+
+  it('refuses a chat id that is not text', () => {
+    expect(phoneSays({ kind: 'ai-cancel', chat: { a: 1 } })).toBeNull();
+    expect(phoneSays({ kind: 'ai-cancel', chat: 'c1' })).toEqual({ kind: 'ai-cancel', chat: 'c1' });
+  });
+});
+
+describe('what a phone may do with agents, models and approvals', () => {
+  it('starts a chat with a known provider and a team agent', () => {
+    const message = { kind: 'ai-send', text: 'hi', context: null, images: [], run: 'codex', slug: 'designer' };
+
+    expect(phoneSays(message)).toEqual(message);
+  });
+
+  it('refuses to start a chat with a provider the host does not know', () => {
+    expect(phoneSays({ kind: 'ai-send', text: 'hi', context: null, images: [], run: '../../bin/sh' })).toBeNull();
+  });
+
+  it.each(['../x', 'A B', '', 'a/b'])('refuses the team agent slug %j', (slug) => {
+    expect(phoneSays({ kind: 'ai-send', text: 'hi', context: null, images: [], run: 'claude', slug })).toBeNull();
+    expect(phoneSays({ kind: 'agent-state-set', slug, state: 'off' })).toBeNull();
+  });
+
+  it.each(['ask', 'edits', 'auto'])('sets the approvals policy to %s', (policy) => {
+    expect(phoneSays({ kind: 'ai-policy', policy })).toEqual({ kind: 'ai-policy', policy });
+  });
+
+  it.each(['', 'allow', 'none', 3, null, { a: 1 }])('refuses the approvals policy %j', (policy) => {
+    expect(phoneSays({ kind: 'ai-policy', policy })).toBeNull();
+  });
+
+  it.each(['active', 'hidden', 'off'])('sets a team agent to %s', (state) => {
+    expect(phoneSays({ kind: 'agent-state-set', slug: 'designer', state })).toEqual({ kind: 'agent-state-set', slug: 'designer', state });
+  });
+
+  it('refuses an agent state that does not exist', () => {
+    expect(phoneSays({ kind: 'agent-state-set', slug: 'designer', state: 'deleted' })).toBeNull();
+  });
+
+  it('changes the model and the mode of a chat, with text ids only', () => {
+    expect(phoneSays({ kind: 'ai-config', id: 'model', value: 'opus', chat: 'c1' })).toEqual({ kind: 'ai-config', id: 'model', value: 'opus', chat: 'c1' });
+    expect(phoneSays({ kind: 'ai-mode', id: 'plan', chat: 'c1' })).toEqual({ kind: 'ai-mode', id: 'plan', chat: 'c1' });
+    expect(phoneSays({ kind: 'ai-config', id: 'model', value: { a: 1 } })).toBeNull();
+    expect(phoneSays({ kind: 'ai-mode', id: 4 })).toBeNull();
+  });
+
+  it('asks for the team and switches a chat to the newer model', () => {
+    expect(phoneSays({ kind: 'agent-defs-list' })).toEqual({ kind: 'agent-defs-list' });
+    expect(phoneSays({ kind: 'ai-upgrade-switch', chat: 'c1' })).toEqual({ kind: 'ai-upgrade-switch', chat: 'c1' });
+  });
+
+  it('keeps the other agent messages off the phone', () => {
+    expect(phoneMaySay('agent-def-save')).toBe(false);
+    expect(phoneMaySay('agent-def-remove')).toBe(false);
+    expect(phoneMaySay('agent-import-add')).toBe(false);
+    expect(phoneMaySay('ai-switch')).toBe(false);
+  });
+
+  it('sends the phone the team without instructions or file paths', () => {
+    const defs = { kind: 'agent-defs', agents: [{ slug: 'designer', name: 'Designer', role: 'UI', provider: 'claude', instructions: 'secret brief', face: 'wide', color: '#fff', source: '/Users/x/.claude/agents/d.md', synced: '/Users/x', note: 'n', state: 'active' }] };
+
+    expect(JSON.parse(phoneHears(JSON.stringify(defs))!)).toEqual({ kind: 'agent-defs', agents: [{ slug: 'designer', name: 'Designer', role: 'UI', provider: 'claude', face: 'wide', color: '#fff', state: 'active' }] });
+  });
+
+  it('hears the policy and the model upgrade', () => {
+    expect(phoneMayHear('ai-policy')).toBe(true);
+    expect(phoneMayHear('ai-upgrade')).toBe(true);
+  });
+});
+
+describe('what a phone may do with chats, boards, imports and the file search', () => {
+  it('edits a queued message with text only', () => {
+    expect(phoneSays({ kind: 'ai-queue-edit', id: 'q', text: 'new', chat: 'c' })).toEqual({ kind: 'ai-queue-edit', id: 'q', text: 'new', chat: 'c' });
+    expect(phoneSays({ kind: 'ai-queue-edit', id: 'q', text: 'x'.repeat(100_001) })).toBeNull();
+    expect(phoneSays({ kind: 'ai-queue-edit', id: 4, text: 'x' })).toBeNull();
+  });
+
+  it('renames a chat to a short, non-empty title', () => {
+    expect(phoneSays({ kind: 'ai-rename', chat: 'c', title: 'Pricing' })).toEqual({ kind: 'ai-rename', chat: 'c', title: 'Pricing' });
+    expect(phoneSays({ kind: 'ai-rename', chat: 'c', title: '   ' })).toBeNull();
+    expect(phoneSays({ kind: 'ai-rename', chat: 'c', title: 'x'.repeat(500) })).toBeNull();
+    expect(phoneSays({ kind: 'ai-rename', title: 'x' })).toBeNull();
+  });
+
+  it('deletes a chat only when it names one', () => {
+    expect(phoneSays({ kind: 'ai-delete', chat: 'c' })).toEqual({ kind: 'ai-delete', chat: 'c' });
+    expect(phoneSays({ kind: 'ai-delete' })).toBeNull();
+  });
+
+  it('reads the board list and nothing else', () => {
+    expect(phoneSays({ kind: 'boards', id: 1, ask: { op: 'list', extra: 1 } })).toEqual({ kind: 'boards', id: 1, ask: { op: 'list' } });
+    expect(phoneSays({ kind: 'boards', id: 1, ask: { op: 'delete', board: 'a' } })).toBeNull();
+    expect(phoneSays({ kind: 'boards', id: 1, ask: { op: 'add', board: 'a', item: {} } })).toBeNull();
+  });
+
+  it('imports a conversation by source and id, nothing else', () => {
+    expect(phoneSays({ kind: 'import-session', source: 'claude-code', id: 'abc-123', picked: null })).not.toBeNull();
+    expect(phoneSays({ kind: 'import-session', source: 'bash', id: 'abc', picked: null })).toBeNull();
+    expect(phoneSays({ kind: 'import-session', source: 'claude-code', id: '../../etc', picked: null })).toBeNull();
+    expect(phoneSays({ kind: 'import-session', source: 'claude-code', id: 'x'.repeat(300), picked: null })).toBeNull();
+  });
+
+  it('searches files with a short text', () => {
+    expect(phoneSays({ kind: 'files-find', query: 'pric' })).toEqual({ kind: 'files-find', query: 'pric' });
+    expect(phoneSays({ kind: 'files-find', query: 'x'.repeat(300) })).toBeNull();
+    expect(phoneSays({ kind: 'files-find', query: 4 })).toBeNull();
   });
 });

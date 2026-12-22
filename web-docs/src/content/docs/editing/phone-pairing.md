@@ -33,5 +33,5 @@ Feega listens on your local network only while a phone is paired or the pairing 
 |---|---|
 | This computer has no network address a phone can reach | Connect to Wi-Fi or Ethernet, then switch the toggle again. |
 | Can't reach your computer | Join the same Wi-Fi, open Feega on the computer, and allow incoming connections for Node in your firewall. |
-| The computer refused the code | It works once and expires. Switch the toggle off and on for a new one. |
+| This code expired | A code works once, for two minutes. Show a new code on the computer, then tap Try again. |
 | This computer removed this phone | Pair again: scan a new code. |

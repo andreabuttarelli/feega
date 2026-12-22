@@ -7,6 +7,7 @@ const HELD_LIMIT = 200;
 type Say = (text: string) => void;
 
 export type Wire = {
+  sealed: () => boolean;
   fromVisitor: (text: string, send: Say, deliver: Say) => Promise<void>;
   toVisitor: (text: string, send: Say) => void;
 };
@@ -14,6 +15,7 @@ export type Wire = {
 export type SealOptions = { identity: HostKeyPair; hostId: string; allowPlain?: true };
 
 export const openWire: Wire = {
+  sealed: () => false,
   fromVisitor: async (text, _send, deliver) => deliver(text),
   toVisitor: (text, send) => send(text)
 };
@@ -34,6 +36,7 @@ export function sealedWire({ identity, hostId, allowPlain }: SealOptions): Wire 
   const held: string[] = [];
 
   return {
+    sealed: () => channel !== null,
     fromVisitor: async (text, send, deliver) => {
       if (channel) {
         const plain = channel.openText(text);

@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { installBridge } from './bridge.js';
 
 const SOURCE = 'components/Card.tsx:3:5';
@@ -215,11 +215,27 @@ describe('enter in a block edit', () => {
 
 describe('preview settled after hot reload', () => {
   it('reports the styles the written class does not produce', () => {
+    vi.useFakeTimers();
     const { send, replies } = bridged();
     send({ type: 'feega:preview', source: SOURCE, style: { fontSize: '40px' } });
     send({ type: 'feega:preview:settle', source: SOURCE });
 
+    vi.advanceTimersByTime(5000);
+    vi.useRealTimers();
+
     expect(replies).toContainEqual({ type: 'feega:preview:settled', source: SOURCE, unapplied: ['font-size'] });
+  });
+
+  it('waits for a stylesheet that arrives after the save', () => {
+    vi.useFakeTimers();
+    const { win, send, replies } = bridged();
+    send({ type: 'feega:preview', source: SOURCE, style: { color: 'rgb(255, 0, 0)' } });
+    send({ type: 'feega:preview:settle', source: SOURCE });
+    win.document.head.insertAdjacentHTML('beforeend', '<style>h1 { color: rgb(255, 0, 0); }</style>');
+    vi.advanceTimersByTime(5000);
+    vi.useRealTimers();
+
+    expect(replies).toContainEqual({ type: 'feega:preview:settled', source: SOURCE, unapplied: [] });
   });
 });
 

@@ -40,7 +40,7 @@ function Files({ chips, onPick }: Pick<Props, 'chips' | 'onPick'>) {
       {found.data.length > 0 && (
         <SheetGroup>
           {found.data.map((path) => (
-            <SheetRow key={path} icon={<FileText size={ICON} color={color.text2} />} label={path.split('/').at(-1) ?? path} note={path} checked={chosen.has(path)} onPress={() => onPick({ kind: Chip.File, path })} />
+            <SheetRow key={path} lead={<FileText size={ICON} color={color.text2} />} title={path.split('/').at(-1) ?? path} note={path} selected={chosen.has(path)} onPress={() => onPick({ kind: Chip.File, path })} />
           ))}
         </SheetGroup>
       )}
@@ -58,7 +58,7 @@ function Boards({ onOpen }: { onOpen: (board: BoardRef) => void }) {
       {boards.data.length > 0 && (
         <SheetGroup>
           {boards.data.map((board) => (
-            <SheetRow key={board.id} icon={<LayoutGrid size={ICON} color={color.text2} />} label={board.title} note={`${board.items.length} items`} chevron onPress={() => onOpen(board)} />
+            <SheetRow key={board.id} lead={<LayoutGrid size={ICON} color={color.text2} />} title={board.title} note={`${board.items.length} items`} chevron onPress={() => onOpen(board)} />
           ))}
         </SheetGroup>
       )}
@@ -73,17 +73,17 @@ function Board({ board, onPick }: { board: BoardRef; onPick: (chip: Context) => 
   return (
     <>
       <SheetGroup>
-        <SheetRow label="The whole board" note={board.title} onPress={() => onPick({ kind: Chip.Board, board, items: [] })} />
+        <SheetRow title="The whole board" note={board.title} onPress={() => onPick({ kind: Chip.Board, board, items: [] })} />
       </SheetGroup>
       {board.items.length > 0 && <Text style={styles.cap}>Or pick items</Text>}
       <SheetGroup>
         {board.items.map((item) => (
-          <SheetRow key={item.id} label={nameOfItem(item)} note={item.kind} checked={items.includes(item)} onPress={() => toggle(item)} />
+          <SheetRow key={item.id} title={nameOfItem(item)} note={item.kind} selected={items.includes(item)} onPress={() => toggle(item)} />
         ))}
       </SheetGroup>
       {items.length > 0 && (
         <SheetGroup>
-          <SheetRow label={items.length === 1 ? 'Add this item' : `Add ${items.length} items`} onPress={() => onPick({ kind: Chip.Board, board, items })} />
+          <SheetRow title={items.length === 1 ? 'Add this item' : `Add ${items.length} items`} onPress={() => onPick({ kind: Chip.Board, board, items })} />
         </SheetGroup>
       )}
     </>
@@ -109,20 +109,20 @@ export function PlusSheet({ chips, onPick, onClose, onOpenChat }: Props) {
           <SheetGroup>
             {page.url ? (
               <SheetRow
-                icon={<PanelTop size={ICON} color={color.text2} />}
-                label="This page"
+                lead={<PanelTop size={ICON} color={color.text2} />}
+                title="This page"
                 note={page.title || routeOf(page.url)}
-                checked={chips.some((chip) => chip.kind === Chip.Page)}
+                selected={chips.some((chip) => chip.kind === Chip.Page)}
                 onPress={() => pickAndClose({ kind: Chip.Page, title: page.title, route: routeOf(page.url) })}
               />
             ) : (
               <SheetNote text="Open a page in the Page tab to add it as context." />
             )}
-            <SheetRow icon={<FileText size={ICON} color={color.text2} />} label="Files from the project" chevron onPress={() => setScreen(Screen.Files)} />
-            <SheetRow icon={<LayoutGrid size={ICON} color={color.text2} />} label="A board or board item" chevron onPress={() => setScreen(Screen.Boards)} />
+            <SheetRow lead={<FileText size={ICON} color={color.text2} />} title="Files from the project" chevron onPress={() => setScreen(Screen.Files)} />
+            <SheetRow lead={<LayoutGrid size={ICON} color={color.text2} />} title="A board or board item" chevron onPress={() => setScreen(Screen.Boards)} />
           </SheetGroup>
           <SheetGroup>
-            <SheetRow icon={<Download size={ICON} color={color.text2} />} label="Import conversation" chevron onPress={() => setScreen(Screen.Import)} />
+            <SheetRow lead={<Download size={ICON} color={color.text2} />} title="Import conversation" chevron onPress={() => setScreen(Screen.Import)} />
           </SheetGroup>
         </>
       )}

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync, openSync, writeSync, closeSync } from 'node:fs';
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,7 @@ import { HelperEventKind, type HelperEvent } from './dictation-events';
 import { macSpawn, macSupported, macWorks, type MacPort } from './dictation-macos';
 
 const WAIT_MS = 4000;
+const HELPER_START_MS = 100;
 
 const eventually = async (check: () => boolean) => {
   const start = Date.now();
@@ -31,9 +33,10 @@ function rig(platform: NodeJS.Platform = 'darwin', toolchain = true, shipped = f
       writeFileSync(args[args.indexOf('-o') + 1], '');
     }
     if (command === 'mkfifo') {
-      writeFileSync(args[0], '');
+      execFileSync('mkfifo', args);
     }
     if (command === 'open') {
+      await new Promise((resolve) => setTimeout(resolve, HELPER_START_MS));
       const fd = openSync(args[args.indexOf('--stdout') + 1], 'a');
       for (const line of lines) {
         writeSync(fd, `${line}\n`);

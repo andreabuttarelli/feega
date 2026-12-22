@@ -3,7 +3,8 @@ export enum HostAction {
   Revoke = 'revoke',
   Routines = 'routines',
   Notify = 'notify',
-  Push = 'push'
+  Push = 'push',
+  Owner = 'owner'
 }
 
 export const PROOF_HEADER = 'x-feega-host-proof';
@@ -16,7 +17,16 @@ const encoder = new TextEncoder();
 
 export type HostKeyPair = { publicKey: string; privateKey: string };
 
-export const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+const CHARS_PER_CHUNK = 0x8000;
+
+export function b64url(bytes: Uint8Array): string {
+  let text = '';
+  for (let start = 0; start < bytes.length; start += CHARS_PER_CHUNK) {
+    text += String.fromCharCode(...bytes.subarray(start, start + CHARS_PER_CHUNK));
+  }
+
+  return btoa(text).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
 
 export function fromB64url(text: string): Uint8Array<ArrayBuffer> | null {
   try {

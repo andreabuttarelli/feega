@@ -1,3 +1,4 @@
+import { createServer } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { openBook, type BookStorage } from './device-book';
 import { enroll, newKeys, reconnect, sealedLive, wait, type Offer } from './fake-phone';
@@ -37,15 +38,25 @@ async function started(storage: BookStorage = memory()) {
   return { server, peers, heard, book, storage };
 }
 
+const freePort = () =>
+  new Promise<number>((resolve) => {
+    const probe = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as { port: number };
+      probe.close(() => resolve(port));
+    });
+  });
+
 const opened = async (s: Awaited<ReturnType<typeof started>>) => (await s.server.openPairing()) as Offer;
 
 describe('the phone listener', () => {
   it('does not listen while no phone is paired and pairing is closed', async () => {
     const s = await started();
+    const port = await freePort();
+    s.book.setPort(port);
     await s.server.start();
 
     expect(s.server.offer()).toBeNull();
-    expect(await fetch(`http://127.0.0.1:${s.book.port ?? 47633}/`).then(() => true, () => false)).toBe(false);
+    expect(await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false)).toBe(false);
   });
 
   it('pairs a phone once, then lets it back in by proving its key', async () => {

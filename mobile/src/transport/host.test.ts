@@ -60,7 +60,7 @@ describe('HostTransport', () => {
     expect(sent).toEqual([{ kind: 'ai-list' }]);
     hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: 'designer', cwd: '/Users/ada/code/feega-site', title: 'Cut clicks', updatedAt: 5, running: true }] });
 
-    expect(await pending).toEqual([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site', parent: null, waiting: false, queued: 0, cwd: '/Users/ada/code/feega-site' }]);
+    expect(await pending).toEqual([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site', slug: 'designer', parent: null, waiting: false, queued: 0, cwd: '/Users/ada/code/feega-site' }]);
   });
 
   it('does not mistake the team agent for the project', async () => {
@@ -242,12 +242,15 @@ describe('starting a chat from the phone', () => {
   it('sends the first message to Claude and returns the new chat id', async () => {
     const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).start('make it blue');
+    const asked = sent[0];
 
-    expect(sent).toEqual([{ kind: 'ai-send', text: 'make it blue', context: null, images: [], run: 'claude' }]);
-    hear({ kind: 'ai-chat', chat: null, items: [] });
-    hear({ kind: 'ai-chat', chat: 'new-1', items: [] });
+    expect(asked).toMatchObject({ kind: 'ai-start', agent: 'claude' });
+    expect(asked.request).toBeTruthy();
+    hear({ kind: 'ai-chat', chat: 'other', items: [] });
+    hear({ kind: 'ai-chat', request: asked.request, chat: 'new-1', items: [] });
 
     expect(await pending).toBe('new-1');
+    expect(sent[1]).toEqual({ kind: 'ai-send', text: 'make it blue', context: null, images: [], chat: 'new-1' });
   });
 });
 
@@ -486,5 +489,139 @@ describe('what the composer asks of the host', () => {
     hear({ kind: 'import-result', error: 'That conversation was not found.' });
 
     expect(await imported).toEqual({ error: 'That conversation was not found.' });
+  });
+});
+
+describe('a message the relay would refuse', () => {
+  it('says so in words and does not queue it for a resend', async () => {
+    const { link, sent } = fakeLink();
+    const kept: string[] = [];
+    const outbox = await Outbox.open({ load: async () => null, save: async (text) => void kept.push(text) }, () => 'm1');
+    const transport = new HostTransport({ ...link, acks: true, limit: 100 }, undefined, outbox);
+
+    await expect(transport.send('c1', 'x'.repeat(200))).rejects.toThrow(/too big.*1 MB/i);
+
+    expect(sent).toEqual([]);
+    expect(outbox.waiting()).toEqual([]);
+  });
+
+  it('sends a message that fits', async () => {
+    const { link, sent } = fakeLink();
+
+    await new HostTransport({ ...link, limit: 1000 }).send('c1', 'hi');
+
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('closing the link', () => {
+  it('closes the socket under it, as signing out must', () => {
+    const { link } = fakeLink();
+    let closed = 0;
+
+    new HostTransport({ ...link, close: () => void closed++ }).close();
+
+    expect(closed).toBe(1);
+  });
+});
+
+describe('starting a chat with an agent of the team or a provider', () => {
+  it('starts a team agent on its own provider', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).start('check the grid', { provider: 'codex', slug: 'designer' });
+
+    expect(sent[0]).toMatchObject({ kind: 'ai-start', agent: 'codex', slug: 'designer' });
+    hear({ kind: 'ai-chat', request: sent[0].request, chat: 'new-2', items: [] });
+
+    expect(await pending).toBe('new-2');
+  });
+
+  it('starts a provider with no slug', () => {
+    const { link, sent } = fakeLink();
+    void new HostTransport(link).start('hi', { provider: 'gemini' });
+
+    expect(sent[0]).toMatchObject({ kind: 'ai-start', agent: 'gemini' });
+    expect(sent[0]).not.toHaveProperty('slug');
+  });
+});
+
+describe('the roster of agents', () => {
+  it('asks for the team and the providers and answers with both', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).roster();
+
+    expect(sent).toEqual([{ kind: 'agent-defs-list' }, { kind: 'ai-list' }]);
+    hear({ kind: 'ai-agents', agents: [{ id: 'claude', label: 'Claude Code', installed: true, install: 'npm i -g x', adapter: true }] });
+    hear({ kind: 'agent-defs', agents: [{ slug: 'designer', name: 'Designer', role: 'UI', provider: 'claude', face: 'wide', state: 'hidden' }] });
+
+    expect(await pending).toEqual({
+      team: [{ slug: 'designer', name: 'Designer', role: 'UI', provider: 'claude', face: 'wide', color: undefined, state: 'hidden' }],
+      providers: [{ id: 'claude', label: 'Claude Code', installed: true, install: 'npm i -g x' }]
+    });
+  });
+
+  it('sets the state of a team agent', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).setAgentState('designer', 'off' as never);
+
+    expect(sent).toEqual([{ kind: 'agent-state-set', slug: 'designer', state: 'off' }]);
+  });
+});
+
+describe('the approvals policy', () => {
+  it('follows the policy the host reports and saves a change as ai-policy', async () => {
+    const { link, sent, hear } = fakeLink();
+    const seen: string[] = [];
+    const transport = new HostTransport(link);
+    transport.policy((policy) => seen.push(policy));
+    hear({ kind: 'ai-policy', policy: 'edits' });
+    await transport.setPolicy('auto');
+
+    expect(seen).toEqual(['edits']);
+    expect(sent).toEqual([{ kind: 'ai-list' }, { kind: 'ai-policy', policy: 'auto' }]);
+  });
+});
+
+describe('the model, effort and mode of a chat', () => {
+  const configs = [{ id: 'model', name: 'Model', category: 'model', current: 'opus', values: [{ id: 'opus', name: 'Opus 5.6', description: '' }] }];
+
+  it('reads them from the chat the host opens and from later config events', () => {
+    const { link, hear } = fakeLink();
+    const seen: any[] = [];
+    new HostTransport(link).setup('c1', (setup) => seen.push(setup));
+    hear({ kind: 'ai-chat', chat: 'c1', agent: 'claude', configs, modes: [{ id: 'plan', name: 'Plan', description: '' }], mode: 'plan', items: [], upgrade: { phase: 'offered', to: { id: 'opus', name: 'Opus 5.6' } } });
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'config', options: [] } });
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'modes', available: [], current: 'x' } });
+    hear({ kind: 'ai-upgrade', chat: 'c1', upgrade: { phase: 'waiting', to: { id: 'opus', name: 'Opus 5.6' } } });
+    hear({ kind: 'ai-chat', chat: 'other', configs: [], items: [] });
+
+    expect(seen).toEqual([
+      { provider: 'claude', configs, modes: [{ id: 'plan', name: 'Plan', description: '' }], mode: 'plan', upgrade: { phase: 'offered', to: { id: 'opus', name: 'Opus 5.6' } } },
+      { configs: [] },
+      { modes: [], mode: 'x' },
+      { upgrade: { phase: 'waiting', to: { id: 'opus', name: 'Opus 5.6' } } }
+    ]);
+  });
+
+  it('changes the model, the mode and switches to the newer model', async () => {
+    const { link, sent } = fakeLink();
+    const transport = new HostTransport(link);
+    await transport.setConfig('c1', 'model', 'haiku');
+    await transport.setMode('c1', 'plan');
+    await transport.upgrade('c1');
+
+    expect(sent).toEqual([
+      { kind: 'ai-config', id: 'model', value: 'haiku', chat: 'c1' },
+      { kind: 'ai-mode', id: 'plan', chat: 'c1' },
+      { kind: 'ai-upgrade-switch', chat: 'c1' }
+    ]);
+  });
+
+  it('lists the team slug, queue and parent of each chat', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).listThreads();
+    hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: 'designer', parent: 'p', queued: 2, title: 'T', updatedAt: 1, running: true }] });
+
+    expect((await pending)[0]).toMatchObject({ slug: 'designer', parent: 'p', queued: 2 });
   });
 });

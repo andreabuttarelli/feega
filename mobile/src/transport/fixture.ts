@@ -1,21 +1,28 @@
 import { Look, pageUrl } from './fixture-pages';
 import {
+  AgentState,
+  ConfigCategory,
   EventKind,
   ItemKind,
   PeerKind,
   ProposalState,
   Route,
   ToolState,
+  UpgradePhase,
   Verdict,
   type Attach,
   type BoardRef,
+  type ChatSetup,
   type Imported,
   type Item,
   type Proposal,
   type Queued,
+  type Roster,
   type Session,
   SessionSource,
+  type StartTarget,
   type Subagent,
+  type TeamAgent,
   type Thread,
   type ThreadEvent,
   type Transport,
@@ -103,6 +110,46 @@ const PROPOSALS: Proposal[] = [
   }
 ];
 
+const TEAM: TeamAgent[] = [
+  { slug: 'designer', name: 'Designer', role: 'Leads the team: UI, UX, copy, accessibility', provider: 'claude' },
+  { slug: 'developer', name: 'Developer', role: 'Builds and fixes what the page needs', provider: 'claude' },
+  { slug: 'seo-geo', name: 'SEO & GEO', role: 'Search and AI answers', provider: 'claude' },
+  { slug: 'growth', name: 'Growth', role: 'Pricing, onboarding, funnels', provider: 'codex' }
+];
+
+const PROVIDERS = [
+  { id: 'claude', label: 'Claude Code', installed: true, install: 'npm i -g @anthropic-ai/claude-code' },
+  { id: 'codex', label: 'Codex', installed: true, install: 'npm i -g @openai/codex' },
+  { id: 'gemini', label: 'Gemini CLI', installed: true, install: 'npm i -g @google/gemini-cli' },
+  { id: 'opencode', label: 'OpenCode', installed: false, install: 'npm i -g opencode-ai' }
+];
+
+const CLAUDE_MODELS = [
+  { id: 'default', name: 'Default (recommended)', description: 'Opus 5.5' },
+  { id: 'opus', name: 'Opus 5.6', description: '' },
+  { id: 'claude-opus-5-5', name: 'Opus 5.5', description: '' },
+  { id: 'fable', name: 'Fable 5.2', description: '' },
+  { id: 'sonnet', name: 'Sonnet 5.6', description: '' },
+  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', description: '' },
+  { id: 'haiku', name: 'Haiku 5.5', description: '' }
+];
+
+const EFFORTS = ['low', 'medium', 'high'].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), description: '' }));
+
+const claudeSetup = (): ChatSetup => ({
+  provider: 'claude',
+  configs: [
+    { id: 'model', name: 'Model', category: ConfigCategory.Model, current: 'claude-opus-5-5', values: CLAUDE_MODELS },
+    { id: 'effort', name: 'Effort', category: ConfigCategory.Effort, current: 'medium', values: EFFORTS }
+  ],
+  modes: [
+    { id: 'default', name: 'Ask before edits', description: '' },
+    { id: 'plan', name: 'Plan', description: '' }
+  ],
+  mode: 'default',
+  upgrade: { phase: UpgradePhase.Offered, to: { id: 'opus', name: 'Opus 5.6' } }
+});
+
 const GRID_BEFORE = '.grid {\n  display: flex;\n  gap: 8px;\n}';
 const GRID_AFTER = '.grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 16px;\n}';
 
@@ -175,6 +222,11 @@ export class FixtureTransport implements Transport {
   private queues = new Map<string, Queued[]>();
   private counted = 0;
   private subagentWatchers = new Set<(rows: Subagent[]) => void>();
+  private states = new Map<string, AgentState>();
+  private stance = 'ask';
+  private stancers = new Set<(policy: string) => void>();
+  private setups = new Map<string, ChatSetup>();
+  private setuppers = new Map<string, Set<(setup: Partial<ChatSetup>) => void>>();
 
   async listThreads(): Promise<Thread[]> {
     return THREADS;
@@ -230,10 +282,71 @@ export class FixtureTransport implements Transport {
     this.reply(threadId, next.text);
   }
 
-  async start(text: string, attach?: Attach): Promise<string> {
+  async start(text: string, _target?: StartTarget, attach?: Attach): Promise<string> {
     await this.send('pricing', text, attach);
 
     return 'pricing';
+  }
+
+  async roster(): Promise<Roster> {
+    return { team: TEAM.map((agent) => ({ ...agent, state: this.states.get(agent.slug) ?? AgentState.Active })), providers: PROVIDERS };
+  }
+
+  async setAgentState(slug: string, state: AgentState): Promise<void> {
+    this.states.set(slug, state);
+  }
+
+  policy(onChange: (policy: string) => void): Unsubscribe {
+    this.stancers.add(onChange);
+    onChange(this.stance);
+
+    return () => {
+      this.stancers.delete(onChange);
+    };
+  }
+
+  async setPolicy(policy: string): Promise<void> {
+    this.stance = policy;
+    this.stancers.forEach((listen) => listen(policy));
+  }
+
+  setup(threadId: string, onChange: (setup: Partial<ChatSetup>) => void): Unsubscribe {
+    const set = this.setuppers.get(threadId) ?? new Set();
+    set.add(onChange);
+    this.setuppers.set(threadId, set);
+    onChange(this.setupOf(threadId));
+
+    return () => {
+      set.delete(onChange);
+    };
+  }
+
+  async setConfig(threadId: string, config: string, value: string): Promise<void> {
+    const now = this.setupOf(threadId);
+    const configs = now.configs.map((each) => (each.id === config ? { ...each, current: value } : each));
+    this.update(threadId, { configs });
+  }
+
+  async setMode(threadId: string, mode: string): Promise<void> {
+    this.update(threadId, { mode });
+  }
+
+  async upgrade(threadId: string): Promise<void> {
+    const now = this.setupOf(threadId);
+    const configs = now.configs.map((each) => (each.category === ConfigCategory.Model ? { ...each, current: now.upgrade.to?.id ?? each.current } : each));
+    this.update(threadId, { configs, upgrade: { phase: UpgradePhase.Done } });
+  }
+
+  private setupOf(threadId: string): ChatSetup {
+    const found = this.setups.get(threadId) ?? claudeSetup();
+    this.setups.set(threadId, found);
+
+    return found;
+  }
+
+  private update(threadId: string, change: Partial<ChatSetup>): void {
+    this.setups.set(threadId, { ...this.setupOf(threadId), ...change });
+    this.setuppers.get(threadId)?.forEach((listen) => listen(change));
   }
 
   async proposals(): Promise<Proposal[]> {

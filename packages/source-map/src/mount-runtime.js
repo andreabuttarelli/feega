@@ -1,7 +1,7 @@
 import { CANVAS_CSS, CANVAS_ID } from './focus.js';
 import { gridOf } from './variant-grid.js';
 import { measureFrame } from './frame-facts.js';
-import { CELL_ATTR, INDEX_ATTR, NAME_INK, NAME_PX, ROW_CSS, cellRects, rowOf } from './variant-row.js';
+import { CELL_ATTR, INDEX_ATTR, NAME_INK, NAME_PX, ROW_CSS, cellRects, rowExtent, rowOf } from './variant-row.js';
 
 import { DATE_MARK, FUNCTION_MARK, JSX_MARK, MOUNT_CONTROLS, MOUNT_FACTS, MOUNT_MEASURE, MOUNT_PROPS, MOUNT_STATUS, Status, TEXT_MARK } from './mount-protocol.js';
 
@@ -54,9 +54,18 @@ function fillsWidth(win, container) {
   });
 }
 
+const TRANSPARENT_PAINT = /^rgba\(.*,\s*0\)$|^transparent$/;
+
+function backdropOf(win) {
+  const paints = [win.document.documentElement, win.document.body].filter(Boolean).map((el) => win.getComputedStyle(el).backgroundColor);
+
+  return paints.find((paint) => paint && !TRANSPARENT_PAINT.test(paint)) ?? null;
+}
+
 export function runMount({ Target, name, file, props, controlsUrl, win = window, render, giveUpMs = GIVE_UP_MS }) {
   const doc = win.document;
   const container = doc.getElementById('root');
+  const backdrop = backdropOf(win);
   const style = doc.createElement('style');
   style.id = CANVAS_ID;
   const fits = new URLSearchParams(win.location.search).has(FIT_PARAM);
@@ -114,11 +123,22 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
     const box = container.getBoundingClientRect();
     const padding = fits ? FIT_PADDING_PX * 2 : 0;
     const cells = current.row ? cellRects(container) : [];
-    const width = cells.length > 0 ? Math.max(0, ...cells.map((cell) => cell.x + cell.width)) : box.width;
-    const height = cells.length > 0 ? Math.max(0, ...cells.map((cell) => cell.y + cell.height)) : box.height;
-    post({ status: Status.Ready, name, file, controls: lastControls, props: current.props, size: { width: Math.ceil(width) + padding, height: Math.ceil(height) + padding }, ...(current.row && { cells, rev: current.row.rev }) });
+    const extent = cells.length > 0 ? rowExtent(container) : null;
+    const width = extent ? extent.right - box.left : box.width;
+    const height = extent ? extent.bottom - box.top : box.height;
+    post({ status: Status.Ready, name, file, controls: lastControls, props: current.props, size: { width: Math.ceil(width) + padding, height: Math.ceil(height) + padding }, ...(backdrop && { backdrop }), ...(current.row && { cells, rev: current.row.rev }) });
   };
   const reportAfterRedraw = () => ready && win.setTimeout(reportReady, SETTLE_MS);
+  const watchRow = () => {
+    if (!current.row || !win.ResizeObserver) {
+      return;
+    }
+    const watcher = new win.ResizeObserver(reportAfterRedraw);
+    watcher.observe(container);
+    win.document.fonts?.ready.then(reportAfterRedraw);
+    return watcher;
+  };
+  current.row && win.addEventListener('resize', reportAfterRedraw);
   const settle = async () => {
     if (rendersNothing(container)) {
       if (Date.now() - started < giveUpMs) {
@@ -131,6 +151,7 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
     lastControls = await askedControls();
     ready = true;
     reportReady();
+    watchRow();
   };
   win.setTimeout(settle, SETTLE_MS);
 }

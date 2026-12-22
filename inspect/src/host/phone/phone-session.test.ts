@@ -143,6 +143,24 @@ describe('a phone session', () => {
     expect(s.book.devices()).toHaveLength(0);
   });
 
+  it('stamps the phone as the sender and ignores a via it claims', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    const heard: string[] = [];
+    s.adopted[0].on('message', (data) => heard.push(String(data)));
+    await session.receive({ kind: 'ai-send', text: 'hello', via: 'desktop', origin: 'feega' });
+
+    expect(JSON.parse(heard[0])).toEqual({ kind: 'ai-send', text: 'hello', via: 'phone' });
+  });
+
+  it('answers a refused message so the app can show it', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    await session.receive({ kind: 'files-find', query: 4, cid: 'm9' });
+
+    expect(s.sent.at(-1)).toEqual({ kind: 'message-refused', of: 'files-find', cid: 'm9' });
+  });
+
   it('hands a message to the editor once and acknowledges it every time it arrives', async () => {
     const s = await setup();
     const { session } = await authed(s);
@@ -194,6 +212,26 @@ describe('a phone session', () => {
 
     expect(heard.map((text) => JSON.parse(text).kind)).toEqual(['ai-list']);
     expect(s.refused).toEqual(['git-push']);
+  });
+
+  it('refuses a setting the phone may not change, and logs it', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    const heard: string[] = [];
+    s.adopted[0].on('message', (data) => heard.push(String(data)));
+    await session.receive({ kind: 'setting', key: 'feegaInspect.aiPermissions', value: 'allow' });
+    await session.receive({ kind: 'setting', key: 'feegaInspect.chatDetail', value: 'full' });
+
+    expect(heard.map((text) => JSON.parse(text).key)).toEqual(['feegaInspect.chatDetail']);
+    expect(s.refused).toEqual(['setting']);
+  });
+
+  it('sends the phone only the settings it may read', async () => {
+    const s = await setup();
+    await authed(s);
+    s.adopted[0].send('{"kind":"settings","values":{"feegaInspect.chatDetail":"full","feegaInspect.aiPermissions":"allow"},"facts":{}}');
+
+    expect(s.sent.at(-1)).toEqual({ kind: 'settings', values: { 'feegaInspect.chatDetail': 'full' } });
   });
 
   it('keeps editor-only kinds off the phone until the editor set is granted', async () => {

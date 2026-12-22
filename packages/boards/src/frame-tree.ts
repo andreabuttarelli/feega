@@ -22,7 +22,7 @@ export type Tree = { ok: true; rows: Row[] } | { ok: false; reason: string };
 
 type Node = { type?: string; [key: string]: any };
 
-type Facts = { tag: string; attrs: Map<string, string>; texts: string[]; style: Map<string, string> };
+export type Facts = { tag: string; attrs: Map<string, string>; texts: string[]; style: Map<string, string> };
 
 type Reading = { file: string; icons: Map<string, string>; components: Map<string, Node>; open: Set<string> };
 
@@ -102,22 +102,22 @@ const elementOf = ({ tag, attrs, texts, style }: Facts) => ({
   ownerDocument: { defaultView: { getComputedStyle: () => ({ display: style.get('display') ?? DEFAULT_DISPLAY, flexDirection: style.get('flexDirection') ?? '' }) } }
 });
 
-function rowOf(facts: Facts, opening: Node, children: Row[], file: string): Row {
-  const { start } = opening.loc;
-
+export function rowAt(facts: Facts, at: { line: number; col: number }, children: Row[], file: string): Row {
   return {
     name: layerName(elementOf(facts)),
     tag: facts.tag,
     display: facts.style.get('display') ?? DEFAULT_DISPLAY,
     direction: facts.style.get('flexDirection') ?? DEFAULT_DIRECTION,
     position: facts.style.get('position') ?? DEFAULT_POSITION,
-    source: { file, line: start.line, col: start.column + 1 },
+    source: { file, ...at },
     component: false,
     count: 1,
     instance: 0,
     children
   };
 }
+
+const rowOf = (facts: Facts, opening: Node, children: Row[], file: string): Row => rowAt(facts, { line: opening.loc.start.line, col: opening.loc.start.column + 1 }, children, file);
 
 const hostTagOf = (name: Node): string | null => {
   if (name.type === 'JSXIdentifier' && HOST_TAG.test(name.name)) {
@@ -231,12 +231,14 @@ export type Stamped = Tree & { stamp: string };
 
 const cache = new Map<string, { code: string; read: Stamped }>();
 
-export function stampedTree(code: string, file: string, exportName = ''): Stamped {
+export type Reader = (code: string, file: string, exportName: string) => Tree;
+
+export function stampedTree(code: string, file: string, exportName = '', reader: Reader = readTree): Stamped {
   const hit = cache.get(`${file}#${exportName}`);
   if (hit?.code === code) {
     return hit.read;
   }
-  const read = { ...readTree(code, file, exportName), stamp: createHash('sha1').update(code).digest('hex') };
+  const read = { ...reader(code, file, exportName), stamp: createHash('sha1').update(code).digest('hex') };
   cache.set(`${file}#${exportName}`, { code, read });
 
   return read;

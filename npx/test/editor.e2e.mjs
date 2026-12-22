@@ -28,7 +28,10 @@ writeFileSync(SETTINGS, JSON.stringify({ 'feegaInspect.autoReplayFlows': false }
 const ONBOARDING_MS = 3000;
 const COLOUR = '#0078d4';
 const DESIGN_LOCK_MS = 3000;
+const DESIGN_CLICK_MS = 5000;
 const DESIGN_FRAMES_MS = 20_000;
+const UNDO_WAIT_MS = 15_000;
+const UNDO_POLL_MS = 250;
 
 let appPort = 0;
 const STOP_MS = 20_000;
@@ -83,10 +86,13 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   await page.goto(url);
   const frame = pageFrame(page);
-  await page.getByTestId('design-mode').click({ force: true });
+  await page.getByTestId('design-mode').click({ timeout: DESIGN_CLICK_MS }).catch(async () => {
+    await skipOnboarding(page);
+    await page.getByTestId('design-mode').click();
+  });
   await page.waitForTimeout(DESIGN_LOCK_MS);
   assert.equal(await page.getByTestId('design-mode').getAttribute('aria-checked'), 'true', 'Design stays picked when it is clicked right after the load');
-  await page.locator('[data-testid=pages-canvas] iframe').first().waitFor({ timeout: DESIGN_FRAMES_MS });
+  await page.locator('[data-testid=pages-canvas] iframe').first().waitFor({ state: 'attached', timeout: DESIGN_FRAMES_MS });
   await openDesign(page);
   await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
@@ -94,9 +100,14 @@ try {
   await page.getByRole('alertdialog').waitFor({ state: 'detached' });
   await shot(page, '1-open');
 
+  await page.locator('[data-testid=pages-canvas] iframe[data-ready="true"]').first().waitFor({ timeout: READY_MS });
   await frame.locator('h1').first().click();
   const field = page.locator('[data-row="text-fill-0"] input[aria-label="Fill hex"]');
-  await field.waitFor();
+  await field.waitFor().catch(async (error) => {
+    await shot(page, '2-field-missing');
+    const rows = await page.locator('[data-row]').evaluateAll((els) => els.map((el) => el.getAttribute('data-row')));
+    throw new Error(`${error.message.split('\n')[0]}; rows: ${rows.join(',')}`);
+  });
   await shot(page, '2-selected');
   assert.deepEqual(changedFiles(), [], 'the app starts clean');
 
@@ -112,7 +123,9 @@ try {
   assert.ok(written, `the colour is written to ${changed.join(', ')}:\n${added.join('\n')}`);
 
   await undo(page);
-  await page.waitForTimeout(1500);
+  for (let waited = 0; waited < UNDO_WAIT_MS && changedFiles().length; waited += UNDO_POLL_MS) {
+    await page.waitForTimeout(UNDO_POLL_MS);
+  }
   assert.deepEqual(changedFiles(), [], 'undo restores the file');
   restore = null;
   console.log(`FEEGA_NPX_E2E_OK ${changed.join(',')} ${written.trim()}`);

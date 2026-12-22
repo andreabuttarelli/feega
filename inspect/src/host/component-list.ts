@@ -5,6 +5,7 @@ import { nameOf } from './impact';
 import { scanProject } from './project-scan';
 import { componentNames } from './usages';
 import { examplesOf, type ComponentExample } from './component-examples';
+import { Scopes } from './module-scope';
 
 export type ComponentRow = { name: string; file: string; folder: string; uses: number; examples: ComponentExample[] };
 
@@ -58,7 +59,9 @@ export async function scanComponents(appRoot: string, usersOf: (file: string) =>
   }
   const rows = found.map(({ name, file }) => ({ name, file, folder: folderOf(file), uses: users.get(file)?.length ?? 0, examples: [] as ComponentExample[] }));
 
-  return { rows: rows.sort(byFolderThenName), examplesOf: (row) => examplesOf(appRoot, row.name, users.get(row.file) ?? []) };
+  const scopes = new Scopes(appRoot);
+
+  return { rows: rows.sort(byFolderThenName), examplesOf: (row) => examplesOf(appRoot, row.name, users.get(row.file) ?? [], scopes) };
 }
 
 export async function listComponents(appRoot: string, usersOf: (file: string) => Promise<string[]>): Promise<ComponentRow[]> {

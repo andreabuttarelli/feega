@@ -9,10 +9,16 @@
   import { Ask } from './compare-ask';
   import { diffPixels, type Raster } from './pixel-diff';
   import { previewOf, trees } from './worktree-panel.svelte';
+  import { componentUrlOf, inScope, missingOn } from './compare-component';
+  import { statusOf } from './canvas-card';
+  import { EMPTY_ENV, type PropEnv } from './prop-env';
+  import type { PropControl, PropValue } from './prop-controls';
+  import { shownControls } from './prop-widgets';
+  import PropRow from './PropRow.svelte';
   import { Side, SideKind, choicesOf, discardable, kindOf, mergeOf, reviewOf, swapped } from './compare-sides';
   import { BranchOutcome, LOCATION, MergeMode, PreviewState, SCROLL_AT, SCROLL_SYNC, SCROLL_TO, ToHost, type TreeRow } from '../messages';
 
-  let { route, onclose }: { route: string; onclose: () => void } = $props();
+  let { route, onclose, env = EMPTY_ENV }: { route: string; onclose: () => void; env?: PropEnv } = $props();
 
   const SHOT_SCALE = 1;
   const SHOT_MAX_HEIGHT = 6000;
@@ -28,7 +34,15 @@
   const discardSides = $derived([target.base, target.tree].filter((row) => discardable(row, peekedPaths)));
   const choices = $derived(choicesOf(trees.view, peekedPaths));
 
+  const component = $derived(target.component);
+  const scopeOf = (row: TreeRow) => (row.path ? trees.scopes[row.path] : undefined);
+  const absent = (row: TreeRow) => component !== undefined && missingOn(scopeOf(row));
+  const files = $derived(review && component ? inScope(review.files, [scopeOf(target.base) ?? [], scopeOf(target.tree) ?? []]) : (review?.files ?? []));
+
   let shared = $state(trees.compare?.route ?? route);
+  let props = $state<Record<string, unknown>>(trees.compare?.component?.props ?? {});
+  let controls = $state<PropControl[] | null>(null);
+  let propsOpen = $state(false);
   let diffing = $state(false);
   let measuring = $state(false);
   let measured = $state<{ share: number; changed: number } | null>(null);
@@ -40,7 +54,16 @@
   let root: HTMLElement | undefined = $state();
   let overlay: HTMLCanvasElement | undefined = $state();
 
-  const urlOf = (base: string | null | undefined) => (base ? `${base.replace(/\/$/, '')}${shared}` : '');
+  const urlOf = (base: string | null | undefined) => (component ? componentUrlOf(base, component, props) : base ? `${base.replace(/\/$/, '')}${shared}` : '');
+
+  function setProps(next: Record<string, unknown>) {
+    props = next;
+  }
+
+  function change(name: string, value: PropValue | undefined) {
+    const { [name]: _gone, ...rest } = props;
+    props = value === undefined ? rest : { ...rest, [name]: value };
+  }
 
   const originOf = (frame: HTMLIFrameElement | undefined) => (frame?.src ? new URL(frame.src).origin : null);
 
@@ -71,6 +94,8 @@
   }
 
   function heard(event: MessageEvent) {
+    const status = statusOf(event.data);
+    status && status.kind !== 'failed' && status.controls && (controls = status.controls as unknown as PropControl[]);
     const twin = other(event.source as Window | null);
     if (!twin || !event.data) {
       return;
@@ -92,12 +117,17 @@
       window.removeEventListener('message', heard);
       peekedPaths.length > 0 && toHost({ kind: ToHost.TreeUnpeek, paths: peekedPaths });
       trees.peeked = {};
+      trees.scopes = {};
     };
   });
 
   $effect(() => {
     toHost({ kind: ToHost.TreeCompare, paths: [target.base.path!, target.tree.path!] });
     reading && toHost({ kind: ToHost.TreeReview, base: reading.base, path: reading.path });
+  });
+
+  $effect(() => {
+    component && toHost({ kind: ToHost.TreeScope, file: component.file, paths: [target.base.path!, target.tree.path!] });
   });
 
   const put = (side: Side, row: TreeRow) => (trees.compare = { ...trees.compare!, [side === Side.Base ? 'base' : 'tree']: row });
@@ -219,13 +249,32 @@
 <section class="compare" bind:this={root} data-testid="compare" aria-label="Compare worktrees">
   <header>
     <span class="title">Compare</span>
-    <label class="route">Route <input type="text" bind:value={shared} aria-label="Route" data-testid="compare-route" /></label>
+    {#if component}
+      <span class="component-name" data-testid="compare-component">{component.name}</span>
+      {#if component.variants.length > 1}
+        <select class="props-pick" aria-label="Variant" data-testid="compare-variant" onchange={(e) => setProps(component.variants[Number(e.currentTarget.value)].props)}>
+          {#each component.variants as variant, index (index)}<option value={index} selected={JSON.stringify(variant.props) === JSON.stringify(props)}>{variant.label}</option>{/each}
+        </select>
+      {/if}
+      {#if controls}
+        <button type="button" class="chip" class:on={propsOpen} aria-expanded={propsOpen} data-testid="compare-props" onclick={() => (propsOpen = !propsOpen)}>Props</button>
+      {/if}
+    {:else}
+      <label class="route">Route <input type="text" bind:value={shared} aria-label="Route" data-testid="compare-route" /></label>
+    {/if}
     <button type="button" class="chip" class:on={diffing} disabled={measuring} data-testid="compare-diff" onclick={toggleDiff}>{measuring ? 'Measuring…' : diffing ? 'Hide pixel diff' : 'Pixel diff'}</button>
     {#if measured && diffing}<span class="stat" data-testid="compare-stat">{percent(measured.share)} of pixels changed</span>{/if}
     {#if diffError}<span class="stat err">{diffError}</span>{/if}
     <span class="grow"></span>
     <button type="button" class="icon" aria-label="Close compare" data-testid="compare-close" onclick={onclose}><X size={14} /></button>
   </header>
+  {#if component && controls && propsOpen}
+    <div class="props-panel" data-testid="compare-props-panel">
+      {#each shownControls(controls) as control (control.name)}
+        <PropRow {control} value={props[control.name]} {env} edited={control.name in props} onchange={(value) => change(control.name, value)} onreset={() => change(control.name, undefined)} />
+      {/each}
+    </div>
+  {/if}
   <div class="body">
     <div class="panes" class:hidden={diffing}>
       {#each [{ side: Side.Base, row: target.base, preview: basePreview }, { side: Side.Tree, row: target.tree, preview: treePreview }] as pane (pane.side)}
@@ -244,7 +293,9 @@
             </DropdownMenu.Root>
             <span>{kindOf(pane.row, peekedPaths)}</span>
           </div>
-          {#if waiting?.side === pane.side}
+          {#if absent(pane.row)}
+            <div class="wait" data-testid="compare-missing">{component?.name} does not exist in {pane.row.branch}.</div>
+          {:else if waiting?.side === pane.side}
             <div class="wait" data-testid="compare-wait">Preparing {waiting.branch}…</div>
           {:else if pending(pane.preview?.state)}
             <div class="wait" data-testid="compare-wait">{pane.preview?.state === PreviewState.Failed ? `Preview failed: ${pane.preview.reason}` : 'Starting preview…'}</div>
@@ -261,11 +312,11 @@
     </div>
     <div class="overlay" class:hidden={!diffing} data-testid="compare-overlay"><canvas bind:this={overlay}></canvas></div>
     <aside class="review" data-testid="compare-review">
-      <h3>Files changed</h3>
+      <h3>{component ? `Files of ${component.name}` : 'Files changed'}</h3>
       {#if review}
         <p class="meta">{review.ahead} ahead, {review.behind} behind {review.base}</p>
         <ul data-testid="compare-files">
-          {#each review.files as file (file.path)}
+          {#each files as file (file.path)}
             <li><span class="path">{file.path}</span><span class="add">{file.added === null ? 'bin' : `+${file.added}`}</span><span class="del">{file.removed === null ? '' : `-${file.removed}`}</span></li>
           {:else}
             <li class="none">No changes against {review.base}</li>
@@ -336,6 +387,37 @@
 
   .title {
     font-weight: 600;
+  }
+
+  .component-name {
+    font-family: ui-monospace, Menlo, monospace;
+    color: var(--ui-text-2);
+  }
+
+  .props-panel {
+    --label-w: 72px;
+    position: absolute;
+    top: 44px;
+    left: 12px;
+    z-index: 3;
+    width: 320px;
+    max-height: 60%;
+    overflow-y: auto;
+    padding: 8px 0;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, transparent), 0 4px 18px color-mix(in srgb, #000 16%, transparent);
+    font-size: var(--ui-text-sm);
+  }
+
+  .props-pick {
+    height: 24px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-xs);
   }
 
   .grow {

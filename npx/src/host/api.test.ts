@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROOF_HEADER } from '../../../packages/share-protocol/src/host-proof';
+import { OwnerReply } from '../../../inspect/src/host/share/owner-device';
 import { hostApi, Reply } from './api';
 
 const WEB = 'https://oh.feega.app/';
@@ -75,5 +76,47 @@ describe('hostApi.revoke', () => {
     expect(await host.revoke('bearer-1', 'abcdefghij')).toBe(true);
     expect(calls[0].url).toBe('https://oh.feega.app/api/v1/me/hosts/abcdefghij');
     expect(calls[0].init.method).toBe('DELETE');
+  });
+});
+
+describe('hostApi.owner', () => {
+  it('sends the proof header and the grant, and gives back who the server named', async () => {
+    const { host, calls } = api(() => reply(200, { userId: 'owner-1', grantId: 'g-1' }));
+
+    const answer = await host.owner('abcdefghij', 'proof-1', { grant: 'grant-1' });
+
+    expect(answer).toEqual({ reply: OwnerReply.Owner, userId: 'owner-1', grantId: 'g-1' });
+    expect(calls[0].url).toBe('https://oh.feega.app/api/v1/hosts/abcdefghij/owner');
+    expect((calls[0].init.headers as Record<string, string>)[PROOF_HEADER]).toBe('proof-1');
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ grant: 'grant-1' });
+  });
+
+  it('can ask about an account instead of a grant', async () => {
+    const { host, calls } = api(() => reply(200, { userId: 'owner-1' }));
+
+    expect(await host.owner('abcdefghij', 'p', { userId: 'owner-1' })).toEqual({ reply: OwnerReply.Owner, userId: 'owner-1' });
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ userId: 'owner-1' });
+  });
+
+  it('treats any refusal of the server as a refusal', async () => {
+    for (const status of [401, 403, 409, 410]) {
+      const { host } = api(() => reply(status, { error: 'x' }));
+
+      expect(await host.owner('abcdefghij', 'p', { grant: 'g' })).toEqual({ reply: OwnerReply.Refused });
+    }
+  });
+
+  it('tells an unreachable server from a refusal, so a bad network does not cut the owner at once', async () => {
+    const { host } = api(() => reply(503, {}));
+    const down = hostApi(WEB, (async () => Promise.reject(new Error('offline'))) as unknown as typeof fetch);
+
+    expect(await host.owner('abcdefghij', 'p', { userId: 'o' })).toEqual({ reply: OwnerReply.Unreachable });
+    expect(await down.owner('abcdefghij', 'p', { userId: 'o' })).toEqual({ reply: OwnerReply.Unreachable });
+  });
+
+  it('does not take a 200 with no account for an owner', async () => {
+    const { host } = api(() => reply(200, {}));
+
+    expect(await host.owner('abcdefghij', 'p', { grant: 'g' })).toEqual({ reply: OwnerReply.Refused });
   });
 });

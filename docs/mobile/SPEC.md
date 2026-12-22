@@ -53,7 +53,7 @@ One table row per connection kind (`ConnectionKind`):
 | Kind | Link opened by | Route | Status |
 |---|---|---|---|
 | `lan` | scan the QR code, `POST /pair {token}` for a session, then `ws://host:port/phone?session=` | host | working, host side merged (PR #3923) |
-| `remote` | `GET /api/v1/hosts` lists the account's own computers (kind `own`), `POST /api/v1/hosts/{id}/attach` returns a visitor ticket, the relay sets the visit cookie, socket `wss://{visitor origin}/feega-host` with that cookie | host | client code and tests done, untested against a live relay |
+| `remote` | `GET /api/v1/hosts` lists the account's own computers (kind `own`), `POST /api/v1/hosts/{id}/attach` returns a visitor ticket, the relay sets the visit cookie, socket `wss://{visitor origin}/feega-host` with that cookie | host | chat works for the owner's device: attach returns an `ownerGrant` for the owner only, sent as `owner-hello` inside the sealed channel and verified by the host. Proven against a local relay and a real `npx feega` (`relay/e2e/owner-chat.e2e.test.ts`). Not deployed |
 | `cloud` | same as `remote` for machines of kind `cloud` | cloud | same |
 
 No new `/api/v1/me` endpoint is needed: `/api/v1/hosts` already returns both kinds.
@@ -103,6 +103,6 @@ Sent by the server, because the host may be offline. No push before the registry
 ## Phases
 
 1. This PR: spec, scaffold, fixture transport, tests.
-2. Done: LAN pairing, real `HostTransport`, onboarding, login, connection picker, settings. Remote and Cloud need a live relay to be verified.
+2. Done: LAN pairing, real `HostTransport`, onboarding, login, connection picker, settings. Remote and Cloud chat for the owner: done and proven against a local relay (see PAIRING.md).
 3. Push.
 4. Voice input, share extension, Swipes badge.

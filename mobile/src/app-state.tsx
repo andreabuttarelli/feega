@@ -41,6 +41,7 @@ type Status = { state: LinkState; note: string };
 type Kept = { outbox: Outbox; snapshots: Snapshots };
 
 const NEW_ID_CHARS = 8;
+const NOT_OWNER = 'Chat from outside needs this computer to belong to this account and to run the latest Feega.';
 
 type AppState = {
   phase: Phase;
@@ -188,8 +189,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         }
 
         const ticket = await attachHost(current, hostId);
+        if (!ticket.ownerGrant) {
+          throw new Error(NOT_OWNER);
+        }
 
-        return relayLinkOf(ticket.url, webFetch);
+        return relayLinkOf(ticket.url, webFetch, ticket.ownerGrant);
       },
       link: (link) => relayLinkOf(link, webFetch),
       open: openSocket
@@ -271,7 +275,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     async (connection: Connection) => {
       setDemo(false);
       const id = idOf(connection);
-      const lan = isLan(connection) ? await keptFor(id) : null;
+      const lan = isTemporary(connection) ? null : await keptFor(id);
       const host = await connect(connection, ports(), lan?.outbox ?? null);
       const project = await linkedProject(connection);
       const transport = lan ? remembering(host, lan.snapshots) : host;
@@ -334,6 +338,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     })();
   }, [session]);
 
+  const leaveRemote = useCallback(() => {
+    linksNow.current.filter((link) => !isLan(link.connection)).forEach((link) => (dropped.current.add(link.id), link.host?.close()));
+    setLinks((current) => current.filter((link) => isLan(link.connection)));
+  }, []);
+
   const drop = useCallback(
     async (id: string) => {
       const closing = linksNow.current.find((link) => link.id === id);
@@ -342,6 +351,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (closing && isLan(closing.connection)) {
         closing.host?.leave();
         await forgetDeviceKey(persisted, closing.connection.computer.hostId);
+      }
+      if (closing && !isTemporary(closing.connection)) {
+        closing.host?.close();
         await chunked.removeItem(outboxKey(id));
         await chunked.removeItem(snapshotKey(id));
         kept.current.delete(id);
@@ -376,6 +388,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     })();
   }, [session]);
 
+  useEffect(() => {
+    session || leaveRemote();
+  }, [session]);
+
   const hub = useMemo(() => (links.length ? new Hub(links.map((link) => link.source)) : null), [links]);
 
   const value = useMemo<AppState>(
@@ -408,13 +424,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       signOut: async () => {
         setDemo(false);
         const staying = linksNow.current.filter((link) => isLan(link.connection));
-        setLinks(staying);
+        leaveRemote();
         setProject(null);
         await remember(staying);
         await supabase.auth.signOut();
       }
     }),
-    [phase, onboarded, session, demo, account, openChat, hub, links, status, project, api, use, pairWith, drop]
+    [phase, onboarded, session, demo, account, openChat, hub, links, status, project, api, use, pairWith, drop, leaveRemote]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

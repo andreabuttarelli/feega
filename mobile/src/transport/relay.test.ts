@@ -42,6 +42,13 @@ describe('attachHost', () => {
 
     expect(calls[0]).toMatchObject({ url: 'https://oh.feega.app/api/v1/hosts/h1/attach', method: 'POST' });
     expect(ticket.url).toContain('/__feega/auth');
+    expect(ticket.ownerGrant).toBeNull();
+  });
+
+  it('carries the owner grant when the account owns the computer', async () => {
+    const { send } = api({ '/api/v1/hosts/h1/attach': { url: 'https://s-h1.example.app/__feega/auth?token=t', ownerGrant: 'grant-1' } });
+
+    expect((await attachHost({ base: 'https://oh.feega.app', token: 'jwt', send }, 'h1')).ownerGrant).toBe('grant-1');
   });
 });
 
@@ -65,6 +72,16 @@ describe('relayLinkOf', () => {
     const target = await relayLinkOf(`https://abcdefghij.example.app/__feega/auth?token=t&next=%2F#hk=${key}`, send as never);
 
     expect(target.seal).toEqual({ hostKey: key, hostId: 'abcdefghij' });
+  });
+
+  it('asks to claim the computer with the grant, inside the sealed channel and never in the address', async () => {
+    const headers = new Headers({ 'set-cookie': 'feega_visit=abc123; Path=/' });
+    const send = async () => ({ ok: true, status: 302, headers, json: async () => ({}) });
+
+    const target = await relayLinkOf('https://abcdefghij.example.app/__feega/auth?token=t#hk=' + 'k'.repeat(43), send as never, 'grant-1');
+
+    expect(target.owner).toEqual({ grant: 'grant-1' });
+    expect(target.url).not.toContain('grant-1');
   });
 
   it('works for a relay you run, from the link feega relay token prints', async () => {

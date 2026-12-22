@@ -1,7 +1,7 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { answer, type Reply } from './files';
 import { ItemKind } from './model';
 
@@ -216,5 +216,190 @@ describe('component items', () => {
     const reply = await ok({ op: 'tree', board: board.id, id: item.id });
 
     expect(reply.tree).toEqual({ ok: true, rows: [], stamp: expect.any(String) });
+  });
+});
+
+describe('the folder of a board follows its title while the board is new', () => {
+  it('moves an empty board to the folder of its new name', async () => {
+    const board = (await ok({ op: 'create', title: 'Untitled board' })).board!;
+    const renamed = (await ok({ op: 'rename', board: board.id, title: 'Pricing redesign' })).board!;
+
+    expect(renamed).toMatchObject({ id: 'pricing-redesign', title: 'Pricing redesign' });
+    expect(readdirSync(join(root, '.feega/boards'))).toEqual(['pricing-redesign']);
+    expect((await ok({ op: 'list' })).boards![0]).toMatchObject({ id: 'pricing-redesign', title: 'Pricing redesign' });
+  });
+
+  it('numbers the folder when the name is taken', async () => {
+    await ok({ op: 'create', title: 'Pricing redesign' });
+    const board = (await ok({ op: 'create', title: 'Untitled board' })).board!;
+
+    expect((await ok({ op: 'rename', board: board.id, title: 'Pricing redesign' })).board!.id).toBe('pricing-redesign-2');
+  });
+
+  it('keeps the folder of a board that already has items, so links and other work do not break', async () => {
+    const board = (await ok({ op: 'create', title: 'Untitled board' })).board!;
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a', id: 'a' } });
+    const renamed = await ok({ op: 'rename', board: board.id, title: 'Pricing redesign' });
+
+    expect(renamed.board).toBeUndefined();
+    expect(readdirSync(join(root, '.feega/boards'))).toEqual(['untitled-board']);
+    expect((await ok({ op: 'list' })).boards![0]).toMatchObject({ id: 'untitled-board', title: 'Pricing redesign' });
+  });
+
+  it('keeps the folder of a board that was named on purpose and is renamed later', async () => {
+    const board = (await ok({ op: 'create', title: 'Pricing' })).board!;
+    const renamed = await ok({ op: 'rename', board: board.id, title: 'Pricing v2' });
+
+    expect(renamed.board).toBeUndefined();
+    expect(readdirSync(join(root, '.feega/boards'))).toEqual(['pricing']);
+  });
+});
+
+describe('frames in the framework of the project', () => {
+  const project = (deps: Record<string, string>) => {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ devDependencies: deps }));
+    symlinkSync(join(process.cwd(), 'node_modules'), join(root, 'node_modules'));
+  };
+
+  const SVELTE_FRAME = '<div style="width: 1080px; height: 1350px"><h1>Hi</h1></div>\n';
+
+  it('tells the list which frames the project can have', async () => {
+    project({ svelte: '5' });
+
+    expect((await ok({ op: 'list' })).frames).toEqual({ ok: true, flavor: 'svelte', ext: 'svelte' });
+  });
+
+  it('keeps a Svelte frame as a svelte file whatever extension was asked', async () => {
+    project({ svelte: '5' });
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME, id: 'poster', ext: 'tsx' } })).item!;
+
+    expect(item.source).toBe('poster.svelte');
+    expect(readFileSync(join(root, '.feega/boards/pricing/poster.svelte'), 'utf8')).toBe(SVELTE_FRAME);
+  });
+
+  it('keeps a Vue frame as a vue file', async () => {
+    project({ vue: '3' });
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: '<template><div style="width: 10px; height: 10px" /></template>', id: 'poster' } })).item!;
+
+    expect(item.source).toBe('poster.vue');
+  });
+
+  it('refuses React code in a Svelte project and names the framework', async () => {
+    project({ svelte: '5' });
+    const board = await created();
+    const reply = await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div />' } });
+
+    expect(reply).toMatchObject({ ok: false, reason: expect.stringContaining('Svelte') });
+  });
+
+  it('refuses to save React code over a Svelte frame', async () => {
+    project({ svelte: '5' });
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME, id: 'poster' } });
+
+    expect(await answer(root, { op: 'update', board: board.id, id: 'poster', patch: { content: 'export default () => <div />' } })).toMatchObject({ ok: false });
+  });
+
+  it('refuses a frame in a project that has no frames', async () => {
+    project({ astro: '5' });
+    const board = await created();
+
+    expect(await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME } })).toMatchObject({ ok: false, reason: expect.stringContaining('React, Svelte or Vue') });
+  });
+
+  it('reads the element tree of a Svelte frame from its file', async () => {
+    project({ svelte: '5' });
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME, id: 'poster' } });
+    const { tree } = await ok({ op: 'tree', board: board.id, id: 'poster' });
+
+    expect(tree!.ok && tree!.rows[0].children[0]).toMatchObject({ name: 'Hi', source: { file: '.feega/boards/pricing/poster.svelte', line: 1, col: 44 } });
+  });
+});
+
+describe('where new items land', () => {
+  it('never lands on top of an item, even at a spot the agent asked for', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a', id: 'a', x: 0, y: 0, w: 200, h: 100 } });
+
+    const { item } = await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# p', id: 'p', x: 50, y: 20, w: 300, h: 200 } });
+
+    expect(item!.x).toBe(240);
+    expect(item!.y).toBe(20);
+  });
+
+  it('lands next to the items it is asked to sit beside', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a', id: 'a', x: 0, y: 0, w: 200, h: 100 } });
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'b', id: 'b', x: 0, y: 300, w: 200, h: 100 } });
+
+    const { item } = await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# p', id: 'p', nextTo: ['a', 'b'], w: 300, h: 200 } });
+
+    expect([item!.x, item!.y]).toEqual([240, 0]);
+  });
+
+  it('refuses to sit beside an item that does not exist', async () => {
+    const board = await created();
+
+    const reply = await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# p', id: 'p', nextTo: ['ghost'] } });
+
+    expect(reply.ok).toBe(false);
+  });
+});
+
+describe('two processes on one board', () => {
+  const apart = async () => {
+    vi.resetModules();
+
+    return (await import('./files')).answer;
+  };
+
+  it('keeps every item when two processes add at once', async () => {
+    const board = await created();
+    const [one, two] = [await apart(), await apart()];
+    const adds = Array.from({ length: 12 }, (_, n) => (n % 2 ? two : one)(root, { op: 'add', board: board.id, item: { kind: ItemKind.Text, content: `t${n}`, id: `t${n}` } }));
+    await Promise.all(adds);
+
+    const [read] = (await ok({ op: 'list' })).boards!;
+    expect(read.items.map((item) => item.id).sort()).toEqual(Array.from({ length: 12 }, (_, n) => `t${n}`).sort());
+  });
+
+  it('keeps a move, an edit and a delete made by different processes', async () => {
+    const board = await created();
+    for (const id of ['a', 'b', 'c']) {
+      await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: id, id } });
+    }
+    const [one, two] = [await apart(), await apart()];
+    await Promise.all([one(root, { op: 'place', board: board.id, boxes: [{ id: 'a', x: 500, y: 500, w: 100, h: 100 }] }), two(root, { op: 'remove', board: board.id, ids: ['c'] }), one(root, { op: 'update', board: board.id, id: 'b', patch: { content: 'b!' } })]);
+
+    const [read] = (await ok({ op: 'list' })).boards!;
+    expect(read.items.map((item) => item.id)).toEqual(['a', 'b']);
+    expect(read.items[0].x).toBe(500);
+    expect(read.items[1].content).toBe('b!');
+  });
+
+  it('keeps both versions of a document edited on both sides', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# plan', id: 'plan' } });
+    await ok({ op: 'update', board: board.id, id: 'plan', patch: { content: '# plan by Claude' } });
+
+    const reply = await ok({ op: 'update', board: board.id, id: 'plan', patch: { content: '# plan by me', base: '# plan' } });
+
+    const [read] = (await ok({ op: 'list' })).boards!;
+    expect(reply.conflict).toBeTruthy();
+    expect(read.items.find((item) => item.id === 'plan')!.content).toBe('# plan by me');
+    expect(read.items.find((item) => item.id === reply.conflict)!.content).toBe('# plan by Claude');
+  });
+
+  it('writes without a conflict when the base is what is on disk', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# plan', id: 'plan' } });
+
+    const reply = await ok({ op: 'update', board: board.id, id: 'plan', patch: { content: '# plan 2', base: '# plan' } });
+
+    expect(reply.conflict).toBeUndefined();
+    expect((await ok({ op: 'list' })).boards![0].items).toHaveLength(1);
   });
 });

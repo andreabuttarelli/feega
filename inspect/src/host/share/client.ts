@@ -5,7 +5,7 @@ import { FrameType, bytesFrame, decodeFrame, emptyFrame, encodeFrame, jsonFrame,
 import { Asker, NO_ANSWER, UNKNOWN_QUESTION, isAskKind, type AskArgs } from '../../../../packages/share-protocol/src/ask';
 import { CLOUD_BASE } from '../cloud-api';
 import { SHARE_LANE } from '../feega-server';
-import { VISITOR_HEADER, decodeVisitor } from '../../../../packages/share-protocol/src/visitor';
+import { VISITOR_HEADER, decodeVisitor, isGuest } from '../../../../packages/share-protocol/src/visitor';
 import { ToHost, ToView } from '../../messages';
 import { authorOf } from '../content/content-role';
 import { editGate } from './gate';
@@ -18,6 +18,8 @@ import { peerHost, type HostPeer, type PeerHost } from './p2p/peer-host';
 import type { PeerRuntime } from './p2p/runtime';
 import { Transport } from './p2p/transport';
 import { appMessageAllowed } from './app-socket';
+import { phoneMayHear, phoneMaySay } from '../phone/phone-standing';
+import { CLOSE_POLICY, OWNER_MISSED_CHECKS, OWNER_RECHECK_MS, OwnerKind, OwnerRefusal, OwnerReply, deliveryLedger, grantLedger, type OwnerCheck } from './owner-device';
 import { Target, targetOfRequest, targetOfSocket } from './routes';
 import { openWire, sealedWire, type SealOptions, type Wire } from './sealed-wire';
 import { CONTEXT_HEADER, enroll } from './visitor-registry';
@@ -56,6 +58,8 @@ export type ShareClientOptions = {
   onTransport?: (transport: Transport) => void;
   sleep?: (ms: number) => Promise<void>;
   seal?: SealOptions;
+  owner?: OwnerCheck;
+  ownerRecheckMs?: number;
 };
 
 export type ShareClient = { ready: Promise<void>; appUrl: () => string | null; visitors: () => Present[]; kick: (userId: string) => void; setRole: (userId: string, role: VisitorRole) => void; close: () => void };
@@ -65,6 +69,12 @@ type Signal = { selection?: string; cursor?: Point; view?: ViewState };
 type Stream = { abort: () => void; visitor?: VisitorInfo; request?: ClientRequest };
 
 type Lane = { id: string; send: (frame: Frame) => void };
+
+type Seat = { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire; owner: boolean; promote: () => void; stopWatch: () => void };
+
+const PHONE_PING = 'phone-ping';
+const PHONE_PONG = 'phone-pong';
+const PHONE_ACK = 'phone-ack';
 
 const RELAY_LANE = 'relay';
 
@@ -86,15 +96,25 @@ const SIGNALS: Record<string, (at: unknown, known: Signal) => Signal> = {
   [ToHost.View]: (view, known) => ({ ...known, view: viewOf(view) ?? undefined })
 };
 
+const kindOf = (text: string): unknown => {
+  try {
+    return (JSON.parse(text) as { kind?: unknown }).kind;
+  } catch {
+    return undefined;
+  }
+};
+
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal } = options;
+  const { relayUrl, hostToken, ticket, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, ownerRecheckMs = OWNER_RECHECK_MS } = options;
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
   const streams = new Map<string, Stream>();
-  const sockets = new Map<string, { target: Target; visitor: VisitorInfo; forward: (payload: string | Buffer) => void; wire: Wire }>();
+  const sockets = new Map<string, Seat>();
+  const grants = grantLedger();
+  const deliveries = deliveryLedger();
   let relay: WebSocket | null = null;
   let present: Present[] = [];
   const peerLanes = new Map<string, Lane>();
@@ -144,12 +164,16 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     sendJson(lane, streamId, FrameType.Answer, answer);
   }
 
-  function viewFromLocal(lane: Lane, streamId: number, data: WebSocket.RawData, isBinary: boolean, target: Target, visitor: VisitorInfo, wire: Wire) {
+  const heardByOwner = (text: string): { text: string | null; appUrl?: string } => ({ text: phoneMayHear(kindOf(text)) ? text : null });
+
+  function viewFromLocal(lane: Lane, streamId: number, data: WebSocket.RawData, isBinary: boolean, seat: Seat) {
+    const { target, visitor, wire } = seat;
     if (isBinary) {
       lane.send(bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(data as Buffer)));
       return;
     }
-    const filtered = target === Target.Editor ? viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName) : { text: String(data), appUrl: undefined };
+    const seen = seat.owner ? heardByOwner(String(data)) : viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName);
+    const filtered: { text: string | null; appUrl?: string } = target === Target.Editor ? seen : { text: String(data) };
     filtered.appUrl && (app = new URL(filtered.appUrl));
     filtered.text !== null && wire.toVisitor(filtered.text, (text) => lane.send(textFrame(streamId, text)));
   }
@@ -181,12 +205,90 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     signalled();
   }
 
-  function guarded(lane: Lane, visitor: VisitorInfo, streamId: number, text: string, forward: (text: string) => void, wire: Wire) {
+  const toVisitor = (lane: Lane, streamId: number, seat: Seat, message: object) => seat.wire.toVisitor(JSON.stringify(message), (reply) => lane.send(textFrame(streamId, reply)));
+
+  const ownerRefusal = (seat: Seat, grant: unknown): OwnerRefusal | null => {
+    if (!owner) {
+      return OwnerRefusal.NotConfigured;
+    }
+    if (!seat.wire.sealed()) {
+      return OwnerRefusal.NotSealed;
+    }
+
+    if (isGuest(seat.visitor.userId)) {
+      return OwnerRefusal.Guest;
+    }
+
+    return typeof grant === 'string' && grant !== '' ? null : OwnerRefusal.NotTheOwner;
+  };
+
+  async function claimOwner(lane: Lane, streamId: number, seat: Seat, grant: unknown) {
+    const refuse = (reason: OwnerRefusal) => toVisitor(lane, streamId, seat, { kind: OwnerKind.Refused, reason });
+    const before = ownerRefusal(seat, grant);
+    if (before || !owner) {
+      return refuse(before ?? OwnerRefusal.NotConfigured);
+    }
+
+    const answer = await owner({ grant: grant as string }).catch(() => ({ reply: OwnerReply.Unreachable as const }));
+    if (answer.reply !== OwnerReply.Owner || answer.userId !== seat.visitor.userId) {
+      return refuse(OwnerRefusal.NotTheOwner);
+    }
+    if (!answer.grantId || !grants.firstUse(answer.grantId)) {
+      return refuse(OwnerRefusal.Replayed);
+    }
+    if (sockets.get(keyOf(lane, streamId)) !== seat) {
+      return;
+    }
+
+    seat.owner = true;
+    seat.promote();
+    watchOwner(lane, streamId, seat);
+    toVisitor(lane, streamId, seat, { kind: OwnerKind.Ready });
+  }
+
+  function watchOwner(lane: Lane, streamId: number, seat: Seat) {
+    let missed = 0;
+    const timer = setInterval(async () => {
+      const answer = await owner!({ userId: seat.visitor.userId }).catch(() => ({ reply: OwnerReply.Unreachable as const }));
+      missed = answer.reply === OwnerReply.Unreachable ? missed + 1 : 0;
+      const standing = answer.reply === OwnerReply.Owner && answer.userId === seat.visitor.userId;
+      const lost = answer.reply === OwnerReply.Unreachable ? missed >= OWNER_MISSED_CHECKS : !standing;
+      if (seat.owner && lost) {
+        sendJson(lane, streamId, FrameType.WsClose, { code: CLOSE_POLICY, reason: 'owner standing ended' } satisfies WsClose);
+        release(keyOf(lane, streamId));
+      }
+    }, ownerRecheckMs);
+    seat.stopWatch = () => clearInterval(timer);
+  }
+
+  function fromOwner(lane: Lane, streamId: number, seat: Seat, message: { kind?: string; cid?: unknown; [key: string]: unknown }) {
+    const { cid, ...editorMessage } = message;
+    if (message.kind === PHONE_PING) {
+      return toVisitor(lane, streamId, seat, { kind: PHONE_PONG });
+    }
+    if (!phoneMaySay(message.kind)) {
+      return;
+    }
+
+    const fresh = typeof cid !== 'string' || deliveries.firstDelivery(seat.visitor.userId, cid);
+    fresh && seat.forward(JSON.stringify(editorMessage));
+    typeof cid === 'string' && toVisitor(lane, streamId, seat, { kind: PHONE_ACK, cid });
+  }
+
+  function guarded(lane: Lane, seat: Seat, streamId: number, text: string) {
+    const { visitor, wire, forward } = seat;
     let message: { kind?: string; at?: unknown };
     try {
       message = JSON.parse(text) ?? {};
     } catch {
       return;
+    }
+    if (message.kind === OwnerKind.Hello) {
+      seat.owner || void claimOwner(lane, streamId, seat, (message as { grant?: unknown }).grant);
+      return;
+    }
+    if (seat.owner) {
+      return fromOwner(lane, streamId, seat, message);
     }
     const verdict = gate.check(visitor, message);
     if (verdict.ok && message.kind && Object.hasOwn(SIGNALS, message.kind)) {
@@ -220,8 +322,10 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const forward = (payload: string | Buffer) => (local.readyState === WebSocket.OPEN ? local.send(payload) : queued.push(payload));
     local.on('open', () => queued.splice(0).forEach((payload) => local.send(payload)));
     const wire = target === Target.Editor && seal ? sealedWire(seal) : openWire;
-    local.on('message', (data, isBinary) => viewFromLocal(lane, streamId, data, isBinary, target, visitor, wire));
+    const seat: Seat = { target, visitor, forward, wire, owner: false, promote: () => enrolled?.promote(), stopWatch: () => undefined };
+    local.on('message', (data, isBinary) => viewFromLocal(lane, streamId, data, isBinary, seat));
     local.on('close', (code) => {
+      seat.stopWatch();
       enrolled?.leave();
       const live = streams.delete(keyOf(lane, streamId));
       sockets.delete(keyOf(lane, streamId));
@@ -230,7 +334,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     });
     local.on('error', () => local.terminate());
     streams.set(keyOf(lane, streamId), { abort: () => local.terminate(), visitor });
-    sockets.set(keyOf(lane, streamId), { target, visitor, forward, wire });
+    sockets.set(keyOf(lane, streamId), seat);
   }
 
   function releaseIfGone(visitor: VisitorInfo) {
@@ -249,7 +353,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     const text = textOf(frame.payload) ?? '';
     if (socket.target === Target.Editor) {
       const reply = (line: string) => lane.send(textFrame(frame.streamId, line));
-      void socket.wire.fromVisitor(text, reply, (plain) => guarded(lane, socket.visitor, frame.streamId, plain, socket.forward, socket.wire));
+      void socket.wire.fromVisitor(text, reply, (plain) => guarded(lane, socket, frame.streamId, plain));
       return;
     }
     if (appMessageAllowed(text)) {
@@ -315,6 +419,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   function release(key: string) {
     const stream = streams.get(key);
+    sockets.get(key)?.stopWatch();
     streams.delete(key);
     sockets.delete(key);
     stream?.abort();

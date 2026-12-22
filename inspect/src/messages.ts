@@ -702,6 +702,7 @@ export enum ToHost {
   TreeWarm = 'tree-warm',
   TreePeek = 'tree-peek',
   TreeUnpeek = 'tree-unpeek',
+  TreeScope = 'tree-scope',
   EmailAnswer = 'email-answer'
 }
 
@@ -871,7 +872,7 @@ export type { SettingsSnapshot };
 
 export type ChangeRow = { project?: string; id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; by?: string; agent?: boolean; summary?: string; diffs?: FileDiff[]; blast?: Blast; shots?: boolean; text?: TextChange; review?: ReviewRow; was?: string; selector?: string; page?: string; viewport?: number };
 
-export type Prefs = { proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: { list: { slug: string; state: string; back: string; rect: { x: number; y: number; w: number; h: number }; dockWidth: number }[]; order: string[]; width?: number; preview?: boolean }; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number };
+export type Prefs = { boardsAt?: { open: string | null; views: Record<string, { scale: number; x: number; y: number }> }; proactive?: { day: string; runs?: Record<string, number>; keys: string[] }; size: string; custom: number | null; barClosed: boolean; flowsHintDismissed?: boolean; flowsView?: FlowsViewState; route?: string; barWidth?: number; leftWidth?: number; leftClosed?: boolean; cmsLeftClosed?: boolean; chatWindows?: { list: { slug: string; state: string; back: string; rect: { x: number; y: number; w: number; h: number }; dockWidth: number }[]; order: string[]; width?: number; preview?: boolean }; agentPinned?: boolean; agentDock?: string[]; agentUnread?: Record<string, number>; agentWidth?: number; overlayWidth?: number; starPromptDone?: boolean; cmsPreview?: Record<string, boolean>; gitOpen?: boolean; commentsSeenAt?: string; sectionsClosed?: string[]; problemSources?: string[]; problemsHidden?: boolean; editorMode?: string; componentFoldersClosed?: string[]; pageFolders?: string[]; examples?: Record<string, string[]>; chosenExamples?: Record<string, string>; components?: SavedComponents; layers?: Record<string, { hidden: string[]; locked: string[] }>; session?: LastSession; pageMode?: string; singleDevice?: string; singleWidth?: number };
 
 export type ChatRow = { id: string; agent: AcpId; slug: string | null; parent?: string | null; title: string; last?: string; updatedAt: number; running: boolean; waiting?: boolean; queued?: number; cwd?: string };
 
@@ -1045,6 +1046,7 @@ export enum ToView {
   ArtifactData = 'artifact-data',
   FileRefs = 'file-refs',
   FilesFound = 'files-found',
+  MessageRefused = 'message-refused',
   AiChats = 'ai-chats',
   ImportSessions = 'import-sessions',
   ImportResult = 'import-result',
@@ -1082,6 +1084,7 @@ export enum ToView {
   TreePreview = 'tree-preview',
   TreeActivity = 'tree-activity',
   TreePeeked = 'tree-peeked',
+  TreeScoped = 'tree-scoped',
   GitPr = 'git-pr',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
@@ -1475,6 +1478,7 @@ export type HostMessage =
   | { kind: ToHost.TreeWarm; paths: string[] }
   | { kind: ToHost.TreePeek; branch: string }
   | { kind: ToHost.TreeUnpeek; paths: string[] }
+  | { kind: ToHost.TreeScope; file: string; paths: string[] }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.VisualShots; change: number; before: string | null; after: string | null }
   | { kind: ToHost.VisualGet; change: number }
@@ -1620,6 +1624,7 @@ export type ViewMessage =
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
   | { kind: ToView.FilesFound; request: string | null; files: string[] }
+  | { kind: ToView.MessageRefused; of: string; reason: string }
   | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }
@@ -1658,6 +1663,7 @@ export type ViewMessage =
   | { kind: ToView.TreePreview; previews: TreePreview[] }
   | { kind: ToView.TreeActivity; activity: TreeActivity }
   | { kind: ToView.TreePeeked; peeked: TreePeeked }
+  | { kind: ToView.TreeScoped; file: string; scopes: Record<string, string[]> }
   | { kind: ToView.GitPr; view: PrView }
   | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade };
 

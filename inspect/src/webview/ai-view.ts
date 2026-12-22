@@ -4,6 +4,7 @@ import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
 import { ConfigCategory, RULES_OFF_MODES, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
+import { BOARD_CONTEXT_HEAD } from './board-context';
 
 export enum Dot {
   Grey = 'grey',
@@ -24,7 +25,18 @@ const STATUS: Record<AiState, Status> = {
 
 export const statusOf = (state: AiState): Status => STATUS[state];
 
-export const placeholderOf = (label: string | null): string => `Ask ${label ?? 'an agent'} about this element…`;
+const SELECTED_ITEM = /^- \S+ \(\w+\) "([^"]*)"/gm;
+
+function subjectOf(context: string | null): string {
+  if (!context?.startsWith(BOARD_CONTEXT_HEAD)) {
+    return 'this element';
+  }
+  const names = [...context.matchAll(SELECTED_ITEM)].map((one) => one[1]);
+
+  return names.length === 1 ? names[0] : 'this board';
+}
+
+export const placeholderOf = (label: string | null, context: string | null = null): string => `Ask ${label ?? 'an agent'} about ${subjectOf(context)}…`;
 
 const AGENT_PREFERENCE: string[] = ['claude', 'codex', 'opencode', 'gemini', 'antigravity', 'cursor', 'copilot', 'kimi'];
 

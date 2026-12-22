@@ -22,6 +22,13 @@ describe('finding project files for the phone', () => {
     expect((await findFiles(root, '')).sort()).toEqual(['README.md', 'src/Hero.tsx', 'src/pricing/Slider.tsx']);
   });
 
+  it('never lists secrets', async () => {
+    const root = await project(['.env', '.env.local', 'app/.env.production', 'keys/server.pem', '.ssh/id_rsa', '.aws/credentials', 'src/app.ts']);
+
+    expect(await findFiles(root, '')).toEqual(['src/app.ts']);
+    expect(await findFiles(root, 'env')).toEqual([]);
+  });
+
   it('leaves out dependencies, build output and version control', async () => {
     const root = await project(['node_modules/a/index.js', '.git/HEAD', 'dist/app.js', 'src/app.ts']);
 

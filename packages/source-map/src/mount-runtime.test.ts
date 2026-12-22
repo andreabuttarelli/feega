@@ -257,6 +257,56 @@ describe('a row of variants asked for in the address', () => {
     expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', rev: '', cells: [{ index: 0, label: 'Primary', x: 0, y: 0, width: 90, height: 40 }, { index: 1, label: 'Ghost', x: 100, y: 0, width: 90, height: 40 }] }));
   });
 
+  it('reports each variant where it sits in the page, not where it sits in the root', async () => {
+    const { start, win, posted, wait } = setup({
+      url: url(),
+      draw: (el) => {
+        el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"><span></span><i></i></div>';
+        const cell = el.children[0] as HTMLElement;
+        cell.getBoundingClientRect = () => ({ left: 56, top: 70, width: 90, height: 60 }) as DOMRect;
+        (cell.children[0] as HTMLElement).getBoundingClientRect = () => ({ left: 56, top: 70, width: 90, height: 40 }) as DOMRect;
+      }
+    });
+    win.document.getElementById('root')!.getBoundingClientRect = () => ({ left: 40, top: 50, width: 120, height: 80 }) as DOMRect;
+    start();
+    await wait(450);
+
+    expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', cells: [{ index: 0, label: 'Primary', x: 56, y: 70, width: 90, height: 40 }], size: { width: 106, height: 80 } }));
+  });
+
+  it('reports the variants again when the frame is resized, because the page recentres them', async () => {
+    const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"></div>') });
+    start();
+    await wait(450);
+    const before = posted.filter((message) => message.status === 'ready').length;
+    win.dispatchEvent(new (win as unknown as { Event: typeof Event }).Event('resize'));
+    await wait(450);
+
+    expect(posted.filter((message) => message.status === 'ready').length).toBe(before + 1);
+  });
+
+  it('reports the row again when a variant grows after it was drawn, so its name stays inside the item', async () => {
+    const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"></div>') });
+    const watchers: Array<() => void> = [];
+    Object.assign(win, { ResizeObserver: class { constructor(notify: () => void) { watchers.push(notify); } observe() {} } });
+    start();
+    await wait(450);
+    const before = posted.filter((message) => message.status === 'ready').length;
+    watchers.forEach((notify) => notify());
+    await wait(450);
+
+    expect(posted.filter((message) => message.status === 'ready').length).toBe(before + 1);
+  });
+
+  it('reports the background of the page so the editor can draw the component on it', async () => {
+    const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<b></b>') });
+    win.document.body.style.backgroundColor = 'rgb(11, 11, 16)';
+    start();
+    await wait(450);
+
+    expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', backdrop: 'rgb(11, 11, 16)' }));
+  });
+
   it('measures the whole row even when the page is narrower than the variants', async () => {
     const { start, win, posted, wait } = setup({
       url: url(),

@@ -243,6 +243,39 @@ try {
     assert.ok(sh(wb, 'status', '--porcelain').includes('src/App.tsx'), 'uncommitted work untouched');
     assert.ok(sh(root, 'branch', '--list', 'idea').includes('idea'), 'the branch is kept');
   }
+
+  if (STAGE >= 3) {
+    const textOf = (side: string) => compareFrame(side).locator('body').innerText({ timeout: 1000 }).catch(() => '');
+    await page.locator('[data-testid=components-tab]').click();
+    const row = page.locator('[data-testid=component-row][data-name=Showcase]');
+    await row.hover();
+    await page.locator('[data-testid=component-compare]').click();
+    await page.locator('[data-testid=compare-component]').waitFor();
+
+    await page.locator('[data-testid=compare-pane][data-side=base] [data-testid=compare-side-pick]').click();
+    await page.locator('[data-testid=compare-side-item][data-branch="main"]').click();
+    await page.locator('[data-testid=compare-pane][data-side=tree] [data-testid=compare-side-pick]').click();
+    await page.locator('[data-testid=compare-side-item][data-branch="feature-beta"]').click();
+    await until('Showcase alone in both versions', async () => (await textOf('base')).includes('Read more') && (await textOf('tree')).includes('See details'), 120_000);
+    assert.ok(!(await textOf('tree')).includes('Our plans'), 'the page is not mounted, only the component');
+
+    await page.waitForTimeout(1200);
+    const listed = await page.locator('[data-testid=compare-files] .path').allInnerTexts();
+    assert.deepEqual(listed, ['src/Showcase.tsx'], 'only the component file and what it imports');
+
+    await page.locator('[data-testid=compare-diff]').click();
+    await page.locator('[data-testid=compare-stat]').waitFor({ timeout: 100_000 });
+    await shot('10-component-pixel-diff');
+    await page.locator('[data-testid=compare-diff]').click();
+    await shot('11-component-side-by-side');
+
+    await page.locator('[data-testid=compare-props]').click();
+    await page.locator('[data-testid=compare-props-panel]').waitFor();
+    await shot('12-component-props');
+
+    await page.locator('[data-testid=compare-close]').click();
+    await page.locator('[data-testid=compare]').waitFor({ state: 'detached' });
+  }
   console.log('PASS');
 } catch (error) {
   console.error('FAIL', error);

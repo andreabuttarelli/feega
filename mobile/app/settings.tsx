@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
@@ -8,6 +9,7 @@ import { LinkState, STATE_LINE } from '../src/transport/reconnect';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
+import { AgentsSheet } from '../src/ui/AgentsSheet';
 
 const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
   [Reach.SignedOut]: 'Session expired, sign in again',
@@ -22,6 +24,7 @@ function Settings() {
   const router = useRouter();
   const { entitlement } = useBilling();
   const known = account?.reach === Reach.Ok ? account.account : null;
+  const [agents, setAgents] = useState(false);
 
   return (
     <View style={styles.screen}>
@@ -62,6 +65,8 @@ function Settings() {
       </View>
       {known && !entitlement?.pro ? <Button label="Upgrade" look={ButtonLook.Primary} onPress={() => router.push('/paywall')} /> : null}
       {known && entitlement?.pro ? <Button label="Manage your plan" look={ButtonLook.Quiet} onPress={() => router.push('/paywall')} /> : null}
+      {linked.length || demo ? <Button label="Agents" look={ButtonLook.Quiet} onPress={() => setAgents(true)} /> : null}
+      {agents ? <AgentsSheet onClose={() => setAgents(false)} /> : null}
       <Button label="Connect a computer" look={ButtonLook.Quiet} onPress={() => router.push('/connect')} />
       <Button label="Paste a pairing link" look={ButtonLook.Quiet} onPress={() => router.push({ pathname: '/connect', params: { paste: '1' } })} />
       <Button label={demo ? 'Leave the demo' : 'Sign out'} look={ButtonLook.Link} onPress={() => void signOut()} />

@@ -5,7 +5,7 @@ sidebar:
   order: 28
 ---
 
-A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail. The left bar lists your boards above their items.
+A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail (its tooltip reads "Flows and boards"). With no board yet, the left bar explains what a board is and offers New board. The left bar lists your boards above their items.
 
 There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bar above the canvas, fits all its items in view.
 
@@ -22,9 +22,13 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 
 Add an item from the bar above the canvas, or paste or drop onto the canvas: an image becomes an image, a link becomes a link, a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
 
+Feega reopens on the board you left, at the position and zoom you left it, in the mode you had selected.
+
+A new board's folder in `.feega/boards` follows its title until you add something to it. After that the folder keeps its name.
+
 ## Graphic frames
 
-The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a React component in a file of the board folder, rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build.
+The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a project of another framework the frame button is disabled and says why.
 
 Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to go back to the frame.
 
@@ -34,7 +38,7 @@ A new frame is named after its main heading. Double-click its row in the tree, o
 
 With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
 
-Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. Frames are React for now.
+Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
 
 ## Components
 
@@ -47,6 +51,10 @@ A component item shows one component of your app on its own, with its variants i
 - The tree lists the component, its variants, then the elements.
 
 Components use the same mount route as frames: React, Vue and Svelte. A component that needs a router, a theme or data renders as it does in the Components panel.
+
+## Arranging items
+
+Select two or more items and the bar under the add toolbar aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo.
 
 ## The layers tree
 
@@ -81,7 +89,7 @@ A board is a folder of files in the project:
   board.json        title and one line per item: id, kind, x, y, w, h, author, source
   text-k3j2ab.txt   the content of one text item
   doc-91hd0q.md     the content of one doc
-  frame4hjall.tsx   the code of one graphic frame
+  frame4hjall.tsx   the code of one graphic frame (.svelte or .vue in those projects)
   exports/          PNGs exported from frames
   link-ab12cd.json  url, title, site and picture of one link
   image-x82nq1.png  the image
@@ -89,7 +97,7 @@ A board is a folder of files in the project:
 
 Each item has its own content file, so two people or two agents editing different items never conflict. The layout is one line per item, so a merge stays readable. Commit `.feega/boards`: it is your team's board.
 
-An agent or a teammate that edits these files changes the open board within a second.
+An agent or a teammate that edits these files changes the open board within a second. The editor and an agent's tool lock the board while they write it, so changes made at the same moment all land. If an agent rewrites a text or doc while you are typing in it, your version stays in place and the agent's version is kept next to it as an item named "(other version)".
 
 ## App views
 
@@ -100,6 +108,7 @@ An app view is the running app on the board, in a specific state: a page on a de
 - **Use the app** lets you click inside the view like in Play. **Save this state** records the steps, and **Reset** goes back to the saved state.
 - The state lives in its own file under the board: route, device, scroll (the page and inner scrollers) and steps (click, fill, select, hover).
 - While a view replays its steps, the last picture stays on screen.
+- A view you have not selected, hovered or started using rests: its animations pause and its animation frames hold, so a board with nothing moving costs almost no CPU. It wakes the moment you touch it. Every view rests while you pan or zoom.
 - If a step cannot run because the app changed, the view names that step and keeps the last good picture.
 - A step that submits a form, or whose label deletes or pays, is never replayed by itself. The view stops before it and offers **Run it**.
 - Replay works with the `feega-source-map` plugin your project already has. On Vite projects Feega runs its own bridge in place of the plugin's, so there is nothing to update.
@@ -110,10 +119,10 @@ An app view is the running app on the board, in a specific state: a page on a de
 Agents work on boards through the `feega_boards` tool, with no editor needed for reading and writing:
 
 - `list` and `read` return the boards with every item, its position, size, author and content.
-- `create` makes a board. `add` puts a text, doc, link or image on it, at a position you choose or under the existing items. `update` changes content or position. `remove` deletes items and their files.
+- `create` makes a board. `add` puts a text, doc, link or image on it, at a position you choose, beside the items you name with `nextTo`, or under the existing items. A new item never lands on top of another one. `update` changes content or position. `remove` deletes items and their files.
 - Each view's last picture and layers are kept in the project's cache outside git, so a board shows its views at once after a restart. Double-click a view's name, on the canvas or in the layers tree, to rename it.
 - `add_view` and `update_view` create and change an app view: route, device (phone, tablet, laptop, desktop), scroll in pixels or to the element with a given text, steps and name. The answer names every step that is held back because it submits a form or deletes; a step that cannot run is named in the screenshot answer.
 - `component_add` puts a component on the board with its variants. `component_set` changes its variants or width.
 - `screenshot` opens a board, or one item, in the running editor and returns a picture of it. App views are drawn as they look in the editor, in their saved state.
 
-Items an agent adds show its name as the author. In a chat, a link to a board or to one item opens that board, with the item selected.
+Items an agent adds show its name as the author, and the answer gives a link to each. In a chat, a link to a board or to one item opens that board, with the item selected.

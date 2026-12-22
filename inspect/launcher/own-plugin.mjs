@@ -1,13 +1,12 @@
 const PROJECT_PLUGIN = 'feega-source-map';
 
-async function flat(entries) {
-  const resolved = await Promise.all([].concat(entries ?? []));
+export function dropProjectPlugin(editorPlugin) {
+  return {
+    name: 'feega-drop-project-bridge',
+    configResolved(config) {
+      const duplicates = config.plugins.filter((plugin) => plugin.name === PROJECT_PLUGIN && plugin !== editorPlugin);
 
-  return Array.isArray(resolved) && resolved.some(Array.isArray) ? flat(resolved.flat()) : resolved;
-}
-
-export async function withoutProjectPlugin(plugins) {
-  const all = await flat(plugins);
-
-  return all.filter((plugin) => plugin && plugin.name !== PROJECT_PLUGIN);
+      duplicates.forEach((plugin) => config.plugins.splice(config.plugins.indexOf(plugin), 1));
+    }
+  };
 }

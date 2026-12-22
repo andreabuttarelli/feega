@@ -50,8 +50,8 @@ export function ImportSheet({ onClose, onBack, onOpen }: Props) {
           {sessions.data.map((session) => (
             <SheetRow
               key={`${session.source}:${session.id}`}
-              icon={<Download size={16} color={color.text2} />}
-              label={session.title || SOURCE_LABEL[session.source]}
+              lead={<Download size={16} color={color.text2} />}
+              title={session.title || SOURCE_LABEL[session.source]}
               note={busy === session.id ? 'Importing…' : `${SOURCE_LABEL[session.source] ?? session.source} · ${session.count} messages · ${ageOf(session.at, Date.now())}`}
               onPress={() => busy === null && void pick(session)}
             />

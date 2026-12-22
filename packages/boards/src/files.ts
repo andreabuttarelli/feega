@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseComponent, type ComponentSpec } from './component';
-import { stampedTree, type Stamped } from './frame-tree';
+import { FrameFlavor, flavorOfFile, mismatchOf, supportOf, type FrameSupport } from './frame-flavor';
+import { stampedTree, type Reader, type Stamped } from './frame-tree';
+import { compilerOf, readSvelteTree, readVueTree, type SvelteCompiler, type VueCompiler } from './frame-tree-sfc';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { unfurl, type Fetch } from './unfurl';
-import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, isSafeId, nextSlot, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
+import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, clearSpot, isSafeId, nextSlot, nextToBox, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
 
-export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string };
+export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string; nextTo?: string[] };
 
-export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string };
+export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string; base?: string };
 
 export type Ask =
   | { op: 'list' }
@@ -25,7 +27,7 @@ export type Ask =
   | { op: 'tree'; board: string; id: string }
   | { op: 'export'; board: string; id: string; scale: number; png: string };
 
-export type Reply = { ok: true; boards?: Board[]; board?: Board; item?: Item; file?: string; tree?: Stamped; stamp?: string } | { ok: false; reason: string };
+export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; tree?: Stamped; stamp?: string; conflict?: string } | { ok: false; reason: string };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
@@ -51,8 +53,42 @@ const writeAtomic = async (file: string, data: string | Buffer) => {
 
 const queues = new Map<string, Promise<unknown>>();
 
-function serial<T>(key: string, run: () => Promise<T>): Promise<T> {
-  const next = (queues.get(key) ?? Promise.resolve()).then(run, run);
+const LOCK_RETRY_MS = 10;
+const LOCK_STALE_MS = 15_000;
+const LOCK_GIVE_UP_MS = 30_000;
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function withLock<T>(lock: string, run: () => Promise<T>): Promise<T> {
+  await mkdir(join(lock, '..'), { recursive: true });
+  const since = Date.now();
+  for (;;) {
+    try {
+      await mkdir(lock);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error;
+      }
+      const age = await stat(lock).then((one) => Date.now() - one.mtimeMs, () => 0);
+      if (age > LOCK_STALE_MS || Date.now() - since > LOCK_GIVE_UP_MS) {
+        await rm(lock, { recursive: true, force: true });
+      }
+      await pause(LOCK_RETRY_MS);
+    }
+  }
+  try {
+    return await run();
+  } finally {
+    await rm(lock, { recursive: true, force: true });
+  }
+}
+
+const lockOf = (root: string, board: string | null) => join(root, BOARDS_DIR, `${board ?? 'boards'}.lock`);
+
+function serial<T>(key: string, lock: string, run: () => Promise<T>): Promise<T> {
+  const guarded = () => withLock(lock, run);
+  const next = (queues.get(key) ?? Promise.resolve()).then(guarded, guarded);
   queues.set(key, next.catch(() => undefined));
 
   return next;
@@ -119,6 +155,37 @@ async function create(root: string, title: string): Promise<Reply> {
   return { ok: true, board: { id, title: title.trim() || 'Untitled board', items: [] } };
 }
 
+const supportAt = async (root: string): Promise<FrameSupport> => supportOf(await readFile(join(root, 'package.json'), 'utf8').catch(() => null));
+
+async function frameProblem(root: string, content: string): Promise<{ ext: string; reason: string | null }> {
+  const support = await supportAt(root);
+
+  return support.ok ? { ext: support.ext, reason: mismatchOf(support.flavor, content) } : { ext: '', reason: support.reason };
+}
+
+const UNTITLED = 'Untitled board';
+const UNTITLED_FOLDER = /^untitled-board(-\d+)?$/;
+
+const isNew = (board: string, layout: Layout): boolean => layout.title === UNTITLED && layout.items.length === 0 && UNTITLED_FOLDER.test(board);
+
+async function renamed(root: string, board: string, title: string): Promise<Reply> {
+  const layout = await readLayout(root, board);
+  if (!layout) {
+    return fail(UNKNOWN_BOARD);
+  }
+  const clean = title.trim() || layout.title;
+  if (!isNew(board, layout) || clean === UNTITLED) {
+    return edit(root, board, (current) => ({ ...current, title: clean }));
+  }
+  const taken = new Set((await readdir(join(root, BOARDS_DIR)).catch(() => [])) as string[]);
+  taken.delete(board);
+  const id = slug(clean, (one) => taken.has(one));
+  await rename(dirOf(root, board), dirOf(root, id));
+  await saveLayout(root, id, { ...layout, title: clean });
+
+  return { ok: true, board: { id, title: clean, items: [] } };
+}
+
 async function add(root: string, board: string, input: NewItem): Promise<Reply> {
   const layout = await readLayout(root, board);
   if (!layout) {
@@ -127,6 +194,10 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
   const spec = KINDS[input.kind];
   if (!spec || !spec.valid(input.content)) {
     return fail(`Invalid ${input.kind} content`);
+  }
+  const frame = input.kind === ItemKind.Frame ? await frameProblem(root, input.content) : null;
+  if (frame?.reason) {
+    return fail(frame.reason);
   }
   const id = input.id ?? `${input.kind}-${Math.random().toString(36).slice(2, 8)}`;
   if (!isSafeId(id) || layout.items.some((one) => one.id === id)) {
@@ -137,13 +208,43 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
     return fail('Image must be a png, jpg, webp, gif or svg data url under 8 MB');
   }
   const size = { w: input.w ?? spec.size.w, h: input.h ?? spec.size.h };
-  const slot = nextSlot(layout.items);
-  const placed: Placement = { id, kind: input.kind, x: input.x ?? slot.x, y: input.y ?? slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? spec.ext}`, ...namedBy(input.name) };
+  const neighbours = layout.items.filter((one) => input.nextTo?.includes(one.id));
+  if (input.nextTo && neighbours.length === 0) {
+    return fail('nextTo names no item of this board');
+  }
+  const free = neighbours.length ? nextToBox(neighbours, layout.items, size) : nextSlot(layout.items);
+  const asked = { x: input.x ?? free.x, y: input.y ?? free.y };
+  const slot = clearSpot(layout.items, asked, size);
+  const placed: Placement = { id, kind: input.kind, x: slot.x, y: slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? frame?.ext ?? spec.ext}`, ...namedBy(input.name) };
   await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? input.content);
   await saveLayout(root, board, { ...layout, items: [...layout.items, placed] });
 
   return { ok: true, item: { ...placed, content: input.content } };
 }
+
+const TEXT_KINDS = [ItemKind.Text, ItemKind.Doc];
+
+const RIVAL_NAME = ' (other version)';
+
+async function otherVersion(root: string, board: string, placed: Placement, base: string, mine: string): Promise<string | null> {
+  if (!TEXT_KINDS.includes(placed.kind)) {
+    return null;
+  }
+  const disk = await contentOf(root, board, placed);
+
+  return disk !== base && disk !== mine ? disk : null;
+}
+
+async function keepRival(root: string, board: string, layout: Layout, next: Placement, content: string): Promise<Placement> {
+  const id = `${next.kind}-${Math.random().toString(36).slice(2, 8)}`;
+  const taken = layout.items.some((one) => one.id === id);
+  const sibling: Placement = { ...next, id: taken ? `${id}x` : id, x: next.x + next.w + GAP_AFTER, source: `${taken ? `${id}x` : id}.${next.source.split('.').pop()}`, name: `${next.name ?? next.id}${RIVAL_NAME}`.slice(0, MAX_NAME) };
+  await writeAtomic(join(dirOf(root, board), sibling.source), content);
+
+  return sibling;
+}
+
+const GAP_AFTER = 40;
 
 async function update(root: string, board: string, id: string, patch: Patch): Promise<Reply> {
   const layout = await readLayout(root, board);
@@ -151,6 +252,7 @@ async function update(root: string, board: string, id: string, patch: Patch): Pr
   if (!layout || !placed) {
     return fail(layout ? 'This item does not exist' : UNKNOWN_BOARD);
   }
+  const rival = patch.content !== undefined && patch.base !== undefined ? await otherVersion(root, board, placed, patch.base, patch.content) : null;
   const { name: _old, ...unnamed } = placed;
   const name = patch.name === undefined ? placed.name : patch.name.trim().slice(0, MAX_NAME);
   const next: Placement = { ...unnamed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author, ...(name && { name }) };
@@ -158,15 +260,20 @@ async function update(root: string, board: string, id: string, patch: Patch): Pr
     if (!KINDS[placed.kind].valid(patch.content)) {
       return fail(`Invalid ${placed.kind} content`);
     }
+    const mismatch = placed.kind === ItemKind.Frame ? mismatchOf(flavorOfFile(placed.source), patch.content) : null;
+    if (mismatch) {
+      return fail(mismatch);
+    }
     const image = placed.kind === ItemKind.Image ? imageBytes(patch.content, placed.source.split('.').pop()) : null;
     if (placed.kind === ItemKind.Image && !image) {
       return fail('Image must keep its format and stay under 8 MB');
     }
     await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? patch.content);
   }
-  await saveLayout(root, board, { ...layout, items: layout.items.map((one) => (one.id === id ? next : one)) });
+  const sibling = rival && (await keepRival(root, board, layout, next, rival));
+  await saveLayout(root, board, { ...layout, items: [...layout.items.map((one) => (one.id === id ? next : one)), ...(sibling ? [sibling] : [])] });
 
-  return { ok: true, item: { ...next, content: patch.content ?? (await contentOf(root, board, next)) } };
+  return { ok: true, item: { ...next, content: patch.content ?? (await contentOf(root, board, next)) }, ...(sibling && { conflict: sibling.id }) };
 }
 
 async function edit(root: string, board: string, change: (layout: Layout) => Layout | Promise<Layout>): Promise<Reply> {
@@ -213,6 +320,13 @@ async function componentTree(root: string, spec: ComponentSpec): Promise<Reply> 
   return { ok: true, tree, stamp: tree.stamp };
 }
 
+const READERS: Partial<Record<FrameFlavor, (root: string) => Reader>> = {
+  [FrameFlavor.Svelte]: (root) => (code, file) => readSvelteTree(code, file, compilerOf<SvelteCompiler>(root, 'svelte/compiler')),
+  [FrameFlavor.Vue]: (root) => (code, file) => readVueTree(code, file, compilerOf<VueCompiler>(root, 'vue/compiler-sfc'))
+};
+
+const readerOf = (root: string, source: string): Reader | undefined => READERS[flavorOfFile(source)]?.(root);
+
 async function innerTree(root: string, board: string, id: string): Promise<Reply> {
   const layout = await readLayout(root, board);
   const placed = layout?.items.find((one) => one.id === id);
@@ -227,7 +341,7 @@ async function innerTree(root: string, board: string, id: string): Promise<Reply
 
     return spec ? componentTree(root, spec) : fail('This component item is not readable');
   }
-  const tree = stampedTree(await contentOf(root, board, placed), join(BOARDS_DIR, board, placed.source));
+  const tree = stampedTree(await contentOf(root, board, placed), join(BOARDS_DIR, board, placed.source), '', readerOf(root, placed.source));
 
   return { ok: true, tree, stamp: tree.stamp };
 }
@@ -235,11 +349,11 @@ async function innerTree(root: string, board: string, id: string): Promise<Reply
 const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
   switch (ask.op) {
     case 'list':
-      return { ok: true, boards: await list(root) };
+      return { ok: true, boards: await list(root), frames: await supportAt(root) };
     case 'create':
       return create(root, ask.title);
     case 'rename':
-      return edit(root, ask.board, (layout) => ({ ...layout, title: ask.title.trim() || layout.title }));
+      return renamed(root, ask.board, ask.title);
     case 'delete':
       await rm(dirOf(root, ask.board), { recursive: true, force: true });
 
@@ -298,5 +412,5 @@ export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork)
     return run(root, ask, fetcher).catch((error) => fail(error instanceof Error ? error.message : String(error)));
   }
 
-  return serial(`${root}:${board ?? 'boards'}`, () => run(root, ask, fetcher)).catch((error) => fail(error instanceof Error ? error.message : String(error)));
+  return serial(`${root}:${board ?? 'boards'}`, lockOf(root, board), () => run(root, ask, fetcher)).catch((error) => fail(error instanceof Error ? error.message : String(error)));
 }

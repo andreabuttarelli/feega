@@ -1,9 +1,10 @@
 import type { TreeActivity, TreeRow, TreesView } from '../messages';
+import type { ComponentCompare } from './compare-component';
 import { switchable } from './worktree-switch';
 
 export type CompareTarget = { base: TreeRow; tree: TreeRow };
 
-export type CompareOpen = CompareTarget & { route?: string; scrollY?: number; was?: Place };
+export type CompareOpen = CompareTarget & { route?: string; scrollY?: number; was?: Place; component?: ComponentCompare };
 
 export const COMPARE_CODE = 'KeyC';
 

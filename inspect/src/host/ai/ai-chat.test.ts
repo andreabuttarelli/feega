@@ -37,6 +37,8 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
+const SLOW_DISK_MS = 100;
+
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
 type Options = { flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number };
@@ -186,14 +188,20 @@ describe('chats that outlive the list', () => {
   const old = (i: number): ChatRecord => ({ id: `old-${i}`, agent: AcpId.OpenCode, title: `old ${i}`, createdAt: i, updatedAt: i, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.User, text: `question ${i}`, context: null }] });
 
   it('keeps the raw transcript of a chat on disk once the turn ends', async () => {
-    const t = setup({ archive: chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-'))) });
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-')));
+    const slow: typeof files = { ...files, save: async (meta, items) => (await new Promise((resolve) => setTimeout(resolve, SLOW_DISK_MS)), files.save(meta, items)) };
+    const t = setup({ archive: slow });
     await t.chat.start(AcpId.OpenCode);
 
     await t.chat.send('echo', null);
     await done(t, 1);
 
-    const kept = await t.archive!.read('chat-1');
-    expect(kept.some((item) => item.kind === ItemKind.User && item.text === 'echo')).toBe(true);
+    const said = async () => (await files.read('chat-1')).some((item) => item.kind === ItemKind.User && item.text === 'echo');
+    const end = Date.now() + WAIT_MS;
+    while (!(await said()) && Date.now() < end) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(await said()).toBe(true);
     t.chat.close();
   });
 

@@ -1,5 +1,5 @@
 import type { Outbox } from './outbox';
-import { EventKind, type Diff, ItemKind, PeerKind, ProposalState, Route, ToolState, Verdict, type Attach, type BoardRef, type Imported, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Session, type SessionSource, type Subagent, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, ProposalState, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -8,10 +8,12 @@ export interface HostLink {
   listen(handle: (message: Wire) => void): Unsubscribe;
   closed(handle: () => void): Unsubscribe;
   acks?: boolean;
+  limit?: number;
   close?: () => void;
 }
 
 const LINK_LOST = 'The connection to the computer was lost.';
+const TOO_BIG = 'That is too big to send over the internet (the limit is 1 MB). Make it shorter or leave the attachment out.';
 const REDO_UNSUPPORTED = 'Redo needs the host to accept it: the editor protocol has no redo message yet.';
 
 const TOOL_STATE: Record<string, ToolState> = {
@@ -90,6 +92,28 @@ const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
 
 const projectOf = (cwd: string | undefined): string => cwd?.split('/').filter(Boolean).at(-1) ?? '';
 
+const valuesOf = (values: Wire[] | undefined): Option[] => (values ?? []).map((value) => ({ id: value.id, name: value.name, description: value.description ?? '' }));
+
+const configsOf = (configs: Wire[] | undefined): Config[] => (configs ?? []).map((config) => ({ id: config.id, name: config.name, category: config.category, current: config.current, values: valuesOf(config.values) }));
+
+const upgradeOf = (upgrade: Wire | undefined): Upgrade => (upgrade ? { phase: upgrade.phase, to: upgrade.to, reason: upgrade.reason } : { phase: UpgradePhase.None });
+
+const teamOf = (agent: Wire): TeamAgent => ({ slug: agent.slug, name: agent.name, role: agent.role, provider: agent.provider, face: agent.face, color: agent.color, state: agent.state });
+
+const providerOf = (agent: Wire): Provider => ({ id: agent.id, label: agent.label, installed: agent.installed, install: agent.install });
+
+const SETUP: Record<string, (message: Wire) => Partial<ChatSetup> | null> = {
+  'ai-chat': (message) => ({ provider: message.agent, configs: configsOf(message.configs), modes: valuesOf(message.modes), mode: message.mode ?? null, upgrade: upgradeOf(message.upgrade) }),
+  'ai-upgrade': (message) => ({ upgrade: upgradeOf(message.upgrade) }),
+  'ai-event': (message) => {
+    if (message.event.kind === 'config') {
+      return { configs: configsOf(message.event.options) };
+    }
+
+    return message.event.kind === 'modes' ? { modes: valuesOf(message.event.available), mode: message.event.current } : null;
+  }
+};
+
 const BUSY = 'busy';
 const CHAT_DETAIL_KEY = 'feegaInspect.chatDetail';
 const DEFAULT_AGENT = 'claude';
@@ -148,7 +172,7 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'phone-unpair' });
   }
 
-  private ask<T>(request: Wire, answer: (message: Wire) => T | undefined): Promise<T> {
+  private ask<T>(request: Wire | Wire[], answer: (message: Wire) => T | undefined): Promise<T> {
     return new Promise((resolve, reject) => {
       if (this.lost) {
         reject(new Error(LINK_LOST));
@@ -167,7 +191,7 @@ export class HostTransport implements Transport {
         resolve(value);
       });
       this.pending.add(fail);
-      this.link.send(request);
+      [request].flat().forEach((each) => this.link.send(each));
     });
   }
 
@@ -175,7 +199,7 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '' }))
+        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '' }))
     );
   }
 
@@ -197,8 +221,16 @@ export class HostTransport implements Transport {
     });
   }
 
+  close(): void {
+    this.link.close?.();
+  }
+
   async send(threadId: string, text: string, attach?: Attach): Promise<void> {
     const message = { kind: 'ai-send', text, context: attach?.context ?? null, images: [], chat: threadId, ...(attach?.files.length && { files: attach.files }) };
+    if (this.link.limit !== undefined && new TextEncoder().encode(JSON.stringify(message)).length > this.link.limit) {
+      throw new Error(TOO_BIG);
+    }
+
     if (!this.link.acks || !this.outbox) {
       this.link.send(message);
 
@@ -272,8 +304,60 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'setting', key: CHAT_DETAIL_KEY, value: level });
   }
 
-  start(text: string, attach?: Attach): Promise<string> {
-    return this.ask({ kind: 'ai-send', text, context: attach?.context ?? null, images: [], run: DEFAULT_AGENT, ...(attach?.files.length && { files: attach.files }) }, (message) => (message.kind === 'ai-chat' && message.chat ? message.chat : undefined));
+  async start(text: string, target: StartTarget = { provider: DEFAULT_AGENT }, attach?: Attach): Promise<string> {
+    const named = target.slug ? { slug: target.slug } : {};
+
+    const request = nextRequest();
+    const chat = await this.ask({ kind: 'ai-start', agent: target.provider, request, ...named }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? message.chat : undefined));
+    await this.send(chat, text, attach);
+
+    return chat;
+  }
+
+  roster(): Promise<Roster> {
+    let team: TeamAgent[] | null = null;
+    let providers: Provider[] | null = null;
+
+    return this.ask([{ kind: 'agent-defs-list' }, { kind: 'ai-list' }], (message) => {
+      message.kind === 'agent-defs' && (team = message.agents.map(teamOf));
+      message.kind === 'ai-agents' && (providers = message.agents.map(providerOf));
+
+      return team && providers ? { team, providers } : undefined;
+    });
+  }
+
+  async setAgentState(slug: string, state: AgentState): Promise<void> {
+    this.link.send({ kind: 'agent-state-set', slug, state });
+  }
+
+  policy(onChange: (policy: string) => void): Unsubscribe {
+    const stop = this.link.listen((message) => message.kind === 'ai-policy' && onChange(String(message.policy)));
+    this.link.send({ kind: 'ai-list' });
+
+    return stop;
+  }
+
+  async setPolicy(policy: string): Promise<void> {
+    this.link.send({ kind: 'ai-policy', policy });
+  }
+
+  setup(threadId: string, onChange: (setup: Partial<ChatSetup>) => void): Unsubscribe {
+    return this.link.listen((message) => {
+      const found = message.chat === threadId ? SETUP[message.kind]?.(message) : null;
+      found && onChange(found);
+    });
+  }
+
+  async setConfig(threadId: string, config: string, value: string): Promise<void> {
+    this.link.send({ kind: 'ai-config', id: config, value, chat: threadId });
+  }
+
+  async setMode(threadId: string, mode: string): Promise<void> {
+    this.link.send({ kind: 'ai-mode', id: mode, chat: threadId });
+  }
+
+  async upgrade(threadId: string): Promise<void> {
+    this.link.send({ kind: 'ai-upgrade-switch', chat: threadId });
   }
 
   proposals(): Promise<Proposal[]> {

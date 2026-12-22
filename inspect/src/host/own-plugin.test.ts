@@ -1,23 +1,30 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain module of the launcher
-import { withoutProjectPlugin } from '../../launcher/own-plugin.mjs';
+import { dropProjectPlugin } from '../../launcher/own-plugin.mjs';
 
 const named = (name: string) => ({ name });
 
-describe('withoutProjectPlugin', () => {
-  it('drops the plugin the project installed so two bridges never run', async () => {
-    const kept = await withoutProjectPlugin([named('feega-source-map'), named('react')]);
+const editor = named('feega-source-map');
 
-    expect(kept).toEqual([named('react')]);
+const resolve = (plugins: { name: string }[]) => {
+  dropProjectPlugin(editor).configResolved({ plugins });
+
+  return plugins;
+};
+
+describe('dropProjectPlugin', () => {
+  it('drops the bridge the project installed so two bridges never run', () => {
+    const project = named('feega-source-map');
+
+    expect(resolve([named('react'), project, editor, named('vue')])).toEqual([named('react'), editor, named('vue')]);
+    expect(resolve([project, editor])).toEqual([editor]);
   });
 
-  it('reaches plugins nested in arrays and promises', async () => {
-    const kept = await withoutProjectPlugin([[named('feega-source-map')], Promise.resolve([named('vue')]), false, null]);
-
-    expect(kept).toEqual([named('vue')]);
+  it('keeps the editor own bridge though it carries the same name', () => {
+    expect(resolve([editor, named('react')])).toEqual([editor, named('react')]);
   });
 
-  it('keeps a project without plugins', async () => {
-    expect(await withoutProjectPlugin(undefined)).toEqual([]);
+  it('keeps a project without the bridge', () => {
+    expect(resolve([named('react')])).toEqual([named('react')]);
   });
 });

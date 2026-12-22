@@ -180,6 +180,12 @@
         </div>
       {/each}
     </div>
+    {#if boards.loaded && boards.list.length === 0}
+      <div class="intro" data-testid="boards-empty">
+        <p>A board is a free canvas next to your app for ideas, references, app views and posters.</p>
+        <button type="button" class="start" data-testid="board-new-empty" onclick={startBoard}>New board</button>
+      </div>
+    {/if}
   {/snippet}
   {#snippet layersTree()}
     <div class="head"><h3 class="title">{current ? current.title : 'Layers'}</h3></div>
@@ -308,6 +314,32 @@
     padding: 4px 12px;
     color: var(--ui-text-3);
     font-size: var(--ui-text-sm);
+  }
+
+  .intro {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .intro p {
+    margin: 0;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-sm);
+  }
+
+  .start {
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-accent-solid);
+    color: #fff;
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    cursor: pointer;
   }
 
   .menu {

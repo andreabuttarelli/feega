@@ -1,5 +1,6 @@
 import { readdir } from 'node:fs/promises';
 import { join, posix } from 'node:path';
+import { Access, protectedPath } from '../../../packages/share-protocol/src/file-path';
 
 export const FIND_LIMIT = 40;
 
@@ -21,6 +22,10 @@ export async function findFiles(root: string, query: string): Promise<string[]> 
       }
 
       const path = posix.join(at, entry.name);
+      if (protectedPath(path, Access.Read)) {
+        continue;
+      }
+
       if (entry.isDirectory() && !SKIPPED.has(entry.name) && depth < MAX_DEPTH) {
         await walk(join(dir, entry.name), path, depth + 1);
         continue;

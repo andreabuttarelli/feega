@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import ClipboardPlus from '@lucide/svelte/icons/clipboard-list';
+  import Columns2 from '@lucide/svelte/icons/columns-2';
   import { COMPONENT_DRAG } from './component-picker';
   import type { ComponentRow } from '../host/component-list';
   import ActionBanner from './ActionBanner.svelte';
@@ -11,9 +12,9 @@
   import { ICON_SVG, LayerIcon } from './layer-icons';
   import './tree-rows.css';
 
-  type Props = { rows: ComponentRow[]; listing: Listing; closed: string[]; onopen: (row: ComponentRow) => void; onfolders: (closed: string[]) => void; oncanvas?: () => void; onboard?: (row: ComponentRow) => void };
+  type Props = { rows: ComponentRow[]; listing: Listing; closed: string[]; onopen: (row: ComponentRow) => void; onfolders: (closed: string[]) => void; oncanvas?: () => void; onboard?: (row: ComponentRow) => void; oncompare?: (row: ComponentRow) => void };
 
-  let { rows, listing, closed, onopen, onfolders, oncanvas, onboard }: Props = $props();
+  let { rows, listing, closed, onopen, onfolders, oncanvas, onboard, oncompare }: Props = $props();
 
   const INDENT_PX = 12;
 
@@ -99,6 +100,7 @@
             {@render glyph(LayerIcon.Component)}
             <span class="tree-name">{node.row.name}</span>
             {#if onboard}<button type="button" class="board" data-testid="component-add-to-board" title="Add to board" aria-label={`Add ${node.row.name} to board`} onclick={(e) => (e.stopPropagation(), onboard(node.row))}><ClipboardPlus size={12} /></button>{/if}
+            {#if oncompare}<button type="button" class="board" data-testid="component-compare" title="Compare with another version" aria-label={`Compare ${node.row.name} with another version`} onclick={(e) => (e.stopPropagation(), oncompare(node.row))}><Columns2 size={12} /></button>{/if}
             {#if node.row.uses > 0}<span class="uses" data-testid="component-uses" title={`Used in ${node.row.uses} ${node.row.uses === 1 ? 'file' : 'files'}`}>{node.row.uses}</span>{/if}
           </div>
         {/if}
@@ -152,6 +154,10 @@
   .component:hover .board,
   .component:focus-within .board {
     display: inline-grid;
+  }
+
+  .board + .board {
+    margin-left: 0;
   }
 
   .board + .uses {

@@ -1,4 +1,4 @@
-import { Route, type BoardRef, type Imported, type Item, type Session, type Subagent, type Proposal, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type BoardRef, type Imported, type Item, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 const NOT_CONNECTED = 'Connect a computer first.';
 
@@ -74,6 +74,38 @@ export class EmptyTransport implements Transport {
   }
 
   async setDetail(): Promise<void> {}
+
+  async roster(): Promise<Roster> {
+    return { team: [], providers: [] };
+  }
+
+  async setAgentState(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  policy(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async setPolicy(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  setup(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async setConfig(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async setMode(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async upgrade(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
 
   async decide(_id: string, _verdict: Verdict): Promise<void> {
     throw new Error(NOT_CONNECTED);

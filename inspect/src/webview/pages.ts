@@ -38,6 +38,15 @@ export function foundPerProject() {
   };
 }
 
+export enum Arrival {
+  Typed = 'typed',
+  Followed = 'followed'
+}
+
+export const canvasTarget = (listed: string | null, path: string, arrival: Arrival): string | null => listed ?? (arrival === Arrival.Typed ? path : null);
+
+export const replacesProject = (current: string, next: string): boolean => current !== '' && current !== next;
+
 export const linkedRoutes = (known: string[], paths: string[]): string[] => [...new Set([...known, ...paths])].slice(0, LINKED_CAP);
 
 export const addExample = (manual: Record<string, string[]>, pattern: string, path: string): Record<string, string[]> => ({

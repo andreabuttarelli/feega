@@ -60,7 +60,7 @@ import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactK
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
 import { findFiles } from './find-files';
-import { cameFromPhone, phoneLimit } from './phone/phone-limits';
+import { cameFromPhone, phoneScopeLimit } from './phone/phone-scope';
 import type { AppFilter } from './apps-view';
 import { addPlugin } from './add-plugin';
 import { currentIcon } from './icon-current';
@@ -2655,6 +2655,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.TreeWarm]: (m) => treesNow.warm(m.paths),
     [ToHost.TreePeek]: (m) => guarded(Reason.Worktree, () => treesNow.peek(m.branch)),
     [ToHost.TreeUnpeek]: (m) => treesNow.unpeek(m.paths),
+    [ToHost.TreeScope]: (m) => treesNow.scope(m.file, m.paths),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,
@@ -2915,10 +2916,26 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  let phoneTurn: Promise<unknown> = Promise.resolve();
+
+  const vetPhone = async (message: Authored): Promise<boolean> => {
+    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id) });
+    refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
+
+    return refusal === null;
+  };
+
   platform.receive((message: Authored) => {
-    if (cameFromPhone(message) && phoneLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id) }) !== null) {
+    if (cameFromPhone(message)) {
+      phoneTurn = phoneTurn.then(async () => (await vetPhone(message)) && void received(message));
+
       return;
     }
+
+    return received(message);
+  });
+
+  function received(message: Authored) {
     if (message.by && peerSignalled(message.by, message)) {
       return;
     }
@@ -2931,7 +2948,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return (handlers[message.kind] as (m: HostMessage) => unknown)(message);
     }
     return queue.run(() => (kind === EditKind.Other || (editKind = kind), apply(message)));
-  });
+  }
 
   function pick(x: number, y: number): Promise<Pick | null> {
     const id = ++nextPick;

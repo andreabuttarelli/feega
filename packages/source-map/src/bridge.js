@@ -94,6 +94,8 @@ const TREE_BUILD_SHARE = 8;
 const TREE_PATCH_MAX_OPS = 200;
 const TREE_ATTRIBUTES = ['class', 'id', 'style', 'aria-label', 'alt', SOURCE_ATTR];
 const THEME_REBUILD_MS = 100;
+const SETTLE_RETRY_MS = 250;
+const SETTLE_RETRIES = 12;
 const CHECKED_REFRESH_MS = 500;
 
 export function installBridge(win, { nested = false, emit = null, twin = null, render = null } = {}) {
@@ -212,12 +214,21 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     }, THEME_REBUILD_MS);
   }
 
+  function settleWhenStyled(request, retries) {
+    const unapplied = settlePreview(doc, request.source, request.state);
+    if (!unapplied.length || !retries) {
+      reply({ type: PREVIEW_SETTLED, source: request.source, unapplied });
+      return;
+    }
+    win.setTimeout(() => settleWhenStyled(request, retries - 1), SETTLE_RETRY_MS);
+  }
+
   const handlers = {
     ...motion,
     [PREVIEW]: (request) => previewEdit(doc, request),
     [PREVIEW_CLEAR]: (request) => clearPreview(doc, request.source, request.state),
     [PREVIEW_CLEAR_ALL]: () => clearPreviews(doc),
-    [PREVIEW_SETTLE]: (request) => reply({ type: PREVIEW_SETTLED, source: request.source, unapplied: settlePreview(doc, request.source, request.state) }),
+    [PREVIEW_SETTLE]: (request) => settleWhenStyled(request, SETTLE_RETRIES),
     [FORCE]: (request) => forceState(doc, request.source, request.state),
     [THEME]: (request) => applyTheme(doc, request),
     [TOKEN]: (request) => previewToken(doc, request.name, request.value),

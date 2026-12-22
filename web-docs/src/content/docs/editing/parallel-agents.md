@@ -50,6 +50,12 @@ Compare opens on the page you are looking at, at the same scroll position. Closi
 - **Pixel diff** screenshots both sides and marks the changed pixels in red over a faded copy of the worktree, with the share of pixels that changed.
 - The side panel lists the files changed since the branch left the base, including edits the agent has not committed yet, and how many commits the branch is ahead and behind.
 
+## Compare one component
+
+Select a component instance and choose **Compare component** in the Properties bar or the context menu, or click the compare icon on a row in the Components panel. The bottom bar's compare menu also offers **Compare this component** while one is selected.
+
+The component renders alone, in both versions, side by side, with the props it has now. **Props** and the variant list change them on both sides at once. **Pixel diff** works the same as for pages. The files list shows only the component's file and what it imports. If the component does not exist in a version, that side says so.
+
 ## Merge and discard
 
 The buttons name the version they act on. **Merge** is offered when one side is main and the other is a worktree, and merges that worktree into main. **Discard** is offered for each worktree side, never for main, the worktree you are in, or a temporary one.

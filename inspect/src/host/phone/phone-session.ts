@@ -2,8 +2,7 @@ import { EventEmitter } from 'node:events';
 import { isHostPublicKey } from '../../../../packages/share-protocol/src/host-proof';
 import type { DeviceBook } from './device-book';
 import type { Pairing } from './pairing';
-import { VIA_PHONE } from './phone-limits';
-import { phoneMayHear, phoneMaySay } from './phone-standing';
+import { phoneHears, phoneSays, VIA_PHONE, type Wire } from './phone-standing';
 import { proofText, proofValid, type Challenges } from './proof';
 
 export enum SessionKind {
@@ -31,8 +30,7 @@ export type SessionDeps = { book: DeviceBook; pairing: Pairing; challenges: Chal
 
 export type SessionIo = { say: (text: string) => void; close: () => void };
 
-type Wire = { kind?: unknown; [field: string]: unknown };
-
+const MESSAGE_REFUSED = 'message-refused';
 const DEFAULT_NAME = 'Phone';
 const NAME_LIMIT = 60;
 
@@ -168,16 +166,12 @@ export class PhoneSession {
 
   private open(): void {
     this.stage = Stage.Open;
-    this.peer = new Peer((text) => this.stage === Stage.Open && this.mayHear(text) && this.io.say(text));
+    this.peer = new Peer((text) => this.stage === Stage.Open && this.say(phoneHears(text)));
     this.deps.adopt(this.peer);
   }
 
-  private mayHear(text: string): boolean {
-    try {
-      return phoneMayHear(JSON.parse(text).kind);
-    } catch {
-      return false;
-    }
+  private say(text: string | null): void {
+    text !== null && this.io.say(text);
   }
 
   private heard(message: Wire): void {
@@ -195,14 +189,16 @@ export class PhoneSession {
       return;
     }
 
-    if (!phoneMaySay(message.kind)) {
+    const vetted = phoneSays(message);
+    if (!vetted) {
       this.deps.refuse?.(String(message.kind));
+      this.tell({ kind: MESSAGE_REFUSED, of: String(message.kind), ...(typeof message.cid === 'string' ? { cid: message.cid } : {}) });
 
       return;
     }
 
-    const { cid, via: _claimed, ...rest } = message;
-    const editorMessage = { ...rest, via: VIA_PHONE };
+    const { cid } = message;
+    const editorMessage = { ...vetted, via: VIA_PHONE };
     if (typeof cid !== 'string') {
       this.peer?.emit('message', JSON.stringify(editorMessage), false);
 

@@ -31,6 +31,7 @@ const HOST = '127.0.0.1';
 const HTTP_OK = 200;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
+const HTTP_SERVER_ERROR = 500;
 const TOKEN_BYTES = 24;
 const LOCAL = 'local';
 const BAD_ACTION = 'The action is not valid. Use click(ref), type(ref, text), scroll(dy), go(url), note(text, severity) or done(success, summary).';
@@ -114,7 +115,12 @@ export async function startBridge(state: BridgeState): Promise<Bridge> {
       response.writeHead(HTTP_NOT_FOUND).end();
       return;
     }
-    response.writeHead(HTTP_OK, { 'content-type': 'application/json' }).end(JSON.stringify(await route(url.searchParams, await bodyOf(request))));
+    try {
+      const answer = await route(url.searchParams, await bodyOf(request));
+      response.writeHead(HTTP_OK, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+    } catch (error) {
+      response.writeHead(HTTP_SERVER_ERROR, { 'content-type': 'application/json' }).end(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+    }
   });
 
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, HOST, resolve));
