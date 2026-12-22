@@ -178,6 +178,7 @@ export const DESIGN_HANDOFF: Rich = {
   steps: OWN_STEPS,
   closing: 'Designs go to be rebuilt. Edit the code and skip the trip.',
   moreQuestions: [
+    { q: 'Where does a Feega edit land?', a: 'In your source files, on the element you selected.' },
     { q: 'Should I drop Figma?', a: 'Not if you design new UI there. Use code-first tools for what has shipped.' },
     { q: 'Is Feega a design tool?', a: 'It edits a running app. It does not generate or propose designs.' }
   ]
@@ -234,6 +235,7 @@ export const DESIGN_WITH_CLAUDE_CODE: Rich = {
   steps: OWN_STEPS,
   closing: 'Let the agent write the draft. Adjust it by hand, on the real page.',
   moreQuestions: [
+    { q: 'Does Feega need its own AI?', a: 'No. It has no AI of its own and writes your hand edits to the source.' },
     { q: 'Is Claude Design included in my plan?', a: 'Yes, on every Claude plan, sharing its usage.' },
     { q: 'Which setup is best?', a: 'The one where the source of truth matches your team: design file or code.' }
   ]
