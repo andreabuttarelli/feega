@@ -60,7 +60,7 @@
   import FileIcon from '@lucide/svelte/icons/file';
   import Upload from '@lucide/svelte/icons/upload';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { lineOf, loadDismissed, saveDismissed } from './upgrade-line';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
@@ -87,7 +87,6 @@
   type Props = { opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
-  const ROLE_MAX_CHARS = 12;
   const INSTALL_HINTS = 2;
   const CHIP_ICONS = { [ChipIcon.Heading]: Heading1, [ChipIcon.Text]: Type, [ChipIcon.Button]: MousePointerClick, [ChipIcon.Link]: LinkIcon, [ChipIcon.Image]: ImageIcon, [ChipIcon.List]: List, [ChipIcon.Box]: Square, [ChipIcon.Many]: Layers };
 
@@ -652,7 +651,7 @@
     </div>
     {#snippet chipBodyView()}
       {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={20} badge={Badge.Hidden} alive {busy} />{/if}
-      <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>{#if role && role.length <= ROLE_MAX_CHARS}<span class="agent-role" data-testid="overlay-role">{role}</span>{/if}
+      <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>{#if role}<span class="agent-role" data-testid="overlay-role" title={role}>{shortRole(role)}</span>{/if}
     {/snippet}
     {#if agentMenu && slug}
       <Popover.Root bind:open={agentChip}>
@@ -1153,7 +1152,11 @@
   }
 
   .agent-role {
+    max-width: 120px;
     margin-left: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--ui-text-2);
     font-weight: 400;
   }

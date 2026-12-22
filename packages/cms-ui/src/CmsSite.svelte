@@ -19,7 +19,6 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   import type { FormItem } from '../../../inspect/src/webview/page-form';
   import { pageTitle } from '../../../inspect/src/webview/page-title';
   import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, savesOf, sectionsOf, setDraft, type Drafts } from './model';
-  import { Problem } from './site-problem';
   import { Decision, Layout, Phase, Preview, type Published, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
 
   type PageState = { fields: Field[]; drafts: Drafts; preview: Preview; i18n: I18n | null; seo: Seo | null };

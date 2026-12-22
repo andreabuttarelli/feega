@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsAction, CreditsLevel, Dot, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsAction, CreditsLevel, Dot, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -100,6 +100,13 @@ describe('the agent status', () => {
   it('is green when ready and amber while working', () => {
     expect(statusOf(AiState.Ready).dot).toBe(Dot.Green);
     expect(statusOf(AiState.Busy)).toEqual({ label: 'Working…', dot: Dot.Amber });
+  });
+});
+
+describe('the role by the name', () => {
+  it('is the first few words of it', () => {
+    expect(shortRole('CTO')).toBe('CTO');
+    expect(shortRole('Leads the team: UI, UX, copy')).toBe('Leads the team');
   });
 });
 

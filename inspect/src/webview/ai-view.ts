@@ -48,6 +48,10 @@ export function placeholderOf(name: string | null, context: string | null = null
   return `Ask ${name ?? 'an agent'}${subject ? ` about ${subject}` : ''}…`;
 }
 
+const ROLE_BREAK = /[:,.]/;
+
+export const shortRole = (role: string): string => role.split(ROLE_BREAK)[0].trim();
+
 export const emptyLineOf = (name: string | null, context: string | null): string => `Ask ${name ?? 'an agent'} to change ${subjectOf(context) ?? 'your app'}.`;
 
 const AGENT_PREFERENCE: string[] = ['claude', 'codex', 'opencode', 'gemini', 'antigravity', 'cursor', 'copilot', 'kimi'];
