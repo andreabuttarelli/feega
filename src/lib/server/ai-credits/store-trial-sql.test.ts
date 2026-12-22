@@ -20,7 +20,7 @@ describe('the App Store trial through the real ledger functions', () => {
     expect(await ledger.grantTrial(TRIAL, 'tx-trial', WEEK)).toBe('saved');
     expect(await ledger.grantTrial(TRIAL, 'tx-trial', WEEK)).toBe('already_saved');
 
-    expect(await ledger.buckets()).toMatchObject({ monthly: TRIAL });
+    expect(await ledger.net()).toBe(TRIAL);
   });
 
   it('gives a team one trial, whichever Apple account asks', async () => {
@@ -28,15 +28,16 @@ describe('the App Store trial through the real ledger functions', () => {
 
     expect(await ledger.grantTrial(TRIAL, 'tx-other-apple-id', WEEK)).toBe('trial_used');
 
-    expect(await ledger.buckets()).toMatchObject({ monthly: TRIAL });
+    expect(await ledger.net()).toBe(TRIAL);
   });
 
-  it('adds the full plan at the first paid renewal, next to the trial credits that end with it', async () => {
+  it('adds the full plan at the first paid renewal, apart from the trial credits that end with it', async () => {
     const ledger = await ledgerWithTrial();
 
     expect(await ledger.grantStore(SMALL, 'tx-paid-1', MONTH, '0 seconds')).toBe(true);
     expect(await ledger.grantStore(SMALL, 'tx-paid-1', MONTH, '0 seconds')).toBe(false);
 
-    expect(await ledger.buckets()).toMatchObject({ monthly: TRIAL + SMALL });
+    expect(await ledger.buckets()).toMatchObject({ monthly: SMALL });
+    expect(await ledger.net()).toBe(TRIAL + SMALL);
   });
 });

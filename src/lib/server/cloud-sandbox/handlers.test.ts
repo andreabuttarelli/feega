@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const CREATED_LONG_AGO = '2026-01-01T00:00:00Z';
 
-const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid' }));
+const mocks = vi.hoisted(() => ({ db: null as unknown, deps: null as unknown, user: null as unknown, plan: 'team_paid', trialCredits: 0 }));
 
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => ({ call: { supabase: mocks.db, user: mocks.user, orgId: 'org-1' } })
@@ -11,6 +11,11 @@ vi.mock('$lib/server/cli-auth', () => ({
 vi.mock('$lib/server/cloud/plan', async (importActual) => ({
   ...(await importActual<typeof import('$lib/server/cloud/plan')>()),
   planOf: async () => ({ state: mocks.plan, editors: 1, seats: 0 })
+}));
+
+vi.mock('$lib/server/ai-credits/trial-state', async (importActual) => ({
+  ...(await importActual<typeof import('$lib/server/ai-credits/trial-state')>()),
+  trialStateOf: async () => ({ creditsLeft: mocks.trialCredits, endsAt: null, paid: false })
 }));
 
 vi.mock('./deps', () => ({ sandboxDeps: () => mocks.deps }));
@@ -71,6 +76,7 @@ beforeEach(() => {
   mocks.deps = null;
   mocks.user = { id: 'ada', email_confirmed_at: CREATED_LONG_AGO, created_at: CREATED_LONG_AGO };
   mocks.plan = 'team_paid';
+  mocks.trialCredits = 0;
 });
 
 describe('reopening after the machine was killed', () => {
@@ -327,6 +333,16 @@ describe('the open handler', () => {
 
     expect(await (await openHandler(call, { project: PROJECT })).json()).toEqual({ outcome: 'refused', why: 'needs_plan', retryAtMs: null });
     expect(provider.calls).toEqual([]);
+  });
+
+  it('opens one machine for a team on the store trial, and a second one pauses the first', async () => {
+    const { provider } = world();
+    mocks.plan = 'solo_free';
+    mocks.trialCredits = 100;
+
+    expect((await (await openHandler(call, { project: PROJECT })).json()).outcome).not.toBe('refused');
+    expect(await (await openHandler(call, { project: OTHER })).json()).toMatchObject({ outcome: 'started', paused: { id: PROJECT, name: 'shop' } });
+    expect(provider.calls.length).toBeGreaterThan(0);
   });
 
   it('needs GitHub connected to read the repo', async () => {

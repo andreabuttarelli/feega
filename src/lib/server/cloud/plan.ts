@@ -61,6 +61,23 @@ export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
   [PlanState.Bypass]: { concurrentPerUser: 5, concurrentPerOrg: 20, dailyHoursPerUser: 24, skipsAccountAge: true, onCloudPlan: true }
 };
 
+export enum TrialMode {
+  On = 'on',
+  Off = 'off'
+}
+
+const TRIAL_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 1, dailyHoursPerUser: 8, skipsAccountAge: false, onCloudPlan: true };
+
+const OF_PAID_PLAN: ReadonlySet<PlanState> = new Set([PlanState.TeamPaid, PlanState.Bypass]);
+
+export function allowanceOf(state: PlanState, trial: TrialMode): Allowance {
+  if (trial === TrialMode.On && !OF_PAID_PLAN.has(state)) {
+    return TRIAL_SANDBOX;
+  }
+
+  return SANDBOX_ALLOWANCE[state];
+}
+
 const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {
   [CloudAction.UseCloud]: PlanRefusal.SeatsRequired,
   [CloudAction.ShareLink]: PlanRefusal.SeatsRequired,

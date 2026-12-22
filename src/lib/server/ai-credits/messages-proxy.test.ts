@@ -104,6 +104,17 @@ describe('refusing before anything is spent', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('answers 402 that trial credits do not pay for AI, and never calls the upstream', async () => {
+    const { deps, send, ledger } = setup();
+    ledger.outcome = Reserve.TrialOnly;
+
+    const response = await forwardMessages(messages(), ORG, deps);
+
+    expect(response.status).toBe(402);
+    expect(await response.json()).toMatchObject({ type: 'error', error: { type: 'trial_credits_machine_only', buy_url: 'https://oh.test/app/settings/billing' } });
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it.each([
     [Reserve.OrgMinute, '60'],
     [Reserve.UserMinute, '60'],
