@@ -57,7 +57,7 @@
           <span {...props} class="tip-wrap">
             <RailTip label={def.name} detail={lastTitle(def.slug, chats)}>
               <button type="button" class="agent" class:on={current === def.slug || open.includes(def.slug)} class:min={minimised.includes(def.slug)} data-open={open.includes(def.slug) ? '' : undefined} data-minimised={minimised.includes(def.slug) ? '' : undefined} aria-label={def.name} data-testid="rail-agent" data-slug={def.slug} data-status={status} onclick={() => onpick(def)}>
-                <AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={16} badge={Badge.Hidden} busy={status === AgentStatus.Working} />
+                <AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={16} badge={Badge.Hidden} busy={status === AgentStatus.Working} still={status !== AgentStatus.Working} />
                 {#if status === AgentStatus.Working}<span class="dot working" data-testid="agent-dot"><WorkingDot /></span>{:else if status !== AgentStatus.Idle}<span class="dot {status}" data-testid="agent-dot"></span>{/if}
                 {#if count}<span class="count" data-testid="agent-unread">{count.text}</span>{/if}
               </button>
