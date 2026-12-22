@@ -22,13 +22,13 @@ describe('activityOf', () => {
     expect(label).toBe('Working…');
   });
 
-  it('says which tool a custom tool call is waiting on', () => {
+  it('says what a Feega tool is doing in plain words', () => {
     const label = activityOf([
       { kind: ItemKind.User, text: 'Plan', context: null },
       { kind: ItemKind.Tool, tool: { id: 't1', title: 'feega_boards', kind: 'other', status: ToolStatus.Running, diffs: [] } }
     ]);
 
-    expect(label).toBe('Waiting for feega_boards…');
+    expect(label).toBe('Working on the board…');
   });
 
   it('says it waits for the answer to a permission request', () => {
@@ -38,6 +38,6 @@ describe('activityOf', () => {
       { kind: ItemKind.Permission, id: '1', tool, options: [] }
     ]);
 
-    expect(label).toBe('Waiting for your answer on feega_boards…');
+    expect(label).toBe('Waiting for your answer…');
   });
 });

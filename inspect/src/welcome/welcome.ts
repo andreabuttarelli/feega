@@ -36,9 +36,13 @@ export type Facts = { framework: string | null; pages: string[]; components: Com
 
 export type Step = { id: StepId; label: string; folder: string; count: number };
 
+export type Made = { id: string; name: string };
+
+export type AllMade = Partial<Record<StepId, Made[]>>;
+
 export type Missing = Partial<Record<StepId, number>>;
 
-export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: Partial<Record<StepId, string>>; error?: string };
+export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: AllMade; error?: string };
 
 export const FRESH: Welcome = { phase: Phase.New, scanned: false, goals: [], steps: [], wish: '', facts: null, missing: {}, apps: [], components: [], dataFiles: [], made: {} };
 
@@ -57,7 +61,7 @@ export const GOALS: Record<Goal, GoalSpec> = {
     place: Place.Design,
     step: null,
     fits: onScreen,
-    tryLabel: 'Open Design',
+    tryLabel: 'Open the editor',
     tryText: 'Click a text on the page and change its size or colour on the right. The change lands in your code, and undo takes it back.'
   },
   [Goal.Paths]: {
@@ -67,7 +71,7 @@ export const GOALS: Record<Goal, GoalSpec> = {
     step: StepId.Flows,
     fits: (facts) => facts.running && onScreen(facts) && facts.pages.length !== 1,
     tryLabel: 'Open Flows',
-    tryText: 'Click a screen on the map, then ask me what a new visitor would find hard there.'
+    tryText: 'Click a screen on the map and ask me what a new visitor would find hard there.'
   },
   [Goal.Boards]: {
     label: 'Free design and marketing',
@@ -76,7 +80,7 @@ export const GOALS: Record<Goal, GoalSpec> = {
     step: StepId.Board,
     fits: () => true,
     tryLabel: 'Open the board',
-    tryText: 'Select an item on the board, move it, then ask me for another version next to it.'
+    tryText: 'Click the announcement on the board and ask me for another version next to it.'
   },
   [Goal.Data]: {
     label: 'Work with data and tables',
@@ -85,7 +89,7 @@ export const GOALS: Record<Goal, GoalSpec> = {
     step: StepId.Data,
     fits: () => true,
     tryLabel: 'Open Data',
-    tryText: 'Open the table and look through its rows. To add your own, drop a CSV in this chat.'
+    tryText: 'Look through the rows, then drop a CSV of yours in this chat.'
   },
   [Goal.View]: {
     label: 'A view made for you',
@@ -164,3 +168,22 @@ export function unfinishedLine(missing: Missing): string | null {
 }
 
 export const goalOfStep = (id: StepId): Goal => Object.values(Goal).find((goal) => GOALS[goal].step === id)!;
+
+type Line = { label: string; steps: StepId[] };
+
+const MADE_LINES: Line[] = [
+  { label: 'Paths', steps: [StepId.Flows] },
+  { label: 'Board', steps: [StepId.Board] },
+  { label: 'Data', steps: [StepId.Data, StepId.View] }
+];
+
+export type MadeLine = { label: string; links: (Made & { goal: Goal })[] };
+
+export const madeLines = (made: AllMade): MadeLine[] =>
+  MADE_LINES.map(({ label, steps }) => ({ label, links: steps.flatMap((step) => (made[step] ?? []).map((one) => ({ ...one, goal: goalOfStep(step) }))) })).filter(({ links }) => links.length > 0);
+
+export const firstTry = (goals: Goal[], made: AllMade): { goal: Goal; id?: string } | null => {
+  const goal = Object.values(Goal).find((one) => goals.includes(one) && (GOALS[one].step === null || made[GOALS[one].step]?.length));
+
+  return goal ? { goal, id: GOALS[goal].step === null ? undefined : made[GOALS[goal].step]?.[0]?.id } : null;
+};

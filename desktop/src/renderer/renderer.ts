@@ -16,13 +16,10 @@ import { Step } from '../../../cli/lib/scaffold/step';
 import { githubRowOf } from '../../../inspect/src/webview/github-view';
 import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { ICON_HOME } from './nav-icons';
-import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
 import type { SignInProvider } from '../../../inspect/src/messages';
-import { onboardingView, skipOnboarding, type OnboardingDeps } from './onboarding';
 import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
 import { Link, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
-import { editorHidden } from './overlay';
 import { teamPage, type TeamHomeBridge } from './team-home';
 import { NavItem, shellView } from './app-shell';
 import { teamMenuOf } from '../../../inspect/src/webview/team-view';
@@ -67,11 +64,8 @@ type Bridge = {
   migrateSite: (ask: { url: string; parent: string }) => Promise<void>;
   dismissInvite: () => Promise<void>;
   clearProject: () => Promise<void>;
-  finishOnboarding: () => Promise<void>;
-  replayOnboarding: () => Promise<void>;
   openUrl: (url: string) => Promise<void>;
   copy: (text: string) => Promise<void>;
-  detectAgents: () => Promise<AcpAgent[]>;
   onSettings: (listener: () => void) => void;
   onState: (listener: (state: ShellState) => void) => void;
 };
@@ -156,7 +150,7 @@ const showRoute = (next: Route) => {
 };
 
 const syncOverlay = () => {
-  const wanted = editorHidden({ settings: route === Route.Settings, onboarding: lastState?.onboarded === false });
+  const wanted = route === Route.Settings;
   if (wanted === overlayOn) {
     return;
   }
@@ -324,8 +318,7 @@ const settingsPanel = (state: ShellState) => {
     settingRow('editor port', 'port of the first editor. more tabs take the next free one.', portControl(editorPort)),
     settingRow('open last projects on launch', 'reopen the folders that were open when you quit.', switchEl(reopenOnLaunch, (next) => void bridge.setPreferences({ reopenOnLaunch: next }))),
     settingRow('automatic updates', 'check for a new version on launch and every few hours.', switchEl(automaticUpdates, (next) => void bridge.setPreferences({ automaticUpdates: next }))),
-    settingRow('Feega Cloud (beta)', 'share and comment through Feega Cloud. applies to editors opened from now on.', switchEl(cloud, (next) => void bridge.setPreferences({ cloud: next }))),
-    settingRow('onboarding', 'walk through the welcome steps again.', pill('show again', 'outline small', run(() => bridge.replayOnboarding())))
+    settingRow('Feega Cloud (beta)', 'share and comment through Feega Cloud. applies to editors opened from now on.', switchEl(cloud, (next) => void bridge.setPreferences({ cloud: next })))
   );
   const editor = groupedSettings().map(({ group: name, rows }) => group(name, ...rows.map((row) => settingRow(row.label, row.hint, editorControl(row, state.editor[row.key])))));
   return el('div', { class: 'groups' }, ...teamGroup(state), ...githubGroup(state), app, ...editor);
@@ -581,7 +574,6 @@ const shellDeps = {
   go: (item: NavItem) => GO[item](),
   team: bridge,
   billing: () => bridge.openLink(Link.Billing),
-  tour: () => bridge.replayOnboarding(),
   signOut: () => bridge.signOut()
 };
 
@@ -673,24 +665,7 @@ const TAB_VIEWS: Record<TabStatus, (tab: TabInfo) => View> = {
   [TabStatus.Ready]: (tab) => ({ key: `ready:${tab.id}`, build: () => el('div') })
 };
 
-const onboardingDeps: OnboardingDeps = {
-  signIn: (provider) => bridge.signIn(provider),
-  skipSignIn: () => bridge.skip(),
-  cancelSignIn: () => bridge.cancelSignIn(),
-  openUrl: (url) => bridge.openUrl(url),
-  copy: (text) => bridge.copy(text),
-  detectAgents: () => bridge.detectAgents(),
-  finish: async () => {
-    route = Route.Home;
-    await bridge.finishOnboarding();
-  },
-  changed: () => lastState && render(lastState)
-};
-
 const viewOf = (state: ShellState): View => {
-  if (!state.onboarded) {
-    return onboardingView(state, onboardingDeps);
-  }
   if (state.node.status === NodeStatus.Problem) {
     return nodeView(state);
   }
@@ -749,10 +724,6 @@ function render(state: ShellState) {
 
 const shellKeys = (event: KeyboardEvent) => {
   if (event.key === 'Escape') {
-    if (lastState?.onboarded === false) {
-      skipOnboarding(onboardingDeps);
-      return;
-    }
     if (route === Route.Settings) {
       showRoute(Route.Home);
     }

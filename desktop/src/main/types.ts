@@ -44,7 +44,7 @@ export const MIGRATE_DONE_STEP = 'imported from Figma Sites';
 
 export type ProjectState = { name: string; step: string; line: string; error: string; lines?: string[] };
 
-export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; onboarded: boolean; fullScreen: boolean; editor: Settings };
+export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; fullScreen: boolean; editor: Settings };
 
 export enum Link {
   Account = 'account',
@@ -94,11 +94,8 @@ export enum Channel {
   SavePng = 'save-png',
   RevealFile = 'reveal-file',
   OpenChat = 'open-chat',
-  FinishOnboarding = 'finish-onboarding',
-  ReplayOnboarding = 'replay-onboarding',
   OpenUrl = 'open-url',
   Copy = 'copy',
-  DetectAgents = 'detect-agents',
   Views = 'views',
   Immersive = 'immersive',
   Playing = 'playing',

@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
-  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, foundLine, goalsFor, helloOf, stepsFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
+  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
+  import { setupRefusal } from '../welcome/setup-guard';
   import ConnectCard from './ConnectCard.svelte';
   import { Cta, LINKS, cardOf } from './connect-card';
   import { connectors, openConnectors } from './connectors.svelte';
@@ -11,7 +12,7 @@
     welcome: Welcome;
     name: string;
     facts: Facts | null;
-    provider: string | null;
+    agent: { id: string; label: string } | null;
     signedIn: boolean;
     working: boolean;
     onstart: (ask: SetupAsk) => void;
@@ -26,7 +27,7 @@
 
   const LOOKING = "I'm looking at your project.";
 
-  let { welcome, name, facts, provider, signedIn, working, onstart, onlater, onfinish, onclose, ontry, onconnect, onagent, onsignin }: Props = $props();
+  let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, onconnect, onagent, onsignin }: Props = $props();
 
   let stage = $state(Stage.Goals);
   let picked = $state<Goal[]>([]);
@@ -35,6 +36,9 @@
   let watched = $state(false);
   let signInOffered = $state(true);
 
+  const refusal = $derived(agent ? setupRefusal(agent.id, agent.label) : null);
+  const lines = $derived(madeLines(welcome.made));
+  const next = $derived(firstTry(welcome.goals, welcome.made));
   const goals = $derived(facts ? goalsFor(facts) : []);
   const steps = $derived(facts ? stepsFor(picked, facts, wish) : []);
   const kept = $derived(steps.filter(({ id }) => !refused.includes(id)));
@@ -125,14 +129,16 @@
           </li>
         {/each}
       </ul>
-      <p class="detail">I write only there. The code of your app stays as it is.{provider ? ` This runs on your own ${provider} plan.` : ''}</p>
-      {#if !provider}
-        <p data-testid="welcome-no-agent">I need a coding agent on this computer for this, such as Claude Code. You can keep editing by hand without one.</p>
+      <p class="detail">I write only there. The code of your app stays as it is.{agent && !refusal ? ` This runs on your own ${agent.label} plan.` : ''}</p>
+      {#if refusal}
+        <p data-testid="welcome-refusal">{refusal}</p>
+      {:else if !agent}
+        <p data-testid="welcome-no-agent">I need a coding agent on this computer for this, and it is Claude Code. You can keep editing by hand without one.</p>
       {/if}
       <div class="choices">
         <button type="button" data-testid="welcome-back" onclick={() => (stage = Stage.Goals)}>Back</button>
         <button type="button" data-testid="welcome-later" onclick={skip}>Later</button>
-        {#if provider}
+        {#if agent && !refusal}
           <button type="button" class="allow" data-testid="welcome-go" disabled={kept.length === 0 && picked.length === 0} onclick={start}>Set it up</button>
         {:else}
           <button type="button" class="allow" data-testid="welcome-agent" onclick={onagent}>Get an agent</button>
@@ -142,20 +148,28 @@
   </section>
 {:else if !working && watched && (welcome.phase === Phase.Ready || welcome.phase === Phase.Partial)}
   <section class="welcome" data-testid="welcome-end" aria-label="Your turn" use:shownFromTop>
-    {#if missing}
-      <p data-testid="welcome-missing">{missing}</p>
-      <div class="choices"><button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>Finish</button></div>
+    {#if lines.length > 0}
+      <ul class="made" data-testid="welcome-made">
+        {#each lines as line (line.label)}
+          <li>
+            <span class="detail">{line.label}</span>
+            {#each line.links as link (link.id)}<button type="button" class="link" onclick={() => ontry(link.goal, link.id)}>{link.name}</button>{/each}
+          </li>
+        {/each}
+      </ul>
     {/if}
-    <p class="question">Your turn</p>
-    {#each welcome.goals as goal (goal)}
-      {@const { step, tryText, tryLabel } = GOALS[goal]}
-      {#if step === null || welcome.made[step]}
-        <div class="try" data-testid="welcome-try-{goal}">
-          <p>{tryText}</p>
-          <button type="button" onclick={() => ontry(goal, step ? welcome.made[step] : undefined)}>{tryLabel}</button>
-        </div>
-      {/if}
-    {/each}
+    {#if missing}
+      <p data-testid="welcome-missing">{welcome.error ?? missing}</p>
+      <div class="choices"><button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>{welcome.error ? 'Try again' : 'Finish'}</button></div>
+    {/if}
+    {#if next}
+      {@const { tryText, tryLabel } = GOALS[next.goal]}
+      <div class="try" data-testid="welcome-try-{next.goal}">
+        <p class="question">Try this</p>
+        <p>{tryText}</p>
+        <button type="button" onclick={() => ontry(next.goal, next.id)}>{tryLabel}</button>
+      </div>
+    {/if}
     {#if welcome.apps.length > 0}
       <p class="question">Apps I could use with you</p>
       {@render offers()}
@@ -273,6 +287,40 @@
     background: var(--ui-input);
     color: var(--ui-text);
     font: inherit;
+  }
+
+  .made {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .made li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+
+  .made .detail {
+    min-width: 40px;
+  }
+
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-accent-text, var(--ui-accent));
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .link:hover {
+    text-decoration: underline;
   }
 
   .choices {

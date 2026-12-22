@@ -8,7 +8,6 @@ import { Place as OpPlace } from '@feega/plugin-api/protocol';
 import { redactorOf } from './redact';
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
-import { existsSync } from 'node:fs';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
@@ -218,7 +217,7 @@ import { cloudOf, cloudProviderOf } from './dictation/cloud';
 import { Engine, enginesFor, transcribeIn } from './dictation/engine-order';
 import type { LiveTakes } from './dictation/capture';
 import { removeAgent, saveAgent, seedTeam, setAgentState, withTeam } from './agent-files';
-import { AGENTS_DIR, QUICK_ASK_SLUG, rolePrompt, type Team } from '../agents/agent-def';
+import { QUICK_ASK_SLUG, rolePrompt, type Team } from '../agents/agent-def';
 import { agentImportHost, NO_STATE, type ImportState } from './agent-import/host';
 import { watchAgentSources } from './agent-import/watching';
 import { teamRoster } from '../agents/team-roster';
@@ -272,7 +271,7 @@ import { welcomeHost, type SavedWelcome } from './welcome-host';
 import { Phase as WelcomePhase } from '../welcome/welcome';
 import { projectClues } from './welcome-clues';
 import { inventoryOf } from './welcome-inventory';
-import { teamOf } from './team-choice';
+import { teamOf, usesAgents } from './team-choice';
 import { dataFacts } from './data/data-agent-host';
 import { memoryProfileStore } from './profile-store';
 import { profileChoices } from './profile-usage';
@@ -533,7 +532,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         root: project
       })
     : () => undefined;
-  const team = teamOf({ saved: platform.stored<Team>(Stored.Team), known: () => platform.stored(Stored.Prefs) !== undefined || platform.stored(Stored.AiChats) !== undefined || existsSync(join(root, AGENTS_DIR)) });
+  const team = teamOf({ saved: platform.stored<Team>(Stored.Team), known: () => usesAgents(root, platform.stored(Stored.AiChats)) });
   const firstProvider = (): string | null => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withTeam(root, firstProvider(), team) });
   const importStates = () => platform.stored<Record<string, ImportState>>(Stored.AgentImports) ?? {};
@@ -700,12 +699,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     memory: (slug) => memoryFor(root, slug),
     archive: chatsOnDisk,
     skills: async (agent, project) => briefFor(agent, userHome, [project, ...(await projectRoots()).filter((each) => each !== project)]),
-    mcp: async (chat, agent) => {
+    mcp: async (chat, agent, onlyFeega) => {
       const workdir = runsNow?.dirOf(chat) ?? null;
       const roots = await projectRoots();
       const loaded = await loadMcpOf(userHome, roots);
 
-      return [editorMcp(platform.launcher, workdir ?? root, chat, roots), ...planMcp(agent, loaded.entries, loaded.approvals)];
+      return [editorMcp(platform.launcher, workdir ?? root, chat, roots), ...(onlyFeega ? [] : planMcp(agent, loaded.entries, loaded.approvals))];
     },
     runs: runsNow,
     agents: () => withTeam(root, firstProvider(), team),
@@ -1712,6 +1711,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     clues: () => projectClues(root, workspace),
     dataFiles: async () => (await dataFacts(root).candidates()).filter(({ format }) => format !== 'markdown').map(({ path }) => path),
     components: async () => (await listComponents(root, async () => [])).map(({ name, file }) => ({ name, file })),
+    talked: () => ai.talked(),
     drawn: () => new Promise((done) => setTimeout(done, FIRST_DRAW_MS)),
     stop: () => ai.endRun(QUICK_ASK_SLUG),
     setup: (text) => ai.setup(QUICK_ASK_SLUG, text),

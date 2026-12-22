@@ -4,4 +4,4 @@ import { pageAllowed } from './marketplace';
 
 const ALLOWED = new Set([MCP_DOCS_URL, ...SUPPORT_ITEMS.flatMap((item) => (item.url ? [item.url] : []))]);
 
-export const onboardingUrlAllowed = (url: string): boolean => ALLOWED.has(url) || pageAllowed(url);
+export const shellUrlAllowed = (url: string): boolean => ALLOWED.has(url) || pageAllowed(url);

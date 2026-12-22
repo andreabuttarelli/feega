@@ -272,6 +272,10 @@ export function restoreBoardsAt(at: BoardsAt) {
   resume.views = at.views;
 }
 
+export function forgetView(board: string) {
+  delete resume.views[board];
+}
+
 export function rememberView(board: string, view: CanvasView) {
   resume.views[board] = view;
   viewTimer && clearTimeout(viewTimer);

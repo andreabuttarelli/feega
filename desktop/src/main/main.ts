@@ -27,9 +27,8 @@ import { SCHEME, acceptDeepLink, linkOfArgv, openRequestOf, type OpenRequest } f
 import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
 import { machineEnv } from '../../../inspect/src/host/agents';
 import { LINKS } from './links';
-import { onboardingUrlAllowed } from './onboarding-links';
+import { shellUrlAllowed } from './shell-links';
 import type { SignInProvider } from '../../../inspect/src/messages';
-import { finishOnboarding } from './onboarding-done';
 import { fileOnboardingStore } from '../../../inspect/src/host/onboarding';
 import { installMenu } from './menu';
 import { applyLayerBorders, startDiagnostics } from './diagnostics';
@@ -41,7 +40,7 @@ import type { SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
 import { reopenPlan } from './last-session';
 import { keepOriginsApart } from './agent-cluster';
-import { firstLaunchWanted } from './chat-onboarding';
+import { firstLaunchWanted } from './first-project';
 import { Launch, launchCandidates, launchPlan } from './first-launch';
 import { diskTree } from './app-tree';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
@@ -163,7 +162,6 @@ app.whenReady().then(() => {
     project,
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
-    onboarded: true,
     fullScreen: fullScreen.on(),
     editor: editor.get()
   });
@@ -543,17 +541,8 @@ app.whenReady().then(() => {
     project = null;
     publish();
   });
-  ipcMain.handle(Channel.FinishOnboarding, async () => {
-    await finishOnboarding(settings, fileOnboardingStore());
-    publish();
-  });
-  ipcMain.handle(Channel.ReplayOnboarding, () => {
-    settings.replayOnboarding();
-    publish();
-  });
-  ipcMain.handle(Channel.DetectAgents, () => acpAgents(machineEnv()));
   ipcMain.handle(Channel.Copy, (_event, text: string) => clipboard.writeText(text));
-  ipcMain.handle(Channel.OpenUrl, (_event, url: string) => (onboardingUrlAllowed(url) ? shell.openExternal(url) : undefined));
+  ipcMain.handle(Channel.OpenUrl, (_event, url: string) => (shellUrlAllowed(url) ? shell.openExternal(url) : undefined));
   ipcMain.handle(Channel.DismissInvite, () => {
     settings.dismissInvite();
     publish();

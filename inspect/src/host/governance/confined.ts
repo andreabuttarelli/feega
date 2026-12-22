@@ -6,7 +6,7 @@ export const CONFINED_REASON = 'Left alone: during the setup the agent writes on
 
 const FEEGA_WRITERS = ['variant', 'props', 'tokens', 'edit', 'session', 'deploy', 'delegate', 'worktree', 'plugin', 'app_tools', 'team', 'swarm', 'routines', 'nav', 'telegram'];
 
-export const DENIED_TOOLS = ['Bash', 'BashOutput', 'KillShell', 'Monitor', 'Task', 'Agent', 'NotebookEdit', 'WebFetch', 'WebSearch', ...FEEGA_WRITERS.map((name) => `mcp__feega__feega_${name}`)];
+export const DENIED_TOOLS = ['Edit', 'MultiEdit', 'Write', 'Bash', 'BashOutput', 'KillShell', 'Monitor', 'Task', 'Agent', 'NotebookEdit', 'WebFetch', 'WebSearch', ...FEEGA_WRITERS.map((name) => `mcp__feega__feega_${name}`)];
 
 const SETUP_TOOLS = new Set(['feega_flow_save', 'feega_boards', 'feega_view']);
 

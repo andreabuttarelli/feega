@@ -303,7 +303,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
 
   const directoriesOf = () => (takesDirectories && deps.directories.length ? { additionalDirectories: deps.directories } : {});
 
-  const limits = deps.denied?.length ? { _meta: { claudeCode: { options: { disallowedTools: deps.denied } } } } : {};
+  const limits = deps.denied?.length ? { _meta: { claudeCode: { options: { disallowedTools: deps.denied, strictMcpConfig: true } } } } : {};
 
   const newSession = () => connection.agent.request(methods.agent.session.new, { cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf(), ...limits });
 

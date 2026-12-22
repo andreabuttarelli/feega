@@ -28,7 +28,7 @@ describe.each(STORES)('the %s onboarding store', (_name, make) => {
     expect(await store.read()).toBe(Onboarding.Pending);
     await store.markSeen();
 
-    expect(await store.read()).toBe(Onboarding.Seen);
+    expect(await store.read()).toBe(Onboarding.Met);
   });
 });
 
@@ -37,7 +37,7 @@ describe('the file onboarding store', () => {
     const path = freshPath();
     await fileOnboardingStore(path).markSeen();
 
-    expect(await fileOnboardingStore(path).read()).toBe(Onboarding.Seen);
+    expect(await fileOnboardingStore(path).read()).toBe(Onboarding.Met);
   });
 
   it('treats an unreadable file as pending', async () => {
@@ -78,7 +78,7 @@ describe('onboarding in the session', () => {
     t.send({ kind: ToHost.WelcomeClose });
     await t.until(() => false);
 
-    expect(await t.onboarding.read()).toBe(Onboarding.Seen);
+    expect(await t.onboarding.read()).toBe(Onboarding.Met);
   });
 });
 
@@ -87,20 +87,20 @@ describe('the device onboarding store', () => {
     const path = freshPath();
     await fileOnboardingStore(path).markSeen();
 
-    expect(await deviceOnboardingStore(globalState(), path).read()).toBe(Onboarding.Seen);
+    expect(await deviceOnboardingStore(globalState(), path).read()).toBe(Onboarding.Met);
   });
 
   it('is seen by npx and the desktop app once VS Code showed it on this device', async () => {
     const path = freshPath();
     await deviceOnboardingStore(globalState(), path).markSeen();
 
-    expect(await fileOnboardingStore(path).read()).toBe(Onboarding.Seen);
+    expect(await fileOnboardingStore(path).read()).toBe(Onboarding.Met);
   });
 
   it('stays seen in a VS Code profile that already showed it', async () => {
     const state = globalState();
     await state.markSeen();
 
-    expect(await deviceOnboardingStore(state, freshPath()).read()).toBe(Onboarding.Seen);
+    expect(await deviceOnboardingStore(state, freshPath()).read()).toBe(Onboarding.Met);
   });
 });

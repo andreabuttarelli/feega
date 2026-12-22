@@ -39,6 +39,7 @@ const AUTO: Record<string, AutoSpot> = {
   feega_variant_write: { before: (input) => ({ file: String(input.file), label: 'writing a variant' }) },
   feega_flow_save: { before: (input) => ({ place: Place.Flows, route: flowOf(input).start, label: mapping(input) }), after: (input, reply) => ({ place: Place.Flows, id: named(reply.slug), route: flowOf(input).start, label: mapping(input) }) },
   feega_board_create: { before: () => ({ label: 'starting a board' }), after: (_, reply) => ({ place: Place.Board, id: (reply.board as { id?: string } | undefined)?.id, label: 'starting a board' }) },
+  feega_board_start: { before: () => ({ label: 'laying out the board' }), after: (_, reply) => ({ place: Place.Board, id: (reply.board as { id?: string } | undefined)?.id, label: 'laying out the board' }) },
   feega_board_item_add: onBoard((input) => `adding ${named(input.name) ?? named(input.kind) ?? 'an item'}`),
   feega_board_view_add: onBoard(() => 'adding an app view'),
   feega_board_component_add: onBoard((input) => `adding ${named(input.export) ?? 'a component'}`),

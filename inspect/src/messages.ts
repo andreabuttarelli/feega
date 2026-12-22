@@ -1185,7 +1185,8 @@ export enum AgentId {
 
 export enum Onboarding {
   Pending = 'pending',
-  Seen = 'seen'
+  Seen = 'seen',
+  Met = 'met'
 }
 
 export enum VisitorKind {

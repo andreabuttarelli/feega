@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { extname, isAbsolute, relative, resolve } from 'node:path';
+import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { blankComponent, parseComponent, serializeComponent, withArea, withVariants, type ComponentSpec, type Variant } from '../../../packages/boards/src/component';
 import { answer as boardAnswer, type Ask, type Reply } from '../../../packages/boards/src/files';
@@ -7,6 +8,7 @@ import { IMAGE_MIME, extOfImage, linkContent } from '../../../packages/boards/sr
 import { sizeOfFrameSource } from '../../../packages/boards/src/frame';
 import { guideOf, labelOfFlavor, type FrameSupport } from '../../../packages/boards/src/frame-flavor';
 import { ItemKind } from '../../../packages/boards/src/model';
+import { COMPONENT_SPACE, starterItems, starterPictures, type StarterComponent, type StarterPick } from '../../../packages/boards/src/starter';
 import { VIEW_DEVICES, ViewStepKind, blankView, labelOfStep, parseView, serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
 import { heldNotes } from '../../../packages/boards/src/view-replay';
 import { CanvasTarget, canvasShotQuery } from '../../../inspect/src/agents/canvas-shot';
@@ -24,6 +26,8 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 
 export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y or nextTo, the ids of the items the new one sits beside (it lands to their right). A new item never covers an existing one. When you name an item in your answer, paste the link its add answer gives, [name](feega:element/<board>/<item>): the user clicks it to open the item, selected and in view. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written in the framework of the project, React (.tsx), Svelte (.svelte) or Vue (.vue): the frames field of feega_board_list says which one and how to write it, and a frame in another framework is refused with the reason. Content is the whole source file, one root element whose style states its pixel size (React `width: <w>, height: <h>`, Svelte and Vue `width: <w>px; height: <h>px`); the frame takes that size. Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or in React write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "area": {"w": 320}, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON.';
+
+const STARTER_COMPONENT = z.object({ file: z.string().describe('Source file, relative to the project'), export: z.string().describe('Name of the export; empty for the default export'), name: z.string().describe('Name to show'), props: z.record(z.string(), z.unknown()).describe('Real props') });
 
 const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is the source of a .tsx, .svelte or .vue file in the framework of the project, with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
 
@@ -149,6 +153,30 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
       description: 'Create an empty board. The id comes from the title.',
       input: { title: z.string().describe('Name of the board'), project: PROJECT },
       run: async ({ title, project }: { title: string; project?: string }) => ({ board: { id: (await ask(project, { op: 'create', title })).board!.id, title } })
+    },
+    feega_board_start: {
+      description: 'Make the first board of a project. You choose what goes in and Feega lays it out: colours as swatches, the font at three sizes, one announcement and up to three components. Call it once and add nothing else.',
+      input: {
+        title: z.string().describe('Name of the board'),
+        colours: z.array(z.object({ name: z.string(), value: z.string().describe('The CSS colour, such as #d9480f') })).min(1).describe('Up to 8 colours of the project'),
+        font: z.string().describe('The CSS font-family of the project, such as Georgia, serif'),
+        card: z.object({ headline: z.string(), line: z.string(), action: z.string().describe('Words on the button'), background: z.string(), text: z.string(), accent: z.string(), button: STARTER_COMPONENT.optional().describe('The button component of the app, to use the real one') }).describe('One announcement in the words and colours of the project'),
+        components: z.array(STARTER_COMPONENT).describe(`Up to 3 components that look good on their own and fit in ${COMPONENT_SPACE.w} by ${COMPONENT_SPACE.h} pixels`),
+        project: PROJECT
+      },
+      run: async ({ title, project, components, card, ...pick }: StarterPick & { title: string; project?: string }) => {
+        const root = await rootOf(project);
+        const inProject = (one: StarterComponent): boolean => !relative(root, resolve(root, one.file)).startsWith('..') && existsSync(join(root, one.file));
+        const chosen: StarterPick = { ...pick, components: components.filter(inProject), card: { ...card, button: card.button && inProject(card.button) ? card.button : undefined } };
+        const frames = (await ask(project, { op: 'list' })).frames;
+        const items = frames?.ok ? starterItems(chosen, frames.flavor) : starterPictures(chosen);
+        const board = (await ask(project, { op: 'create', title })).board!.id;
+        for (const item of items) {
+          await ask(project, { op: 'add', board, item: { ...item, author: DEFAULT_AUTHOR, ...(item.kind === ItemKind.Image && { ext: 'svg' }) } });
+        }
+
+        return { board: { id: board, title }, placed: items.map(({ name }) => name) };
+      }
     },
     feega_board_item_add: {
       description: 'Add an item to a board. A link fetches its title and picture. The user sees it appear in the open board.',

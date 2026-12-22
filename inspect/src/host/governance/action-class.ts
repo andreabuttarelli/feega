@@ -13,42 +13,46 @@ export type ToolFacts = { kind: string; title: string; command?: string; paths?:
 
 export const word = (names: string): RegExp => new RegExp(`(?<![a-z])(${names})(?![a-z])`, 'i');
 
-type FeegaTool = { actionClass: ActionClass; says: string };
+type FeegaTool = { actionClass: ActionClass; says: string; doing: string };
 
 export const FEEGA_TOOLS: Record<string, FeegaTool> = {
-  feega_point: { actionClass: ActionClass.Show, says: 'wants to point at an element on the page' },
-  feega_screenshot: { actionClass: ActionClass.Show, says: 'wants to look at the page' },
-  feega_context: { actionClass: ActionClass.Show, says: 'wants to read what you selected in the editor' },
-  feega_changes: { actionClass: ActionClass.Show, says: 'wants to read the edits made in the editor' },
-  feega_check: { actionClass: ActionClass.Show, says: 'wants to check the running page' },
-  feega_design: { actionClass: ActionClass.Show, says: 'wants to read the design of the project' },
-  feega_skill_read: { actionClass: ActionClass.Show, says: 'wants to read a skill' },
-  feega_git: { actionClass: ActionClass.Run, says: 'wants to use git on the project' },
-  feega_team: { actionClass: ActionClass.Run, says: 'wants to talk to another agent' },
-  feega_swarm: { actionClass: ActionClass.Run, says: 'wants to test the pages with simulated visitors' },
-  feega_review: { actionClass: ActionClass.Run, says: 'wants to review a change' },
-  feega_worktree: { actionClass: ActionClass.Run, says: 'wants to open a worktree of another project' },
-  feega_delegate: { actionClass: ActionClass.Run, says: 'wants to start a background agent' },
-  feega_app_tools: { actionClass: ActionClass.Network, says: 'wants to use a connected app' },
-  feega_variant: { actionClass: ActionClass.Edit, says: 'wants to change a design variant' },
-  feega_view: { actionClass: ActionClass.Edit, says: 'wants to change a data view' },
-  feega_props: { actionClass: ActionClass.Edit, says: 'wants to change the props of a component' },
-  feega_boards: { actionClass: ActionClass.Edit, says: 'wants to change a board' },
-  feega_nav: { actionClass: ActionClass.Edit, says: 'wants to change the editor navigation' },
-  feega_session: { actionClass: ActionClass.Edit, says: 'wants to change the editing session' },
-  feega_edit: { actionClass: ActionClass.Edit, says: 'wants to change where your edits go' },
-  feega_tokens: { actionClass: ActionClass.Edit, says: 'wants to replace raw values with design tokens' },
-  feega_deploy: { actionClass: ActionClass.Edit, says: 'wants to change the deploy script' },
-  feega_flow_save: { actionClass: ActionClass.Edit, says: 'wants to save a flow' },
-  feega_routines: { actionClass: ActionClass.Edit, says: 'wants to change a routine' },
-  feega_plugin: { actionClass: ActionClass.Edit, says: 'wants to build a tool for the editor' },
-  feega_memory: { actionClass: ActionClass.Memory, says: 'wants to use its memory' },
-  feega_telegram: { actionClass: ActionClass.Send, says: 'wants to message you on Telegram' }
+  feega_point: { actionClass: ActionClass.Show, says: 'wants to point at an element on the page', doing: 'Pointing at the page' },
+  feega_screenshot: { actionClass: ActionClass.Show, says: 'wants to look at the page', doing: 'Looking at the page' },
+  feega_context: { actionClass: ActionClass.Show, says: 'wants to read what you selected in the editor', doing: 'Reading what you selected' },
+  feega_changes: { actionClass: ActionClass.Show, says: 'wants to read the edits made in the editor', doing: 'Reading the edits' },
+  feega_check: { actionClass: ActionClass.Show, says: 'wants to check the running page', doing: 'Checking the page' },
+  feega_design: { actionClass: ActionClass.Show, says: 'wants to read the design of the project', doing: 'Reading the design of the project' },
+  feega_skill_read: { actionClass: ActionClass.Show, says: 'wants to read a skill', doing: 'Reading a skill' },
+  feega_git: { actionClass: ActionClass.Run, says: 'wants to use git on the project', doing: 'Looking at the branch' },
+  feega_team: { actionClass: ActionClass.Run, says: 'wants to talk to another agent', doing: 'Talking to another agent' },
+  feega_swarm: { actionClass: ActionClass.Run, says: 'wants to test the pages with simulated visitors', doing: 'Testing the pages' },
+  feega_review: { actionClass: ActionClass.Run, says: 'wants to review a change', doing: 'Reviewing the change' },
+  feega_worktree: { actionClass: ActionClass.Run, says: 'wants to open a worktree of another project', doing: 'Opening another copy of the project' },
+  feega_delegate: { actionClass: ActionClass.Run, says: 'wants to start a background agent', doing: 'Starting a background agent' },
+  feega_app_tools: { actionClass: ActionClass.Network, says: 'wants to use a connected app', doing: 'Using a connected app' },
+  feega_variant: { actionClass: ActionClass.Edit, says: 'wants to change a design variant', doing: 'Working on a variant' },
+  feega_view: { actionClass: ActionClass.Edit, says: 'wants to change a data view', doing: 'Making the table' },
+  feega_props: { actionClass: ActionClass.Edit, says: 'wants to change the props of a component', doing: 'Changing the component' },
+  feega_boards: { actionClass: ActionClass.Edit, says: 'wants to change a board', doing: 'Working on the board' },
+  feega_nav: { actionClass: ActionClass.Edit, says: 'wants to change the editor navigation', doing: 'Changing the navigation' },
+  feega_session: { actionClass: ActionClass.Edit, says: 'wants to change the editing session', doing: 'Checking the session' },
+  feega_edit: { actionClass: ActionClass.Edit, says: 'wants to change where your edits go', doing: 'Checking where edits go' },
+  feega_tokens: { actionClass: ActionClass.Edit, says: 'wants to replace raw values with design tokens', doing: 'Linking colours and text styles' },
+  feega_deploy: { actionClass: ActionClass.Edit, says: 'wants to change the deploy script', doing: 'Changing the deploy script' },
+  feega_flow_save: { actionClass: ActionClass.Edit, says: 'wants to save a flow', doing: 'Saving the flow' },
+  feega_routines: { actionClass: ActionClass.Edit, says: 'wants to change a routine', doing: 'Setting up the routine' },
+  feega_plugin: { actionClass: ActionClass.Edit, says: 'wants to build a tool for the editor', doing: 'Building the tool' },
+  feega_memory: { actionClass: ActionClass.Memory, says: 'wants to use its memory', doing: 'Using its memory' },
+  feega_telegram: { actionClass: ActionClass.Send, says: 'wants to message you on Telegram', doing: 'Writing to you on Telegram' }
 };
 
 const FEEGA_NAME = /(?<![a-z])feega(_[a-z]+)+/g;
 
 export const feegaToolOf = (title: string): string | undefined => (title.match(FEEGA_NAME) ?? []).find((name) => name in FEEGA_TOOLS);
+
+const OTHER_TOOLS: Record<string, string> = { ToolSearch: 'Getting the tools ready' };
+
+export const doingOf = (title: string): string | null => FEEGA_TOOLS[feegaToolOf(title) ?? '']?.doing ?? OTHER_TOOLS[title] ?? null;
 
 export const cardTitleOf = (title: string, who: string): string => {
   const says = FEEGA_TOOLS[feegaToolOf(title) ?? '']?.says;

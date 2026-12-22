@@ -541,9 +541,13 @@
     if (spot.place !== Place.Board || spot.id !== board.id) {
       return null;
     }
-    const item = board.items.find((one) => one.id === spot.item) ?? board.items.at(-1);
+    const item = board.items.find((one) => one.id === spot.item);
+    if (item) {
+      return { x: item.x + item.w - CURSOR_EDGE_PX, y: item.y + item.h - CURSOR_EDGE_PX };
+    }
+    const all = hull(board.items);
 
-    return item ? { x: item.x + item.w - CURSOR_EDGE_PX, y: item.y + item.h - CURSOR_EDGE_PX } : { x: 0, y: 0 };
+    return all ? { x: all.x + all.w / 2, y: all.y + all.h + CURSOR_EDGE_PX } : { x: 0, y: 0 };
   }
 
   $effect(() => {

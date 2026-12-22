@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANY_COLLECTION, Collection, PAGE_CATEGORY, PRO_DIR, libraryListings, loadItems, loadPages } from '../../../packages/library/src/index';
 import { SOURCES } from '../../../packages/plugin-registry/src/registry';
-import { onboardingUrlAllowed } from './onboarding-links';
+import { shellUrlAllowed } from './shell-links';
 import { MARKETPLACE_PLUGINS, componentItems } from './marketplace';
 
 const manifests = libraryListings([...loadItems(), ...loadItems(PRO_DIR)], loadPages());
@@ -29,7 +29,7 @@ describe('marketplace', () => {
 
   it('opens every plugin and component page on the site', () => {
     for (const item of [...MARKETPLACE_PLUGINS, ...components]) {
-      expect(onboardingUrlAllowed(item.url)).toBe(true);
+      expect(shellUrlAllowed(item.url)).toBe(true);
     }
   });
 
@@ -39,7 +39,7 @@ describe('marketplace', () => {
       expect(item.live?.includes('/library/pro/')).toBe(item.tier === 'pro');
     }
     for (const item of components) {
-      expect(onboardingUrlAllowed(item.live as string)).toBe(true);
+      expect(shellUrlAllowed(item.live as string)).toBe(true);
     }
   });
 
@@ -51,7 +51,7 @@ describe('marketplace', () => {
   });
 
   it('refuses other site pages', () => {
-    expect(onboardingUrlAllowed('https://www.feega.app/pricing')).toBe(false);
-    expect(onboardingUrlAllowed('https://www.feega.app.evil.example/plugins/x')).toBe(false);
+    expect(shellUrlAllowed('https://www.feega.app/pricing')).toBe(false);
+    expect(shellUrlAllowed('https://www.feega.app.evil.example/plugins/x')).toBe(false);
   });
 });

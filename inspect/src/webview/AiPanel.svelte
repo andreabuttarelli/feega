@@ -65,7 +65,7 @@
   import { lineOf, loadDismissed, saveDismissed } from './upgrade-line';
   import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
   import { ItemKind, STOPPED } from '../host/ai/transcript';
-  import { cardTitleOf } from '../host/governance/action-class';
+  import { cardTitleOf, doingOf } from '../host/governance/action-class';
   import { fileLookup, forgetMissing, unaskedArtifacts, unaskedPaths } from './file-refs.svelte';
   import Artifacts from './Artifacts.svelte';
   import { DETAIL_RULES, ToolRows } from '../chat-detail';
@@ -735,7 +735,7 @@
             <span class="tool-status">
               {#if item.tool.status === ToolStatus.Done}<Check size={12} />{:else if item.tool.status === ToolStatus.Failed}<X size={12} />{:else}<span class="spin"><LoaderCircle size={12} /></span>{/if}
             </span>
-            <span class="tool-title">{item.tool.title}</span>
+            <span class="tool-title">{doingOf(item.tool.title) ?? item.tool.title}</span>
             <ChevronRight class="tool-caret" size={12} />
           </summary>
           {#if rules.tools === ToolRows.Full}{@render diffs(item.tool.diffs)}{/if}

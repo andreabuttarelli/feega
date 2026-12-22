@@ -18,6 +18,7 @@ import { DEFAULT_EXPIRY_MS, approvalKey, approvalRow, waitText, type ApprovalRow
 import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
+import { setupRefusal } from '../../welcome/setup-guard';
 import { AgentEventKind, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
 import { createHash, randomUUID } from 'node:crypto';
@@ -152,7 +153,7 @@ export type AiChatDeps = {
   newId: () => string;
   created: (chats: number, live: number) => void;
   configured: (category: string, value: string) => void;
-  mcp: (chat: string, agent: AcpId) => McpServerSpec[] | Promise<McpServerSpec[]>;
+  mcp: (chat: string, agent: AcpId, only?: boolean) => McpServerSpec[] | Promise<McpServerSpec[]>;
   agents: () => Promise<AgentDef[]>;
   projects?: () => string[] | Promise<string[]>;
   workspace?: (dir: string) => Promise<string | null>;
@@ -576,7 +577,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
+      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -1181,6 +1182,10 @@ export function aiChat(deps: AiChatDeps) {
       return { error: `No agent ${slug}.` };
     }
     const chat = latestOf(slug) ?? quiet(def, agents);
+    const refusal = setupRefusal(chat.record.agent, labelOf(chat.record.agent));
+    if (refusal) {
+      return { error: refusal };
+    }
     await untilIdle(chat);
     await halt(chat);
     chat.confined = true;
@@ -1635,6 +1640,11 @@ export function aiChat(deps: AiChatDeps) {
     nameOf,
     task,
     hold,
+    talked: (): boolean => {
+      load();
+
+      return [...chats.values()].some(({ record }) => record.items.length > 0);
+    },
     setup,
     endRun,
     announce,

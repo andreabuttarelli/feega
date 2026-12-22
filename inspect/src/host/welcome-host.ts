@@ -1,10 +1,10 @@
 import { Onboarding } from '../messages';
 import type { AppClue } from '../welcome/app-clues';
 import { TALK_BRIEF, setupBrief } from '../welcome/brief';
-import { FRESH, GOALS, Phase, StepId, type Component, type Facts, type Goal, type Missing, type Step, type Welcome } from '../welcome/welcome';
+import { FRESH, GOALS, Phase, StepId, type Component, type Facts, type Goal, type Made, type Missing, type Step, type Welcome } from '../welcome/welcome';
 import type { OnboardingStore } from './onboarding';
 
-export type Inventory = { flows: string[]; boards: string[]; views: string[] };
+export type Inventory = { flows: Made[]; boards: Made[]; views: Made[] };
 
 export type SavedWelcome = Pick<Welcome, 'phase' | 'goals' | 'steps' | 'wish' | 'facts'> & { before: Inventory };
 
@@ -18,6 +18,7 @@ export type WelcomeDeps = {
   dataFiles: () => Promise<string[]>;
   components: () => Promise<Component[]>;
   drawn: () => Promise<unknown>;
+  talked: () => boolean;
   stop: () => Promise<unknown>;
   setup: (text: string) => Promise<{ reply: string } | { error: string }>;
   exchange: (typed: string, reply: string) => Promise<unknown>;
@@ -40,14 +41,14 @@ type Outcome = { missing: Missing; made: Welcome['made'] };
 
 export function outcomeOf(steps: Step[], before: Inventory, now: Inventory): Outcome {
   const left: Inventory = { flows: [], boards: [], views: [] };
-  (Object.keys(left) as (keyof Inventory)[]).forEach((holder) => (left[holder] = now[holder].filter((id) => !before[holder].includes(id))));
+  (Object.keys(left) as (keyof Inventory)[]).forEach((holder) => (left[holder] = now[holder].filter(({ id }) => !before[holder].some((one) => one.id === id))));
 
   return steps.reduce<Outcome>(
     ({ missing, made }, { id, count }) => {
       const taken = left[HOLDER[id]].splice(0, Math.max(count, 1));
       const short = Math.max(count - taken.length, 0);
 
-      return { missing: { ...missing, ...(short && { [id]: short }) }, made: { ...made, ...(taken[0] && { [id]: taken[0] }) } };
+      return { missing: { ...missing, ...(short && { [id]: short }) }, made: { ...made, ...(taken.length > 0 && { [id]: taken }) } };
     },
     { missing: {}, made: {} }
   );
@@ -86,7 +87,8 @@ export function welcomeHost(deps: WelcomeDeps) {
       await show(await reopened(saved));
       return;
     }
-    if ((await deps.onboarding.read()) === Onboarding.Seen) {
+    const state = await deps.onboarding.read();
+    if (state === Onboarding.Met || (state === Onboarding.Seen && deps.talked())) {
       await show(CLOSED);
       return;
     }

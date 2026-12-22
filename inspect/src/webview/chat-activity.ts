@@ -1,3 +1,4 @@
+import { doingOf } from '../host/governance/action-class';
 import { ItemKind, type Item } from '../host/ai/transcript';
 import type { DiffView, ToolView } from '../host/ai/agent-session';
 import { ToolStatus } from '../host/ai/agent-session';
@@ -18,13 +19,20 @@ const ACTIVITY: Record<string, (tool: ToolView) => string> = {
   compact: () => 'Compacting conversation…'
 };
 
-const waitingOn = (tool: ToolView): string => (tool.title ? `Waiting for ${tool.title}…` : WORKING);
+const ASKING = 'Waiting for your answer…';
+const UNKNOWN_TOOL = 'Using a tool…';
+
+function waitingOn({ title }: ToolView): string {
+  const doing = doingOf(title);
+
+  return doing ? `${doing}…` : title ? UNKNOWN_TOOL : WORKING;
+}
 
 export const activityOf = (items: Item[]): string => {
   const turn = items.slice(items.findLastIndex((item) => item.kind === ItemKind.User) + 1);
   const asking = turn.findLast((item) => item.kind === ItemKind.Permission && item.answer === undefined);
   if (asking?.kind === ItemKind.Permission) {
-    return `Waiting for your answer on ${asking.tool.title}…`;
+    return ASKING;
   }
   const running = turn.findLast((item) => item.kind === ItemKind.Tool && (item.tool.status === ToolStatus.Pending || item.tool.status === ToolStatus.Running));
   if (running?.kind !== ItemKind.Tool) {

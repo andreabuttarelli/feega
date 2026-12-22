@@ -14,7 +14,7 @@ const HOW: Record<StepId, How> = {
   [StepId.Flows]: ({ count }) =>
     `Flows: save ${count === 1 ? '1 flow' : `${count} flows`} with feega_flow_save, one main path each, 2 to 4 steps. Read the page files first and use only labels that are written in them. Save each one as soon as it is ready.`,
   [StepId.Board]: () =>
-    'Board: with feega_boards create one board titled "Start here". Add a text item with the colours, one with the fonts, then component_add for two or three of the components below, each with one or two variants, and one frame: a small announcement card in the style of this project. No made-up numbers, quotes or customers.',
+    'Board: call feega_boards start once. Feega lays the board out, you only choose what goes in: up to 8 colours of the project with short names, its font, up to 3 components that look good on their own with real props, and the words and colours of one announcement in the voice of this project. No made-up numbers, quotes or customers. Add and change nothing else on the board.',
   [StepId.Data]: (_, { dataFiles }) =>
     dataFiles.length
       ? `Data: call feega_view create once, with id "data" and this view: ${JSON.stringify(viewOf(dataFiles))}`
@@ -44,7 +44,7 @@ export function setupBrief(steps: Step[], facts: Facts, wish: string): string {
     ...listed('Components', facts.components.map(({ name, file }) => `${name} (${file})`), LISTED_COMPONENTS),
     ...listed('Colours', facts.colours, LISTED_STYLES),
     ...listed('Fonts', facts.fonts, LISTED_STYLES),
-    'Before each step write one short line about what you start. At the end write at most three short lines: what you made, and anything you could not make and why. Plain words, no praise.'
+    'Before each step write one short line about what you start. Feega shows the person what you made, so end with one word: Done. Only if a step failed, end with one sentence of at most fifteen words that says which and why.'
   ].join('\n');
 }
 

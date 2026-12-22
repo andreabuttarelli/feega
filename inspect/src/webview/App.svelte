@@ -306,7 +306,7 @@ import { canvasSurface } from './canvas-surface';
   import { adoptViews, viewImage, views } from './board-view.svelte';
   import { boardContextOf } from './board-context';
   import { VIEWS as BOARD_VIEWS } from './board-kinds';
-  import { addToBoard, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
+  import { addToBoard, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
   import { parseBoardsAt } from './board-resume';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
@@ -1553,7 +1553,7 @@ import { canvasSurface } from './canvas-surface';
 
     return { framework: frameworkName(serverInfo?.framework) || null, pages: listedPages.filter((page) => !page.dynamic).map((page) => page.route), components: welcome.components, colours: palette.tokens.map(({ name, value }) => `${name} ${value}`), fonts: palette.fonts, dataFiles: welcome.dataFiles, running: server === ServerState.Running };
   });
-  const providerLabel = $derived(ai.agents.find((agent) => agent.installed)?.label ?? null);
+  const setupAgent = $derived(ai.agents.find((agent) => agent.installed && agent.id === roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.provider) ?? ai.agents.find((agent) => agent.installed) ?? null);
 
   function heardWelcome(next: Welcome) {
     const first = welcome.phase !== next.phase && next.phase === WelcomePhase.New;
@@ -1572,27 +1572,37 @@ import { canvasSurface } from './canvas-surface';
     untrack(() => wins.open(lead));
   });
 
+  let ownAppShown = false;
+
+  $effect(() => {
+    if (ownAppShown || !prefsHeard || welcome.phase !== WelcomePhase.New || modePicked) {
+      return;
+    }
+    ownAppShown = true;
+    untrack(() => pickSwitch(SwitchMode.Design));
+  });
+
   $effect(() => {
     if (prefsHeard && welcome.phase === WelcomePhase.New && roster.defs.length > 0 && !wins.list.some((one) => one.slug === QUICK_ASK_SLUG)) {
       toHost({ kind: ToHost.WelcomeClose });
     }
   });
 
-  const MODE_OF_PLACE: Record<WorkPlace, SwitchMode> = { [WorkPlace.Design]: SwitchMode.Design, [WorkPlace.Flows]: SwitchMode.Flows, [WorkPlace.Board]: SwitchMode.Flows, [WorkPlace.Data]: SwitchMode.Data };
-  const placeNow = $derived(active === SwitchMode.Flows && boards.open !== null ? WorkPlace.Board : (Object.keys(MODE_OF_PLACE) as WorkPlace[]).find((place) => MODE_OF_PLACE[place] === active));
+  const MODE_OF_PLACE: Record<WorkPlace, SwitchMode> = { [WorkPlace.Design]: SwitchMode.Design, [WorkPlace.Flows]: SwitchMode.Flows, [WorkPlace.Board]: SwitchMode.Boards, [WorkPlace.Data]: SwitchMode.Data };
+  const placeNow = $derived((Object.keys(MODE_OF_PLACE) as WorkPlace[]).find((place) => MODE_OF_PLACE[place] === active));
 
-  const onBoardNow = (id: string | undefined): boolean => active === SwitchMode.Flows && boards.open !== null && (id === undefined || boards.open === id);
+  const onBoardNow = (id: string | undefined): boolean => active === SwitchMode.Boards && boards.open !== null && (id === undefined || boards.open === id);
 
   const HERE: Record<WorkPlace, (point: AgentPoint) => boolean> = {
-    [WorkPlace.Design]: () => active === SwitchMode.Design || (active === SwitchMode.Flows && boards.open === null),
-    [WorkPlace.Flows]: () => active === SwitchMode.Flows && boards.open === null,
+    [WorkPlace.Design]: () => active === SwitchMode.Design || active === SwitchMode.Flows,
+    [WorkPlace.Flows]: () => active === SwitchMode.Flows,
     [WorkPlace.Board]: ({ id }) => onBoardNow(id),
     [WorkPlace.Data]: ({ id }) => active === SwitchMode.Data && (id === undefined || dataAt?.id === id)
   };
 
   const GO: Record<WorkPlace, (point: AgentPoint) => void> = {
     [WorkPlace.Design]: ({ route: next }) => (active === SwitchMode.Design ? next && next !== shownRoute && go(next) : pickSwitch(SwitchMode.Design)),
-    [WorkPlace.Flows]: () => (boards.open !== null && openBoard(null), active !== SwitchMode.Flows && pickSwitch(SwitchMode.Flows)),
+    [WorkPlace.Flows]: () => pickSwitch(SwitchMode.Flows),
     [WorkPlace.Board]: ({ id, item }) => (onBoardNow(id) ? item && revealItem(item) : id && showBoardItem(id, item)),
     [WorkPlace.Data]: ({ id }) => (active !== SwitchMode.Data && pickSwitch(SwitchMode.Data), id && (loadData(), pickData({ kind: DataKind.Dashboard, id })))
   };
@@ -1613,7 +1623,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function showBoardItem(board: string, item: string | undefined) {
-    active !== SwitchMode.Flows && pickSwitch(SwitchMode.Flows);
+    pickSwitch(SwitchMode.Boards);
     openBoard(board);
     item && void tick().then(() => revealItem(item));
   }
@@ -1688,8 +1698,8 @@ import { canvasSurface } from './canvas-surface';
 
   const PLACES: Record<WorkPlace, (made: string | undefined) => void> = {
     [WorkPlace.Design]: () => pickSwitch(SwitchMode.Design),
-    [WorkPlace.Flows]: () => (openBoard(null), pickSwitch(SwitchMode.Flows)),
-    [WorkPlace.Board]: (made) => (pickSwitch(SwitchMode.Flows), openBoard(made ?? null)),
+    [WorkPlace.Flows]: (made) => (pickSwitch(SwitchMode.Flows), made && (landing = { kind: FocusKind.Flow, slug: made })),
+    [WorkPlace.Board]: (made) => (made && forgetView(made), made ? showBoardItem(made, undefined) : pickSwitch(SwitchMode.Boards)),
     [WorkPlace.Data]: (made) => (pickSwitch(SwitchMode.Data), made && pickData({ kind: DataKind.Dashboard, id: made }))
   };
 
@@ -5811,7 +5821,7 @@ import { canvasSurface } from './canvas-surface';
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
   {/if}
   {#if slug === QUICK_ASK_SLUG}
-  <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} provider={providerLabel} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} />
+  <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} agent={setupAgent} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} />
   <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
   {/if}
 {/snippet}
