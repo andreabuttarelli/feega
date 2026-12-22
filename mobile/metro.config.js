@@ -3,7 +3,7 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 
-config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../packages/swipe-model')];
+config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../packages/swipe-model'), path.resolve(__dirname, '../packages/desktop-ui')];
 config.resolver.nodeModulesPaths = [path.resolve(__dirname, 'node_modules')];
 
 module.exports = config;

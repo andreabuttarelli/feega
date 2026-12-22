@@ -28,7 +28,7 @@ beforeEach(() => {
 
 describe('GET /api/v1/billing/credit-plan', () => {
   it('lets a team with no plan buy', async () => {
-    expect(await call()).toEqual({ orgId: 'org-1', canBuy: true, managedOn: null, costs: { machineHourCredits: 20, smallEditCredits: 2.5 }, trial: { hours: 15, hoursLeft: 0, active: false, endsAt: null } });
+    expect(await call()).toEqual({ orgId: 'org-1', canBuy: true, managedOn: null, costs: { machineHourCredits: 20, smallEditCredits: 2.5, trialCredits: 300, planCredits: { 'app.feega.mobile.credits.s.monthly': 1300, 'app.feega.mobile.credits.m.monthly': 3250, 'app.feega.mobile.credits.l.monthly': 6500 } }, trial: { hours: 15, hoursLeft: 0, active: false, endsAt: null } });
   });
 
   it('says a web plan is managed on the web', async () => {

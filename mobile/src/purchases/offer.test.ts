@@ -7,8 +7,10 @@ const monthly: StoreProduct = { identifier: 'small', priceString: '€11.99', su
 
 describe('offerOf', () => {
   it('names the trial and the price that follows it', () => {
-    expect(offerOf(monthly, true, APPLE)).toEqual({
+    expect(offerOf(monthly, true, APPLE, new Date(2026, 11, 22))).toEqual({
       trial: '7 days',
+      trialEnds: new Date(2026, 11, 29),
+      price: '€11.99 a month',
       button: 'Start 7 day free trial',
       terms: 'Free for 7 days, then €11.99 a month. Cancel any time in your Apple subscriptions.'
     });
@@ -21,7 +23,7 @@ describe('offerOf', () => {
   });
 
   it('says Subscribe to someone who already used the trial', () => {
-    expect(offerOf(monthly, false, APPLE)).toEqual({ trial: null, button: 'Subscribe', terms: '€11.99 a month. Cancel any time in your Apple subscriptions.' });
+    expect(offerOf(monthly, false, APPLE)).toEqual({ trial: null, trialEnds: null, price: '€11.99 a month', button: 'Subscribe', terms: '€11.99 a month. Cancel any time in your Apple subscriptions.' });
   });
 
   it('says Subscribe when the store gives no trial, or a paid one', () => {

@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Plus } from 'lucide-react-native';
+import { Folder, Plus } from 'lucide-react-native';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { LOGO_PATHS, type Logo } from '../../../packages/desktop-ui/src/logos';
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
-import { Home, homeOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
+import { Home, listProjects, noteOf, type ProjectRow } from '../../src/projects';
 import { cardOfProject, machineOfProject, statusLine } from '../../src/state/project-cards';
 import type { Proposal, Thread } from '../../src/transport/types';
 import { Column } from '../../src/layout';
@@ -14,16 +16,6 @@ import { Lead } from '../../src/ui/kit/Header';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { Button, ButtonLook } from '../../src/ui/Button';
 
-const DEMO_NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
-
-const DEMO = homeOf(
-  [
-    { id: 'd1', name: 'feega-site', framework: 'svelte', lastOpenedAt: '2026-12-20T11:40:00.000Z', lastEditedAt: '2026-12-20T11:55:00.000Z', lastEditedBy: { name: 'Ada' }, presence: [{}], sandbox: null },
-    { id: 'd2', name: 'shop', framework: 'next', lastOpenedAt: '2026-12-19T09:00:00.000Z', lastEditedAt: null, lastEditedBy: null, presence: [], sandbox: 'running' }
-  ],
-  DEMO_NOW
-);
-
 enum Load {
   Loading = 'loading',
   Ready = 'ready',
@@ -31,12 +23,29 @@ enum Load {
 }
 
 const TILE = 40;
-const INITIALS = 2;
+const GLYPH = 18;
+const LOGO_VIEW = 24;
+
+const LOGO_OF: Record<string, Logo> = { svelte: 'Svelte', next: 'Next', react: 'React', vue: 'Vue', nuxt: 'Nuxt', astro: 'Astro', angular: 'Angular', vite: 'Vite', solid: 'Solid' };
+
+function Glyph({ framework }: { framework: string | null }) {
+  const logo = LOGO_OF[(framework ?? '').toLowerCase()];
+
+  if (!logo) {
+    return <Folder size={GLYPH} color={color.text2} />;
+  }
+
+  return (
+    <Svg width={GLYPH} height={GLYPH} viewBox={`0 0 ${LOGO_VIEW} ${LOGO_VIEW}`}>
+      <Path d={LOGO_PATHS[logo]} fill={color.text2} />
+    </Svg>
+  );
+}
 
 function Tile({ framework }: { framework: string | null }) {
   return (
     <View style={styles.tile}>
-      <Text style={styles.initials}>{(framework ?? '</>').slice(0, INITIALS)}</Text>
+      <Glyph framework={framework} />
     </View>
   );
 }
@@ -59,9 +68,9 @@ function Empty({ load, note, retry }: { load: Load; note: string; retry: () => v
 }
 
 export default function Projects() {
-  const { api, demo, setProject, transport, linked } = useApp();
+  const { api, setProject, transport, linked } = useApp();
   const [rows, setRows] = useState<ProjectRow[]>([]);
-  const [load, setLoad] = useState(demo ? Load.Ready : Load.Loading);
+  const [load, setLoad] = useState(Load.Loading);
   const [note, setNote] = useState('');
   const [threads, setThreads] = useState<Thread[]>([]);
   const [proposals, setProposals] = useState<Proposal[]>([]);
@@ -75,14 +84,8 @@ export default function Projects() {
   }, [api]);
 
   useEffect(() => {
-    if (demo) {
-      setRows(DEMO);
-      setLoad(Load.Ready);
-      return;
-    }
-
     fetchRows();
-  }, [demo, fetchRows]);
+  }, [fetchRows]);
 
   useEffect(() => {
     transport.listThreads().then(setThreads, () => undefined);
@@ -143,7 +146,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.s3, paddingVertical: space.s3, minHeight: TAP + space.s8 },
   pressed: { backgroundColor: color.card },
   tile: { width: TILE, height: TILE, borderRadius: radius.sm, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: color.input },
-  initials: { ...type.label, fontFamily: MONO, color: color.text2, textTransform: 'uppercase' },
   body: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   name: { ...type.body, fontFamily: face.strong, flexShrink: 1 },

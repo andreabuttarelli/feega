@@ -6,14 +6,14 @@ export enum Gate {
   App = 'app'
 }
 
-type Facts = { onboarded: boolean; signedIn: boolean; demo: boolean; paired: boolean; machines: number; recovering: boolean };
+type Facts = { onboarded: boolean; signedIn: boolean; paired: boolean; machines: number; recovering: boolean };
 
-export const gateOf = ({ onboarded, signedIn, demo, paired, machines, recovering }: Facts): Gate => {
+export const gateOf = ({ onboarded, signedIn, paired, machines, recovering }: Facts): Gate => {
   if (recovering) {
     return Gate.NewPassword;
   }
 
-  if (demo || paired || machines > 0) {
+  if (paired || machines > 0) {
     return Gate.App;
   }
 

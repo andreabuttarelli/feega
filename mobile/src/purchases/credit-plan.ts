@@ -5,9 +5,11 @@ export enum ManagedOn {
   Store = 'store'
 }
 
-export type CreditCosts = { machineHourCredits: number; smallEditCredits: number };
+export type CreditCosts = { machineHourCredits: number; smallEditCredits: number; trialCredits: number; planCredits: Record<string, number> };
 
 export type CreditPlan = { orgId: string; canBuy: boolean; managedOn: ManagedOn | null; costs?: CreditCosts };
+
+export const hoursOf = (credits: number, costs: CreditCosts): number => Math.round(credits / costs.machineHourCredits);
 
 export const costLine = (costs: CreditCosts): string => `A running machine uses ${costs.machineHourCredits} credits an hour. A small edit uses about ${costs.smallEditCredits}.`;
 

@@ -5,7 +5,7 @@ export type StoreProduct = {
   introPrice: { price: number; cycles: number; periodUnit: string; periodNumberOfUnits: number } | null;
 };
 
-export type Offer = { trial: string | null; button: string; terms: string };
+export type Offer = { trial: string | null; trialEnds: Date | null; price: string; button: string; terms: string };
 
 const SUBSCRIBE = 'Subscribe';
 const DAYS_A_WEEK = 7;
@@ -39,17 +39,25 @@ function trialOf({ introPrice }: StoreProduct): Length | null {
   return unit === 'week' ? { count: count * DAYS_A_WEEK, unit: 'day' } : { count, unit };
 }
 
+const endOf = ({ count, unit }: Length, now: Date): Date => {
+  const end = new Date(now);
+  const set = { day: () => end.setDate(end.getDate() + count), month: () => end.setMonth(end.getMonth() + count), year: () => end.setFullYear(end.getFullYear() + count) }[unit];
+  set?.();
+
+  return end;
+};
+
 export const priceOf = (product: StoreProduct): string => `${product.priceString}${billingOf(product.subscriptionPeriod)}`;
 
-export function offerOf(product: StoreProduct, eligible: boolean, cancelAt: string): Offer {
+export function offerOf(product: StoreProduct, eligible: boolean, cancelAt: string, now: Date = new Date()): Offer {
   const price = priceOf(product);
   const cancel = `Cancel any time in ${cancelAt}.`;
   const trial = eligible ? trialOf(product) : null;
   if (!trial) {
-    return { trial: null, button: SUBSCRIBE, terms: `${price}. ${cancel}` };
+    return { trial: null, trialEnds: null, price, button: SUBSCRIBE, terms: `${price}. ${cancel}` };
   }
 
   const length = counted(trial.count, trial.unit);
 
-  return { trial: length, button: `Start ${trial.count} ${trial.unit} free trial`, terms: `Free for ${length}, then ${price}. ${cancel}` };
+  return { trial: length, trialEnds: endOf(trial, now), price, button: `Start ${trial.count} ${trial.unit} free trial`, terms: `Free for ${length}, then ${price}. ${cancel}` };
 }

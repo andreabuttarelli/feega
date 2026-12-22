@@ -56,8 +56,8 @@ export const useDeck = (): Shown => useContext(DeckContext);
 const idsOf = (cards: DeckCard[]): string => cards.flatMap((card) => card.members).sort().join();
 
 export function DeckProvider({ children }: { children: ReactNode }) {
-  const { transport, project, connected, demo } = useApp();
-  const hasSource = connected || demo;
+  const { transport, project, connected } = useApp();
+  const hasSource = connected;
   const [version, render] = useState(0);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [changing, setChanging] = useState<DeckCard | null>(null);

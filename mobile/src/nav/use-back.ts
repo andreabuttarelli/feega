@@ -6,9 +6,9 @@ import { Back, backTarget, parentOf } from './parent';
 
 export function useBack() {
   const path = usePathname();
-  const { demo, connected, linked, session } = useApp();
+  const { connected, linked, session } = useApp();
   const signedIn = session !== null;
-  const inApp = demo || connected || linked.length > 0;
+  const inApp = connected || linked.length > 0;
 
   const hasParent = parentOf(path, { inApp, signedIn }) !== null;
 

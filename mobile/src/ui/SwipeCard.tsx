@@ -105,6 +105,7 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
   const lines = proposal ? changeLine(proposal) : null;
   const together = allLabel(model);
   const [roomForBody, setRoom] = useState(0);
+  const [filesHeight, setFilesHeight] = useState(0);
   const [artifactRoom, setArtifactRoom] = useState<number | null>(null);
   const [tight, setTight] = useState(false);
   const measureArtifact = (event: LayoutChangeEvent) => {
@@ -113,7 +114,7 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
     room < USEFUL_ARTIFACT_PX + leading.l && setTight(true);
   };
   const showArtifact = artifactRoom === null || artifactRoom >= USEFUL_ARTIFACT_PX;
-  const bodyLines = Math.max(MIN_NOTE_LINES, Math.floor(roomForBody / leading.b));
+  const bodyLines = Math.max(MIN_NOTE_LINES, Math.floor((roomForBody - filesHeight) / leading.b));
   const measureBody = (event: LayoutChangeEvent) => setRoom(event.nativeEvent.layout.height);
 
   return (
@@ -137,12 +138,12 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
               </View>
               <View style={styles.noteRoom} onLayout={measureBody}>
                 <Text style={styles.noteBody} numberOfLines={bodyLines}>{proposal.note}</Text>
-              </View>
-              <View style={styles.files}>
-                {shownFiles.map((path) => (
-                  <Text key={path} style={styles.file} numberOfLines={1}>{path}</Text>
-                ))}
-                {moreFiles > 0 ? <Text style={[styles.file, styles.more]}>+{moreFiles} more</Text> : null}
+                <View style={styles.files} onLayout={(event) => setFilesHeight(event.nativeEvent.layout.height)}>
+                  {shownFiles.map((path) => (
+                    <Text key={path} style={styles.file} numberOfLines={1}>{path}</Text>
+                  ))}
+                  {moreFiles > 0 ? <Text style={[styles.file, styles.more]}>+{moreFiles} more</Text> : null}
+                </View>
               </View>
             </View>
           ) : null}
@@ -182,7 +183,7 @@ const styles = StyleSheet.create({
   removed: { color: color.statusInk },
   artifact: { flex: 1, overflow: 'hidden', borderRadius: radius.md },
   note: { flex: 1, gap: space.s3 },
-  noteRoom: { flex: 1, minHeight: leading.b, overflow: 'hidden' },
+  noteRoom: { flex: 1, minHeight: leading.b, overflow: 'hidden', gap: space.s3 },
   noteHead: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingTop: space.s2 },
   noteAgent: type.label,
   noteMeta: { ...type.small, marginLeft: 'auto', color: color.text3 },

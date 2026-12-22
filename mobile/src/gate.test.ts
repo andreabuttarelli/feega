@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Gate, gateOf, landingOf } from './gate';
 
-const base = { onboarded: true, signedIn: false, demo: false, paired: false, machines: 0, recovering: false };
+const base = { onboarded: true, signedIn: false, paired: false, machines: 0, recovering: false };
 
 describe('gateOf', () => {
   it('shows the carousel to someone new', () => {
     expect(gateOf({ ...base, onboarded: false })).toBe(Gate.Onboarding);
   });
 
-  it('asks a returning visitor to connect, sign in or try the demo', () => {
+  it('asks a returning visitor to connect or sign in', () => {
     expect(gateOf(base)).toBe(Gate.Start);
   });
 
@@ -30,10 +30,6 @@ describe('gateOf', () => {
     expect(gateOf({ ...base, signedIn: true, machines: 1, recovering: true })).toBe(Gate.NewPassword);
   });
 
-  it('lets a demo user in', () => {
-    expect(gateOf({ ...base, demo: true })).toBe(Gate.App);
-    expect(gateOf({ ...base, demo: true, signedIn: true })).toBe(Gate.App);
-  });
 });
 
 describe('landingOf', () => {

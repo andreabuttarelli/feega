@@ -88,7 +88,6 @@ type Props = { id: string; onThread?: (thread: Thread) => void; onStatus?: (stat
 
 export function ThreadView({ id, onThread, onStatus }: Props) {
   const transport = useTransport();
-  const { demo } = useApp();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -287,7 +286,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const chatProvider = (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
 
   const send = async (text: string) => {
-    if (consentNeeded({ provider: chatProvider, granted: consent.granted, demo })) {
+    if (consentNeeded({ provider: chatProvider, granted: consent.granted })) {
       setConsenting(text);
 
       return;

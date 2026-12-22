@@ -4,7 +4,6 @@ import * as WebBrowser from 'expo-web-browser';
 import { Mail } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
-import { useApp } from '../src/app-state';
 import { appleAvailable, signInWithApple } from '../src/auth/apple';
 import { finish } from '../src/auth/finish';
 import { isCallback, Runtime } from '../src/auth/redirect';
@@ -24,7 +23,6 @@ type Provider = 'github' | 'google';
 const MAIL_ICON = 20;
 
 export default function Login() {
-  const { tryDemo } = useApp();
   const incoming = Linking.useURL();
   const [note, setNote] = useState('');
   const [apple, setApple] = useState(false);
@@ -60,11 +58,6 @@ export default function Login() {
     setNote((await finish(result.url)) ?? '');
   };
 
-  const demo = () => {
-    tryDemo();
-    router.replace('/');
-  };
-
   return (
     <Stage title={'your coding agents,\non your phone'}>
       {note ? <Text style={styles.note} accessibilityRole="alert">{note}</Text> : null}
@@ -73,10 +66,7 @@ export default function Login() {
       <Button label="Continue with GitHub" look={ButtonLook.Secondary} icon={<GithubLogo fill={color.text} />} onPress={() => void oauth('github')} />
       <Button label="Continue with email" look={ButtonLook.Secondary} icon={<Mail size={MAIL_ICON} color={color.text} />} onPress={() => router.push('/email')} />
       <QuietLinks
-        links={[
-          { label: 'Continue without an account', onPress: () => router.push('/connect') },
-          { label: 'Try the demo', onPress: demo }
-        ]}
+        links={[{ label: 'Continue without an account', onPress: () => router.push('/connect') }]}
       />
       <LegalLine />
     </Stage>

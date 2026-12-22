@@ -9,12 +9,12 @@ import { BillingProvider } from '../src/purchases/billing';
 import { color } from '../src/theme';
 
 function Routes() {
-  const { phase, onboarded, session, demo, recovering, connected, linked } = useApp();
+  const { phase, onboarded, session, recovering, connected, linked } = useApp();
   if (phase === Phase.Loading) {
     return null;
   }
 
-  const gate = gateOf({ onboarded, signedIn: session !== null, demo, paired: connected, machines: linked.length, recovering });
+  const gate = gateOf({ onboarded, signedIn: session !== null, paired: connected, machines: linked.length, recovering });
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.panel } }}>

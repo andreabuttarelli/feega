@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchCreditPlan } from './credit-plan';
+import { fetchCreditPlan, hoursOf } from './credit-plan';
 
 const api = (status: number, body: unknown) => {
   const calls: { url: string; auth: string | null }[] = [];
@@ -30,5 +30,14 @@ describe('fetchCreditPlan', () => {
     const broken = { base: 'https://oh.feega.app', token: 'jwt', send: (async () => Promise.reject(new Error('offline'))) as never };
 
     expect(await fetchCreditPlan(broken, 'o1')).toBeNull();
+  });
+});
+
+describe('hoursOf', () => {
+  const costs = { machineHourCredits: 20, smallEditCredits: 2.5, trialCredits: 300, planCredits: {} };
+
+  it('turns credits into machine hours with the server rate', () => {
+    expect(hoursOf(costs.trialCredits, costs)).toBe(15);
+    expect(hoursOf(1300, costs)).toBe(65);
   });
 });

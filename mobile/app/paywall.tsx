@@ -1,13 +1,13 @@
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { Check } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { Column } from '../src/layout';
 import { LEGAL } from '../src/legal';
 import { useBilling } from '../src/purchases/billing';
-import { costLine } from '../src/purchases/credit-plan';
+import { hoursOf } from '../src/purchases/credit-plan';
 import { priceOf } from '../src/purchases/offer';
 import { PaywallView } from '../src/purchases/paywall';
 import { STOREFRONT } from '../src/purchases/storefront';
@@ -17,16 +17,12 @@ import { useCloud } from '../src/start/use-cloud';
 import { color, face, radius, space, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Centered } from '../src/ui/Centered';
+import { PurchaseDone } from '../src/ui/PurchaseDone';
+import { Timeline } from '../src/ui/Timeline';
 import { Screen } from '../src/ui/kit/Screen';
 import { QuietLinks, type QuietLink } from '../src/ui/QuietLinks';
 
-const PERKS = ['Agents keep working with your computer off', 'Nothing to install', '15 hours of cloud machine in the trial'];
-
-const PLANS: Record<string, { name: string; credits: string }> = {
-  small: { name: 'Small', credits: '15 hours of cloud machine' },
-  medium: { name: 'Medium', credits: 'More cloud machine hours' },
-  large: { name: 'Large', credits: 'The most cloud machine hours' }
-};
+const WHOM = ['just me', 'every day', 'a team'];
 
 const NOTES: Partial<Record<PaywallView, string>> = {
   [PaywallView.Loading]: 'Checking your plan…',
@@ -37,27 +33,36 @@ const NOTES: Partial<Record<PaywallView, string>> = {
 };
 
 const CHECK = 18;
-
-const labelOf = (item: PurchasesPackage) => PLANS[item.identifier] ?? { name: item.product.title, credits: '' };
+const BILLED_SIZE = 28;
+const BILLED_LINE = 34;
+const TRY_AGAIN = 'Try again';
 
 const open = (url: string) => () => void Linking.openURL(url);
 
+const dateOf = (day: Date) => day.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+
+const plural = (count: number) => (count === 1 ? 'hour' : 'hours');
+
 function Plans({ selected, onChoose }: { selected: PurchasesPackage | null; onChoose: (id: string) => void }) {
-  const { packages } = useBilling();
+  const { packages, plan } = useBilling();
+  const costs = plan?.costs;
 
   return (
-    <View accessibilityRole="radiogroup">
-      {packages.map((item) => {
-        const { name, credits } = labelOf(item);
+    <View accessibilityRole="radiogroup" style={styles.plans}>
+      {packages.map((item, index) => {
         const on = item.identifier === selected?.identifier;
+        const credits = costs?.planCredits[item.product.identifier];
+        const hours = costs && credits ? hoursOf(credits, costs) : null;
 
         return (
-          <Pressable key={item.identifier} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${name}, ${priceOf(item.product)}`} onPress={() => onChoose(item.identifier)} style={[styles.plan, on && styles.planOn]}>
+          <Pressable key={item.identifier} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${item.product.title}, ${priceOf(item.product)}`} onPress={() => onChoose(item.identifier)} style={[styles.plan, on && styles.planOn]}>
             <View style={styles.planText}>
-              <Text style={styles.planName}>{name}</Text>
-              <Text style={styles.credits}>{credits}</Text>
+              <Text style={styles.planName}>{item.product.title}<Text style={styles.whom}>  {WHOM[index]}</Text></Text>
+              {hours ? <Text style={styles.worth}>about {hours} {plural(hours)} of machine</Text> : null}
+              {credits ? <Text style={styles.credits}>{credits.toLocaleString()} credits</Text> : null}
             </View>
-            <Text style={type.body}>{item.product.priceString}</Text>
+            <Text style={styles.price}>{item.product.priceString}</Text>
+            {on ? <Check size={CHECK} color={color.bright} /> : <View style={styles.checkRoom} />}
           </Pressable>
         );
       })}
@@ -69,24 +74,46 @@ export default function Paywall() {
   const { view, plan, busy, note, buy, restore } = useBilling();
   const cloud = useCloud();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [bought, setBought] = useState(false);
   const { selected, offer } = useOffer(chosen);
+  const was = useRef(view);
   const selling = view === PaywallView.Sell || view === PaywallView.SignInToBuy;
+  const costs = plan?.costs;
+
+  useEffect(() => {
+    if (was.current === PaywallView.Sell && view === PaywallView.ManagedInStore) {
+      setBought(true);
+    }
+
+    was.current = view;
+  }, [view]);
+
+  if (bought) {
+    return <PurchaseDone />;
+  }
 
   const signedIn = (action: () => void) => (view === PaywallView.SignInToBuy ? router.push('/login') : action());
 
   const links: QuietLink[] = [
     ...(selling || view === PaywallView.ManagedInStore ? [{ label: 'Restore', onPress: () => signedIn(() => void restore()) }] : []),
-    { label: 'Terms', onPress: open(LEGAL.terms) },
+    { label: 'Terms of Use (EULA)', onPress: open(LEGAL.eula) },
     { label: 'Privacy', onPress: open(LEGAL.privacy) }
   ];
+
+  const trialHours = costs ? hoursOf(costs.trialCredits, costs) : null;
+  const then = offer ? `Renews monthly until you cancel. Cancel any time in ${STOREFRONT.cancelAt}.` : '';
 
   const footer = (
     <>
       {note || cloud.note ? <Text style={styles.problem} accessibilityRole="alert">{note || cloud.note}</Text> : null}
       {selling && offer ? (
         <>
-          <Button label={busy ? 'One moment' : offer.button} disabled={busy} onPress={() => signedIn(() => selected && void buy(selected))} />
-          <Text style={styles.terms}>{offer.terms}</Text>
+          <View style={styles.billing}>
+            <Text style={styles.billed}>{offer.price}</Text>
+            {offer.trial ? <Text style={styles.free}>after {offer.trial} free</Text> : null}
+          </View>
+          <Button label={busy ? 'One moment' : note ? TRY_AGAIN : offer.button} disabled={busy} onPress={() => signedIn(() => selected && void buy(selected))} />
+          <Text style={styles.terms}>{then}</Text>
         </>
       ) : null}
       {cloud.step === CloudStep.Open ? <Button label="Open Feega Cloud" disabled={cloud.busy} onPress={cloud.go} /> : null}
@@ -96,24 +123,21 @@ export default function Paywall() {
   );
 
   return (
-    <Screen title="feega cloud" footer={footer}>
+    <Screen title="your agents, always on" footer={footer}>
       <Centered width={Column.Form} style={styles.column}>
+        <Text style={styles.lead}>They work in the cloud with your computer off.</Text>
         {NOTES[view] ? <Text style={styles.note}>{NOTES[view]}</Text> : null}
         {selling ? (
           <>
-            <View style={styles.perks}>
-              {PERKS.map((perk) => (
-                <View key={perk} style={styles.perk}>
-                  <Check size={CHECK} color={color.primary} />
-                  <Text style={styles.perkText}>{perk}</Text>
-                </View>
-              ))}
-            </View>
+            {offer?.trial && offer.trialEnds ? (
+              <Timeline
+                steps={[
+                  { when: 'Today', now: true, what: `free${trialHours ? `, ${trialHours} ${plural(trialHours)} of cloud machine` : ''}, use your own Claude or Codex` },
+                  { when: `In ${offer.trial} (${dateOf(offer.trialEnds)})`, what: `${offer.price}, AI credits included, unless you cancel` }
+                ]}
+              />
+            ) : null}
             <Plans selected={selected} onChoose={setChosen} />
-            <Text style={styles.fine}>
-              {plan?.costs ? `${costLine(plan.costs)} ` : ''}
-              {STOREFRONT.charge}. Renews until you cancel. Unused credits do not carry over.
-            </Text>
           </>
         ) : null}
       </Centered>
@@ -123,16 +147,21 @@ export default function Paywall() {
 
 const styles = StyleSheet.create({
   column: { flex: 0, gap: space.s6 },
+  lead: { ...type.body, color: color.text2 },
   note: { ...type.body, color: color.text2 },
-  perks: { gap: space.s3 },
-  perk: { flexDirection: 'row', gap: space.s3 },
-  perkText: { ...type.body, flex: 1 },
-  plan: { flexDirection: 'row', alignItems: 'center', gap: space.s3, marginHorizontal: -space.s3, padding: space.s3, borderRadius: radius.lg },
+  plans: { gap: space.s2 },
+  plan: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s3, paddingHorizontal: space.s4, borderRadius: radius.lg },
   planOn: { backgroundColor: color.tile },
   planText: { flex: 1 },
-  planName: { ...type.body, fontFamily: face.strong },
-  credits: { ...type.label, fontFamily: face.body, color: color.text2 },
+  planName: { ...type.body, fontFamily: face.strong, color: color.bright },
+  whom: { ...type.label, fontFamily: face.body, color: color.text3 },
+  worth: { ...type.body, color: color.text },
+  credits: { ...type.small, color: color.text3 },
+  price: { ...type.body, color: color.bright },
+  checkRoom: { width: CHECK },
+  billing: { alignItems: 'center' },
+  billed: { ...type.title, fontSize: BILLED_SIZE, lineHeight: BILLED_LINE, color: color.bright },
+  free: { ...type.small, color: color.text2 },
   terms: { ...type.body, color: color.text, textAlign: 'center' },
-  problem: { ...type.body, color: color.statusInk },
-  fine: { ...type.small, color: color.text3 }
+  problem: { ...type.body, color: color.statusInk, textAlign: 'center' }
 });
