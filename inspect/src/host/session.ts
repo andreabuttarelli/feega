@@ -95,7 +95,7 @@ import { overviewOf } from './proposals/overview';
 import { fileBook } from './ask-first/book';
 import { gmailDelivery, outbox as outboxOf, App as OutboxApp } from './swipes/outbox';
 import { swipesSession } from './swipes/session';
-import { projectFacts } from './signals/signal-facts';
+import { factsMemo, projectFacts } from './signals/signal-facts';
 import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record-sources';
 import { routineHost } from './routines/host';
 import { rowOf } from './routines/rows';
@@ -1226,6 +1226,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await recordAnalytics(root, (await routesNow()).map((r) => r.route), run, Date.now());
   };
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
+  const signalsMemo = factsMemo();
   let signalsScanning = false;
   const signalsScanned = () => {
     if (signalsScanning) {
@@ -1234,7 +1235,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     signalsScanning = true;
     void analyticsRead()
       .catch(() => undefined)
-      .then(() => scan(root, (baseline) => projectFacts({ root, routes: async () => (await routesNow()).map((r) => r.route), git: runnerOf('git'), now: Date.now }, baseline), routinesNow.signals))
+      .then(() => scan(root, (baseline) => projectFacts({ root, routes: async () => (await routesNow()).map((r) => r.route), git: runnerOf('git'), now: Date.now, memo: signalsMemo }, baseline), routinesNow.signals))
       .catch(() => undefined)
       .finally(() => (signalsScanning = false));
   };
