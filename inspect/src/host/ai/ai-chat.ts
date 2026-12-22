@@ -108,7 +108,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -565,7 +565,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: () => deps.policy.stance?.(record.agent) ?? deps.policy.get(), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), emit: (event, at) => heard(chat, event, at) });
+      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: () => deps.policy.stance?.(record.agent) ?? deps.policy.get(), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), emit: (event, at) => heard(chat, event, at) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -575,6 +575,7 @@ export function aiChat(deps: AiChatDeps) {
         record.handoff = agent.label;
       }
       record.sessionId = session.id;
+      record.forkOf = null;
       return true;
     } catch (error) {
       failed(error instanceof Error ? error.message : String(error), record.id);
@@ -656,7 +657,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function importChat({ agent, title, items, session, from, request }: ImportedChat) {
     const chat = created(agent, null);
-    Object.assign(chat.record, { title, items, sessionId: session, handoff: session === null ? from : null });
+    Object.assign(chat.record, { title, items, sessionId: null, forkOf: session, handoff: session === null ? from : null });
     active = chat.record.id;
     snapshot(chat, request);
     await connect(chat);

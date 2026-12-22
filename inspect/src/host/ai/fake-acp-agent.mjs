@@ -345,6 +345,8 @@ const PEER_PREFIX = /^(Reply from|From) [^:]+: /;
 const textOf = (prompt) => prompt.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
 
 const CAN_LOAD = process.argv.includes('load');
+const CAN_FORK = process.argv.includes('fork');
+const FORKED = 'forked-session';
 const PROMPT_LOG = process.argv.find((arg) => arg.startsWith('log='))?.slice('log='.length);
 const TAKES_IMAGES = process.argv.includes('images');
 const STEERS = process.argv.includes('steering');
@@ -389,7 +391,7 @@ if (flagValue('received')) {
 }
 
 const app = agent({ name: 'fake' })
-  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { additionalDirectories: {} }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
+  .onRequest(methods.agent.initialize, () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { loadSession: CAN_LOAD, sessionCapabilities: { additionalDirectories: {}, ...(CAN_FORK && { fork: {} }) }, mcpCapabilities: { http: true, sse: false }, promptCapabilities: { image: TAKES_IMAGES } }, authMethods: NEEDS_LOGIN ? [{ id: 'fake_login', name: 'Fake login' }] : [], ...(STEERS && { _meta: { steering: { supported: true } } }) }))
   .onRequest('_session/steering', (params) => params, async (cx) => {
     if (running === 0 || REFUSES_STEER) {
       return { outcome: 'promptRequired', reason: 'noRunningTurn' };
@@ -420,6 +422,12 @@ const app = agent({ name: 'fake' })
       return { modes: { currentModeId: 'plan', availableModes: MODES }, models: sessionModels() };
     }
     return { modes: { currentModeId: 'plan', availableModes: MODES }, configOptions: configOptions() };
+  })
+  .onRequest('session/fork', (params) => params, async (cx) => {
+    mcpServers = cx.params.mcpServers;
+    directories = cx.params.additionalDirectories ?? [];
+    await cx.client.notify(methods.client.session.update, chunk('replayed history'));
+    return { sessionId: FORKED, modes: { currentModeId: 'plan', availableModes: MODES }, configOptions: configOptions() };
   })
   .onRequest(methods.agent.session.setMode, async (cx) => {
     await cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: { sessionUpdate: 'current_mode_update', currentModeId: cx.params.modeId } });
