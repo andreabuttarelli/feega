@@ -20,34 +20,24 @@
 - Single view shows the page at full size and scrolls like your browser
 - Props get sliders, pickers and lists in Properties
 - A failed save puts every file back, and a text edit is refused if the source changed while you typed
-<<<<<<< HEAD
-- Swipe to accept or discard proposals, and undo either
-=======
 - Swipes is one card at a time: the page, the problem or the message, then yes, no, later or change, with undo
 - Pasted Figma layers and SVG icons are cleaned before they reach your files
 - Scheduling a content publish and saving a team draft work again. In 0.8 they were not saved, so schedule them again
->>>>>>> origin/main
 
 ### Hosts
 - Run Feega as a host on any computer with Node, on your own relay if you like
 
-<<<<<<< HEAD
-=======
 ### First opening
 - Feego asks what you want to do first, then starts from your answer
 
->>>>>>> origin/main
 ### Account
 - Older accounts confirm their email at sign-in
 - Export my data now covers Studios, drafts, shares, hosts and Cloud sessions
 
 ### Faster and steadier
 - Projects and Components open faster, pages use less memory, and the editor rests while your page animates
-<<<<<<< HEAD
-=======
 - After you scroll the canvas, Single view opens a live page and Flows shows its cards
 - Edits on Windows no longer fail when the dev server holds a file
->>>>>>> origin/main
 - The editor restarts by itself if it stops, and no edit is lost or written twice
 
 Desktop: macOS (signed and notarized), Windows (beta, unsigned) and Linux (deb and AppImage). Downloads: https://www.feega.app/download

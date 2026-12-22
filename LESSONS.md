@@ -2533,10 +2533,7 @@ compare la pagina col testid dell'editor.
 
 ## A message is sent and nothing happens, with no error shown
 **Signal:** a button posts a `ToHost` or `ToView` message and the host or app does nothing; the console shows `handlers[kind] is not a function`. **Cause:** the handler maps are typed `{ [K in ToHost]: ... }`, but inspect's type errors sit in a baseline, so a missing row compiles in practice. `content-schedule` and `content-draft` had none from 2026-12-08 to 2026-12-22. **Move:** `inspect/src/message-handlers.test.ts` checks every enum member has a row; add the row, never a name to the list of exceptions.
-<<<<<<< HEAD
-=======
 
 ## A skipped job skips every job after it, and the run still says success
 Signal: a release run ends green in two minutes with e2e, marketplace, npm and release "skipped". A job without its own `if` gets `success()`, which is false when any ancestor was skipped, even through a job that passed.
 Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.result == 'success'`, held by `scripts/release-skips.test.ts`. A gate that waits for another run checks that the publishing job succeeded, not that the run did.
->>>>>>> origin/main
