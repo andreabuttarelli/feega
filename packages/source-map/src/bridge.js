@@ -1,8 +1,9 @@
 import { waitQuiet } from './quiet.js';
 import { stampSources } from './framework-meta.js';
-import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview, styleSeen } from './runtime.js';
+import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, palettePieces, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview, styleSeen } from './runtime.js';
 import { FOCUSED, focusTab } from './focus.js';
-import { missingFontsOf } from './missing-fonts.js';
+import { inPieces } from './in-pieces.js';
+import { missingPieces } from './missing-fonts.js';
 import { trackRects } from './track.js';
 import { PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
 import { motionBridge } from './motion.js';
@@ -262,6 +263,14 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     lateTimer = win.setTimeout(() => look(LATE_STYLE_LOOKS), SETTLE_RETRY_MS);
   }
 
+  const readPalette = inPieces(
+    win,
+    function* () {
+      return { ...(yield* palettePieces(doc)), missing: yield* missingPieces(doc) };
+    },
+    (palette) => reply({ type: PALETTE_RESULT, ...palette })
+  );
+
   const handlers = {
     ...motion,
     [PREVIEW]: (request) => previewEdit(doc, request),
@@ -273,7 +282,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [TOKEN]: (request) => previewToken(doc, request.name, request.value),
     [TOKEN_SETTLE]: (request) => settleToken(win, request),
     [MODE]: (request) => (mode = request.mode),
-    [PALETTE]: () => reply({ type: PALETTE_RESULT, ...paletteOf(doc), missing: missingFontsOf(doc) }),
+    [PALETTE]: () => readPalette(),
     [HIDE]: (request) => hidePreview(doc, request.source, request.hidden),
     [FOCUS]: (request) => (request.source === null ? tab.close() : reply({ type: FOCUSED, ...tab.open(request) })),
     [FOCUS_CANVAS]: (request) => tab.canvas(request),

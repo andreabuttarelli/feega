@@ -1,3 +1,4 @@
+import { whole } from './in-pieces.js';
 import { layerName } from './layer-names.js';
 import { perStyles } from './style-memo.js';
 
@@ -608,16 +609,18 @@ const GENERIC_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'f
 
 const unquoted = (name) => name.trim().replace(/^["']|["']$/g, '');
 
-function fontsOf(doc) {
-  const names = new Set();
-  for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
-    for (const part of doc.defaultView.getComputedStyle(element).fontFamily.split(',')) {
-      const name = unquoted(part);
-      if (name && !GENERIC_FONTS.has(name.toLowerCase())) {
-        names.add(name);
-      }
+function addFonts(names, stack) {
+  for (const part of stack.split(',')) {
+    const name = unquoted(part);
+    if (name && !GENERIC_FONTS.has(name.toLowerCase())) {
+      names.add(name);
     }
   }
+}
+
+function fontsOf(doc, stacks) {
+  const names = new Set();
+  stacks.forEach((stack) => addFonts(names, stack));
   for (const face of doc.fonts ?? []) {
     names.add(unquoted(face.family));
   }
@@ -628,8 +631,9 @@ function facesOf(doc) {
   return [...(doc.fonts ?? [])].map((face) => ({ family: unquoted(face.family), weight: String(face.weight), style: String(face.style) }));
 }
 
-export function paletteOf(doc) {
+export function* palettePieces(doc) {
   const counts = new Map();
+  const stacks = new Set();
   for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
     const style = doc.defaultView.getComputedStyle(element);
     for (const prop of COLOUR_PROPS) {
@@ -638,10 +642,14 @@ export function paletteOf(doc) {
         counts.set(value, (counts.get(value) ?? 0) + 1);
       }
     }
+    stacks.add(style.fontFamily);
+    yield;
   }
   const document = [...counts].sort((a, b) => b[1] - a[1]).slice(0, PALETTE_MAX).map(([value]) => value);
-  return { document, tokens: rootTokens(doc), fonts: fontsOf(doc), faces: facesOf(doc) };
+  return { document, tokens: rootTokens(doc), fonts: fontsOf(doc, stacks), faces: facesOf(doc) };
 }
+
+export const paletteOf = (doc) => whole(palettePieces(doc));
 
 export function relativeOf(doc, source, move) {
   const [element] = sourcedIn(doc, source);

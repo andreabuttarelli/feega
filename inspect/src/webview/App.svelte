@@ -1366,6 +1366,7 @@ import { canvasSurface } from './canvas-surface';
   const headings = $derived(h1Of(layers));
   const findings = $derived(findingsOf({ seo, h1: headings, paths: auditPaths, drift: unlinkedTotal(drift), textDrift: unlinkedTotal(textDrift), detached: buttons?.detached.length ?? 0 }));
   const keptCopy = keepSame<CopyFinding[]>();
+  const keptPalette = keepSame<Palette>();
   const copyList = $derived(keptCopy(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value })))));
   const detected = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...driftProblems(DriftScope.Colour, drift, designResolved), ...driftProblems(DriftScope.Text, textDrift, designResolved), ...buttonProblems(buttons?.detached ?? []), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
   const ignoredSplit = $derived(splitIgnored(detected, ignoredEntries));
@@ -1944,7 +1945,7 @@ import { canvasSurface } from './canvas-surface';
         target.rect = rect;
       }
     },
-    palette: (p) => (palette = p),
+    palette: (p) => (palette = keptPalette(p)),
     scrolled: (y) => {
       liveScrollY = y;
       scrollProbe?.(y);
