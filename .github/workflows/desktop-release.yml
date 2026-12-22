@@ -166,17 +166,12 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/release-v')
         run: |
           for _ in $(seq 1 180); do
-<<<<<<< HEAD
-            read -r state result < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow vscode-release.yml --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
-            [ "$state" = "completed" ] && [ "$result" = "success" ] && exit 0
-=======
             read -r state result run < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow vscode-release.yml --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion,databaseId --jq '.[0] | "\(.status) \(.conclusion) \(.databaseId)"')
             if [ "$state" = "completed" ] && [ "$result" = "success" ]; then
               published=$(gh run view "$run" --repo "$GITHUB_REPOSITORY" --json jobs --jq '[.jobs[] | select(.name == "npm" and .conclusion == "success")] | length')
               [ "$published" = "1" ] && exit 0
               echo "::error::The extension run published nothing: the desktop draft stays a draft"; exit 1
             fi
->>>>>>> origin/main
             [ "$state" = "completed" ] && { echo "::error::The extension run ended $result: the desktop draft stays a draft"; exit 1; }
             sleep 10
           done
