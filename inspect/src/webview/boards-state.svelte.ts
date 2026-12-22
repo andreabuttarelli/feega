@@ -15,7 +15,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -23,6 +23,7 @@ const waiting = new Map<number, (reply: Reply) => void>();
 const history = new Map<string, Snapshots>();
 const placeTimers = new Map<string, Map<string, Box>>();
 const contentTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const contentBases = new Map<string, string>();
 let placeTimer: ReturnType<typeof setTimeout> | null = null;
 let inflight = 0;
 let stale = false;
@@ -203,14 +204,17 @@ export function writeContent(boardId: string, id: string, content: string) {
   if (!item || item.content === content) {
     return;
   }
-  item.content = content;
   const key = `${boardId}/${id}`;
+  contentBases.has(key) || contentBases.set(key, item.content);
+  item.content = content;
   clearTimeout(contentTimers.get(key));
   contentTimers.set(
     key,
     setTimeout(() => {
       contentTimers.delete(key);
-      void ask({ op: 'update', board: boardId, id, patch: { content } });
+      const base = contentBases.get(key);
+      contentBases.delete(key);
+      void ask({ op: 'update', board: boardId, id, patch: { content, base } }).then((reply) => reply.ok && reply.conflict && keptBoth(boardId, reply.conflict));
     }, CONTENT_DELAY_MS)
   );
 }
@@ -321,6 +325,12 @@ export async function addToBoard(boardId: string | null, fresh: Fresh, landing: 
   landing === Landing.Open && openBoard(target);
 
   return { board: target, item };
+}
+
+function keptBoth(board: string, item: string) {
+  boards.conflict = { board, item };
+  stale = true;
+  void refresh();
 }
 
 export const boardToast = $state<{ placed: Placed | null }>({ placed: null });

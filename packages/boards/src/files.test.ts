@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { answer, type Reply } from './files';
 import { ItemKind } from './model';
 
@@ -316,5 +316,60 @@ describe('frames in the framework of the project', () => {
     const { tree } = await ok({ op: 'tree', board: board.id, id: 'poster' });
 
     expect(tree!.ok && tree!.rows[0].children[0]).toMatchObject({ name: 'Hi', source: { file: '.feega/boards/pricing/poster.svelte', line: 1, col: 44 } });
+  });
+});
+
+describe('two processes on one board', () => {
+  const apart = async () => {
+    vi.resetModules();
+
+    return (await import('./files')).answer;
+  };
+
+  it('keeps every item when two processes add at once', async () => {
+    const board = await created();
+    const [one, two] = [await apart(), await apart()];
+    const adds = Array.from({ length: 12 }, (_, n) => (n % 2 ? two : one)(root, { op: 'add', board: board.id, item: { kind: ItemKind.Text, content: `t${n}`, id: `t${n}` } }));
+    await Promise.all(adds);
+
+    const [read] = (await ok({ op: 'list' })).boards!;
+    expect(read.items.map((item) => item.id).sort()).toEqual(Array.from({ length: 12 }, (_, n) => `t${n}`).sort());
+  });
+
+  it('keeps a move, an edit and a delete made by different processes', async () => {
+    const board = await created();
+    for (const id of ['a', 'b', 'c']) {
+      await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: id, id } });
+    }
+    const [one, two] = [await apart(), await apart()];
+    await Promise.all([one(root, { op: 'place', board: board.id, boxes: [{ id: 'a', x: 500, y: 500, w: 100, h: 100 }] }), two(root, { op: 'remove', board: board.id, ids: ['c'] }), one(root, { op: 'update', board: board.id, id: 'b', patch: { content: 'b!' } })]);
+
+    const [read] = (await ok({ op: 'list' })).boards!;
+    expect(read.items.map((item) => item.id)).toEqual(['a', 'b']);
+    expect(read.items[0].x).toBe(500);
+    expect(read.items[1].content).toBe('b!');
+  });
+
+  it('keeps both versions of a document edited on both sides', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# plan', id: 'plan' } });
+    await ok({ op: 'update', board: board.id, id: 'plan', patch: { content: '# plan by Claude' } });
+
+    const reply = await ok({ op: 'update', board: board.id, id: 'plan', patch: { content: '# plan by me', base: '# plan' } });
+
+    const [read] = (await ok({ op: 'list' })).boards!;
+    expect(reply.conflict).toBeTruthy();
+    expect(read.items.find((item) => item.id === 'plan')!.content).toBe('# plan by me');
+    expect(read.items.find((item) => item.id === reply.conflict)!.content).toBe('# plan by Claude');
+  });
+
+  it('writes without a conflict when the base is what is on disk', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# plan', id: 'plan' } });
+
+    const reply = await ok({ op: 'update', board: board.id, id: 'plan', patch: { content: '# plan 2', base: '# plan' } });
+
+    expect(reply.conflict).toBeUndefined();
+    expect((await ok({ op: 'list' })).boards![0].items).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseComponent, type ComponentSpec } from './component';
 import { FrameFlavor, flavorOfFile, mismatchOf, supportOf, type FrameSupport } from './frame-flavor';
@@ -11,7 +11,7 @@ import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, isSafeId, nextSlot, parseL
 
 export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string };
 
-export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string };
+export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string; base?: string };
 
 export type Ask =
   | { op: 'list' }
@@ -27,7 +27,7 @@ export type Ask =
   | { op: 'tree'; board: string; id: string }
   | { op: 'export'; board: string; id: string; scale: number; png: string };
 
-export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; tree?: Stamped; stamp?: string } | { ok: false; reason: string };
+export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; tree?: Stamped; stamp?: string; conflict?: string } | { ok: false; reason: string };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
@@ -53,8 +53,42 @@ const writeAtomic = async (file: string, data: string | Buffer) => {
 
 const queues = new Map<string, Promise<unknown>>();
 
-function serial<T>(key: string, run: () => Promise<T>): Promise<T> {
-  const next = (queues.get(key) ?? Promise.resolve()).then(run, run);
+const LOCK_RETRY_MS = 10;
+const LOCK_STALE_MS = 15_000;
+const LOCK_GIVE_UP_MS = 30_000;
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function withLock<T>(lock: string, run: () => Promise<T>): Promise<T> {
+  await mkdir(join(lock, '..'), { recursive: true });
+  const since = Date.now();
+  for (;;) {
+    try {
+      await mkdir(lock);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error;
+      }
+      const age = await stat(lock).then((one) => Date.now() - one.mtimeMs, () => 0);
+      if (age > LOCK_STALE_MS || Date.now() - since > LOCK_GIVE_UP_MS) {
+        await rm(lock, { recursive: true, force: true });
+      }
+      await pause(LOCK_RETRY_MS);
+    }
+  }
+  try {
+    return await run();
+  } finally {
+    await rm(lock, { recursive: true, force: true });
+  }
+}
+
+const lockOf = (root: string, board: string | null) => join(root, BOARDS_DIR, `${board ?? 'boards'}.lock`);
+
+function serial<T>(key: string, lock: string, run: () => Promise<T>): Promise<T> {
+  const guarded = () => withLock(lock, run);
+  const next = (queues.get(key) ?? Promise.resolve()).then(guarded, guarded);
   queues.set(key, next.catch(() => undefined));
 
   return next;
@@ -182,12 +216,37 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
   return { ok: true, item: { ...placed, content: input.content } };
 }
 
+const TEXT_KINDS = [ItemKind.Text, ItemKind.Doc];
+
+const RIVAL_NAME = ' (other version)';
+
+async function otherVersion(root: string, board: string, placed: Placement, base: string, mine: string): Promise<string | null> {
+  if (!TEXT_KINDS.includes(placed.kind)) {
+    return null;
+  }
+  const disk = await contentOf(root, board, placed);
+
+  return disk !== base && disk !== mine ? disk : null;
+}
+
+async function keepRival(root: string, board: string, layout: Layout, next: Placement, content: string): Promise<Placement> {
+  const id = `${next.kind}-${Math.random().toString(36).slice(2, 8)}`;
+  const taken = layout.items.some((one) => one.id === id);
+  const sibling: Placement = { ...next, id: taken ? `${id}x` : id, x: next.x + next.w + GAP_AFTER, source: `${taken ? `${id}x` : id}.${next.source.split('.').pop()}`, name: `${next.name ?? next.id}${RIVAL_NAME}`.slice(0, MAX_NAME) };
+  await writeAtomic(join(dirOf(root, board), sibling.source), content);
+
+  return sibling;
+}
+
+const GAP_AFTER = 40;
+
 async function update(root: string, board: string, id: string, patch: Patch): Promise<Reply> {
   const layout = await readLayout(root, board);
   const placed = layout?.items.find((one) => one.id === id);
   if (!layout || !placed) {
     return fail(layout ? 'This item does not exist' : UNKNOWN_BOARD);
   }
+  const rival = patch.content !== undefined && patch.base !== undefined ? await otherVersion(root, board, placed, patch.base, patch.content) : null;
   const { name: _old, ...unnamed } = placed;
   const name = patch.name === undefined ? placed.name : patch.name.trim().slice(0, MAX_NAME);
   const next: Placement = { ...unnamed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author, ...(name && { name }) };
@@ -205,9 +264,10 @@ async function update(root: string, board: string, id: string, patch: Patch): Pr
     }
     await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? patch.content);
   }
-  await saveLayout(root, board, { ...layout, items: layout.items.map((one) => (one.id === id ? next : one)) });
+  const sibling = rival && (await keepRival(root, board, layout, next, rival));
+  await saveLayout(root, board, { ...layout, items: [...layout.items.map((one) => (one.id === id ? next : one)), ...(sibling ? [sibling] : [])] });
 
-  return { ok: true, item: { ...next, content: patch.content ?? (await contentOf(root, board, next)) } };
+  return { ok: true, item: { ...next, content: patch.content ?? (await contentOf(root, board, next)) }, ...(sibling && { conflict: sibling.id }) };
 }
 
 async function edit(root: string, board: string, change: (layout: Layout) => Layout | Promise<Layout>): Promise<Reply> {
@@ -346,5 +406,5 @@ export async function answer(root: string, ask: Ask, fetcher: Fetch = noNetwork)
     return run(root, ask, fetcher).catch((error) => fail(error instanceof Error ? error.message : String(error)));
   }
 
-  return serial(`${root}:${board ?? 'boards'}`, () => run(root, ask, fetcher)).catch((error) => fail(error instanceof Error ? error.message : String(error)));
+  return serial(`${root}:${board ?? 'boards'}`, lockOf(root, board), () => run(root, ask, fetcher)).catch((error) => fail(error instanceof Error ? error.message : String(error)));
 }
