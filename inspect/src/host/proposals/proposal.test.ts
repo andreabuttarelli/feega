@@ -19,7 +19,14 @@ describe('proposal record', () => {
   });
 
   it.each([ProposalState.Accepted, ProposalState.Discarded, ProposalState.Failed])('a %s proposal stays settled', (state) => {
-    expect(moveTo({ ...proposal, state }, ProposalState.Ready)).toBeNull();
     expect(moveTo({ ...proposal, state }, ProposalState.Accepted)).toBeNull();
+  });
+
+  it.each([ProposalState.Accepted, ProposalState.Discarded])('a %s proposal can be undone to ready', (state) => {
+    expect(moveTo({ ...proposal, state }, ProposalState.Ready)?.state).toBe(ProposalState.Ready);
+  });
+
+  it('a failed proposal cannot be undone', () => {
+    expect(moveTo({ ...proposal, state: ProposalState.Failed }, ProposalState.Ready)).toBeNull();
   });
 });

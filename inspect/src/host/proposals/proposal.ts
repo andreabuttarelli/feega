@@ -15,8 +15,8 @@ export type Proposal = { id: string; agent: string; project: string; route: stri
 
 const NEXT: Record<ProposalState, ProposalState[]> = {
   [ProposalState.Ready]: [ProposalState.Accepted, ProposalState.Discarded, ProposalState.Failed],
-  [ProposalState.Accepted]: [],
-  [ProposalState.Discarded]: [],
+  [ProposalState.Accepted]: [ProposalState.Ready],
+  [ProposalState.Discarded]: [ProposalState.Ready],
   [ProposalState.Failed]: []
 };
 
