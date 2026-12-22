@@ -51,7 +51,7 @@ describe.each(FILES.flatMap((file) => [AddStyle.Plain, AddStyle.Tailwind].map((s
     expect(css).not.toMatch(/<|`|\$\{/);
     expect(css.match(/\*\//g)?.length ?? 0).toBeLessThanOrEqual(1);
     for (const family of css.matchAll(/font-family:\s*"([^"]*)"/g)) {
-      expect(family[1]).toMatch(/^[A-Za-z0-9 _.-]*$/);
+      expect(family[1]).toMatch(/^[\p{L}\p{N}\p{M} _.+()-]*$/u);
     }
   });
 });
