@@ -2481,7 +2481,7 @@ compare la pagina col testid dell'editor.
 
 ## A recursive remove takes its folder name from outside
 
-**Signal:** `removeOverlay(root, "../..")` removed the project root. **Cause:** the id was joined into a path without checking it is one folder name. **Move:** any `rm -r` on `join(base, name)` first requires `basename(name) === name` and not empty, `.` or `..`. Held by `variant-overlay.test.ts`.
+**Signal:** `removeOverlay(root, "../..")` removed the project root. **Cause:** the id was joined into a path without checking it is one folder name. **Move:** any `rm -r` on `join(base, name)` first requires `basename(name) === name` and not empty, `.` or `..`. Proposal ids, flow slugs and routine ids read from the repo take the same check (`plainName`). Held by `variant-overlay.test.ts` and `repo-ids.test.ts`.
 
 ## An edit that touches several files stops halfway
 
