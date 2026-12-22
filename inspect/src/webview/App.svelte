@@ -244,6 +244,7 @@ import { canvasSurface } from './canvas-surface';
   import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
   import SwipesPlace from './SwipesPlace.svelte';
+  import SwipesFeed from './SwipesFeed.svelte';
   import WorktreePanel from './WorktreePanel.svelte';
   import BranchesButton from './BranchesButton.svelte';
   import { activity as treeActivity, currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
@@ -5346,7 +5347,7 @@ import { canvasSurface } from './canvas-surface';
 <div class="shell" class:phone style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 <AreaBoundary><ModeRail mode={active} news={follows.state.news.map((place) => MODE_OF_PLACE[place])} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
-  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
+  <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={swipe.cards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
   {/snippet}
   {#snippet top()}
   <RailTip label="Feega menu: settings and account"><FeegaMenu comments={cloudOn ? { unread: tabCount(unreadComments, COMMENTS_BADGE_CAP)?.text ?? '' } : null} oncomments={() => ((leftTab = LeftTab.Comments), savePrefs())} branch={branchNow} onbranch={openBranches} onconnect={() => (reopened = true)} {github} ongithub={openGithub} cloud={inCloud ? cloudState : sandboxCloudOf({ cloudProject: share?.cloudProject, visitorRole: account.visitor?.role })} oncloud={(action) => (!inCloud && action === CloudAction.EnvVars && share?.cloudProject ? window.open(envPageUrlOf(share.cloudProject), '_blank', 'noopener') : toHost({ kind: ToHost.CloudAction, action }))} onsettings={settingsRouteOf(hostKind) === SettingsRoute.DesktopPage ? () => desktopShell?.openSettings() : undefined} commands={plugins.commands} oncommand={(plugin, command) => plugins.host.command(plugin, command)} onplugins={() => (pluginsOpen = true)} values={settings} {facts} {account} {support} {teams} onteam={(id) => toHost({ kind: ToHost.ChooseTeam, id })} onmanage={manageTeam} onaccount={accountAction} onsupport={external.support} onsetting={(key, value) => request({ kind: ToHost.Setting, key, value }, [ToView.Settings])} onlink={(link) => external.link(link)} /></RailTip>
@@ -5759,7 +5760,7 @@ import { canvasSurface } from './canvas-surface';
           {:else if active === SwitchMode.Flows || active === SwitchMode.Boards}
             {#if boardUp}<p class="empty" data-testid="board-state">{boardSummaryOf(boardOf(boards.open)!)}</p>{/if}
           {:else if previewState === Preview.Ready}
-            <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipe.open = true)}>{deckCards.length > 0 ? `${deckCards.length} to review in Swipe` : 'Open Swipe'}</button>
+            <button type="button" class="swipe-link" data-testid="swipe-link" onclick={() => (swipe.open = true)}>{swipe.cards.length > 0 ? `${swipe.cards.length} to review in Swipe` : 'Open Swipe'}</button>
             <PageHub route={hubFacts.route} title={pageTitle(shownRoute, localeCodes)} file={hubPage?.file ?? null} rows={hubRows(hubFacts)} hint={emptyText(previewState)} onopen={openHub} />
           {:else}
             <p class="empty">{emptyText(previewState)}</p>
@@ -5866,6 +5867,8 @@ import { canvasSurface } from './canvas-surface';
 {#if treesState.compare}
   <CompareView {route} env={propEnv} onclose={closeCompare} />
 {/if}
+
+<SwipesFeed />
 
 {#if swipe.open}
   <SwipeOverlay onclose={() => (swipe.open = false)}>

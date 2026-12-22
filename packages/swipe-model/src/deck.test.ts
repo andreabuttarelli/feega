@@ -198,3 +198,35 @@ describe('undo', () => {
     expect(await new Deck([card('a')], port()).undo()).toBe(UndoStep.Nothing);
   });
 });
+
+describe('syncing with a fresh list from the host', () => {
+  it('keeps the undo of a decision when the host sends a list without that card', async () => {
+    const p = port();
+    const deck = new Deck([card('a'), card('b')], p);
+    deck.decide(Decision.Yes);
+    await deck.idle();
+
+    deck.sync([card('b')]);
+
+    expect(deck.canUndo()).toBe(true);
+    expect(await deck.undo()).toBe(UndoStep.Undone);
+    expect(deck.current()?.id).toBe('a');
+  });
+
+  it('does not bring back a card decided while the host list was still old', () => {
+    const deck = new Deck([card('a'), card('b')], port());
+    deck.decide(Decision.Yes);
+
+    deck.sync([card('a'), card('b')]);
+
+    expect(deck.current()?.id).toBe('b');
+  });
+
+  it('adds cards the host just found and drops the ones it no longer has', () => {
+    const deck = new Deck([card('a'), card('b')], port());
+
+    deck.sync([card('b'), card('c')]);
+
+    expect([deck.current()?.id, deck.upNext()[0]?.id]).toEqual(['b', 'c']);
+  });
+});

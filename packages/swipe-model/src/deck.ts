@@ -35,7 +35,7 @@ export class Deck {
   private asking: string | null = null;
   private failures = new Map<string, string>();
   private decidedCount = 0;
-  private readonly total: number;
+  private total: number;
   private readonly port: DeckPort;
 
   constructor(cards: DeckCard[], port: DeckPort) {
@@ -70,6 +70,17 @@ export class Deck {
 
   async idle(): Promise<void> {
     await Promise.all(this.history.map((entry) => entry.work));
+  }
+
+  sync(fresh: DeckCard[]): void {
+    const decided = new Set(this.history.filter((entry) => entry.decision !== Decision.Later).map((entry) => entry.card.id));
+    const pending = fresh.filter((card) => !decided.has(card.id));
+    const held = new Map(pending.map((card) => [card.id, card]));
+    const kept = this.cards.filter((card) => held.has(card.id)).map((card) => held.get(card.id) as DeckCard);
+    const keptIds = new Set(kept.map((card) => card.id));
+
+    this.cards = [...kept, ...pending.filter((card) => !keptIds.has(card.id))];
+    this.total = this.decidedCount + this.cards.length;
   }
 
   replace(id: string, card: DeckCard): void {

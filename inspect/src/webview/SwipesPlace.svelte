@@ -3,14 +3,13 @@
   import { CardKind, Deck, Decision, KeyAct, Step, actOfKey, allLabel, readyLine, type DeckCard, type DeckPort, type Outcome, type Settled } from '../../../packages/swipe-model/src';
   import { ToHost, ToView } from '../messages';
   import { fromHost, toHost } from './host';
+  import { swipe } from './swipe-state.svelte';
 
   type Props = { onchange?: (card: DeckCard) => void };
 
   let { onchange = () => undefined }: Props = $props();
 
-  const POLL_MS = 10_000;
-
-  let cards = $state<DeckCard[]>([]);
+  const cards = $derived(swipe.cards);
   let deck = $state<Deck | null>(null);
   let version = $state(0);
   let counter = 0;
@@ -31,8 +30,6 @@
     change: (card) => onchange(card)
   };
 
-  const refresh = () => toHost({ kind: ToHost.SwipesList });
-
   const signature = (list: DeckCard[]): string => list.map((card) => `${card.id}:${card.members.join(',')}`).join('|');
 
   const decide = (decision: Decision) => {
@@ -41,6 +38,8 @@
     }
     version += 1;
   };
+
+  const hush = (agent: string) => toHost({ kind: ToHost.SwipesHush, agent });
 
   const confirm = () => {
     deck?.confirm();
@@ -78,14 +77,6 @@
       if (!alive) {
         return;
       }
-      if (message.kind === ToView.Swipes) {
-        const changed = signature(message.cards) !== signature(cards);
-        cards = message.cards;
-        if (changed || deck === null) {
-          deck = new Deck(message.cards, port);
-        }
-        version += 1;
-      }
       if (message.kind === ToView.SwipesOutcome) {
         const done = waiting.get(message.rid);
         waiting.delete(message.rid);
@@ -93,13 +84,25 @@
         version += 1;
       }
     });
-    refresh();
-    const timer = setInterval(refresh, POLL_MS);
-
     return () => {
       alive = false;
-      clearInterval(timer);
     };
+  });
+
+  let shownSignature: string | null = null;
+
+  $effect(() => {
+    const next = signature(cards);
+    if (next === shownSignature) {
+      return;
+    }
+    shownSignature = next;
+    if (deck === null) {
+      deck = new Deck(cards, port);
+    } else {
+      deck.sync(cards);
+    }
+    version += 1;
   });
 
   const seen = <T,>(read: () => T): T => {
@@ -109,6 +112,7 @@
   };
 
   const current = $derived(seen(() => deck?.current() ?? null));
+  const undoable = $derived(seen(() => deck?.canUndo() ?? false));
   const asking = $derived(seen(() => deck?.confirming() ?? false));
   const failure = $derived(seen(() => (current ? (deck?.failureOf(current.id) ?? null) : null)));
   const line = $derived(readyLine(cards.length));
@@ -155,12 +159,13 @@
         {:else}
           <button type="button" class="yes" onclick={() => decide(Decision.Yes)} data-testid="swipe-yes">{current.yesLabel}</button>
         {/if}
-        <button type="button" disabled={!deck?.canUndo()} onclick={undo}>Undo</button>
+        <button type="button" onclick={() => hush(current.agent)} data-testid="swipe-hush">Hush {current.agent}</button>
       </footer>
     </article>
   {:else}
     <p class="empty" data-testid="swipes-empty">Nothing needs you.</p>
   {/if}
+  <button type="button" class="undo" disabled={!undoable} onclick={undo} data-testid="swipe-undo">Undo</button>
 </section>
 
 <style>
