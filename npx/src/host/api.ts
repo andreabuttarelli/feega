@@ -1,4 +1,5 @@
 import { PROOF_HEADER } from '../../../packages/share-protocol/src/host-proof';
+import { OwnerReply, type OwnerAnswer, type OwnerAsk } from '../../../inspect/src/host/share/owner-device';
 
 export enum Reply {
   Token = 'token',
@@ -21,6 +22,7 @@ export type HostApi = {
   pair: (bearer: string, body: PairBody) => Promise<PairReply>;
   token: (id: string, proof: string, body: TokenBody) => Promise<TokenReply>;
   revoke: (bearer: string, id: string) => Promise<boolean>;
+  owner: (id: string, proof: string, ask: OwnerAsk) => Promise<OwnerAnswer>;
 };
 
 enum Http {
@@ -28,7 +30,8 @@ enum Http {
   Accepted = 202,
   Unauthorized = 401,
   Forbidden = 403,
-  Gone = 410
+  Gone = 410,
+  ServerError = 500
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
@@ -72,6 +75,23 @@ export function hostApi(web: string, send: typeof fetch): HostApi {
       const response = await send(`${base}/api/v1/me/hosts/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${bearer}` } });
 
       return response.ok;
+    },
+    owner: async (id, proof, ask) => {
+      try {
+        const response = await send(`${base}/api/v1/hosts/${id}/owner`, { method: 'POST', headers: { ...JSON_HEADERS, [PROOF_HEADER]: proof }, body: JSON.stringify(ask) });
+        if (response.status >= Http.ServerError) {
+          return { reply: OwnerReply.Unreachable };
+        }
+
+        const parsed = await jsonOf(response);
+        if (response.status !== Http.Ok || typeof parsed.userId !== 'string') {
+          return { reply: OwnerReply.Refused };
+        }
+
+        return { reply: OwnerReply.Owner, userId: parsed.userId, ...(typeof parsed.grantId === 'string' && { grantId: parsed.grantId }) };
+      } catch {
+        return { reply: OwnerReply.Unreachable };
+      }
     }
   };
 }

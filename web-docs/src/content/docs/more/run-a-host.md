@@ -46,6 +46,10 @@ The host connects out to the relay. Nothing listens on your network, so no port 
 
 Members of your team open the host from the Hosts page according to their team role: viewers see it, developers edit. On the Hosts page the owner can turn **team sharing** off for a host, so only the owner opens it, and can turn **remote access** off at any time. The owner and team admins can revoke a host.
 
+## Chat from the Feega app
+
+With remote access on, the account that owns the host can chat with its agents from the Feega mobile app, away from home. The host checks with the server that the account on the phone is its owner. Teammates, editors and org admins open the host as before and never see its chats. Turning remote access off, or revoking the host, ends the phone's connection within a minute.
+
 ## Revoke
 
 ```bash

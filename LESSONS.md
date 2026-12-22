@@ -2286,3 +2286,7 @@ compare la pagina col testid dell'editor.
 
 - **Signal**: a toast shows in Flows but never in the page editor, or cannot be clicked.
 - **Move**: the toast lives under `.backdrop` (`visibility: hidden` there). Give it `visibility: visible` and a z-index above the canvas.
+
+### Driving the app socket from Node: `ws` rejects the React Native constructor
+
+**Signal:** `An invalid or duplicated subprotocol was specified` when `mobile/src/transport/socket-link.ts` opens a socket under `ws`. **Cause:** the app calls `new WebSocket(url, null, { headers })`; `ws` reads `null` as a protocol. **Move:** in the test, subclass `ws` and pass `protocols ?? []` (see `relay/e2e/owner-chat.e2e.test.ts`). Also: `expo/tsconfig.base` is missing without `mobile/node_modules`, so Vitest from `relay/` needs `oxc: { tsconfig: false }`.

@@ -74,7 +74,7 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     }
 
     working || setItems((current) => applyEvent(current, { kind: EventKind.Said, text }));
-    transport.send(id, text);
+    transport.send(id, text).catch((error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
   };
 
   return (

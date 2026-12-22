@@ -60,6 +60,7 @@ import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } 
 import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
 import { hostApi } from './host/api';
+import { HostAction, proofHeader } from '../../packages/share-protocol/src/host-proof';
 import { HostMode, runHostCommand } from './host/command';
 import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
 import { relayHostUrl } from '../../packages/share-protocol/src/operator';
@@ -307,7 +308,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) } })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask) })
       });
       feeding.abort();
       await editor.close();

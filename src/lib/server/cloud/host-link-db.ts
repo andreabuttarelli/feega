@@ -5,6 +5,7 @@ import { createServiceRoleDb } from '$lib/server/db/client';
 import { SERVICE_ROLE_USES } from '$lib/server/db/service-role-uses';
 import { bodyOf, Http, reject } from './access';
 import { issueHostToken, Link } from './host-link';
+import { checkOwner, Owner } from './host-owner';
 import { isSid } from './sid';
 
 const HOST_LINK_PATH = 'src/lib/server/cloud/host-link-db.ts';
@@ -44,4 +45,18 @@ export async function hostTokenHandler(request: Request, id: string, db: () => S
   const { error, status } = REFUSED[issued.link];
 
   return reject(error, status);
+}
+
+export async function hostOwnerHandler(request: Request, id: string, db: () => SupabaseClient = linkDb): Promise<Response> {
+  if (!isSid(id)) {
+    return reject('invalid_proof', Http.Unauthorized);
+  }
+
+  const body = await bodyOf(request);
+  const asked = await checkOwner(db(), { id, proof: request.headers.get(PROOF_HEADER) ?? '', grant: typeof body.grant === 'string' ? body.grant : undefined, userId: typeof body.userId === 'string' ? body.userId : undefined }, new Date());
+  if (asked.owner === Owner.No) {
+    return reject('not_the_owner', Http.Forbidden);
+  }
+
+  return json({ userId: asked.userId, grantId: asked.grantId }, { status: Http.Ok });
 }

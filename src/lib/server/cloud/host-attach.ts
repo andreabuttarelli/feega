@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { enrol, type HostRow } from './host-registry';
 import { visitorAuthUrl } from './hosts';
 import { relayKey } from './relay-key';
+import { mintOwnerGrant, ownerGrantSecret } from './owner-grant';
 import { peopleOf, type VisitorRole } from './sessions';
 import { Audience, signToken } from './token';
 
@@ -11,7 +12,7 @@ export const CLIENT_TOKEN_TTL_S = 10 * 60;
 const MS_PER_SECOND = 1000;
 const HOME = '/';
 
-export type Attach = { url: string; hostKey: string | null };
+export type Attach = { url: string; hostKey: string | null; ownerGrant: string | null };
 
 export async function attachTo(db: SupabaseClient, host: HostRow, userId: string, role: VisitorRole): Promise<Attach | null> {
   const key = relayKey();
@@ -27,5 +28,11 @@ export async function attachTo(db: SupabaseClient, host: HostRow, userId: string
   const token = await signToken(claims, key);
   const fragment = host.public_key ? `#hk=${host.public_key}` : '';
 
-  return { url: `${visitorAuthUrl(host.id, token, HOME)}${fragment}`, hostKey: host.public_key ?? null };
+  return { url: `${visitorAuthUrl(host.id, token, HOME)}${fragment}`, hostKey: host.public_key ?? null, ownerGrant: await ownerGrantFor(host, userId, now * MS_PER_SECOND) };
+}
+
+async function ownerGrantFor(host: HostRow, userId: string, nowMs: number): Promise<string | null> {
+  const secret = ownerGrantSecret();
+
+  return secret && host.public_key && host.owner_user_id === userId ? mintOwnerGrant(secret, { hostId: host.id, userId }, nowMs) : null;
 }

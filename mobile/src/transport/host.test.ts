@@ -413,3 +413,36 @@ describe('everything the desktop thread shows', () => {
     expect(sent).toEqual([{ kind: 'setting', key: 'feegaInspect.chatDetail', value: 'steps' }]);
   });
 });
+
+describe('a message the relay would refuse', () => {
+  it('says so in words and does not queue it for a resend', async () => {
+    const { link, sent } = fakeLink();
+    const kept: string[] = [];
+    const outbox = await Outbox.open({ load: async () => null, save: async (text) => void kept.push(text) }, () => 'm1');
+    const transport = new HostTransport({ ...link, acks: true, limit: 100 }, undefined, outbox);
+
+    await expect(transport.send('c1', 'x'.repeat(200))).rejects.toThrow(/too big.*1 MB/i);
+
+    expect(sent).toEqual([]);
+    expect(outbox.waiting()).toEqual([]);
+  });
+
+  it('sends a message that fits', async () => {
+    const { link, sent } = fakeLink();
+
+    await new HostTransport({ ...link, limit: 1000 }).send('c1', 'hi');
+
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('closing the link', () => {
+  it('closes the socket under it, as signing out must', () => {
+    const { link } = fakeLink();
+    let closed = 0;
+
+    new HostTransport({ ...link, close: () => void closed++ }).close();
+
+    expect(closed).toBe(1);
+  });
+});

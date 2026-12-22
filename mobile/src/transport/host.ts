@@ -8,10 +8,12 @@ export interface HostLink {
   listen(handle: (message: Wire) => void): Unsubscribe;
   closed(handle: () => void): Unsubscribe;
   acks?: boolean;
+  limit?: number;
   close?: () => void;
 }
 
 const LINK_LOST = 'The connection to the computer was lost.';
+const TOO_BIG = 'That is too big to send over the internet (the limit is 1 MB). Make it shorter or leave the attachment out.';
 const REDO_UNSUPPORTED = 'Redo needs the host to accept it: the editor protocol has no redo message yet.';
 
 const TOOL_STATE: Record<string, ToolState> = {
@@ -187,8 +189,16 @@ export class HostTransport implements Transport {
     });
   }
 
+  close(): void {
+    this.link.close?.();
+  }
+
   async send(threadId: string, text: string): Promise<void> {
     const message = { kind: 'ai-send', text, context: null, images: [], chat: threadId };
+    if (this.link.limit !== undefined && new TextEncoder().encode(JSON.stringify(message)).length > this.link.limit) {
+      throw new Error(TOO_BIG);
+    }
+
     if (!this.link.acks || !this.outbox) {
       this.link.send(message);
 

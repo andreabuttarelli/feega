@@ -16,6 +16,7 @@ import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
 import { fileStorage, openBook, type BookStorage } from './phone/device-book';
 import { Pairing } from './phone/pairing';
 import type { Peer } from './phone/phone-session';
+import { phoneMaySay } from './phone/phone-standing';
 import { computerLabel, lanAddress, lanAddresses, localNames, phoneServer } from './phone/phone-server';
 import { phoneRoutes } from './phone/phone-routes';
 
@@ -117,6 +118,9 @@ export async function editorServer(webview: string, port: number, origin = Socke
   const wss = new WebSocketServer({ server, path: SOCKET_PATH, verifyClient: ({ req }: { req: IncomingMessage }) => allowed(req) });
   const heard = (context: string | string[] | undefined, message: HostMessage): HostMessage | null => {
     const known = standingOf(context);
+    if (known.standing === Standing.Owner) {
+      return phoneMaySay(message.kind) ? message : null;
+    }
     if (known.standing !== Standing.Visitor) {
       return known.standing === Standing.Host ? message : null;
     }

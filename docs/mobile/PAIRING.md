@@ -27,3 +27,35 @@ Anyone on the same network can open a TCP connection to the port. The listener e
 ## Not covered
 
 An attacker on the network can see that a computer runs Feega and cause denial of service. First scan is trust on first use. Delivered message ids are remembered per phone (last 300) to deliver each message once.
+
+# The owner's phone over the internet (Remote and Cloud)
+
+The same phone, away from home, chats through the relay. It is a separate kind of visitor: the owner's own device. A guest of a sharing link, a teammate, an editor or an org admin never gets it, and the guards that keep them out of the chats are unchanged.
+
+## How the host verifies the owner
+
+1. `POST /api/v1/hosts/{id}/attach` returns, next to the visitor ticket, an `ownerGrant`, only when the signed-in account is `hosts.owner_user_id`. It is a 60 second token naming the host, the account and a one-off id, signed with `OWNER_GRANT_SECRET`. The relay does not hold this key. It travels in the JSON reply, never in the address the relay sees.
+2. The phone opens the socket, seals it to the host key (the key comes in the address fragment, which no server receives) and sends `owner-hello {grant}` inside the sealed channel. An unsealed socket is refused.
+3. The host asks the server, signed with its own Ed25519 key (`HostAction.Owner`), who stands behind the grant: `POST /api/v1/hosts/{id}/owner`. The server answers yes only if the grant is its own, unexpired and for this host, the account is still the owner, still in the org, and the host is paired, not revoked, with remote access on.
+4. The host then checks that the account is the one the relay announced for this socket, and that the grant id was never used (it remembers the ids it has seen). Only then is that socket, and no other of the same account (the editor WebView stays a visitor), an owner device.
+5. An owner device may send and hear only the kinds in `host/phone/phone-standing.ts`, the one list a phone paired at home uses. Everything else is dropped, default refuse. The editor server applies the same list a second time. Every 15 seconds the host asks the server again; a refusal ends the socket at once (close code 1008), unreachable for 4 checks in a row ends it too.
+
+Messages carry a `cid`: the host forwards a `cid` once, whichever socket it arrives on, and answers `phone-ack` every time. After a lost link the app re-attaches (a new ticket and grant) and resends what was not acknowledged, so nothing is lost or doubled.
+
+## What the relay can see
+
+Everything between the phone and the host after the hello is sealed (X25519 and XChaCha20-Poly1305, host signature checked against the key the server gave the phone over TLS): the grant, the chats, the answers. The relay sees who connects, when, sizes and timing, and the unsealed `e2ee` hello. It cannot read or alter a chat, and a replayed frame is dropped by the counter.
+
+## Threats
+
+- **A guest, teammate, editor or org admin claims to be the owner.** There is no flag to claim: standing comes only from a grant the server will confirm for the owner of this host. A made up, expired, reused or another account's grant is refused, and the socket stays a plain visitor. Tests: `inspect/src/host/share/owner-device.test.ts`, `src/lib/server/cloud/host-owner.test.ts`, `src/routes/api/v1/hosts/hosts.route.test.ts`.
+- **A stolen ticket (the cookie link).** It opens a visitor, as before. It carries no grant, so it gives no chat.
+- **A stolen grant.** It lives 60 seconds, works once, and only inside a channel sealed to the host key. Whoever holds the account bearer can get a new one, so the protection of the account (sign-in, a locked phone) is the protection of the computer.
+- **Replay.** A recorded frame fails the channel counter. A recorded grant fails the one-use ledger of the host and expires. The host proof it uses toward the server is valid for one minute.
+- **A compromised relay.** It holds `RELAY_SIGNING_SECRET`, so it can mint visitor tickets and join as a visitor. It cannot mint a grant (another key), cannot read the sealed channel, and cannot make the server say yes. At worst it drops or delays traffic, and sees metadata. A relay that sits in the middle of the sealed hello is detected by the host key pin.
+- **A teammate with editor rights.** Keeps what the share gave them: the editor, not the chats. A teammate can also be an org admin and can manage the host in the dashboard, but only `owner_user_id` gets a grant.
+- **Revoke.** Remote access off or the host revoked: the next owner check (15 s at most) ends the socket and the server refuses a new attach (`remote_off`, `host_revoked`). Signing out on the phone, or removing the computer in the app, closes the socket at once and drops the saved queue. The relay does not end a connected visitor when its 10 minute client token expires, so the host recheck is what bounds it.
+
+## Not covered
+
+An owner device can start agents and answer their permission requests on the computer: that is the feature. The one-use ledger of grant ids lives in memory, so a host restart inside the 60 seconds of a grant forgets it. A message above 1 MiB sealed (about 768 KB of text) is refused by the app with a plain message; chunking is for later. `OWNER_GRANT_SECRET` must be set on the server for the feature to exist; without it attach returns no grant and the app says so.

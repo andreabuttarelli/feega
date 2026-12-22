@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OwnerRefused } from './owner-claim';
 import { PairingLost, type PhoneAuth } from './phone-auth';
 import { CONNECT_TIMEOUT_MS, HEARTBEAT_MS, openSocket } from './socket-link';
 
@@ -165,5 +166,49 @@ describe('a link to a paired computer', () => {
     }
 
     expect(seen).toEqual([]);
+  });
+});
+
+describe('a link to the computer of the owner over the relay', () => {
+  const OWNER = { url: 'wss://abcdefghij.relay.test/feega-host', owner: { grant: 'grant-1' } };
+
+  it('opens only once the computer said it knows the owner, and then acknowledges and limits messages', async () => {
+    const opening = openSocket(OWNER);
+    let opened = false;
+    void opening.then(() => (opened = true));
+    FakeSocket.last.onopen();
+    await Promise.resolve();
+
+    expect(FakeSocket.last.sent).toEqual([{ kind: 'owner-hello', grant: 'grant-1' }]);
+    expect(opened).toBe(false);
+
+    FakeSocket.last.hear({ kind: 'owner-ready' });
+    const link = await opening;
+
+    expect(link.acks).toBe(true);
+  });
+
+  it('fails in words when the computer refuses the grant, and does not try other addresses', async () => {
+    const opening = openSocket({ ...OWNER, alternates: ['wss://other/feega-host'] });
+    const failed = expect(opening).rejects.toBeInstanceOf(OwnerRefused);
+    FakeSocket.last.onopen();
+    FakeSocket.last.hear({ kind: 'owner-refused', reason: 'not-the-owner' });
+
+    await failed;
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it('notices a link that went quiet and closes it', async () => {
+    vi.useFakeTimers();
+    const opening = openSocket(OWNER);
+    FakeSocket.last.onopen();
+    FakeSocket.last.hear({ kind: 'owner-ready' });
+    const link = await opening;
+    const seen: string[] = [];
+    link.closed(() => seen.push('closed'));
+
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 4);
+
+    expect(seen).toEqual(['closed']);
   });
 });
