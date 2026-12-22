@@ -31,6 +31,7 @@ const PICK_WAIT_MS = 30_000;
 const DESIGN_LOCK_MS = 3000;
 const DESIGN_CLICK_MS = 5000;
 const DESIGN_FRAMES_MS = 20_000;
+const WRITE_WAIT_MS = 15_000;
 const UNDO_WAIT_MS = 15_000;
 const UNDO_POLL_MS = 250;
 
@@ -121,10 +122,12 @@ try {
 
   await field.fill(COLOUR);
   await field.press('Enter');
-  await page.waitForTimeout(1500);
+  for (let waited = 0; waited < WRITE_WAIT_MS && !changedFiles().length; waited += UNDO_POLL_MS) {
+    await page.waitForTimeout(UNDO_POLL_MS);
+  }
   await shot(page, '3-edited');
   const changed = changedFiles();
-  assert.ok(changed.length > 0, 'a file changes');
+  assert.ok(changed.length > 0, `a file changes; the field shows ${await field.inputValue()}, the heading is ${await frame.locator('h1').first().evaluate((h1) => getComputedStyle(h1).color)}`);
   restore = () => execFileSync('git', ['-C', APP, 'checkout', '--', ...changed]);
   const added = changed.flatMap(diffOf).filter((line) => line.startsWith('+') && !line.startsWith('+++'));
   const written = added.find((line) => /0078d4/i.test(line));
