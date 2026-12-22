@@ -4,12 +4,12 @@ export enum Reveal {
   CloseKeyboardAndScroll
 }
 
-type Seen = { waiting: number; before: number; keyboard: boolean };
+type Seen = { waiting: number; keyboard: boolean };
 
-export const revealOf = ({ waiting, before, keyboard }: Seen): Reveal => {
+export const revealOf = ({ waiting, keyboard }: Seen): Reveal => {
   if (waiting === 0) {
     return Reveal.None;
   }
 
-  return waiting > before && keyboard ? Reveal.CloseKeyboardAndScroll : Reveal.Scroll;
+  return keyboard ? Reveal.CloseKeyboardAndScroll : Reveal.Scroll;
 };

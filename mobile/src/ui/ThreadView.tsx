@@ -63,11 +63,10 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
   }, [transport, id]);
 
   const waiting = items.filter((item) => item.kind === ItemKind.Permission).length;
-  const waitingBefore = useRef(0);
   const keyboardOpen = useRef(false);
 
-  const reveal = (before: number) => {
-    const how = revealOf({ waiting, before, keyboard: keyboardOpen.current });
+  const reveal = () => {
+    const how = revealOf({ waiting, keyboard: keyboardOpen.current });
     how === Reveal.CloseKeyboardAndScroll && Keyboard.dismiss();
     if (how !== Reveal.None) {
       following.current = true;
@@ -77,12 +76,11 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
 
   useEffect(() => {
     onNeedsYou?.(waiting > 0);
-    reveal(waitingBefore.current);
-    waitingBefore.current = waiting;
+    reveal();
   }, [waiting]);
 
   useEffect(() => {
-    const opening = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => ((keyboardOpen.current = true), reveal(waitingBefore.current)));
+    const opening = Keyboard.addListener('keyboardDidShow', () => ((keyboardOpen.current = true), reveal()));
     const closing = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => (keyboardOpen.current = false));
 
     return () => (opening.remove(), closing.remove());
