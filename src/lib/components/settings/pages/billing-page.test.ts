@@ -7,21 +7,22 @@ import { CloudInterval } from '$lib/cloud-pricing';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { SubscriptionState } from '$lib/subscription';
 import { AddOnKind, AddOnState, plansOf } from '$lib/credit-plans';
+import { Access } from '$lib/credits-view';
 import { CreditCurrency, topUpsIn } from '$lib/credit-ladder';
 import type { SubscriptionOverview } from '$lib/server/subscription/manage';
 import BillingPage from './BillingPage.svelte';
 
 type Data = Parameters<typeof BillingPage>[1]['data'];
 
-const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null, subscription: null, credits: null };
-const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur, subscription: null, credits: null };
+const FREE: Data = { plan: BillingPlan.Free, canManage: true, editors: 2, seatsPaid: 0, renewsAt: null, endsAt: null, pastDue: false, interval: null, currency: Currency.Eur, currencies: [Currency.Eur], billedCurrency: null, subscription: null, credits: null, access: Access.Full, machinesStopAt: null, creditsOff: false };
+const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seatsPaid: 3, renewsAt: '2026-12-21T00:00:00.000Z', endsAt: null, pastDue: false, interval: CloudInterval.Annual, currency: Currency.Eur, currencies: [Currency.Eur, Currency.Usd], billedCurrency: Currency.Eur, subscription: null, credits: null, access: Access.Full, machinesStopAt: null, creditsOff: false };
 
 const html = (data: Data, outcome = CheckoutOutcome.None, sessionId: string | null = null) => render(BillingPage, { props: { data, outcome, sessionId } }).body;
 
 describe('billing page, Feega credits', () => {
   const plans = plansOf(AddOnKind.AiCredits);
   const packs = topUpsIn(CreditCurrency.Eur);
-  const credits = { balance: 1234, monthly: 0, extra: 1234, monthlyEndsAt: null, currency: CreditCurrency.Eur, packs, plans, plansOpen: true, plan: null };
+  const credits = { balance: 1234, monthly: 0, extra: 1234, aiUsed: 0, machineUsed: 0, monthlyEndsAt: null, currency: CreditCurrency.Eur, packs, plans, plansOpen: true, plan: null };
   const plan = { id: 'sub_1', customerId: 'cus_1', itemId: 'si_1', plan: plans[1], pendingPlan: null, currency: Currency.Eur, state: AddOnState.Active, renewsAt: '2027-01-23T12:00:00.000Z', endsAt: null, scheduleId: null, paymentFailedAt: null };
   const subscribed = { ...credits, balance: 4384, monthly: 3150, extra: 1234, monthlyEndsAt: '2027-01-23T12:00:00.000Z', plan };
 
