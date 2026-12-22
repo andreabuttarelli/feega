@@ -156,6 +156,7 @@ jobs:
 
   e2e:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -247,6 +248,7 @@ jobs:
 
   release:
     needs: [marketplace, openvsx, npm]
+    if: ${{ !cancelled() && needs.marketplace.result == 'success' && needs.openvsx.result == 'success' && needs.npm.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -267,6 +269,10 @@ jobs:
 
   verify:
     needs: release
+<<<<<<< HEAD
+=======
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+>>>>>>> origin/main
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
