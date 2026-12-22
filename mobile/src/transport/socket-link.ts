@@ -8,8 +8,10 @@ type Wire = { kind: string; [key: string]: any };
 type Event = { data?: string };
 
 export const CONNECT_TIMEOUT_MS = 4000;
-export const HEARTBEAT_MS = 8000;
+export const HEARTBEAT_MS = 5000;
 const MISSED_BEATS = 3;
+export const SILENT_DROP_MS = HEARTBEAT_MS * MISSED_BEATS;
+export const CHECK_MS = 3000;
 const UNREACHABLE = 'Could not reach the computer.';
 const HOST_CHANGED = 'host-changed';
 const RELAY_MESSAGE_BYTES = 1024 * 1024;
@@ -55,6 +57,30 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       clearTimeout(timeout);
     };
 
+    const startBeat = () => {
+      beat && clearInterval(beat);
+      beat = setInterval(() => (Date.now() - lastHeard >= SILENT_DROP_MS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+    };
+
+    const watching = (on: boolean) => {
+      if (shut || !opened) {
+        return;
+      }
+
+      if (!on) {
+        beat && clearInterval(beat);
+        beat = null;
+
+        return;
+      }
+
+      let answered = false;
+      const hear = listen(() => (answered = true));
+      startBeat();
+      write({ kind: 'phone-ping' });
+      setTimeout(() => (hear(), !answered && !shut && drop()), CHECK_MS);
+    };
+
     const onClose = () => {
       if (shut) {
         return;
@@ -86,6 +112,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
       send: write,
       listen,
       close: drop,
+      watching,
       acks: target.phone !== undefined || target.owner !== undefined,
       ...(target.owner && target.seal && { limit: SEALED_PLAIN_LIMIT }),
       closed: (handle) => {
@@ -113,7 +140,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
           await claimOwner(target.owner.grant, { say: write, listen });
           stop();
           opened = true;
-          beat = setInterval(() => (Date.now() - lastHeard > HEARTBEAT_MS * MISSED_BEATS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+          startBeat();
           resolve(link());
         } catch (error) {
           shut = true;
@@ -137,7 +164,7 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
         stop();
         opened = true;
         target.phone.done(authed, url);
-        beat = setInterval(() => (Date.now() - lastHeard > HEARTBEAT_MS * MISSED_BEATS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+        startBeat();
         resolve(link());
       } catch (error) {
         shut = true;

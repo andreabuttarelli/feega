@@ -33,7 +33,7 @@ const PREVIEW_OF: Record<CardKind, (proposal: Proposal) => Preview> = {
 export function cardOf(proposal: Proposal): SwipeCard {
   const kind = KIND_OF[proposal.kind];
 
-  return { id: proposal.id, kind, agent: proposal.agent, title: proposal.title, why: WHY[proposal.kind], at: 0, groupKey: GROUP_OF[proposal.kind](proposal), yesLabel: YES[kind], preview: PREVIEW_OF[proposal.kind](proposal) };
+  return { id: proposal.id, kind, agent: proposal.agent, title: proposal.title, why: proposal.away ? `Waiting for ${proposal.away}` : WHY[proposal.kind], at: 0, groupKey: GROUP_OF[proposal.kind](proposal), yesLabel: YES[kind], preview: PREVIEW_OF[proposal.kind](proposal) };
 }
 
 const inView = (proposal: Proposal, project: string | null): boolean => proposal.kind === CardKind.Run || project === null || proposal.project === project;

@@ -120,4 +120,27 @@ describe.skipIf(!CLI)('a real npx feega and the phone transport', () => {
 
     expect(outbox.waiting()).toHaveLength(0);
   }, 90_000);
+
+  it('a host that stops answering without closing the socket is dropped by the ping within twenty seconds, and reachable again once it resumes', async () => {
+    (globalThis as any).WebSocket = WebSocket;
+    await stopEditor('SIGKILL');
+    await startEditor();
+    const offer = parsePairing((await post('/enable')).payload)!;
+    computer = await pairComputer(offer, { key: (hostId) => loadDeviceKey(store, hostId), open: openSocket, deviceName: () => 'Silent phone' });
+
+    const live = await connect({ kind: ConnectionKind.Lan, computer }, ports(computer), null);
+    const noticed = new Promise<number>((resolve) => {
+      const frozenAt = Date.now();
+      live.closed(() => resolve(Date.now() - frozenAt));
+    });
+    host?.kill('SIGSTOP');
+
+    expect(await noticed).toBeLessThan(20_000);
+
+    host?.kill('SIGCONT');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const again = await connect({ kind: ConnectionKind.Lan, computer }, ports(computer), null);
+
+    expect(Array.isArray(await again.listThreads())).toBe(true);
+  }, 90_000);
 });

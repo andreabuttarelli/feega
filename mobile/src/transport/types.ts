@@ -103,6 +103,7 @@ export type Proposal = {
   beforeUrl: string;
   afterUrl: string;
   project: string;
+  away?: string;
 };
 
 export type Picture = { uri: string } | { reason: string };
