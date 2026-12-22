@@ -107,4 +107,8 @@ jobs:
           git config user.email "49411143+andreabuttarelli@users.noreply.github.com"
           git add scripts/dictation-helper.pin
           git commit -m "Pin the dictation helper" -m "The helper built from the current sources, by sha256."
-          git push origin HEAD:dev
+          for _ in 1 2 3 4 5; do
+            git pull --rebase origin dev && git push origin HEAD:dev && exit 0
+            sleep 5
+          done
+          exit 1
