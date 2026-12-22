@@ -152,7 +152,7 @@ try {
   const resized = layoutOf().find((item) => item.w === 1200 && item.h === 630);
   check(Boolean(resized), 'the size of an existing frame changes from Properties');
   const smallSource = resized ? readFileSync(join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!, resized.source), 'utf8') : '';
-  check(/width: 1200(px)?[,;] height: 630/.test(smallSource), 'the code of the frame states the new size');
+  check(/width: 1200(px)?[,;]\s*height: 630/.test(smallSource), 'the code of the frame states the new size');
   await page.screenshot({ path: join(SHOTS, 'frame-6-resized.png') });
   await page.locator('[data-testid=board-fit]').click();
   await page.waitForTimeout(700);
