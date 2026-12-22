@@ -110,6 +110,7 @@
   let zoomed = $state<Picture | null>(null);
   let fileInput = $state<HTMLInputElement>();
   let shooting = $state(false);
+  let underHeader = $state(false);
   function tohost(message: HostMessage) {
     if (CLAIMS.has(message.kind) && store !== ai) {
       host({ ...message, request: claim(store) } as HostMessage);
@@ -631,7 +632,7 @@
   </p>
 {/snippet}
 
-<div class="ai" data-testid="ai-panel" use:wheelToChat>
+<div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
   <header>
     <div class="head-start">
@@ -670,7 +671,7 @@
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" data-testid="ai-thread" data-chat-scroller use:followBottom use:scrollbarWidth>
+  <div class="thread" data-testid="ai-thread" data-chat-scroller onscroll={(e) => (underHeader = e.currentTarget.scrollTop > 0)} use:followBottom use:scrollbarWidth>
     {#if !current}
       <div class="empty" data-testid="ai-no-agent">
         <p class="empty-title">{available.length ? 'Pick an agent' : 'Connect a coding agent'}</p>
@@ -1168,9 +1169,14 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 84px;
-    background: linear-gradient(to bottom, var(--ui-panel) 52px, transparent 84px);
+    height: calc(var(--rail-top, 40px) + var(--header-fade, 16px));
+    background: linear-gradient(to bottom, var(--ui-panel) var(--rail-top, 40px), transparent);
+    opacity: 0;
     pointer-events: none;
+  }
+
+  .ai[data-under-header] header::before {
+    opacity: 1;
   }
 
   header > :global(*) {
@@ -1518,7 +1524,7 @@
   .thread {
     flex: 1;
     min-height: 0;
-    padding: 60px calc(var(--chat-pad) - var(--chat-sbw, 0px)) 0 var(--chat-pad);
+    padding: calc(var(--rail-top, 40px) + var(--header-fade, 16px)) calc(var(--chat-pad) - var(--chat-sbw, 0px)) 0 var(--chat-pad);
     scrollbar-gutter: stable;
     overflow-y: auto;
     display: flex;
