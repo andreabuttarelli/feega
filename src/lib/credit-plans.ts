@@ -1,4 +1,4 @@
-import { CREDITS_PER_USD_GRANT } from './credit-ladder';
+import { PLAN_CREDITS_PER_EURO } from './credit-ladder';
 
 export enum AddOnKind {
   AiCredits = 'ai_credits',
@@ -47,7 +47,7 @@ const creditPlan = (price: number): CreditPlan => ({
   kind: AddOnKind.AiCredits,
   availability: Availability.Available,
   price,
-  credits: price * CREDITS_PER_USD_GRANT,
+  credits: price * PLAN_CREDITS_PER_EURO,
   lookupKeys: lookupKeys(AddOnKind.AiCredits, price)
 });
 

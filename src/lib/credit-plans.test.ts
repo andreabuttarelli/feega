@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CREDITS_PER_USD_GRANT, TOP_UPS } from './credit-ladder';
+import { PLAN_CREDITS_PER_EURO, TOP_UPS, TOP_UP_CREDITS_PER_EURO } from './credit-ladder';
 import { ADD_ON_PLANS, AddOnKind, Availability, LOOKUP_PREFIX, PlanChange, changeBetween, planForLookupKey, plansOf, sellable } from './credit-plans';
 
 describe('the monthly plan table', () => {
@@ -10,13 +10,13 @@ describe('the monthly plan table', () => {
     expect(plansOf(AddOnKind.Compute).map((plan) => plan.price)).toEqual([25, 50, 100]);
   });
 
-  it('gives as many credits per euro as the packs do', () => {
-    const perEuro = TOP_UPS.map((pack) => pack.credits / pack.price);
-
-    expect(new Set(perEuro)).toEqual(new Set([CREDITS_PER_USD_GRANT]));
+  it('gives plans 100 credits per euro and top-ups 60, so a plan always costs less per credit', () => {
+    expect(new Set(TOP_UPS.map((pack) => pack.credits / pack.price))).toEqual(new Set([TOP_UP_CREDITS_PER_EURO]));
+    expect(TOP_UPS.map((pack) => pack.credits)).toEqual([600, 1200, 3000]);
     for (const plan of plansOf(AddOnKind.AiCredits)) {
-      expect(plan.credits / plan.price).toBe(CREDITS_PER_USD_GRANT);
+      expect(plan.credits / plan.price).toBe(PLAN_CREDITS_PER_EURO);
     }
+    expect(TOP_UP_CREDITS_PER_EURO).toBeLessThan(PLAN_CREDITS_PER_EURO);
   });
 
   it('puts compute on the table with no hours and no way to buy it', () => {

@@ -821,7 +821,7 @@
         {#if block === SendBlock.OutOfCredits}
           <div class="offers">
             {#each offers as offer (offer.action)}
-              <button type="button" class="buy-credits" class:second={offer.action === CreditsAction.ChangePlan} data-testid={offer.action === CreditsAction.TopUp ? 'ai-buy-credits-block' : 'ai-change-plan-block'} onclick={() => openOffer(offer.url)}>{offer.label}</button>
+              <button type="button" class="buy-credits" class:second={offer.action === CreditsAction.TopUp} data-testid={offer.action === CreditsAction.TopUp ? 'ai-buy-credits-block' : 'ai-change-plan-block'} onclick={() => openOffer(offer.url)}>{offer.label}</button>
             {/each}
           </div>
         {/if}

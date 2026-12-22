@@ -40,15 +40,15 @@ describe('the Feega credits line', () => {
 describe('what the editor offers when the credits run out', () => {
   const base = { balance: 0, buyUrl: 'https://oh.test/app/settings/billing#top-up', planUrl: 'https://oh.test/app/settings/billing#ai-credits-plan', enabled: true };
 
-  it('offers a top up first and the plan second', () => {
+  it('offers the plan first and the top up second', () => {
     expect(creditsOffersOf({ ...base, plan: true })).toEqual([
-      { action: CreditsAction.TopUp, label: 'Top up', url: base.buyUrl },
-      { action: CreditsAction.ChangePlan, label: 'Change plan', url: base.planUrl }
+      { action: CreditsAction.ChangePlan, label: 'Change plan', url: base.planUrl },
+      { action: CreditsAction.TopUp, label: 'Top up', url: base.buyUrl }
     ]);
   });
 
   it('names the second offer after what the team can do', () => {
-    expect(creditsOffersOf({ ...base, plan: false })[1].label).toBe('Monthly plans');
+    expect(creditsOffersOf({ ...base, plan: false })[0].label).toBe('Monthly plans');
   });
 
   it('offers only the top up when the server knows no plans', () => {

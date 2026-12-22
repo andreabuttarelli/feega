@@ -10,7 +10,7 @@ Feega credits pay for models that run on Feega. In the editor, **Feega** shows u
 ## Monthly plans and packs
 
 1. Open **Settings > Billing** at [oh.feega.app](https://oh.feega.app/app/settings/billing).
-2. Under **Feega credits**, pick a monthly plan (€20, €50 or €100 a month, for 2,000, 5,000 or 10,000 credits) or a one-time pack under **Top up**. Only the owner of the workspace can buy.
+2. Under **Feega credits**, pick a monthly plan (€20, €50 or €100 a month, for 2,000, 5,000 or 10,000 credits) or a one-time top-up of €10, €20 or €50 (600, 1,200 or 3,000 credits). A plan gives about 67 % more credits per euro than a top-up. Only the owner of the workspace can buy.
 3. Pay on the Stripe checkout page. The credits land on the workspace as soon as you come back, and at the latest within the hour.
 
 A plan is separate from Pro and works without it. Switching up applies at once and you are charged the difference in credits. Switching down takes effect at the next renewal. **Cancel plan** stops it at the end of the month you paid, **Keep plan** undoes that.
@@ -27,7 +27,7 @@ Each request spends credits for the tokens it used, so a long conversation with 
 
 ## When the balance runs low
 
-Under 100 credits, the AI panel shows a low-balance notice with **Top up**, which opens the billing page. At zero, sending is blocked with a message that says so, with **Top up** first and **Change plan** second (**Monthly plans** if the workspace has none). The text you typed stays in the box. Your chats stay where they are. Top up, change plan, or switch to another provider, and carry on.
+Under 100 credits, the AI panel shows a low-balance notice with a button to your plan (or to the monthly plans if you have none), which opens the billing page. At zero, sending is blocked with a message that says so, with **Change plan** first and **Top up** second (**Monthly plans** if the workspace has none). The text you typed stays in the box. Your chats stay where they are. Top up, change plan, or switch to another provider, and carry on.
 
 ## How requests are sent and limited
 

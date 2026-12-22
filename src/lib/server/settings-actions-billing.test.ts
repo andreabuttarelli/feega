@@ -131,16 +131,16 @@ describe('subscribe — the one plan', () => {
 });
 
 describe('buyOneTime — the three top-ups', () => {
-	it('checks out €20 for 2,000 credits', async () => {
+	it('checks out €20 for 1,200 credits', async () => {
 		orgBillingById.mockResolvedValue(ORG_BILLING_WITH_SUBSCRIPTION);
 		ensureOrgCustomer.mockResolvedValue('cus_org');
 		createOneTimeCreditCheckout.mockResolvedValue('https://checkout.stripe.com/c/pay/cs_test_pack');
 
-		await expect(buyOneTime(formEvent({ credits: '2000' }))).rejects.toMatchObject({
+		await expect(buyOneTime(formEvent({ credits: '1200' }))).rejects.toMatchObject({
 			status: 303,
 			location: 'https://checkout.stripe.com/c/pay/cs_test_pack'
 		});
-		expect(createOneTimeCreditCheckout).toHaveBeenCalledWith(expect.objectContaining({ orgId: 'org-1', price: 20, credits: 2000 }));
+		expect(createOneTimeCreditCheckout).toHaveBeenCalledWith(expect.objectContaining({ orgId: 'org-1', price: 20, credits: 1200 }));
 		expect(ensureOrgCustomer).toHaveBeenCalledWith(expect.anything(), 'ana@example.com');
 	});
 

@@ -1,5 +1,9 @@
 export const CREDITS_PER_USD_GRANT = 100;
 
+export const PLAN_CREDITS_PER_EURO = 100;
+
+export const TOP_UP_CREDITS_PER_EURO = 60;
+
 export const PLAN_CURRENCY = 'eur';
 
 export type Plan = { price: number; credits: number; lookupKey: string };
@@ -12,7 +16,7 @@ export const PLAN: Plan = { price: 9, credits: 500, lookupKey: monthlyLookupKey(
 
 export const FREE_EDITOR_SEATS = 1;
 
-export const TOP_UPS: readonly TopUp[] = [10, 20, 50].map((price) => ({ price, credits: price * CREDITS_PER_USD_GRANT }));
+export const TOP_UPS: readonly TopUp[] = [10, 20, 50].map((price) => ({ price, credits: price * TOP_UP_CREDITS_PER_EURO }));
 
 export const RETIRED_PLANS: readonly Plan[] = [8, 16, 32, 64, 128, 256].map((price) => ({
   price,

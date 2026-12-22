@@ -42,7 +42,7 @@ const ORG_BILLING_NO_CUSTOMER = {
 	subscriptionId: null
 };
 
-function call(body: unknown = { credits: 2000 }) {
+function call(body: unknown = { credits: 1200 }) {
 	const url = new URL(`https://feega.test/api/v1/org/billing/checkout/one-time`);
 	return (POST as (event: unknown) => Promise<Response>)({
 		request: new Request(url, { method: 'POST', body: JSON.stringify(body) }),
@@ -65,17 +65,17 @@ beforeEach(() => {
 
 describe('POST /api/v1/org/billing/checkout/one-time', () => {
 	it('creates a payment-mode session for the ladder rung and returns its credits', async () => {
-		const { res, body } = await call({ credits: 2000 });
+		const { res, body } = await call({ credits: 1200 });
 
 		expect(res.status).toBe(200);
 		expect(body.ok).toBe(true);
 		expect(body.url).toBe(CHECKOUT_URL);
-		expect(body.credits).toBe(2000);
+		expect(body.credits).toBe(1200);
 		expect(createOneTimeCreditCheckout).toHaveBeenCalledWith({
 			customerId: 'cus_org',
 			orgId: 'org-1',
 			price: 20,
-			credits: 2000,
+			credits: 1200,
 			successUrl: 'https://feega.test/app/settings/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}',
 			cancelUrl: 'https://feega.test/app/settings/billing?checkout=canceled'
 		});
@@ -84,7 +84,7 @@ describe('POST /api/v1/org/billing/checkout/one-time', () => {
 	it('creates the org Stripe customer on the spot when none exists yet — no subscription required first', async () => {
 		orgBillingById.mockResolvedValue(ORG_BILLING_NO_CUSTOMER);
 
-		const { res } = await call({ credits: 2000 });
+		const { res } = await call({ credits: 1200 });
 
 		expect(res.status).toBe(200);
 		expect(ensureOrgCustomer).toHaveBeenCalledWith({
@@ -111,14 +111,14 @@ describe('POST /api/v1/org/billing/checkout/one-time', () => {
 	});
 
 	it('checks the owner against the org of the caller', async () => {
-		await call({ credits: 2000 });
+		await call({ credits: 1200 });
 		expect(mayBill).toHaveBeenCalledWith(expect.anything(), 'org-1', 'user-1');
 	});
 
 	it('refuses a caller who does not own the org billing', async () => {
 		mayBill.mockResolvedValue(false);
 
-		const { res, body } = await call({ credits: 2000 });
+		const { res, body } = await call({ credits: 1200 });
 
 		expect(res.status).toBe(403);
 		expect(body.error).toBe('not_org_owner');
@@ -128,7 +128,7 @@ describe('POST /api/v1/org/billing/checkout/one-time', () => {
 	it('a Stripe outage is ours: 502, not a 4xx that accuses the caller', async () => {
 		createOneTimeCreditCheckout.mockRejectedValue(new Error('connection error'));
 
-		const { res, body } = await call({ credits: 2000 });
+		const { res, body } = await call({ credits: 1200 });
 
 		expect(res.status).toBe(502);
 		expect(body.error).toBe('stripe_unavailable');
@@ -151,14 +151,14 @@ describe('POST /api/v1/org/billing/checkout/one-time', () => {
 			new Response(JSON.stringify({ error: 'API key is read-only' }), { status: 403 }) as never
 		);
 
-		const { res } = await call({ credits: 2000 });
+		const { res } = await call({ credits: 1200 });
 
 		expect(res.status).toBe(403);
 		expect(createOneTimeCreditCheckout).not.toHaveBeenCalled();
 	});
 
 	it('rejects a field the contract never declared instead of ignoring it', async () => {
-		const { res, body } = await call({ credits: 2000, coupon: 'FREE' });
+		const { res, body } = await call({ credits: 1200, coupon: 'FREE' });
 
 		expect(res.status).toBe(400);
 		expect(body.error).toBe('invalid_input');
@@ -168,7 +168,7 @@ describe('POST /api/v1/org/billing/checkout/one-time', () => {
 	it('refuses to sell when a grant could not land — the sync engine trigger is not there yet', async () => {
 		billingGrantsReady.mockResolvedValue(false);
 
-		const { res, body } = await call({ credits: 2000 });
+		const { res, body } = await call({ credits: 1200 });
 
 		expect(res.status).toBe(409);
 		expect(body.error).toBe('purchases_not_ready');

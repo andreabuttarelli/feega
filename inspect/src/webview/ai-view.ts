@@ -123,7 +123,7 @@ export function creditsOffersOf(credits: AiCredits | null): CreditsOffer[] {
   const topUp = { action: CreditsAction.TopUp, label: 'Top up', url: credits.buyUrl };
   const planLabel = credits.plan ? 'Change plan' : 'Monthly plans';
 
-  return credits.planUrl ? [topUp, { action: CreditsAction.ChangePlan, label: planLabel, url: credits.planUrl }] : [topUp];
+  return credits.planUrl ? [{ action: CreditsAction.ChangePlan, label: planLabel, url: credits.planUrl }, topUp] : [topUp];
 }
 
 export type AgentMark = { logo: AgentLogo | null; initial: string };
