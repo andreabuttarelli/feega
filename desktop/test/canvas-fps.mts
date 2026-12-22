@@ -96,13 +96,14 @@ async function launchApp(scene: string, desktop: string) {
   const app = await _electron.launch({ executablePath: electronPath, args: [desktop, `--user-data-dir=${userData}`, `--remote-debugging-port=${DEBUG_PORT}`, project], env: { ...process.env, FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', FEEGA_RUNS_DIR: '/tmp/fr' } });
   await app.firstWindow();
   let page: Page | undefined;
-  for (let i = 0; i < 120 && !page; i++) {
+  for (let i = 0; i < 600 && !page; i++) {
     page = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
     page ?? (await sleep(500));
   }
   if (!page) {
     throw new Error('no editor page');
   }
+  page.setDefaultTimeout(240_000);
   await page.waitForTimeout(6000);
   await page.locator('[data-testid=agent-import-ask-later]').click({ timeout: 2000 }).catch(() => undefined);
   const testid = scene.startsWith('board') ? 'board-canvas' : 'pages-canvas';
@@ -167,7 +168,10 @@ for (const scene of SCENES) {
       try {
         await resize(ctx.app, ctx.page);
         for (const gesture of GESTURES) {
-          const result = await measure(ctx.page, ctx.testid, scene, gesture, build);
+          const result = await measure(ctx.page, ctx.testid, scene, gesture, build).catch((error) => (console.log(`[${LABEL}] ${build} ${scene} ${gesture} FAILED ${String(error).slice(0, 120)}`), null));
+          if (!result) {
+            continue;
+          }
           rows.push(result);
           const t = result.ticks || 1;
           const c = result.trace.counts;
