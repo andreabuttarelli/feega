@@ -29,7 +29,10 @@ export function Preview({ beforeUrl, afterUrl, title, fit = Fit.Desktop }: Props
   const [taught, setTaught] = useState(true);
 
   useEffect(() => {
-    void persisted.get(HINT_KEY).then((value) => setTaught(value === HINT_TAUGHT));
+    void persisted.get(HINT_KEY).then((value) => {
+      setTaught(value === HINT_TAUGHT);
+      void persisted.set(HINT_KEY, HINT_TAUGHT);
+    });
   }, []);
 
   const learn = () => {
