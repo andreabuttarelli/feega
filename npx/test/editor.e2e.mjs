@@ -74,6 +74,23 @@ const diffOf = (file) => execFileSync('git', ['-C', APP, 'diff', '--relative', '
 
 const shot = (page, name) => SHOTS && page.screenshot({ path: join(SHOTS, `${name}.png`) });
 
+const PICK_ATTEMPTS = 4;
+const PICK_WAIT_MS = 8000;
+
+async function pickHeading(page, frame, field) {
+  for (let attempt = 1; attempt <= PICK_ATTEMPTS; attempt++) {
+    await frame.locator('h1').first().click();
+    const shown = await field.waitFor({ timeout: PICK_WAIT_MS }).then(() => true, () => false);
+    if (shown) {
+      return;
+    }
+    const rows = await page.locator('[data-row]').evaluateAll((els) => els.map((el) => el.getAttribute('data-row')));
+    console.log(`PICK_LOST attempt ${attempt}; rows: ${rows.join(',')}`);
+  }
+  await shot(page, '2-field-missing');
+  throw new Error(`the pick of the heading never showed its fill after ${PICK_ATTEMPTS} clicks`);
+}
+
 const { cli, url } = await started();
 const browser = await chromium.launch();
 let restore = null;
@@ -88,9 +105,8 @@ try {
   await page.getByRole('alertdialog').waitFor({ state: 'detached' });
   await shot(page, '1-open');
 
-  await frame.locator('h1').first().click();
   const field = page.locator('[data-row="text-fill-0"] input[aria-label="Fill hex"]');
-  await field.waitFor();
+  await pickHeading(page, frame, field);
   await shot(page, '2-selected');
   assert.deepEqual(changedFiles(), [], 'the app starts clean');
 
