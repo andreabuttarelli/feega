@@ -16,7 +16,7 @@ const root = join(REPO, 'inspect/.proof-tmp');
 rmSync(root, { recursive: true, force: true });
 mkdirSync(root, { recursive: true });
 const STAGE = '--ux-stage-color:#111;--ux-stage-dots:radial-gradient(rgba(255,255,255,.08) 1px,transparent 1px);--ux-stage-dot-size:18px';
-const DARK = "@font-face{font-family:'BDO Grotesk';src:url('/site/fonts/bdo-grotesk-variable.woff2') format('woff2');font-weight:300 900}" + ':root{--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-sideBar-background:#181818;--vscode-panel-border:#2b2b2b;--vscode-font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--ui-hover:color-mix(in srgb,var(--ui-text) 8%,transparent);--ui-thumb:#5a5a5e;--ui-thumb-ink:#ffffff}';
+const DARK = ':root{--vscode-editor-background:#1f1f1f;--vscode-foreground:#cccccc;--vscode-sideBar-background:#181818;--vscode-panel-border:#2b2b2b;--vscode-font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--ui-hover:color-mix(in srgb,var(--ui-text) 8%,transparent);--ui-thumb:#5a5a5e;--ui-thumb-ink:#ffffff}';
 
 writeFileSync(join(root, 'landing.html'), `<!doctype html><html><body style="margin:0;background:#111"><div class="site"><div id="app" style="${STAGE};width:520px;display:grid;grid-template-rows:auto 1fr;gap:10px"></div></div><script type="module" src="/landing.ts"></script></body></html>`);
 writeFileSync(join(root, 'landing.ts'), `import '${REPO}landing/src/lib/site/theme/tokens.css';\nimport '${REPO}landing/src/lib/site/site.css';\nimport { mount } from 'svelte';\nimport Box from '${REPO}landing/src/lib/site/home-v3/UxReviewBox.svelte';\nmount(Box, { target: document.getElementById('app')! });\n`);

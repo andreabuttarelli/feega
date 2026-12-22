@@ -4,6 +4,8 @@
   import { Scene } from '../../../packages/swipe-model/src/pixel-scene';
   import { CardKind, Deck, Decision, KeyAct, actOfKey, pullOf, type DeckCard, type DeckPort, type Outcome, type PageBox, type Settled } from '../../../packages/swipe-model/src';
   import { canvasFrame } from '../page-effects';
+  import { type FileDiff } from '../messages';
+  import DiffView from './DiffView.svelte';
   import { ToHost, ToView } from '../messages';
   import { fromHost, toHost } from './host';
   import SwipeCard from './SwipeCard.svelte';
@@ -16,9 +18,6 @@
 
   const PAGE_W = 1280;
   const PAGE_H = 800;
-  const THUMB_W = 314;
-  const THUMB_H = 96;
-  const THUMB_SCALE = THUMB_W / PAGE_W;
   const PHONE_W = 390;
   const PHONE_H = 844;
   const FLIGHT_MS = 280;
@@ -182,11 +181,10 @@
     return route ? [route] : [];
   };
 
-  const metaOf = (card: DeckCard): string[] => {
+  const whereOf = (card: DeckCard): string | undefined => {
     const preview = card.preview;
-    const where = routeOf(card) ?? (preview.kind === CardKind.ContentChange ? preview.entry : preview.kind === CardKind.AgentWork ? preview.pages[0] : preview.kind === CardKind.Outside ? preview.to : preview.kind === CardKind.Problem ? differs(preview.screen, card) : undefined);
 
-    return [card.agent, ...(where ? [where] : [])];
+    return routeOf(card) ?? (preview.kind === CardKind.ContentChange ? preview.entry : preview.kind === CardKind.AgentWork ? preview.pages[0] : preview.kind === CardKind.Outside ? preview.to : preview.kind === CardKind.Problem ? differs(preview.screen, card) : undefined);
   };
 
   const summaryOf = (card: DeckCard): string | undefined => {
@@ -222,8 +220,8 @@
       agent: card.agent,
       title: card.title,
       chips: chipsOf(card),
-      meta: metaOf(card),
-      pr: card.why,
+      meta: [card.agent, card.why],
+      pr: whereOf(card),
       tag: TAG_OF[card.kind],
       summary: summaryOf(card),
       before: field?.before ? field.before : undefined,
@@ -236,14 +234,23 @@
 
   const boxOf = (card: DeckCard): PageBox | null => (card.preview.kind === CardKind.Problem ? (card.preview.box ?? null) : null);
 
-  const thumbTop = (box: PageBox | null): number => {
-    const full = PAGE_H * THUMB_SCALE;
-    if (!box) {
-      return 0;
-    }
-    const middle = (box.y + box.h / 2) * full;
+  const fit = (node: HTMLElement, box: PageBox | null) => {
+    const apply = () => {
+      const scale = node.clientWidth / PAGE_W;
+      const full = PAGE_H * scale;
+      const tall = Math.max(PAGE_H, node.clientHeight / scale);
+      const centred = box ? (box.y + box.h / 2) * full - node.clientHeight / 2 : 0;
+      const shift = -Math.min(Math.max(centred, 0), Math.max(tall * scale - node.clientHeight, 0));
+      node.style.setProperty('--tall', `${tall}px`);
+      node.style.setProperty('--scale', String(scale));
+      node.style.setProperty('--shift', `${shift}px`);
+      node.style.setProperty('--full', `${full}px`);
+    };
+    const observer = new ResizeObserver(apply);
+    observer.observe(node);
+    apply();
 
-    return -Math.min(Math.max(middle - THUMB_H / 2, 0), Math.max(full - THUMB_H, 0));
+    return { destroy: () => observer.disconnect() };
   };
 
   const topAfter = $derived(top ? (top.kind === CardKind.PageChange ? pathOf(pageUrl(top), routeOf(top) ?? '/') : null) : null);
@@ -393,7 +400,7 @@
   {#if undoable}<button type="button" class="undo" data-testid="review-undo" onclick={undo}>Undo</button>{/if}
   <button type="button" class="close" aria-label="Close" data-testid="swipe-close" onclick={onclose}><X size={16} /></button>
 
-  <div class="deck" role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+  <div class="deck" class:short={!top} role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
     {#if top}
       {#each behind as card, index (card.id)}
         <SwipeCard view={viewOf(card)} yes={card.yesLabel} slot={index + 1} inert />
@@ -411,8 +418,8 @@
           onapply={() => (asking ? confirm() : decide(Decision.Yes))}
           onchange={() => (changing = !changing)}
           onface={faceMenu}
-          onfile={top.preview.kind === CardKind.AgentWork ? () => (filesOpen = !filesOpen) : undefined}
-          note={changing ? changeField : top.preview.kind === CardKind.Outside ? mail : filesOpen && top.preview.kind === CardKind.AgentWork ? paths : undefined}
+          onfile={top.preview.kind === CardKind.AgentWork && top.preview.diffs?.length ? () => (filesOpen = !filesOpen) : undefined}
+          note={changing ? changeField : top.preview.kind === CardKind.Outside ? mail : filesOpen && top.preview.kind === CardKind.AgentWork ? diffs : undefined}
           media={thumbs}
         />
       {/key}
@@ -470,20 +477,20 @@
   {/if}
 {/snippet}
 
-{#snippet paths()}
+{#snippet diffs()}
   {#if top && top.preview.kind === CardKind.AgentWork}
-    <ul class="scroll files" data-testid="review-paths">
-      {#each top.preview.paths ?? [] as path}<li>{path}</li>{/each}
-    </ul>
+    <div class="scroll files">
+      <DiffView diffs={(top.preview.diffs ?? []) as FileDiff[]} testid="review-diffs" />
+    </div>
   {/if}
 {/snippet}
 
 {#snippet thumb(card: DeckCard, route: string, src: string | null, box: PageBox | null)}
   {#if src}
-    <button type="button" class="thumb" aria-label="Open {route}" data-testid="review-thumb" onclick={() => (zoomed = true)}>
-      <iframe {...canvasFrame} title={route} {src} tabindex="-1" style:width="{PAGE_W}px" style:height="{PAGE_H}px" style:transform="translateY({thumbTop(box)}px) scale({THUMB_SCALE})"></iframe>
+    <button type="button" class="thumb" aria-label="Open {route}" data-testid="review-thumb" use:fit={box} onclick={() => (zoomed = true)}>
+      <iframe {...canvasFrame} title={route} {src} tabindex="-1" style:width="{PAGE_W}px" style:height="var(--tall, {PAGE_H}px)"></iframe>
       {#if box}
-        <i class="box" style:left="{box.x * 100}%" style:top="{thumbTop(box) + box.y * PAGE_H * THUMB_SCALE}px" style:width="{box.w * 100}%" style:height="{box.h * PAGE_H * THUMB_SCALE}px"></i>
+        <i class="box" style:left="{box.x * 100}%" style:top="calc(var(--shift) + var(--full) * {box.y})" style:width="{box.w * 100}%" style:height="calc(var(--full) * {box.h})"></i>
       {/if}
     </button>
   {/if}
@@ -530,6 +537,10 @@
     transform: scale(var(--swipe-scale));
     touch-action: none;
     cursor: grab;
+  }
+
+  .deck.short {
+    height: auto;
   }
 
   .undo,
@@ -580,12 +591,14 @@
   .thumb {
     position: relative;
     display: block;
-    width: 314px;
-    height: 96px;
+    flex: 1;
+    width: calc(100% + 26px);
+    min-height: 60px;
+    margin: 0 -13px -13px;
     padding: 0;
     overflow: hidden;
     border: 0;
-    border-radius: 6px;
+    border-radius: 0 0 11px 11px;
     background: #fff;
     cursor: zoom-in;
   }
@@ -595,6 +608,7 @@
     top: 0;
     left: 0;
     border: 0;
+    transform: translateY(var(--shift, 0)) scale(var(--scale, 0.25));
     transform-origin: 0 0;
     pointer-events: none;
   }
@@ -609,12 +623,16 @@
 
   .row {
     display: flex;
-    gap: 6px;
+    flex: 1;
+    gap: 2px;
+    min-height: 60px;
+    margin: 0 -13px -13px;
   }
 
   .row .thumb {
-    flex: 1;
     width: auto;
+    margin: 0;
+    border-radius: 0;
   }
 
   .findings {
@@ -665,13 +683,8 @@
   }
 
   .files {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    color: rgba(240, 238, 233, 0.7);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10.5px;
-    line-height: 1.7;
+    max-height: none;
+    flex: 1;
   }
 
   .change-field {

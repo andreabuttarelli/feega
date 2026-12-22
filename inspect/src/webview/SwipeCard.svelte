@@ -37,8 +37,6 @@
   <div class="pixel-top" aria-hidden="true"><Backdrop scene={view.scene} /></div>
 
   {#if empty}
-    <div class="meter"></div>
-    <div class="card-head"></div>
     <div class="note-box empty">
       <p class="summary" data-testid={t('review-empty-line')}>{empty.line}</p>
     </div>
@@ -64,10 +62,10 @@
       </div>
     {/if}
     <h4 data-testid={t('review-line')}>{view.title}</h4>
-    <p class="meta">{view.meta.join(' · ')}{#if view.pr}{view.meta.length ? ' · ' : ''}<span class="pr">{view.pr}</span>{/if}</p>
+    <p class="meta"><span class="plain">{view.meta.join(' · ')}</span>{#if view.pr}<span class="sep">{' · '}</span><span class="pr">{view.pr}</span>{/if}</p>
   </div>
 
-  <div class="note-box">
+  <div class="note-box" class:fill={Boolean(media) && !note}>
     <div class="agent-row">
       <span class="who" role="presentation" oncontextmenu={onface} data-testid={t('review-face')}>
         <PersonaAvatar seed={view.seed} color={view.color} label={view.agent} size={18} idle={inert ? Idle.Off : Idle.Alive} />
@@ -120,6 +118,13 @@
 </div>
 
 <style>
+  @font-face {
+    font-family: 'Swipe BDO Grotesk';
+    src: url('../../../desktop/src/renderer/fonts/bdo-grotesk-variable.woff2') format('woff2');
+    font-weight: 300 900;
+    font-style: normal;
+  }
+
   .card {
     --site-ink: #f0eee9;
     position: absolute;
@@ -133,9 +138,9 @@
     background: var(--ui-panel);
     box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
     color: #fff;
-    font-family: 'BDO Grotesk', system-ui, sans-serif;
+    font-family: 'Swipe BDO Grotesk', system-ui, sans-serif;
     line-height: 19.2px;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.32px;
     font-variation-settings: 'wght' 500;
     -webkit-font-smoothing: antialiased;
     transform-origin: 50% 85%;
@@ -264,8 +269,29 @@
     color: color-mix(in srgb, var(--site-ink) 50%, transparent);
   }
 
+  .meta {
+    display: flex;
+    min-width: 0;
+    white-space: pre;
+  }
+
+  .plain {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sep {
+    flex: none;
+  }
+
   .pr {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+    overflow: hidden;
     color: #ff5100;
+    text-overflow: ellipsis;
   }
 
   .note-box {
@@ -279,10 +305,22 @@
     background: var(--ui-input);
   }
 
+  .note-box.fill {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
   .note-box.empty {
     align-content: center;
     justify-items: center;
     text-align: center;
+  }
+
+  .card[data-empty] {
+    position: relative;
+    inset: auto;
+    grid-template-rows: 18px auto auto;
   }
 
   .agent-row {

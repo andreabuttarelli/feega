@@ -11,11 +11,13 @@ Chat agents do not write UI files (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`, 
 
 ## A card
 
-A pixel strip on top, a progress line with how many are left, chips with real numbers (files, checks, errors), the title, who prepared it and why, and a box with the agent and the thing itself:
+![A Swipes card with a live page preview](/swipes/card.png)
+
+A pixel strip on top, a progress line with how many are left (yes and no lower it, later keeps it), chips with real numbers (files, checks, errors), the title, who prepared it and why in grey with the page in orange, and a box with the agent and the thing itself:
 
 - **Page change:** a live thumbnail of the page. Click it to open it large with **Before** and **After** and a **Desktop** or **Phone** switch.
 - **Problem:** what broke and a suggested fix, with the page thumbnail and the element boxed when it is known.
-- **Finished run:** the summary, a thumbnail for each page it changed, and **2 files** to list the files.
+- **Finished run:** the summary, a thumbnail for each page it changed, and **2 files** to open each file's diff, as in the Changes panel. A run with no diff shows the count as plain text.
 - **Message:** to, subject and text, scrolling in the box. Nothing is sent until you say yes.
 - **Question:** what an agent asks, what it found and the page of the first finding.
 

@@ -59,16 +59,17 @@ const idleAgent: OpenAgent = async () => {
   return session;
 };
 
-const panel = await openPanel(root, DARK, undefined, { env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }), open: idleAgent, attach: process.env.LANDING_URL });
+const panel = await openPanel(root, DARK, undefined, { env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }), open: idleAgent }, { attach: process.env.LANDING_URL });
 const { page } = panel;
 page.setDefaultTimeout(30_000);
 await page.setViewportSize({ width: 1440, height: 900 });
 
-(panel.swipeRuns as unknown[]).push({ id: 'r1', chat: null, agent: 'Designer', branch: 'feega/pricing', prompt: 'Make the pricing page', status: 'review', summary: 'Rebuilt the pricing page with three plans and one clear button each.', plan: [], files: [{ path: 'src/routes/+page.svelte' }, { path: 'src/lib/Plans.svelte' }], conflicts: [], note: null, pr: null });
+(panel.swipeRuns as unknown[]).push({ id: 'r1', chat: null, agent: 'Designer', branch: 'feega/pricing', prompt: 'Make the pricing page', status: 'review', summary: 'Rebuilt the pricing page with three plans and one clear button each.', plan: [], files: [{ path: 'src/routes/+page.svelte', kind: 'modified', diff: { path: 'src/routes/+page.svelte', added: 1, removed: 1, hunks: [{ lines: [{ kind: 'context', old: 1, now: 1, text: '<h1>' }, { kind: 'removed', old: 2, now: null, text: 'Plan your launch in an afternoon' }, { kind: 'added', old: null, now: 2, text: 'Plan it in minutes' }] }] } }, { path: 'src/lib/Plans.svelte', kind: 'added', diff: { path: 'src/lib/Plans.svelte', added: 1, removed: 0, hunks: [{ lines: [{ kind: 'added', old: null, now: 1, text: '<section class="plans"></section>' }] }] } }], conflicts: [], note: null, pr: null });
 (panel.swipeOffers as unknown[]).push({ id: 'o1', agent: 'Developer', text: 'Shall I fix the 3 broken links I found?', askedAt: Date.now(), starter: 'fixes', findings: [{ key: 'k1', text: 'The Pricing link in the footer leads to a 404', route: '/' }, { key: 'k2', text: 'The Docs link in the header leads to a 404', route: '/' }], tokens: 1200, delivered: true, open: true });
 await panel.swipeOutbox.prepare({ app: 'gmail', title: 'Answer Maya about team plans', to: 'maya@northwind.studio', subject: 'Re: team plans', body: 'Hi Maya,\n\nThe Team plan covers unlimited projects and shared tokens. I can set up a call on Thursday if that helps.\n\nBest,\nAndrea', agent: 'Writer' } as never);
 await page.waitForTimeout(SETTLE_MS);
 
+const leftCount = async () => Number((await page.locator('[data-testid=review-count]').innerText()).split(' ')[0]);
 const badge = () => page.locator('[data-testid=swipe-badge]').innerText();
 const top = () => page.locator('[data-testid=review-line]').innerText();
 const file = () => readFileSync(join(root, PAGE), 'utf8');
@@ -112,8 +113,10 @@ while ((await page.locator('[data-testid=review-card]').getAttribute('data-kind'
   await changed(was);
 }
 const first = await top();
+const leftBefore = await leftCount();
 await page.locator('[data-testid=review-accept]').click();
 await changed(first);
+assert.equal(await leftCount(), leftBefore - 1, 'a yes takes one off the count');
 assert.equal(panel.swipeTasks.length, 1, 'a yes on a problem asks the agent once');
 
 const goTo = async (kind: string) => {
@@ -126,6 +129,18 @@ const goTo = async (kind: string) => {
     await changed(was);
   }
 };
+
+await goTo('agent-work');
+await page.locator('[data-testid=review-files]').click();
+await shot('07-run-diff');
+await page.locator('[data-testid=review-files]').click();
+const grip = (await page.locator('[data-testid=review-card]').boundingBox()) as { x: number; y: number };
+await page.mouse.move(grip.x + 250, grip.y + 60);
+await page.mouse.down();
+await page.mouse.move(grip.x + 430, grip.y + 60, { steps: 6 });
+await shot('08-drag-apply');
+await page.mouse.move(grip.x + 250, grip.y + 60, { steps: 6 });
+await page.mouse.up();
 
 await goTo('offer');
 const countBefore = await page.locator('[data-testid=review-count]').innerText();
@@ -142,8 +157,9 @@ await page.locator('[data-testid=review-undo]').click();
 await until(() => file().includes(OLD_TITLE));
 assert.equal(file().includes(OLD_TITLE), true, 'undo puts the file back');
 
+const leftOnPage = await leftCount();
 await page.locator('[data-testid=review-discard]').click();
-await page.waitForTimeout(800);
+await page.waitForFunction((was) => Number(document.querySelector('[data-testid=review-count]')?.textContent?.split(' ')[0] ?? was) !== was || !document.querySelector('[data-testid=review-count]'), leftOnPage);
 await page.locator('[data-testid=review-undo]').click();
 await page.locator('[data-testid=review-accept]').waitFor();
 assert.equal(file().includes(OLD_TITLE), true, 'a no leaves the file alone');

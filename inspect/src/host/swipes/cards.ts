@@ -81,7 +81,7 @@ export function fromRun(run: RunView, at: number): SwipeCard | null {
   const id = idOf(Source.Run, run.id);
 
   if (run.status === RunStatus.Review) {
-    return { ...base(id, CardKind.AgentWork, run.agent, run.summary || run.prompt, 'You asked for it', at, run.agent), preview: { kind: CardKind.AgentWork, summary: run.summary, pages: pagesOf(run.files.map((file) => file.path)), files: run.files.length, checks: null, paths: run.files.map((file) => file.path) } };
+    return { ...base(id, CardKind.AgentWork, run.agent, run.summary || run.prompt, 'You asked for it', at, run.agent), preview: { kind: CardKind.AgentWork, summary: run.summary, pages: pagesOf(run.files.map((file) => file.path)), files: run.files.length, checks: null, diffs: run.files.flatMap((file) => (file.diff ? [file.diff] : [])) } };
   }
   if (run.status === RunStatus.Conflict || run.status === RunStatus.Failed) {
     const broke = run.status === RunStatus.Conflict ? `It clashes with your changes in ${run.conflicts.join(', ')}` : (run.note ?? 'The work did not finish');
