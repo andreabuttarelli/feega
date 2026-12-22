@@ -19,5 +19,6 @@ export type Worktrees = {
   delta: (checkout: Checkout, summary?: string) => Promise<Delta[]>;
   ignored: (checkout: Checkout) => Promise<string[]>;
   remove: (checkout: Leftover) => Promise<void>;
+  held: (checkout: Leftover) => Promise<Checkout | null>;
   leftovers: () => Promise<Leftover[]>;
 };
