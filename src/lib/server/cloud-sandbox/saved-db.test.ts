@@ -13,7 +13,7 @@ const saved = (over: Partial<SavedWork> = {}): SavedWork => ({
   held: [{ path: '.env', reason: 'env-file' as never }],
   lastError: null,
   visible: { branch: 'feega/shop-20261222-ab12', sha: 'c1', pullUrl: null },
-  copy: { path: 'org-1/p1/1.tgz', expiresAtMs: 5_000, downloadedAtMs: 3_000, mailedAtMs: 4_000 },
+  copy: { path: 'org-1/p1/1.tgz', expiresAtMs: 5_000, downloadedAtMs: 3_000, mailedAtMs: 4_000, warnedAtMs: 4_500 },
   alertedAtMs: 2_000,
   ...over
 });

@@ -51,4 +51,10 @@ export async function teamInstallationIds(orgId: string): Promise<number[]> {
   return orgGithubVault().installationIdsOf(orgId);
 }
 
+export async function teamInstallationUrl(orgId: string): Promise<string | null> {
+  const client = await teamGithubOf(orgId);
+
+  return (await client?.installationPages())?.[0]?.url ?? null;
+}
+
 export const adoptTeamGrant = async (orgId: string): Promise<void> => void (await teamGrantOf(liveTeamDeps(), orgId));
