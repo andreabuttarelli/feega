@@ -47,7 +47,8 @@ function DeleteAccount() {
   return (
     <View style={styles.screen}>
       <Text style={styles.title}>Delete your account</Text>
-      <Text style={styles.text}>This deletes your account, your teams where you are the only member, and their data. It cannot be undone.</Text>
+      <Text style={styles.text}>Deleted now: your account, your profile, the teams where you are the only member, and their files and plans. A web plan of those teams ends at the end of its paid period. It cannot be undone.</Text>
+      <Text style={styles.text}>Kept: invoices and payment records, for 10 years, because Italian tax law requires it. A team with other members stays with them.</Text>
       {Platform.OS === 'ios' ? (
         <>
           <Text style={styles.text}>If you bought a credit plan in the app, deleting your account does not cancel it. Only you can cancel it, in your Apple subscriptions.</Text>
