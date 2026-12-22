@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CACHE_LIMIT, flowsCache, type CachedSnap } from './flows-cache';
+import { CACHE_BYTES, CACHE_LIMIT, flowsCache, type CachedSnap } from './flows-cache';
 
 let dirs: string[] = [];
 afterEach(async () => {
@@ -143,4 +143,22 @@ describe('the picture cache of the Flows canvas', () => {
 
     expect(await flowsCache({ dir: join(root, 'nothing-here'), root }).load()).toEqual([]);
   });
+
+  it('keeps the folder under its size limit, dropping the oldest pictures first', async () => {
+    const { cache, root, store } = await setup();
+    const big = (key: string) => entry(key, { snap: { url: `data:image/png;base64,${'x'.repeat(Math.floor(CACHE_BYTES / 4))}`, height: 5, capped: false, target: `/${key}`, anchors: [], branches: [] } });
+    await store.save([big('old')]);
+    const folder = join(cache, (await readdir(cache))[0]);
+    const [oldFile] = await readdir(folder);
+    await utimes(join(folder, oldFile), new Date(1000), new Date(1000));
+
+    await store.save([big('a'), big('b'), big('c'), big('d')]);
+
+    const kept = (await store.load()).map((e) => e.key).sort();
+    expect(kept).not.toContain('old');
+    expect(kept.length).toBeLessThanOrEqual(3);
+    expect(kept.length).toBeGreaterThan(0);
+    void root;
+  });
 });
+

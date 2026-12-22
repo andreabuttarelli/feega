@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { StoredSnap } from '../webview/canvas-snaps';
 
 export const CACHE_LIMIT = 400;
+export const CACHE_BYTES = 100 * 1024 * 1024;
 const CACHE_VERSION = 1;
 const HASH_LENGTH = 24;
 const RENDERER_FILES = ['capture.js', 'capture-lib.js', 'freeze.js'];
@@ -69,8 +70,15 @@ export function flowsCache({ dir, root, renderer = '', head = '' }: { dir: strin
   const names = async () => (await readdir(folder).catch(() => [] as string[])).filter((name) => name.endsWith(JSON_SUFFIX));
 
   async function prune() {
-    const found = await Promise.all((await names()).map(async (name) => ({ name, at: (await stat(join(folder, name)).catch(() => null))?.mtimeMs ?? 0 })));
-    const surplus = found.sort((a, b) => b.at - a.at).slice(CACHE_LIMIT);
+    const found = await Promise.all((await names()).map(async (name) => {
+      const info = await stat(join(folder, name)).catch(() => null);
+
+      return { name, at: info?.mtimeMs ?? 0, bytes: info?.size ?? 0 };
+    }));
+    const newest = found.sort((a, b) => b.at - a.at);
+    let used = 0;
+    const kept = newest.slice(0, CACHE_LIMIT).filter((one) => (used += one.bytes) <= CACHE_BYTES);
+    const surplus = newest.filter((one) => !kept.includes(one));
     await Promise.all(surplus.map(({ name }) => rm(join(folder, name), { force: true })));
   }
 
