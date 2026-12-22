@@ -2510,3 +2510,7 @@ compare la pagina col testid dell'editor.
 ### A box drawn over the single view lags behind the scroll, but its numbers say it is right
 
 **Signal:** the selection sits on its element at rest and chases it during a fast scroll; `getBoundingClientRect` never shows it. **Cause:** the page scrolls on the compositor and the box waits for a message to the editor. Hiding or swapping it when a scroll starts always comes a frame late. **Move:** give the element `use:inPage` (`inspect/src/webview/in-page.ts`): the page draws a copy of it (`packages/source-map/src/page-marks.js`) with CSS anchor positioning, which follows page scroll, inner scrollers and sticky with no script, and the editor keeps the invisible original for the pointer. Its styles need `<svelte:options css="injected" />` to reach the page. After a scroll the anchored box reads stale until the next frame, so never correct its place in the frame of a scroll. Measure lag from screencast pixels, never from the DOM.
+
+## A file with no importer is not dead until you know who unplugged it
+
+**Signal:** a component or module nothing imports, found by an import graph. **Cause:** it may have been unplugged by accident in a larger change. **Move:** before deleting it, find the commit that removed its last importer (`git log -S<name> --oneline`) and read it. Delete only when that commit meant to retire it; otherwise reconnect it.
