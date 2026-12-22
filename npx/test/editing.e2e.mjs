@@ -56,6 +56,8 @@ const LOOP_DATA = /(sveltekit|react)-css/.test(APP);
 const SITE_LINKS = ['Download', 'Documentation', 'Community', 'Pricing'];
 const LINKS_FILE = /src\/(lib\/)?links\.(ts|js)$/;
 const DRAG_STEPS = 12;
+const FAIL_LINES = 12;
+const OUTLINES = { hover: '[data-testid=pages-canvas] .pick.aimed', picked: '[data-testid=pick-outline]' };
 const ROOM_FOR_LAYERS_AND_CHAT = { width: 1900, height: 950 };
 const printed = [];
 
@@ -96,7 +98,7 @@ const check = async (name, run) => {
     await run();
     results.push(`PASS ${name}`);
   } catch (error) {
-    results.push(`FAIL ${name}: ${String(error.message).split("\n")[0]} @ ${String(error.stack).split("\n").find((l) => l.includes("editing.e2e"))}`);
+    results.push(`FAIL ${name}: ${String(error.message).split("\n").slice(0, FAIL_LINES).join(' | ')} @ ${String(error.stack).split("\n").find((l) => l.includes("editing.e2e"))}`);
   }
 };
 
@@ -152,8 +154,8 @@ try {
       await page.keyboard.press('Escape');
     }
     await row.hover();
-    await page.locator(`.outline.${outline}`).first().waitFor({ timeout: OPEN_WAIT_MS });
-    sameBox(await page.locator(`.outline.${outline}`).first().boundingBox(), await target.boundingBox(), `${outline} outline`);
+    await page.locator(OUTLINES[outline]).first().waitFor({ timeout: OPEN_WAIT_MS });
+    sameBox(await page.locator(OUTLINES[outline]).first().boundingBox(), await target.boundingBox(), `${outline} outline`);
   };
 
   await check('hovering a layer outlines the element on the page; clicking it selects it and the selection box matches its rect', async () => {
@@ -163,7 +165,7 @@ try {
     await layerRow(TITLE_ROW).click();
     await outlinesElement(layerRow(TITLE_ROW), frame.locator('h1').first(), 'picked');
     await page.mouse.move(0, 0);
-    assert.equal(await page.locator('.outline.hover').count(), 0, 'the hover outline goes away with the pointer');
+    assert.equal(await page.locator(OUTLINES.hover).count(), 0, 'the hover outline goes away with the pointer');
   });
 
   await check('a component layer outlines and selects its root element', async () => {
@@ -190,9 +192,9 @@ try {
     const row = page.locator('[data-testid="layers"] [data-layer]').filter({ hasText: /×3/ }).first();
     await row.scrollIntoViewIfNeeded();
     await row.click();
-    await page.locator('.outline.picked').first().waitFor({ timeout: OPEN_WAIT_MS });
+    await page.locator(OUTLINES.picked).first().waitFor({ timeout: OPEN_WAIT_MS });
     await page.waitForTimeout(800);
-    const outline = await page.locator('.outline.picked').first().boundingBox();
+    const outline = await page.locator(OUTLINES.picked).first().boundingBox();
     const stage = await page.locator('[data-testid=pages-canvas] [data-key$="::desktop"] iframe:not([src*="feega-not-found"])').boundingBox();
     assert.ok(outline.y >= stage.y && outline.y + outline.height <= stage.y + stage.height, `selection box ${outline.y} is inside the frame ${stage.y}..${stage.y + stage.height}`);
     sameBox(outline, await frame.locator('#topics > *').first().boundingBox(), 'picked outline');
@@ -206,6 +208,7 @@ try {
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type(NEW_TITLE);
     await page.keyboard.press('Enter');
+    await until(page, () => diffText().includes(NEW_TITLE));
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(diffText().includes(NEW_TITLE), `the new title is in the source; page says: ${(await page.locator('body').innerText()).slice(0, 400).replace(/\n/g, ' | ')} h1=${await frame.locator('h1').first().innerText()}`);
     await undo();
@@ -366,6 +369,7 @@ try {
     const title = layers.filter({ hasText: TITLE_ROW }).first();
     const lead = layers.filter({ hasText: LEAD_ROW }).first();
     await title.dragTo(lead, { targetPosition: { x: 60, y: 20 } });
+    await until(page, () => changedFiles().length > 0);
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(changedFiles().length > 0, 'the source order changed');
     const order = await frame.locator('main').first().evaluate((main) => [...main.children].map((c) => c.tagName));
@@ -495,6 +499,7 @@ try {
     assert.equal(await section.locator('[data-row="top"]').count(), 0, 'a static element hides the offsets');
     await section.locator('[data-field="position"]').click();
     await page.getByRole('option', { name: 'absolute' }).click();
+    await until(page, () => diffText().includes('absolute'));
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(diffText().includes(TAILWIND ? 'absolute' : 'position: absolute'), `position written:\n${diffText()}`);
     assert.equal(await h1.evaluate((e) => getComputedStyle(e).position), 'absolute', 'the page shows the position');
