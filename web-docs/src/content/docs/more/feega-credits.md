@@ -10,7 +10,7 @@ Feega credits pay for models that run on Feega. In the editor, **Feega** shows u
 ## Monthly plans and packs
 
 1. Open **Settings > Billing** at [oh.feega.app](https://oh.feega.app/app/settings/billing).
-2. Under **Feega credits**, pick a monthly plan (€20, €50 or €100 a month, for 2,000, 5,000 or 10,000 credits) or a one-time top-up of €10, €20 or €50 (600, 1,200 or 3,000 credits). A plan gives about 67 % more credits per euro than a top-up. Only the owner of the workspace can buy.
+2. Under **Feega credits**, pick a monthly plan (€20, €50 or €100 a month, for 2,000, 5,000 or 10,000 credits) or a one-time top-up of €10, €20 or €50 (600, 1,200 or 3,000 credits). In dollars the same prices give fewer credits: $20, $50 and $100 a month give 1,800, 4,500 and 9,000, and the top-ups of $10, $20 and $50 give 540, 1,080 and 2,700. A plan gives about 67 % more credits per unit of money than a top-up. A workspace keeps the currency it subscribed with. Only the owner of the workspace can buy.
 3. Pay on the Stripe checkout page. The credits land on the workspace as soon as you come back, and at the latest within the hour.
 
 A plan is separate from Pro and works without it. Switching up applies at once and you are charged the difference in credits. Switching down takes effect at the next renewal. **Cancel plan** stops it at the end of the month you paid, **Keep plan** undoes that.

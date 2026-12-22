@@ -7,12 +7,12 @@ import { seatStatus } from '$lib/server/team/seat-billing';
 import { currencyOfRequest } from '$lib/server/currency';
 import { sellableCurrencies } from '$lib/server/cloud-price-env';
 import { overviewOf, type SubscriptionOverview } from '$lib/server/subscription/manage';
+import { creditCurrencyOf, topUpsIn } from '$lib/credit-ladder';
 import { orgCreditBuckets } from '$lib/server/credits';
 import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { addOnView } from '$lib/server/ai-credits/addon-subscription';
 import { AddOnKind, plansOf } from '$lib/credit-plans';
 import { offered } from '$lib/server/ai-credits/proxy-env';
-import { TOP_UPS } from '$lib/credit-ladder';
 
 async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOverview | null> {
   try {
@@ -34,18 +34,21 @@ async function planOrNull(db: Db, orgId: string) {
   }
 }
 
-async function creditsOrNull(db: Db, orgId: string) {
+async function creditsOrNull(db: Db, orgId: string, requested: string) {
   try {
     const buckets = await orgCreditBuckets(db as unknown as SupabaseClient, orgId);
+    const plan = await planOrNull(db, orgId);
+    const currency = creditCurrencyOf(plan?.currency ?? requested);
 
     return {
       balance: buckets.monthly + buckets.extra,
       ...buckets,
-      packs: TOP_UPS,
+      currency,
+      packs: topUpsIn(currency),
       plans: plansOf(AddOnKind.AiCredits),
       soon: plansOf(AddOnKind.Compute).map((plan) => plan.price),
       plansOpen: offered(),
-      plan: await planOrNull(db, orgId)
+      plan
     };
   } catch (e) {
     console.error('[billing] credit balance unreadable', orgId, e);
@@ -57,7 +60,9 @@ async function creditsOrNull(db: Db, orgId: string) {
 export const load = async ({ parent, locals, request }: SharedEvent) => {
   const { org } = await parent();
   const db = (await locals.db()) as Db;
-  const [seats, overview, credits] = await Promise.all([seatStatus(db, org.id), overviewOrNull(db, org.id), creditsOrNull(db, org.id)]);
+  const seats = await seatStatus(db, org.id);
+  const currency = currencyOfRequest(request, seats.paid ? seats.currency : null);
+  const [overview, credits] = await Promise.all([overviewOrNull(db, org.id), creditsOrNull(db, org.id, currency)]);
 
   return {
     plan: seats.paid ? BillingPlan.Cloud : BillingPlan.Free,
@@ -68,7 +73,7 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
     endsAt: seats.endsAt,
     interval: seats.paid ? seats.interval : null,
     pastDue: seats.pastDue || seats.unpaid,
-    currency: currencyOfRequest(request, seats.paid ? seats.currency : null),
+    currency,
     currencies: sellableCurrencies(),
     billedCurrency: seats.paid ? seats.currency : null,
     subscription: seats.paid ? overview : null,

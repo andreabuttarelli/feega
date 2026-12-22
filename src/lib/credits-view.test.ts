@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { TOP_UPS } from './credit-ladder';
+import { CreditCurrency, topUpsIn } from './credit-ladder';
 import { AddOnKind, plansOf } from './credit-plans';
-import { RECOMMENDED_PLAN_PRICE, daysUntil, perThousand, smallEdits, usageOf } from './credits-view';
+import { RECOMMENDED_PLAN_PRICE, Square, columnsOf, daysUntil, perThousand, smallEdits, squaresOf, usageOf } from './credits-view';
 
 describe('what a plan buys, in small edits', () => {
   it('counts about 790 small edits for 2,000 credits, rounded to ten', () => {
@@ -12,12 +12,16 @@ describe('what a plan buys, in small edits', () => {
 });
 
 describe('the price of 1,000 credits', () => {
-  it('is 10 on every plan and about 16.67 on every top-up', () => {
+  it('is 10 on a euro plan, 11.11 on a dollar plan, and dearer on every top up', () => {
     for (const plan of plansOf(AddOnKind.AiCredits)) {
-      expect(perThousand(plan.price, plan.credits)).toBe(10);
+      expect(perThousand(plan.price, plan.creditsIn[CreditCurrency.Eur])).toBe(10);
+      expect(perThousand(plan.price, plan.creditsIn[CreditCurrency.Usd])).toBeCloseTo(11.11, 2);
     }
-    for (const pack of TOP_UPS) {
+    for (const pack of topUpsIn(CreditCurrency.Eur)) {
       expect(perThousand(pack.price, pack.credits)).toBeCloseTo(16.67, 2);
+    }
+    for (const pack of topUpsIn(CreditCurrency.Usd)) {
+      expect(perThousand(pack.price, pack.credits)).toBeCloseTo(18.52, 2);
     }
   });
 });
@@ -41,5 +45,28 @@ describe('days until the renewal', () => {
 
   it('recommends the middle plan', () => {
     expect(RECOMMENDED_PLAN_PRICE).toBe(50);
+  });
+});
+
+describe('the squares, one for 100 credits', () => {
+  it('lights what is left and darkens what is used, with a half square', () => {
+    const squares = squaresOf(5000, 3150);
+
+    expect(squares).toHaveLength(50);
+    expect(squares.filter((square) => square === Square.Used)).toHaveLength(18);
+    expect(squares[18]).toBe(0.5);
+    expect(squares.filter((square) => square === Square.Left)).toHaveLength(31);
+  });
+
+  it('keeps every square lit when the balance is over the plan', () => {
+    expect(squaresOf(2000, 2600).every((square) => square === Square.Left)).toBe(true);
+    expect(squaresOf(2000, 2600)).toHaveLength(20);
+  });
+
+  it('has a hundred squares for a plan of 10,000 and lays them in rows of at most 25', () => {
+    expect(squaresOf(10000, 10000)).toHaveLength(100);
+    expect(columnsOf(100)).toBe(25);
+    expect(columnsOf(50)).toBe(25);
+    expect(columnsOf(18)).toBe(9);
   });
 });

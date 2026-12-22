@@ -7,6 +7,7 @@ import { CloudInterval } from '$lib/cloud-pricing';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { SubscriptionState } from '$lib/subscription';
 import { AddOnKind, AddOnState, plansOf } from '$lib/credit-plans';
+import { CreditCurrency, topUpsIn } from '$lib/credit-ladder';
 import type { SubscriptionOverview } from '$lib/server/subscription/manage';
 import BillingPage from './BillingPage.svelte';
 
@@ -19,59 +20,99 @@ const html = (data: Data, outcome = CheckoutOutcome.None) => render(BillingPage,
 
 describe('billing page, Feega credits', () => {
   const plans = plansOf(AddOnKind.AiCredits);
-  const credits = { balance: 1234, monthly: 0, extra: 1234, monthlyEndsAt: null, packs: [{ price: 10, credits: 1000 }, { price: 20, credits: 2000 }], plans, soon: [25, 50, 100], plansOpen: true, plan: null };
-  const subscribed = { ...credits, balance: 1534, monthly: 300, extra: 1234, monthlyEndsAt: '2027-01-23T12:00:00.000Z', plan: { id: 'sub_1', customerId: 'cus_1', itemId: 'si_1', plan: plans[0], pendingPlan: null, currency: Currency.Eur, state: AddOnState.Active, renewsAt: '2027-01-23T12:00:00.000Z', endsAt: null, scheduleId: null, paymentFailedAt: null } };
+  const packs = topUpsIn(CreditCurrency.Eur);
+  const credits = { balance: 1234, monthly: 0, extra: 1234, monthlyEndsAt: null, currency: CreditCurrency.Eur, packs, plans, soon: [25, 50, 100], plansOpen: true, plan: null };
+  const plan = { id: 'sub_1', customerId: 'cus_1', itemId: 'si_1', plan: plans[1], pendingPlan: null, currency: Currency.Eur, state: AddOnState.Active, renewsAt: '2027-01-23T12:00:00.000Z', endsAt: null, scheduleId: null, paymentFailedAt: null };
+  const subscribed = { ...credits, balance: 4384, monthly: 3150, extra: 1234, monthlyEndsAt: '2027-01-23T12:00:00.000Z', plan };
 
-  it('shows the balance and one buy button per pack to the owner', () => {
-    const body = html({ ...FREE, credits });
-
-    expect(body).toContain('data-testid="credits-balance"');
-    expect(body).toContain('1,234 credits left');
-    expect(body.match(/data-testid="credits-buy"/g)).toHaveLength(2);
-  });
-
-  it('shows the balance without buy buttons to someone who cannot manage billing', () => {
-    const body = html({ ...FREE, canManage: false, credits });
-
-    expect(body).toContain('1,234 credits left');
-    expect(body).not.toContain('data-testid="credits-buy"');
-    expect(body).not.toContain('data-testid="credits-plan-choose"');
-  });
-
-  it('leaves the credits out when the balance could not be read', () => {
-    expect(html(FREE)).not.toContain('data-testid="billing-credits"');
-  });
-
-  it('lists the three monthly plans with their credits and + VAT, and no compute checkout', () => {
+  it('puts three plans first without one, the middle recommended, and the top up as a line of text', () => {
     const body = html({ ...FREE, credits });
 
     expect(body.match(/data-testid="credits-plan-choose"/g)).toHaveLength(3);
-    expect(body).toContain('2,000 credits a month');
-    expect(body).toContain('5,000 credits a month');
-    expect(body).toContain('10,000 credits a month');
-    expect(body).toContain('Cloud compute plans, coming soon');
-    expect(body).not.toContain('data-testid="compute-choose"');
+    expect(body).toContain('2,000 credits');
+    expect(body).toContain('5,000 credits');
+    expect(body).toContain('10,000 credits');
+    expect(body.match(/recommended/g)).toHaveLength(1);
+    expect(body).toContain('data-testid="credits-topup-open"');
+    expect(body).toContain('from €16.67 per 1,000 credits. A plan is €10.');
+    expect(body).not.toContain('data-testid="credits-buy"');
   });
 
-  it('splits the balance into this month and extra when there is a plan', () => {
+  it('shows the credits left as one picture with its text, the renewal and the extra credits', () => {
     const body = html({ ...FREE, credits: subscribed });
 
-    expect(body).toContain('300 left this month');
-    expect(body).toContain('1,234 extra credits');
-    expect(body).toContain('Current plan');
+    expect(body).toContain('aria-label="3,150 of 5,000 credits left"');
+    expect(body).toContain('data-testid="credits-balance"');
+    expect(body).toContain('Renews 23 January 2027');
+    expect(body).toContain('1,850 used');
+    expect(body).toContain('1,234 left, used after the plan');
     expect(body).toContain('data-testid="credits-plan-cancel"');
+    expect(body).toContain('data-testid="credits-plan-change"');
   });
 
-  it('offers to keep a plan that is ending, and says the payment failed when it did', () => {
-    const ending = html({ ...FREE, credits: { ...subscribed, plan: { ...subscribed.plan, state: AddOnState.Ending, endsAt: '2027-01-23T12:00:00.000Z' } } });
-    const failed = html({ ...FREE, credits: { ...subscribed, plan: { ...subscribed.plan, state: AddOnState.PastDue } } });
+  it('draws a hundred squares for a plan of 10,000', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, monthly: 10000, plan: { ...plan, plan: plans[2] } } });
 
+    expect(body).toContain('aria-label="10,000 of 10,000 credits left"');
+    expect(body.match(/<s class="on[ "]/g)?.length).toBe(100);
+  });
+
+  it('keeps the plan size when the balance is over the plan', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, monthly: 6200 } });
+
+    expect(body).toContain('6,200');
+    expect(body).toContain('aria-label="6,200 of 5,000 credits left"');
+  });
+
+  it('says almost out, ending and payment failed in words', () => {
+    const almost = html({ ...FREE, credits: { ...subscribed, monthly: 300 } });
+    const ending = html({ ...FREE, credits: { ...subscribed, plan: { ...plan, state: AddOnState.Ending, endsAt: '2027-01-23T12:00:00.000Z' } } });
+    const failed = html({ ...FREE, credits: { ...subscribed, plan: { ...plan, state: AddOnState.PastDue } } });
+
+    expect(almost).toContain('Almost out. The plan renews on 23 January 2027.');
     expect(ending).toContain('data-testid="credits-plan-resume"');
+    expect(ending).toContain('Your plan ends on 23 January 2027');
     expect(failed).toContain('The last payment failed');
+    expect(failed).not.toContain('data-testid="credits-plan-change"');
   });
 
-  it('hides the plans while Feega models are off', () => {
-    expect(html({ ...FREE, credits: { ...credits, plansOpen: false } })).not.toContain('data-testid="credits-plan-choose"');
+  it('shows someone who cannot manage billing the balance and no button that changes it', () => {
+    const body = html({ ...FREE, canManage: false, credits: subscribed });
+
+    expect(body).toContain('Only an owner can change billing.');
+    expect(body).toContain('3,150');
+    expect(body).not.toContain('data-testid="credits-plan-cancel"');
+    expect(body).not.toContain('data-testid="credits-topup-open"');
+    expect(html({ ...FREE, canManage: false, credits })).not.toContain('data-testid="credits-plan-choose"');
+  });
+
+  it('shows dollar plans with fewer credits and dearer top ups', () => {
+    const body = html({ ...FREE, credits: { ...credits, currency: CreditCurrency.Usd, packs: topUpsIn(CreditCurrency.Usd) } });
+
+    expect(body).toContain('1,800 credits');
+    expect(body).toContain('4,500 credits');
+    expect(body).toContain('9,000 credits');
+    expect(body).toContain('$20');
+    expect(body).toContain('from $18.52 per 1,000 credits. A plan is $11.11.');
+  });
+
+  it('leaves the plans out while Feega models are off, and keeps team and invoices', () => {
+    const body = html({ ...FREE, credits: { ...credits, plansOpen: false } });
+
+    expect(body).not.toContain('data-testid="credits-plan-choose"');
+    expect(body).toContain('Team and compute');
+    expect(body).toContain('Invoices');
+  });
+
+  it('puts the Pro plans one click away, on their own view', () => {
+    const body = html({ ...FREE, credits });
+
+    expect(body).toContain('data-testid="billing-see-plans"');
+    expect(body).not.toContain('data-testid="billing-upgrade-button"');
+  });
+
+  it('keeps the old page when the balance could not be read', () => {
+    expect(html(FREE)).not.toContain('data-testid="billing-credits"');
   });
 });
 
