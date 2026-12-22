@@ -1,4 +1,4 @@
-import { orderDeck, type DeckCard, type SwipeCard } from '../../../../packages/swipe-model/src';
+import { orderDeck, type DeckCard, type PageBox, type SwipeCard } from '../../../../packages/swipe-model/src';
 import type { RunView } from '../agent-runs/run-view';
 import type { Pending } from '../ask-first/book';
 import type { DesignFinding } from '../design-audit/design-audit';
@@ -15,7 +15,7 @@ export type Waiting = {
   shapes: Record<string, ProposalShape>;
   runs: RunView[];
   offers: Pending[];
-  flowFindings: { flow: string; finding: AgentFinding }[];
+  flowFindings: { flow: string; finding: AgentFinding; box?: PageBox | null }[];
   designFindings: { agent: string; finding: DesignFinding }[];
   routines: RoutineRow[];
   outgoing: OutgoingMessage[];
@@ -28,7 +28,7 @@ export function collectDeck(waiting: Waiting, { dismissed, hush }: SwipeState, n
     ...waiting.proposals.map((proposal) => fromProposal(proposal, waiting.shapes[proposal.id])),
     ...waiting.runs.flatMap((run) => present(fromRun(run, now))),
     ...waiting.offers.map(fromOffer),
-    ...waiting.flowFindings.map(({ flow, finding }) => fromFlowFinding(flow, finding, now)),
+    ...waiting.flowFindings.map(({ flow, finding, box }) => fromFlowFinding(flow, finding, now, box ?? null)),
     ...waiting.designFindings.map(({ agent, finding }) => fromDesignFinding(finding, agent, now)),
     ...waiting.routines.flatMap((row) => present(fromFailedRoutine(row))),
     ...waiting.outgoing.flatMap((message) => present(fromOutgoing(message)))

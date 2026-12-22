@@ -186,7 +186,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   }).listen(PANEL_PORT);
 
   const browser = await chromium.launch({ headless: process.env.HEADED !== '1', args: process.env.CHROME_ARGS?.split(' ').filter(Boolean) });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.DSF ?? 2) });
   if (process.env.PROBE) {
     page.on('console', (m) => console.log('console', m.text().slice(0, 800)));
     page.on('pageerror', (e) => console.log('pageerror', e.stack?.slice(0, 600)));
@@ -283,7 +283,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     runs: { list: () => swipeRuns, approve: async () => undefined, reject: async () => undefined },
     offers: { pending: async () => swipeOffers, heard: async () => ({ kind: 'none' }) as never },
     routines: async () => [],
-    flowFindings: async () => (await loadFlows(appRoot, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding }))),
+    flowFindings: async () => (await loadFlows(appRoot, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding, box: flow.steps[finding.step]?.box ?? null }))),
     outgoing: swipeOutbox,
     task: async (agent, text) => void swipeTasks.push(`${agent}: ${text}`),
     openChat: () => undefined

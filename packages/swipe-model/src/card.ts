@@ -2,12 +2,14 @@ import { CardKind } from './kind-rules';
 
 export type FieldChange = { label: string; before: string; after: string };
 
+export type PageBox = { x: number; y: number; w: number; h: number };
+
 export type Preview =
   | { kind: CardKind.PageChange; route: string; routes: string[]; files: number }
   | { kind: CardKind.ContentChange; entry: string; fields: FieldChange[] }
-  | { kind: CardKind.AgentWork; summary: string; pages: string[]; files: number; checks: { passed: number; total: number } | null }
-  | { kind: CardKind.Problem; screen: string; broke: string; fix: string }
-  | { kind: CardKind.Offer; summary: string; findings: string[] }
+  | { kind: CardKind.AgentWork; summary: string; pages: string[]; files: number; checks: { passed: number; total: number } | null; paths?: string[] }
+  | { kind: CardKind.Problem; screen: string; broke: string; fix: string; route?: string; box?: PageBox }
+  | { kind: CardKind.Offer; summary: string; findings: string[]; routes?: string[] }
   | { kind: CardKind.Outside; app: string; to: string; subject: string; body: string };
 
 export type SwipeCard = {

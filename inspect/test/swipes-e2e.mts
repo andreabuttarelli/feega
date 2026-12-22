@@ -35,7 +35,7 @@ const checkout: Flow = {
   slug: 'checkout',
   start: '/',
   viewport: { w: 1280, h: 800 },
-  steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Pay'", src: null, box: null, image: 'checkout/01.webp' }],
+  steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Pay'", src: null, box: { x: 0.28, y: 0.74, w: 0.12, h: 0.07 }, image: 'checkout/01.webp' }],
   findings: [{ step: 0, kind: AgentProblemKind.UnlabelledControl, message: 'The pay button has no name for screen readers', suggestion: 'Add an aria-label to the button.', route: '/' }]
 };
 mkdirSync(join(root, '.feega/flows'), { recursive: true });
@@ -59,12 +59,12 @@ const idleAgent: OpenAgent = async () => {
   return session;
 };
 
-const panel = await openPanel(root, DARK, undefined, { env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }), open: idleAgent });
+const panel = await openPanel(root, DARK, undefined, { env: () => ({ path: ['/bin'], home: '/none', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }), open: idleAgent, attach: process.env.LANDING_URL });
 const { page } = panel;
 page.setDefaultTimeout(30_000);
 await page.setViewportSize({ width: 1440, height: 900 });
 
-(panel.swipeRuns as unknown[]).push({ id: 'r1', chat: null, agent: 'Designer', branch: 'feega/pricing', prompt: 'Make the pricing page', status: 'review', summary: 'Rebuilt the pricing page with three plans and one clear button each.', plan: [], files: [{ path: 'src/routes/pricing/+page.svelte' }, { path: 'src/lib/Plans.svelte' }], conflicts: [], note: null, pr: null });
+(panel.swipeRuns as unknown[]).push({ id: 'r1', chat: null, agent: 'Designer', branch: 'feega/pricing', prompt: 'Make the pricing page', status: 'review', summary: 'Rebuilt the pricing page with three plans and one clear button each.', plan: [], files: [{ path: 'src/routes/+page.svelte' }, { path: 'src/lib/Plans.svelte' }], conflicts: [], note: null, pr: null });
 (panel.swipeOffers as unknown[]).push({ id: 'o1', agent: 'Developer', text: 'Shall I fix the 3 broken links I found?', askedAt: Date.now(), starter: 'fixes', findings: [{ key: 'k1', text: 'The Pricing link in the footer leads to a 404', route: '/' }, { key: 'k2', text: 'The Docs link in the header leads to a 404', route: '/' }], tokens: 1200, delivered: true, open: true });
 await panel.swipeOutbox.prepare({ app: 'gmail', title: 'Answer Maya about team plans', to: 'maya@northwind.studio', subject: 'Re: team plans', body: 'Hi Maya,\n\nThe Team plan covers unlimited projects and shared tokens. I can set up a call on Thursday if that helps.\n\nBest,\nAndrea', agent: 'Writer' } as never);
 await page.waitForTimeout(SETTLE_MS);
@@ -88,7 +88,7 @@ await page.waitForFunction(() => document.querySelector('[data-testid=swipe-badg
 assert.equal(await badge(), '5', 'the rail counts the same deck the dialog shows');
 await page.locator('[data-testid=rail-swipe]').click();
 await page.locator('[data-testid=review-deck]').waitFor();
-assert.match(await page.locator('[data-testid=review-count]').innerText(), /1 of 5/);
+assert.match(await page.locator('[data-testid=review-count]').innerText(), /5 left/);
 
 const kinds: string[] = [];
 for (let seen = 0; seen < 5; seen += 1) {
@@ -129,7 +129,7 @@ const goTo = async (kind: string) => {
 
 await goTo('offer');
 const countBefore = await page.locator('[data-testid=review-count]').innerText();
-await page.locator('[data-testid=review-more]').click();
+await page.locator('[data-testid=review-face]').click({ button: 'right' });
 await page.locator('[data-testid=swipe-hush]').click();
 await page.waitForFunction((was) => document.querySelector('[data-testid=review-count]')?.textContent !== was, countBefore);
 
@@ -148,13 +148,11 @@ await page.locator('[data-testid=review-undo]').click();
 await page.locator('[data-testid=review-accept]').waitFor();
 assert.equal(file().includes(OLD_TITLE), true, 'a no leaves the file alone');
 
-for (let guard = 0; guard < 6 && (await page.locator('[data-testid=review-card]').count()) > 0; guard += 1) {
-  const was = await top();
-  await page.locator('[data-testid=review-discard]').click();
-  await page.waitForTimeout(400);
-  void was;
+for (let guard = 0; guard < 6 && (await page.locator('[data-testid=review-discard]').count()) > 0; guard += 1) {
+  await page.locator('[data-testid=review-discard]').click({ timeout: 2000 }).catch(() => undefined);
+  await page.waitForTimeout(700);
 }
-await page.locator('[data-testid=review-empty]').waitFor();
+await page.locator('[data-testid=review-empty-line]').waitFor();
 await shot('06-empty');
 
 console.log('swipes: ok', SHOTS);

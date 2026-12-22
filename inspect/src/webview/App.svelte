@@ -5833,7 +5833,7 @@ import { canvasSurface } from './canvas-surface';
       <RoutinesPanel routines={routineRows} problems={routineProblems} note={routineNote} now={Date.now()} onrun={(id) => toHost({ kind: ToHost.RoutineRun, id })} onenable={(id, enabled) => toHost({ kind: ToHost.RoutineEnable, id, enabled })} oncopy={(text) => void navigator.clipboard?.writeText(text)} />
         </div>
       {:else}
-        <ReviewDeck base={url ?? ''} pageUrl={swipePageUrl} doing={swipeDoing} onchange={swipeChat} onask={() => ((swipe.open = false), allChats())} onclose={() => (swipe.open = false)} onroutines={() => (swipe.view = SwipeView.Routines)} />
+        <ReviewDeck base={url ?? ''} pageUrl={swipePageUrl} doing={swipeDoing} onchange={swipeChat} onask={() => ((swipe.open = false), allChats())} onclose={() => (swipe.open = false)} />
       {/if}
     {/snippet}
   </SwipeOverlay>

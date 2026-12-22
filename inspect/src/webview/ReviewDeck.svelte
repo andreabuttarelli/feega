@@ -1,34 +1,50 @@
 <script lang="ts">
-  import { fly } from 'svelte/transition';
-  import { canvasFrame } from '../page-effects';
-  import X from '@lucide/svelte/icons/x';
   import { onMount } from 'svelte';
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import { CardKind, Deck, Decision, KeyAct, actOfKey, allLabel, pullOf, type DeckCard, type DeckPort, type Outcome, type Settled } from '../../../packages/swipe-model/src';
+  import X from '@lucide/svelte/icons/x';
+  import { Scene } from '../../../packages/swipe-model/src/pixel-scene';
+  import { CardKind, Deck, Decision, KeyAct, actOfKey, pullOf, type DeckCard, type DeckPort, type Outcome, type PageBox, type Settled } from '../../../packages/swipe-model/src';
+  import { canvasFrame } from '../page-effects';
   import { ToHost, ToView } from '../messages';
-  import { markdown } from './ai-markdown';
   import { fromHost, toHost } from './host';
+  import SwipeCard from './SwipeCard.svelte';
+  import { Tone, Verdict, type CardView, type Chip } from './swipe-card';
   import { swipe } from './swipe-state.svelte';
 
-  type Props = { base: string; pageUrl: (card: DeckCard) => string | null; doing: string; onchange: (card: DeckCard, note: string) => void; onask: () => void; onclose: () => void; onroutines: () => void };
+  type Props = { base: string; pageUrl: (card: DeckCard) => string | null; doing: string; onchange: (card: DeckCard, note: string) => void; onask: () => void; onclose: () => void };
 
-  let { base, pageUrl, doing, onchange, onask, onclose, onroutines }: Props = $props();
+  let { base, pageUrl, doing, onchange, onask, onclose }: Props = $props();
 
-  const DESKTOP_WIDTH = 1280;
-  const DESKTOP_HEIGHT = 800;
-  const PHONE_WIDTH = 390;
-  const PHONE_HEIGHT = 844;
-  const SLIDE_MS = 200;
-  const SLIDE_PX = 80;
+  const PAGE_W = 1280;
+  const PAGE_H = 800;
+  const THUMB_W = 314;
+  const THUMB_H = 96;
+  const THUMB_SCALE = THUMB_W / PAGE_W;
+  const PHONE_W = 390;
+  const PHONE_H = 844;
+  const FLIGHT_MS = 280;
+  const LONG_PRESS_MS = 500;
   const TILT_DEG_PER_PX = 0.05;
-  const MAX_SHOWN_FILES = 8;
-  const STAMP_OF: Partial<Record<Decision, string>> = {
-    [Decision.Yes]: 'Yes',
-    [Decision.No]: 'No',
-    [Decision.Change]: 'Change',
-    [Decision.Later]: 'Later'
+  const BEHIND_CARDS = 2;
+  const MAX_FINDINGS = 3;
+  const MAX_THUMBS = 2;
+  const LIGHTBOX_FILL = 0.9;
+  const AGENT_COLORS = ['#ff5100', '#2f6bff'];
+
+  const SCENE_OF: Record<CardKind, Scene> = {
+    [CardKind.PageChange]: Scene.Sunset,
+    [CardKind.ContentChange]: Scene.Forge,
+    [CardKind.AgentWork]: Scene.Tiles,
+    [CardKind.Problem]: Scene.Rain,
+    [CardKind.Outside]: Scene.Dusk,
+    [CardKind.Offer]: Scene.Windows
+  };
+  const TAG_OF: Record<CardKind, string> = {
+    [CardKind.PageChange]: 'page change',
+    [CardKind.ContentChange]: 'content',
+    [CardKind.AgentWork]: 'finished work',
+    [CardKind.Problem]: 'problem',
+    [CardKind.Outside]: 'message',
+    [CardKind.Offer]: 'question'
   };
   const KIND_WORDS: Record<CardKind, string> = {
     [CardKind.PageChange]: 'page changes',
@@ -46,16 +62,19 @@
   let dx = $state(0);
   let dy = $state(0);
   let dragging = $state(false);
-  let routeAt = $state(0);
-  let menuOpen = $state(false);
+  let flying = $state<Verdict | null>(null);
+  let menuAt = $state<{ x: number; y: number } | null>(null);
   let changing = $state(false);
   let note = $state('');
+  let filesOpen = $state(false);
+  let zoomed = $state(false);
   let after = $state(true);
   let phoneView = $state(false);
-  let artifactW = $state(800);
-  let artifactH = $state(400);
+  let winW = $state(1280);
+  let winH = $state(800);
   let root: HTMLElement | undefined = $state();
   let origin = { x: 0, y: 0 };
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
   const waiting = new Map<string, (out: Outcome) => void>();
 
   const signature = (list: DeckCard[]): string => list.map((card) => `${card.id}:${card.members.join(',')}`).join('|');
@@ -96,33 +115,166 @@
   });
 
   const top = $derived(seen(() => deck?.current() ?? null));
+  const behind = $derived(seen(() => deck?.upNext().slice(0, BEHIND_CARDS) ?? []));
   const progress = $derived(seen(() => deck?.progress() ?? { done: 0, total: 0 }));
   const undoable = $derived(seen(() => deck?.canUndo() ?? false));
   const asking = $derived(seen(() => deck?.confirming() ?? false));
   const failure = $derived(seen(() => (top ? (deck?.failureOf(top.id) ?? null) : null)));
-  const left = $derived(swipe.cards.length);
-  const position = $derived(Math.min(progress.done + 1, progress.total));
-  const routes = $derived(top?.preview.kind === CardKind.PageChange ? top.preview.routes : []);
-  const route = $derived(routes[Math.min(routeAt, routes.length - 1)] ?? '/');
-  const frameW = $derived(phoneView ? PHONE_WIDTH : DESKTOP_WIDTH);
-  const frameH = $derived(phoneView ? PHONE_HEIGHT : DESKTOP_HEIGHT);
-  const scale = $derived(Math.min(artifactW / frameW, artifactH / frameH));
-  const slideMs = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SLIDE_MS;
-  const pathOf = (url: string | null, at: string) => (url ? `${url.replace(/\/$/, '')}${at}` : null);
-  const afterSrc = $derived(top ? pathOf(pageUrl(top), route) : null);
-  const beforeSrc = $derived(pathOf(base, route));
   const pull = $derived(pullOf(dx, dy));
-  const stamp = $derived(pull.decision ? STAMP_OF[pull.decision] : null);
+  const shift = $derived(dragging || dx || dy ? `translate3d(${pull.x}px, ${pull.y}px, 0) rotate(${pull.x * TILT_DEG_PER_PX}deg)` : null);
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pathOf = (url: string | null, at: string) => (url ? `${url.replace(/\/$/, '')}${at}` : null);
+  const colorOf = (agent: string) => AGENT_COLORS[[...agent].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AGENT_COLORS.length];
+  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  const differs = (text: string | undefined, card: DeckCard) => (text && text.trim().toLowerCase() !== card.title.trim().toLowerCase() ? text : undefined);
+
+  const chipsOf = (card: DeckCard): Chip[] => {
+    const preview = card.preview;
+    const chips: Chip[] = [];
+
+    if (preview.kind === CardKind.PageChange && preview.files > 0) {
+      chips.push({ label: plural(preview.files, 'file'), tone: Tone.Blue });
+    }
+    if (preview.kind === CardKind.ContentChange) {
+      chips.push({ label: plural(preview.fields.length, 'field'), tone: Tone.Blue });
+    }
+    if (preview.kind === CardKind.AgentWork && preview.files > 0) {
+      chips.push({ label: plural(preview.files, 'file'), tone: Tone.Blue });
+    }
+    if (preview.kind === CardKind.AgentWork && preview.checks) {
+      chips.push({ label: `${preview.checks.passed} of ${preview.checks.total} checks`, tone: preview.checks.passed < preview.checks.total ? Tone.Orange : Tone.Blue });
+    }
+    if (preview.kind === CardKind.Problem && card.members.length > 1) {
+      chips.push({ label: plural(card.members.length, 'error'), tone: Tone.Orange });
+    }
+    if (preview.kind === CardKind.Offer && preview.findings.length > 0) {
+      chips.push({ label: plural(preview.findings.length, 'finding'), tone: Tone.Blue });
+    }
+
+    return chips;
+  };
+
+  const routeOf = (card: DeckCard): string | null => {
+    const preview = card.preview;
+
+    if (preview.kind === CardKind.PageChange) {
+      return preview.route;
+    }
+    if (preview.kind === CardKind.Problem) {
+      return preview.route ?? (preview.screen.startsWith('/') ? preview.screen : null);
+    }
+
+    return null;
+  };
+
+  const pagesOf = (card: DeckCard): string[] => {
+    const preview = card.preview;
+
+    if (preview.kind === CardKind.AgentWork) {
+      return preview.pages;
+    }
+    if (preview.kind === CardKind.Offer && preview.routes) {
+      return [...new Set(preview.routes.filter(Boolean))];
+    }
+
+    const route = routeOf(card);
+
+    return route ? [route] : [];
+  };
+
+  const metaOf = (card: DeckCard): string[] => {
+    const preview = card.preview;
+    const where = routeOf(card) ?? (preview.kind === CardKind.ContentChange ? preview.entry : preview.kind === CardKind.AgentWork ? preview.pages[0] : preview.kind === CardKind.Outside ? preview.to : preview.kind === CardKind.Problem ? differs(preview.screen, card) : undefined);
+
+    return [card.agent, ...(where ? [where] : [])];
+  };
+
+  const summaryOf = (card: DeckCard): string | undefined => {
+    const preview = card.preview;
+
+    if (preview.kind === CardKind.Problem) {
+      return differs(preview.broke, card) ?? (preview.fix ? preview.fix : undefined);
+    }
+    if (preview.kind === CardKind.AgentWork) {
+      return differs(preview.summary, card);
+    }
+    if (preview.kind === CardKind.Offer) {
+      return differs(preview.summary, card);
+    }
+
+    return undefined;
+  };
+
+  const fileOf = (card: DeckCard): string | undefined => {
+    const preview = card.preview;
+
+    return preview.kind === CardKind.ContentChange ? preview.entry : undefined;
+  };
+
+  const viewOf = (card: DeckCard): CardView => {
+    const preview = card.preview;
+    const field = preview.kind === CardKind.ContentChange ? preview.fields[0] : undefined;
+
+    return {
+      scene: SCENE_OF[card.kind],
+      seed: card.agent,
+      color: colorOf(card.agent),
+      agent: card.agent,
+      title: card.title,
+      chips: chipsOf(card),
+      meta: metaOf(card),
+      pr: card.why,
+      tag: TAG_OF[card.kind],
+      summary: summaryOf(card),
+      before: field?.before ? field.before : undefined,
+      after: field?.after ? field.after : undefined,
+      file: fileOf(card),
+      progress: Math.round(((progress.done + 1) / Math.max(progress.total, 1)) * 100),
+      left: Math.max(progress.total - progress.done, 0)
+    };
+  };
+
+  const boxOf = (card: DeckCard): PageBox | null => (card.preview.kind === CardKind.Problem ? (card.preview.box ?? null) : null);
+
+  const thumbTop = (box: PageBox | null): number => {
+    const full = PAGE_H * THUMB_SCALE;
+    if (!box) {
+      return 0;
+    }
+    const middle = (box.y + box.h / 2) * full;
+
+    return -Math.min(Math.max(middle - THUMB_H / 2, 0), Math.max(full - THUMB_H, 0));
+  };
+
+  const topAfter = $derived(top ? (top.kind === CardKind.PageChange ? pathOf(pageUrl(top), routeOf(top) ?? '/') : null) : null);
+  const lightW = $derived(phoneView ? PHONE_W : PAGE_W);
+  const lightH = $derived(phoneView ? PHONE_H : PAGE_H);
+  const lightScale = $derived(Math.min((winW * LIGHTBOX_FILL) / lightW, (winH * LIGHTBOX_FILL) / lightH));
 
   function decide(decision: Decision) {
-    menuOpen = false;
+    if (flying || !top) {
+      return;
+    }
+
+    menuAt = null;
     changing = false;
-    after = true;
-    deck?.decide(decision);
-    routeAt = 0;
-    dx = 0;
-    dy = 0;
-    version += 1;
+    filesOpen = false;
+    const verdict = decision === Decision.Yes ? Verdict.Apply : decision === Decision.Change ? null : Verdict.Skip;
+    const land = () => {
+      flying = null;
+      dx = 0;
+      dy = 0;
+      deck?.decide(decision);
+      version += 1;
+    };
+
+    if (!verdict || reduced) {
+      land();
+      return;
+    }
+
+    flying = verdict;
+    setTimeout(land, FLIGHT_MS);
   }
 
   function sendChange() {
@@ -141,7 +293,7 @@
   }
 
   const hush = (agent?: string, cardKind?: CardKind) => {
-    menuOpen = false;
+    menuAt = null;
     toHost({ kind: ToHost.SwipesHush, agent, cardKind });
   };
 
@@ -150,6 +302,10 @@
     const editing = target?.matches('input, textarea, [contenteditable="true"]') ?? false;
     const act = actOfKey({ key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, editing });
     if (act === null) {
+      if (event.key === 'Escape' && zoomed) {
+        zoomed = false;
+        event.stopPropagation();
+      }
       return;
     }
     event.preventDefault();
@@ -159,6 +315,7 @@
       confirm();
     } else if (act === KeyAct.Cancel) {
       changing = false;
+      menuAt = null;
       deck?.cancel();
       version += 1;
     } else if (act === Decision.Change) {
@@ -168,8 +325,18 @@
     }
   }
 
+  const faceMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    menuAt = { x: event.clientX, y: event.clientY };
+  };
+
   function down(event: PointerEvent) {
-    if ((event.target as HTMLElement).closest('button, a, video, .note-body, .mail')) {
+    const target = event.target as HTMLElement;
+
+    if (target.closest('[data-testid=review-face]')) {
+      pressTimer = setTimeout(() => (menuAt = { x: event.clientX, y: event.clientY }), LONG_PRESS_MS);
+    }
+    if (event.button !== 0 || target.closest('button, a, input, textarea, .thumb, .scroll, [data-testid=review-face]')) {
       return;
     }
 
@@ -186,6 +353,10 @@
   }
 
   function up() {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
     if (!dragging) {
       return;
     }
@@ -200,7 +371,7 @@
     }
   }
 
-  const shift = $derived(`translate3d(${pull.x}px, ${pull.y}px, 0) rotate(${pull.x * TILT_DEG_PER_PX}deg)`);
+  const drag = $derived(dragging && pull.decision === Decision.Yes ? Verdict.Apply : dragging && pull.decision === Decision.No ? Verdict.Skip : null);
 
   onMount(() => {
     root?.focus();
@@ -216,597 +387,317 @@
   });
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydown={keydown} bind:innerWidth={winW} bind:innerHeight={winH} />
 
-<section class="deck" bind:this={root} tabindex="-1" role="group" aria-label="Swipes" data-testid="review-deck">
-  <header class="head">
-    <h2>Swipes</h2>
-    {#if top}<span class="count" data-testid="review-count">{position} of {progress.total}</span>{/if}
-    {#if undoable}<button type="button" class="undo" data-testid="review-undo" onclick={undo}>Undo <kbd>Z</kbd></button>{/if}
-    <span class="grow"></span>
-    <button type="button" class="quiet" data-testid="swipes-routines" onclick={onroutines}>Routines</button>
-    <button type="button" class="close" aria-label="Close" data-testid="swipe-close" onclick={onclose}><X size={16} /></button>
-  </header>
-  {#if top}
-    {#key top.id}
-      <article class="card" class:dragging style:transform={shift} data-testid="review-card" data-kind={top.kind} in:fly={{ x: SLIDE_PX, duration: slideMs }} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
-        <div class="card-head">
-          <h4 class="card-title" title={top.title} data-testid="review-line">{top.title}</h4>
-          <p class="card-why">
-            <span>{top.agent}</span>
-            <span aria-hidden="true">·</span>
-            <span>{top.why}</span>
-            {#if allLabel(top)}
-              <span aria-hidden="true">·</span>
-              <span data-testid="review-group">{allLabel(top)}</span>
-            {/if}
-          </p>
-        </div>
-        {#if top.preview.kind === CardKind.PageChange}
-        <div class="toolbar">
-          <div class="seg" role="group" aria-label="Version">
-            <button type="button" class:on={!after} data-testid="review-hold" onclick={() => (after = false)}>Before</button>
-            <button type="button" class:on={after} data-testid="review-which" onclick={() => (after = true)}>After</button>
-          </div>
-          <div class="seg" role="group" aria-label="Device">
-            <button type="button" class:on={!phoneView} data-testid="review-desktop" onclick={() => (phoneView = false)}>Desktop</button>
-            <button type="button" class:on={phoneView} data-testid="review-phone" onclick={() => (phoneView = true)}>Phone</button>
-          </div>
-          {#if routes.length > 1}
-            <div class="pager" data-testid="review-routes">
-              <button type="button" aria-label="Previous page" onclick={() => (routeAt = (routeAt + routes.length - 1) % routes.length)}><ChevronLeft size={12} /></button>
-              <span>{route} · {routeAt + 1}/{routes.length}</span>
-              <button type="button" aria-label="Next page" onclick={() => (routeAt = (routeAt + 1) % routes.length)}><ChevronRight size={12} /></button>
-            </div>
-          {/if}
-        </div>
-        {/if}
-        <div class="artifact" bind:clientWidth={artifactW} bind:clientHeight={artifactH}>
-          {#if top.preview.kind === CardKind.PageChange}
-            <div class="frames" style:width="{frameW}px" style:height="{frameH}px" style:transform="translate(-50%, -50%) scale({scale})">
-              {#if beforeSrc}<iframe {...canvasFrame} class="shot" class:hidden={after && Boolean(afterSrc)} title="Before" src={beforeSrc} tabindex="-1" data-testid="review-before"></iframe>{/if}
-              {#if afterSrc}<iframe {...canvasFrame} class="shot" class:hidden={!after} title="After" src={afterSrc} tabindex="-1" data-testid="review-after"></iframe>{/if}
-            </div>
-          {:else if top.preview.kind === CardKind.Outside}
-            <div class="sheet mail" data-testid="review-mail">
-              <dl>
-                <dt>To</dt>
-                <dd>{top.preview.to}</dd>
-                <dt>Subject</dt>
-                <dd>{top.preview.subject}</dd>
-              </dl>
-              <div class="mail-body">{top.preview.body}</div>
-            </div>
-          {:else if top.preview.kind === CardKind.Problem}
-            <div class="sheet" data-testid="review-problem">
-              <div class="note-meta">{top.preview.screen}</div>
-              <p class="problem">{top.preview.broke}</p>
-              {#if top.preview.fix}
-                <div class="fix"><span>Suggested fix</span>{top.preview.fix}</div>
-              {/if}
-            </div>
-          {:else if top.preview.kind === CardKind.AgentWork}
-            <div class="sheet" data-testid="review-note-card">
-              <div class="note-body article">{@html markdown(top.preview.summary)}</div>
-              <ul class="note-files">
-                {#each top.preview.pages.slice(0, MAX_SHOWN_FILES) as page}<li>{page}</li>{/each}
-                <li class="note-more">{top.preview.files} {top.preview.files === 1 ? 'file' : 'files'}</li>
-                {#if top.preview.checks}<li class="note-more">{top.preview.checks.passed} of {top.preview.checks.total} checks pass</li>{/if}
-              </ul>
-            </div>
-          {:else if top.preview.kind === CardKind.Offer}
-            <div class="sheet" data-testid="review-offer">
-              <p class="problem">{top.preview.summary}</p>
-              <ul class="note-files">
-                {#each top.preview.findings as finding}<li>{finding}</li>{/each}
-              </ul>
-            </div>
-          {:else}
-            <div class="sheet" data-testid="review-content">
-              <div class="note-meta">{top.preview.entry}</div>
-              {#each top.preview.fields as field}
-                <div class="field"><span>{field.label}</span><s>{field.before}</s><b>{field.after}</b></div>
-              {/each}
-            </div>
-          {/if}
-        </div>
-        {#if stamp}<span class="stamp" data-decision={pull.decision}>{stamp}</span>{/if}
-      </article>
-    {/key}
-    {#if failure}
-      <p class="stale" role="alert" data-testid="review-failure">{failure}</p>
+<section class="deck-stage" bind:this={root} tabindex="-1" role="group" aria-label="Swipes" data-testid="review-deck">
+  {#if undoable}<button type="button" class="undo" data-testid="review-undo" onclick={undo}>Undo</button>{/if}
+  <button type="button" class="close" aria-label="Close" data-testid="swipe-close" onclick={onclose}><X size={16} /></button>
+
+  <div class="deck" role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+    {#if top}
+      {#each behind as card, index (card.id)}
+        <SwipeCard view={viewOf(card)} yes={card.yesLabel} slot={index + 1} inert />
+      {/each}
+      {#key top.id}
+        <SwipeCard
+          view={viewOf(top)}
+          kind={top.kind}
+          yes={asking ? `Sure? ${top.yesLabel}` : top.yesLabel}
+          leaving={flying}
+          preview={drag}
+          {shift}
+          onskip={() => decide(Decision.No)}
+          onlater={() => decide(Decision.Later)}
+          onapply={() => (asking ? confirm() : decide(Decision.Yes))}
+          onchange={() => (changing = !changing)}
+          onface={faceMenu}
+          onfile={top.preview.kind === CardKind.AgentWork ? () => (filesOpen = !filesOpen) : undefined}
+          note={changing ? changeField : top.preview.kind === CardKind.Outside ? mail : filesOpen && top.preview.kind === CardKind.AgentWork ? paths : undefined}
+          media={thumbs}
+        />
+      {/key}
+    {:else}
+      <SwipeCard view={{ scene: Scene.Tiles, seed: 'feega', color: '#ff5100', agent: '', title: '', chips: [], meta: [], progress: 0, left: 0 }} yes="" empty={{ line: doing, action: 'Ask an agent', onaction: onask }} />
+      <span class="gone" data-testid="review-empty"></span>
     {/if}
-    <div class="actions">
-      {#if changing}
-        <!-- svelte-ignore a11y_autofocus -->
-        <input class="change-field" placeholder="What should change?" autofocus bind:value={note} data-testid="review-change-field" onkeydown={(event) => (event.key === 'Enter' ? sendChange() : event.key === 'Escape' ? ((changing = false), event.stopPropagation()) : undefined)} />
-        <button type="button" class="act pill" onclick={() => (changing = false)}>Cancel</button>
-        <button type="button" class="act primary" data-testid="review-change-send" onclick={sendChange}>Send to {top.agent}</button>
-      {:else}
-        <button type="button" class="act pill" title="No (←)" data-testid="review-discard" onclick={() => decide(Decision.No)}>No</button>
-        <button type="button" class="act pill" title="Later (↓)" data-testid="review-later" disabled={left < 2} onclick={() => decide(Decision.Later)}>Later</button>
-        <button type="button" class="act pill" title="Change it (↑)" data-testid="review-edit" onclick={() => (changing = true)}>Change</button>
-        <div class="more">
-          <button type="button" class="act circle" aria-label="More" aria-expanded={menuOpen} data-testid="review-more" onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={16} aria-hidden="true" /></button>
-          {#if menuOpen}
-            <div class="menu" role="menu">
-              <button type="button" role="menuitem" data-testid="swipe-hush" onclick={() => hush(top.agent)}>Hush {top.agent}</button>
-              <button type="button" role="menuitem" onclick={() => hush(undefined, top.kind)}>Hush {KIND_WORDS[top.kind]}</button>
-            </div>
+  </div>
+
+  {#if failure}<p class="stale" role="alert" data-testid="review-failure">{failure}</p>{/if}
+
+  {#if menuAt && top}
+    <div class="menu" role="menu" style:left="{menuAt.x}px" style:top="{menuAt.y}px">
+      <button type="button" role="menuitem" data-testid="swipe-hush" onclick={() => hush(top.agent)}>Hush {top.agent}</button>
+      <button type="button" role="menuitem" onclick={() => hush(undefined, top.kind)}>Hush {KIND_WORDS[top.kind]}</button>
+    </div>
+  {/if}
+
+  {#if zoomed && top}
+    {@const src = pathOf(base, routeOf(top) ?? '/')}
+    <div class="zoom" role="presentation" data-testid="review-zoom" onclick={() => (zoomed = false)}>
+      {#if top.kind === CardKind.PageChange}
+        <div class="seg" role="presentation" onclick={(event) => event.stopPropagation()}>
+          <button type="button" class:on={!after} data-testid="review-hold" onclick={() => (after = false)}>Before</button>
+          <button type="button" class:on={after} data-testid="review-which" onclick={() => (after = true)}>After</button>
+          <button type="button" class:on={!phoneView} onclick={() => (phoneView = false)}>Desktop</button>
+          <button type="button" class:on={phoneView} onclick={() => (phoneView = true)}>Phone</button>
+        </div>
+      {/if}
+      <div class="big" style:width="{lightW * lightScale}px" style:height="{lightH * lightScale}px">
+        <div class="frames" style:width="{lightW}px" style:height="{lightH}px" style:transform="scale({lightScale})">
+          {#if top.kind === CardKind.PageChange && after && topAfter}
+            <iframe {...canvasFrame} title="After" src={topAfter} tabindex="-1" data-testid="review-after"></iframe>
+          {:else if src}
+            <iframe {...canvasFrame} title="Before" src={src} tabindex="-1" data-testid="review-before"></iframe>
           {/if}
         </div>
-        <span class="grow"></span>
-        {#if asking}
-          <button type="button" class="act primary" data-testid="review-confirm" onclick={confirm}>Sure? {top.yesLabel}</button>
-        {:else}
-          <button type="button" class="act primary" title="Yes (→)" data-testid="review-accept" onclick={() => decide(Decision.Yes)}>{top.yesLabel}</button>
-        {/if}
-      {/if}
-    </div>
-  {:else}
-    <div class="empty" data-testid="review-empty">
-      <p>{doing}</p>
-      <button type="button" class="act primary" data-testid="review-ask" onclick={onask}>Ask an agent</button>
+      </div>
     </div>
   {/if}
 </section>
 
+{#snippet changeField()}
+  <!-- svelte-ignore a11y_autofocus -->
+  <textarea class="change-field" placeholder="What should change?" autofocus bind:value={note} data-testid="review-change-field" onkeydown={(event) => (event.key === 'Enter' && !event.shiftKey ? (event.preventDefault(), sendChange()) : event.key === 'Escape' ? ((changing = false), event.stopPropagation()) : undefined)}></textarea>
+{/snippet}
+
+{#snippet mail()}
+  {#if top && top.preview.kind === CardKind.Outside}
+    <div class="scroll mail" data-testid="review-mail">
+      <p class="line"><span>To</span>{top.preview.to}</p>
+      <p class="line"><span>Subject</span>{top.preview.subject}</p>
+      <p class="body">{top.preview.body}</p>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet paths()}
+  {#if top && top.preview.kind === CardKind.AgentWork}
+    <ul class="scroll files" data-testid="review-paths">
+      {#each top.preview.paths ?? [] as path}<li>{path}</li>{/each}
+    </ul>
+  {/if}
+{/snippet}
+
+{#snippet thumb(card: DeckCard, route: string, src: string | null, box: PageBox | null)}
+  {#if src}
+    <button type="button" class="thumb" aria-label="Open {route}" data-testid="review-thumb" onclick={() => (zoomed = true)}>
+      <iframe {...canvasFrame} title={route} {src} tabindex="-1" style:width="{PAGE_W}px" style:height="{PAGE_H}px" style:transform="translateY({thumbTop(box)}px) scale({THUMB_SCALE})"></iframe>
+      {#if box}
+        <i class="box" style:left="{box.x * 100}%" style:top="{thumbTop(box) + box.y * PAGE_H * THUMB_SCALE}px" style:width="{box.w * 100}%" style:height="{box.h * PAGE_H * THUMB_SCALE}px"></i>
+      {/if}
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet thumbs()}
+  {#if top}
+    {@const pages = pagesOf(top)}
+    {#if top.preview.kind === CardKind.Offer}
+      <ul class="findings">
+        {#each top.preview.findings.slice(0, MAX_FINDINGS) as finding, index}
+          <li>{finding}{#if top.preview.routes?.[index]}<em>{top.preview.routes[index]}</em>{/if}</li>
+        {/each}
+      </ul>
+    {/if}
+    {#if top.preview.kind === CardKind.PageChange}
+      {@render thumb(top, pages[0] ?? '/', topAfter ?? pathOf(base, pages[0] ?? '/'), null)}
+    {:else if top.preview.kind === CardKind.AgentWork}
+      <div class="row">
+        {#each pages.slice(0, MAX_THUMBS) as page}{@render thumb(top, page, pathOf(base, page), null)}{/each}
+      </div>
+    {:else if pages.length}
+      {@render thumb(top, pages[0], pathOf(base, pages[0]), boxOf(top))}
+    {/if}
+  {/if}
+{/snippet}
+
 <style>
-  .deck {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    height: 100%;
-    padding: 0 28px 24px;
+  .deck-stage {
+    --swipe-scale: 1.35;
+    position: relative;
+    display: grid;
+    flex: 1;
+    place-items: center;
     outline: none;
     user-select: none;
   }
 
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-height: 52px;
+  .deck {
+    position: relative;
+    width: 372px;
+    height: 416px;
+    margin-bottom: 28px;
+    transform: scale(var(--swipe-scale));
+    touch-action: none;
+    cursor: grab;
   }
 
-  h2 {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-  }
-
-  .count {
-    color: var(--ui-text-2);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .grow {
-    flex: 1;
-  }
-
-  .quiet,
-  .undo {
-    padding: 0;
+  .undo,
+  .close {
+    position: absolute;
+    top: 20px;
+    z-index: 5;
     border: 0;
-    background: none;
-    color: var(--ui-text-3);
+    color: rgba(240, 238, 233, 0.5);
     font: inherit;
-    font-size: var(--ui-text-xs);
     cursor: pointer;
   }
 
-  .quiet:hover,
-  .undo:hover {
-    color: var(--ui-text);
+  .undo {
+    left: 24px;
+    padding: 0;
+    background: none;
+    font-size: 12px;
   }
 
-  kbd {
-    color: var(--ui-text-3);
-    font: inherit;
+  .undo:hover {
+    color: #f0eee9;
   }
 
   .close {
+    right: 20px;
     display: grid;
     place-items: center;
     width: 32px;
     height: 32px;
     padding: 0;
-    border: 0;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--ui-text) 6%, transparent);
-    color: var(--ui-text-2);
-    cursor: pointer;
+    background: rgba(255, 255, 255, 0.06);
   }
 
-  .card {
-    position: relative;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 12px;
-    min-height: 0;
-    touch-action: none;
-    cursor: grab;
+  .gone {
+    display: none;
   }
 
-  .card.dragging {
-    cursor: grabbing;
-  }
-
-  .card-head {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .card-title {
+  .stale {
+    position: absolute;
+    bottom: 40px;
     margin: 0;
-    color: var(--ui-text);
-    font-size: 20px;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    overflow-wrap: anywhere;
-  }
-
-  .card-why {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 0;
-    color: var(--ui-text-2);
+    color: #ff8a57;
     font-size: 13px;
-    line-height: 1.5;
   }
 
-  .artifact {
+  .thumb {
     position: relative;
-    flex: 1;
-    min-height: 0;
+    display: block;
+    width: 314px;
+    height: 96px;
+    padding: 0;
     overflow: hidden;
-    border-radius: 14px;
-    background: var(--ui-panel);
-    box-shadow: 0 0 0 1px var(--ui-divider);
-  }
-
-  .frames {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform-origin: 50% 50%;
-  }
-
-  .shot {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
     border: 0;
+    border-radius: 6px;
     background: #fff;
+    cursor: zoom-in;
+  }
+
+  .thumb iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 0;
+    transform-origin: 0 0;
     pointer-events: none;
   }
 
-  .shot.hidden {
-    opacity: 0;
+  .box {
+    position: absolute;
+    border: 2px solid var(--ui-accent);
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    pointer-events: none;
   }
 
-  .toolbar {
+  .row {
     display: flex;
-    gap: 8px;
-  }
-
-  .seg {
-    display: inline-flex;
-    padding: 2px;
-    border-radius: 999px;
-    background: var(--ui-panel);
-    box-shadow: 0 0 0 1px var(--ui-divider);
-  }
-
-  .seg button {
-    padding: 3px 10px;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-  }
-
-  .seg button.on {
-    background: var(--ui-input);
-    color: var(--ui-text);
-  }
-
-  .pager {
-    display: flex;
-    align-items: center;
     gap: 6px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--ui-panel);
-    box-shadow: 0 0 0 1px var(--ui-divider);
-    color: var(--ui-text-2);
-    font-size: var(--ui-text-xs);
   }
 
-  .pager button {
+  .row .thumb {
+    flex: 1;
+    width: auto;
+  }
+
+  .findings {
     display: grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
+    gap: 3px;
+    margin: 0;
     padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    cursor: pointer;
+    list-style: none;
+    color: rgba(240, 238, 233, 0.76);
+    font-size: 11.5px;
+    line-height: 1.35;
   }
 
-  .sheet {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    height: 100%;
-    padding: 24px 28px;
+  .findings em {
+    margin-left: 6px;
+    color: rgba(240, 238, 233, 0.4);
+    font-style: normal;
+  }
+
+  .scroll {
+    min-height: 0;
+    max-height: 150px;
     overflow-y: auto;
     user-select: text;
     cursor: text;
   }
 
-  .mail dl {
+  .mail {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 6px 14px;
+    gap: 6px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: rgba(240, 238, 233, 0.86);
+  }
+
+  .mail .line {
     margin: 0;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--ui-divider);
-    font-size: 13px;
   }
 
-  .mail dt {
-    color: var(--ui-text-3);
+  .mail .line span {
+    margin-right: 8px;
+    color: rgba(240, 238, 233, 0.4);
   }
 
-  .mail dd {
-    margin: 0;
-    color: var(--ui-text);
-    overflow-wrap: anywhere;
-  }
-
-  .mail-body {
-    color: var(--ui-text);
-    font-size: 14px;
-    line-height: 1.65;
+  .mail .body {
+    margin: 4px 0 0;
     white-space: pre-wrap;
   }
 
-  .note-meta {
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-  }
-
-  .problem {
-    margin: 0;
-    color: var(--ui-text);
-    font-size: 16px;
-    line-height: 1.5;
-  }
-
-  .fix {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--ui-input);
-    color: var(--ui-text);
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .fix span {
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-  }
-
-  .note-body {
-    color: var(--ui-text);
-    font-size: 14px;
-    line-height: 1.65;
-    overflow-wrap: anywhere;
-  }
-
-  .article :global(p) {
-    margin: 0 0 10px;
-  }
-
-  .article :global(ul),
-  .article :global(ol) {
-    margin: 6px 0 10px;
-    padding-left: 20px;
-  }
-
-  .article :global(a) {
-    color: var(--ui-accent);
-    text-decoration: none;
-  }
-
-  .note-files {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
+  .files {
     margin: 0;
     padding: 0;
     list-style: none;
-    color: var(--ui-text-2);
+    color: rgba(240, 238, 233, 0.7);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px;
-  }
-
-  .note-files li {
-    max-width: 100%;
-    overflow: hidden;
-    padding: 3px 8px;
-    border: 1px solid var(--ui-divider);
-    border-radius: 6px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .note-more {
-    color: var(--ui-text-3);
-    font-family: inherit;
-  }
-
-  .field {
-    display: grid;
-    gap: 2px;
-    font-size: 13px;
-  }
-
-  .field span {
-    color: var(--ui-text-3);
-  }
-
-  .field s {
-    color: var(--ui-text-2);
-  }
-
-  .field b {
-    color: var(--ui-text);
-    font-weight: 500;
-  }
-
-  .stamp {
-    position: absolute;
-    top: 40%;
-    left: 50%;
-    z-index: 4;
-    padding: 6px 16px;
-    border: 2px solid currentColor;
-    border-radius: var(--ui-radius-md);
-    background: rgb(0 0 0 / 0.7);
-    font-weight: 700;
-    pointer-events: none;
-    text-transform: uppercase;
-    transform: translateX(-50%);
-  }
-
-  .stamp[data-decision='yes'] {
-    color: #4ade80;
-  }
-
-  .stamp[data-decision='no'] {
-    color: #f87171;
-  }
-
-  .stamp[data-decision='change'],
-  .stamp[data-decision='later'] {
-    color: var(--ui-accent);
-  }
-
-  .stale {
-    margin: 0;
-    padding: 10px 14px;
-    border-radius: 12px;
-    background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-panel));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent) 35%, transparent);
-    color: var(--ui-text);
-    font-size: 13px;
-  }
-
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .act {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    height: 44px;
-    border: 0;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background var(--ui-dur-fast) ease, opacity var(--ui-dur-fast) ease;
-  }
-
-  .act.pill,
-  .act.circle {
-    flex: none;
-    padding: 0 18px;
-    border-radius: 999px;
-    background: var(--ui-panel);
-    color: var(--ui-text);
-    box-shadow: 0 0 0 1px var(--ui-divider);
-    font-size: 14px;
-  }
-
-  .act.circle {
-    width: 44px;
-    padding: 0;
-    color: var(--ui-text-2);
-  }
-
-  .act.pill:hover:not(:disabled),
-  .act.circle:hover {
-    background: var(--ui-input);
-  }
-
-  .act.pill:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-
-  .act.primary {
-    padding: 0 24px;
-    border-radius: 999px;
-    background: var(--ui-accent-solid, var(--ui-accent));
-    color: #fff;
-    font-size: 14px;
-    letter-spacing: -0.01em;
-  }
-
-  .act.primary:hover {
-    opacity: 0.92;
+    font-size: 10.5px;
+    line-height: 1.7;
   }
 
   .change-field {
-    flex: 1;
-    height: 44px;
-    padding: 0 16px;
+    width: 100%;
+    min-height: 90px;
+    padding: 0;
     border: 0;
-    border-radius: 999px;
-    background: var(--ui-input);
-    color: var(--ui-text);
+    background: none;
+    color: #f0eee9;
     font: inherit;
-    font-size: 14px;
-    box-shadow: 0 0 0 1px var(--ui-divider);
+    font-size: 13px;
+    line-height: 1.4;
     outline: none;
-  }
-
-  .more {
-    position: relative;
+    resize: none;
   }
 
   .menu {
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + 8px);
-    z-index: 6;
+    position: fixed;
+    z-index: 8;
     display: flex;
     flex-direction: column;
-    min-width: 180px;
+    min-width: 170px;
     padding: 4px;
     border-radius: 12px;
     background: var(--ui-panel);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.25), 0 0 0 1px var(--ui-divider);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.35), 0 0 0 1px var(--ui-divider);
   }
 
   .menu button {
@@ -825,18 +716,57 @@
     background: var(--ui-input);
   }
 
-  .empty {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
+  .zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    background: rgb(0 0 0 / 0.82);
+    cursor: zoom-out;
   }
 
-  .empty p {
-    margin: 0;
-    color: var(--ui-text-2);
-    font-size: 15px;
+  .seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .seg button {
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: rgba(240, 238, 233, 0.6);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .seg button.on {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+  }
+
+  .big {
+    position: relative;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #fff;
+  }
+
+  .frames {
+    transform-origin: 0 0;
+  }
+
+  .frames iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    pointer-events: none;
   }
 </style>

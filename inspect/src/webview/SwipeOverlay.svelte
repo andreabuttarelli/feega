@@ -41,18 +41,14 @@
 
   .swipe {
     position: fixed;
-    top: 50%;
-    left: 50%;
+    inset: 0;
     z-index: 61;
     display: flex;
     flex-direction: column;
-    width: calc(100vw - 48px);
-    height: calc(100vh - 48px);
     overflow: hidden;
-    transform: translate(-50%, -50%);
-    border-radius: 20px;
-    background: var(--ui-backdrop);
-    box-shadow: 0 0 0 1px var(--ui-divider), 0 32px 80px rgb(0 0 0 / 0.45);
+    background-color: #111;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+    background-size: 18px 18px;
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -5,36 +5,36 @@ sidebar:
   order: 22
 ---
 
-Swipes is a full-size dialog with one card at a time. Open it from the stack icon in the rail (the badge counts what waits) or press Option+S. Esc closes it. New cards pulse the badge and never open the dialog on their own.
+Swipes is a full-window dialog with one card at a time, on the same dotted ground as the Feega homepage. Open it from the stack icon in the rail (the badge counts what waits) or press Option+S. Esc closes it. New cards pulse the badge and never open the dialog on their own.
 
 Chat agents do not write UI files (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`, `.css`, `.scss`, `.html`) straight to your source. Their edits become a [proposal](/editing/proposals/), one per turn, and land here. Other files, and everything you edit by hand, are written directly.
 
 ## A card
 
-Each card has a title in plain words, one line with who prepared it and why, and the thing itself taking the room:
+A pixel strip on top, a progress line with how many are left, chips with real numbers (files, checks, errors), the title, who prepared it and why, and a box with the agent and the thing itself:
 
-- **Page change:** the live page, with **Before** and **After** and a **Desktop** or **Phone** switch.
-- **Problem:** what broke, the screen, and a suggested fix.
-- **Finished run:** the summary and the pages it changed.
-- **Message:** the email as it will be sent, to whom and why. Nothing is sent until you say yes.
-- **Question:** what an agent asks and what it found.
+- **Page change:** a live thumbnail of the page. Click it to open it large with **Before** and **After** and a **Desktop** or **Phone** switch.
+- **Problem:** what broke and a suggested fix, with the page thumbnail and the element boxed when it is known.
+- **Finished run:** the summary, a thumbnail for each page it changed, and **2 files** to list the files.
+- **Message:** to, subject and text, scrolling in the box. Nothing is sent until you say yes.
+- **Question:** what an agent asks, what it found and the page of the first finding.
 
-Equal things are grouped on one card ("all 3") and decided together. The header says where you are ("1 of 3"). With nothing waiting, Swipes says what the agents are doing and offers **Ask an agent**.
+Equal things are grouped on one card and decided together. With nothing waiting, the card says what the agents are doing and offers **Ask an agent**.
 
 ## Decide
 
 | Gesture | Key | Button | What happens |
 |---|---|---|---|
 | Drag right | → | The primary button | Yes: does what its label says. |
-| Drag left | ← | No | No: discards it. |
-| Drag up | ↑ | Change | Opens a field in the bar. What you type goes to the agent's chat with the card attached. |
-| Drag down | ↓ | Later | Moves it to the end. |
+| Drag left | ← | The cross | No: discards it. |
+| Drag up | ↑ | The refresh arrows | Change: the box becomes a field. What you type goes to the agent's chat with the card attached. |
+| Drag down | ↓ | The clock | Later: moves it to the end. |
 
-Z or the quiet **Undo** next to the count undoes the last decision for real: an accepted change puts the files back, a discarded one comes back as ready. Things that cannot be undone, such as a sent message, say so. A risky yes asks once more and never on a fast swipe. If a yes fails, the card stays with the reason.
+Z or the quiet **Undo** in the corner undoes the last decision for real: an accepted change puts the files back, a discarded one comes back as ready. Things that cannot be undone, such as a sent message, say so. A risky yes asks once more and never on a fast swipe. If a yes fails, the card stays with the reason.
 
-The **...** menu hushes an agent or a kind of card. Hushed cards stop appearing.
+Right-click, or press and hold, the agent's face to hush that agent or a kind of card. Hushed cards stop appearing.
 
-Routines sit behind **Routines** in the header: each routine with its next run, runs today and history, **On/Off** and **Run now**.
+Open a routine from the background tasks list to see its panel: each routine with its next run, runs today and history, **On/Off** and **Run now**.
 
 ## What the agent knows
 

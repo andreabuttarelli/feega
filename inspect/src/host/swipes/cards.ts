@@ -1,4 +1,5 @@
-import { CardKind, type SwipeCard } from '../../../../packages/swipe-model/src';
+import { CardKind, type PageBox, type SwipeCard } from '../../../../packages/swipe-model/src';
+import { routeOfFile } from '../page-route';
 import { RunStatus, type RunView } from '../agent-runs/run-view';
 import type { Pending } from '../ask-first/book';
 import type { DesignFinding } from '../design-audit/design-audit';
@@ -74,11 +75,13 @@ export function fromProposal(proposal: Proposal, shape?: ProposalShape): SwipeCa
   return { ...base(id, CardKind.PageChange, proposal.agent, proposal.line, why, at, proposal.route), preview: { kind: CardKind.PageChange, route: proposal.route, routes: shape?.routes ?? [proposal.route], files: shape?.files ?? 0 } };
 }
 
+const pagesOf = (files: string[]) => [...new Set(files.flatMap((file) => routeOfFile(file) ?? []))];
+
 export function fromRun(run: RunView, at: number): SwipeCard | null {
   const id = idOf(Source.Run, run.id);
 
   if (run.status === RunStatus.Review) {
-    return { ...base(id, CardKind.AgentWork, run.agent, run.summary || run.prompt, 'You asked for it', at, run.agent), preview: { kind: CardKind.AgentWork, summary: run.summary, pages: [], files: run.files.length, checks: null } };
+    return { ...base(id, CardKind.AgentWork, run.agent, run.summary || run.prompt, 'You asked for it', at, run.agent), preview: { kind: CardKind.AgentWork, summary: run.summary, pages: pagesOf(run.files.map((file) => file.path)), files: run.files.length, checks: null, paths: run.files.map((file) => file.path) } };
   }
   if (run.status === RunStatus.Conflict || run.status === RunStatus.Failed) {
     const broke = run.status === RunStatus.Conflict ? `It clashes with your changes in ${run.conflicts.join(', ')}` : (run.note ?? 'The work did not finish');
@@ -92,13 +95,13 @@ export function fromRun(run: RunView, at: number): SwipeCard | null {
 export function fromOffer(offer: Pending): SwipeCard {
   const findings = offer.findings.map((finding) => finding.text);
 
-  return { ...base(idOf(Source.Offer, offer.id), CardKind.Offer, offer.agent, offer.text, NOTICED, offer.askedAt, `${offer.agent}:${offer.starter}`), preview: { kind: CardKind.Offer, summary: offer.text, findings } };
+  return { ...base(idOf(Source.Offer, offer.id), CardKind.Offer, offer.agent, offer.text, NOTICED, offer.askedAt, `${offer.agent}:${offer.starter}`), preview: { kind: CardKind.Offer, summary: offer.text, findings, routes: offer.findings.map((finding) => finding.route ?? '') } };
 }
 
-export function fromFlowFinding(flow: string, finding: AgentFinding, at: number): SwipeCard {
+export function fromFlowFinding(flow: string, finding: AgentFinding, at: number, box: PageBox | null = null): SwipeCard {
   const screen = finding.route ?? flow;
 
-  return { ...base(idOf(Source.Flow, `${flow}:${finding.step}:${finding.kind}`), CardKind.Problem, flow, finding.message, `Found walking through ${flow}`, at, finding.kind), preview: { kind: CardKind.Problem, screen, broke: finding.message, fix: finding.suggestion ?? '' } };
+  return { ...base(idOf(Source.Flow, `${flow}:${finding.step}:${finding.kind}`), CardKind.Problem, flow, finding.message, `Found walking through ${flow}`, at, finding.kind), preview: { kind: CardKind.Problem, screen, broke: finding.message, fix: finding.suggestion ?? '', ...(finding.route ? { route: finding.route } : {}), ...(box ? { box } : {}) } };
 }
 
 export function fromDesignFinding(finding: DesignFinding, agent: string, at: number): SwipeCard {
