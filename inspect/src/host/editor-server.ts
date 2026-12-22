@@ -59,6 +59,20 @@ const FRAMING: Record<SocketOrigin, Record<string, string>> = {
 const HOST_CHECKED = new Set([SocketOrigin.Own]);
 const HTTP_FORBIDDEN = 403;
 
+export type ServerWatch = { failed: (message: string, error: Error) => void; socketClosed: (code: number) => void };
+
+const errorOf = (reason: unknown) => (reason instanceof Error ? reason : new Error(String(reason)));
+
+async function answer(handle: (message: HostMessage) => unknown, message: HostMessage, failed: ServerWatch['failed']) {
+  try {
+    await handle(message);
+  } catch (reason) {
+    failed(message.kind, errorOf(reason));
+  }
+}
+
+const PRINTED: ServerWatch = { failed: (message, error) => console.error(`feega: "${message}" failed: ${error.stack ?? error.message}`), socketClosed: () => undefined };
+
 const allowedFrom = (origins: (string | undefined)[]) => (request: IncomingMessage) => origins.includes(request.headers.origin);
 
 const parsed = (text: string): HostMessage | null => {
@@ -69,9 +83,19 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath())): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED): Promise<EditorServer> {
   const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
+  const early: HostMessage[] = [];
+
+  const hear = (message: HostMessage) => {
+    if (handlers.length === 0) {
+      early.push(message);
+      return;
+    }
+    handlers.forEach((handle) => void answer(handle, message, watch.failed));
+  };
+
   const gate = editGate();
   let allowed: (request: IncomingMessage) => boolean = () => false;
   const phoneHost = phoneServer({ book: await openBook(phoneStorage), pairing: new Pairing(), adopt: (peer) => adopt(peer, undefined), address: lanAddress, addresses: lanAddresses, names: localNames, label: computerLabel });
@@ -138,17 +162,24 @@ export async function editorServer(webview: string, port: number, origin = Socke
     socket.on('message', (data, isBinary) => {
       const message = isBinary ? null : parsed(String(data));
       const accepted = message && heard(context, message);
-      accepted && handlers.forEach((handle) => handle(accepted));
+      accepted && hear(accepted);
       message && !accepted && arrived.standing === Standing.Owner && socket.send(JSON.stringify({ kind: 'message-refused', of: String(message.kind) }));
     });
   };
 
-  wss.on('connection', (socket, request) => adopt(socket as unknown as Peer, request.headers[CONTEXT_HEADER]));
+  wss.on('connection', (socket, request) => {
+    socket.on('error', () => undefined);
+    socket.on('close', watch.socketClosed);
+    adopt(socket as unknown as Peer, request.headers[CONTEXT_HEADER]);
+  });
   await phoneHost.start().catch(() => undefined);
 
   const transport: Transport = {
     send: (message: ViewMessage) => sockets.forEach((socket) => socket.send(JSON.stringify(message))),
-    receive: (handle) => void handlers.push(handle)
+    receive: (handle) => {
+      handlers.push(handle);
+      early.splice(0).forEach(hear);
+    }
   };
 
   const close = async () => {

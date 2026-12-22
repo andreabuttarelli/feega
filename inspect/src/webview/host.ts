@@ -28,7 +28,7 @@ const endedHandlers: (() => void)[] = [];
 function socketLink(): Link {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
 
-  return reconnectingLink<HostMessage, ViewMessage>({
+  const link = reconnectingLink<HostMessage, ViewMessage>({
     connect: () => {
       const raw = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
       const hostKey = hostKeyOf(location.hash, sessionStorage);
@@ -41,6 +41,9 @@ function socketLink(): Link {
       state === 'ended' && endedHandlers.forEach((handle) => handle());
     }
   });
+  window.addEventListener('online', link.hurry);
+
+  return link;
 }
 
 export const inVscode = typeof acquireVsCodeApi === 'function';

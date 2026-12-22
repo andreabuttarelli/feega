@@ -22,6 +22,7 @@ export function reconnectingLink<Out, In>({ connect, after, onState }: Deps) {
   const handlers: ((message: In) => void)[] = [];
   let socket = connect();
   let attempt = 0;
+  let again: (() => void) | null = null;
 
   function watch(current: SocketLike) {
     current.addEventListener('open', () => {
@@ -35,10 +36,16 @@ export function reconnectingLink<Out, In>({ connect, after, onState }: Deps) {
         return;
       }
       onState('closed');
-      after(() => {
+      const reconnect = () => {
+        if (again !== reconnect) {
+          return;
+        }
+        again = null;
         socket = connect();
         watch(socket);
-      }, backoffMs(attempt++));
+      };
+      again = reconnect;
+      after(reconnect, backoffMs(attempt++));
     });
     current.addEventListener('message', (event) => handlers.forEach((handle) => handle(JSON.parse(String(event.data)) as In)));
   }
@@ -56,6 +63,9 @@ export function reconnectingLink<Out, In>({ connect, after, onState }: Deps) {
     },
     listen(handle: (message: In) => void) {
       handlers.push(handle);
+    },
+    hurry() {
+      again?.();
     }
   };
 }

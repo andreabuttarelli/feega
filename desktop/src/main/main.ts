@@ -70,6 +70,8 @@ const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
 const FAILURE_LINES = 3;
 const TRAY_ICON_SIZE = 18;
+const RELOAD_CHOICE = 0;
+const WAIT_CHOICE = 1;
 const PROPOSAL_POLL_MS = 5000;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
@@ -77,7 +79,7 @@ const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
 
 app.setName(APP_NAME);
 applyLayerBorders(process.env);
-const toggleTrace = startDiagnostics();
+const { log, toggleTrace } = startDiagnostics();
 
 const ownsInstance = app.requestSingleInstanceLock();
 if (!ownsInstance) {
@@ -174,6 +176,11 @@ app.whenReady().then(() => {
     { raise: () => window.contentView.addChildView(menuView), size: () => window.getContentSize() }
   );
   window.on('resize', () => accountMenu.resize());
+  menuView.webContents.on('render-process-gone', () => {
+    accountMenu.show(MenuState.Closed);
+    menuView.webContents.reload();
+  });
+  window.webContents.on('render-process-gone', () => window.webContents.reload());
 
   const publish = () => {
     window.webContents.send(Channel.State, state());
@@ -197,7 +204,13 @@ app.whenReady().then(() => {
   const tabs = tabHost(window, publish, pids, {
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
-    closed: (id) => (alerts.closed(id), dock.closed(id))
+    closed: (id) => (alerts.closed(id), dock.closed(id)),
+    log,
+    reloadWanted: async (signal) => {
+      const asked = await dialog.showMessageBox(window, { type: 'warning', message: 'The editor stopped answering', detail: 'Your saved edits are in your files. Reload the editor to go on, or wait for it.', buttons: ['Reload the editor', 'Wait'], defaultId: RELOAD_CHOICE, cancelId: WAIT_CHOICE, signal });
+
+      return asked.response === RELOAD_CHOICE;
+    }
   });
   const focusWindow = () => {
     if (window.isMinimized()) {
