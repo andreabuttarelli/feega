@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPlan } from './check-touched.mjs';
+import { checkPlan, exitCodeOf, verdictOf } from './check-touched.mjs';
 
 const graph = {
   'inspect/src/host/a.ts': ['inspect/src/host/b.ts'],
@@ -13,7 +13,9 @@ const graph = {
   'src/lib/x.ts': [],
   'src/lib/x.test.ts': ['src/lib/x.ts'],
   'packages/boards/src/f.ts': [],
-  'packages/boards/src/f.test.ts': ['packages/boards/src/f.ts']
+  'packages/boards/src/f.test.ts': ['packages/boards/src/f.ts'],
+  'mobile/src/m.ts': [],
+  'mobile/src/m.test.ts': ['mobile/src/m.ts']
 };
 
 describe('what check:touched runs', () => {
@@ -51,6 +53,32 @@ describe('what check:touched runs', () => {
   });
 
   it('ignores files that no test or type check reads', () => {
-    expect(checkPlan(['web-docs/a.md', 'README.md'], graph)).toEqual({ tests: [], dom: [], projects: [], workflows: [] });
+    expect(checkPlan(['web-docs/a.md', 'README.md'], graph)).toEqual({ tests: [], dom: [], mobile: [], projects: [], workflows: [] });
+  });
+
+  it('runs mobile tests and its type check apart from the root ones', () => {
+    const plan = checkPlan(['mobile/src/m.ts'], graph);
+
+    expect(plan.mobile).toEqual(['mobile/src/m.test.ts']);
+    expect(plan.tests).toEqual([]);
+    expect(plan.projects).toEqual(['mobile']);
+  });
+});
+
+describe('what check:touched reports', () => {
+  it('says a timeout was not checked, apart from a failure', () => {
+    expect(verdictOf({ timedOut: true, code: 1 })).toBe('TIMED OUT, not checked');
+    expect(verdictOf({ timedOut: false, code: 1 })).toBe('FAILED');
+    expect(verdictOf({ timedOut: false, code: 0 })).toBe('ok');
+  });
+
+  it('exits 1 for a failure, 2 when only timeouts, 0 when all pass', () => {
+    const ok = { timedOut: false, code: 0 };
+    const slow = { timedOut: true, code: 1 };
+    const bad = { timedOut: false, code: 1 };
+
+    expect(exitCodeOf([ok])).toBe(0);
+    expect(exitCodeOf([ok, slow])).toBe(2);
+    expect(exitCodeOf([ok, slow, bad])).toBe(1);
   });
 });

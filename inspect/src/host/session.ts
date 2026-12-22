@@ -175,7 +175,7 @@ import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
 import { acpAgents, AcpId } from './ai/acp-agents';
-import { allows, Reach } from '../agents/agent-state';
+import { allows, Reach as AgentReach } from '../agents/agent-state';
 import { codexListed } from './ai/listed-models';
 import { aiUsage } from './ai/ai-usage';
 import { viewBlock } from './ai/view-block';
@@ -3114,7 +3114,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return installed;
     }
 
-    return (await withTeam(root, firstProvider(), team)).some((each) => each.slug === slug && each.provider === agent && allows(each, Reach.StartsAlone));
+    return (await withTeam(root, firstProvider(), team)).some((each) => each.slug === slug && each.provider === agent && allows(each, AgentReach.StartsAlone));
   };
 
   let phoneTurn: Promise<unknown> = Promise.resolve();
