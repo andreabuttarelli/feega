@@ -104,7 +104,7 @@ const clockOf = (untilMs: number, nowMs: number): string => {
 const machinesNoticeOf = (credits: AiCredits, nowMs: number): { notice?: string } => {
   const until = credits.machinesStopAt ? Date.parse(credits.machinesStopAt) : Number.NaN;
 
-  return Number.isNaN(until) ? {} : { notice: `Your credits are out. Your machines stay on until ${clockOf(until, nowMs)}, then sleep once your work is safe.` };
+  return Number.isNaN(until) ? {} : { notice: `Your credits are out. Your machines stay on until ${clockOf(until, nowMs)}, then sleep once your work is safe. Your own computer and your own agents keep working.` };
 };
 
 export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.now()): CreditsLine {
@@ -120,6 +120,8 @@ export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.no
 
   return credits.balance <= LOW_CREDITS ? { text, buy: true, level: CreditsLevel.Low } : { text, buy: false, level: CreditsLevel.Plenty };
 }
+
+export const shownBlock = (block: SendBlock | null, machinesNotice: string | undefined): SendBlock | null => (block === SendBlock.OutOfCredits && machinesNotice ? null : block);
 
 export enum CreditsAction {
   TopUp = 'top-up',
