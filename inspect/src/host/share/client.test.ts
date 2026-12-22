@@ -60,7 +60,7 @@ async function localServer(reply: (request: Seen, respond: (status: number, head
   return { url: `http://127.0.0.1:${port}/`, seen, sockets, close: () => (wss.close(), server.closeAllConnections(), server.close()) };
 }
 
-async function fakeRelay(options: { olderRelay?: boolean; refuseTickets?: boolean } = {}) {
+async function fakeRelay(options: { olderRelay?: boolean; refuseTickets?: boolean; expireTicketsAfterMs?: number } = {}) {
   const frames: Frame[] = [];
   let host: WebSocket | null = null;
   let connections = 0;
@@ -75,6 +75,7 @@ async function fakeRelay(options: { olderRelay?: boolean; refuseTickets?: boolea
     const queried = new URL(request.url ?? '', 'http://x').searchParams.get('token') ?? '';
     token = bearer || queried;
     tokens.push({ token, via: bearer ? 'header' : 'url' });
+    options.expireTicketsAfterMs !== undefined && token.startsWith('ticket-') && setTimeout(() => socket.close(1001), options.expireTicketsAfterMs);
     socket.on('message', (data: Buffer) => {
       const frame = decodeFrame(new Uint8Array(data));
       frame && frames.push(frame);
@@ -128,9 +129,9 @@ describe('shareClient', () => {
   });
 
   describe('host tickets', () => {
-    const connect = async (relay: Awaited<ReturnType<typeof fakeRelay>>, ticket?: () => Promise<string | null>) => {
+    const connect = async (relay: Awaited<ReturnType<typeof fakeRelay>>, ticket?: () => Promise<string | null>, timing: { ticketLifetimeMs?: number; ticketSlackMs?: number } = {}) => {
       const editor = await localServer((_request, respond) => respond(200, {}, ''));
-      const client = shareClient({ relayUrl: relay.url, hostToken: 'long-token', ticket, editorUrl: editor.url, visitorOrigin: VISITOR_ORIGIN, sleep: async () => undefined });
+      const client = shareClient({ relayUrl: relay.url, hostToken: 'long-token', ticket, ...timing, editorUrl: editor.url, visitorOrigin: VISITOR_ORIGIN, sleep: async () => undefined });
       cleanup.push(() => (client.close(), relay.close(), editor.close()));
       await client.ready;
 
@@ -172,6 +173,30 @@ describe('shareClient', () => {
       await waitFor(() => relay.tokens.length === 2, 'the second connection');
       expect(issued).toBe(2);
       expect(relay.tokens.map((t) => t.token)).toEqual(['long-token', 'long-token']);
+    });
+
+    it('stays on the long token for the rest of the share when the relay ends a ticket connection at its expiry', async () => {
+      const relay = await fakeRelay({ expireTicketsAfterMs: 100 });
+      let issued = 0;
+      await connect(relay, async () => `ticket-${++issued}`, { ticketLifetimeMs: 100, ticketSlackMs: 80 });
+
+      await waitFor(() => relay.tokens.length === 2, 'the reconnection');
+      relay.drop();
+      await waitFor(() => relay.tokens.length === 3, 'the third connection');
+
+      expect(relay.tokens.map((t) => t.token)).toEqual(['ticket-1', 'long-token', 'long-token']);
+      expect(issued).toBe(1);
+    });
+
+    it('keeps asking for tickets when a ticket connection drops long before its expiry', async () => {
+      const relay = await fakeRelay();
+      let issued = 0;
+      await connect(relay, async () => `ticket-${++issued}`, { ticketLifetimeMs: 60_000, ticketSlackMs: 5000 });
+
+      relay.drop();
+
+      await waitFor(() => relay.tokens.length === 2, 'the second connection');
+      expect(relay.tokens.map((t) => t.token)).toEqual(['ticket-1', 'ticket-2']);
     });
 
     it('never puts the token in the URL, even when the relay refuses the header', async () => {
