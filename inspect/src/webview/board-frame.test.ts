@@ -109,7 +109,7 @@ describe('component items on a board', () => {
     const item = component(specOf([{ name: 'A', props: {} }]));
 
     expect(tilesOf([item], 'launch', BASE, []).map((one) => one.key)).toEqual(['button']);
-    expect(boardSummaryOf({ id: 'launch', title: 'Launch', items: [item, frame] })).toBe('Launch · 1 frame, 1 component');
+    expect(boardSummaryOf({ id: 'launch', title: 'Launch', items: [item, frame] })).toBe('Launch · 1 component, 1 frame');
   });
 
   it('is named after the export, and has no address when the file is broken', () => {
