@@ -64,7 +64,7 @@ export function cardOfRun(run: Row): Proposal {
     added: sumOf(run, 'added'),
     removed: sumOf(run, 'removed'),
     agent: run.agent,
-    title: firstLine(about, TITLE_MAX),
+    title: firstLine(run.prompt || about, TITLE_MAX),
     route: '',
     summary: about,
     paths: run.files.map((file: Row) => file.path),

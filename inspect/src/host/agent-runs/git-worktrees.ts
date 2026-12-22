@@ -12,6 +12,7 @@ const HEAD_ROW = 'worktree ';
 const BRANCH_ROW = 'branch ';
 const DEPENDENCIES = 'node_modules';
 const OWN_CACHES = new Set(['.vite']);
+const DEPENDENCY_PATHS = `:(exclude,glob)**/${DEPENDENCIES}/**`;
 
 enum Source {
   Found = 'found',
@@ -149,7 +150,7 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
   async function delta({ home, dir, base: rev }: Checkout, summary?: string): Promise<Delta[]> {
     const env = await identity(home);
     const linked = (await sharedLinks(home)).map((path) => `:(exclude)${path}`);
-    await must(home, ['add', '-A', '--', '.', ...linked]);
+    await must(home, ['add', '-A', '--', '.', ...linked, DEPENDENCY_PATHS]);
     if ((await run(home, ['diff', '--cached', '--quiet'])).code !== 0) {
       await must(home, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', summary?.trim() || COMMIT_FALLBACK], env);
     }

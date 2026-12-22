@@ -210,7 +210,7 @@ describe('HostTransport', () => {
     link.sent.length = 0;
     await transport.decide('r1', Verdict.Another);
 
-    expect(link.sent).toEqual([{ kind: 'ai-send', text: 'Make another version of "Adds dark mode.".', context: null, images: [], chat: 'c9' }]);
+    expect(link.sent).toEqual([{ kind: 'ai-send', text: 'Make another version of "Add dark mode".', context: null, images: [], chat: 'c9' }]);
   });
 
   it('sends a tweak as a message about the proposal and withdraws the proposal', async () => {

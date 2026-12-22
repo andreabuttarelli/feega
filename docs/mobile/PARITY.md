@@ -127,7 +127,7 @@ Phone conventions used below, so rows stay short:
 |---|---|---|---|---|---|
 | B1 | "N agents working" line, list by kind (Subagent, Worktree run, Delegated agent, Routine, Team agent) with parent, elapsed time, status | `BackgroundIndicator.svelte`, `background-agents.ts`, `background-kinds.ts` | `ai-chats`, `subagents`, `agent-runs` ->, routines | Works | Seen on the simulator against a real computer, 2026-12-22. | Line above the composer, tap opens a sheet. In the Chats list the same count as a badge |
 | B2 | Open a background item (its chat) | `backgroundPorts.show` | `ai-open` | Done | Row tap pushes that chat |
-| B3 | Stop a worktree run, a delegated agent or a team agent (subagents and routines cannot be stopped) | `BACKGROUND_KINDS[...].stop` | `agent-run-reject`, `ai-cancel` (`chat`) | Done (run Stop seen; delegate Stop not seen) | Stop button in the row, confirm for a run |
+| B3 | Stop a worktree run, a delegated agent or a team agent (subagents and routines cannot be stopped) | `BACKGROUND_KINDS[...].stop` | `agent-run-reject`, `ai-cancel` (`chat`) | Missing (Stop button and sheet seen; Stop never executed) | Stop button in the row, confirm for a run |
 | B4 | Subagent tool calls nested under their parent call | `ToolView.subagent`, `.parent` | `ai-event` tool -> | Missing | Indented rows |
 | B5 | Delegated chats are hidden from the main list and reachable from the parent | `ChatRow.parent`, `projectRows` | `ai-chats` -> | Done | Seen on the simulator: delegated chat hidden from the list, shown when searching |
 

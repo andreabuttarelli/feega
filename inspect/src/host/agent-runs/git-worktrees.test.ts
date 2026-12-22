@@ -161,6 +161,19 @@ describe('gitWorktrees', () => {
     expect(changes.map((change) => change.path)).toEqual(['src/c.txt']);
   });
 
+  it('keeps dependency folders out of the agent changes when the project does not ignore them', async () => {
+    const { root, base } = repo();
+    const worktrees = gitWorktrees(root, ENV);
+    const checkout = await worktrees.add('one', base);
+    mkdirSync(join(checkout.dir, 'node_modules/.feega-inspect'), { recursive: true });
+    writeFileSync(join(checkout.dir, 'node_modules/.feega-inspect/bridge.js'), 'x\n');
+    writeFileSync(join(checkout.dir, 'src/c.txt'), 'c\n');
+
+    const changes = await worktrees.delta(checkout);
+
+    expect(changes.map((change) => change.path)).toEqual(['src/c.txt']);
+  });
+
   it('does not link dependencies when git would track the link', async () => {
     const { root, base } = repo();
     mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });

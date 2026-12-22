@@ -35,10 +35,10 @@ describe('a card from a finished agent run', () => {
   it('shows the summary, the files, the pull request and the lines of the run', () => {
     const card = cardOfRun(run());
 
-    expect(card).toMatchObject({ id: 'r1', kind: CardKind.Run, chat: 'c9', agent: 'Developer', title: 'Adds a dark mode toggle to the header.', note: 'Adds a dark mode toggle to the header.', paths: ['src/Header.tsx', 'src/theme.css'], files: 2, added: 12, removed: 3, pr: 42 });
+    expect(card).toMatchObject({ id: 'r1', kind: CardKind.Run, chat: 'c9', agent: 'Developer', title: 'Add a dark mode toggle', note: 'Adds a dark mode toggle to the header.', paths: ['src/Header.tsx', 'src/theme.css'], files: 2, added: 12, removed: 3, pr: 42 });
   });
 
-  it('falls back to the prompt when the run has no summary', () => {
+  it('titles the card with the task, even when the run has no summary', () => {
     expect(cardOfRun(run({ summary: '' })).title).toBe('Add a dark mode toggle');
   });
 
@@ -63,7 +63,7 @@ describe('what the phone sends for each way to decide', () => {
   });
 
   it('asks for another version with a plain message to the run chat', () => {
-    expect(messagesFor(cardOfRun(run()), Verdict.Another)).toEqual([{ kind: 'ai-send', text: 'Make another version of "Adds a dark mode toggle to the header.".', context: null, images: [], chat: 'c9' }]);
+    expect(messagesFor(cardOfRun(run()), Verdict.Another)).toEqual([{ kind: 'ai-send', text: 'Make another version of "Add a dark mode toggle".', context: null, images: [], chat: 'c9' }]);
   });
 
   it('asks for another version of a proposal without naming a chat', () => {
