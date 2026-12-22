@@ -33,6 +33,7 @@
   import type { Pick } from '../messages';
   import CanvasShell from './CanvasShell.svelte';
   import { CardState, type MountStatus } from './canvas-card';
+  import { restsNow } from './frame-rest';
   import { tilesOf, type Tile } from './board-frame';
   import type { Bounds } from './canvas-layout';
   import { GRIPS, Grip, dragged, type Resize } from './board-drag';
@@ -88,6 +89,7 @@
   });
 
   const selected = $derived(new Set(boards.selected));
+  const restsFrame = (key: string) => restsNow(key, { active: selected.has(key) || views.using === key || boards.inside === key ? key : null, hovered: boards.hover, waking: views.runs[key]?.phase === Phase.Replaying, playing: false, moving: false });
   const tiles = $derived(tilesOf(board.items, board.id, base, boards.hidden));
   const tileOf = (key: string): Tile | undefined => tiles.find((one) => one.key === key);
   const SIZE_EPSILON = 0.5;
@@ -519,6 +521,7 @@
   srcOf={(tile) => tile.target}
   minLiveWidth={FRAME_MIN_LIVE_PX}
   liveCap={FRAME_LIVE_CAP}
+  rests={restsFrame}
   hitOf={(tile) => ({ enabled: true, title: '', label: `Frame ${tile.item.id}` })}
   onopen={aim}
   onpress={press}
