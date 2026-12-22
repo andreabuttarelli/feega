@@ -72,40 +72,33 @@ jobs:
           path: dictation.tar
           retention-days: 7
 
-  helper:
-    runs-on: ubuntu-24.04
-    outputs:
-      found: ${{ steps.fetch.outputs.found }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - id: fetch
-        name: Reuse the built Apple speech helper
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          status=0
-          node scripts/dictate-helper.mjs fetch dictation.tar || status=$?
-          case "$status" in
-            0) echo "found=true" >> "$GITHUB_OUTPUT" ;;
-            1) echo "found=false" >> "$GITHUB_OUTPUT" ;;
-            *) exit "$status" ;;
-          esac
-      - if: steps.fetch.outputs.found == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: feega-dictation
-          path: dictation.tar
-          retention-days: 7
-
-  dictation:
+  mac-probe:
     needs: helper
     if: needs.helper.outputs.found == 'false'
     runs-on: macos-latest
+    steps:
+      - run: echo started
+
+  mac-pick:
+    needs: helper
+    if: needs.helper.outputs.found == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/mac-runner.sh
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/mac-runner.sh mac-probe
+
+  dictation:
+    needs: [helper, mac-pick]
+    if: needs.helper.outputs.found == 'false'
+    runs-on: ${{ needs.mac-pick.outputs.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

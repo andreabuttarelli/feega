@@ -39,10 +39,33 @@ jobs:
             *) exit "$status" ;;
           esac
 
-  build:
+  mac-probe:
     needs: hash
     if: needs.hash.outputs.found == 'false'
     runs-on: macos-latest
+    steps:
+      - run: echo started
+
+  mac-pick:
+    needs: hash
+    if: needs.hash.outputs.found == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/mac-runner.sh
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/mac-runner.sh mac-probe
+
+  build:
+    needs: [hash, mac-pick]
+    if: needs.hash.outputs.found == 'false'
+    runs-on: ${{ needs.mac-pick.outputs.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
