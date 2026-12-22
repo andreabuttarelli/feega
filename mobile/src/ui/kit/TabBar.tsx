@@ -2,6 +2,7 @@ import { Layers, MessagesSquare, Folder } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HIDDEN_FROM_READERS } from '../hidden';
 import { Feel, feel } from '../../haptics';
 import { color, radius, space, type } from '../../theme';
 
@@ -41,7 +42,7 @@ export function TabBar({ routes, index, onPick, waiting }: Props) {
             accessibilityLabel={labelOf(route.name, waiting)}
             accessibilityState={{ selected: active }}
           >
-            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+            <View {...HIDDEN_FROM_READERS}>
               <Icon size={ICON} color={tint} strokeWidth={2} />
               {route.name === 'swipes' && waiting > 0 ? (
                 <View style={styles.badge}>

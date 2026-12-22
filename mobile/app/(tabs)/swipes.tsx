@@ -1,10 +1,11 @@
 import { Check, Clock, Pencil, Undo2, X } from 'lucide-react-native';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../../src/app-state';
 import { Column } from '../../src/layout';
 import { Feel, feel } from '../../src/haptics';
+import { shortYes } from '../../src/swipes/cards';
 import { Decision } from '../../../packages/swipe-model/src';
 import { color, radius, space, type } from '../../src/theme';
 import { Avatar } from '../../src/ui/Avatar';
@@ -38,6 +39,7 @@ export default function Swipes() {
   const { connected } = useApp();
   const deck = useDeck();
   const card = useRef<CardHandle>(null);
+  const [cramped, setCramped] = useState(false);
   const { top, behind } = deck;
   const { done, total } = deck.progress;
   const decided = (decision: Decision) => deck.decide(decision);
@@ -82,7 +84,7 @@ export default function Swipes() {
               </Pressable>
               <Pressable style={styles.primary} onPress={() => card.current?.fling(Decision.Yes)} accessibilityRole="button" accessibilityLabel="Yes">
                 <Check size={ICON} color={color.primaryInk} />
-                <Text style={styles.primaryText} numberOfLines={1}>{top.yesLabel}</Text>
+                <Text style={styles.primaryText} numberOfLines={cramped ? 1 : 2} onTextLayout={(event) => event.nativeEvent.lines.length > 1 && setCramped(true)}>{cramped ? shortYes(top.kind) : top.yesLabel}</Text>
               </Pressable>
               <Pressable style={styles.round} onPress={() => card.current?.fling(Decision.Change)} accessibilityRole="button" accessibilityLabel="Change">
                 <Avatar name={top.agent} size={ACTION_SIZE - space.s3} />

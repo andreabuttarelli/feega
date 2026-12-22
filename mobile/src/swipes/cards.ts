@@ -10,6 +10,17 @@ const YES: Record<Kind, string> = {
   [Kind.Outside]: 'Send'
 };
 
+const SHORT_YES: Record<Kind, string> = {
+  [Kind.PageChange]: 'Apply',
+  [Kind.ContentChange]: 'Apply',
+  [Kind.AgentWork]: 'Apply',
+  [Kind.Problem]: 'Fix it',
+  [Kind.Offer]: 'Yes',
+  [Kind.Outside]: 'Send'
+};
+
+export const shortYes = (kind: Kind): string => SHORT_YES[kind];
+
 const KIND_OF: Record<CardKind, Kind> = {
   [CardKind.Proposal]: Kind.PageChange,
   [CardKind.Run]: Kind.AgentWork

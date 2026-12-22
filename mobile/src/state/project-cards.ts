@@ -3,7 +3,7 @@ import { ProposalState, type Proposal, type Thread } from '../transport/types';
 
 export type Machine = { label: string; online: boolean };
 
-export type ProjectCard = { id: string; name: string; framework: string | null; time: string; working: number; waiting: number; thumb: string | null; where: string };
+export type ProjectCard = { id: string; name: string; framework: string | null; time: string; working: number; waiting: number; where: string };
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
@@ -18,7 +18,7 @@ const whereOf = (home: Home, machine: Machine | null): string => {
     return 'Feega Cloud';
   }
 
-  return machine ? `${machine.label} · ${machine.online ? 'on' : 'off'}` : 'Your computer';
+  return machine ? `${machine.label} · ${machine.online ? 'on' : 'off'}` : '';
 };
 
 export function cardOfProject(row: ProjectRow, threads: Thread[], proposals: Proposal[], machine: Machine | null): ProjectCard {
@@ -31,7 +31,13 @@ export function cardOfProject(row: ProjectRow, threads: Thread[], proposals: Pro
     time: row.activity,
     working: threads.filter((thread) => thread.project === row.name && thread.running).length,
     waiting: mine.filter((proposal) => proposal.state === ProposalState.Ready).length,
-    thumb: mine.find((proposal) => proposal.afterUrl !== '')?.afterUrl ?? null,
     where: whereOf(row.where, machine)
   };
+}
+
+export function machineOfProject(project: string, listed: { id: string; project: string }[], computers: (Machine & { id: string })[]): Machine | null {
+  const found = listed.find((item) => item.project === project);
+  const computer = found ? computers.find((one) => found.id.startsWith(`${one.id}|`)) : undefined;
+
+  return computer ? { label: computer.label, online: computer.online } : null;
 }
