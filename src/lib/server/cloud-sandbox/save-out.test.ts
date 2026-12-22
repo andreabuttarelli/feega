@@ -53,7 +53,7 @@ describe('saving the work out', () => {
 
     expect(second.outcome).toBe(SaveOutcome.Saved);
     expect(gh.commits[1].parent).toBe(first.sha);
-    expect(gh.refs.get(first.branch)).toBe('commit2');
+    expect(gh.refs.get(first.branch)).toBe('c0de0002');
   });
 
   it('says nothing was saved when there is nothing to save', async () => {

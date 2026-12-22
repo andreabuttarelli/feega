@@ -169,9 +169,17 @@ commit;
 
 The server writes it with the service role (same entry as the sandbox ledger, to be declared when the adapter is written). `state` holds the `Autosave` timing record.
 
+### Wired, behind `SANDBOX_SAVE_OUT=1` (unset by default)
+
+- `deps.saved` (`saved-db.ts`, table `cloud_saved_work`, migration `20261222140000_cloud_saved_work.sql`, not applied; a missing table reads as "nothing saved" and writes nothing), `deps.github`, `deps.saveOut`.
+- `POST /api/cloud/sandbox/save {project, pull?}`: the editor's save and pull-request buttons; role Edit, repo and base taken from the sandbox row.
+- `openHandler` reopens from `saved.lastSha` and keeps `saved.baseSha` as the diff base.
+- Autosave trigger, chosen: a cron every minute (`/api/v1/cloud/sandbox/autosave`, in `vercel.json`) plus the reaper's 5-minute run as the safety net. With the setting off, the handler returns before any database call: 1440 invocations a day of a few milliseconds. With it on and no machine running: one query per tick. With machines: one `exec` (`git write-tree`) per machine per minute, and a save only when the tree changed. A host inside the machine telling the server would remove the polling but ships with the extension and `npx` release, so it is left for later; the cron stays as the net either way. Figures: at most 3 minutes lost after a pause, 6 minutes while typing; if only the reaper ran, 7 and 10.
+- Trial script for the hidden ref and CI: `bash scripts/autosave-ref-trial.sh` is a dry run; `--yes` creates a private repo in the caller's GitHub account, so it needs the person's approval.
+
 ### What is not built yet
 
-The database adapter for `SavedStore`, the autosave route and cron, the visible-branch save and pull-request route, `deps.saveOut` wiring in `deps.ts`, reopening from the last save, the status field, the red bar and "Saved to GitHub" line, the private copy, ref cleanup. Nothing of this is reachable by a user, and `saveOut` unset keeps today's behaviour.
+The backstop when GitHub fails (private copy, then at most six hours past the limit with an email), the private copy and its download link, "stop anyway" after one more try, the status field, the red bar, the "Saved to GitHub" line and the corrected "your changes are lost" sentences, ref cleanup, the PGlite test (no PGlite in the repo; the reopen test runs on fakes). Nothing of this is reachable by a user, and `saveOut` unset keeps today's behaviour.
 
 ## Migration to apply before the switch (not applied)
 

@@ -47,6 +47,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/v1/cloud/sandbox/autosave",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/v1/hosts/reap",
       "schedule": "43 3 * * *"
     },

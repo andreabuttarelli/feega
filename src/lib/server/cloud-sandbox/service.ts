@@ -11,6 +11,8 @@ import { LeaseMove, leaseOf, warningIn } from './lease';
 import { DAY_WINDOW_MS, MAX_SESSION_MS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
+import type { SavedStore } from './autosave';
+import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
@@ -39,10 +41,12 @@ export type Deps = {
   region: string;
   baseSnapshotId?: string | null;
   saveOut?: (row: SandboxRow) => Promise<boolean>;
+  saved?: SavedStore;
+  github?: (orgId: string) => Promise<GithubSave | null>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
-export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; resumeSha?: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
 
 export enum Outcome {
   Refused = 'refused',
@@ -170,7 +174,9 @@ async function upgradeHost(deps: Deps, name: string): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
 }
 
-const brokeringOf = (deps: Deps, { githubToken, sha, project }: OpenInput): Brokering | null => (!deps.archive && githubToken && sha ? { token: githubToken, repo: project.repo, sha } : null);
+const fetchShaOf = ({ resumeSha, sha }: OpenInput): string | null => resumeSha ?? sha;
+
+const brokeringOf = (deps: Deps, input: OpenInput): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string } : null);
 
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
@@ -180,9 +186,9 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
   }
 
-  const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: input.sha as string }) } : null;
+  const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: fetchShaOf(input) as string }) } : null;
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: input.sha as string, hostPackage, appDir: input.appDir ?? null, archive })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, archive })], env, detached: true });
 }
 
 export enum Switched {

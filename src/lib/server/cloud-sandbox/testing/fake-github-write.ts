@@ -33,7 +33,7 @@ export function fakeGithub(defaultBranch = 'main'): FakeGithub {
     },
     baseTree: async (_repo, commit) => `tree-of-${commit}`,
     tree: async (_repo, base, entries) => (fake.trees.push({ base, entries }), `tree${fake.trees.length}`),
-    commit: async (_repo, made) => (fake.commits.push(made), `commit${fake.commits.length}`),
+    commit: async (_repo, made) => (fake.commits.push(made), `c0de${String(fake.commits.length).padStart(4, "0")}`),
     createRef: async (_repo, branch, sha) => {
       if (fake.refuse.create) {
         throw new GithubRefused(fake.refuse.create);

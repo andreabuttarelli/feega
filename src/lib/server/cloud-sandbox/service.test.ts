@@ -318,6 +318,16 @@ describe('opening a stopped sandbox', () => {
     expect(issued).toEqual([{ orgId: ORG, repo: 'acme/shop', sha: 'abc123' }]);
   });
 
+  it('reopens from the commit of the last save and keeps the original base for the diff', async () => {
+    const { deps, provider, store } = await asleep();
+
+    await openSandbox(deps, input({ sha: 'abc123', resumeSha: 'def456' }));
+
+    expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).toContain('tarball/def456');
+    expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).not.toContain('tarball/abc123');
+    expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
+  });
+
   it('removes what is left, then creates fresh from the base snapshot: nothing is resumed', async () => {
     const { deps, provider } = await asleep();
     deps.baseSnapshotId = 'snap_base';

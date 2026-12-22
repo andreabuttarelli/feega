@@ -47,7 +47,7 @@ function world() {
   const gh = fakeGithub();
   const store = memorySaved();
   const busy = new Set<string>();
-  const ctx = (nowMs: number): TickContext => ({ run: box.run, gh: { ...gh, baseEntries: async () => baseEntries() }, store, busy, nowMs, project: { id: 'p1', repo: 'acme/site', baseSha: 'base0', name: 'Shop front' } });
+  const ctx = (nowMs: number): TickContext => ({ run: box.run, gh: { ...gh, baseEntries: async () => baseEntries() }, store, busy, nowMs, project: { id: 'p1', orgId: 'org-1', repo: 'acme/site', baseSha: 'base0', name: 'Shop front' } });
   const baseEntries = () => Object.entries(BASE_FILES).map(([path, text]) => ({ path, mode: '100644', sha: shaOf(text) }));
 
   return { box, gh, store, busy, ctx };
