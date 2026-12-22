@@ -64,4 +64,10 @@ describe('orderDeck', () => {
     expect(orderDeck(cards, { agents: ['Mira'], kinds: [] }).map((c) => c.id)).toEqual(['c', 'b']);
     expect(orderDeck(cards, { agents: [], kinds: [CardKind.Problem] }).map((c) => c.id)).toEqual(['a', 'b']);
   });
+
+  it('puts an offer after what is broken and waiting', () => {
+    const deck = orderDeck([card('offer', CardKind.Offer, 1), card('work', CardKind.AgentWork, 2)]);
+
+    expect(deck.map((c) => c.id)).toEqual(['work', 'offer']);
+  });
 });

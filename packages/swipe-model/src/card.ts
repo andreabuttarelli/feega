@@ -5,8 +5,9 @@ export type FieldChange = { label: string; before: string; after: string };
 export type Preview =
   | { kind: CardKind.PageChange; route: string; routes: string[]; files: number }
   | { kind: CardKind.ContentChange; entry: string; fields: FieldChange[] }
-  | { kind: CardKind.AgentWork; summary: string; pages: string[]; files: number; checksPassed: number; checksTotal: number }
+  | { kind: CardKind.AgentWork; summary: string; pages: string[]; files: number; checks: { passed: number; total: number } | null }
   | { kind: CardKind.Problem; screen: string; broke: string; fix: string }
+  | { kind: CardKind.Offer; summary: string; findings: string[] }
   | { kind: CardKind.Outside; app: string; to: string; subject: string; body: string };
 
 export type SwipeCard = {

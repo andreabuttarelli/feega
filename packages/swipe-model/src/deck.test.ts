@@ -169,6 +169,14 @@ describe('undo', () => {
     expect(deck.canUndo()).toBe(true);
   });
 
+  it('cannot undo a yes that started an agent task', async () => {
+    const deck = new Deck([card('o', CardKind.Offer)], port());
+
+    deck.decide(Decision.Yes);
+
+    expect(await deck.undo()).toBe(UndoStep.CannotUndo);
+  });
+
   it('has nothing to undo at the start', async () => {
     expect(await new Deck([card('a')], port()).undo()).toBe(UndoStep.Nothing);
   });
