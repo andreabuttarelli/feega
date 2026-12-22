@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
+import { feegaHome } from '../feega-home';
 
 export type EditorEntry = { projectRoot: string; port: number; token: string; pid: number; lastActiveAt: number };
 
@@ -49,7 +49,7 @@ const isEntry = (value: unknown): value is EditorEntry => {
   return typeof e?.projectRoot === 'string' && typeof e.port === 'number' && typeof e.token === 'string' && typeof e.pid === 'number' && typeof e.lastActiveAt === 'number';
 };
 
-export function editorRegistry({ dir = join(homedir(), EDITORS_DIR), alive = pidAlive }: RegistryDeps = {}): EditorRegistry {
+export function editorRegistry({ dir = join(feegaHome(), EDITORS_DIR), alive = pidAlive }: RegistryDeps = {}): EditorRegistry {
   const fileOf = (entry: EditorEntry) => join(dir, `${entry.pid}-${entry.port}.json`);
 
   return {

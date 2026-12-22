@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Onboarding } from '../messages';
+import { feegaHome } from './feega-home';
 
 export type OnboardingStore = {
   read: () => Promise<Onboarding>;
@@ -11,7 +11,7 @@ export type OnboardingStore = {
 const GLOBAL_KEY = 'feegaInspect.onboarded';
 const ONBOARDING_FILE = join('.config', 'feega', 'onboarding.json');
 
-export const onboardingPath = (home: string = homedir()) => join(home, ONBOARDING_FILE);
+export const onboardingPath = (home: string = feegaHome()) => join(home, ONBOARDING_FILE);
 
 export const memoryOnboardingStore = (): OnboardingStore => {
   let seen = Onboarding.Pending;

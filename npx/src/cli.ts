@@ -3,6 +3,7 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
+import { feegaHome } from '../../inspect/src/host/feega-home';
 import { appsAt, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
 import { readyLine } from './ready-line';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
@@ -262,8 +263,8 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
   const abort = new AbortController();
   process.once('SIGINT', () => abort.abort());
   process.once('SIGTERM', () => abort.abort());
-  const files = hostFiles(homedir());
-  const key = await operatorKeyOf(process.env, keyStore(homedir()));
+  const files = hostFiles(feegaHome());
+  const key = await operatorKeyOf(process.env, keyStore(feegaHome()));
   const operated = key !== null && (args.relay !== undefined || (await files.read())?.selfHosted === true);
   const apiOf = (address: string, base: string) => (operated && key ? operatorApi({ key, relay: relayHostUrl(address) }) : hostApi(base, fetch));
 
@@ -397,10 +398,10 @@ async function main(): Promise<number> {
     return hostMain(args);
   }
   if (args.run === Run.Relay) {
-    const files = hostFiles(homedir());
+    const files = hostFiles(feegaHome());
     const localHostKey = async (sid: string) => ((await files.read())?.id === sid ? (await files.key()).publicKey : null);
 
-    return runRelayCommand({ args, env: process.env, store: keyStore(homedir()), say, localHostKey });
+    return runRelayCommand({ args, env: process.env, store: keyStore(feegaHome()), say, localHostKey });
   }
   if (args.run === Run.SignIn) {
     await offerCommand();

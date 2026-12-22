@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { answersOf, type Answers } from '../../../src/lib/onboarding/profile';
+import { feegaHome } from './feega-home';
 
 export type ProfileFile = { answers: Answers | null; asks: number; askedAt: number | null; synced: boolean };
 
@@ -12,7 +12,7 @@ export type ProfileStore = {
 
 const PROFILE_FILE = join('.feega', 'profile.json');
 
-export const profilePath = (home: string = homedir()) => join(home, PROFILE_FILE);
+export const profilePath = (home: string = feegaHome()) => join(home, PROFILE_FILE);
 
 export const emptyProfileFile = (): ProfileFile => ({ answers: null, asks: 0, askedAt: null, synced: false });
 

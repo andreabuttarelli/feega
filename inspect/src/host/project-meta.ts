@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { feegaHome } from './feega-home';
 
 const REPO_SALT = 'feega-repo-v1';
 const GITHUB_API = 'https://api.github.com/repos';
@@ -221,7 +221,7 @@ export const githubVisibility =
     }
   };
 
-export const fileVisibilityCache = (path: string = join(homedir(), VISIBILITY_FILE)): VisibilityCache => {
+export const fileVisibilityCache = (path: string = join(feegaHome(), VISIBILITY_FILE)): VisibilityCache => {
   const read = (): Record<string, string> => {
     try {
       return JSON.parse(readFileSync(path, 'utf8'));

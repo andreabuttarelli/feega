@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { homedir } from 'node:os';
+import { feegaHome } from '../../feega-home';
 import { join } from 'node:path';
 
 export const RUNS_DIR_ENV = 'FEEGA_RUNS_DIR';
@@ -12,7 +12,7 @@ const SHORT_SOCKET_DIR = '/tmp';
 
 export type RunFiles = { chat: string; dir: string; socket: string; log: string; meta: string; spec: string };
 
-export const runsDirOf = (env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string => env[RUNS_DIR_ENV] || join(home, '.feega', 'runs');
+export const runsDirOf = (env: NodeJS.ProcessEnv = process.env, home: string = feegaHome()): string => env[RUNS_DIR_ENV] || join(home, '.feega', 'runs');
 
 export const isChatId = (value: string): boolean => SAFE_CHAT.test(value);
 
