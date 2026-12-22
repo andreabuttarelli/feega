@@ -39,5 +39,6 @@ describe('hoursOf', () => {
   it('turns credits into machine hours with the server rate', () => {
     expect(hoursOf(costs.trialCredits, costs)).toBe(15);
     expect(hoursOf(1300, costs)).toBe(65);
+    expect(hoursOf(3250, costs)).toBe(162);
   });
 });
