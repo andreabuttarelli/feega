@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { reconcilePaidCheckouts, closeStaleHolds } = vi.hoisted(() => ({ reconcilePaidCheckouts: vi.fn(), closeStaleHolds: vi.fn() }));
+const { reconcilePaidCheckouts, closeStaleHolds, reconcilePlanInvoices } = vi.hoisted(() => ({ reconcilePaidCheckouts: vi.fn(), closeStaleHolds: vi.fn(), reconcilePlanInvoices: vi.fn() }));
 
 const query = (rows: unknown[]) => {
   const chain: Record<string, unknown> = {};
@@ -18,6 +18,7 @@ vi.mock('$lib/server/subscription/signals', () => ({ processSignals: async () =>
 vi.mock('$lib/server/subscription/signals-db', () => ({ signalEffects: () => ({}), signalStore: () => ({}) }));
 vi.mock('$lib/server/ai-credits/stale-holds', () => ({ closeStaleHolds: () => closeStaleHolds() }));
 vi.mock('$lib/server/ai-credits/paid-checkouts', () => ({ reconcilePaidCheckouts: () => reconcilePaidCheckouts() }));
+vi.mock('$lib/server/ai-credits/paid-plans', () => ({ reconcilePlanInvoices: () => reconcilePlanInvoices() }));
 
 import { GET } from './+server';
 
@@ -30,6 +31,7 @@ const run = () => {
 beforeEach(() => {
   vi.clearAllMocks();
   closeStaleHolds.mockResolvedValue({ settled: 0, released: 0, unbilledMillicredits: 0 });
+  reconcilePlanInvoices.mockResolvedValue({ checked: 0, granted: 0, revoked: 0 });
 });
 
 describe('the hourly reconcile', () => {
@@ -64,6 +66,23 @@ describe('the hourly reconcile', () => {
   it('shows red when the holds cannot be closed', async () => {
     reconcilePaidCheckouts.mockResolvedValue({ checked: 0, granted: 0 });
     closeStaleHolds.mockResolvedValue({ error: 'database down' });
+
+    expect((await run()).status).toBe(502);
+  });
+
+  it('grants the month of each credits subscription and says how many invoices it saw', async () => {
+    reconcilePaidCheckouts.mockResolvedValue({ checked: 0, granted: 0 });
+    reconcilePlanInvoices.mockResolvedValue({ checked: 3, granted: 2, revoked: 0 });
+
+    const response = await run();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ plans: { checked: 3, granted: 2, revoked: 0 } });
+  });
+
+  it('shows red when the monthly credits cannot be granted', async () => {
+    reconcilePaidCheckouts.mockResolvedValue({ checked: 0, granted: 0 });
+    reconcilePlanInvoices.mockResolvedValue({ error: 'stripe down' });
 
     expect((await run()).status).toBe(502);
   });

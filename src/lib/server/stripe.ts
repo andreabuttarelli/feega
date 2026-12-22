@@ -2,6 +2,7 @@ import { env } from '$env/dynamic/private';
 import Stripe from 'stripe';
 import { createAdminClient } from './supabase-admin';
 import { PLAN, PLAN_CURRENCY } from '$lib/credit-ladder';
+import { isAddOnLookupKey } from '$lib/credit-plans';
 import { CloudInterval, type CloudIntervalName } from '$lib/cloud-pricing';
 import { Currency, currencyOf } from '../../../packages/pricing/src/currency';
 import { cloudPriceFor } from './cloud-price-env';
@@ -173,10 +174,14 @@ export async function createSubscriptionCheckout(opts: {
   return session.url;
 }
 
-export async function hadSubscription(customerId: string): Promise<boolean> {
-  const { data } = await stripe().subscriptions.list({ customer: customerId, status: 'all', limit: 1 });
+const SUBSCRIPTION_PAGE = 100;
 
-  return data.length > 0;
+const isAddOn = (subscription: Stripe.Subscription): boolean => subscription.items.data.some((item) => isAddOnLookupKey(item.price.lookup_key));
+
+export async function hadSubscription(customerId: string): Promise<boolean> {
+  const { data } = await stripe().subscriptions.list({ customer: customerId, status: 'all', limit: SUBSCRIPTION_PAGE });
+
+  return data.some((subscription) => !isAddOn(subscription));
 }
 
 export async function createBillingPortalSession(opts: {

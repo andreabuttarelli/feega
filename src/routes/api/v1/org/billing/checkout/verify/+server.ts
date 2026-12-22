@@ -1,7 +1,9 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { openOrg } from '$lib/server/cli-auth';
-import { creditLedger } from '$lib/server/ai-credits/ledger-db';
+import { creditLedger, planLedger } from '$lib/server/ai-credits/ledger-db';
+import { planInvoices } from '$lib/server/ai-credits/plan-deps';
+import { verifyPlanCheckout } from '$lib/server/ai-credits/plan-invoices';
 import { verifyCheckout } from '$lib/server/ai-credits/checkout-credits';
 import { checkoutSource } from '$lib/server/ai-credits/stripe-checkouts';
 
@@ -21,7 +23,8 @@ export const POST: RequestHandler = async ({ request }) => {
 
   try {
     const { stripe } = await import('$lib/server/stripe');
-    const paid = await verifyCheckout(checkoutSource(stripe()), creditLedger(), { sessionId, orgId: call.orgId });
+    const checkout = { sessionId, orgId: call.orgId };
+    const paid = (await verifyCheckout(checkoutSource(stripe()), creditLedger(), checkout)) || (await verifyPlanCheckout(await planInvoices(), planLedger(), checkout));
 
     return json({ paid });
   } catch (e) {

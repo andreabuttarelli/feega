@@ -49,16 +49,20 @@ async function readMembers(db: SupabaseClient, userId: string): Promise<Membersh
   return all.data ?? [];
 }
 
+const SUBSCRIPTION_VIEWS = ['billing_subscriptions', 'billing_addon_subscriptions'] as const;
+
 async function cancelPlans(deps: AccountDeps, orgIds: string[]) {
   if (orgIds.length === 0) {
     return;
   }
-  const { data, error } = await (deps.db as unknown as SupabaseClient).from('billing_subscriptions').select('id').in('org_id', orgIds);
-  if (error) {
-    throw new Error(error.message);
-  }
-  for (const subscription of (data ?? []) as { id: string }[]) {
-    await deps.cancelAtPeriodEnd(subscription.id);
+  for (const view of SUBSCRIPTION_VIEWS) {
+    const { data, error } = await (deps.db as unknown as SupabaseClient).from(view).select('id').in('org_id', orgIds);
+    if (error) {
+      throw new Error(error.message);
+    }
+    for (const subscription of (data ?? []) as { id: string }[]) {
+      await deps.cancelAtPeriodEnd(subscription.id);
+    }
   }
 }
 

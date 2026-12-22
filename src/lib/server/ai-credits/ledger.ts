@@ -28,7 +28,7 @@ export type Ledger = {
   grantCheckout: (orgId: string, credits: number, checkoutId: string) => Promise<boolean>;
 };
 
-async function called(db: LedgerRpc, name: string, args: Record<string, unknown>): Promise<unknown> {
+export async function called(db: LedgerRpc, name: string, args: Record<string, unknown>): Promise<unknown> {
   const { data, error } = await db.rpc(name, args);
   if (error) {
     throw new Error(`${name}: ${error.message}`);
