@@ -30,6 +30,7 @@ canvas,video{display:block;width:100%;height:200px}
 <video id=video class=block muted autoplay playsinline></video>
 <canvas id=gl class=block width=300 height=100></canvas>
 <div id=rise class=block></div>
+<div id=late class=block></div>
 <div id=filler></div>
 <div id=end class=block></div>
 <script>
@@ -38,6 +39,7 @@ const s=document.createElement('canvas');s.width=300;s.height=100;const sc=s.get
 const paint=()=>{sc.fillStyle='#0000ff';sc.fillRect(0,0,300,100);requestAnimationFrame(paint)};paint();
 const v=document.getElementById('video');v.srcObject=s.captureStream(30);v.play();
 const g=document.getElementById('gl').getContext('webgl');g.clearColor(1,0,1,1);g.clear(g.COLOR_BUFFER_BIT);
+setTimeout(()=>{const d=document.createElement('div');d.style.cssText='height:200px;background:#00ffff';document.getElementById('late').appendChild(d)},300);
 </script>`;
 
 const ENTRY = `
@@ -63,7 +65,8 @@ const PLACES = [
   { name: 'video', y: 360, rgb: [0, 0, 255] },
   { name: 'webgl', y: 560, rgb: [255, 0, 255] },
   { name: 'animation on load', y: 760, rgb: [255, 136, 0] },
-  { name: 'past 10000 px', y: 11960, rgb: [255, 238, 0] }
+  { name: 'added after hydration', y: 960, rgb: [0, 255, 255] },
+  { name: 'past 10000 px', y: 12160, rgb: [255, 238, 0] }
 ];
 
 await build({ entryPoints: [join(DESKTOP, 'src/main/page-shot.ts')], outfile: join(WORK, 'page-shot.cjs'), bundle: true, platform: 'node', format: 'cjs', external: ['electron'], logLevel: 'error' });

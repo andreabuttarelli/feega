@@ -136,6 +136,16 @@ describe('capturing the whole document', () => {
     expect(drawn[0].options.style).toEqual({ width: '1440px' });
   });
 
+  it('reads the page without drawing it when only the numbers are wanted', async () => {
+    const win = tall(4200);
+    const { drawn, render } = renderer();
+
+    const shot = await captureFull(win, { full: true, bare: true, scale: 0.5, maxHeight: 15000 }, render);
+
+    expect(drawn).toEqual([]);
+    expect(shot).toMatchObject({ png: '', height: 4200, capped: false });
+  });
+
   it('lays the page out at the width left by the scrollbar, so centred sections stay centred', async () => {
     const win = tall(4200);
     Object.defineProperty(win.document.documentElement, 'clientWidth', { value: 1425, configurable: true });

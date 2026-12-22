@@ -135,7 +135,7 @@ export async function captureFull(win, request, render) {
   const document = doc.documentElement.scrollHeight;
   const height = Math.min(document, request.maxHeight);
   const options = { filter: cloneable, width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } };
-  const url = await withLoadingVideos(doc, () => render(doc.documentElement, options));
+  const url = request.bare ? '' : await withLoadingVideos(doc, () => render(doc.documentElement, options));
 
   return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };
 }

@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, type WebContents } from 'electron';
 
 export type PageShotAsk = { url: string; width: number; height: number; scale: number };
 
@@ -7,6 +7,40 @@ const MAX_EDGE_PX = 8000;
 const MAX_SCALE = 4;
 const SETTLE_TIMEOUT_MS = 20_000;
 const CDP_VERSION = '1.3';
+
+const NETWORK_IDLE_MAX_MS = 8000;
+
+function networkIdle(contents: WebContents): Promise<void> {
+  return new Promise((done) => {
+    const finish = () => (contents.debugger.removeListener('message', heard), clearTimeout(timer), done());
+    const heard = (_event: unknown, method: string, params: { name?: string }) => method === 'Page.lifecycleEvent' && params.name === 'networkIdle' && finish();
+    const timer = setTimeout(finish, NETWORK_IDLE_MAX_MS);
+    contents.debugger.on('message', heard);
+    void contents.debugger.sendCommand('Page.enable').then(() => contents.debugger.sendCommand('Page.setLifecycleEventsEnabled', { enabled: true })).catch(finish);
+  });
+}
+
+const QUIET_MS = 500;
+const QUIET_MAX_MS = 6000;
+
+const SETTLED_LOADED = `(async () => {
+  if (document.readyState !== 'complete') {
+    await new Promise((done) => addEventListener('load', done, { once: true }));
+  }
+  await new Promise((done) => {
+    let timer;
+    const finish = () => (observer.disconnect(), done());
+    const arm = () => (clearTimeout(timer), (timer = setTimeout(finish, ${QUIET_MS})));
+    const observer = new MutationObserver(arm);
+    observer.observe(document, { subtree: true, childList: true });
+    setTimeout(finish, ${QUIET_MAX_MS});
+    arm();
+  });
+  await document.fonts.ready;
+  await Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => null)));
+  await Promise.all([...document.images].map((image) => (image.complete ? null : image.decode().catch(() => null))));
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+})()`;
 
 const SETTLED = `(async () => {
   const deadline = Date.now() + ${SETTLE_TIMEOUT_MS};
@@ -95,7 +129,8 @@ export async function pageSnap({ url, width, height, scale, maxHeight, messages 
     const contents = window.webContents;
     contents.debugger.attach(CDP_VERSION);
     await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    await contents.executeJavaScript(SETTLED);
+    await networkIdle(contents);
+    await contents.executeJavaScript(SETTLED_LOADED);
     messages.length > 0 && (await contents.executeJavaScript(dressed(messages)));
     const whole = await contents.executeJavaScript('document.documentElement.scrollHeight');
     const shown = Math.min(Math.max(whole, height), maxHeight);

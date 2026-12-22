@@ -2424,3 +2424,7 @@ compare la pagina col testid dell'editor.
 ## The canvas stops while Feega photographs a page
 
 **Signal:** right after opening, or 1.5 s after a change, page tasks of 700 to 1200 ms and GPU flushes of 150 to 230 ms with `DoReadbackARGBImagePixels`. **Cause:** `domToPng` clones the page, reads back every `<canvas>` and draws a picture up to 15,000 px tall. **Move:** `calm.ts` is the one place that knows the hand is moving: `await calm.rest()` before anything heavy, `calm.run(work)` for what lands. Pictures, page probes, drift inspections and project reads use it.
+
+## A resting picture lacks what the live page has
+
+**Signal:** the picture of a page is missing an element the live page shows (the smiley in the landing title) on every device. **Cause:** the picture was taken before hydration, and a clone of the DOM cannot copy canvas, video or mid-animation elements anyway. **Move:** on desktop `pageSnap` takes the browser's own capture in a hidden window after `networkIdle`, a quiet DOM and finished animations. `desktop/test/page-snap.mts` checks a fixture with a fixed header, canvas, video, WebGL, an animation, an element added after load and a page past 10,000 px.

@@ -126,6 +126,8 @@ describe('capturer for a state', () => {
   });
 });
 
+import { fullShotOf } from './canvas-shot';
+
 describe('capturer with the browser own picture', () => {
   const real = { png: 'REAL', height: 5000, capped: false };
 
@@ -175,5 +177,16 @@ describe('capturer with the browser own picture', () => {
     await pause();
 
     expect((await done)?.url).toBe('data:p');
+  });
+
+  it('does not draw the clone when the browser gives the picture', async () => {
+    vi.useFakeTimers();
+    stage();
+
+    const done = capturer(BASE, () => [], async () => real)(job());
+    await pause();
+    await done;
+
+    expect(fullShotOf).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ bare: true }));
   });
 });
