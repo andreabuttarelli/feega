@@ -84,6 +84,9 @@ export function aiHeard(message: ViewMessage) {
     ai.listed = true;
   } else if (message.kind === ToView.AiChat) {
     const asked = message.request ? requests.get(message.request) : undefined;
+    if (message.request && !asked) {
+      return;
+    }
     message.request && requests.delete(message.request);
     const shown = asked ? [asked] : columns.filter((store) => store.chat === message.chat);
     shown.forEach((store) => snapshotInto(store, message));

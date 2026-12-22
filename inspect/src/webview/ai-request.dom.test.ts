@@ -53,4 +53,15 @@ describe('chat opens carry a request id', () => {
     expect(column.chat).toBe('chat-1');
     forget(column);
   });
+
+  it('a snapshot answering a request another client made leaves the chat on screen alone', () => {
+    aiHeard(snapshot('chat-on-screen'));
+    const column = chatState();
+
+    aiHeard(snapshot('chat-phone', 'phone-1'));
+
+    expect(ai.chat).toBe('chat-on-screen');
+    expect(column.chat).toBeNull();
+    forget(column);
+  });
 });
