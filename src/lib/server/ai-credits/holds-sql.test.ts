@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-const MIGRATIONS = ['20261220120000_feega_ai_credits.sql', '20261222120000_feega_ai_credit_holds.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
+const MIGRATIONS = ['20261220120000_feega_ai_credits.sql', '20261222130000_feega_ai_credit_holds.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
 const USER = '33333333-3333-4333-8333-333333333333';
