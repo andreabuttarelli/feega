@@ -766,7 +766,8 @@ export enum GitFix {
   SignIn = 'sign-in',
   Identity = 'identity',
   CopyInit = 'copy-init',
-  CopyRemote = 'copy-remote'
+  CopyRemote = 'copy-remote',
+  CloudSave = 'cloud-save'
 }
 
 export enum PrState {
@@ -777,7 +778,7 @@ export enum PrState {
 
 export type PrView = { state: PrState; number: number | null; url: string | null; base: string | null; files: string[] };
 
-export type GitView = { state: GitState; branch: string | null; upstream: string | null; remote: string | null; ahead: number; behind: number; feega: string[]; others: string[]; message: string; open: boolean; host: GitHost };
+export type GitView = { state: GitState; branch: string | null; upstream: string | null; remote: string | null; ahead: number; behind: number; feega: string[]; others: string[]; message: string; open: boolean; host: GitHost; cloud?: string | null };
 
 export enum BranchOutcome {
   Done = 'done',
@@ -904,7 +905,7 @@ export enum AdapterState {
   Failed = 'failed'
 }
 
-export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string };
+export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string };
 
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 

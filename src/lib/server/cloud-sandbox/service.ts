@@ -14,6 +14,8 @@ import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import type { SavedStore } from './autosave';
 import type { Alert } from './backstop';
+import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
+import type { Cleaning } from './clean-saved';
 import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
@@ -46,6 +48,8 @@ export type Deps = {
   saveOut?: (row: SandboxRow) => Promise<boolean>;
   saved?: SavedStore;
   copies?: CopyStore;
+  cleaning?: Cleaning;
+  installUrl?: (orgId: string) => Promise<string | null>;
   alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
   github?: (orgId: string) => Promise<GithubSave | null>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
@@ -86,7 +90,7 @@ export enum Readiness {
   NoApp = 'ready-no-app'
 }
 
-export type Status = { state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null };
+export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -445,7 +449,7 @@ async function savedOut(deps: Deps, row: SandboxRow, cause: StopCause): Promise<
   return mode === SaveMode.Once || saved;
 }
 
-async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
+export async function unsavedOf(deps: Deps, row: SandboxRow): Promise<number> {
   try {
     const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', changesProbe()] });
 
@@ -596,10 +600,30 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   return (await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs })) ?? row;
 }
 
+async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
+  const saved = await deps.saved?.get(row.projectId);
+  if (!saved) {
+    return null;
+  }
+
+  const visible = saved.visible;
+
+  return {
+    linkUrl: visible ? `https://github.com/${row.repo}/tree/${visible.branch}` : null,
+    pullUrl: visible?.pullUrl ?? null,
+    savedAtMs: saved.autosave.savedAtMs,
+    failures: saved.autosave.failures,
+    error: saved.lastError,
+    copyUntilMs: saved.copy?.expiresAtMs ?? null,
+    hasCopy: Boolean(saved.copy),
+    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId)) ?? null) : null
+  };
+}
+
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
@@ -611,7 +635,7 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
   const app = running ? await readApp(deps, row) : null;
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS };
+  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

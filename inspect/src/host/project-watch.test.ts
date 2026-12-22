@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { writeAll } from './atomic-write-all';
 import { watchProject, type Batch } from './project-watch';
 
 const DEBOUNCE_MS = 60;
@@ -69,6 +70,21 @@ describe('watchProject', () => {
 
     expect(batches.flatMap((b) => b.content)).toContain('src/Card.svelte');
     expect(structureOf(batches)).not.toContain('src/Card.svelte');
+  });
+
+  it('sees one change for the file, none for the temporary file of an atomic write', async () => {
+    const { root, batches } = await watched({ 'src/Card.svelte': '<div />', 'src/Tile.svelte': '<p />' });
+
+    await writeAll([
+      { full: join(root, 'src/Card.svelte'), text: '<div>edited</div>' },
+      { full: join(root, 'src/Tile.svelte'), text: '<p>edited</p>' }
+    ]);
+    await pause(SETTLE_MS);
+
+    const heard = [...batches.flatMap((b) => b.content), ...structureOf(batches)];
+    expect(heard.filter((path) => path.includes('feega-tmp'))).toEqual([]);
+    expect(heard.filter((path) => path === 'src/Card.svelte')).toHaveLength(1);
+    expect(heard.filter((path) => path === 'src/Tile.svelte')).toHaveLength(1);
   });
 
   it('answers many quick writes with one batch', async () => {

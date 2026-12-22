@@ -1,7 +1,7 @@
 import { APP_DIR, GENERATED_DIRS } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { GithubSave } from './github-write';
-import { AUTOSAVE_REF_PREFIX, type Entry } from './save-out';
+import { AUTOSAVE_REF_PREFIX, GithubRefused, type Entry } from './save-out';
 import { holdBack, type Held } from './secrets';
 
 export const QUIET_MS = 60_000;
@@ -39,11 +39,15 @@ export type SavedWork = {
   held: Held[];
   lastError: string | null;
   visible?: { branch: string; sha: string; pullUrl: string | null } | null;
-  copy?: { path: string; expiresAtMs: number } | null;
+  copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
 };
 
-export type SavedStore = { get: (projectId: string) => Promise<SavedWork | null>; put: (projectId: string, saved: SavedWork) => Promise<void> };
+export type SavedStore = {
+  get: (projectId: string) => Promise<SavedWork | null>;
+  put: (projectId: string, saved: SavedWork) => Promise<void>;
+  list: () => Promise<{ projectId: string; repo: string; saved: SavedWork }[]>;
+};
 
 export type TickContext = {
   run: Run;
@@ -90,7 +94,7 @@ export const resumeShaOf = (saved: SavedWork | null, fallback: string): string =
 export function memorySaved(): SavedStore {
   const held = new Map<string, SavedWork>();
 
-  return { get: async (id) => held.get(id) ?? null, put: async (id, value) => void held.set(id, value) };
+  return { get: async (id) => held.get(id) ?? null, put: async (id, value) => void held.set(id, value), list: async () => [] };
 }
 
 async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork | null): Promise<SavedWork> {
@@ -131,7 +135,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     try {
       await store.put(project.id, await write(ctx, state, tree, previous));
     } catch (error) {
-      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof Error ? error.message : 'save failed' });
+      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof GithubRefused ? error.refusal : error instanceof Error ? error.message : 'save failed' });
     }
 
     return Verdict.Save;

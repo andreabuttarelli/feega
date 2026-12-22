@@ -1,5 +1,5 @@
 import { PICTURE_DATA } from './test-picture';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { emptyFlowLayout } from './flow-layout-file';
 import { FlowAudience, StepKind, newNote, serializeFlow, type Flow } from './flow-record';
 
 const flow: Flow = { name: 'F', slug: 'f', start: '/', viewport: { w: 1280, h: 800 }, steps: [{ url: '/', kind: StepKind.Click, label: "Click 'a'", src: null, box: null, image: 'f/01.webp' }] };
+const OPENING_BUDGET_BYTES = 256 * 1024;
 let root = '';
 afterEach(() => rm(root, { recursive: true, force: true }));
 
@@ -125,3 +126,47 @@ describe('flowsHost', () => {
     expect(posted).toEqual([]);
   });
 });
+
+describe('flowsHost at opening', () => {
+  const written = async () => {
+    await mkdir(join(root, '.feega', 'flows'), { recursive: true });
+    await writeFile(join(root, '.feega', 'flows', 'f.json'), serializeFlow({ ...flow, steps: [{ ...flow.steps[0], image: '' }] }));
+  };
+  const flowsOnly = (posted: ViewMessage[]) => posted.filter((m) => m.kind === ToView.Flows);
+
+  it('posts nothing when the flows have not changed', async () => {
+    const { host: h, posted } = await host();
+    await written();
+
+    await h.show();
+    await h.showChanged();
+    await h.showChanged();
+
+    expect(flowsOnly(posted)).toHaveLength(1);
+  });
+
+  it('writes nothing in the project and posts a small message', async () => {
+    const { host: h, posted } = await host();
+    await written();
+    const before = await readFile(join(root, '.feega', 'flows', 'f.json'), 'utf8');
+
+    await h.show();
+
+    expect(await readdir(join(root, '.feega', 'flows'))).toEqual(['f.json']);
+    expect(await readFile(join(root, '.feega', 'flows', 'f.json'), 'utf8')).toBe(before);
+    expect(JSON.stringify(posted[0]).length).toBeLessThan(OPENING_BUDGET_BYTES);
+  });
+
+  it('leaves the files of landing/ byte for byte as committed', async () => {
+    const { host: h } = await host();
+    await cp(join(__dirname, '../../../landing/.feega'), join(root, '.feega'), { recursive: true });
+    const snapshot = async () => Object.fromEntries(await Promise.all((await readdir(join(root, '.feega'), { recursive: true })).map(async (name) => [name, (await readFile(join(root, '.feega', name)).catch(() => null))?.toString('base64') ?? null])));
+    const before = await snapshot();
+
+    await h.show();
+    await h.showChanged();
+
+    expect(await snapshot()).toEqual(before);
+  });
+});
+

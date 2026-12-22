@@ -56,7 +56,7 @@ describe('billing page, Feega credits', () => {
 
     expect(body).toContain('data-testid="credits-out"');
     expect(body).toContain('Your credits are out');
-    expect(body).toContain('15:30');
+    expect(body).toContain('15:30 UTC');
     expect(body).toContain('Top up');
     expect(body).not.toContain('Almost out');
   });

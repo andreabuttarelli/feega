@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Action, Phase, backoffMs, bootOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply } from './sandbox-view';
+import { Action, Phase, backoffMs, bootOf, branchOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply } from './sandbox-view';
 
 const member = true;
 const reply = (status: number, body: Record<string, unknown> = {}): Reply => ({ status, body });
@@ -357,7 +357,7 @@ describe('what the person is told when the credits run out', () => {
     const text = creditsNoticeOf({ state: 'running', creditsOutUntilMs: UNTIL, nowMs: UNTIL - 60_000 });
 
     expect(text).toContain('Your credits are out');
-    expect(text).toContain('15:30 UTC');
+    expect(text).toMatch(/stays on until (tomorrow at )?\d{2}:\d{2},/);
     expect(text).toContain('top up');
   });
 
@@ -366,6 +366,18 @@ describe('what the person is told when the credits run out', () => {
 
     expect(text).toContain('not saved');
     expect(text).toContain('stays on');
+  });
+
+  it('says where the work is when it was saved to a branch', () => {
+    const text = creditsNoticeOf({ state: 'running', creditsOutUntilMs: UNTIL, nowMs: UNTIL - 60_000, savedBranch: 'feega/shop-1a2b' });
+
+    expect(text).toContain('Your work is on feega/shop-1a2b.');
+  });
+
+  it('reads the branch from the link to it', () => {
+    expect(branchOf('https://github.com/acme/shop/tree/feega/shop-1a2b')).toBe('feega/shop-1a2b');
+    expect(branchOf(null)).toBeNull();
+    expect(branchOf('https://github.com/acme/shop')).toBeNull();
   });
 
   it('says nothing about a machine that is not running', () => {

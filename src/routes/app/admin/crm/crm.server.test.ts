@@ -26,8 +26,8 @@ const detail = await import('./contacts/[id]/+page.server');
 const pipeline = await import('./pipeline/+page.server');
 const csvImport = await import('./import/+page.server');
 
-type User = { id: string; email: string };
-const BOSS: User = { id: 'u1', email: 'boss@feega.app' };
+type User = { id: string; email: string; email_confirmed_at?: string };
+const BOSS: User = { id: 'u1', email: 'boss@feega.app', email_confirmed_at: '2026-01-01T00:00:00Z' };
 const STRANGER: User = { id: 'u2', email: 'x@y.com' };
 const locals = (user: User | null) => ({ safeGetSession: async () => ({ session: user ? {} : null, user }) });
 const formOf = (entries: Record<string, string | File>) => {

@@ -826,6 +826,12 @@
         {#each refusals as message (message)}<p class="refusal">{message}</p>{/each}
       </div>
     {/if}
+    {#if feegaCredits?.notice}
+      <div class="block low" role="status" data-testid="ai-credits-machines">
+        <p>{feegaCredits.notice}</p>
+        <button type="button" class="buy-credits" data-testid="ai-buy-credits-machines" onclick={() => openOffer(offers[0].url)}>{offers[0].label}</button>
+      </div>
+    {/if}
     {#if feegaCredits?.level === CreditsLevel.Low}
       <div class="block low" role="status" data-testid="ai-credits-low">
         <p>Low on Feega credits: {ai.credits?.balance.toLocaleString('en-US')} left.</p>

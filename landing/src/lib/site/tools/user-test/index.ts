@@ -66,7 +66,7 @@ export type RunPlace = { readonly title: string; readonly body: string; readonly
 export const USER_TEST_PLACES: readonly RunPlace[] = [
   { title: 'on your computer', body: 'Your developer runs it with their coding assistant.', status: PlaceStatus.Works, note: 'It uses their own assistant plan, nothing extra to pay Feega.' },
   { title: 'from your phone or browser', body: 'Start it from Claude on the web or mobile.', status: PlaceStatus.Soon, note: 'We have not verified this yet, so we do not promise it.' },
-  { title: 'feega cloud', body: 'Open your site in the browser and test it there, with nothing installed.', status: PlaceStatus.Invite, note: 'Invite only today.' }
+  { title: 'feega cloud', body: 'Open your site in the browser and test it there, with nothing installed.', status: PlaceStatus.Works, note: 'Open to everyone with a Feega account.' }
 ];
 
 export const USER_TEST_PROOF = {

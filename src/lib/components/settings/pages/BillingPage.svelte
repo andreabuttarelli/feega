@@ -152,7 +152,7 @@
 {:else}
 <div class="billing" data-testid="billing-page" data-plan={data.plan}>
   {#if data.creditsOff && !data.credits}
-    <div data-testid="credits-off"><Notice>{$_('app.settings.billing.cpOff')}</Notice></div>
+    <p class="off" data-testid="credits-off">{$_('app.settings.billing.cpOff')}</p>
   {/if}
   {#if data.credits}
     <button type="button" class="link" onclick={() => (showPro = false)} data-testid="billing-back">{$_('app.settings.billing.cpBack')}</button>
@@ -380,6 +380,38 @@
 {/if}
 
 <style>
+  :global(:root[data-theme='light']) .billing {
+    --sx-bg: #fff;
+    --sx-ink: #141312;
+    --sx-ink-2: #5c5953;
+    --sx-ink-3: #74716a;
+    --sx-line: #e3e0da;
+    --sx-line-strong: #bdb9b1;
+    --sx-tint-grey: #f1efeb;
+    --sx-grey-1: #f1efeb;
+    --sx-hover: rgb(0 0 0 / 0.05);
+    --sx-pill: rgb(0 0 0 / 0.07);
+  }
+
+  @media (prefers-color-scheme: light) {
+    :global(:root:not([data-theme='dark'])) .billing {
+      --sx-bg: #fff;
+      --sx-ink: #141312;
+      --sx-ink-2: #5c5953;
+      --sx-ink-3: #74716a;
+      --sx-line: #e3e0da;
+      --sx-line-strong: #bdb9b1;
+      --sx-tint-grey: #f1efeb;
+      --sx-grey-1: #f1efeb;
+      --sx-hover: rgb(0 0 0 / 0.05);
+      --sx-pill: rgb(0 0 0 / 0.07);
+    }
+  }
+
+  .off {
+    color: var(--sx-ink-2);
+  }
+
   .billing {
     display: flex;
     flex-direction: column;

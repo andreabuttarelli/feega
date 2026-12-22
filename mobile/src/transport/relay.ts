@@ -5,7 +5,7 @@ export enum HostKind {
   Cloud = 'cloud'
 }
 
-export type Host = { id: string; name: string; kind: HostKind; online: boolean; projectId: string | null };
+export type Host = { id: string; name: string; kind: HostKind; online: boolean; projectId: string | null; lastSeenAt: string | null; platform: string | null };
 
 export type PhoneTarget = { auth: PhoneAuth; done: (authed: Authed, url: string) => void };
 
@@ -13,7 +13,7 @@ export type SocketTarget = { url: string; alternates?: string[]; headers?: Recor
 
 type Reply = { ok: boolean; status: number; headers: Headers; json: () => Promise<any> };
 
-export type Send = (url: string, init: { method?: string; headers: Record<string, string>; redirect?: 'manual' }) => Promise<Reply>;
+export type Send = (url: string, init: { method?: string; headers: Record<string, string>; redirect?: 'manual'; body?: string }) => Promise<Reply>;
 
 export type Api = { base: string; token: string; send: Send };
 
@@ -31,7 +31,7 @@ export async function listHosts(api: Api): Promise<Host[]> {
   const reply = await api.send(`${api.base}/api/v1/hosts`, { method: 'GET', headers: authorized(api) });
   const { machines } = await reply.json();
 
-  return machines.map((row: any) => ({ id: row.id, name: row.name, kind: HOST_KIND[row.kind] ?? HostKind.Own, online: row.online, projectId: row.projectId ?? null }));
+  return machines.map((row: any) => ({ id: row.id, name: row.name, kind: HOST_KIND[row.kind] ?? HostKind.Own, online: row.online, projectId: row.projectId ?? null, lastSeenAt: row.lastSeenAt ?? null, platform: row.platform ?? null }));
 }
 
 export async function attachHost(api: Api, id: string): Promise<{ url: string; ownerGrant: string | null }> {

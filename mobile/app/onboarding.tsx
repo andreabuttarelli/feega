@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../src/app-state';
@@ -63,6 +64,8 @@ function Connect() {
 
 function Onboarding() {
   const { finishOnboarding } = useApp();
+  const router = useRouter();
+  const finish = () => void finishOnboarding().then(() => router.replace('/'));
   const [step, setStep] = useState(0);
   const [items, setItems] = useState<Item[]>([]);
   const [proposal, setProposal] = useState<Proposal>();
@@ -92,8 +95,8 @@ function Onboarding() {
         <Text style={styles.body}>{current.body}</Text>
       </View>
       <View style={styles.actions}>
-        <Button label={last ? 'Sign in' : 'Next'} look={ButtonLook.Primary} onPress={() => (last ? void finishOnboarding() : setStep(step + 1))} />
-        <Button label="Skip" look={ButtonLook.Link} onPress={() => void finishOnboarding()} />
+        <Button label={last ? 'Sign in' : 'Next'} look={ButtonLook.Primary} onPress={() => (last ? finish() : setStep(step + 1))} />
+        <Button label="Skip" look={ButtonLook.Link} onPress={finish} />
       </View>
     </View>
   );

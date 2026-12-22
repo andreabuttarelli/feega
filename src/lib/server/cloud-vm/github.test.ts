@@ -320,3 +320,12 @@ test('startHistory replaces the auto commit with one root commit', async () => {
   assert.deepEqual(body('/git/commits'), { message: 'Initial commit', tree: 't1', parents: [] });
   assert.deepEqual(body('/git/refs/heads/main'), { sha: 'c1', force: true });
 });
+
+test('installation pages are the html_url GitHub returns, so an org installation points at its org', async () => {
+  const { send } = recorder([['/user/installations?', { total_count: 2, installations: [{ id: 7, html_url: 'https://github.com/settings/installations/7' }, { id: 9, html_url: 'https://github.com/organizations/acme/settings/installations/9' }] }]]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).installationPages(), [
+    { id: 7, url: 'https://github.com/settings/installations/7' },
+    { id: 9, url: 'https://github.com/organizations/acme/settings/installations/9' }
+  ]);
+});

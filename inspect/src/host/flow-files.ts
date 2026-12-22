@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join, normalize, sep } from 'node:path';
+import { plainName } from './plain-name';
 import { writeAtomic } from './settings-safe/atomic-write';
 import { pictureFault } from './picture-check';
 import { flowLayoutFile, parseFlowLayout, serializeFlowLayout, type FlowLayout } from './flow-layout-file';
@@ -33,7 +34,7 @@ export async function saveFlow(root: string, flow: Flow, images: FlowImage[]): P
   for (const image of images) {
     await write(insideFlows(root, image.path), Buffer.from(image.data.replace(DATA_URL, ''), 'base64'));
   }
-  await write(join(root, flowFile(flow.slug)), serializeFlow(flow));
+  await write(join(root, flowFile(plainName(flow.slug))), serializeFlow(flow));
 }
 
 async function readText(file: string): Promise<string | null> {

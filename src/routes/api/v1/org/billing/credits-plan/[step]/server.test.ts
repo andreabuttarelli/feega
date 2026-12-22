@@ -9,14 +9,12 @@ const mocks = vi.hoisted(() => ({
   cancelPlan: vi.fn(),
   resumePlan: vi.fn(),
   ensureOrgCustomer: vi.fn(),
-  customerCurrency: vi.fn(),
-  storePlanActive: vi.fn()
+  customerCurrency: vi.fn()
 }));
 
 vi.mock('$lib/server/cli-auth', () => ({ openOrg: vi.fn(), checkApiKeyWriteAccess: vi.fn(() => undefined) }));
 vi.mock('$lib/server/org-billing', () => ({ mayBill: mocks.mayBill, orgBillingById: mocks.orgBillingById }));
 vi.mock('$lib/server/ai-credits/proxy-env', () => ({ offered: () => mocks.offered, notOffered: () => Response.json({ error: 'not_found' }, { status: 404 }) }));
-vi.mock('$lib/server/ai-credits/store-plan', () => ({ storePlanActive: mocks.storePlanActive }));
 vi.mock('$lib/server/ai-credits/plan-deps', () => ({ planDeps: async () => ({}) }));
 vi.mock('$lib/server/ai-credits/plan-subscription', async (original) => ({
   ...(await original<object>()),
@@ -48,20 +46,6 @@ beforeEach(() => {
   mocks.orgBillingById.mockResolvedValue({ orgId: 'org-1', orgName: 'Acme', customerId: 'cus_1', subscriptionId: 'sub_pro' });
   mocks.ensureOrgCustomer.mockResolvedValue('cus_1');
   mocks.customerCurrency.mockResolvedValue(null);
-  mocks.storePlanActive.mockResolvedValue(false);
-});
-
-describe('POST /api/v1/org/billing/credits-plan for a team with a plan bought in the app', () => {
-  it.each(['subscribe', 'change'])('refuses %s with managed_in_store and starts nothing', async (step) => {
-    mocks.storePlanActive.mockResolvedValue(true);
-
-    const { response, body } = await call(step);
-
-    expect(response.status).toBe(409);
-    expect(body.error).toBe('managed_in_store');
-    expect(mocks.startPlan).not.toHaveBeenCalled();
-    expect(mocks.changePlan).not.toHaveBeenCalled();
-  });
 });
 
 describe('POST /api/v1/org/billing/credits-plan/subscribe', () => {

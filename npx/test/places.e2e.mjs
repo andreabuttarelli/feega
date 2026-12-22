@@ -16,10 +16,11 @@ const READY_MS = 120_000;
 const SETTLE_MS = Number(process.env.PLACES_SETTLE_MS ?? 700);
 const WIDTHS = [1440, 1024];
 const HEIGHT = 900;
-const SCHEMES = ['dark', 'light'];
 const PLACES = ['design', 'flows', 'boards', 'design-system', 'data'];
 const LIVE_STATES = ['content', 'empty'];
 const RELOAD_ONLY = process.env.PLACES_RELOAD_ONLY === '1';
+const SHOTS_ONLY = process.env.PLACES_SHOTS_ONLY === '1';
+const SKIP_CLICKS = RELOAD_ONLY || SHOTS_ONLY;
 const LATE_MS = 3000;
 const SAVE_MS = Number(process.env.PLACES_SAVE_MS ?? 2500);
 
@@ -55,6 +56,7 @@ function started(app, port, home) {
   return new Promise((resolveUrl, reject) => {
     const timer = setTimeout(() => reject(new Error('the editor did not start')), READY_MS);
     cli.stdout.on('data', (data) => {
+      process.env.PLACES_PROBE && /optimi|reload|Re-bundling|✨/i.test(String(data)) && console.log('CLI:', String(data).trim().slice(0, 200));
       const url = /editor ready on (\S+)/.exec(String(data))?.[1];
       url && (clearTimeout(timer), resolveUrl({ cli, url }));
     });
@@ -94,6 +96,7 @@ async function expectAt(page, label, place, state, early = false) {
   check(facts.flowsList === (place === 'flows'), `${label}: flows list ${facts.flowsList}`);
   check(facts.boardsList === (place === 'boards'), `${label}: boards list ${facts.boardsList}`);
   place === 'flows' && check((early || facts.map) && !facts.paged, `${label}: the flow map`);
+  (place === 'flows' || place === 'boards') && !early && check(await page.evaluate(() => document.querySelector('[data-testid=right-bar]')?.classList.contains('closed') ?? false) === true, `${label}: right bar closed with nothing selected`);
   place === 'design' && check(facts.paged && !facts.board, `${label}: the editor page`);
 }
 
@@ -116,8 +119,17 @@ async function proof(state, index) {
     await skipOnboarding(page);
     await page.waitForTimeout(3000);
     await skipOnboarding(page);
+    if (process.env.PLACES_PROBE) {
+      await page.waitForTimeout(8000);
+      console.log(errors.length ? `first load: ${errors.length} error(s)` : 'first load: no page error');
+      errors.length = 0;
+      await page.reload();
+      await page.waitForTimeout(8000);
+      console.log(errors.length ? `warm reload: ${errors.length} error(s)` : 'warm reload: no page error');
+      return;
+    }
 
-    for (const from of RELOAD_ONLY ? [] : PLACES) {
+    for (const from of SKIP_CLICKS ? [] : PLACES) {
       for (const to of PLACES) {
         if (from === to) {
           continue;
@@ -128,7 +140,7 @@ async function proof(state, index) {
       }
     }
 
-    for (const place of RELOAD_ONLY ? [] : PLACES) {
+    for (const place of SKIP_CLICKS ? [] : PLACES) {
       await goTo(page, place);
       await tap(page, '[data-testid=flows-mode]');
       await tap(page, `[data-testid=${place}-mode]`);
@@ -137,7 +149,7 @@ async function proof(state, index) {
       await expectAt(page, `${state}: quick clicks ending on ${place}`, place, state);
     }
 
-    for (const place of PLACES) {
+    for (const place of SHOTS_ONLY ? [] : PLACES) {
       await goTo(page, place);
       await page.waitForTimeout(SAVE_MS);
       await page.reload();
@@ -148,19 +160,16 @@ async function proof(state, index) {
       await expectAt(page, `${state}: reload on ${place} (loaded)`, place, state);
     }
 
-    check(errors.length === 0, `${state}: no page error (${(errors[0] ?? 'none').split('\n').slice(0, 4).join(' | ')})`);
+    check(errors.length === 0, `${state}: no page error (${(errors[0] ?? 'none').split('\n').slice(0, 14).join(' | ')})`);
 
     if (SHOTS && !RELOAD_ONLY) {
       mkdirSync(SHOTS, { recursive: true });
-      for (const scheme of SCHEMES) {
-        for (const width of WIDTHS) {
-          await page.emulateMedia({ colorScheme: scheme });
-          await page.setViewportSize({ width, height: HEIGHT });
-          for (const place of ['flows', 'boards']) {
-            await goTo(page, place);
-            await page.waitForTimeout(1500);
-            await page.screenshot({ path: join(SHOTS, `${place}-${state}-${scheme}-${width}.png`) });
-          }
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: HEIGHT });
+        for (const place of ['flows', 'boards']) {
+          await goTo(page, place);
+          await page.waitForTimeout(1500);
+          await page.screenshot({ path: join(SHOTS, `${place}-${state}-${width}.png`) });
         }
       }
     }

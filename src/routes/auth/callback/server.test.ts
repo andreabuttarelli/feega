@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isRedirect } from '@sveltejs/kit';
 
 const exchangeCodeForSession = vi.fn();
 const landingPath = vi.fn(async () => '/p/proj1/c/canvas1');
+const updateUserById = vi.fn(async (_id: string, _attrs: object) => ({ error: null }));
+
+vi.mock('$lib/server/supabase-admin', () => ({ createAdminClient: () => ({ auth: { admin: { updateUserById } } }) }));
 
 vi.mock('$lib/server/tenancy/landing', async (orig) => ({ ...(await orig<object>()), landingPath }));
 
@@ -28,6 +31,8 @@ async function redirectFor(query: string, db: unknown = null) {
 }
 
 describe('OAuth callback', () => {
+  beforeEach(() => updateUserById.mockClear());
+
   it('returns to login with an error when code exchange fails', async () => {
     exchangeCodeForSession.mockResolvedValue({ error: new Error('code expired') });
 
@@ -71,6 +76,27 @@ describe('OAuth callback', () => {
       status: 303,
       location: '/app/cloud/open?repo=a/b'
     });
+  });
+
+  it('drops the old password when a provider is linked to an account never proven by its owner', async () => {
+    const identities = [{ provider: 'email' }, { provider: 'google' }];
+    exchangeCodeForSession.mockResolvedValue({ data: { user: { id: 'u1', confirmation_sent_at: null, app_metadata: {}, identities } }, error: null });
+
+    await redirectFor('?code=ok', DB);
+
+    expect(updateUserById).toHaveBeenCalledWith('u1', {
+      password: expect.stringMatching(/.{32,}/),
+      app_metadata: { email_proven_at: expect.any(Number) }
+    });
+  });
+
+  it('keeps the password of an account whose owner proved the address', async () => {
+    const identities = [{ provider: 'email' }, { provider: 'google' }];
+    exchangeCodeForSession.mockResolvedValue({ data: { user: { id: 'u1', confirmation_sent_at: '2026-12-01T10:00:00Z', app_metadata: {}, identities } }, error: null });
+
+    await redirectFor('?code=ok', DB);
+
+    expect(updateUserById).not.toHaveBeenCalled();
   });
 
   it('ignores a next that leaves the site', async () => {

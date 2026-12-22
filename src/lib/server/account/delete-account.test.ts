@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { viewDb } from '$lib/server/testing/view-db';
-import { DeletionOutcome, deleteAccountWith } from './delete-account';
+import { CancelResult, DeletionOutcome, deleteAccountWith } from './delete-account';
 
 const USER = 'user-1';
 const ORG = 'org-1';
@@ -12,7 +12,7 @@ const tables = () => ({
 });
 
 const run = async (data: ReturnType<typeof tables>) => {
-  const cancelAtPeriodEnd = vi.fn(async (_id: string) => undefined);
+  const cancelAtPeriodEnd = vi.fn(async (_id: string) => CancelResult.Cancelled);
   const db = viewDb(data, () => ({ data: { status: 'deleted' }, error: null }));
   const result = await deleteAccountWith({ db, removePrefix: async () => undefined, cancelAtPeriodEnd }, USER);
 

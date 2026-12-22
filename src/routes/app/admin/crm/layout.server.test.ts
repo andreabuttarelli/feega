@@ -13,7 +13,7 @@ vi.mock('$env/dynamic/private', () => ({
 
 const { load } = await import('./+layout.server');
 
-const run = (user: { email: string } | null) => (load as any)({ locals: { safeGetSession: async () => ({ session: user ? {} : null, user }) } });
+const run = (user: { email: string; email_confirmed_at?: string } | null) => (load as any)({ locals: { safeGetSession: async () => ({ session: user ? {} : null, user }) } });
 
 beforeEach(() => {
   adminEmails.value = 'boss@feega.app';
@@ -21,7 +21,7 @@ beforeEach(() => {
 
 describe('crm layout', () => {
   it('lets an admin through', async () => {
-    await expect(run({ email: 'Boss@Feega.app' })).resolves.toBeDefined();
+    await expect(run({ email: 'Boss@Feega.app', email_confirmed_at: '2026-01-01T00:00:00Z' })).resolves.toBeDefined();
   });
 
   it('answers 404 to a signed-in user who is not an admin', async () => {
@@ -31,7 +31,7 @@ describe('crm layout', () => {
   it('answers 404 to everyone when no allowlist is set', async () => {
     adminEmails.value = undefined;
 
-    expect(isHttpError(await run({ email: 'boss@feega.app' }).catch((e: unknown) => e), 404)).toBe(true);
+    expect(isHttpError(await run({ email: 'boss@feega.app', email_confirmed_at: '2026-01-01T00:00:00Z' }).catch((e: unknown) => e), 404)).toBe(true);
   });
 
   it('sends a signed-out visitor to login', async () => {

@@ -4,8 +4,10 @@ const createUser = vi.fn(async (_args: object) => ({ error: null }));
 const generateLink = vi.fn(async (_args: object) => ({ data: null, error: null }));
 const signInWithPassword = vi.fn(async (_args: object) => ({ error: null }));
 const privateEnv: Record<string, string> = {};
+const publicEnv: Record<string, string> = {};
 
 vi.mock('$env/dynamic/private', () => ({ env: privateEnv }));
+vi.mock('$env/dynamic/public', () => ({ env: publicEnv }));
 vi.mock('$lib/server/supabase-admin', () => ({
   createAdminClient: () => ({ auth: { admin: { createUser, generateLink } } })
 }));
@@ -43,6 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   delete privateEnv.TURNSTILE_SECRET_KEY;
+  publicEnv.PUBLIC_TURNSTILE_SITE_KEY = 'site-key';
 });
 
 describe('signup anti-bot', () => {
@@ -62,6 +65,15 @@ describe('signup anti-bot', () => {
   });
 
   it('senza chiavi Turnstile crea l utente', async () => {
+    await signup({ email: 'ada@gmail.com' }).catch(() => null);
+
+    expect(createUser).toHaveBeenCalledOnce();
+  });
+
+  it('con la sola chiave segreta nessun token e richiesto: la pagina non puo mostrare il widget', async () => {
+    privateEnv.TURNSTILE_SECRET_KEY = SECRET;
+    delete publicEnv.PUBLIC_TURNSTILE_SITE_KEY;
+
     await signup({ email: 'ada@gmail.com' }).catch(() => null);
 
     expect(createUser).toHaveBeenCalledOnce();

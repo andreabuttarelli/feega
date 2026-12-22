@@ -3,18 +3,18 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Gate, gateOf } from '../src/gate';
+import { Gate, gateOf, landingOf } from '../src/gate';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
 import { color } from '../src/theme';
 
 function Routes() {
-  const { phase, onboarded, session, demo, connected } = useApp();
+  const { phase, onboarded, session, demo, connected, linked } = useApp();
   if (phase === Phase.Loading) {
     return null;
   }
 
-  const gate = gateOf({ onboarded, signedIn: session !== null, demo, paired: connected });
+  const gate = gateOf({ onboarded, signedIn: session !== null, demo, paired: connected, machines: linked.length });
 
   return (
     <Stack screenOptions={{ headerStyle: { backgroundColor: color.panel }, headerShadowVisible: false, headerTintColor: color.text, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.backdrop } }}>
@@ -26,11 +26,12 @@ function Routes() {
         <Stack.Screen name="login" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Screen name="connect" options={{ headerShown: false }} />
-      <Stack.Protected guard={gate === Gate.App}>
-        <Stack.Screen name="settings" options={{ title: 'settings', headerTitleStyle: { fontFamily: 'BdoGrotesk-Semibold' } }} />
+      <Stack.Protected guard={gate === Gate.App || gate === Gate.Pick}>
+        <Stack.Screen name="settings" options={{ title: 'Settings', headerTitleStyle: { fontFamily: 'BdoGrotesk-Semibold' } }} />
         <Stack.Screen name="paywall" options={{ title: '', presentation: 'modal' }} />
+        <Stack.Screen name="delete-account" options={{ title: '' }} />
       </Stack.Protected>
-      <Stack.Protected guard={gate === Gate.App}>
+      <Stack.Protected guard={gate === Gate.App} redirectTo={landingOf(gate)}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="thread/[id]" options={{ title: '' }} />
         <Stack.Screen name="run/[id]" options={{ title: '' }} />

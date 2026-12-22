@@ -9,6 +9,7 @@
   import { Access, RECOMMENDED_PLAN_PRICE, Square, columnsOf, perThousand, squaresOf } from '$lib/credits-view';
   import type { AddOnView } from '$lib/server/ai-credits/addon-subscription';
   import { formatAmount, formatDay, formatTime } from './billing-format';
+  import { Zone, clockOf } from '$lib/credits-clock';
   import { PRO_CREDITS_PER_EDITOR } from '$lib/pro-credits';
   const ACCESS_TEXT: Record<Exclude<Access, Access.Full>, string> = {
     [Access.ReadAndExport]: 'app.settings.billing.cpAccessEnded',
@@ -48,7 +49,12 @@
   const topUpRate = $derived(credits.packs[0] ? perThousand(credits.packs[0].price, credits.packs[0].credits) : 0);
   const open = $derived(credits.plansOpen);
   const showPlans = $derived(open && (!plan || changing));
-  const stopTime = $derived(formatTime(machinesStopAt));
+  let local = $state(false);
+  const stopTime = $derived(machinesStopAt && local ? clockOf(Date.parse(machinesStopAt), Date.now(), Zone.Local) : formatTime(machinesStopAt));
+
+  $effect(() => {
+    local = true;
+  });
   const renews = $derived(day(plan?.renewsAt ?? credits.monthlyEndsAt));
 
   const ariaOf = $derived($_('app.settings.billing.cpAria', { values: { left: formatCredits(credits.monthly), total: formatCredits(planCredits) } }));

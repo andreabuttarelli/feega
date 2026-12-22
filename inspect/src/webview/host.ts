@@ -2,7 +2,8 @@ import { SOCKET_PATH, ToHost, type HostMessage, type ViewMessage } from '../mess
 import { plain } from './plain';
 import { HostKind } from './views';
 import { activityAnnouncer } from './activity';
-import { reconnectingLink } from './socket-link';
+import { Sent, reconnectingLink, type Receipts } from './socket-link';
+import { EDIT_ANSWERED, isTracked, type Receipt } from '../edit-receipts';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 import { requester } from './host-request';
 import type { ReportSummary } from '../host/report-nudge';
@@ -25,10 +26,21 @@ function postMessageLink(post: (message: HostMessage) => void): Link {
 
 const endedHandlers: (() => void)[] = [];
 
+const RECEIPTS: Receipts<HostMessage, ViewMessage> = {
+  idOf: (message) => (isTracked(message) ? crypto.randomUUID() : null),
+  tagged: (message, editId, sent) => ({ ...message, editId, ...(sent === Sent.Again ? { resent: true } : {}) }),
+  answered: (message) => {
+    const receipt = message as unknown as Receipt;
+
+    return receipt.kind === EDIT_ANSWERED ? receipt.editId : null;
+  }
+};
+
 function socketLink(): Link {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
 
   const link = reconnectingLink<HostMessage, ViewMessage>({
+    receipts: hostKeyOf(location.hash, sessionStorage) ? undefined : RECEIPTS,
     connect: () => {
       const raw = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
       const hostKey = hostKeyOf(location.hash, sessionStorage);
