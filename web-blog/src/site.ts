@@ -14,7 +14,7 @@ const OG_IMAGE_VERSION = createHash('sha256').update(readFileSync(OG_IMAGE_FILE)
 export const SOCIAL_PREVIEW = {
   image: `https://www.feega.app/og.png?v=${OG_IMAGE_VERSION}`,
   video: 'https://www.feega.app/og.mp4',
-  alt: 'Feega: Design in your codebase. The Feega logo top left, a free and open source chip top right, and a large screenshot of the editor below with the Layers panel, a heading selected in the app and the Properties panel.',
+  alt: 'Feega: Design in your codebase. Watch your app get better, every day. The Feega logo and the words free and open source on the left, a large screenshot of the editor on the right with an agent chat and a live page, over an orange and blue pixel sunset.',
   width: 1200,
   height: 630
 } as const;
