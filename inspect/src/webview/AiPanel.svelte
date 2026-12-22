@@ -239,7 +239,8 @@
   const selectionOff = $derived(context !== null && chip === null);
   const imageRow = $derived(imageRowView(store.images));
   const WORKTREE_ID_CHARS = 4;
-  const isolated = $derived(ai.run && store.agent !== null);
+  const asking = $derived(ai.run && store.agent !== null);
+  const startsChat = $derived(asking && busy);
   const runsHere = $derived(store.chat === null ? [] : ai.runs.filter((run) => run.chat === store.chat));
   $effect(() => {
     if (branch.view === null) {
@@ -357,11 +358,12 @@
     if (!busy) {
       aiSaid(question, chip ? context : null, store);
     }
-    const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (isolated ? (ai.runContext ?? context) : context) : null, images: pictures, files };
-    isolated ? host({ ...message, run: store.agent as AcpId }) : tohost(message);
+    const message = { kind: ToHost.AiSend as const, text: question, context: chip ? (asking ? (ai.runContext ?? context) : context) : null, images: pictures, files };
+    startsChat ? host({ ...message, run: store.agent as AcpId, slug: slug ?? undefined, request: claim(store) }) : tohost(message);
     ai.run = false;
     ai.runContext = null;
     if (chip) {
+      dropped = context;
       onclearcontext(ContextClearReason.Sent);
     }
     text = '';
@@ -482,6 +484,12 @@
     const picked = ai.picked;
     ai.picked = [];
     void receive(picked.map((p) => pictureIntake(p.name, { mimeType: mimeOfName(p.name), data: p.data })));
+  });
+
+  $effect(() => {
+    if (ai.run) {
+      dropped = null;
+    }
   });
 
   $effect(() => {

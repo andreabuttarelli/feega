@@ -2455,7 +2455,7 @@ import { canvasSurface } from './canvas-surface';
     if (!picked) {
       return;
     }
-    const text = several ? await agentText() : askAgentContext(picked, agentView());
+    const text = several ? await agentText() : askAgentContext(picked, agentView(), scope);
     const shot = await shoot(true);
     toChat((store) => aiRun(spoken ?? '', shot ? [{ name: ASK_SHOT_NAME, data: shot }] : [], text, store));
   }

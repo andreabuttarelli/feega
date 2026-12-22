@@ -15,6 +15,7 @@ function setup() {
   const exchanged: { chat?: string; typed: string; reply: string }[] = [];
   const tasks: string[] = [];
   const said: string[] = [];
+  const started: { request?: string }[] = [];
   let book: Book = EMPTY_BOOK;
   const asks = askFirst({
     book: { load: async () => book, save: async (next) => void (book = next) },
@@ -29,13 +30,13 @@ function setup() {
     slugOf: () => 'designer',
     chatIdOf: () => 'chat-1',
     exchange: (chat: string | undefined, typed: string, reply: string) => void exchanged.push({ chat, typed, reply }),
-    start: async () => undefined,
+    start: async (_agent: string, _role: unknown, _placed?: unknown, request?: string) => void started.push({ request }),
     send: async (text: string, _context: string | null, _images: Sending['images'], chat?: string, _by?: unknown, _files?: unknown, brief?: string) => void sent.push({ text, chat, brief })
   };
   const send = panelSend({ asks, ai, roleOf: async () => null, authored: () => undefined });
   const typed = (text: string, over: Partial<Sending> = {}) => send({ kind: ToHost.AiSend, text, context: null, images: [], chat: 'chat-1', ...over });
 
-  return { asks, send, typed, sent, exchanged, tasks, said };
+  return { asks, send, typed, sent, exchanged, tasks, said, started };
 }
 
 describe('opening the editor with problems found', () => {
@@ -116,5 +117,16 @@ describe('the answer typed in the agent chat', () => {
 
     expect(sent).toHaveLength(1);
     expect(tasks).toEqual([]);
+  });
+});
+
+describe('Ask agent that starts a chat', () => {
+  it('answers in the chat it started, for the panel that asked', async () => {
+    const { typed, started, sent } = setup();
+
+    await typed('make it rounder', { chat: undefined, run: 'claude' as never, request: 'request-7' });
+
+    expect(started).toEqual([{ request: 'request-7' }]);
+    expect(sent).toEqual([{ text: 'make it rounder', chat: undefined, brief: undefined }]);
   });
 });

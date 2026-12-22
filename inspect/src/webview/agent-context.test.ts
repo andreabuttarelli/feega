@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Scope } from '@feega/live-edit/scoped-rule';
 import { agentContext, agentContexts, askAgentContext, commentContext, commentPrompt, type AgentView } from './agent-context';
 import { selectorOfTarget, targetLines } from './snapshot-comments';
 import type { CloudComment } from '../host/cloud-api';
@@ -132,6 +133,11 @@ describe('askAgentContext', () => {
     expect(text.startsWith(agentContext(styled, view))).toBe(true);
     expect(text).toContain('path: Page › Hero › button');
     expect(text).toContain('styles:\n  border-radius: 4px\n  color: rgb(0, 0, 0)');
+  });
+
+  it('tells the agent the scope the person chose', () => {
+    expect(askAgentContext(styled, view, Scope.Element)).toContain('scope: this element only');
+    expect(askAgentContext({ ...styled, classes: 'card big' } as Pick, view, Scope.Class)).toContain('scope: every element with the class card');
   });
 
   it('leaves out the styles line when there are none', () => {
