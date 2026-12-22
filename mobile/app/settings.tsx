@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
 import { useBilling } from '../src/purchases/billing';
+import { PaywallView, showsEntry } from '../src/purchases/paywall';
 import { color, face, radius, space } from '../src/theme';
 import { LinkState, STATE_LINE } from '../src/transport/reconnect';
 import { Button, ButtonLook } from '../src/ui/Button';
@@ -22,7 +23,7 @@ const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
 function Settings() {
   const { session, account, linked, demo, drop, signOut } = useApp();
   const router = useRouter();
-  const { entitlement } = useBilling();
+  const { view } = useBilling();
   const known = account?.reach === Reach.Ok ? account.account : null;
   const [agents, setAgents] = useState(false);
 
@@ -41,10 +42,10 @@ function Settings() {
           <Text style={styles.key}>{known.role}</Text>
         </View>
       ) : null}
-      {known ? (
+      {known && view === PaywallView.ManagedOnWeb ? (
         <View style={styles.block}>
-          <Text style={styles.key}>Plan</Text>
-          <Text style={styles.value}>{entitlement?.pro ? 'Pro' : 'Free'}</Text>
+          <Text style={styles.key}>Credit plan</Text>
+          <Text style={styles.value}>Managed on the web</Text>
         </View>
       ) : null}
       <View style={styles.block}>
@@ -63,8 +64,7 @@ function Settings() {
           </View>
         ))}
       </View>
-      {known && !entitlement?.pro ? <Button label="Upgrade" look={ButtonLook.Primary} onPress={() => router.push('/paywall')} /> : null}
-      {known && entitlement?.pro ? <Button label="Manage your plan" look={ButtonLook.Quiet} onPress={() => router.push('/paywall')} /> : null}
+      {known && showsEntry(view) ? <Button label={view === PaywallView.Sell ? 'Credit plans' : 'Your credit plan'} look={ButtonLook.Quiet} onPress={() => router.push('/paywall')} /> : null}
       {linked.length || demo ? <Button label="Agents" look={ButtonLook.Quiet} onPress={() => setAgents(true)} /> : null}
       {agents ? <AgentsSheet onClose={() => setAgents(false)} /> : null}
       <Button label="Connect a computer" look={ButtonLook.Quiet} onPress={() => router.push('/connect')} />

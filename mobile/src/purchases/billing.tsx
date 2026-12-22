@@ -1,23 +1,21 @@
-import { useRouter } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { Reach } from '../account';
 import { useApp } from '../app-state';
-import { fetchEntitlement, type Entitlement } from './entitlement';
+import { ManagedOn, fetchCreditPlan, type CreditPlan } from './credit-plan';
 import { PurchaseMode } from './mode';
-import { needsPaywall } from './paywall';
+import { PaywallView, paywallViewOf } from './paywall';
 import * as store from './store';
 
 const SETTLE_ATTEMPTS = 5;
 const SETTLE_DELAY_MS = 2000;
 
 type Billing = {
-  entitlement: Entitlement | null;
-  mode: PurchaseMode;
+  view: PaywallView;
+  plan: CreditPlan | null;
   packages: PurchasesPackage[];
   busy: boolean;
   note: string;
-  loadPackages: () => Promise<void>;
   buy: (item: PurchasesPackage) => Promise<void>;
   restore: () => Promise<void>;
 };
@@ -29,52 +27,53 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export function BillingProvider({ children }: { children: ReactNode }) {
   const { api, account, session } = useApp();
   const orgId = account?.reach === Reach.Ok ? account.account.orgId : null;
-  const [entitlement, setEntitlement] = useState<Entitlement | null>(null);
+  const [plan, setPlan] = useState<CreditPlan | null>(null);
   const [mode, setMode] = useState(PurchaseMode.Unavailable);
-  const [packages, setPackages] = useState<PurchasesPackage[]>([]);
+  const [packages, setPackages] = useState<PurchasesPackage[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
 
-  const refresh = useCallback(async (): Promise<Entitlement | null> => {
+  const refresh = useCallback(async (): Promise<CreditPlan | null> => {
     const current = api();
-    const next = current && orgId ? await fetchEntitlement(current, orgId) : null;
-    setEntitlement((previous) => next ?? previous);
+    const next = current && orgId ? await fetchCreditPlan(current, orgId) : null;
+    setPlan((previous) => next ?? previous);
 
     return next;
   }, [api, orgId]);
 
   useEffect(() => {
     if (!orgId || !session) {
-      setEntitlement(null);
-      setPackages([]);
+      setPlan(null);
+      setPackages(null);
       void store.closeStore();
       return;
     }
 
     void refresh();
-    store.openStore(orgId).then(setMode, () => setMode(PurchaseMode.Unavailable));
+    store
+      .openStore(orgId)
+      .then(async (opened) => {
+        setMode(opened);
+        setPackages(opened === PurchaseMode.Unavailable ? [] : await store.packagesOnOffer().catch(() => []));
+      })
+      .catch(() => {
+        setMode(PurchaseMode.Unavailable);
+        setPackages([]);
+      });
   }, [orgId, session, refresh]);
-
-  const loadPackages = useCallback(async () => {
-    try {
-      setPackages(await store.packagesOnOffer());
-    } catch {
-      setNote('could not load the plans, try again.');
-    }
-  }, []);
 
   const settle = useCallback(async () => {
     for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt++) {
       const next = await refresh();
-      if (next?.pro) {
+      if (next?.managedOn === ManagedOn.Store) {
         return;
       }
 
       await wait(SETTLE_DELAY_MS);
     }
 
-    if (await store.holdsPro()) {
-      setEntitlement((previous) => (previous ? { ...previous, pro: true, source: 'store' } : previous));
+    if (await store.holdsCredits()) {
+      setPlan((previous) => (previous ? { ...previous, managedOn: ManagedOn.Store } : previous));
     }
   }, [refresh]);
 
@@ -84,7 +83,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     try {
       await action();
     } catch {
-      setNote('something went wrong. try again.');
+      setNote('Something went wrong. Try again.');
     } finally {
       setBusy(false);
     }
@@ -103,13 +102,14 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     () =>
       run(async () => {
         const restored = await store.restore();
-        setNote(restored ? '' : 'no purchase to restore on this account.');
+        setNote(restored ? '' : 'No purchase to restore on this account.');
         restored && (await settle());
       }),
     [run, settle]
   );
 
-  const value = useMemo(() => ({ entitlement, mode, packages, busy, note, loadPackages, buy, restore }), [entitlement, mode, packages, busy, note, loadPackages, buy, restore]);
+  const view = paywallViewOf({ plan, mode, offered: packages ? packages.length : null });
+  const value = useMemo(() => ({ view, plan, packages: packages ?? [], busy, note, buy, restore }), [view, plan, packages, busy, note, buy, restore]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -121,19 +121,4 @@ export function useBilling(): Billing {
   }
 
   return value;
-}
-
-export function useProGate(): () => boolean {
-  const { entitlement } = useBilling();
-  const router = useRouter();
-
-  return useCallback(() => {
-    if (!needsPaywall(entitlement)) {
-      return true;
-    }
-
-    router.push('/paywall');
-
-    return false;
-  }, [entitlement, router]);
 }
