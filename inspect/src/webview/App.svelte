@@ -1138,6 +1138,9 @@ import { canvasSurface } from './canvas-surface';
   const bottom = $derived(boardBar ? BOARD_ITEMS : shown === ViewKind.PagesCanvas && pageFocus !== null ? PAGE_VIEW_ITEMS : bottomItemsOf(editorMode));
   const inBottom = (item: BottomItem) => bottom.includes(item);
   let changesPanel = $state(false);
+  $effect(() => {
+    toHost({ kind: ToHost.Trees });
+  });
   const LEFT_COLUMN: Record<LeftPanel, () => number> = {
     [LeftPanel.Collections]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
     [LeftPanel.Tables]: () => (cmsLeftClosed ? 0 : CMS_LEFT_PX),
@@ -5121,7 +5124,7 @@ import { canvasSurface } from './canvas-surface';
     <div class="tb-left">
     <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
     <div class="pill-wrap">
-    <button type="button" class="branch-pill" title="Switch worktree (⌥[ ⌥]). Compare ({COMPARE_KEY_LABEL})" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.switcher} onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{currentBranch()}</span>{#if othersLive}<i class="pill-live" data-testid="pill-live"></i>{/if}</button>
+    <button type="button" class="branch-pill" title="Switch worktree (⌥[ ⌥]). Compare ({COMPARE_KEY_LABEL})" aria-label="Active branch" data-testid="worktree-indicator" class:on={worktrees.switcher} onclick={() => (worktrees.switcher = !worktrees.switcher)}><GitBranchIcon size={13} /><span>{treesState.view ? currentBranch() : 'Branch'}</span>{#if othersLive}<i class="pill-live" data-testid="pill-live"></i>{/if}</button>
     {#if worktrees.switcher}<WorktreeSwitcher onclose={() => (worktrees.switcher = false)} oncompare={compareWith} />{/if}
     </div>
     </div>

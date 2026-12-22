@@ -7,7 +7,12 @@ import { isPeekPath } from '../agent-runs/peek-path';
 import { matchChats, type ChatFact } from './chat-match';
 import { parseTrees } from './tree-parse';
 
-export type TreesPorts = { git: GitRun; gh: GitRun | null; here: string; chats: () => ChatFact[]; runs: () => RunView[] };
+export enum Depth {
+  Worktrees = 'worktrees',
+  Full = 'full'
+}
+
+export type TreesPorts = { git: GitRun; gh: GitRun | null; here: string; chats: () => ChatFact[]; runs: () => RunView[]; depth?: Depth };
 
 type Pr = { number: number; url: string };
 
@@ -52,7 +57,7 @@ async function openPrs(gh: GitRun | null): Promise<Map<string, Pr> | null> {
 
 const chatOf = (chat: ChatFact): TreeChat => ({ id: chat.id, title: chat.title, at: chat.at, state: chat.running ? TreeChatState.Running : TreeChatState.Idle });
 
-export async function treesView({ git, gh, here, chats, runs }: TreesPorts): Promise<TreesView> {
+export async function treesView({ git, gh, here, chats, runs, depth = Depth.Full }: TreesPorts): Promise<TreesView> {
   const probe = await git(['rev-parse', '--show-prefix']);
   if (probe.code === GIT_DISABLED) {
     return emptyView(GitState.Off);
@@ -69,7 +74,8 @@ export async function treesView({ git, gh, here, chats, runs }: TreesPorts): Pro
   const base = alive[0]?.branch ?? null;
   const facts = await Promise.all(chats().map(async (chat) => ({ ...chat, cwd: await canon(chat.cwd) })));
   const matched = matchChats(alive.map((tree) => tree.path), facts);
-  const prs = await openPrs(gh);
+  const full = depth === Depth.Full;
+  const prs = full ? await openPrs(gh) : null;
   const now = await canon(here);
   const runOf = (branch: string | null) => runs().find((run) => run.branch === branch);
 
@@ -90,8 +96,8 @@ export async function treesView({ git, gh, here, chats, runs }: TreesPorts): Pro
     };
   });
 
-  const names = lines((await git(NAMES)).out);
-  const merged = new Set(base ? lines((await git(['branch', '--merged', base, '--format=%(refname:short)'])).out) : []);
+  const names = full ? lines((await git(NAMES)).out) : [];
+  const merged = new Set(base && full ? lines((await git(['branch', '--merged', base, '--format=%(refname:short)'])).out) : []);
   const checkedOut = new Set(alive.map((tree) => tree.branch));
   const loose = names.filter((name) => !checkedOut.has(name) && !merged.has(name));
   const looseRows: TreeRow[] = loose.slice(0, BRANCH_LIMIT).map((name) => ({ path: null, branch: name, current: false, primary: false, running: false, pr: prs?.get(name) ?? null, run: null, chats: [] }));

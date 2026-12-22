@@ -8,7 +8,7 @@
   import { activity, currentBranch, trees } from './worktree-panel.svelte';
   import { COMPARE_KEY_LABEL } from './compare-entry';
   import { isLive, switchable, thumbOf } from './worktree-switch';
-  import { ToHost, type TreeRow } from '../messages';
+  import { GitState, ToHost, type TreeRow } from '../messages';
 
   let { onclose, oncompare }: { onclose: () => void; oncompare?: (row: TreeRow) => void } = $props();
 
@@ -16,10 +16,20 @@
   const THUMB_HEIGHT = 800;
   const THUMB_SCALE = 0.075;
   const MAX_THUMBS = 6;
+  const ROW_LIMIT = 40;
 
   let seen = $state<string[]>([]);
+  let query = $state('');
 
-  const rows = $derived(switchable(trees.view));
+  const all = $derived(switchable(trees.view));
+  const needle = $derived(query.trim().toLowerCase());
+  const rows = $derived(needle ? all.filter((row) => row.branch.toLowerCase().includes(needle)) : all.slice(0, ROW_LIMIT));
+  const failed = $derived(trees.view !== null && trees.view.state !== GitState.Ready && trees.view.state !== GitState.Off);
+
+  const retry = () => {
+    trees.view = null;
+    toHost({ kind: ToHost.Trees });
+  };
 
   $effect(() => {
     toHost({ kind: ToHost.Trees });
@@ -64,6 +74,12 @@
 <button type="button" class="scrim" aria-label="Close worktrees" data-testid="switcher-scrim" onclick={onclose}></button>
 <section class="switcher" data-testid="worktree-switcher" aria-label="Switch worktree">
   <header><span>Worktrees</span><kbd title="Next and previous worktree. {COMPARE_KEY_LABEL} compares with {currentBranch()}">⌥[ ⌥]  {COMPARE_KEY_LABEL}</kbd></header>
+  <input class="search" type="text" placeholder="Search branches" aria-label="Search branches" data-testid="switcher-search" bind:value={query} />
+  {#if trees.view === null}
+    <p class="quiet" data-testid="switcher-loading">Loading…</p>
+  {:else if failed}
+    <p class="quiet" role="alert" data-testid="switcher-problem">Git did not answer. <button type="button" class="retry" data-testid="switcher-retry" onclick={retry}>Retry</button></p>
+  {/if}
   {#each rows as row (row.branch)}
     {@const url = thumbs.includes(row.path ?? '') ? thumbOf(trees.previews, row.path) : null}
     {@const doing = row.path ? activity.latest[row.path] : undefined}
@@ -136,6 +152,35 @@
     color: var(--ui-text-2);
     font: inherit;
     text-align: left;
+    cursor: pointer;
+  }
+
+  .search {
+    box-sizing: border-box;
+    width: 100%;
+    height: 26px;
+    margin-bottom: 4px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    outline: none;
+  }
+
+  .quiet {
+    margin: 0;
+    padding: 4px 8px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .retry {
+    border: 0;
+    background: none;
+    color: var(--ui-accent);
+    font: inherit;
     cursor: pointer;
   }
 

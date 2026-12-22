@@ -45,4 +45,39 @@ describe('WorktreeSwitcher', () => {
     expect(onclose).toHaveBeenCalled();
     trees.view = null;
   });
+
+  it('opens at once with a quiet loading line while git has not answered', () => {
+    trees.view = null;
+    mounted = mount(WorktreeSwitcher, { target: document.body, props: { onclose: vi.fn() } });
+    flushSync();
+
+    expect(document.querySelector('[data-testid=worktree-switcher]')?.textContent).toContain('Loading');
+  });
+
+  it('says plainly that git failed and retries on request', () => {
+    trees.view = { state: 'not-repo', base: null, trees: [], closed: [], gh: false, peek: false } as unknown as TreesView;
+    mounted = mount(WorktreeSwitcher, { target: document.body, props: { onclose: vi.fn() } });
+    flushSync();
+
+    const retry = document.querySelector<HTMLButtonElement>('[data-testid=switcher-retry]');
+    expect(document.querySelector('[data-testid=switcher-problem]')).not.toBeNull();
+    expect(retry).not.toBeNull();
+    trees.view = null;
+  });
+
+  it('draws only the first rows of a long list and the rest on search', () => {
+    const many = Array.from({ length: 600 }, (_, at) => row(`b-${at}`, { current: at === 0, primary: at === 0 }));
+    trees.view = { state: 'ready', base: 'b-0', trees: many, closed: [], gh: false, peek: false } as unknown as TreesView;
+    mounted = mount(WorktreeSwitcher, { target: document.body, props: { onclose: vi.fn() } });
+    flushSync();
+
+    expect(document.querySelectorAll('[data-testid=switcher-row]').length).toBeLessThan(100);
+    const search = document.querySelector<HTMLInputElement>('[data-testid=switcher-search]')!;
+    search.value = 'b-599';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+
+    expect([...document.querySelectorAll<HTMLElement>('[data-testid=switcher-row]')].map((each) => each.dataset.branch)).toEqual(['b-599']);
+    trees.view = null;
+  });
 });

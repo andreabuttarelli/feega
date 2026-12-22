@@ -6,7 +6,7 @@ import type { ChatFact } from './chat-match';
 import type { Previews } from './previews';
 import { treeReview, type Result } from './review';
 import { scopeOf } from './import-scope';
-import { treesView } from './trees-view';
+import { Depth, treesView } from './trees-view';
 
 export type TreesPorts = {
   git: GitRun;
@@ -34,7 +34,12 @@ export function treesHost(ports: TreesPorts) {
     return next;
   };
 
-  const show = async () => void (await post({ kind: ToView.Trees, view: { ...(await treesView({ git, gh: ports.gh, here: ports.here(), chats: ports.chats, runs: ports.runs })), peek: ports.peeks !== null } }));
+  const showAt = async (depth: Depth) => void (await post({ kind: ToView.Trees, view: { ...(await treesView({ git, gh: ports.gh, here: ports.here(), chats: ports.chats, runs: ports.runs, depth })), peek: ports.peeks !== null } }));
+
+  const show = async () => {
+    await showAt(Depth.Worktrees);
+    await showAt(Depth.Full);
+  };
 
   const settle = async (result: Result, path?: string) => {
     await post({ kind: ToView.TreeResult, outcome: result.outcome, text: result.text, path });
