@@ -900,7 +900,7 @@ export enum AdapterState {
   Failed = 'failed'
 }
 
-export type AiCredits = { balance: number; buyUrl: string; enabled: boolean };
+export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string };
 
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 

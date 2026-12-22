@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsLevel, Dot, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsAction, CreditsLevel, Dot, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -29,6 +29,34 @@ describe('the Feega credits line', () => {
 
   it('warns while there is still room for a few dozen small edits', () => {
     expect(LOW_CREDITS).toBeGreaterThanOrEqual(100);
+  });
+
+  it('says how much of the balance is this month when there is a monthly plan', () => {
+    expect(creditsLineOf({ ...credits(1240), monthly: 800 }).text).toBe('1,240 credits, 800 this month');
+    expect(creditsLineOf({ ...credits(1240), monthly: 0 }).text).toBe('1,240 credits');
+  });
+});
+
+describe('what the editor offers when the credits run out', () => {
+  const base = { balance: 0, buyUrl: 'https://oh.test/app/settings/billing#top-up', planUrl: 'https://oh.test/app/settings/billing#ai-credits-plan', enabled: true };
+
+  it('offers a top up first and the plan second', () => {
+    expect(creditsOffersOf({ ...base, plan: true })).toEqual([
+      { action: CreditsAction.TopUp, label: 'Top up', url: base.buyUrl },
+      { action: CreditsAction.ChangePlan, label: 'Change plan', url: base.planUrl }
+    ]);
+  });
+
+  it('names the second offer after what the team can do', () => {
+    expect(creditsOffersOf({ ...base, plan: false })[1].label).toBe('Monthly plans');
+  });
+
+  it('offers only the top up when the server knows no plans', () => {
+    expect(creditsOffersOf({ balance: 0, buyUrl: base.buyUrl, enabled: true }).map((offer) => offer.action)).toEqual([CreditsAction.TopUp]);
+  });
+
+  it('offers nothing before the balance is known', () => {
+    expect(creditsOffersOf(null)).toEqual([]);
   });
 });
 
