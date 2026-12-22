@@ -1192,7 +1192,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const sessionStart = new Date().toISOString();
   const toldDecisions = new Set<string>();
-  const chatProposalsNow = chatProposals({ root: () => root, route: () => route, supported: () => running !== null && variantsSupported(running.plan.framework), newId: () => randomUUID().slice(0, RUN_ID_CHARS), now: () => new Date().toISOString() });
+  const chatProposalsNow = chatProposals({ root: () => root, route: () => route ?? HOME_ROUTE, supported: () => running !== null && variantsSupported(running.plan.framework), newId: () => randomUUID().slice(0, RUN_ID_CHARS), now: () => new Date().toISOString() });
   const proposalAccepted = async (id: string) => {
     const out = await proposalsNow.accept(id);
     if (out.ok) {
@@ -2781,7 +2781,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.WelcomeFinish]: () => void welcome.finish(),
     [ToHost.WelcomeClose]: () => void welcome.close(),
     [ToHost.OnboardingStep]: (m) => (usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
-    [ToHost.Support]: (m) => supportAct(m.item, m.by),
+    [ToHost.Support]: (m) => supportAct(m.item, m.opensIn),
     [ToHost.SkillHintDismiss]: dismissSkillHint,
     [ToHost.SkillHintNever]: neverSkillHint,
     [ToHost.ImageChoose]: imageChosen,
@@ -2867,6 +2867,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ContentUndo]: (m) => contentNow().handle(m),
     [ToHost.ContentApprove]: (m) => contentNow().handle(m),
     [ToHost.ContentReject]: (m) => contentNow().handle(m),
+    [ToHost.ContentSchedule]: (m) => contentNow().handle(m),
+    [ToHost.ContentDraft]: (m) => contentNow().handle(m),
     [ToHost.ContentPolicy]: (m) => contentNow().handle(m),
     [ToHost.Data]: (m) => dataNow.handle(m, audienceOf(m)),
     [ToHost.DataRun]: (m) => dataNow.handle(m, audienceOf(m)),

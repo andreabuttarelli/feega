@@ -31,7 +31,7 @@ const STARTER_COMPONENT = z.object({ file: z.string().describe('Source file, rel
 
 const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is the source of a .tsx, .svelte or .vue file in the framework of the project, with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
 
-const VARIANTS = z.array(z.object({ name: z.string(), props: z.record(z.unknown()) })).describe('Variants shown side by side, each with a name and the props it changes');
+const VARIANTS = z.array(z.object({ name: z.string(), props: z.record(z.string(), z.unknown()) })).describe('Variants shown side by side, each with a name and the props it changes');
 
 const NEXT_TO = z.array(z.string()).optional().describe('Item ids to sit beside: the new item lands to their right, top aligned. Use it for "next to these" instead of x and y');
 

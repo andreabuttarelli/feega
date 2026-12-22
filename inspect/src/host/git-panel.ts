@@ -75,7 +75,7 @@ export function gitPanel({ cloud = null, opened, run, post, rows }: GitPanelHost
   let turn: Promise<unknown> = Promise.resolve();
   let last: GitFailed | null = null;
   let said = '';
-  let waiting: Promise<unknown> | null = null;
+  let waiting: Promise<GitView> | null = null;
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const next = turn.then(work, work);

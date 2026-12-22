@@ -26,7 +26,7 @@ export function propTools(ask: Ask): Record<string, Tool> {
       input: {
         component: COMPONENT,
         usage: z.string().describe('Where the instance is used, as file:line:col of its opening tag, such as src/Home.tsx:12:5'),
-        set: z.record(z.unknown()).optional().describe('Prop name to new value'),
+        set: z.record(z.string(), z.unknown()).optional().describe('Prop name to new value'),
         remove: z.array(z.string()).optional().describe('Props to reset to their default'),
         project: PROJECT
       },
