@@ -157,6 +157,20 @@ describe('boards on disk', () => {
     expect((await ok({ op: 'list' })).boards![0].items[0].name).toBe('Launch');
   });
 
+  it('hides and locks an item and lets it be shown and unlocked again', async () => {
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a' } })).item!;
+
+    await ok({ op: 'update', board: board.id, id: item.id, patch: { hidden: true, locked: true } });
+    expect((await ok({ op: 'list' })).boards![0].items[0]).toMatchObject({ hidden: true, locked: true });
+
+    await ok({ op: 'update', board: board.id, id: item.id, patch: { hidden: false } });
+    const after = (await ok({ op: 'list' })).boards![0].items[0];
+
+    expect(after.hidden).toBeUndefined();
+    expect(after.locked).toBe(true);
+  });
+
   it('drops the name when it is cleared', async () => {
     const board = await created();
     const frame = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a', name: 'x' } })).item!;

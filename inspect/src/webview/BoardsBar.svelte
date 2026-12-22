@@ -14,7 +14,7 @@
   import { VIEWS } from './board-kinds';
   import { boardNodes, frameRowsOf, itemSource, unwrapped, type InnerActions } from './board-tree';
   import { loadTrees, trees, viewOwning } from './board-tree.svelte';
-  import { boardOf, boards, deleteBoard, duplicate, newBoard, openBoard, removeItems, renameBoard, renameItem, reorder, revealItem, toggleFlag } from './boards-state.svelte';
+  import { boardOf, boards, deleteBoard, duplicate, flaggedIds, newBoard, openBoard, removeItems, renameBoard, renameItem, reorder, revealItem, toggleFlag } from './boards-state.svelte';
   import { sourceText } from './page-bridge';
   import { DEFAULT_PAGES_SHARE } from './split';
   import './tree-rows.css';
@@ -56,8 +56,8 @@
 
     return new Set([...keys, ...innerSelected]);
   });
-  const hiddenKeys = $derived(new Set([...keysOf(boards.hidden), ...innerHidden]));
-  const lockedKeys = $derived(new Set([...keysOf(boards.locked), ...innerLocked]));
+  const hiddenKeys = $derived(new Set([...keysOf(current ? flaggedIds(current, 'hidden') : []), ...innerHidden]));
+  const lockedKeys = $derived(new Set([...keysOf(current ? flaggedIds(current, 'locked') : []), ...innerLocked]));
   const litKey = $derived(boards.lit ? sourceText(boards.lit.source) : null);
 
   $effect(() => {
@@ -115,7 +115,7 @@
 
   const toggle = (flag: 'hidden' | 'locked', source: Source) => {
     const id = idOfSource(source);
-    id ? toggleFlag(flag, id) : inner.toggle(flag, source);
+    id ? current && toggleFlag(flag, current.id, id) : inner.toggle(flag, source);
   };
 
   function context(source: Source, instance: number, at: { x: number; y: number }) {

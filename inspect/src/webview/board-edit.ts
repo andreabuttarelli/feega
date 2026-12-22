@@ -3,6 +3,8 @@ import { ItemKind, type Box, type Item } from '../../../packages/boards/src/mode
 
 const sameBox = (a: Box, b: Box): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
+const sameFlags = (a: Item, b: Item): boolean => !!a.hidden === !!b.hidden && !!a.locked === !!b.locked;
+
 const extOf = (source: string): string => source.split('.').pop() ?? '';
 
 export function diffItems(board: string, before: Item[], after: Item[]): Ask[] {
@@ -22,6 +24,9 @@ export function diffItems(board: string, before: Item[], after: Item[]): Ask[] {
   }
   for (const one of after.filter((it) => had.has(it.id) && had.get(it.id)!.content !== it.content)) {
     asks.push({ op: 'update', board, id: one.id, patch: { content: one.content } });
+  }
+  for (const one of after.filter((it) => had.has(it.id) && !sameFlags(had.get(it.id)!, it))) {
+    asks.push({ op: 'update', board, id: one.id, patch: { hidden: !!one.hidden, locked: !!one.locked } });
   }
   const survivors = before.filter((one) => has.has(one.id)).map((one) => one.id);
   const expected = [...survivors, ...after.filter((one) => !had.has(one.id)).map((one) => one.id)];
@@ -56,7 +61,7 @@ const sameStep = (step: Step): boolean => {
   return step.before.length === step.after.length && step.before.every((one, at) => step.after[at].id === one.id && sameItem(one, after.get(one.id)!));
 };
 
-const sameItem = (a: Item, b: Item): boolean => sameBox(a, b) && a.content === b.content && a.name === b.name;
+const sameItem = (a: Item, b: Item): boolean => sameBox(a, b) && a.content === b.content && a.name === b.name && sameFlags(a, b);
 
 function revert(now: Item[], from: Item[], to: Item[]): Reverted {
   const here = byId(now);
@@ -90,7 +95,7 @@ function revert(now: Item[], from: Item[], to: Item[]): Reverted {
       kept.add(target.id);
       continue;
     }
-    const clash = (!sameBox(source, target) && !sameBox(current, source) && !sameBox(current, target)) || (source.content !== target.content && current.content !== source.content && current.content !== target.content) || (source.name !== target.name && current.name !== source.name && current.name !== target.name);
+    const clash = (!sameBox(source, target) && !sameBox(current, source) && !sameBox(current, target)) || (source.content !== target.content && current.content !== source.content && current.content !== target.content) || (source.name !== target.name && current.name !== source.name && current.name !== target.name) || (!sameFlags(source, target) && !sameFlags(current, source) && !sameFlags(current, target));
     if (clash) {
       kept.add(target.id);
       continue;
@@ -103,6 +108,10 @@ function revert(now: Item[], from: Item[], to: Item[]): Reverted {
     }
     if (source.name !== target.name && current.name === source.name) {
       current.name = target.name;
+    }
+    if (!sameFlags(source, target) && sameFlags(current, source)) {
+      current.hidden = target.hidden;
+      current.locked = target.locked;
     }
   }
   const common = new Set(from.filter((one) => goes.has(one.id)).map((one) => one.id));

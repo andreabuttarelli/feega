@@ -1,4 +1,5 @@
 import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
+import { centreOf, shelved, type Shelved } from './board-shelf';
 import { withFrameSize, type FrameSize } from '../../../packages/boards/src/frame';
 import type { FrameSupport } from '../../../packages/boards/src/frame-flavor';
 import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
@@ -15,7 +16,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0 });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0 });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -286,6 +287,24 @@ export function duplicate(boardId: string, ids: string[]) {
   boards.selected = made;
 }
 
+let shelf: Shelved[] = [];
+
+export function shelve(boardId: string, ids: string[]): boolean {
+  const items = boardOf(boardId)?.items.filter((one) => ids.includes(one.id)) ?? [];
+  shelf = items.length ? shelved(items) : [];
+
+  return shelf.length > 0;
+}
+
+export function unshelve(boardId: string, at: { x: number; y: number }) {
+  const made = shelf.flatMap((one) => {
+    const id = addItem(boardId, { kind: one.kind, content: one.content, at: centreOf(one, at), ext: one.ext, author: one.author, size: { w: one.w, h: one.h } });
+
+    return id ? [id] : [];
+  });
+  boards.selected = made;
+}
+
 export function reorder(boardId: string, ids: string[]) {
   const board = boardOf(boardId);
   if (!board) {
@@ -400,8 +419,17 @@ export async function setLink(boardId: string, id: string, url: string) {
   await unfurl(boardId, id);
 }
 
-export function toggleFlag(flag: 'hidden' | 'locked', id: string) {
-  boards[flag] = boards[flag].includes(id) ? boards[flag].filter((one) => one !== id) : [...boards[flag], id];
+export const flaggedIds = (board: Board, flag: 'hidden' | 'locked'): string[] => board.items.filter((one) => one[flag]).map((one) => one.id);
+
+export function toggleFlag(flag: 'hidden' | 'locked', boardId: string, id: string) {
+  const board = boardOf(boardId);
+  const item = board?.items.find((one) => one.id === id);
+  if (!board || !item) {
+    return;
+  }
+  const on = !item[flag];
+  mutate(board, () => (item[flag] = on || undefined));
+  void ask({ op: 'update', board: boardId, id, patch: { [flag]: on } });
 }
 
 export const revealItem = (id: string, rect: Box | null = null) => (boards.reveal = { id, rect, tick: (boards.reveal?.tick ?? 0) + 1 });

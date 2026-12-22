@@ -11,7 +11,7 @@ import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, clearSpot, isSafeId, nextS
 
 export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string; nextTo?: string[] };
 
-export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string; base?: string };
+export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string; hidden?: boolean; locked?: boolean; base?: string };
 
 export type Ask =
   | { op: 'list' }
@@ -253,9 +253,11 @@ async function update(root: string, board: string, id: string, patch: Patch): Pr
     return fail(layout ? 'This item does not exist' : UNKNOWN_BOARD);
   }
   const rival = patch.content !== undefined && patch.base !== undefined ? await otherVersion(root, board, placed, patch.base, patch.content) : null;
-  const { name: _old, ...unnamed } = placed;
+  const { name: _old, hidden: _hidden, locked: _locked, ...unnamed } = placed;
+  const hidden = patch.hidden === undefined ? placed.hidden : patch.hidden || undefined;
+  const locked = patch.locked === undefined ? placed.locked : patch.locked || undefined;
   const name = patch.name === undefined ? placed.name : patch.name.trim().slice(0, MAX_NAME);
-  const next: Placement = { ...unnamed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author, ...(name && { name }) };
+  const next: Placement = { ...unnamed, x: patch.x ?? placed.x, y: patch.y ?? placed.y, w: patch.w ?? placed.w, h: patch.h ?? placed.h, author: patch.author === undefined ? placed.author : patch.author, ...(name && { name }), ...(hidden && { hidden: true as const }), ...(locked && { locked: true as const }) };
   if (patch.content !== undefined) {
     if (!KINDS[placed.kind].valid(patch.content)) {
       return fail(`Invalid ${placed.kind} content`);

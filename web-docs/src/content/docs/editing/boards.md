@@ -20,7 +20,7 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 | Graphic frame | A poster or social post written in code, at a fixed size | Select it, double-click to select elements inside |
 | Component | One component of your app with its variants side by side | Select a variant to edit its props, double-click to select elements inside |
 
-Add an item from the bar above the canvas, or paste or drop onto the canvas: an image becomes an image, a link becomes a link, a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
+Add an item from the bar above the canvas, or paste or drop onto the canvas: an image becomes an image (also when the new board's name field has focus), a link becomes a link (in the name field it stays text), a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
 
 Feega reopens on the board you left, at the position and zoom you left it, in the mode you had selected.
 
@@ -54,7 +54,7 @@ Components use the same mount route as frames: React, Vue and Svelte. A componen
 
 ## Arranging items
 
-Select two or more items and the bar under the add toolbar aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo.
+Select two or more items and the bar under the add toolbar aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo. `Cmd` or `Ctrl` with `C` copies the selected items and `V` pastes them into any board, keeping how they sit against each other.
 
 ## The layers tree
 
@@ -74,7 +74,7 @@ Click an item to select it. Shift-click adds to the selection. Drag on empty spa
 | `Cmd A` | Select all items |
 | `Esc` | Clear the selection |
 
-In the left bar the items are the layers of the board, topmost first. Click a row to select the item and bring it into view, drag a row to change the stacking order, hide or lock it with the icons on the row, right-click for Duplicate, Bring to front, Send to back and Delete. Hide and lock last for the session only.
+In the left bar the items are the layers of the board, topmost first. Click a row to select the item and bring it into view, drag a row to change the stacking order, hide or lock it with the icons on the row, right-click for Duplicate, Bring to front, Send to back and Delete. Hide and lock are saved in the board file, so they stay with the board across restarts and can be undone. A locked frame cannot be entered, and a hidden one is not drawn.
 
 ## Boards
 

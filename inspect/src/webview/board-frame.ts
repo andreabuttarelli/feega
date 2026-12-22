@@ -49,6 +49,10 @@ export const tilesOf = (items: Item[], board: string, base: string | null, hidde
     .filter((item) => TILED.has(item.kind) && !hidden.includes(item.id))
     .map((item) => ({ key: item.id, target: item.kind === ItemKind.View ? viewUrlOf(base, item) : frameUrlOf(base, board, item), x: item.x, y: item.y, width: item.w, height: item.h, item }));
 
+const WHOLE_ITEM_TEXT = new Set<ItemKind | null>([ItemKind.Frame, ItemKind.View]);
+
+export const textDeviceOf = (inside: ItemKind | null, device: string | undefined): string | undefined => (WHOLE_ITEM_TEXT.has(inside) ? undefined : device);
+
 export const insideTarget = (inside: ItemKind | null, outside: string | undefined): string | undefined => (inside === ItemKind.Frame ? ALL_SIZES : outside);
 
 export const componentNameOf = (item: Item): string => item.name || parseComponent(item.content)?.export || parseComponent(item.content)?.file.split('/').pop()?.replace(/\.\w+$/, '') || 'Component';

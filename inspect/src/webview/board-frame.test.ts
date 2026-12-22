@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { ALL_SIZES } from '@feega/live-edit/breakpoints';
-import { boardSummaryOf, componentNameOf, componentUrlOf, frameFileOf, frameNameOf, frameShotUrlOf, frameUrlOf, insideTarget, tilesOf } from './board-frame';
+import { boardSummaryOf, componentNameOf, componentUrlOf, frameFileOf, frameNameOf, frameShotUrlOf, frameUrlOf, insideTarget, textDeviceOf, tilesOf } from './board-frame';
 
 const frame: Item = { id: 'poster', kind: ItemKind.Frame, x: 10, y: 20, w: 1080, h: 1350, author: null, source: 'poster.tsx', content: '' };
 const text: Item = { id: 'note', kind: ItemKind.Text, x: 0, y: 0, w: 200, h: 60, author: null, source: 'note.txt', content: 'hi' };
@@ -46,6 +46,13 @@ describe('graphic frames on a board', () => {
   it('writes every edit inside a frame to the base style', () => {
     expect(insideTarget(ItemKind.Frame, 'lg')).toBe(ALL_SIZES);
     expect(insideTarget(ItemKind.Frame, undefined)).toBe(ALL_SIZES);
+  });
+
+  it('writes the text of a frame for every size, never for a device', () => {
+    expect(textDeviceOf(ItemKind.Frame, 'tablet')).toBeUndefined();
+    expect(textDeviceOf(ItemKind.View, 'tablet')).toBeUndefined();
+    expect(textDeviceOf(null, 'tablet')).toBe('tablet');
+    expect(textDeviceOf(ItemKind.Component, 'tablet')).toBe('tablet');
   });
 
   it('writes an edit inside an app view to the breakpoint of its width', () => {
