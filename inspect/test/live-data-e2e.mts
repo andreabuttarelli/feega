@@ -92,6 +92,47 @@ try {
   });
   await appears(page, 'Data: table deleted', table('notes'), () => rmSync(join(root, 'notes'), { recursive: true }), true);
 
+  const people = Array.from({ length: 80 }, (_, i) => ({ id: i, name: `Person ${i}`, city: i % 2 ? 'Rome' : 'Oslo' }));
+  mkdirSync(join(root, 'data'), { recursive: true });
+  writeFileSync(join(root, 'data/people.json'), JSON.stringify(people));
+  await store.save('x', spec('x'));
+  const peopleView = { title: 'People', source: { kind: 'files', path: 'data/people.json', format: 'json' }, show: { shape: 'table' } };
+  mkdirSync(join(root, '.feega/views'), { recursive: true });
+  writeFileSync(join(root, '.feega/views/people.json'), JSON.stringify(peopleView));
+  await page.locator(view('people')).waitFor();
+  await page.locator(view('people')).click();
+  await page.locator('[data-testid=data-table]').waitFor();
+  await page.locator('[data-testid=data-search]').fill('Person');
+  await page.locator('[data-testid=data-row]').nth(5).click();
+  const body = page.locator('[data-testid=data-view] .body');
+  await body.evaluate((el) => (el.scrollTop = 150));
+  await page.locator('[data-testid=data-search]').focus();
+  await page.locator('[data-testid=data-search]').press('End');
+  const userState = () => page.evaluate(() => ({ search: (document.querySelector('[data-testid=data-search]') as HTMLInputElement | null)?.value, scroll: document.querySelector('[data-testid=data-view] .body')?.scrollTop, focus: document.activeElement?.getAttribute('data-testid'), picked: document.querySelectorAll('[data-testid=data-row].on').length }));
+  const before = await userState();
+  await store.save('other', spec('Other'));
+  writeFileSync(join(root, 'data/people.json'), JSON.stringify([...people, { id: 99, name: 'Person 99', city: 'Rome' }]));
+  await page.locator(view('other')).waitFor();
+  await page.waitForTimeout(800);
+  const after = await userState();
+  rows.push(`| Data: user state kept (search, scroll, focus, selected row) | ${JSON.stringify(before) === JSON.stringify(after) ? 'yes' : `NO ${JSON.stringify(before)} -> ${JSON.stringify(after)}`} | - |`);
+  rows.push(`| Data: edited file shown | ${(await page.locator('[data-testid=data-count]').textContent())?.includes('81') ? 'yes' : 'NO'} | - |`);
+  rmSync(join(root, '.feega/views/people.json'));
+  await page.waitForTimeout(800);
+  rows.push(`| Data: open view deleted says so in place | ${(await page.locator('[data-testid=data-gone]').count()) > 0 ? 'yes' : `NO (the screen jumped to ${(await page.locator('[data-testid=data-view-item].picked').textContent().catch(() => null))?.trim() ?? 'another view'})`} | - |`);
+
+  await appears(page, 'Data: custom page added (page icon)', `${view('q4')} [data-testid=data-view-page]`, () => store.save('q4', { kind: 'page', title: 'Q4 report', blocks: [{ kind: 'markdown', text: '# Q4' }] }));
+  await appears(page, 'Data: nav pin added', '[data-testid=pin-view-q4]', () => writeFileSync(join(root, '.feega/nav.json'), JSON.stringify({ pins: [{ target: { kind: 'view', id: 'q4' }, label: 'Pinned q4', icon: 'star' }], views: [], pages: { order: [], groups: [] } })));
+  await appears(page, 'Data: nav pin removed', '[data-testid=pin-view-q4]', () => writeFileSync(join(root, '.feega/nav.json'), JSON.stringify({ pins: [], views: [], pages: { order: [], groups: [] } })), true);
+
+  await page.locator(table('posts')).click();
+  await page.locator('[data-testid=entry-row]').first().waitFor();
+  const entries = (n: number) => `[data-testid=entry-count]:has-text("${n} ")`;
+  const postsBefore = await page.locator('[data-testid=entry-row]').count();
+  await appears(page, 'Data: entry added in the open collection', entries(postsBefore + 1), () => writeFileSync(join(root, 'posts/new-one.md'), '---\ntitle: Brand new\ndate: 2026-12-01\n---\nHi\n'));
+  await appears(page, 'Data: entry edited (title)', '[data-testid=entry-row]:has-text("Brand renamed")', () => writeFileSync(join(root, 'posts/new-one.md'), '---\ntitle: Brand renamed\ndate: 2026-12-01\n---\nHi\n'));
+  await appears(page, 'Data: entry removed', '[data-testid=entry-row]:has-text("Brand renamed")', () => rmSync(join(root, 'posts/new-one.md')), true);
+
   console.log(['| view, change | updates | write to screen |', '|---|---|---|', ...rows].join('\n'));
   console.log('console errors:', errors.length ? errors.join(' | ') : 'none');
 } finally {

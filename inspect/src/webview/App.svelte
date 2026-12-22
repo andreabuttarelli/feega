@@ -78,7 +78,7 @@
   import DataBar from './DataBar.svelte';
   import DataHome from './DataHome.svelte';
   import DashboardView from './DashboardView.svelte';
-  import { DataKind, isEmpty, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
+  import { DataKind, isEmpty, isListed, keptSelection, movedBefore, type DataLists, type DataSelection } from './data-mode';
   import type { DashboardResult } from '../host/data/dashboard-run';
   import type { ActionNote, ActionPreview, ActionRequest } from './dashboard-actions';
   import type { DashboardRow } from '../host/data/dashboard-store';
@@ -3459,8 +3459,16 @@ import { canvasSurface } from './canvas-surface';
     next.kind === DataKind.View && ((dataOpen = next.id), (dataOutcomes = {}), (dataBusy = true), toHost({ kind: ToHost.DataRun, id: next.id }));
   }
 
+  let dataSeenAt = $state('');
+  const dataKey = (selection: DataSelection) => `${selection.kind}:${selection.id}`;
+  const dataGone = $derived(dataAt !== null && dataSeenAt === dataKey(dataAt) && !isListed(dataAt, dataLists));
+
   $effect(() => {
-    const next = dataMode ? keptSelection(untrack(() => dataAt), dataLists) : null;
+    dataAt && isListed(dataAt, dataLists) && (dataSeenAt = dataKey(dataAt));
+  });
+
+  $effect(() => {
+    const next = dataMode && !dataGone ? keptSelection(untrack(() => dataAt), dataLists) : null;
     const current = untrack(() => dataAt);
     next && (next.kind !== current?.kind || next.id !== current.id) && untrack(() => pickData(next));
   });
@@ -5581,6 +5589,7 @@ import { canvasSurface } from './canvas-surface';
     </div>
   {:else if row.centre === Centre.Data}
     <div class="agents-main" data-testid="data-main">
+      {#if dataGone}<p class="data-gone" data-testid="data-gone" role="status">This {dataAt?.kind === DataKind.Table ? 'table' : 'view'} was removed elsewhere. What you see is its last state.</p>{/if}
       {#if dataAt?.kind === DataKind.Dashboard}
         {#if dashboardResults[dataAt.id] && hasNoRows(dashboardResults[dataAt.id])}
           <DataEmpty kind={DataEmptyKind.NoRows} title={dashboardResults[dataAt.id].title} onagent={draftForAgent} />
@@ -5937,6 +5946,13 @@ import { canvasSurface } from './canvas-surface';
 
   .preview-edge:hover {
     background: color-mix(in srgb, var(--ui-accent) 40%, transparent);
+  }
+
+  .data-gone {
+    margin: 0;
+    padding: 8px 24px;
+    color: var(--ui-text-3);
+    border-bottom: 1px solid var(--ui-divider);
   }
 
   .data-hint {

@@ -58,6 +58,19 @@ describe('watchProject data files', () => {
     expect(filesOf(batches)).toContain('notes/one.md');
   });
 
+  it('answers a burst of 200 entries with one message', async () => {
+    const { root, batches } = await watched();
+
+    mkdirSync(join(root, 'notes'));
+    for (let i = 0; i < 200; i++) {
+      writeFileSync(join(root, `notes/${i}.md`), `${i}`);
+    }
+    await pause(SETTLE_MS);
+
+    expect(batches).toHaveLength(1);
+    expect(filesOf(batches)).toHaveLength(200);
+  });
+
   it('stays silent for the caches the editor writes itself', async () => {
     const { root, batches } = await watched();
 
