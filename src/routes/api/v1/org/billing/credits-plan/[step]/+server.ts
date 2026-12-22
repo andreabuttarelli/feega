@@ -8,6 +8,7 @@ import { appOrigin } from '$lib/server/app-url';
 import { planForId } from '$lib/credit-plans';
 import { notOffered, offered } from '$lib/server/ai-credits/proxy-env';
 import { planDeps } from '$lib/server/ai-credits/plan-deps';
+import { storePlanActive } from '$lib/server/ai-credits/store-plan';
 import { NoPrice } from '$lib/server/ai-credits/stripe-plans';
 import { PlanRefusal, PlanRefused, cancelPlan, changePlan, resumePlan, startPlan, type PlanDeps } from '$lib/server/ai-credits/plan-subscription';
 import { Currency } from '../../../../../../../../packages/pricing/src/currency';
@@ -111,6 +112,10 @@ export const POST: RequestHandler = async ({ request, params, url }) => {
   const billing = await orgBillingById(supabase, orgId);
   if (!billing) {
     return json({ error: 'no_org_billing' }, { status: HTTP_NOT_FOUND });
+  }
+
+  if (SELLING.has(params.step) && (await storePlanActive(supabase as unknown as Db, orgId))) {
+    return json({ error: 'managed_in_store' }, { status: HTTP_CONFLICT });
   }
 
   try {

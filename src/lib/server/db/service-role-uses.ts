@@ -234,9 +234,9 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['app_subscriptions', 'app_triggers', 'routine_hooks', 'routine_events', 'hosts']
   },
   {
-    path: 'src/routes/api/v1/billing/revenuecat — storeSubscriptionPort (route POST /api/v1/billing/revenuecat)',
-    why: "RevenueCat calls this webhook from its servers when a store subscription changes: no user and no JWT exist, and billing_store_subscriptions grants the authenticated role select only. The route refuses any request whose Authorization header is not the REVENUECAT_WEBHOOK_SECRET bearer, then reads and writes the one row of the org named in the event's app_user_id (a UUID; anything else is ignored), skips events whose store is Stripe, and moves a row between two orgs only on a TRANSFER event. The org id comes from the secret-authenticated RevenueCat payload, never from a user request.",
-    tables: ['billing_store_subscriptions']
+    path: 'src/routes/api/v1/billing/revenuecat — storeCreditsPort (route POST /api/v1/billing/revenuecat)',
+    why: "RevenueCat calls this webhook from its servers when an app store credit plan is bought, renewed or refunded: no user and no JWT exist, and the grant and revoke functions of credit_ledger are executable by the service role only. The route refuses any request whose Authorization header is not the REVENUECAT_WEBHOOK_SECRET bearer, skips events whose store is Stripe, and only grants the credits of the three known store products to the org named in the event's app_user_id (a UUID; anything else is ignored). A grant is keyed by the store transaction id, so a repeated event adds nothing, and a refund revokes only what that grant gave and is still unspent. The org id comes from the secret-authenticated RevenueCat payload, never from a user request.",
+    tables: ['credit_ledger']
   },
   {
     path: 'src/lib/server/telegram/links-db.ts — telegramDb (route POST /api/v1/telegram/webhook, cron /api/v1/telegram/notify, link tokens of POST /api/v1/me/telegram)',
