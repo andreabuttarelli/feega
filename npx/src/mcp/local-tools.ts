@@ -22,6 +22,7 @@ import { deployTools } from './deploy-tools';
 import { variantTools } from './variant-tools';
 import { proposalTools } from './proposal-tools';
 import { signalTools } from './signal-tools';
+import { routineTools } from './routine-tools';
 import { autoPoint, pointTools } from './point-tools';
 import { CanvasTarget, canvasShotQuery, type CanvasShotAsk } from '../../../inspect/src/agents/canvas-shot';
 import { promptOf, type ChangeLike } from '../../../inspect/src/host/session-prompt';
@@ -153,6 +154,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
     ...variantTools(cwd),
     ...proposalTools(cwd),
     ...signalTools(cwd),
+    ...routineTools({ answer: (path, ask, body) => answer(path, wantOf(ask), body), cwd }),
     ...swarmTools((path, project) => answer(path, wantOf({ project })), cwd),
     ...personaTools((path, ask) => answer(path, wantOf(ask)), cwd),
     ...viewTools((path, ask) => answer(path, wantOf(ask)), cwd),

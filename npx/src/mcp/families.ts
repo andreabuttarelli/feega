@@ -80,6 +80,17 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_routines',
+    summary: 'Routines: an agent that starts on a schedule, a signal, a webhook or a GitHub event, as a file in .feega/routines that the Routines panel shows. Made from a sentence, always off until the person switches it on, and every run asks first with a token estimate. No editor needed except for try.',
+    actions: {
+      list: { tool: 'feega_routine_list', hint: 'routines with on or off, trigger, agent and next run, and the files that cannot be read' },
+      create: { tool: 'feega_routine_create', hint: 'make one, off; needs name, agent (from feega_team), prompt and trigger (kind cron with a five field schedule, signal, webhook, github with event); answer with the one line it returns' },
+      update: { tool: 'feega_routine_update', hint: 'change name, agent, prompt, trigger, scope or limits; needs id; never switches it on' },
+      try: { tool: 'feega_routine_try', hint: 'leave the question with a token estimate as if it fired; nothing runs before the person says yes; needs id and Feega open' },
+      remove: { tool: 'feega_routine_remove', hint: 'delete a routine and its history; needs id' }
+    }
+  },
+  {
     name: 'feega_swarm',
     summary: 'Test with agents: personas run on the real pages and you decide each turn. Rules are in the server instructions.',
     actions: {

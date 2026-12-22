@@ -45,6 +45,7 @@ type Row = {
   alone: boolean;
   stance: Stance;
   label: (trigger: Trigger) => string;
+  needs: string;
   parse: (raw: Raw) => Trigger | null;
   fires: (trigger: Trigger, routineId: string, event: RoutineEvent) => boolean;
 };
@@ -53,6 +54,7 @@ const forRoutine = (_trigger: Trigger, routineId: string, event: RoutineEvent): 
 
 export const TRIGGERS: Record<TriggerKind, Row> = {
   [TriggerKind.Cron]: {
+    needs: 'a five field schedule in local time, such as 0 9 * * 1 for Monday at 9',
     stance: Stance.Ask,
     alone: true,
     fed: false,
@@ -61,6 +63,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
     fires: forRoutine
   },
   [TriggerKind.Signal]: {
+    needs: `one signal of ${[...SIGNAL_KINDS].join(', ')}`,
     stance: Stance.Ask,
     alone: true,
     fed: false,
@@ -69,6 +72,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
     fires: (trigger, _id, event) => trigger.kind === TriggerKind.Signal && event.kind === TriggerKind.Signal && event.signal.kind === trigger.signal
   },
   [TriggerKind.Webhook]: {
+    needs: 'nothing more',
     stance: Stance.Ask,
     alone: true,
     fed: true,
@@ -77,6 +81,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
     fires: forRoutine
   },
   [TriggerKind.Github]: {
+    needs: 'the event name, such as issues or issues.opened',
     stance: Stance.Ask,
     alone: true,
     fed: true,
@@ -85,6 +90,7 @@ export const TRIGGERS: Record<TriggerKind, Row> = {
     fires: (trigger, id, event) => trigger.kind === TriggerKind.Github && event.kind === TriggerKind.Github && forRoutine(trigger, id, event) && [event.event, `${event.event}.${event.action}`].includes(trigger.event)
   },
   [TriggerKind.Manual]: {
+    needs: 'nothing more',
     stance: Stance.Direct,
     alone: false,
     fed: false,

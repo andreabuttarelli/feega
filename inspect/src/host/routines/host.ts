@@ -86,6 +86,12 @@ export function routineHost({ root, wake, ask, now = Date.now, changed = () => u
       return routine ? run(routine, { kind: TriggerKind.Manual, routineId: id, at: now() }) : null;
     },
 
+    async tryOut(id: string): Promise<Run | null> {
+      const routine = (await loadRoutines(root())).find((one) => one.id === id);
+
+      return routine ? runWith(routine, { kind: TriggerKind.Manual, routineId: id, at: now() }, Stance.Ask) : null;
+    },
+
     async approved(id: string, event: RoutineEvent): Promise<Run | null> {
       const routine = (await loadRoutines(root())).find((one) => one.id === id);
 

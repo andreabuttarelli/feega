@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, readdir } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from '../settings-safe/atomic-write';
 import { Outcome } from './outcome';
@@ -51,6 +51,10 @@ export async function ignoreLocal(root: string): Promise<void> {
 export async function saveRoutine(root: string, routine: Routine): Promise<void> {
   await ignoreLocal(root);
   await writeAtomic(fileOf(root, `${routine.id}${SUFFIX}`), serializeRoutine(routine));
+}
+
+export async function deleteRoutine(root: string, id: string): Promise<void> {
+  await Promise.all([rm(fileOf(root, `${id}${SUFFIX}`), { force: true }), rm(fileOf(root, `${id}${RUNS_SUFFIX}`), { force: true })]);
 }
 
 export async function loadNext(root: string): Promise<NextRuns> {

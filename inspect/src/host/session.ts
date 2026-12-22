@@ -1819,6 +1819,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       worktree: { add: worktreeFor },
       delegate: { start: ai.delegate },
       apps: platform.teams?.apps,
+      routines: { tryOut: routinesNow.tryOut },
       loop: designLoop.loop,
       score: designScore.ask,
       git: branchesNow,
