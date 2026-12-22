@@ -567,6 +567,7 @@ function editText(win, target, request, reply, unsaved) {
     }
     if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
       e.preventDefault();
+      e.stopPropagation();
       finish();
     }
   };

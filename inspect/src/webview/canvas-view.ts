@@ -56,8 +56,10 @@ export const isWhole = (view: CanvasView, viewport: Viewport, box: Bounds, inset
   return left >= insets.left && top >= insets.top && left + box.width * view.scale <= viewport.w - insets.right && top + box.height * view.scale <= viewport.h - insets.bottom;
 };
 
-export function revealView(view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets = PADDED): CanvasView {
-  if (!measured(viewport) || isWhole(view, viewport, box, insets)) {
+export const WORKABLE_ZOOM = 0.25;
+
+export function revealView(view: CanvasView, viewport: Viewport, box: Bounds, insets: Insets = PADDED, floor = 0): CanvasView {
+  if (!measured(viewport) || (isWhole(view, viewport, box, insets) && view.scale >= floor)) {
     return view;
   }
 

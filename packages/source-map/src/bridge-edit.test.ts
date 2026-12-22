@@ -46,6 +46,17 @@ describe('text edited in place', () => {
     expect(h1.hasAttribute('contenteditable')).toBe(false);
   });
 
+  it('the escape that ends an edit does not leave the view as well', () => {
+    const { win, send, h1 } = bridged();
+    const toParent = vi.spyOn(win, 'postMessage').mockImplementation(() => undefined);
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    h1.textContent = 'Typo';
+    key(win as unknown as Window, h1, 'Escape');
+
+    expect(toParent.mock.calls.filter(([data]) => (data as { type: string }).type === 'feega:key')).toEqual([]);
+  });
+
   it('a double click on something without a source tells the panel no edit began', () => {
     const win = new JSDOM('<body><p id="plain">No source</p></body>').window;
     installBridge(win as unknown as Window);

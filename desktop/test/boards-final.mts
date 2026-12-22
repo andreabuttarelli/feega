@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -56,6 +56,7 @@ const turn = (prompt: string) => {
 async function launch(): Promise<{ app: ElectronApplication; p: Page }> {
   const app = await _electron.launch({ executablePath: electronPath, args: [DESKTOP, '--user-data-dir=' + userData, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', project], env });
   console.log('pid', app.process().pid);
+  process.env.MAIN_LOG && (app.process().stdout?.on('data', (d) => appendFileSync(process.env.MAIN_LOG!, d)), app.process().stderr?.on('data', (d) => appendFileSync(process.env.MAIN_LOG!, d)));
   await app.firstWindow();
   let page: Page | undefined;
   for (let i = 0; i < 120 && !page; i++) {

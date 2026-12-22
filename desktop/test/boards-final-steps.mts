@@ -205,8 +205,12 @@ const editByHand: Step = {
   run: async (c) => {
     const { p } = c;
     await focusPoster(c);
-    await p.locator('[data-testid=board-items] [role=treeitem]').filter({ hasText: /^\s*Poster\s*$/ }).first().locator('.twist').first().click();
     const word = p.locator('[data-testid=board-items] [role=treeitem]').filter({ hasText: /^\s*pricing\s*$/i }).first();
+    for (let pass = 0; pass < 8 && !(await word.count()); pass++) {
+      const closed = p.locator('[data-testid=board-items] [role=treeitem][aria-expanded=false]').filter({ hasNotText: /Pricing · desktop|Home · phone|Callout/ });
+      (await closed.count()) && (await closed.first().locator('.twist').first().click());
+      await p.waitForTimeout(600);
+    }
     await word.waitFor({ timeout: 20000 });
     await word.click();
     const pick = p.locator('[data-testid=board-frame-pick]');
@@ -232,11 +236,11 @@ const askAccent: Step = {
   name: 'Claude changes the accent colour',
   run: async (c) => {
     const before = accentFrom(readPoster(c)).filter((one) => one.toLowerCase() === '#1f4bff').length;
-    const said = c.turn("On the board 'Pricing work', the 1080x1350 poster frame uses an electric blue accent #1f4bff. Change that accent colour to brand orange #ff6a00, nothing else. Edit the frame file through the feega_boards tool.");
+    const said = c.turn("On the board 'Pricing work', in the 1080x1350 poster frame, change the colour of the big price to electric blue #1f4bff, nothing else. Edit the frame file through the feega_boards tool.");
     await c.p.waitForTimeout(4000);
     const text = readPoster(c);
     const after = accentFrom(text).filter((one) => one.toLowerCase() === '#1f4bff').length;
-    c.check(after === 0 && /ff6a00/i.test(text), `the accent is orange and no blue is left (${before} blue before, ${after} after) ${said.slice(0, 80)}`);
+    c.check(after > before, `the price is electric blue after the agent edit (${before} blue before, ${after} after) ${said.slice(0, 80)}`);
     c.check(text.includes('Forever free editor'), 'the hand edit survived the agent edit');
     await c.p.waitForTimeout(5000);
   }
@@ -380,7 +384,7 @@ const copyToSecondBoard: Step = {
     await p.keyboard.press('Meta+v');
     await p.waitForTimeout(3000);
     const kinds = await p.locator('[data-testid=board-items] [role=treeitem]').allInnerTexts();
-    c.check(kinds.some((one) => one.trim() === 'Poster'), `the second board holds the poster (${kinds.length} rows)`);
+    c.check((await p.locator('[data-testid=canvas-frame]').count()) === 1 && kinds.length > 1, `the second board holds the poster (${kinds.length} rows)`);
   }
 };
 

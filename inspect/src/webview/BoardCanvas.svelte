@@ -43,7 +43,7 @@
   import { VIEWS } from './board-kinds';
   import { KeyAction, KeyFrom, canvasTakes, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
-  import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
+  import { Reveal, addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
   import { isTyping, isWhole, showsAny } from './canvas-view';
   import { SHELF_MARK } from './board-shelf';
   import type { ComponentRow } from '../host/component-list';
@@ -78,7 +78,7 @@
   };
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
-  let shell = $state<{ revealOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void } | null>(null);
+  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -232,7 +232,7 @@
     }
     boards.selected = [tile.key];
     boards.inside = tile.key;
-    revealItem(tile.key);
+    revealItem(tile.key, null, Reveal.Fit);
   }
 
   function leave() {
@@ -524,7 +524,7 @@
     const one = target && untrack(() => board.items.find((it) => it.id === target.id));
     const box = target?.rect ?? one;
     const canvas = shell;
-    box && canvas && untrack(() => canvas.revealOn(pad(box, 0)));
+    box && canvas && untrack(() => (target?.mode === Reveal.Fit ? canvas.focusOn(pad(box, 0)) : canvas.revealOn(pad(box, 0))));
   });
 
   const arrivedAtMount = untrack(() => boards.arrival?.tick ?? 0);

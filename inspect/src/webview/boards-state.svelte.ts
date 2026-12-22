@@ -19,7 +19,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -453,6 +453,14 @@ export function toggleFlag(flag: 'hidden' | 'locked', boardId: string, id: strin
 
 export const retryRead = (id: string) => (boards.retry = { id, tick: (boards.retry?.tick ?? 0) + 1 });
 
-export const revealItem = (id: string, rect: Box | null = null) => (boards.reveal = { id, rect, tick: (boards.reveal?.tick ?? 0) + 1 });
+export enum Reveal {
+  Workable = 'workable',
+  Fit = 'fit'
+}
+
+export function revealItem(id: string, rect: Box | null = null, mode: Reveal = Reveal.Workable) {
+  boards.hover = null;
+  boards.reveal = { id, rect, tick: (boards.reveal?.tick ?? 0) + 1, mode };
+}
 
 export const readFrameTree = (board: string, id: string): Promise<Reply> => ask({ op: 'tree', board, id });

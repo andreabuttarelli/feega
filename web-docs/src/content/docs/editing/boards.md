@@ -7,7 +7,7 @@ sidebar:
 
 A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail (its tooltip reads "Flows and boards"). With no board yet, the left bar explains what a board is and offers New board. The left bar lists your boards above their items.
 
-There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bar above the canvas, fits all its visible items in view, clear of the bars over the canvas. When a board's saved position would show none of its items, it opens fitted instead. Choosing an item in the list, entering it, adding it, pasting it, opening a link to it, or an agent adding it while you watch moves the camera only if the item is not already whole in the free area: it then fits the item there, never beyond 100%. If you moved the camera yourself, an agent's new item leaves it alone.
+There is no panel around the items. They sit on the canvas anywhere, in every direction, negative positions included. Opening a board, or choosing Zoom to fit in the bar above the canvas, fits all its visible items in view, clear of the bars over the canvas. When a board's saved position would show none of its items, it opens fitted instead. Entering an item always fits it in the free area, never beyond 100%. Choosing an item in the list, adding it, pasting it, opening a link to it, or an agent adding it while you watch moves the camera only if the item is not whole in the free area or is drawn under 25%: it then fits the item there, never beyond 100%. If you moved the camera yourself, an agent's new item leaves it alone.
 
 ## Items
 
@@ -32,7 +32,7 @@ A new board's folder in `.feega/boards` follows its title until you add somethin
 
 The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a project of another framework the frame button is disabled and says why.
 
-Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to go back to the frame.
+Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to finish editing a text and stay inside, and `Esc` again to go back to the frame.
 
 A frame has a fixed size, so it has no breakpoints: every edit goes to its base style. With the frame selected, the right bar shows its width and height; change them there and the code follows.
 

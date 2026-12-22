@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, showsAny, isTyping, glideView, groupBounds, panBy, revealView, percentOf, stepView, viewChanged, wheelOf, zoomAround } from './canvas-view';
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, showsAny, isTyping, glideView, groupBounds, panBy, revealView, WORKABLE_ZOOM, percentOf, stepView, viewChanged, wheelOf, zoomAround } from './canvas-view';
 
 const press = (over: Partial<Parameters<typeof canvasKeyOf>[0]> = {}) => ({ key: '', code: '', shiftKey: false, metaKey: false, ctrlKey: false, ...over });
 const wheel = (over: Partial<Parameters<typeof wheelOf>[0]> = {}) => ({ deltaX: 0, deltaY: 0, ctrlKey: false, metaKey: false, ...over });
@@ -265,5 +265,18 @@ describe('revealView', () => {
     const view = { scale: 0.5, x: 200, y: 150 };
 
     expect(revealView(view, screen, { x: 0, y: 0, width: 400, height: 300 }, insets)).toBe(view);
+  });
+
+  it('fits an item that is whole but drawn too small to work on', () => {
+    const view = { scale: 0.05, x: 600, y: 400 };
+    const next = revealView(view, screen, { x: 0, y: 0, width: 1080, height: 1350 }, insets, WORKABLE_ZOOM);
+
+    expect(next.scale).toBeGreaterThan(0.3);
+  });
+
+  it('keeps a whole item drawn at a workable size', () => {
+    const view = { scale: 0.3, x: 200, y: 150 };
+
+    expect(revealView(view, screen, { x: 0, y: 0, width: 400, height: 300 }, insets, WORKABLE_ZOOM)).toBe(view);
   });
 });

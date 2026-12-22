@@ -19,3 +19,5 @@ export function roomPlan(room: Room): RoomPlan {
 
   return room.autoClosed && roomy ? RoomPlan.OpenLeft : RoomPlan.Keep;
 }
+
+export const rightYields = (room: Room): boolean => room.chat > 0 && canvasWith(room, room.left) < COMFORTABLE_CANVAS_PX;
