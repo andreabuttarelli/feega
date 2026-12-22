@@ -13,6 +13,7 @@ import { Column } from '../../src/layout';
 import { MONO, TAP, color, face, radius, space, type } from '../../src/theme';
 import { Centered } from '../../src/ui/Centered';
 import { Lead } from '../../src/ui/kit/Header';
+import { AccountPill } from '../../src/ui/AccountPill';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { Button, ButtonLook } from '../../src/ui/Button';
 
@@ -100,7 +101,7 @@ export default function Projects() {
   };
 
   return (
-    <Screen title="projects" lead={Lead.None} body={Body.Fixed}>
+    <Screen title="projects" lead={Lead.None} actions={[<AccountPill key="account" />]} body={Body.Fixed}>
       <Centered width={Column.List}>
         <FlatList
           data={rows}

@@ -7,13 +7,13 @@ import { Wordmark } from './Brand';
 import { Centered } from './Centered';
 import { Body, Screen } from './kit/Screen';
 
-type Props = { title: string; note?: string; art?: ReactNode; children: ReactNode };
+type Props = { title: string; note?: string; art?: ReactNode; actions?: ReactNode[]; children: ReactNode };
 
-export function Stage({ title, note, art, children }: Props) {
+export function Stage({ title, note, art, actions, children }: Props) {
   const { bottom } = useSafeAreaInsets();
 
   return (
-    <Screen center={<Wordmark />} body={Body.Fixed}>
+    <Screen center={<Wordmark />} actions={actions} body={Body.Fixed}>
       <Centered width={Column.Form}>
         <ScrollView style={styles.fill} contentContainerStyle={[styles.content, { paddingBottom: Math.max(bottom, space.s4) }]} keyboardShouldPersistTaps="handled">
           <View style={styles.art}>{art}</View>

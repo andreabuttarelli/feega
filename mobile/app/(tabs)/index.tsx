@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
-import { Settings, SquarePen } from 'lucide-react-native';
+import { SquarePen } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../../src/app-state';
 import { Column, Nav } from '../../src/layout';
 import { color, space, type } from '../../src/theme';
+import { AccountPill } from '../../src/ui/AccountPill';
 import { ChatList } from '../../src/ui/ChatList';
 import { Centered, useLayout } from '../../src/ui/Centered';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
@@ -27,9 +28,7 @@ export default function Chats() {
     <HeaderAction key="new" label="New chat" onPress={() => router.push('/thread/new')}>
       <SquarePen size={ICON} color={color.text} />
     </HeaderAction>,
-    <HeaderAction key="settings" label="Settings" onPress={() => router.push('/settings')}>
-      <Settings size={ICON} color={color.text} />
-    </HeaderAction>
+    <AccountPill key="account" />
   ];
 
   return (
