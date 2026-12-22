@@ -2378,3 +2378,7 @@ compare la pagina col testid dell'editor.
 ## `vitest --maxWorkers=2` alone crashes here
 
 **Signal:** `RangeError: options.minThreads and options.maxThreads must not conflict`, no test runs. **Move:** pass `--minWorkers=1` with it.
+
+## A feature "off until the secret is set" turns on at the next release
+
+**Signal:** a gate reads an env var such as `COMPOSIO_WEBHOOK_SECRET`; production already has a variable of that name, left months ago by an older product. **Cause:** the name was picked without looking at what production holds, so the gate is open with a wrong value and maybe before its tables exist. **Move:** before writing "off until X is set", list the names already set in production (names only) and pick one that is not there, with no fallback to the old one. Test `old-secret.test.ts`: with only the old variable set, the routes answer 503, the cron skips and the catalog says unavailable.

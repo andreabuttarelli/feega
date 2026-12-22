@@ -79,6 +79,16 @@ describe('routines panel', () => {
     expect(document.querySelector('[data-routine="b"] [data-testid="routine-needs-host"]')?.textContent).toContain('npx feega host');
   });
 
+  it('says a host is needed only for a routine that is on, with the command to copy', () => {
+    const oncopy = vi.fn();
+    show([row({ id: 'on', needsHost: true }), row({ id: 'off', enabled: false, needsHost: true })], { oncopy });
+
+    click('[data-routine="on"] [aria-label="Copy command"]');
+
+    expect(oncopy).toHaveBeenCalledWith('npx feega host');
+    expect(document.querySelector('[data-routine="off"] [data-testid="routine-needs-host"]')).toBeNull();
+  });
+
   it('says so when there are no routines', () => {
     show([]);
 

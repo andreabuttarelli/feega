@@ -95,6 +95,7 @@ import { projectFacts } from './signals/signal-facts';
 import { auditRecorded, recordAnalytics, replayRecorded } from './signals/record-sources';
 import { routineHost } from './routines/host';
 import { rowOf } from './routines/rows';
+import { eventNamesOf } from './routines/trigger-words';
 import { ROUTINES_DIR } from './routines/store';
 import { approveWake, wakePorts } from './wake/wake-host';
 import { askHost } from './ask-first/ask-host';
@@ -1200,7 +1201,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const signalsTimer = setInterval(signalsScanned, SIGNAL_SCAN_MS);
   signalsTimer.unref();
   const routinesShown = async (note?: string) => {
-    const routines = (await routinesNow.list()).map(rowOf);
+    const names = eventNamesOf(await platform.teams?.apps?.triggers?.().catch(() => null));
+    const routines = (await routinesNow.list()).map((view) => rowOf(view, names));
     awakeBy(TurnSource.Routines, routines.map(({ id, running }) => ({ id, running, waiting: false })));
 
     return post({ kind: ToView.Routines, routines, problems: await routinesNow.problems(), note });
