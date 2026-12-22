@@ -14,6 +14,19 @@ export interface HostLink {
 
 const LINK_LOST = 'The connection to the computer was lost.';
 const TOO_BIG = 'That is too big to send over the internet (the limit is 1 MB). Make it shorter or leave the attachment out.';
+const REFUSED = 'message-refused';
+const REFUSED_FALLBACK = 'Your computer would not take that.';
+const REFUSED_AS: Record<string, string> = {
+  'ai-send': 'Your computer would not take that message. A file is not allowed, or the text is too long.',
+  'ai-queue-edit': 'Your computer would not take that edit.',
+  'ai-rename': 'Your computer would not take that name.',
+  'ai-delete': 'Your computer would not delete that chat.',
+  'files-find': 'Your computer would not run that file search.',
+  boards: 'Your computer would not list the boards.',
+  'import-list': 'Your computer would not list the conversations.',
+  'import-session': 'Your computer would not import that conversation.'
+};
+
 const REDO_UNSUPPORTED = 'Redo needs the host to accept it: the editor protocol has no redo message yet.';
 
 const TOOL_STATE: Record<string, ToolState> = {
@@ -146,7 +159,8 @@ const proposalOf = (row: Wire): Proposal => ({
 
 export class HostTransport implements Transport {
   private lost = false;
-  private pending = new Set<() => void>();
+  private pending = new Map<() => void, string[]>();
+  private refusals = new Set<(of: string) => void>();
 
   constructor(
     private link: HostLink,
@@ -155,8 +169,10 @@ export class HostTransport implements Transport {
   ) {
     link.closed(() => {
       this.lost = true;
-      this.pending.forEach((fail) => fail());
+      [...this.pending.keys()].forEach((fail) => fail());
     });
+
+    link.listen((message) => message.kind === REFUSED && this.refused(String(message.of), message.cid));
 
     if (link.acks && outbox) {
       link.listen((message) => message.kind === 'phone-ack' && outbox.ack(String(message.cid)));
@@ -166,6 +182,12 @@ export class HostTransport implements Transport {
 
   closed(handle: () => void): Unsubscribe {
     return this.link.closed(handle);
+  }
+
+  private refused(of: string, cid: unknown): void {
+    typeof cid === 'string' && this.outbox?.ack(cid);
+    [...this.pending].filter(([, kinds]) => kinds.includes(of)).forEach(([fail]) => fail());
+    this.refusals.forEach((tell) => tell(of));
   }
 
   leave(): void {
@@ -179,7 +201,8 @@ export class HostTransport implements Transport {
         return;
       }
 
-      const fail = () => (stop(), reject(new Error(LINK_LOST)));
+      const sent = [request].flat();
+      const fail = () => (stop(), this.pending.delete(fail), reject(new Error(this.lost ? LINK_LOST : REFUSED_AS[sent[0].kind] ?? REFUSED_FALLBACK)));
       const stop = this.link.listen((message) => {
         const value = answer(message);
         if (value === undefined) {
@@ -190,8 +213,8 @@ export class HostTransport implements Transport {
         this.pending.delete(fail);
         resolve(value);
       });
-      this.pending.add(fail);
-      [request].flat().forEach((each) => this.link.send(each));
+      this.pending.set(fail, sent.map((each) => each.kind));
+      sent.forEach((each) => this.link.send(each));
     });
   }
 
@@ -212,13 +235,17 @@ export class HostTransport implements Transport {
   }
 
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
-    return this.link.listen((message) => {
+    const refusal = (of: string) => onEvent({ kind: EventKind.Failed, text: REFUSED_AS[of] ?? REFUSED_FALLBACK });
+    this.refusals.add(refusal);
+    const stop = this.link.listen((message) => {
       if (message.chat !== threadId) {
         return;
       }
 
       STATE_EVENTS[message.kind]?.(message).forEach(onEvent);
     });
+
+    return () => (stop(), this.refusals.delete(refusal));
   }
 
   close(): void {

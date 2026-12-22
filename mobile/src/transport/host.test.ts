@@ -625,3 +625,49 @@ describe('the model, effort and mode of a chat', () => {
     expect((await pending)[0]).toMatchObject({ slug: 'designer', parent: 'p', queued: 2 });
   });
 });
+
+describe('a message the computer refused', () => {
+  it('fails a file search with words instead of waiting for ever', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).files('x');
+    hear({ kind: 'message-refused', of: 'files-find' });
+
+    await expect(pending).rejects.toThrow(/search/i);
+  });
+
+  it('fails a board list the same way', async () => {
+    const { link, hear } = fakeLink();
+    const boards = new HostTransport(link).boards();
+    hear({ kind: 'message-refused', of: 'boards' });
+
+    await expect(boards).rejects.toThrow(/boards/i);
+  });
+
+  it('does not fail an ask for another kind', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).files('x');
+    hear({ kind: 'message-refused', of: 'boards' });
+    hear({ kind: 'files-found', request: sent[0].request, files: ['a'] });
+
+    expect(await pending).toEqual(['a']);
+  });
+
+  it('shows a refused message in the chat that is open', () => {
+    const { link, hear } = fakeLink();
+    const seen: ThreadEvent[] = [];
+    new HostTransport(link).watch('c1', (event) => seen.push(event));
+    hear({ kind: 'message-refused', of: 'ai-send' });
+
+    expect(seen).toEqual([{ kind: EventKind.Failed, text: expect.stringMatching(/message/i) }]);
+  });
+
+  it('stops resending a message the computer refused', async () => {
+    const { link, sent, hear } = fakeLink();
+    const outbox = await Outbox.open({ load: async () => null, save: async () => undefined }, () => 'm1');
+    const transport = new HostTransport({ ...link, acks: true }, undefined, outbox);
+    await transport.send('c1', 'hi');
+    hear({ kind: 'message-refused', of: 'ai-send', cid: sent[0].cid });
+
+    expect(outbox.waiting()).toEqual([]);
+  });
+});
