@@ -62,7 +62,21 @@ function timeout(): { expired: Promise<never>; stop: () => void } {
   return { expired, stop: () => clearTimeout(timer) };
 }
 
-export async function listProjects(api: Api, now: number = Date.now()): Promise<ProjectRow[]> {
+export const NOT_SIGNED_IN = 'Sign in to see your projects.';
+
+export const noteOf = (error: Error, online: boolean): string => {
+  if (error.message === NOT_SIGNED_IN) {
+    return NOT_SIGNED_IN;
+  }
+
+  return online ? 'Could not load projects.' : 'No network.';
+};
+
+export async function listProjects(api: Api | null, now: number = Date.now()): Promise<ProjectRow[]> {
+  if (!api) {
+    throw new Error(NOT_SIGNED_IN);
+  }
+
   const limit = timeout();
 
   try {

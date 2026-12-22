@@ -1525,7 +1525,14 @@ export function aiChat(deps: AiChatDeps) {
     cancel,
     halt: async (id: string) => {
       const chat = chats.get(id);
-      await (chat ? halt(chat) : deps.detached?.stop(id));
+      if (!chat) {
+        await deps.detached?.stop(id);
+        return;
+      }
+
+      await halt(chat);
+      chat.busy = false;
+      state(chat);
     },
     reattach,
     release: (id: string) => {

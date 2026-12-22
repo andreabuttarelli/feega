@@ -2332,3 +2332,11 @@ compare la pagina col testid dell'editor.
 ### Esc ended a text edit in a board view and left the view too
 
 **Signal:** after typing in a text inside a board view and pressing Esc, the next click on the heading selects the frame and nothing edits. **Cause:** the bridge's window listener saw the Esc after the edit had already removed `contenteditable`, so it forwarded it to the host as "leave the frame". **Move:** the edit's own key handler stops that Esc (`bridge.js`, test in `bridge-edit.test.ts`). Dev-server errors `ERR_CONNECTION_REFUSED` in a long desktop run mean the project's server was killed from outside (other agents share the machine): rerun before blaming the product. `desktop/test/boards-text-edit.mts` repeats the heading edit in five situations and 12 points.
+
+### A run in a project without a `.gitignore` counted `node_modules` as changes
+
+**Signal:** a worktree run or turn reports thousands of changed files in a project with no `.gitignore`, all under `node_modules`. **Cause:** the change count came from `git status` of the whole tree, and nothing ignored the dependencies. **Move:** judge a run on a project without `.gitignore` knowing `node_modules` is counted; add the `.gitignore` before the run when measuring or testing.
+
+### Stopping a run left its chat "running" on the phone
+
+**Signal:** after Stop, the row is gone but the chat list still shows the chat as working. **Cause:** `ai.halt` stopped the session but never cleared `busy`. **Move:** `halt` by id clears `busy` and posts the state (test `a chat halted by a stopped run is no longer running`). Maestro cannot tap a button by its text when the button has an `accessibilityLabel`; select by that label (`Stop.*`).

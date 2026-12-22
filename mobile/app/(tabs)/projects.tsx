@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
-import { Home, homeOf, listProjects, type ProjectRow } from '../../src/projects';
+import { Home, homeOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
 import { Column } from '../../src/layout';
 import { color, face, radius, space } from '../../src/theme';
 import { Centered, useLayout } from '../../src/ui/Centered';
@@ -53,15 +53,10 @@ export default function Projects() {
   const { columns } = useLayout();
 
   const fetchRows = useCallback(() => {
-    const current = api();
-    if (!current) {
-      return;
-    }
-
     setLoad(Load.Loading);
-    listProjects(current).then(
+    listProjects(api()).then(
       (found) => (setRows(found), setLoad(Load.Ready)),
-      () => (setNote(deviceOnline() ? 'Could not load projects.' : 'No network.'), setLoad(Load.Failed))
+      (error: Error) => (setNote(noteOf(error, deviceOnline())), setLoad(Load.Failed))
     );
   }, [api]);
 

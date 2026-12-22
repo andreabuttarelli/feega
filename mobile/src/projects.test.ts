@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Home, LIST_TIMEOUT_MS, agoOf, homeOf, listProjects, projectOfHost } from './projects';
+import { Home, LIST_TIMEOUT_MS, NOT_SIGNED_IN, agoOf, homeOf, listProjects, noteOf, projectOfHost } from './projects';
 
 describe('projectOfHost', () => {
   const rows = [
@@ -91,5 +91,20 @@ describe('listProjects', () => {
     await vi.advanceTimersByTimeAsync(LIST_TIMEOUT_MS);
     await outcome;
     vi.useRealTimers();
+  });
+
+  it('fails at once when nobody is signed in, instead of waiting', async () => {
+    await expect(listProjects(null, NOW)).rejects.toThrow(NOT_SIGNED_IN);
+  });
+});
+
+describe('noteOf', () => {
+  it('says to sign in when there is no account', () => {
+    expect(noteOf(new Error(NOT_SIGNED_IN), true)).toBe(NOT_SIGNED_IN);
+  });
+
+  it('tells no network from a failed load', () => {
+    expect(noteOf(new Error('projects: 500'), false)).toBe('No network.');
+    expect(noteOf(new Error('projects: 500'), true)).toBe('Could not load projects.');
   });
 });

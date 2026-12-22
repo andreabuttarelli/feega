@@ -94,7 +94,7 @@ export function SwipeCard({ proposal, onDecide, ref }: Props) {
     <GestureDetector gesture={pan}>
       <Animated.View style={[styles.card, card]}>
         <View style={styles.head}>
-          <Text style={styles.title}>{proposal.title}</Text>
+          <Text style={styles.title} numberOfLines={2}>{proposal.title}</Text>
           <Text style={styles.why}>
             {[proposal.agent, proposal.route, change.files].filter(Boolean).join(' · ')}
             {change.added ? <Text> · <Text style={styles.added}>{change.added}</Text></Text> : null}

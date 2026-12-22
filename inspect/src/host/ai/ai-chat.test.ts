@@ -746,6 +746,18 @@ describe('the AI chats', () => {
     t.chat.close();
   });
 
+  it('a chat halted by a stopped run is no longer running', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    void t.chat.send('wait', null);
+    await eventually(() => t.rows()[0]?.running === true);
+
+    await t.chat.halt('chat-1');
+
+    expect(t.rows()[0]?.running).toBe(false);
+    t.chat.close();
+  });
+
   it('answers an open with the request id it came with', async () => {
     const t = setup();
     await t.chat.start(AcpId.OpenCode);
