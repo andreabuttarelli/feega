@@ -61,6 +61,7 @@ type AppState = {
   api: () => Api | null;
   finishOnboarding: () => Promise<void>;
   use: (connection: Connection) => Promise<void>;
+  reconnect: () => void;
   pairWith: (offer: PairingOffer) => Promise<void>;
   drop: (id: string) => Promise<void>;
   tryDemo: () => void;
@@ -423,6 +424,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setOnboarded(true);
       },
       use,
+      reconnect: () => linksNow.current.filter((link) => isLan(link.connection)).forEach((link) => keep(link.connection)),
       pairWith,
       drop,
       tryDemo: () => setDemo(true),

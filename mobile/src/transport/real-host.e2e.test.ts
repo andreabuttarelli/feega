@@ -33,8 +33,8 @@ async function startEditor() {
   throw new Error('editor did not start');
 }
 
-async function stopEditor() {
-  host?.kill('SIGTERM');
+async function stopEditor(signal: NodeJS.Signals = 'SIGTERM') {
+  host?.kill(signal);
   await new Promise((resolve) => setTimeout(resolve, 800));
 }
 
@@ -88,4 +88,36 @@ describe.skipIf(!CLI)('a real npx feega and the phone transport', () => {
 
     await expect(connect({ kind: ConnectionKind.Lan, computer }, ports(computer), await memoryOutbox())).rejects.toBeInstanceOf(PairingLost);
   }, 60_000);
+
+  it('a host killed mid-session is noticed, nothing is lost while it is away, and the waiting message is delivered once when it returns', async () => {
+    (globalThis as any).WebSocket = WebSocket;
+    await stopEditor('SIGKILL');
+    await startEditor();
+    const offer = parsePairing((await post('/enable')).payload)!;
+    computer = await pairComputer(offer, { key: (hostId) => loadDeviceKey(store, hostId), open: openSocket, deviceName: () => 'Crash phone' });
+    let held: string | null = null;
+    const outbox = await Outbox.open({ load: async () => held, save: async (text) => void (held = text) }, () => `m${Math.random()}`);
+
+    const live = await connect({ kind: ConnectionKind.Lan, computer }, ports(computer), outbox);
+    const noticed = new Promise<number>((resolve) => {
+      const killedAt = Date.now();
+      live.closed(() => resolve(Date.now() - killedAt));
+    });
+    await stopEditor('SIGKILL');
+
+    const took = await noticed;
+    expect(took).toBeLessThan(5000);
+
+    outbox.add({ kind: 'ai-cancel', chat: 'e2e-no-such-chat' });
+    await expect(connect({ kind: ConnectionKind.Lan, computer }, ports(computer), outbox)).rejects.toThrow();
+    expect(outbox.waiting()).toHaveLength(1);
+
+    await startEditor();
+    await connect({ kind: ConnectionKind.Lan, computer }, ports(computer), outbox);
+    for (let i = 0; i < 50 && outbox.waiting().length > 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    expect(outbox.waiting()).toHaveLength(0);
+  }, 90_000);
 });

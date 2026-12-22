@@ -164,8 +164,9 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         return;
       }
 
-      event.kind === EventKind.Refused && event.of === 'ai-send' && takeBack.current();
-      setItems((current) => applyEvent(current, event));
+      const unsent = event.kind === EventKind.Refused && event.of === 'ai-send';
+      unsent && takeBack.current();
+      setItems((current) => applyEvent(current, unsent ? { kind: EventKind.Unsent, text: event.text } : event));
     });
   }, [transport, id, epoch]);
 
@@ -229,6 +230,16 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       detail,
       lastKey: String(items.length - 1),
       answer,
+      again: () => {
+        const text = draftNow.current.trim();
+        if (!text) {
+          return;
+        }
+
+        setItems((current) => applyEvent(current, { kind: EventKind.Retried }));
+        setDraft('');
+        void send(text);
+      },
       retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)),
       openChat: (chat: string) => router.push(`/thread/${chat}`),
       steps: folded.steps,
@@ -321,7 +332,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown }));
     transport.send(id, text, { ...attach, pictures }).catch((error) => {
       setPending((current) => current.filter((one) => one.text !== text));
-      setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) }));
+      setItems((current) => applyEvent(current, { kind: EventKind.Unsent, text: String(error.message ?? error) }));
       takeBack.current();
     });
   };

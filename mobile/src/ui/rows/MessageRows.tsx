@@ -83,16 +83,17 @@ export function NoteRow({ item }: RowProps<ItemKind.Note>) {
 }
 
 export function ErrorRow({ item, rowKey }: RowProps<ItemKind.Error>) {
-  const { lastKey, retry } = useRow();
+  const { lastKey, retry, again } = useRow();
+  const action = item.unsent ? { label: 'Try again', run: again } : { label: 'Retry', run: retry };
 
   return (
     <View style={styles.error} accessibilityRole="alert">
       <CircleAlert size={14} color={color.orange} />
       <Text style={styles.errorText}>{item.text}</Text>
       {rowKey === lastKey && (
-        <Pressable style={styles.retry} onPress={retry} accessibilityRole="button" accessibilityLabel="Retry">
+        <Pressable style={styles.retry} onPress={action.run} accessibilityRole="button" accessibilityLabel={action.label}>
           <RotateCcw size={14} color={color.text} />
-          <Text style={styles.retryText}>Retry</Text>
+          <Text style={styles.retryText}>{action.label}</Text>
         </Pressable>
       )}
     </View>

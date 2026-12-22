@@ -162,6 +162,12 @@ describe('Hub', () => {
     expect((await hub.proposals()).length).toBe(3);
   });
 
+  it('fails the proposals when every host fails, so the caller keeps the cards it has', async () => {
+    const hub = new Hub([{ id: 'gone', label: 'Old', transport: failing }]);
+
+    await expect(hub.proposals()).rejects.toThrow();
+  });
+
   it('sends a message, opens a chat and decides on the host that owns it', async () => {
     const hub = new Hub(sources);
     await hub.send('cloud|c1', 'hi');

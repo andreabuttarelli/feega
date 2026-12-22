@@ -69,6 +69,8 @@ export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
     case EventKind.Failed:
     case EventKind.Refused:
       return [...items, { kind: ItemKind.Error, text: event.text }];
+    case EventKind.Unsent:
+      return [...items, { kind: ItemKind.Error, text: event.text, unsent: true }];
     case EventKind.Notice:
       return [...items, { kind: ItemKind.Note, text: event.text }];
     case EventKind.Working:

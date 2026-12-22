@@ -11,6 +11,7 @@ export type RowEnv = {
   lastKey: string;
   answer: (permissionId: string, optionId: string | null) => void;
   retry: () => void;
+  again: () => void;
   openChat: (chat: string) => void;
   steps: Record<string, number>;
   opened: ReadonlySet<string>;
@@ -20,7 +21,7 @@ export type RowEnv = {
 
 export type RowProps<K extends Item['kind'] = Item['kind']> = { item: Extract<Item, { kind: K }>; rowKey: string };
 
-const NOTHING: RowEnv = { chat: '', cwd: undefined, pictures: [], detail: ChatDetail.Conversation, lastKey: '', answer: () => undefined, retry: () => undefined, openChat: () => undefined, steps: {}, opened: new Set(), toggleSteps: () => undefined, openViewer: () => undefined };
+const NOTHING: RowEnv = { chat: '', cwd: undefined, pictures: [], detail: ChatDetail.Conversation, lastKey: '', answer: () => undefined, retry: () => undefined, again: () => undefined, openChat: () => undefined, steps: {}, opened: new Set(), toggleSteps: () => undefined, openViewer: () => undefined };
 
 export const RowContext = createContext<RowEnv>(NOTHING);
 
