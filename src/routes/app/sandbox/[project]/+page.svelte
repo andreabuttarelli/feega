@@ -2,11 +2,11 @@
   import { onMount } from 'svelte';
   import type { AppReport } from '$lib/cloud/client/sandbox-failure';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
-  import { Action, Phase, backoffMs, bootOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import { Action, Phase, backoffMs, bootOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
-  type Status = { state: string | null; sid: string | null; warnInMs: number | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport };
+  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport };
 
   const TICK_MS = 1000;
   const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
@@ -28,6 +28,7 @@
   const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
   const waitMs = $derived(Math.max(0, retryAt - now));
   const boot = $derived(bootOf(view, waitMs));
+  const creditsNotice = $derived(creditsNoticeOf({ state: status.state, creditsOutUntilMs: status.creditsOutUntilMs ?? null, nowMs: now }));
   const toast = $derived(view.phase === Phase.Warning ? view : null);
   const EDITOR_LOADER = 'opening the editor';
 
@@ -122,6 +123,13 @@
   </aside>
 {/if}
 
+{#if creditsNotice}
+  <aside class="toast credits" role="alert" data-testid="sandbox-credits-notice">
+    <span>{creditsNotice}</span>
+    <a class="fd-pill primary" href="/app/settings/billing" data-testid="sandbox-credits-topup">Top up</a>
+  </aside>
+{/if}
+
 {#if toast}
   <aside class="toast" role="alert" data-testid="sandbox-stay-toast">
     <span>{toast.message}</span>
@@ -132,6 +140,10 @@
 {/if}
 
 <style>
+  .toast.credits {
+    bottom: 96px;
+  }
+
   .toast {
     position: fixed;
     inset: auto 16px 16px;
