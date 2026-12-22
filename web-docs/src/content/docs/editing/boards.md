@@ -97,7 +97,7 @@ A board is a folder of files in the project:
 
 Each item has its own content file, so two people or two agents editing different items never conflict. The layout is one line per item, so a merge stays readable. Commit `.feega/boards`: it is your team's board.
 
-An agent or a teammate that edits these files changes the open board within a second.
+An agent or a teammate that edits these files changes the open board within a second. The editor and an agent's tool lock the board while they write it, so changes made at the same moment all land. If an agent rewrites a text or doc while you are typing in it, your version stays in place and the agent's version is kept next to it as an item named "(other version)".
 
 ## App views
 
@@ -119,10 +119,10 @@ An app view is the running app on the board, in a specific state: a page on a de
 Agents work on boards through the `feega_boards` tool, with no editor needed for reading and writing:
 
 - `list` and `read` return the boards with every item, its position, size, author and content.
-- `create` makes a board. `add` puts a text, doc, link or image on it, at a position you choose or under the existing items. `update` changes content or position. `remove` deletes items and their files.
+- `create` makes a board. `add` puts a text, doc, link or image on it, at a position you choose, beside the items you name with `nextTo`, or under the existing items. A new item never lands on top of another one. `update` changes content or position. `remove` deletes items and their files.
 - Each view's last picture and layers are kept in the project's cache outside git, so a board shows its views at once after a restart. Double-click a view's name, on the canvas or in the layers tree, to rename it.
 - `add_view` and `update_view` create and change an app view: route, device (phone, tablet, laptop, desktop), scroll in pixels or to the element with a given text, steps and name. The answer names every step that is held back because it submits a form or deletes; a step that cannot run is named in the screenshot answer.
 - `component_add` puts a component on the board with its variants. `component_set` changes its variants or width.
 - `screenshot` opens a board, or one item, in the running editor and returns a picture of it. App views are drawn as they look in the editor, in their saved state.
 
-Items an agent adds show its name as the author. In a chat, a link to a board or to one item opens that board, with the item selected.
+Items an agent adds show its name as the author, and the answer gives a link to each. In a chat, a link to a board or to one item opens that board, with the item selected.
