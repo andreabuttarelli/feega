@@ -1,7 +1,8 @@
-import { Download, FileText, LayoutGrid, PanelTop, Search } from 'lucide-react-native';
+import { Camera, ClipboardPaste, Download, FileText, Images, LayoutGrid, PanelTop, Search } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { openedPage } from '../state/open-page';
+import { Source, type PhotoRows } from '../state/photos';
 import { Chip, nameOfItem, routeOf, type Context } from '../state/context';
 import { useTransport } from '../transport/context';
 import type { BoardItemRef, BoardRef } from '../transport/types';
@@ -20,7 +21,7 @@ enum Screen {
   Import = 'import'
 }
 
-type Props = { chips: Context[]; onPick: (chip: Context) => void; onClose: () => void; onOpenChat: (chat: string) => void };
+type Props = { chips: Context[]; photoRows: PhotoRows; onPick: (chip: Context) => void; onPhotos: (source: Source) => void; onClose: () => void; onOpenChat: (chat: string) => void };
 
 const ICON = 18;
 
@@ -90,7 +91,7 @@ function Board({ board, onPick }: { board: BoardRef; onPick: (chip: Context) => 
   );
 }
 
-export function PlusSheet({ chips, onPick, onClose, onOpenChat }: Props) {
+export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenChat }: Props) {
   const [screen, setScreen] = useState(Screen.Root);
   const [board, setBoard] = useState<BoardRef | null>(null);
   const page = openedPage();
@@ -106,6 +107,11 @@ export function PlusSheet({ chips, onPick, onClose, onOpenChat }: Props) {
     <Sheet title={screen === Screen.Root ? 'Add context' : screen === Screen.Files ? 'Files from the project' : board && screen === Screen.Board ? board.title : 'Boards'} onClose={onClose} onBack={screen === Screen.Root ? undefined : back} size={screen === Screen.Root ? undefined : SheetSize.Tall}>
       {screen === Screen.Root && (
         <>
+          <SheetGroup>
+            <SheetRow lead={<Images size={ICON} color={color.text2} />} title="Photo library" note={photoRows.hint ?? undefined} disabled={photoRows.disabled} onPress={() => onPhotos(Source.Library)} />
+            <SheetRow lead={<Camera size={ICON} color={color.text2} />} title="Camera" disabled={photoRows.disabled} onPress={() => onPhotos(Source.Camera)} />
+            <SheetRow lead={<ClipboardPaste size={ICON} color={color.text2} />} title="Paste" disabled={photoRows.disabled} onPress={() => onPhotos(Source.Clipboard)} />
+          </SheetGroup>
           <SheetGroup>
             {page.url ? (
               <SheetRow

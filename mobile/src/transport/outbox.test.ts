@@ -27,6 +27,18 @@ describe('the outbox', () => {
     expect(outbox.waiting().map((entry) => entry.message.text)).toEqual(['a', 'b', 'c']);
   });
 
+  it('keeps the pictures of a message out of the saved copy', async () => {
+    const store = memory();
+    const outbox = await Outbox.open(store, newId);
+    outbox.add({ kind: 'ai-send', text: 'plain', images: [] });
+    const withPictures = outbox.add({ kind: 'ai-send', text: 'look', images: [{ mimeType: 'image/jpeg', data: 'AAAA' }] });
+    await outbox.saved();
+
+    expect(store.held).not.toContain('AAAA');
+    expect(JSON.parse(store.held ?? '[]').map((entry: { message: { text: string } }) => entry.message.text)).toEqual(['plain']);
+    expect(outbox.waiting().map((entry) => entry.cid)).toContain(withPictures.cid);
+  });
+
   it('survives quitting the app', async () => {
     const store = memory();
     const first = await Outbox.open(store, newId);

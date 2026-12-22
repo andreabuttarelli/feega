@@ -5,11 +5,11 @@ import { color, face, font, radius, space } from '../theme';
 
 export const TAP = 44;
 
-type Props = { title: string; note?: string; lead?: ReactNode; selected?: boolean; chevron?: boolean; onPress: () => void; label?: string };
+type Props = { title: string; note?: string; lead?: ReactNode; selected?: boolean; chevron?: boolean; disabled?: boolean; onPress: () => void; label?: string };
 
-export function SheetRow({ title, note, lead, selected = false, chevron = false, onPress, label }: Props) {
+export function SheetRow({ title, note, lead, selected = false, chevron = false, disabled = false, onPress, label }: Props) {
   return (
-    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={onPress} accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ selected }}>
+    <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed, disabled && styles.disabled]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label ?? title} accessibilityState={{ selected, disabled }}>
       {lead}
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>{title}</Text>
@@ -34,6 +34,7 @@ const styles = StyleSheet.create({
   empty: { color: color.text3, fontFamily: face.body, fontSize: font.sm, lineHeight: 21, textAlign: 'center', paddingVertical: space.s6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + 8, paddingHorizontal: space.s3, borderRadius: radius.group, backgroundColor: color.tile },
   pressed: { backgroundColor: color.lineStrong },
+  disabled: { opacity: 0.5 },
   text: { flex: 1, paddingVertical: space.s2, gap: 2 },
   title: { color: color.text, fontFamily: face.body, fontSize: font.body },
   note: { color: color.text3, fontFamily: face.body, fontSize: font.md, lineHeight: 18 },

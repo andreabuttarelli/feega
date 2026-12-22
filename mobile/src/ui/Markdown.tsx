@@ -1,6 +1,7 @@
-import { Copy } from 'lucide-react-native';
-import { memo, useCallback, useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Check, Copy } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { BlockKind, InlineKind, parseMarkdown, type Block, type Inline } from '../markdown';
 import { chipOf, fileInProject, type Chip, type FileAt } from '../state/links';
 import { CodeLook, chipTextOf, codeLookOf } from '../state/inline-code';
@@ -11,6 +12,29 @@ import { Sheet } from './Sheet';
 import { color, font, MONO, radius, space } from '../theme';
 
 type Open = (what: Chip | FileAt) => void;
+
+const COPIED_MS = 1500;
+
+function CopyCode({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+
+  const copy = async () => {
+    await Clipboard.setStringAsync(text);
+    setCopied(true);
+    timer.current && clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), COPIED_MS);
+  };
+
+  return (
+    <Pressable style={styles.copy} onPress={copy} accessibilityRole="button" accessibilityLabel={copied ? 'Copied' : 'Copy code'}>
+      {copied ? <Check size={14} color={color.online} /> : <Copy size={14} color={color.text2} />}
+      <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
+    </Pressable>
+  );
+}
 
 const isChip = (what: Chip | FileAt): what is Chip => 'kind' in what;
 
@@ -87,10 +111,7 @@ function Blocks({ block, open }: { block: Block; open: Open }) {
         <View style={styles.codeWrap}>
           <View style={styles.codeHead}>
             <Text style={styles.codeLang}>{block.language || 'code'}</Text>
-            <Pressable style={styles.copy} onPress={() => Share.share({ message: block.text })} accessibilityRole="button" accessibilityLabel="Copy code">
-              <Copy size={14} color={color.text2} />
-              <Text style={styles.copyText}>Copy</Text>
-            </Pressable>
+            <CopyCode text={block.text} />
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.block}>
             <Text style={styles.blockText} selectable>{block.text}</Text>

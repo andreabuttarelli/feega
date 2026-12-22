@@ -6,7 +6,7 @@ Read from `origin/dev` at `8f307d890` (desktop chat, host) and `origin/mobile-fi
 
 Paths: `wv/` is `inspect/src/webview/`, `host/` is `inspect/src/host/`, `msg` is `inspect/src/messages.ts`, `m/` is `mobile/src/` on `mobile-finish`.
 
-Count: 116 abilities in section 1. 15 work, 21 work partly, 80 are missing.
+Count: 116 abilities in section 1. 17 work, 24 work partly, 75 are missing.
 
 ## 0. How the phone talks to the host
 
@@ -49,9 +49,9 @@ Phone conventions used below, so rows stay short:
 | C8 | Edit a queued message (Enter saves, Esc cancels) | `onQueuedKey` | `ai-queue-edit` | Missing | Tap the queued row to edit in place, Done saves |
 | C9 | Remove a queued message | queue block | `ai-queue-remove` | Works | Swipe row or the Remove button already there |
 | C10 | Plus menu "Add context" with grouped rows | `AiPanel.svelte` `ai-plus-menu` | none | Works | Seen on the simulator against a real computer, 2026-12-22. | Bottom sheet. The button exists and does nothing |
-| C11 | Add images (max 5, 5 MB, only if the agent reads images, else hint "This agent can't read images") | `ai-images.ts`, `attachments.ts` | `ai-send` (`images`), `ai-state` (`images`) | Missing | Photo library and camera. Thumbnail strip with a remove button. Needs X5 on the relay |
+| C11 | Add images (max 5, 5 MB, only if the agent reads images, else hint "This agent can't read images") | `ai-images.ts`, `attachments.ts` | `ai-send` (`images`), `ai-state` (`images`) | Partly | Photo library and camera. Thumbnail strip with a remove button. Needs X5 on the relay Seen on the simulator against a real computer, 2026-12-22: library pick of HEIC, GPS and 23 MB pictures, preview strip with remove, full-screen look, three pictures sent and described by Claude, no location data on the computer, offline refusal keeps text and pictures. Camera not seen: the simulator has none and expo-image-picker aborts the app there. Not seen on a phone. |
 | C12 | Attach files (max 10, 20 MB, per-kind rules) | `attachments.ts` `KINDS` | `ai-send` (`files`) | Works | Seen on the simulator against a real computer, 2026-12-22. | Document picker, and the system Share sheet to Feega (SPEC phase 4) |
-| C13 | Paste an image, drop files | `onpaste`, `ondrop`, `ai-intake.ts` | `ai-send` | Missing | "Paste" row in the plus sheet (clipboard). iPad drag and drop later |
+| C13 | Paste an image, drop files | `onpaste`, `ondrop`, `ai-intake.ts` | `ai-send` | Partly | "Paste" row in the plus sheet (clipboard). iPad drag and drop later "Paste" row seen on the simulator, 2026-12-22, only with nothing to paste ("There is no picture to paste."). Pasting a real image was not seen. Drag and drop not built. |
 | C14 | Refusal notices (too big, too many, unreadable) | `admit` in `attachments.ts` | none | Works | Seen on the simulator against a real computer, 2026-12-22. | Red lines under the strip, same wording |
 | C15 | Screenshot of the page | `shoot`, `capture` prop | none | Missing | Only with the editor WebView (section 4). Capture the WebView |
 | C16 | Selection chip: the selected element rides with the message, removable, re-addable | `chipView` in `ai-chip.ts`, `context` prop | `ai-send` (`context`) | Missing | Chip above the box. Filled by the editor WebView through the embedder bridge (section 4) |
@@ -64,9 +64,9 @@ Phone conventions used below, so rows stay short:
 |---|---|---|---|---|---|
 | M1 | Agent text streams in, whole turn grouped | `heard` in `host/ai/transcript.ts` | `ai-event` text -> | Works | Same |
 | M2 | Markdown: headings, lists, tables, code, inline code, bold, italic, links | `ai-markdown.ts` | none | Works | Same (`m/markdown.ts`) |
-| M3 | Rich markdown: quote, rule, inline images and video, copy button on code, file chips, `feega:` link chips (table, view, board, element) | `ai-markdown.ts`, `file-chip.ts`, `chat-links.ts` | `file-refs`, `artifact-get` | Missing | Copy button top-right of a code block. File chip opens the read-only file view (T1). Link chips open the editor WebView at that object, hidden until section 4 ships |
-| M4 | Your message shows the element chip and the images you sent | `AiPanel.svelte` user block | `ai-chat` -> `items[].context`, `images` | Missing | Same, image tap opens the lightbox |
-| M5 | Fetch sent images lazily by hash | `unseenImages`, `ai-image-get` | `ai-image-get`, `ai-image-data` -> | Missing | Placeholder, then image. Over 1 MiB needs X6 |
+| M3 | Rich markdown: quote, rule, inline images and video, copy button on code, file chips, `feega:` link chips (table, view, board, element) | `ai-markdown.ts`, `file-chip.ts`, `chat-links.ts` | `file-refs`, `artifact-get` | Partly | Copy button top-right of a code block. File chip opens the read-only file view (T1). Link chips open the editor WebView at that object, hidden until section 4 ships Copy button on code seen on the simulator, 2026-12-22: the pasteboard held the code after the tap. Other parts of the row not built. |
+| M4 | Your message shows the element chip and the images you sent | `AiPanel.svelte` user block | `ai-chat` -> `items[].context`, `images` | Works | Same, image tap opens the lightbox Seen on the simulator against a real computer, 2026-12-22: sent pictures show above the text, tap opens the full-screen look. The element chip is separate. |
+| M5 | Fetch sent images lazily by hash | `unseenImages`, `ai-image-get` | `ai-image-get`, `ai-image-data` -> | Works | Placeholder, then image. Over 1 MiB needs X6 Seen on the simulator against a real computer, 2026-12-22: after a relaunch the pictures load from the computer by hash. Over 700,000 characters the phone says the picture is too big to show. |
 | M6 | "Thinking" dots when busy and nothing visible yet | `isThinking` | `ai-state` -> | Missing | Same |
 | M7 | Activity line ("Working", with the agent avatar) in Conversation detail | `activityOf` in `chat-activity.ts` | none | Missing | Same, pinned under the last message |
 | M8 | Thought blocks, collapsed "Thinking" (Full detail only) | `ItemKind.Thought` | `ai-event` thought -> | Missing | Disclosure row |

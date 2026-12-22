@@ -5,6 +5,7 @@ import { SettingKey } from '../../settings';
 import { AcpId } from '../ai/acp-agents';
 import { ImportSource } from '../import-chat/sources';
 import { Policy } from '../ai/permission-policy';
+import { isPictureType, vettedPictures } from './phone-pictures';
 
 export const VIA_PHONE = 'phone';
 
@@ -95,13 +96,14 @@ const phoneShow: Said = (message) => (isShort(message.chat, MAX_ID) && namesFile
 const send: Said = (message) => {
   const named = (field: string, ok: (value: unknown) => boolean) => message[field] === undefined || ok(message[field]);
   const contextFits = message.context === undefined || message.context === null || isShort(message.context, MAX_CONTEXT);
-  const noImages = message.images === undefined || (Array.isArray(message.images) && message.images.length === 0);
+  const pictures = vettedPictures(message.images);
+  const goesToChat = pictures === null || pictures.length === 0 || (isShort(message.chat, MAX_ID) && SAFE_ID.test(message.chat));
 
-  if (!isShort(message.text, MAX_TEXT) || !contextFits || !noImages || !isTextOrAbsent(message.chat) || !named('run', (value) => isOneOf(AcpId, value)) || !named('slug', isSlug)) {
+  if (!isShort(message.text, MAX_TEXT) || !contextFits || !pictures || !goesToChat || !isTextOrAbsent(message.chat) || !named('run', (value) => isOneOf(AcpId, value)) || !named('slug', isSlug)) {
     return null;
   }
 
-  const kept = pick(message, ['kind', 'text', 'context', 'images', 'chat', 'run', 'slug']);
+  const kept = { ...pick(message, ['kind', 'text', 'context', 'images', 'chat', 'run', 'slug']), ...(message.images === undefined ? {} : { images: pictures }) };
   if (message.files === undefined) {
     return kept;
   }
@@ -112,6 +114,16 @@ const send: Said = (message) => {
 };
 
 const switchAgent: Said = (message) => (isShort(message.chat, MAX_ID) && isOneOf(AcpId, message.agent) && (message.slug === undefined || isSlug(message.slug)) ? pick(message, ['kind', 'chat', 'agent', 'slug']) : null);
+
+const HASH = /^[0-9a-f]{64}$/;
+const MAX_IMAGE_DATA_CHARS = 700_000;
+
+const imageGet: Said = (message) => {
+  const image = message.image as Wire | null;
+  const known = typeof image === 'object' && image !== null && isText(image.hash) && HASH.test(image.hash) && isText(image.mimeType) && isPictureType(image.mimeType);
+
+  return known ? { kind: message.kind, image: { hash: image.hash, mimeType: image.mimeType } } : null;
+};
 
 const queueEdit: Said = (message) => (isShort(message.text, MAX_TEXT) && isText(message.id) && isTextOrAbsent(message.chat) ? pick(message, ['kind', 'id', 'text', 'chat']) : null);
 
@@ -204,6 +216,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'agent-run-approve': cardId,
     'agent-run-reject': cardId,
     'proposal-pictures': cardId,
+    'ai-image-get': imageGet,
     'phone-file': phoneFile,
     'phone-show': phoneShow,
     'ai-retry': textFields([], ['chat']),
@@ -227,6 +240,8 @@ const readable: Heard = (message) => {
   return { kind: message.kind, values: Object.fromEntries(PHONE_READS.filter((key) => key in values).map((key) => [key, values[key]])) };
 };
 
+const imageData: Heard = (message) => (isText(message.data) && message.data.length > MAX_IMAGE_DATA_CHARS ? { ...pick(message, ['kind', 'hash', 'mimeType']), tooBig: true } : message);
+
 const team: Heard = (message) => ({ kind: message.kind, agents: (Array.isArray(message.agents) ? message.agents : []).map((agent: Wire) => pick(agent, TEAM_FIELDS)) });
 
 const HEARS: Record<PhoneSet, Record<string, Heard>> = {
@@ -248,6 +263,7 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'agent-defs': team,
     proposals: whole,
     'proposal-picture': whole,
+    'ai-image-data': imageData,
     'phone-file-data': whole,
     'agent-runs': runs,
     settings: readable

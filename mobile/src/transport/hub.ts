@@ -1,5 +1,5 @@
 import type { Run } from '../state/runs';
-import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
 
@@ -169,6 +169,12 @@ export class Hub implements Transport {
     const { source, local } = this.owner(threadId);
 
     return source.transport.watch(local, onEvent);
+  }
+
+  async image(threadId: string, ref: ImageRef): Promise<{ uri: string }> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.image(local, ref);
   }
 
   async send(threadId: string, text: string, attach?: Attach): Promise<void> {

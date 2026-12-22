@@ -465,6 +465,10 @@ export class FixtureTransport implements Transport {
     return FILES.filter((file) => file.toLowerCase().includes(query.trim().toLowerCase()));
   }
 
+  async image(): Promise<{ uri: string }> {
+    throw new Error('The sample project has no pictures to show.');
+  }
+
   async file(_threadId: string, path: string): Promise<FileView> {
     return { ok: false, path, reason: 'The sample project has no files to show.' };
   }

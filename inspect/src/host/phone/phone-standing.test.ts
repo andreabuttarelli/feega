@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { phoneHears, phoneMayHear, phoneMaySay, phoneSays } from './phone-standing';
 
-const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete'];
-const CHAT_SCREENS_HEAR = ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'settings', 'subagents', 'files-found', 'boards-reply', 'import-sessions', 'import-result', 'message-refused'];
+const PNG_DATA = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64');
+const PICTURE = { mimeType: 'image/png', data: PNG_DATA };
+const HASH = 'a'.repeat(64);
+
+const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete', 'ai-image-get'];
+const CHAT_SCREENS_HEAR = ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'settings', 'subagents', 'files-found', 'boards-reply', 'import-sessions', 'import-result', 'message-refused', 'ai-image-data'];
 
 describe('what the phone chat screens may send and receive', () => {
   it.each(CHAT_SCREENS_SAY)('lets the phone say %s', (kind) => {
@@ -91,8 +95,25 @@ describe('what a phone message may carry', () => {
     expect(send({ files: files.slice(0, 10) })).not.toBeNull();
   });
 
-  it('sends no images yet', () => {
-    expect(send({ images: [{ data: 'AA' }] })).toBeNull();
+  it('sends pictures to a chat', () => {
+    expect(send({ chat: 'c1', images: [PICTURE] })).toEqual({ kind: 'ai-send', text: 'look', context: null, images: [PICTURE], chat: 'c1' });
+  });
+
+  it('refuses pictures with no chat to go to', () => {
+    expect(send({ images: [PICTURE] })).toBeNull();
+    expect(send({ chat: '../x', images: [PICTURE] })).toBeNull();
+  });
+
+  it('refuses a picture that is only declared an image', () => {
+    expect(send({ chat: 'c1', images: [{ mimeType: 'image/png', data: Buffer.from('<svg/>').toString('base64') }] })).toBeNull();
+  });
+
+  it('refuses a picture that names a path', () => {
+    expect(send({ chat: 'c1', images: [{ ...PICTURE, path: '/etc/passwd' }] })).toBeNull();
+  });
+
+  it('refuses six pictures', () => {
+    expect(send({ chat: 'c1', images: Array.from({ length: 6 }, () => PICTURE) })).toBeNull();
   });
 
   it('keeps text and context short', () => {
@@ -283,5 +304,27 @@ describe('a phone switching the agent of a chat', () => {
 
   it('refuses a message without a chat', () => {
     expect(phoneSays({ kind: 'ai-switch', agent: 'claude' })).toBeNull();
+  });
+});
+
+describe('pictures the phone asks for and gets', () => {
+  it('asks for a picture by hash', () => {
+    expect(phoneSays({ kind: 'ai-image-get', image: { hash: HASH, mimeType: 'image/jpeg' }, extra: 1 })).toEqual({ kind: 'ai-image-get', image: { hash: HASH, mimeType: 'image/jpeg' } });
+  });
+
+  it.each([{ hash: '../../x', mimeType: 'image/png' }, { hash: HASH, mimeType: 'image/svg+xml' }, { hash: HASH }, 'x'])('refuses the request for %j', (image) => {
+    expect(phoneSays({ kind: 'ai-image-get', image })).toBeNull();
+  });
+
+  it('passes a picture that fits a relay message', () => {
+    const text = JSON.stringify({ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', data: PNG_DATA });
+
+    expect(phoneHears(text)).toBe(text);
+  });
+
+  it('says a picture is too big instead of sending it', () => {
+    const text = JSON.stringify({ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', data: 'A'.repeat(900_000) });
+
+    expect(JSON.parse(phoneHears(text)!)).toEqual({ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', tooBig: true });
   });
 });

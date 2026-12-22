@@ -831,7 +831,7 @@ describe('a message the computer refused', () => {
     new HostTransport(link).watch('c1', (event) => seen.push(event));
     hear({ kind: 'message-refused', of: 'ai-send' });
 
-    expect(seen).toEqual([{ kind: EventKind.Failed, text: expect.stringMatching(/message/i) }]);
+    expect(seen).toEqual([{ kind: EventKind.Refused, of: 'ai-send', text: expect.stringMatching(/message/i) }]);
   });
 
   it('stops resending a message the computer refused', async () => {
@@ -952,5 +952,63 @@ describe('switching the agent of a chat', () => {
     hear({ kind: 'message-refused', of: 'ai-switch' });
 
     await expect(switching).rejects.toThrow(/would not switch/);
+  });
+});
+
+describe('pictures in a chat', () => {
+  const HASH = 'a'.repeat(64);
+
+  it('sends the pictures with the message', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).send('c1', 'look', { context: null, files: [], pictures: [{ mimeType: 'image/jpeg', data: 'AAAA' }] });
+
+    expect(sent[0].images).toEqual([{ mimeType: 'image/jpeg', data: 'AAAA' }]);
+  });
+
+  it('shows the pictures a sent message carries, by hash', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).history('c1');
+    hear({ kind: 'ai-chat', request: sent[0].request, chat: 'c1', items: [{ kind: 'user', text: 'look', images: [{ hash: HASH, mimeType: 'image/jpeg' }] }] });
+
+    expect(await pending).toEqual([{ kind: ItemKind.User, text: 'look', context: null, images: [{ hash: HASH, mimeType: 'image/jpeg' }] }]);
+  });
+
+  it('fetches a picture by hash and returns it ready to show', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).image('c1', { hash: HASH, mimeType: 'image/jpeg' });
+
+    expect(sent).toEqual([{ kind: 'ai-image-get', image: { hash: HASH, mimeType: 'image/jpeg' } }]);
+    hear({ kind: 'ai-image-data', hash: 'b'.repeat(64), mimeType: 'image/jpeg', data: 'OTHER' });
+    hear({ kind: 'ai-image-data', hash: HASH, mimeType: 'image/jpeg', data: 'AAAA' });
+
+    expect(await pending).toEqual({ uri: 'data:image/jpeg;base64,AAAA' });
+  });
+
+  it('says a picture is too big to fetch instead of waiting for it', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).image('c1', { hash: HASH, mimeType: 'image/png' });
+    hear({ kind: 'ai-image-data', hash: HASH, mimeType: 'image/png', tooBig: true });
+
+    await expect(pending).rejects.toThrow(/too big/i);
+  });
+
+  it('says whether the agent reads images, from the chat and from its state', () => {
+    const { link, hear } = fakeLink();
+    const seen: any[] = [];
+    new HostTransport(link).setup('c1', (setup) => seen.push(setup));
+    hear({ kind: 'ai-chat', chat: 'c1', agent: 'claude', images: true, configs: [], items: [] });
+    hear({ kind: 'ai-state', chat: 'c1', state: 'idle', images: false });
+
+    expect(seen.map((setup) => setup.images)).toEqual([true, false]);
+  });
+
+  it('tells a refused send apart from other refusals', () => {
+    const { link, hear } = fakeLink();
+    const seen: ThreadEvent[] = [];
+    new HostTransport(link).watch('c1', (event) => seen.push(event));
+    hear({ kind: 'message-refused', of: 'ai-send' });
+    hear({ kind: 'message-refused', of: 'ai-rename' });
+
+    expect(seen.map((event) => (event.kind === EventKind.Refused ? event.of : null))).toEqual(['ai-send', 'ai-rename']);
   });
 });

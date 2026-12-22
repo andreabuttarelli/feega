@@ -1,10 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { EventKind, ItemKind, ToolState, type Item } from '../transport/types';
-import { applyEvent, withFirst } from './thread';
+import { applyEvent, withFirst, withoutLastSaid } from './thread';
 
 const tool = (state: ToolState) => ({ id: 't1', title: 'Edit hero.tsx', state, kind: 'edit', diffs: [], command: null, parent: null });
 
 describe('applyEvent', () => {
+  it('keeps the pictures of the user message', () => {
+    const items = applyEvent([], { kind: EventKind.Said, text: 'what is this?', images: [{ uri: 'file:///a.jpg' }] });
+
+    expect(items).toEqual([{ kind: ItemKind.User, text: 'what is this?', context: null, images: [{ uri: 'file:///a.jpg' }] }]);
+  });
+
+  it('shows a refusal as an error line', () => {
+    expect(applyEvent([], { kind: EventKind.Refused, of: 'ai-send', text: 'No.' })).toEqual([{ kind: ItemKind.Error, text: 'No.' }]);
+  });
+
+  it('takes back the last message with that text when it was not delivered', () => {
+    const items: Item[] = [
+      { kind: ItemKind.User, text: 'same' },
+      { kind: ItemKind.Agent, text: 'ok' },
+      { kind: ItemKind.User, text: 'same' }
+    ];
+
+    expect(withoutLastSaid(items, 'same')).toEqual([items[0], items[1]]);
+    expect(withoutLastSaid(items, 'other')).toEqual(items);
+  });
+
   it('appends the user message', () => {
     const items = applyEvent([], { kind: EventKind.Said, text: 'cut the clicks' });
     expect(items).toEqual([{ kind: ItemKind.User, text: 'cut the clicks', context: null }]);

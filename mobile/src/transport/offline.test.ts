@@ -52,6 +52,14 @@ describe('what the phone shows when the computer cannot be reached', () => {
     expect(outbox.waiting()).toEqual([{ cid: 'm1', message: { kind: 'ai-send', text: 'later', context: null, images: [], chat: 'a' } }]);
   });
 
+  it('does not queue pictures: they need the computer to be reachable', async () => {
+    const outbox = await Outbox.open({ load: async () => null, save: async () => undefined }, () => 'm1');
+    const offline = new OfflineTransport(await Snapshots.open(memory()), outbox);
+
+    await expect(offline.send('a', 'look', { context: null, files: [], pictures: [{ mimeType: 'image/jpeg', data: 'AAAA' }] })).rejects.toThrow(/pictures need your computer/i);
+    expect(outbox.waiting()).toEqual([]);
+  });
+
   it('says so instead of pretending when asked to do what needs the computer', async () => {
     const offline = new OfflineTransport(await Snapshots.open(memory()), null);
 
