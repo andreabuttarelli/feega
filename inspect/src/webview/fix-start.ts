@@ -13,7 +13,7 @@ export enum FixStart {
 
 type Context = { provider: AcpId; fileOfRoute: (route: string) => string | null };
 
-const findingOf = (item: ReportItem): Finding => ({ key: fixKey(item), text: RULES[item.issue.kind].label.toLowerCase(), route: item.page.route });
+const findingOf = (item: ReportItem): Finding => ({ key: fixKey(item), text: RULES[item.issue.kind].label.toLowerCase(), many: RULES[item.issue.kind].many.toLowerCase(), route: item.page.route });
 
 const askOf = (run: FixRun, { fileOfRoute }: Context): HostMessage => ({ kind: ToHost.Propose, agent: run.agent, findings: run.fixes.map(findingOf), text: runPrompt(run, fileOfRoute), task: taskOf(run) });
 

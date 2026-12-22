@@ -51,6 +51,7 @@ function setup(extra: Record<string, unknown> = {}) {
     log: () => undefined,
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
+    awakeHolder: { hold: () => () => undefined },
     git: (root: string) => nodeGit(root, ENV),
     ai: { env: () => env, open },
     ...extra

@@ -22,6 +22,7 @@ export type AskHost = {
   say?: (agent: string, text: string) => Promise<boolean>;
   notify?: (agent: string, text: string) => Promise<void>;
   usage?: (agent: string) => number[];
+  quiet?: () => boolean;
 };
 
 export async function routineTokens(root: string, agent: string): Promise<number[]> {
@@ -42,7 +43,7 @@ export function remainingTokens(root: () => string, now: () => number): () => nu
   };
 }
 
-export function askHost({ root, run, now = Date.now, say, notify, usage }: AskHost): AskFirst {
+export function askHost({ root, run, now = Date.now, say, notify, usage, quiet }: AskHost): AskFirst {
   const left = remainingTokens(root, now);
 
   return askFirst({
@@ -51,6 +52,7 @@ export function askHost({ root, run, now = Date.now, say, notify, usage }: AskHo
     remaining: async () => left(),
     say,
     notify,
+    quiet,
     run,
     mayStart: async (agent) => (await reachRefusal(root(), agent, Reach.StartsAlone)) === null,
     now,

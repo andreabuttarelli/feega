@@ -90,6 +90,7 @@ async function started(files: Record<string, string>, stored: Record<string, unk
     chooseApp: async () => null,
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
+    awakeHolder: { hold: () => () => undefined },
     support: memorySupportStore(),
     chatImagesDir: join(mkdtempSync(join(tmpdir(), 'feega-ws-agent-images-')), 'images'),
     ai: { env: () => env, open: opener, adapters: { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [] }) }, home }

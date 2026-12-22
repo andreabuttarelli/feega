@@ -148,6 +148,21 @@ describe('the first setup', () => {
   });
 });
 
+describe('whether the person has written', () => {
+  it('counts their own words, not what the setup or Feega put in the chat', async () => {
+    const t = setup(TEAM, []);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+    await t.chat.announce('ui-polisher', 'Hello');
+    t.chat.exchange(chat, 'Check the UX', 'On it.', { origin: MessageOrigin.User, setup: true });
+    await t.chat.send('echo', null, [], chat, { origin: MessageOrigin.Feega });
+    expect(t.chat.written()).toBe(false);
+
+    await t.chat.send('echo', null, [], chat);
+    expect(t.chat.written()).toBe(true);
+    t.chat.close();
+  });
+});
+
 describe('agents Feega cannot hold', () => {
   const OTHERS = Object.values(AcpId).filter((id) => holdOf(id) !== Hold.Proved);
 

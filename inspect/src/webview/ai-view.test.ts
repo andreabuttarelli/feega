@@ -104,12 +104,18 @@ describe('the agent status', () => {
 });
 
 describe('the composer placeholder', () => {
-  it('names the agent and the element', () => {
-    expect(placeholderOf('Claude Code')).toBe('Ask Claude Code about this element…');
+  it('names the agent alone when nothing is selected', () => {
+    expect(placeholderOf('Feego')).toBe('Ask Feego…');
+    expect(placeholderOf('Feego', 'Feega page\npage: /\npreview: 1280px')).toBe('Ask Feego…');
+  });
+
+  it('names the element only when one is selected', () => {
+    expect(placeholderOf('Feego', 'Feega selection\nsource: src/a.tsx:1:2\nselector: button\npage: /')).toBe('Ask Feego about this element…');
+    expect(placeholderOf('Feego', 'Feega selection: 3 elements\npage: /')).toBe('Ask Feego about these elements…');
   });
 
   it('stays an invitation to type when there is no agent', () => {
-    expect(placeholderOf(null)).toBe('Ask an agent about this element…');
+    expect(placeholderOf(null)).toBe('Ask an agent…');
   });
 
   it('says board when the context is a board with nothing selected', () => {

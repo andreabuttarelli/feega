@@ -160,10 +160,6 @@
         {/each}
       </ul>
     {/if}
-    {#if missing}
-      {#if !welcome.error}<p data-testid="welcome-missing">{missing}</p>{/if}
-      <div class="choices"><button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>{welcome.error ? 'Try again' : 'Finish'}</button></div>
-    {/if}
     {#if next}
       {@const { tryText, tryLabel } = GOALS[next.goal]}
       <div class="try" data-testid="welcome-try-{next.goal}">
@@ -185,7 +181,11 @@
         </div>
       </div>
     {/if}
-    <div class="choices"><button type="button" data-testid="welcome-close" onclick={onclose}>Done</button></div>
+    {#if missing && !welcome.error}<p data-testid="welcome-missing">{missing}</p>{/if}
+    <div class="choices">
+      <button type="button" data-testid="welcome-close" onclick={onclose}>Done</button>
+      {#if missing}<button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>{welcome.error ? 'Try again' : 'Finish'}</button>{/if}
+    </div>
   </section>
 {:else if !working && !watched && welcome.phase === Phase.Partial && missing}
   <section class="welcome line" data-testid="welcome-unfinished" aria-label="Unfinished setup">
