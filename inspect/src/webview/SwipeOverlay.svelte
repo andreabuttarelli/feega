@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import { markdown } from './ai-markdown';
+  import { clickThrough } from './click-through';
   import { clampSpan, type OverviewWidget } from './overview-widgets';
 
   type Props = {
@@ -15,6 +16,8 @@
 
   let { onclose, children, summary, flowsPanel, routinesPanel, widgets = [] }: Props = $props();
 
+  const goOn = clickThrough();
+
   function key(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.stopPropagation();
@@ -25,7 +28,7 @@
 
 <svelte:window onkeydowncapture={key} />
 
-<div class="scrim" role="presentation" onpointerdown={onclose}></div>
+<div class="scrim" role="presentation" onpointerdown={(event) => (onclose(), void goOn(event))}></div>
 <section class="swipe" role="dialog" aria-label="Overview" data-testid="swipe-overlay">
   <header>
     <div class="title">

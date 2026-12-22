@@ -229,3 +229,7 @@ select[aria-busy='true'],
     transform: rotate(360deg);
   }
 }
+
+body[style*='pointer-events: none'] :is([data-testid='mode-rail'], [data-testid='toolbar'], [data-testid='strip']) {
+  pointer-events: auto;
+}

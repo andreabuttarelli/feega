@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clickThrough } from './click-through';
   import { canvasFrame } from '../page-effects';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import Columns2 from '@lucide/svelte/icons/columns-2';
@@ -67,11 +68,13 @@
       onclose();
     }
   }
+
+  const goOn = clickThrough();
 </script>
 
 <svelte:window onkeydowncapture={keydown} />
 
-<button type="button" class="scrim" aria-label="Close worktrees" data-testid="switcher-scrim" onclick={onclose}></button>
+<button type="button" class="scrim" aria-label="Close worktrees" data-testid="switcher-scrim" onclick={(event) => (onclose(), void goOn(event))}></button>
 <section class="switcher" data-testid="worktree-switcher" aria-label="Switch worktree">
   <header><span>Worktrees</span><kbd title="Next and previous worktree. {COMPARE_KEY_LABEL} compares with {currentBranch()}">⌥[ ⌥]  {COMPARE_KEY_LABEL}</kbd></header>
   <input class="search" type="text" placeholder="Search branches" aria-label="Search branches" data-testid="switcher-search" bind:value={query} />

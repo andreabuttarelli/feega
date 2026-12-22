@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CloseCode } from '../../../packages/share-protocol/src/close';
 import { RECONNECT_BASE_MS, RECONNECT_MAX_MS, backoffMs, reconnectingLink, type Receipts, type SocketLike } from './socket-link';
 
@@ -103,6 +103,24 @@ describe('the editor socket link', () => {
 
     expect(sockets[2].sent).toEqual([]);
     expect(heard).toEqual([]);
+  });
+
+  it('gives a message to every listener even when one of them fails', () => {
+    vi.useFakeTimers();
+    const { sockets, link, heard } = setup();
+    const later: unknown[] = [];
+    link.listen(() => {
+      throw new Error('no such kind');
+    });
+    link.listen((message) => later.push(message));
+    sockets[0].open();
+
+    sockets[0].fire('message', '{"kind":"swipes"}');
+
+    expect(later).toEqual([{ kind: 'swipes' }]);
+    expect(heard).toEqual([{ kind: 'swipes' }]);
+    expect(() => vi.runAllTimers()).toThrow('no such kind');
+    vi.useRealTimers();
   });
 
   it('does not send an edit twice: what was written to an open socket is not queued again', () => {
