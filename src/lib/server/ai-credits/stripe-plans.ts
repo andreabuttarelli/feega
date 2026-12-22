@@ -2,6 +2,7 @@ import type Stripe from 'stripe';
 import { ADD_ON_PLANS, AddOnKind, sellable, type CreditPlan } from '$lib/credit-plans';
 import { Currency } from '../../../../packages/pricing/src/currency';
 import type { AddOnView } from './addon-subscription';
+import { creditCurrencyOf } from '$lib/credit-ladder';
 import { InvoiceReason, type CheckoutInvoice, type PlanInvoice, type PlanInvoiceSource, type Refund } from './plan-invoices';
 import type { CheckoutRequest, PlanStripe } from './plan-subscription';
 
@@ -74,6 +75,7 @@ export function planInvoiceOf(invoice: Stripe.Invoice, planOfPrice: PlanOfPrice)
     id: invoice.id as string,
     orgId: meta.org_id,
     plan,
+    currency: creditCurrencyOf(invoice.currency),
     reason: REASONS[invoice.billing_reason ?? ''] ?? InvoiceReason.Other,
     paid: invoice.status === 'paid',
     amountPaid: invoice.amount_paid,

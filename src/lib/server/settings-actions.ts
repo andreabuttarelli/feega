@@ -194,6 +194,7 @@ export async function buyOneTime(event: Ev) {
       orgId: billing.orgId,
       price: topUp.price,
       credits: topUp.credits,
+      currency: topUp.currency,
       ...checkoutReturnUrls(billingUrl(event))
     });
   } catch (e) {

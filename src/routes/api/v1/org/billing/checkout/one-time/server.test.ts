@@ -76,6 +76,7 @@ describe('POST /api/v1/org/billing/checkout/one-time', () => {
 			orgId: 'org-1',
 			price: 20,
 			credits: 1200,
+			currency: 'eur',
 			successUrl: 'https://feega.test/app/settings/billing?checkout=success&session_id={CHECKOUT_SESSION_ID}',
 			cancelUrl: 'https://feega.test/app/settings/billing?checkout=canceled'
 		});

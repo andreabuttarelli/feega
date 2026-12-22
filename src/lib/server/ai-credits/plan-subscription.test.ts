@@ -1,3 +1,4 @@
+import { CreditCurrency } from '$lib/credit-ladder';
 import { describe, expect, it, vi } from 'vitest';
 import { AddOnKind, plansOf, type CreditPlan } from '$lib/credit-plans';
 import { Currency } from '../../../../packages/pricing/src/currency';
@@ -50,6 +51,7 @@ const upgradeInvoice = (over: Partial<PlanInvoice> = {}): PlanInvoice => ({
   id: 'in_up',
   orgId: ORG,
   plan: LARGE,
+  currency: CreditCurrency.Eur,
   reason: InvoiceReason.Update,
   paid: true,
   amountPaid: 9760,

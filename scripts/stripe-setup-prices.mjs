@@ -28,7 +28,7 @@ export const CURRENCIES = ['eur', 'usd'];
 export const AI_SERVICE_TAX_CODE = 'txcd_10105002';
 export const CREDITS_PRODUCT_ID = 'feega_ai_credits';
 export const COMPUTE_PRODUCT_ID = 'feega_compute';
-const CREDITS_PER_UNIT = 100;
+const CREDITS_PER_UNIT = { eur: 100, usd: 90 };
 const CREDIT_PRICES = [20, 50, 100];
 const COMPUTE_PRICES = [25, 50, 100];
 
@@ -39,7 +39,7 @@ const addOnEntry = (kind, product, price, currency) => ({
   price,
   cents: price * CENTS_PER_UNIT,
   lookupKey: `feega_${kind}_${price}_${currency}`,
-  metadata: kind === 'credits' ? { app: APP_TAG, kind: 'ai_credits', monthly_credits: String(price * CREDITS_PER_UNIT) } : { app: APP_TAG, kind: 'compute' }
+  metadata: kind === 'credits' ? { app: APP_TAG, kind: 'ai_credits', monthly_credits: String(price * CREDITS_PER_UNIT[currency]) } : { app: APP_TAG, kind: 'compute' }
 });
 
 export const ADD_ON_CATALOG = CURRENCIES.flatMap((currency) => [

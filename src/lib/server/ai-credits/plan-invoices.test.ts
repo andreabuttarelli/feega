@@ -1,3 +1,4 @@
+import { CreditCurrency } from '$lib/credit-ladder';
 import { describe, expect, it, vi } from 'vitest';
 import { AddOnKind, plansOf, type CreditPlan } from '$lib/credit-plans';
 import { InvoiceReason, grantOf, settleInvoices, verifyPlanCheckout, type PlanInvoice, type PlanInvoiceSource } from './plan-invoices';
@@ -12,6 +13,7 @@ const invoice = (over: Partial<PlanInvoice> = {}): PlanInvoice => ({
   id: 'in_1',
   orgId: 'org-1',
   plan: SMALL,
+  currency: CreditCurrency.Eur,
   reason: InvoiceReason.Cycle,
   paid: true,
   amountPaid: 2440,
@@ -54,6 +56,12 @@ describe('what a paid invoice grants', () => {
 
   it('grants nothing for a paid invoice of nothing, such as a full coupon', () => {
     expect(grantOf(invoice({ amountPaid: 0, totalExcludingTax: 0 }))).toBeNull();
+  });
+
+  it('grants a dollar plan 90 credits per dollar, and a dollar upgrade by the same rate', () => {
+    expect(grantOf(invoice({ currency: CreditCurrency.Usd, reason: InvoiceReason.Create }))?.credits).toBe(SMALL.creditsIn[CreditCurrency.Usd]);
+    expect(SMALL.creditsIn[CreditCurrency.Usd]).toBe(1800);
+    expect(grantOf(invoice({ currency: CreditCurrency.Usd, reason: InvoiceReason.Update, plan: MIDDLE, prorationNet: 1200, totalExcludingTax: 1200 }))?.credits).toBe(1080);
   });
 
   it('grants an upgrade only the difference that was charged now', () => {

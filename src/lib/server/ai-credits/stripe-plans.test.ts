@@ -86,6 +86,7 @@ describe('what a Stripe invoice means for credits', () => {
       id: 'in_1',
       orgId: ORG,
       plan: SMALL,
+      currency: 'eur',
       reason: InvoiceReason.Cycle,
       paid: true,
       amountPaid: 2440,

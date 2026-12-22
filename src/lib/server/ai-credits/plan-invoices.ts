@@ -1,5 +1,8 @@
-import type { CreditPlan } from '$lib/credit-plans';
+import { PLAN_CREDITS_PER_UNIT, type CreditCurrency } from '$lib/credit-ladder';
+import { creditsOf, type CreditPlan } from '$lib/credit-plans';
 import type { PlanLedger } from './plan-ledger';
+
+const CENTS_PER_UNIT = 100;
 
 export enum InvoiceReason {
   Create = 'subscription_create',
@@ -12,6 +15,7 @@ export type PlanInvoice = {
   id: string;
   orgId: string;
   plan: CreditPlan;
+  currency: CreditCurrency;
   reason: InvoiceReason;
   paid: boolean;
   amountPaid: number;
@@ -35,9 +39,9 @@ export type PlanInvoiceSource = {
 type Granter = Pick<PlanLedger, 'grantMonthly' | 'revokeMonthly'>;
 
 const GRANTING: Record<InvoiceReason, (invoice: PlanInvoice) => number> = {
-  [InvoiceReason.Create]: (invoice) => invoice.plan.credits,
-  [InvoiceReason.Cycle]: (invoice) => invoice.plan.credits,
-  [InvoiceReason.Update]: (invoice) => Math.max(0, Math.min(invoice.prorationNet, invoice.totalExcludingTax)),
+  [InvoiceReason.Create]: (invoice) => creditsOf(invoice.plan, invoice.currency),
+  [InvoiceReason.Cycle]: (invoice) => creditsOf(invoice.plan, invoice.currency),
+  [InvoiceReason.Update]: (invoice) => Math.round(Math.max(0, Math.min(invoice.prorationNet, invoice.totalExcludingTax)) * PLAN_CREDITS_PER_UNIT[invoice.currency] / CENTS_PER_UNIT),
   [InvoiceReason.Other]: () => 0
 };
 

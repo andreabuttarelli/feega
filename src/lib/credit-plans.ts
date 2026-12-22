@@ -1,4 +1,4 @@
-import { PLAN_CREDITS_PER_EURO } from './credit-ladder';
+import { CreditCurrency, PLAN_CREDITS_PER_UNIT } from './credit-ladder';
 
 export enum AddOnKind {
   AiCredits = 'ai_credits',
@@ -31,7 +31,7 @@ type LookupKeys = { eur: string; usd: string };
 
 type PlanBase = { id: string; price: number; lookupKeys: LookupKeys };
 
-export type CreditPlan = PlanBase & { kind: AddOnKind.AiCredits; availability: Availability.Available; credits: number };
+export type CreditPlan = PlanBase & { kind: AddOnKind.AiCredits; availability: Availability.Available; credits: number; creditsIn: Record<CreditCurrency, number> };
 
 export type ComputePlan = PlanBase & { kind: AddOnKind.Compute; availability: Availability.ComingSoon };
 
@@ -47,7 +47,8 @@ const creditPlan = (price: number): CreditPlan => ({
   kind: AddOnKind.AiCredits,
   availability: Availability.Available,
   price,
-  credits: price * PLAN_CREDITS_PER_EURO,
+  credits: price * PLAN_CREDITS_PER_UNIT[CreditCurrency.Eur],
+  creditsIn: { [CreditCurrency.Eur]: price * PLAN_CREDITS_PER_UNIT[CreditCurrency.Eur], [CreditCurrency.Usd]: price * PLAN_CREDITS_PER_UNIT[CreditCurrency.Usd] },
   lookupKeys: lookupKeys(AddOnKind.AiCredits, price)
 });
 
@@ -80,3 +81,5 @@ export function changeBetween(from: AddOnPlan, to: AddOnPlan): PlanChange {
 
   return to.price > from.price ? PlanChange.Up : PlanChange.Down;
 }
+
+export const creditsOf = (plan: CreditPlan, currency: CreditCurrency): number => plan.creditsIn[currency];

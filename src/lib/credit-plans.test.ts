@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PLAN_CREDITS_PER_EURO, TOP_UPS, TOP_UP_CREDITS_PER_EURO } from './credit-ladder';
+import { CreditCurrency, PLAN_CREDITS_PER_UNIT, TOP_UP_CREDITS_PER_UNIT, topUpFor, topUpsIn } from './credit-ladder';
 import { ADD_ON_PLANS, AddOnKind, Availability, LOOKUP_PREFIX, PlanChange, changeBetween, planForLookupKey, plansOf, sellable } from './credit-plans';
 
 describe('the monthly plan table', () => {
@@ -10,13 +10,20 @@ describe('the monthly plan table', () => {
     expect(plansOf(AddOnKind.Compute).map((plan) => plan.price)).toEqual([25, 50, 100]);
   });
 
-  it('gives plans 100 credits per euro and top-ups 60, so a plan always costs less per credit', () => {
-    expect(new Set(TOP_UPS.map((pack) => pack.credits / pack.price))).toEqual(new Set([TOP_UP_CREDITS_PER_EURO]));
-    expect(TOP_UPS.map((pack) => pack.credits)).toEqual([600, 1200, 3000]);
-    for (const plan of plansOf(AddOnKind.AiCredits)) {
-      expect(plan.credits / plan.price).toBe(PLAN_CREDITS_PER_EURO);
+  it('gives plans 100 credits per euro and 90 per dollar, and top ups 60 and 54, so a plan always costs less per credit', () => {
+    expect(topUpsIn(CreditCurrency.Eur).map((pack) => pack.credits)).toEqual([600, 1200, 3000]);
+    expect(topUpsIn(CreditCurrency.Usd).map((pack) => pack.credits)).toEqual([540, 1080, 2700]);
+    expect(plansOf(AddOnKind.AiCredits).map((plan) => plan.creditsIn[CreditCurrency.Eur])).toEqual([2000, 5000, 10000]);
+    expect(plansOf(AddOnKind.AiCredits).map((plan) => plan.creditsIn[CreditCurrency.Usd])).toEqual([1800, 4500, 9000]);
+    for (const currency of Object.values(CreditCurrency)) {
+      expect(TOP_UP_CREDITS_PER_UNIT[currency]).toBeLessThan(PLAN_CREDITS_PER_UNIT[currency]);
     }
-    expect(TOP_UP_CREDITS_PER_EURO).toBeLessThan(PLAN_CREDITS_PER_EURO);
+  });
+
+  it('finds a top up by its credits in either currency', () => {
+    expect(topUpFor(540)?.currency).toBe(CreditCurrency.Usd);
+    expect(topUpFor(600)?.currency).toBe(CreditCurrency.Eur);
+    expect(topUpFor(1000)).toBeUndefined();
   });
 
   it('puts compute on the table with no hours and no way to buy it', () => {

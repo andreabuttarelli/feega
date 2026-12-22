@@ -116,6 +116,7 @@ export async function createOneTimeCreditCheckout(opts: {
   orgId: string;
   price: number;
   credits: number;
+  currency: string;
   successUrl: string;
   cancelUrl: string;
 }): Promise<string> {
@@ -125,7 +126,7 @@ export async function createOneTimeCreditCheckout(opts: {
     line_items: [
       {
         price_data: {
-          currency: PLAN_CURRENCY,
+          currency: opts.currency,
           unit_amount: Math.round(opts.price * CENTS_PER_UNIT),
           product_data: { name: `${formatCredits(opts.credits)} Feega credits`, tax_code: AI_SERVICE_TAX_CODE },
           tax_behavior: TAX_EXCLUSIVE

@@ -18,7 +18,7 @@ import { InvoiceReason } from '$lib/server/ai-credits/plan-invoices';
 
 const [SMALL] = plansOf(AddOnKind.AiCredits) as readonly CreditPlan[];
 const PERIOD_END = new Date('2027-01-23T12:00:00Z');
-const planInvoice = { id: 'in_1', orgId: 'org-1', plan: SMALL, reason: InvoiceReason.Create, paid: true, amountPaid: 2440, totalExcludingTax: 2000, prorationNet: 0, periodEnd: PERIOD_END };
+const planInvoice = { id: 'in_1', orgId: 'org-1', plan: SMALL, currency: 'eur', reason: InvoiceReason.Create, paid: true, amountPaid: 2440, totalExcludingTax: 2000, prorationNet: 0, periodEnd: PERIOD_END };
 
 const PACK = TOP_UPS[1];
 
