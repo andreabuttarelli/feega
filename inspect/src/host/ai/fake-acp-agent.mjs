@@ -21,10 +21,11 @@ const EFFORTS = [
   { value: 'medium', name: 'Medium' },
   { value: 'high', name: 'High' }
 ];
-const chosen = { model: 'sonnet', effort: 'medium' };
+const chosen = { model: process.env.FAKE_MODEL ?? 'sonnet', effort: process.env.FAKE_EFFORT ?? 'medium' };
+const effortsNow = () => (chosen.model === process.env.FAKE_SHORT_EFFORT_MODEL ? EFFORTS.filter((e) => e.value !== 'high') : EFFORTS);
 const configOptions = () => [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: chosen.model, options: MODELS },
-  { id: 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: chosen.effort, options: EFFORTS },
+  { id: 'effort', name: 'Effort', category: 'thought_level', type: 'select', currentValue: chosen.effort, options: effortsNow() },
   { id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: 'default', options: MODES.map((m) => ({ value: m.id, name: m.name })) },
   { id: 'fast', name: 'Fast mode', category: 'speed', type: 'boolean', currentValue: false }
 ];
@@ -177,6 +178,10 @@ const handlers = {
   report: async (cx, ms) => {
     await new Promise((resolve) => setTimeout(resolve, Number(ms)));
     await cx.client.notify(methods.client.session.update, chunk('Audited the footer: two contrast issues and one dead link.'));
+    return 'end_turn';
+  },
+  model: async (cx) => {
+    await cx.client.notify(methods.client.session.update, chunk(`on ${chosen.model} at ${chosen.effort}`));
     return 'end_turn';
   },
   hello: async (cx) => {
@@ -425,6 +430,9 @@ const app = agent({ name: 'fake' })
     return {};
   })
   .onRequest(methods.agent.session.setConfigOption, (cx) => {
+    if (cx.params.value === process.env.FAKE_FAIL_MODEL) {
+      throw new RequestError(-32603, `Cannot switch to ${cx.params.value}`);
+    }
     chosen[cx.params.configId] = cx.params.value;
     return { configOptions: configOptions() };
   })

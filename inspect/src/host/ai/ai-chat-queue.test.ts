@@ -31,7 +31,7 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup(flags: string[] = []) {
+function setup(flags: string[] = [], opener?: OpenAgent) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-queue-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -40,7 +40,8 @@ function setup(flags: string[] = []) {
   let clock = 1000;
   let ids = 0;
   const adapters: Adapters = { ready: () => true, install: async () => undefined, launch: () => ({ command: '/node', args: [], env: {} }) };
-  const open: OpenAgent = (launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE, `log=${prompts}`, ...flags] }, deps);
+  const plain: OpenAgent = (launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE, `log=${prompts}`, ...flags] }, deps);
+  const open: OpenAgent = opener ?? plain;
   const chat = aiChat({
     root: () => root,
     env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }),
@@ -80,7 +81,7 @@ function setup(flags: string[] = []) {
     }
   };
 
-  return { root, chat, sent, events, queued, queues, said, dones, users, received, saved: () => stored };
+  return { open: plain, root, chat, sent, events, queued, queues, said, dones, users, received, saved: () => stored };
 }
 
 const busyOn = async (t: ReturnType<typeof setup>, text = TURN) => {
@@ -232,6 +233,37 @@ const toolsOf = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.ki
 const interrupted = (t: ReturnType<typeof setup>) => t.events().some((e) => e.kind === AgentEventKind.Done && e.reason === INTERRUPTED);
 
 const stepsAt = (t: ReturnType<typeof setup>, word: string) => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === word);
+
+describe('a steer that is answered at once', () => {
+  it('shows the message between the text it interrupted and the answer to it', async () => {
+    const t = setup(['steering']);
+    const talking: OpenAgent = async (launch, deps) => {
+      const session = await t.open(launch, deps);
+      const real = session.steer!;
+      session.steer = async (prompt, images) => {
+        deps.emit({ kind: AgentEventKind.Text, text: 'noted' });
+
+        return real(prompt, images);
+      };
+
+      return session;
+    };
+    const quick = setup(['steering'], talking);
+    await busyOn(quick, 'steps 300');
+
+    await quick.chat.send('please also do this', null);
+    await eventually(() => quick.said().includes('steered:'));
+    await eventually(() => quick.dones() >= 1);
+
+    const items = quick.saved()[0]!.items;
+    const agents = items.flatMap((i) => (i.kind === ItemKind.Agent ? [i.text] : []));
+    const order = items.filter((i) => i.kind === ItemKind.User || i.kind === ItemKind.Agent).map((i) => i.kind);
+
+    expect(order.slice(0, 4)).toEqual([ItemKind.User, ItemKind.Agent, ItemKind.User, ItemKind.Agent]);
+    expect(agents[0]).not.toContain('noted');
+    expect(agents[1]).toContain('noted');
+  });
+});
 
 describe('a steering agent', () => {
   it('gets the message while the turn runs, with nothing queued and no second prompt', async () => {

@@ -17,6 +17,7 @@ import type { TreeSwitch } from './host/tree-switch';
 import type { ProposedSkill } from './host/ai/skills/skill-proposals';
 import type { AgentTools } from './host/ai/agent-tools-types';
 import type { QueuedView } from './host/ai/message-queue';
+import type { Upgrade } from './host/ai/model-upgrade';
 import type { Scope as MemoryScope } from './memory/memory-log';
 import type { MemoryView } from './memory/memory-view';
 import type { BuyerPersona, UnreadablePersona } from './personas/persona';
@@ -628,6 +629,7 @@ export enum ToHost {
   AiCancel = 'ai-cancel',
   AiQueueEdit = 'ai-queue-edit',
   AiQueueRemove = 'ai-queue-remove',
+  AiUpgradeSwitch = 'ai-upgrade-switch',
   DictateProbe = 'dictate-probe',
   VoiceAccept = 'voice-accept',
   DictateStart = 'dictate-start',
@@ -1022,6 +1024,7 @@ export enum ToView {
   Partial = 'partial',
   AiEvent = 'ai-event',
   AiQueue = 'ai-queue',
+  AiUpgrade = 'ai-upgrade',
   SkillProposals = 'skill-proposals',
   AgentTools = 'agent-tools',
   Memory = 'memory',
@@ -1398,6 +1401,7 @@ export type HostMessage =
   | { kind: ToHost.AiCancel; chat?: string }
   | { kind: ToHost.AiQueueEdit; id: string; text: string; chat?: string }
   | { kind: ToHost.AiQueueRemove; id: string; chat?: string }
+  | { kind: ToHost.AiUpgradeSwitch; chat?: string }
   | { kind: ToHost.DictateProbe }
   | { kind: ToHost.VoiceAccept }
   | { kind: ToHost.DictateStart }
@@ -1593,6 +1597,7 @@ export type ViewMessage =
   | { kind: ToView.AiState; state: AiState; agent?: AcpId; chat?: string; images?: boolean }
   | { kind: ToView.AiEvent; event: AgentEvent; chat?: string }
   | { kind: ToView.AiQueue; queue: QueuedView[]; chat?: string }
+  | { kind: ToView.AiUpgrade; upgrade: Upgrade; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
   | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }
@@ -1633,7 +1638,7 @@ export type ViewMessage =
   | { kind: ToView.TreePreview; previews: TreePreview[] }
   | { kind: ToView.TreeActivity; activity: TreeActivity }
   | { kind: ToView.GitPr; view: PrView }
-  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[] };
+  | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade };
 
 export const INSPECT = 'feega:inspect';
 export const INSPECT_RESULT = 'feega:inspect:result';
@@ -1680,7 +1685,7 @@ export enum RowState {
   Failed = 'failed'
 }
 
-export type LayerNode = { seen?: Seen; state?: RowState; note?: string; name: string; tag: string; display: string; direction: string; position: string; source: Source | null; guessed?: boolean; component: boolean; count: number; instance: number; children: LayerNode[] };
+export type LayerNode = { seen?: Seen; state?: RowState; note?: string; name: string; tag: string; display: string; direction: string; position: string; source: Source | null; guessed?: boolean; component: boolean; count: number; instance: number; children: LayerNode[]; renameId?: string };
 export const SCROLL = 'feega:scroll';
 export const SCROLLED = 'feega:scrolled';
 export const SCROLL_SYNC = 'feega:scroll-sync';

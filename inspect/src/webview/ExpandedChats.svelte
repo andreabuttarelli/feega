@@ -45,7 +45,7 @@
         {#if row.status === AgentStatus.Working}<WorkingDot />{:else if row.status !== AgentStatus.Idle}<i class="dot {row.status}"></i>{/if}
         {STATE_LABEL[row.status]}
       </span>
-      {#if row.worktree}<span class="tree">{row.worktree}</span>{/if}
+      {#if row.branch}<span class="tree">{row.branch}</span>{/if}
     </span>
   </button>
 {/snippet}

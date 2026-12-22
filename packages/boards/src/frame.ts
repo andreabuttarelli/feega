@@ -35,6 +35,17 @@ export const sizeOfFrameSource = (code: string): FrameSize | null => {
   return found ? { w: Number(found[1]), h: Number(found[2]) } : null;
 };
 
+const HEADING = /<h1\b[^>]*>([\s\S]*?)<\/h1>/;
+const TAG = /<[^>]*>|\{[^}]*\}/g;
+const MAX_HEADING = 48;
+
+export const headingOfFrameSource = (code: string): string | null => {
+  const found = HEADING.exec(code);
+  const text = (found?.[1] ?? '').replace(TAG, ' ').replace(/\s+/g, ' ').trim();
+
+  return text ? text.slice(0, MAX_HEADING) : null;
+};
+
 export const frameSource = ({ w, h }: FrameSize): string => `export default function Poster() {
   return (
     <div

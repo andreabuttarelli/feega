@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { boardTools } from './board-tools';
+import { BOARD_INSTRUCTIONS, boardTools } from './board-tools';
 
 async function rig() {
   const root = await mkdtemp(join(tmpdir(), 'boards-mcp-'));
@@ -56,5 +56,19 @@ describe('board tools', () => {
     const frame = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: 'export default () => <div style={{ width: 1080, height: 1350 }} />' })) as { w: number; h: number };
 
     expect(frame).toMatchObject({ w: 1080, h: 1350 });
+  });
+
+  it('tells agents a poster needs large type and few words', () => {
+    expect(BOARD_INSTRUCTIONS).toContain('28px');
+    expect(BOARD_INSTRUCTIONS).toContain('few words');
+  });
+
+  it('keeps the name an agent gives a frame', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Posters' })) as { board: { id: string } };
+
+    const frame = (await tools.feega_board_item_add.run({ board: board.id, kind: 'frame', content: 'export default () => <div style={{ width: 100, height: 100 }} />', name: 'Pricing poster' })) as { name: string };
+
+    expect(frame.name).toBe('Pricing poster');
   });
 });

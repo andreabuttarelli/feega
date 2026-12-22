@@ -6,7 +6,9 @@ type Streamed = Extract<AgentEvent, { kind: AgentEventKind.Text | AgentEventKind
 
 const isStreamed = (event: AgentEvent): event is Streamed => event.kind === AgentEventKind.Text || event.kind === AgentEventKind.Thought;
 
-export const coalesced = (emit: (event: AgentEvent) => void): ((event: AgentEvent) => void) => {
+export type Coalescer = ((event: AgentEvent) => void) & { flush: () => void };
+
+export const coalesced = (emit: (event: AgentEvent) => void): Coalescer => {
   let waiting: Streamed | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -23,7 +25,7 @@ export const coalesced = (emit: (event: AgentEvent) => void): ((event: AgentEven
     emit(event);
   };
 
-  return (event) => {
+  const take = (event: AgentEvent) => {
     if (!isStreamed(event)) {
       flush();
       emit(event);
@@ -35,4 +37,6 @@ export const coalesced = (emit: (event: AgentEvent) => void): ((event: AgentEven
     waiting = waiting === null ? event : { kind: event.kind, text: waiting.text + event.text };
     timer ??= setTimeout(flush, FRAME_MS);
   };
+
+  return Object.assign(take, { flush });
 };

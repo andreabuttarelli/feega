@@ -1,6 +1,7 @@
 import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
 import { withFrameSize, type FrameSize } from '../../../packages/boards/src/frame';
 import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
+import { serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
 import { ItemKind, nextSlot, type Board, type Box, type Item } from '../../../packages/boards/src/model';
 import { ToHost, type HostMessage, type Pick } from '../messages';
 import { cascade, diffItems, snapshots, type Snapshots } from './board-edit';
@@ -146,6 +147,17 @@ export function resizeFrame(boardId: string, id: string, size: FrameSize) {
   writeContent(boardId, id, withFrameSize(item.content, size));
 }
 
+export function renameItem(boardId: string, id: string, name: string) {
+  const board = boardOf(boardId);
+  const item = board?.items.find((one) => one.id === id);
+  if (!board || !item) {
+    return;
+  }
+  const clean = name.trim();
+  mutate(board, () => (item.name = clean || undefined));
+  void ask({ op: 'update', board: boardId, id, patch: { name: clean } });
+}
+
 export function checkpoint(boardId: string) {
   const board = boardOf(boardId);
   board && historyOf(boardId).push(copyItems(board));
@@ -169,7 +181,7 @@ export function writeContent(boardId: string, id: string, content: string) {
   );
 }
 
-const ID_SEPARATOR: Record<ItemKind, string> = { [ItemKind.Text]: '-', [ItemKind.Image]: '-', [ItemKind.Link]: '-', [ItemKind.Doc]: '-', [ItemKind.Frame]: '' };
+const ID_SEPARATOR: Record<ItemKind, string> = { [ItemKind.Text]: '-', [ItemKind.Image]: '-', [ItemKind.Link]: '-', [ItemKind.Doc]: '-', [ItemKind.Frame]: '', [ItemKind.View]: '-' };
 
 export const idOf = (kind: ItemKind): string => `${kind}${ID_SEPARATOR[kind]}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -200,6 +212,12 @@ async function unfurl(boardId: string, id: string) {
     item.content = reply.item.content;
   }
 }
+
+export type NewView = { route: string; device: string | null; size: { w: number; h: number }; scroll?: ViewState['scroll']; steps?: ViewStep[]; at?: { x: number; y: number } };
+
+export const viewFresh = ({ route, device, size, scroll, steps, at }: NewView): Fresh => ({ kind: ItemKind.View, content: serializeView({ route, device, scroll: scroll ?? { top: 0, inner: [] }, steps: steps ?? [] }), size, at });
+
+export const addAppView = (boardId: string | null, view: NewView) => addToBoard(boardId, viewFresh(view));
 
 export const addLink = (boardId: string, url: string, at?: { x: number; y: number }): string | null => addItem(boardId, { kind: ItemKind.Link, content: linkContent(url), at });
 

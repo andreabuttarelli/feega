@@ -1,0 +1,45 @@
+import { ViewStepKind, type InnerScroll, type ViewState, type ViewStep } from './view';
+
+export enum Held {
+  Submit = 'submit',
+  Destructive = 'destructive'
+}
+
+export enum Outcome {
+  Done = 'done',
+  Held = 'held',
+  Failed = 'failed'
+}
+
+export type Result = { outcome: Outcome.Done } | { outcome: Outcome.Held; index: number; held: Held } | { outcome: Outcome.Failed; index: number };
+
+export type Driver = {
+  act: (step: ViewStep) => Promise<{ ok: boolean }>;
+  scroll: (top: number, inner: InnerScroll[]) => Promise<boolean>;
+};
+
+const DESTRUCTIVE = /\b(delete|remove|destroy|erase|pay|purchase|buy|order|checkout|subscribe|unsubscribe|cancel (my |the )?(plan|subscription|account))\b/i;
+
+export function holdOf(step: ViewStep): Held | null {
+  if (step.kind === ViewStepKind.Submit) {
+    return Held.Submit;
+  }
+
+  return step.kind === ViewStepKind.Click && DESTRUCTIVE.test(step.label) ? Held.Destructive : null;
+}
+
+export async function replayView(state: ViewState, driver: Driver, approved: ReadonlySet<number>): Promise<Result> {
+  for (const [index, step] of state.steps.entries()) {
+    const held = holdOf(step);
+    if (held !== null && !approved.has(index)) {
+      return { outcome: Outcome.Held, index, held };
+    }
+    const done = await driver.act(step);
+    if (!done.ok) {
+      return { outcome: Outcome.Failed, index };
+    }
+  }
+  const scrolled = await driver.scroll(state.scroll.top, state.scroll.inner);
+
+  return scrolled ? { outcome: Outcome.Done } : { outcome: Outcome.Failed, index: state.steps.length };
+}

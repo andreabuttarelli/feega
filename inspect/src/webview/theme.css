@@ -32,6 +32,7 @@
   --ui-header-h: 40px;
   --ui-text-xs: 11px;
   --ui-text-sm: 12px;
+  --ui-z-popover: 60;
   --ui-text-md: 13px;
   --chat-text: 13.5px;
   --chat-text-lg: 15px;
@@ -153,7 +154,7 @@ input[type='color'] {
 }
 
 .dropdown-menu {
-  z-index: 60;
+  z-index: var(--ui-z-popover);
   min-width: 160px;
   padding: 4px;
   border-radius: var(--ui-radius-md);

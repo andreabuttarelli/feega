@@ -89,6 +89,7 @@ export enum Channel {
   Alert = 'alert',
   AlertClear = 'alert-clear',
   Report = 'report',
+  CapturePage = 'capture-page',
   OpenChat = 'open-chat',
   FinishOnboarding = 'finish-onboarding',
   ReplayOnboarding = 'replay-onboarding',
