@@ -223,6 +223,19 @@ describe('agent runs', () => {
     expect(t.view('run1')).toBeDefined();
   });
 
+  it('tells the review about a file the agent wrote that git ignores', async () => {
+    const t = setup();
+    const checkout = (await t.runs.begin('Claude Code', 'x'))!;
+    t.runs.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), 'changed\n');
+    writeFileSync(join(checkout.dir, '.env'), 'SECRET=1\n');
+
+    await t.runs.ended('chat-1', { summary: 'Done.', plan: [] });
+
+    expect(t.view('run1')?.files.map((file) => file.path)).toEqual(['src/card.css']);
+    expect(t.view('run1')?.note).toBe('Not in the changes, ignored by git: .env.');
+  });
+
   it('keeps the worktree of a stopped run it cannot inspect', async () => {
     const t = setup();
     const checkout = (await t.runs.begin('Claude Code', 'x'))!;

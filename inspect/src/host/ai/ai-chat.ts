@@ -110,7 +110,7 @@ const introduced = (items: Item[]): boolean => items.some((item) => item.kind ==
 
 const withRole = (role: string | null | undefined, items: Item[]): string | null => (role && !introduced(items) ? role : null);
 
-export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string };
+export type ChatRecord = { id: string; agent: AcpId; slug?: string | null; parent?: string | null; role?: string | null; team?: string; title: string; named?: boolean; createdAt: number; updatedAt: number; sessionId: string | null; forkOf?: string | null; mode: string | null; modes: ModeView[]; configs: ConfigView[]; chosen: Record<string, string>; items: Item[]; handoff?: string | null; usage?: ChatUsage | null; logSeen?: number; memorySeen?: string; isolation?: Isolation };
 
 export type ImportedChat = { agent: AcpId; title: string; items: Item[]; session: string | null; from: string | null; request?: string };
 
@@ -974,6 +974,7 @@ export function aiChat(deps: AiChatDeps) {
       return { error: capped };
     }
     await untilOpened(chat);
+    await isolate(chat, typed);
     const refs = await deps.images.save(images);
     const resumedFresh = !chat.live;
     if (!chat.live && !(await connect(chat))) {
@@ -1154,10 +1155,19 @@ export function aiChat(deps: AiChatDeps) {
 
   const delegatedBy = (id: string): number => [...delegating].filter((child) => chats.get(child)?.record.parent === id).length;
 
+  async function isolate(chat: Chat, task: string) {
+    if (chat.record.isolation !== Isolation.Worktree || workdirOf(chat) || chat.live) {
+      return;
+    }
+
+    const run = await deps.runs?.begin(chat.record.agent, task);
+    run && deps.runs?.attach(run.id, chat.record.id);
+  }
+
   async function delegateRun(child: Chat, { task, isolation }: Delegation): Promise<Outcome> {
     try {
-      const run = isolation === Isolation.Worktree ? await deps.runs?.begin(child.record.agent, task) : null;
-      run && deps.runs?.attach(run.id, child.record.id);
+      isolation === Isolation.Worktree && (child.record.isolation = isolation);
+      await isolate(child, task);
     } finally {
       child.opening = false;
       child.waiters.splice(0).forEach((wake) => wake());

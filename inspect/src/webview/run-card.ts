@@ -20,7 +20,7 @@ export const runTake = (run: RunView): DeckTake => ({
 
 const LINE_OF: Record<RunStatus, (run: RunView) => string> = {
   [RunStatus.Working]: (run) => `${run.agent} is working in its own worktree.`,
-  [RunStatus.Review]: (run) => run.summary || 'Ready for review.',
+  [RunStatus.Review]: (run) => [run.summary || 'Ready for review.', run.note].filter(Boolean).join(' '),
   [RunStatus.Applying]: () => 'Being applied.',
   [RunStatus.Conflict]: (run) => run.note ?? `Conflicts in ${run.conflicts.join(', ')}.`,
   [RunStatus.Failed]: (run) => run.note ?? 'Could not be applied.'

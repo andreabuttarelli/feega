@@ -48,7 +48,7 @@ const alive = (pid: number): boolean => {
   }
 };
 
-function machine({ idleMs = 60_000, lingerMs = 60_000 } = {}) {
+function machine({ idleMs = 60_000, lingerMs = 60_000, worktrees = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'acs-'));
   const root = join(dir, 'work');
   mkdirSync(root);
@@ -76,14 +76,28 @@ function machine({ idleMs = 60_000, lingerMs = 60_000 } = {}) {
     }
   });
   const open: OpenAgent = (_launch, deps) => detached.open({ command: process.execPath, args: [FAKE, `pidfile=${join(pids, deps.chat)}`] }, deps);
+  const begun: string[] = [];
+  const placed = new Map<string, string>();
   const runs: ChatRuns = {
-    begin: async () => null,
-    attach: () => undefined,
-    dirOf: () => null,
+    begin: async () => {
+      if (!worktrees) {
+        return null;
+      }
+
+      const home = mkdtempSync(join(dir, 'wt-'));
+      begun.push(home);
+
+      return { id: String(begun.length), dir: home };
+    },
+    attach: (run, chat) => void placed.set(chat, begun[Number(run) - 1]!),
+    dirOf: (chat) => placed.get(chat) ?? null,
     began: () => undefined,
     ended: async () => undefined,
     reject: async () => undefined,
-    stopped: async (chat) => void stopped.push(chat)
+    stopped: async (chat) => {
+      stopped.push(chat);
+      worktrees && placed.delete(chat);
+    }
   };
   const chat = aiChat({
     root: () => root,
@@ -132,7 +146,18 @@ function machine({ idleMs = 60_000, lingerMs = 60_000 } = {}) {
     return { parent, child: out.chat };
   };
 
-  return { chat, rows, textIn, pidOf, spawned, stopped, parentChat, delegatedWorking };
+  const delegatedIsolated = async (task: string) => {
+    const parent = await parentChat();
+    const out = await chat.delegate({ from: parent, task, isolation: Isolation.Worktree });
+    if (!out.ok) {
+      throw new Error(out.error);
+    }
+    await eventually(() => textIn(out.chat).includes('parked'));
+
+    return out.chat;
+  };
+
+  return { chat, rows, textIn, pidOf, spawned, stopped, parentChat, delegatedWorking, delegatedIsolated, begun, placed };
 }
 
 describe('stopping a delegated agent', () => {
@@ -159,6 +184,20 @@ describe('stopping a delegated agent', () => {
 
     await eventually(() => m.textIn(child).endsWith('Hello'));
     expect(m.pidOf(child)).not.toBe(first);
+  });
+
+  it('gets a new worktree when written to after its empty one was removed', async () => {
+    const m = machine({ worktrees: true });
+    const child = await m.delegatedIsolated('park');
+    await m.chat.cancel(child);
+    await eventually(() => m.stopped.includes(child));
+    expect(m.placed.has(child)).toBe(false);
+
+    await m.chat.send('hello', null, [], child);
+
+    await eventually(() => m.textIn(child).endsWith('Hello'));
+    expect(m.begun).toHaveLength(2);
+    expect(m.placed.get(child)).toBe(m.begun[1]);
   });
 
   it('tells the run of its worktree that the agent stopped', async () => {

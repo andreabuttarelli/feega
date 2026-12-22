@@ -10,6 +10,9 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 ### A direct chat with Claude edits files itself and never makes proposals
 **Signal:** you chat with Claude in Feega, ask for a change, and Overview and the deck stay empty; or a test plan expects a proposal card from a chat turn. **Cause:** a direct chat with Claude runs Claude Code, which writes the files itself, so there is no variant and no proposal. Proposals come from two places only: `feega_proposal_create` (an agent offers a variant it made with `feega_variant_create` and `feega_variant_write`) and the agents that wake on their own (routines, signals, the data agent). **Move:** to get a proposal on screen without a real model, make it with `createVariant`, `writeOverride` and `saveProposal` (what `chat-route.ts` does), never by chatting. Every proposal keeps the file it began from (`base/` next to `files/` in the variant folder); accepting merges its change onto today's file, and a proposal on lines that changed since is refused with the card saying so.
 
+### A `git add` that excludes a path the project ignores fails the whole add
+**Signal:** every agent run in a worktree ends Failed with "The following paths are ignored by one of your .gitignore files: .feega" and its worktree stays. **Cause:** `git add -A -- . ':(exclude).feega/skills-proposed'` treats the excluded path as one you named, and refuses it when `.gitignore` (the project's, a parent's, the global one) ignores it. **Move:** add with `.` only, then `git reset -q -- <links>` the shared links; list ignored files per folder that holds a link, or the folder hides the agent's own ignored file.
+
 ## Ambiente e worktree
 
 ### Un bundle esbuild che arriva a `react-docgen` muore su `@babel/preset-typescript`

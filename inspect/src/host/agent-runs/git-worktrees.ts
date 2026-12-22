@@ -149,8 +149,9 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
 
   async function delta({ home, dir, base: rev }: Checkout, summary?: string): Promise<Delta[]> {
     const env = await identity(home);
-    const linked = (await sharedLinks(home)).map((path) => `:(exclude)${path}`);
-    await must(home, ['add', '-A', '--', '.', ...linked, DEPENDENCY_PATHS]);
+    await must(home, ['add', '-A', '--', '.', DEPENDENCY_PATHS]);
+    const linked = await sharedLinks(home);
+    linked.length > 0 && (await must(home, ['reset', '-q', '--', ...linked]));
     if ((await run(home, ['diff', '--cached', '--quiet'])).code !== 0) {
       await must(home, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', summary?.trim() || COMMIT_FALLBACK], env);
     }
@@ -161,11 +162,16 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return Promise.all(paths.map(async (path) => ({ path, before: await blob(home, rev, `${where}${path}`), after: await blob(home, 'HEAD', `${where}${path}`) })));
   }
 
+  const ignoredIn = async (home: string, extra: string[]): Promise<string[]> =>
+    nul(await must(home, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', ...extra])).map((path) => path.replace(/\/$/, ''));
+
   async function ignored({ home }: Checkout): Promise<string[]> {
     const links = await sharedLinks(home);
-    const listed = nul(await must(home, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])).map((path) => path.replace(/\/$/, ''));
+    const listed = await ignoredIn(home, ['--directory']);
+    const folders = listed.filter((path) => links.some((link) => link.startsWith(`${path}/`)));
+    const opened = (await Promise.all(folders.map((folder) => ignoredIn(home, ['--', folder])))).flat();
 
-    return listed.filter((path) => basename(path) !== DEPENDENCIES && !links.some((link) => link === path || link.startsWith(`${path}/`)));
+    return [...listed.filter((path) => !folders.includes(path)), ...opened].filter((path) => basename(path) !== DEPENDENCIES && !links.includes(path));
   }
 
   async function remove({ home, branch }: Leftover) {
