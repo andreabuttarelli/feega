@@ -2,6 +2,7 @@ import { offsetOf, type LiveAt } from './class-patch';
 import { elementRange } from './element-range';
 import type { ReadFile } from './files';
 import { indentOf, placed, reindented, type Structured } from './move-into';
+import { urlOf } from './known-values';
 import { hiddenOut, parentOf, repeated } from './move-node';
 import { UNTRACKED_ELEMENT } from './refusal';
 
@@ -52,7 +53,7 @@ const styling = (recipe: Recipe, style: AddStyle, file: string) => (style === Ad
 
 function markupOf(req: AddRequest, file: string): string {
   const recipe = RECIPES[req.kind];
-  const attrs = req.kind === AddKind.Image ? ` src="${req.src ?? ''}" alt=""` : recipe.attrs;
+  const attrs = req.kind === AddKind.Image ? ` src="${urlOf(req.src)}" alt=""` : recipe.attrs;
   const open = `<${recipe.tag}${attrs}${styling(recipe, req.style, file)}`;
   return req.kind === AddKind.Image ? `${open} />` : `${open}>${recipe.text}</${recipe.tag}>`;
 }
