@@ -2353,3 +2353,4 @@ compare la pagina col testid dell'editor.
 
 **Signal:** docked chat at 1000 px, the right panel gone, the toggle pushed off the window or hidden on boards. **Cause:** the panel yielded without a manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
 
+**Cause:** the panel yielded with no manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
