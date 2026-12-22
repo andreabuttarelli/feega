@@ -119,13 +119,30 @@ const cleared = (targets: Target[], disk: Disk) => Promise.all(targets.flatMap((
 
 const removal = (put: Put) => put.text === null;
 
+const BUSY_CODES = new Set(['EPERM', 'EBUSY']);
+const BUSY_RETRIES = 8;
+const BUSY_WAIT_MS = 25;
+
+async function renamed(temp: string, real: string, disk: Disk) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await disk.rename(temp, real);
+    } catch (cause) {
+      if (attempt >= BUSY_RETRIES || !BUSY_CODES.has(codeOf(cause) ?? '')) {
+        throw cause;
+      }
+      await new Promise((resume) => setTimeout(resume, BUSY_WAIT_MS * attempt));
+    }
+  }
+}
+
 async function committed(target: Target, disk: Disk) {
   if (removal(target.put)) {
     await disk.rm(target.real);
     return;
   }
 
-  target.inPlace ? await disk.writeFile(target.real, bytesOf(target.put)) : await disk.rename(target.temp!, target.real);
+  target.inPlace ? await disk.writeFile(target.real, bytesOf(target.put)) : await renamed(target.temp!, target.real, disk);
 }
 
 export async function writeAll(puts: Put[], disk: Disk = realDisk): Promise<void> {

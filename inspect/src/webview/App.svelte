@@ -1858,7 +1858,7 @@ import { canvasSurface } from './canvas-surface';
     target && void openCompare(target);
   }
 
-  const stripRoom = $derived(viewW - leftPx - barPx - wins.insets.left - wins.insets.right);
+  const stripRoom = $derived(viewW - leftPx - barPx);
   const narrowBar = $derived(stripRoom < NARROW_BAR_PX);
   const tinyBar = $derived(stripRoom < TINY_BAR_PX);
   const boardRoom = $derived(stripRoom - 2 * STRIP_EDGE_PX);

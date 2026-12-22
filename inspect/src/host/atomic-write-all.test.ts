@@ -106,6 +106,15 @@ describe('writeAll', () => {
     expect(leftovers(dir)).toEqual([]);
   });
 
+  it('una cartella tenuta aperta da un altro processo non fa fallire la scrittura', async () => {
+    const dir = folder();
+
+    await writeAll([{ full: join(dir, 'src/a.css'), text: 'a-after\n' }], failing({ op: 'rename', nth: 1, code: 'EPERM' }));
+
+    expect(text(dir, 'src/a.css')).toBe('a-after\n');
+    expect(leftovers(dir)).toEqual([]);
+  });
+
   it('refuses a read-only file without touching the others', async () => {
     const dir = folder();
     chmodSync(join(dir, 'src/b.css'), 0o444);
