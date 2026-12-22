@@ -28,6 +28,17 @@ describe('editGate', () => {
     expect(gate.check(ada, run)).toEqual({ ok: false, reason: 'only the owner runs agents on this host' });
   });
 
+  it('refuses every swipes decision from anyone but the host', () => {
+    const gate = editGate();
+    const client = { userId: 'c', name: 'Cleo', role: 'client' as const };
+    const guest = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
+    const kinds = [ToHost.SwipesList, ToHost.SwipesRun, ToHost.SwipesRevert, ToHost.SwipesChange, ToHost.SwipesHush];
+
+    for (const kind of kinds) {
+      [viewer, ada, guest, client].forEach((visitor) => expect(gate.check(visitor, { kind }).ok, `${kind} by ${visitor.role}`).toBe(false));
+    }
+  });
+
   it('knows only the kinds it lists, never the names every object has', () => {
     const gate = editGate();
 
