@@ -1,5 +1,6 @@
 import { Decision, type DeckCard, type DeckPort, type Outcome, type Settled } from '../../../../packages/swipe-model/src';
 import { Source, sourceOf } from './cards';
+import type { Outbox } from './outbox';
 
 export type SourceHandler = {
   yes: (key: string) => Promise<Outcome>;
@@ -61,4 +62,23 @@ export const proposalHandler = (inbox: { accept: (id: string) => Promise<Outcome
     return { ok: true };
   },
   undo: (key) => inbox.undo(key)
+});
+
+const UNDO_OF_SEND = 'A message that was sent cannot be taken back';
+
+export const outboxHandler = (box: Pick<Outbox, 'send' | 'discard' | 'restore'>): SourceHandler => ({
+  yes: (key) => box.send(key),
+  no: async (key) => {
+    await box.discard(key);
+
+    return { ok: true };
+  },
+  undo: async (key, decision) => {
+    if (decision === Decision.Yes) {
+      return { ok: false, reason: UNDO_OF_SEND };
+    }
+    await box.restore(key);
+
+    return { ok: true };
+  }
 });

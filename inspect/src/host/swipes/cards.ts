@@ -7,6 +7,7 @@ import type { AgentFinding } from '../flow-record';
 import type { Proposal } from '../proposals/proposal';
 import type { ProposalShape } from '../proposals/overview';
 import { Outcome } from '../routines/outcome';
+import { App, MessageState, type OutgoingMessage } from './outbox';
 import type { RoutineRow } from '../routines/rows';
 
 export enum Source {
@@ -16,7 +17,8 @@ export enum Source {
   Content = 'content',
   Flow = 'flow',
   Finding = 'finding',
-  Routine = 'routine'
+  Routine = 'routine',
+  Outbox = 'outbox'
 }
 
 export const idOf = (source: Source, key: string): string => `${source}:${key}`;
@@ -41,6 +43,8 @@ const FAILED_ROUTINE: Partial<Record<Outcome, string>> = {
   [Outcome.OverRuns]: 'stopped: too many runs today',
   [Outcome.OverTokens]: 'stopped: it used its budget'
 };
+
+const APP_NAMES: Record<App, string> = { [App.Gmail]: 'Gmail' };
 
 const SIGNAL_WHY: Record<string, string> = { manual: 'You asked for it', 'data-health': 'The data has no view yet' };
 const NOTICED = 'Your agent noticed this';
@@ -112,4 +116,14 @@ export function fromFailedRoutine(row: RoutineRow): SwipeCard | null {
   }
 
   return { ...base(idOf(Source.Routine, `${row.id}:${last.at}`), CardKind.Problem, row.agent, `${row.name} ${words}`, 'A routine you set up', Date.parse(last.at), `routine:${row.id}`), preview: { kind: CardKind.Problem, screen: row.name, broke: last.note ?? words, fix: '' } };
+}
+
+export function fromOutgoing(message: OutgoingMessage): SwipeCard | null {
+  if (message.state !== MessageState.Prepared && message.state !== MessageState.Failed) {
+    return null;
+  }
+  const app = APP_NAMES[message.app];
+  const why = message.reason ? `It did not go out: ${message.reason}` : `${message.agent} wrote it, nothing is sent until you say yes`;
+
+  return { ...base(idOf(Source.Outbox, message.id), CardKind.Outside, message.agent, message.subject, why, message.at, message.id), yesLabel: `Send with ${app}`, preview: { kind: CardKind.Outside, app, to: message.to, subject: message.subject, body: message.body } };
 }

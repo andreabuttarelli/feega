@@ -5,7 +5,8 @@ import { ProposalState, type Proposal } from '../proposals/proposal';
 import { Outcome } from '../routines/outcome';
 import type { RoutineRow } from '../routines/rows';
 import { DesignSeverity, type DesignFinding } from '../design-audit/design-audit';
-import { fromDesignFinding, fromFailedRoutine, fromFlowFinding, fromGated, fromOffer, fromProposal, fromRun } from './cards';
+import { MessageState } from './outbox';
+import { fromDesignFinding, fromOutgoing, fromFailedRoutine, fromFlowFinding, fromGated, fromOffer, fromProposal, fromRun } from './cards';
 
 const proposal = { id: 'p1', agent: 'Designer', project: 'site', route: '/', line: 'Bolder hero', variant: 'bold', signal: { kind: 'manual', fingerprint: 'bold' }, state: ProposalState.Ready, at: '2026-12-17T10:00:00.000Z' } as Proposal;
 const run = { id: 'r1', chat: null, agent: 'Designer', branch: 'feega/pricing', prompt: 'Make the pricing page', status: RunStatus.Review, summary: 'Pricing page done', plan: [], files: [{ path: 'a.svelte' }, { path: 'b.svelte' }], conflicts: [], note: null, pr: null } as unknown as RunView;
@@ -67,5 +68,17 @@ describe('cards from the host', () => {
 
     expect(fromFailedRoutine(row(Outcome.Failed))?.kind).toBe(CardKind.Problem);
     expect(fromFailedRoutine(row(Outcome.Nothing))).toBeNull();
+  });
+
+  it('a prepared message is an outside card that names the act and the app', () => {
+    const message = { id: 'm1', app: 'gmail', to: 'maya@northwind.studio', subject: 'Re: teams', body: 'Hi', agent: 'Designer', at: 4, state: MessageState.Prepared } as never;
+
+    expect(fromOutgoing(message)).toMatchObject({ id: 'outbox:m1', kind: CardKind.Outside, yesLabel: 'Send with Gmail', preview: { app: 'Gmail', to: 'maya@northwind.studio', body: 'Hi' } });
+  });
+
+  it('a message that is sending, sent or thrown away is no card', () => {
+    const at = (state: MessageState) => ({ id: 'm1', app: 'gmail', to: 'a@b.co', subject: 's', body: 'b', agent: 'x', at: 4, state }) as never;
+
+    expect([MessageState.Sending, MessageState.Sent, MessageState.Unknown, MessageState.Discarded].map((s) => fromOutgoing(at(s)))).toEqual([null, null, null, null]);
   });
 });

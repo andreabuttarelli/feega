@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CardKind, Decision, single, type DeckCard } from '../../../../packages/swipe-model/src';
 import { Source } from './cards';
-import { hostPort, proposalHandler, type SourceHandler } from './port';
+import { hostPort, outboxHandler, proposalHandler, type SourceHandler } from './port';
 
 const card = (...ids: string[]): DeckCard => ({ ...single({ id: ids[0], kind: CardKind.PageChange, agent: 'a', title: 't', why: 'w', at: 1, groupKey: 'g', yesLabel: 'Yes', preview: { kind: CardKind.PageChange, route: '/', routes: ['/'], files: 1 } }), members: ids });
 
@@ -75,5 +75,22 @@ describe('the proposal handler', () => {
     expect(inbox.accept).toHaveBeenCalledWith('a');
     expect(inbox.discard).toHaveBeenCalledWith('b');
     expect(inbox.undo).toHaveBeenCalledWith('a');
+  });
+});
+
+describe('the outbox handler', () => {
+  it('a yes sends, a no throws away, undo of a no restores, undo of a yes is refused', async () => {
+    const box = { send: vi.fn(async () => ({ ok: true as const })), discard: vi.fn(async () => undefined), restore: vi.fn(async () => undefined) };
+    const handler = outboxHandler(box);
+
+    await handler.yes('m');
+    await handler.no('m');
+    await handler.undo('m', Decision.No);
+    const refused = await handler.undo('m', Decision.Yes);
+
+    expect(box.send).toHaveBeenCalledWith('m');
+    expect(box.discard).toHaveBeenCalledWith('m');
+    expect(box.restore).toHaveBeenCalledWith('m');
+    expect(refused.ok).toBe(false);
   });
 });
