@@ -5,6 +5,7 @@ export const MAX_DIFF_LINES = 200;
 
 const CONTEXT = 3;
 const MAX_CELLS = 1_000_000;
+const DUPLICATE = -1;
 const MINUS = '−';
 const ARROW = '→';
 const CLASS_TOKEN = /^[\w:[\]./%#()-]+$/;
@@ -19,9 +20,76 @@ type Op = { kind: DiffLineKind; text: string };
 
 const lineOf = (kind: DiffLineKind, text: string): Op => ({ kind, text });
 
+const replaced = (was: string[], now: string[]): Op[] => [...was.map((t) => lineOf(DiffLineKind.Removed, t)), ...now.map((t) => lineOf(DiffLineKind.Added, t))];
+
+function onceAt(lines: string[]): Map<string, number> {
+  const seen = new Map<string, number>();
+  lines.forEach((text, at) => seen.set(text, seen.has(text) ? DUPLICATE : at));
+
+  return seen;
+}
+
+function anchorsOf(was: string[], now: string[]): [number, number][] {
+  const inWas = onceAt(was);
+  const inNow = onceAt(now);
+  const pairs: [number, number][] = [];
+  inWas.forEach((i, text) => {
+    const j = inNow.get(text);
+    if (i !== DUPLICATE && j !== undefined && j !== DUPLICATE) {
+      pairs.push([i, j]);
+    }
+  });
+  pairs.sort((a, b) => a[0] - b[0]);
+
+  const tails: number[] = [];
+  const back: number[] = new Array(pairs.length).fill(-1);
+  for (let k = 0; k < pairs.length; k++) {
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (pairs[tails[mid]][1] < pairs[k][1]) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    back[k] = low > 0 ? tails[low - 1] : -1;
+    tails[low] = k;
+  }
+
+  const kept: [number, number][] = [];
+  for (let k = tails.length ? tails[tails.length - 1] : -1; k >= 0; k = back[k]) {
+    kept.push(pairs[k]);
+  }
+
+  return kept.reverse();
+}
+
+function anchoredOps(was: string[], now: string[]): Op[] {
+  const anchors = anchorsOf(was, now);
+  if (anchors.length === 0) {
+    return replaced(was, now);
+  }
+  const ops: Op[] = [];
+  let i = 0;
+  let j = 0;
+  for (const [ai, aj] of anchors) {
+    ops.push(...middleOps(was.slice(i, ai), now.slice(j, aj)));
+    ops.push(lineOf(DiffLineKind.Context, was[ai]));
+    i = ai + 1;
+    j = aj + 1;
+  }
+
+  return [...ops, ...middleOps(was.slice(i), now.slice(j))];
+}
+
 function middleOps(was: string[], now: string[]): Op[] {
+  if (was.length === 0 || now.length === 0) {
+    return replaced(was, now);
+  }
   if (was.length * now.length > MAX_CELLS) {
-    return [...was.map((t) => lineOf(DiffLineKind.Removed, t)), ...now.map((t) => lineOf(DiffLineKind.Added, t))];
+    return anchoredOps(was, now);
   }
   const width = now.length + 1;
   const table = new Uint32Array((was.length + 1) * width);
