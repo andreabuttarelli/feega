@@ -16,6 +16,7 @@ function repo() {
   git(root, 'commit', '-qm', 'one');
   let routeCalls = 0;
   const memo = factsMemo();
+  let version = 0;
   const gather = () =>
     projectFacts(
       {
@@ -23,12 +24,13 @@ function repo() {
         routes: async () => (routeCalls += 1, ['/']),
         git: runnerOf('git'),
         now: Date.now,
-        memo
+        memo,
+        version: () => version
       },
       null
     );
 
-  return { root, gather, routeCalls: () => routeCalls };
+  return { root, gather, routeCalls: () => routeCalls, changed: () => (version += 1) };
 }
 
 describe('projectFacts', () => {
@@ -41,10 +43,12 @@ describe('projectFacts', () => {
     expect(routeCalls()).toBe(1);
   });
 
-  it('scans routes again once a file changed', async () => {
-    const { root, gather, routeCalls } = repo();
+  it('scans routes again when a dirty file is edited again', async () => {
+    const { root, gather, routeCalls, changed } = repo();
+    writeFileSync(join(root, 'a.txt'), '2');
     await gather();
-    writeFileSync(join(root, 'b.txt'), '2');
+    writeFileSync(join(root, 'a.txt'), '3');
+    changed();
 
     await gather();
 
