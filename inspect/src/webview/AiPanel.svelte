@@ -1616,7 +1616,6 @@
 
   .agent :global(blockquote) {
     padding-left: 10px;
-    border-left: 2px solid var(--ui-divider);
     color: var(--ui-text-2);
   }
 

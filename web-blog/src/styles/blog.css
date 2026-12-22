@@ -97,7 +97,7 @@ a:hover { color: var(--sx-accent); }
 .prose a:hover { color: var(--sx-accent); text-decoration-color: var(--sx-accent); }
 .prose ul, .prose ol { padding-left: 1.3em; }
 .prose li + li { margin-top: var(--sx-s2); }
-.prose blockquote { margin: 0 0 var(--sx-s5); padding: var(--sx-s4) var(--sx-s5); border-left: 3px solid var(--sx-accent); border-radius: var(--sx-radius-md); background: var(--sx-tint-accent); color: var(--sx-ink); }
+.prose blockquote { margin: 0 0 var(--sx-s5); padding: var(--sx-s4) var(--sx-s5); border-radius: var(--sx-radius-md); background: var(--sx-tint-accent); color: var(--sx-ink); }
 .prose blockquote p:last-child { margin-bottom: 0; }
 .prose img { max-width: 100%; height: auto; border-radius: var(--sx-radius-lg); }
 .prose figure { margin: var(--sx-s7) 0; }
