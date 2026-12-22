@@ -1,4 +1,5 @@
 import { access, chmod, constants, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 
 export type Put = { full: string; text: string | null; encoding?: 'base64' };
 
@@ -7,7 +8,8 @@ export type Disk = {
   writeFile: (file: string, bytes: Buffer) => Promise<void>;
   rename: (from: string, to: string) => Promise<void>;
   rm: (file: string) => Promise<void>;
-  stat: (file: string) => Promise<{ mode: number }>;
+  stat: (file: string) => Promise<{ mode: number; nlink: number; uid: number }>;
+  writableFolder: (folder: string) => Promise<void>;
   chmod: (file: string, mode: number) => Promise<void>;
   writable: (file: string) => Promise<void>;
   realpath: (file: string) => Promise<string>;
@@ -21,6 +23,7 @@ export const realDisk: Disk = {
   stat,
   chmod,
   writable: (file) => access(file, constants.W_OK),
+  writableFolder: (folder) => access(folder, constants.W_OK),
   realpath
 };
 
@@ -35,7 +38,7 @@ export class WriteFailed extends Error {
 
 const MODE_BITS = 0o7777;
 const EMPTY = Buffer.alloc(0);
-const TEMP_SUFFIX = 'feega-tmp';
+export const TEMP_SUFFIX = 'feega-tmp';
 
 const REASONS: Record<string, string> = {
   ENOSPC: 'the disk is full',
@@ -49,11 +52,11 @@ const codeOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoExc
 
 const reasonOf = (error: unknown): string => REASONS[codeOf(error) ?? ''] ?? (error as Error).message;
 
-type Target = { put: Put; real: string; before: Buffer | null; mode: number | undefined; temp: string | null };
+type Target = { put: Put; real: string; before: Buffer | null; mode: number | undefined; temp: string | null; inPlace: boolean };
 
 let counter = 0;
 
-const tempBeside = (real: string) => `${real}.${process.pid}.${++counter}.${TEMP_SUFFIX}`;
+const tempBeside = (real: string) => join(dirname(real), `.${basename(real)}.${process.pid}.${++counter}.${TEMP_SUFFIX}`);
 
 const bytesOf = ({ text, encoding }: Put) => Buffer.from(text ?? '', encoding);
 
@@ -61,17 +64,21 @@ const DEFAULT_FILE_MODE = 0o666;
 
 const missing = (cause: unknown) => codeOf(cause) === 'ENOENT';
 
+const ownedByOther = (uid: number) => process.getuid !== undefined && uid !== process.getuid();
+
 async function inspected(put: Put, disk: Disk, needBefore: boolean): Promise<Target> {
   const real = await disk.realpath(put.full).catch(() => put.full);
   const found = await disk.stat(real).catch((cause: unknown) => (missing(cause) ? null : Promise.reject(new WriteFailed(put.full, reasonOf(cause)))));
   if (found === null) {
-    return { put, real, before: null, mode: undefined, temp: null };
+    return { put, real, before: null, mode: undefined, temp: null, inPlace: false };
   }
 
   await disk.writable(real).catch((cause: unknown) => Promise.reject(new WriteFailed(put.full, reasonOf(cause))));
-  const before = needBefore ? await disk.readFile(real).catch((cause: unknown) => Promise.reject(new WriteFailed(put.full, reasonOf(cause)))) : EMPTY;
+  const folderLocked = await disk.writableFolder(dirname(real)).then(() => false, () => true);
+  const inPlace = folderLocked || found.nlink > 1 || ownedByOther(found.uid);
+  const before = needBefore || inPlace ? await disk.readFile(real).catch((cause: unknown) => Promise.reject(new WriteFailed(put.full, reasonOf(cause)))) : EMPTY;
 
-  return { put, real, before, mode: found.mode & MODE_BITS, temp: null };
+  return { put, real, before, mode: found.mode & MODE_BITS, temp: null, inPlace };
 }
 
 async function staged(target: Target, bytes: Buffer, disk: Disk): Promise<string> {
@@ -86,6 +93,11 @@ async function staged(target: Target, bytes: Buffer, disk: Disk): Promise<string
 async function restored(target: Target, disk: Disk) {
   if (target.before === null) {
     await disk.rm(target.real);
+    return;
+  }
+
+  if (target.inPlace) {
+    await disk.writeFile(target.real, target.before);
     return;
   }
 
@@ -107,6 +119,15 @@ const cleared = (targets: Target[], disk: Disk) => Promise.all(targets.flatMap((
 
 const removal = (put: Put) => put.text === null;
 
+async function committed(target: Target, disk: Disk) {
+  if (removal(target.put)) {
+    await disk.rm(target.real);
+    return;
+  }
+
+  target.inPlace ? await disk.writeFile(target.real, bytesOf(target.put)) : await disk.rename(target.temp!, target.real);
+}
+
 export async function writeAll(puts: Put[], disk: Disk = realDisk): Promise<void> {
   const targets: Target[] = [];
   const done: Target[] = [];
@@ -116,14 +137,14 @@ export async function writeAll(puts: Put[], disk: Disk = realDisk): Promise<void
       targets.push(await inspected(put, disk, puts.length > 1));
     }
 
-    for (const target of targets.filter((each) => !removal(each.put))) {
+    for (const target of targets.filter((each) => !removal(each.put) && !each.inPlace)) {
       current = target;
       await staged(target, bytesOf(target.put), disk);
     }
 
     for (const target of targets) {
       current = target;
-      removal(target.put) ? await disk.rm(target.real) : await disk.rename(target.temp!, target.real);
+      await committed(target, disk);
       target.temp = null;
       done.push(target);
     }

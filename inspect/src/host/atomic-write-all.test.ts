@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -19,6 +19,7 @@ function folder() {
 
 const text = (dir: string, file: string) => readFileSync(join(dir, file), 'utf8');
 const leftovers = (dir: string) => readdirSync(join(dir, 'src')).filter((name) => name.endsWith('.feega-tmp'));
+const inode = (dir: string, file: string) => statSync(join(dir, file)).ino;
 
 const error = (code: string) => Object.assign(new Error(code), { code });
 
@@ -196,5 +197,74 @@ describe('writeAll', () => {
 
     expect(readFileSync(join(dir, 'src/a.css'))).toEqual(Buffer.from('one\r\ntwo\r\n'));
     expect(readFileSync(join(dir, 'src/image.bin'))).toEqual(png);
+  });
+
+  it('writes in place in a read-only folder with a writable file, and puts the old content back on failure', async () => {
+    const dir = folder();
+    mkdirSync(join(dir, 'locked'));
+    writeFileSync(join(dir, 'locked/x.css'), 'x-before\n');
+    chmodSync(join(dir, 'locked'), 0o555);
+    const puts = [
+      { full: join(dir, 'locked/x.css'), text: 'x-after\n' },
+      { full: join(dir, 'src/a.css'), text: 'a-after\n' }
+    ];
+
+    try {
+      await writeAll(puts);
+      expect(text(dir, 'locked/x.css')).toBe('x-after\n');
+
+      await expect(writeAll([{ full: join(dir, 'locked/x.css'), text: 'x-again\n' }, { full: join(dir, 'src/b.css'), text: 'b-after\n' }], failing({ op: 'rename', nth: 1, code: 'EACCES' }))).rejects.toBeInstanceOf(WriteFailed);
+      expect(text(dir, 'locked/x.css')).toBe('x-after\n');
+      expect(text(dir, 'src/b.css')).toBe('b-before\n');
+    } finally {
+      chmodSync(join(dir, 'locked'), 0o755);
+    }
+  });
+
+  it('keeps every name of a file with more than one link by writing in place', async () => {
+    const dir = folder();
+    linkSync(join(dir, 'src/a.css'), join(dir, 'src/a-link.css'));
+    const before = inode(dir, 'src/a.css');
+
+    await writeAll([{ full: join(dir, 'src/a.css'), text: 'a-after\n' }]);
+
+    expect(text(dir, 'src/a-link.css')).toBe('a-after\n');
+    expect(inode(dir, 'src/a.css')).toBe(before);
+  });
+
+  it('keeps the file of another owner by writing in place', async () => {
+    const dir = folder();
+    const before = inode(dir, 'src/a.css');
+    const foreign: Disk = { ...realDisk, stat: async (file) => ({ ...(await realDisk.stat(file)), uid: (process.getuid?.() ?? 0) + 1 }) };
+
+    await writeAll([{ full: join(dir, 'src/a.css'), text: 'a-after\n' }], foreign);
+
+    expect(text(dir, 'src/a.css')).toBe('a-after\n');
+    expect(inode(dir, 'src/a.css')).toBe(before);
+  });
+
+  it('puts the old content back in place when a later file fails', async () => {
+    const dir = folder();
+    linkSync(join(dir, 'src/a.css'), join(dir, 'src/a-link.css'));
+    const puts = [
+      { full: join(dir, 'src/a.css'), text: 'a-after\n' },
+      { full: join(dir, 'src/b.css'), text: 'b-after\n' }
+    ];
+
+    await expect(writeAll(puts, failing({ op: 'rename', nth: 1, code: 'EACCES' }))).rejects.toBeInstanceOf(WriteFailed);
+
+    expect(text(dir, 'src/a.css')).toBe('a-before\n');
+    expect(text(dir, 'src/a-link.css')).toBe('a-before\n');
+    expect(text(dir, 'src/b.css')).toBe('b-before\n');
+  });
+
+  it('names its temporary file as a hidden file so watchers skip it', async () => {
+    const dir = folder();
+    const seen: string[] = [];
+    const spying: Disk = { ...realDisk, writeFile: async (file, bytes) => (seen.push(file), realDisk.writeFile(file, bytes)) };
+
+    await writeAll([{ full: join(dir, 'src/a.css'), text: 'a-after\n' }], spying);
+
+    expect(seen.map((file) => file.split('/').pop())).toEqual([expect.stringMatching(/^\.a\.css\..*\.feega-tmp$/)]);
   });
 });

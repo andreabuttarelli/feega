@@ -47,6 +47,8 @@ function pathOf(record: string): string | null {
   return record.split(' ').slice(fields).join(' ');
 }
 
+const TEMP_SUFFIX = '.feega-tmp';
+
 export function parseStatus(out: string): GitStatus {
   const status: GitStatus = { branch: null, upstream: null, ahead: 0, behind: 0, paths: [] };
   const records = out.split(NUL);
@@ -68,7 +70,7 @@ export function parseStatus(out: string): GitStatus {
       continue;
     }
     const path = pathOf(record);
-    if (path) {
+    if (path && !path.endsWith(TEMP_SUFFIX)) {
       status.paths.push(path);
     }
     if (record[0] === RENAMED) {
