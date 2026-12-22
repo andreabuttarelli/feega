@@ -289,6 +289,9 @@ rosso quando la suite gira in parallelo (la gara con il timer la perde la promes
 lunga (secondi) dove la promessa deve risolversi, attesa corta solo nel test della promessa che non
 si risolve mai.
 
+### Headless dpr 2 halves a scaled iframe, and a height report sent before its row resolved is lost
+**Signal:** in a Playwright run with `deviceScaleFactor: 2` the page inside a frame lays out at half the frame's width and fills only its top left quarter, white elsewhere; at dpr 1 it is normal, and the desktop app on a real dpr 2 screen is too. **Move:** check the harness, not the editor: compare the iframe's `innerWidth` with the element's `offsetWidth` (720 against 1440 is the emulation) and run shots at dpr 1. Separately, the bridge sends a height only when it changes, so a report that reached `grew` before its row resolved stayed lost: `withReport` (`page-view.ts`) keeps it by route, and a frame asks for its height once after load (`feega:height-ask`). Guards: `a height report that arrives before its route is known`, `answers a height ask`.
+
 ### A page frame that grew once never shrinks, and a new bridge file is not served
 **Signal:** Desktop and Phone frames far taller than the page, black below the footer; the editor's height reports repeat the frame's own height. **Cause:** `scrollHeight` is never below the iframe's `innerHeight`, so a tall frame measures itself. **Move:** in that case `heightMeter` walks the layout (`content-bottom.js`) for the real bottom; the parent never shows less than the device and ignores a report from another route (`path`). A new file imported by the bridge goes in `inspect/src/host/bridge-files.json` and needs `node inspect/build.mjs`, or the dev server answers 500 for the module and no height ever arrives. Guard: `page-height.test.ts`.
 

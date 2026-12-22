@@ -3,6 +3,7 @@ import { nextFrame } from './rest.js';
 
 export const PAINTED = 'feega:painted';
 export const PAGE_HEIGHT = 'feega:height';
+export const HEIGHT_ASK = 'feega:height-ask';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
