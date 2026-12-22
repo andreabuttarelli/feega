@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canvasFrame } from '../page-effects';
   import Minimize2 from '@lucide/svelte/icons/minimize-2';
   import PanelRight from '@lucide/svelte/icons/panel-right';
   import X from '@lucide/svelte/icons/x';
@@ -81,7 +82,7 @@
           <span>App</span>
           <button type="button" class="icon" aria-label="Close app" data-testid="preview-close" onclick={() => onpreview(false)}><X size={14} /></button>
         </header>
-        {#if preview}<iframe title="App preview" src={preview}></iframe>{:else}<p class="starting" data-testid="preview-starting">Starting the app for this worktree</p>{/if}
+        {#if preview}<iframe {...canvasFrame} title="App preview" src={preview}></iframe>{:else}<p class="starting" data-testid="preview-starting">Starting the app for this worktree</p>{/if}
       </aside>
     {/if}
   </section>

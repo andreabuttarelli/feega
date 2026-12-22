@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canvasFrame } from '../page-effects';
   import GitBranch from '@lucide/svelte/icons/git-branch';
   import Columns2 from '@lucide/svelte/icons/columns-2';
   import WorkingDot from './WorkingDot.svelte';
@@ -69,7 +70,7 @@
     <div class="item">
     <button type="button" class="row" class:current={row.current} data-testid="switcher-row" data-branch={row.branch} data-live={isLive(row, ai.chats) ? 'on' : 'off'} onclick={() => pick(row)}>
       <span class="thumb" use:visible={row.path ?? ''} data-testid="switcher-thumb">
-        {#if url}<iframe title="{row.branch} preview" src={url} tabindex="-1" loading="lazy" style={`width:${THUMB_WIDTH}px;height:${THUMB_HEIGHT}px;transform:scale(${THUMB_SCALE})`}></iframe>{:else}<GitBranch size={14} />{/if}
+        {#if url}<iframe {...canvasFrame} title="{row.branch} preview" src={url} tabindex="-1" loading="lazy" style={`width:${THUMB_WIDTH}px;height:${THUMB_HEIGHT}px;transform:scale(${THUMB_SCALE})`}></iframe>{:else}<GitBranch size={14} />{/if}
       </span>
       <span class="text">
         <span class="line"><span class="name">{row.branch}</span>{#if isLive(row, ai.chats)}<span class="dot" data-testid="switcher-live"><WorkingDot /></span>{/if}</span>

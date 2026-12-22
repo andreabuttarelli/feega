@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canvasFrame } from '../page-effects';
   import { accountLogin } from './account-login';
   import { loginRouteOf } from './flow-gates';
   import PanelLeft from '@lucide/svelte/icons/panel-left';
@@ -5240,7 +5241,7 @@ import { canvasSurface } from './canvas-surface';
       <div class="frame" class:framed={size !== Size.Full} class:device={deviceFrame} style={`width:${fit.width * fit.scale}px;height:${fit.height * fit.scale}px${deviceFrame ? `;--bezel:${deviceFrame.bezel * fit.scale}px;--screen-radius:${deviceFrame.radius * fit.scale}px` : ''}`}>
         <div class="screen">
         <div class="page" style={`left:${pageBox.left * fit.scale}px;top:${pageBox.top * fit.scale}px;width:${pageBox.width * fit.scale}px;height:${pageBox.height * fit.scale}px`}>
-        {#if url && !bare}<iframe bind:this={liveFrame} use:mountLive title="App" data-testid="app-frame" onload={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
+        {#if url && !bare}<iframe {...canvasFrame} bind:this={liveFrame} use:mountLive title="App" data-testid="app-frame" onload={() => ((pageLoaded = !loaderShown), (loaderShown = false), loadTick++)} style={`width:${pageBox.width}px;height:${pageBox.height}px;transform:scale(${fit.scale})`}></iframe>{/if}
         {#if mode === Mode.Design && bridged && shown !== ViewKind.PagesCanvas}<AgentCursors cursors={agentCursorsScaled} clock={spots.clock} />{/if}
         {#if agentFlash}{#key agentFlash.id}<div class="outline agent-flash" data-testid="agent-flash" style={`left:${agentFlash.rect.x * fit.scale}px;top:${agentFlash.rect.y * fit.scale}px;width:${agentFlash.rect.width * fit.scale}px;height:${agentFlash.rect.height * fit.scale}px`}></div>{/key}{/if}
         {#if url && !everBridged && previewState === Preview.Loading}<div class="loading" data-testid="preview-loading" role="status"><span class="spinner"></span><span class="loading-text">{phase ?? 'Loading the page…'}</span></div>{/if}

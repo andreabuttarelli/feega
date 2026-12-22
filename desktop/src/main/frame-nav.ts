@@ -1,4 +1,5 @@
 import { inPreview, type Origins } from '../../../inspect/src/host/preview-headers';
+import { Verdict, schemeVerdict } from '../../../inspect/src/page-effects';
 
 export enum FrameDecision {
   Allow = 'allow',
@@ -7,9 +8,12 @@ export enum FrameDecision {
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
-export function frameDecision(url: string, editor: string, origins: Origins | null, main: boolean): FrameDecision {
+export function frameDecision(url: string, editor: string, origins: Origins | null, main: boolean, playing = false): FrameDecision {
   if (!URL.canParse(url)) {
     return FrameDecision.Allow;
+  }
+  if (schemeVerdict(url, playing) === Verdict.Hold) {
+    return FrameDecision.Stay;
   }
 
   const target = new URL(url);

@@ -1,3 +1,4 @@
+import { guarded } from '../page-effects';
 import { ItemKind, type Board, type Item } from '../../../packages/boards/src/model';
 import { serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
 import { replayView, type Driver } from '../../../packages/boards/src/view-replay';
@@ -222,7 +223,7 @@ async function background(board: string, item: Item, base: string, force: boolea
     return;
   }
   loading.add(item.id);
-  const frame = document.createElement('iframe');
+  const frame = guarded(document.createElement('iframe'));
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
   frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${item.w}px;height:${item.h}px;visibility:hidden;border:0`;

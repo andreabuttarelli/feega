@@ -83,6 +83,7 @@ export async function launchChrome(binary: string): Promise<Chrome> {
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
     const send = (method: string, params?: object) => call(method, params, sessionId);
 
+    await call('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => undefined);
     await send('Page.enable');
     await send('Page.setLifecycleEventsEnabled', { enabled: true });
     await send('Emulation.setDeviceMetricsOverride', { width: frame.width, height: frame.height, deviceScaleFactor: 1, mobile: false });

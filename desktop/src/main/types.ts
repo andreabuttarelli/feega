@@ -98,6 +98,7 @@ export enum Channel {
   DetectAgents = 'detect-agents',
   Views = 'views',
   Immersive = 'immersive',
+  Playing = 'playing',
   ShowView = 'show-view',
   CloseView = 'close-view',
   PickView = 'pick-view',

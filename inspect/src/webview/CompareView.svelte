@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canvasFrame } from '../page-effects';
   import { onMount } from 'svelte';
   import { DropdownMenu } from 'bits-ui';
   import X from '@lucide/svelte/icons/x';
@@ -301,6 +302,7 @@
             <div class="wait" data-testid="compare-wait">{pane.preview?.state === PreviewState.Failed ? `Preview failed: ${pane.preview.reason}` : 'Starting preview…'}</div>
           {:else}
             <iframe
+              {...canvasFrame}
               title={pane.row.branch}
               src={urlOf(pane.preview?.url)}
               onload={() => loaded(frameOf(pane.side))}

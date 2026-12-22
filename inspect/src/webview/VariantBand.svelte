@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canvasFrame } from '../page-effects';
   import Users from '@lucide/svelte/icons/users';
   import type { BandCard } from './variant-band';
 
@@ -10,7 +11,7 @@
 {#each cards as card (card.key)}
   <div class="variant-card" class:editing={card.id !== null && card.id === active} data-testid="variant-card" data-variant={card.id ?? 'base'} style={`left:${card.x}px;top:${card.y}px;width:${card.width}px`}>
     <h3 class="variant-label"><span class="route">{card.route}</span><button type="button" class="pick" data-testid="variant-pick" title={card.id ? `Edit ${card.label} in the editor` : 'Open the base page in the editor'} onclick={() => onpick(card)}>{card.label}</button>{#if card.shared}<span class="team" title="Shared with the team" data-testid="variant-shared-icon"><Users size="1em" /></span>{/if}</h3>
-    <iframe title={`${card.route} ${card.label}`} src={card.url} tabindex="-1" style={`width:${card.width}px;height:${card.height}px`}></iframe>
+    <iframe {...canvasFrame} title={`${card.route} ${card.label}`} src={card.url} tabindex="-1" style={`width:${card.width}px;height:${card.height}px`}></iframe>
   </div>
 {/each}
 

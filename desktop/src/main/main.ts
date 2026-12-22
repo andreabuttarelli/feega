@@ -430,6 +430,10 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.CloseTab, (_event, id: string) => tabs.close(id));
   ipcMain.handle(Channel.RetryTab, (_event, id: string) => void tabs.retry(id));
   ipcMain.on(Channel.Immersive, (_event, on: boolean) => tabs.immersive(on));
+  ipcMain.on(Channel.Playing, (event, on: boolean) => {
+    const id = tabs.tabOf(event.sender);
+    id && tabs.play(id, on);
+  });
   ipcMain.on(Channel.Views, (event, state: { tabs: ViewInfo[]; active: string }) => tabs.views(event.sender, state));
   ipcMain.handle(Channel.PickView, (_event, id: string, view: string) => tabs.pickView(id, view));
   ipcMain.handle(Channel.DropView, (_event, id: string, view: string) => tabs.dropView(id, view));

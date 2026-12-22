@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   openSettings: () => void ipcRenderer.send(Channel.OpenSettings),
   views: (state: { tabs: { id: string; title: string; closable: boolean }[]; active: string }) => void ipcRenderer.send(Channel.Views, state),
   immersive: (on: boolean) => void ipcRenderer.send(Channel.Immersive, on),
+  playing: (on: boolean) => void ipcRenderer.send(Channel.Playing, on),
   onShow: (handle: (id: string) => void) => void ipcRenderer.on(Channel.ShowView, (_event, id: string) => handle(id)),
   onClose: (handle: (id: string) => void) => void ipcRenderer.on(Channel.CloseView, (_event, id: string) => handle(id)),
   onOpen: (handle: (chat: string) => void) => void ipcRenderer.on(Channel.OpenChat, (_event, chat: string) => handle(chat))

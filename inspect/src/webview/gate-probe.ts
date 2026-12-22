@@ -1,3 +1,4 @@
+import { guarded } from '../page-effects';
 import { BRIDGE_READY, LOCATION, REST } from '../messages';
 import { pageUrlOf } from './app-address';
 import { Context, urlIn } from './flow-context';
@@ -12,7 +13,7 @@ type Timing = { settleMs?: number; timeoutMs?: number };
 const HEARD = new Set([BRIDGE_READY, LOCATION]);
 
 export function signedOutLanding(base: string, { settleMs = SETTLE_MS, timeoutMs = TIMEOUT_MS }: Timing = {}) {
-  const frame = document.createElement('iframe');
+  const frame = guarded(document.createElement('iframe'));
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
   frame.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:800px;border:0;opacity:0;pointer-events:none;z-index:-1';

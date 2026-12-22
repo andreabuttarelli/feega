@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canvasFrame } from '../page-effects';
   import { onMount } from 'svelte';
   import type { ContentState } from '../host/content/content-state';
   import { Input } from '../host/content/field-types';
@@ -120,7 +121,7 @@
 <div class="client" data-testid="content-app">
   <div class="stage">
     <div class="page">
-      {#if url}<iframe bind:this={frame} src={url} title="Your site" data-testid="app-frame"></iframe>{/if}
+      {#if url}<iframe {...canvasFrame} bind:this={frame} src={url} title="Your site" data-testid="app-frame"></iframe>{/if}
       {#if bridged}
         <ContentOverlay {fields} {rects} {active} at={bridge.at} onreveal={reveal} onmiss={() => tell(NOT_SHARED)} />
       {/if}

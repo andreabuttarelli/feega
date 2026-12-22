@@ -9,6 +9,7 @@ import { OpenStep, openStep } from './open-plan';
 import { ViewKind } from '../../../inspect/src/webview/views';
 import { TAB_BAR_HEIGHT } from './platform';
 import { FrameDecision, frameAfterFailure, frameDecision } from './frame-nav';
+import { guardPages } from './page-guard';
 import { Channel, TabStatus, type TabInfo, type ViewInfo } from './types';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
@@ -32,6 +33,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
   let overlay = false;
   let immersive = false;
   let quitting = false;
+  const playing = new Set<string>();
 
   const layout = () => {
     const [width, height] = window.getContentSize();
@@ -74,6 +76,16 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     done(redirectURL ? { redirectURL } : {});
   });
 
+  const tabOf = (contents: WebContents | null) => (contents ? ([...tabs].find(([, tab]) => tab.view.webContents.id === contents.id)?.[0] ?? null) : null);
+  const guard = guardPages(session.defaultSession, {
+    playing: (contents) => {
+      const id = tabOf(contents);
+
+      return id !== null && playing.has(id);
+    },
+    editors: () => [...tabs.values()].filter((tab) => URL.canParse(tab.info.url)).map((tab) => new URL(tab.info.url).origin)
+  });
+
   const remember = () => {
     if (!quitting) {
       config.opened([...tabs.values()].map((t) => t.info.dir), (active && tabs.get(active)?.info.dir) || null);
@@ -86,6 +98,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       return;
     }
     tabs.delete(id);
+    playing.delete(id);
     config.closed(id);
     window.contentView.removeChildView(tab.view);
     tab.view.webContents.close();
@@ -106,11 +119,12 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     }
 
     const id = `tab-${++next}`;
-    const view = new WebContentsView({ webPreferences: { preload: VIEW_PRELOAD, contextIsolation: true, sandbox: true } });
+    const view = new WebContentsView({ webPreferences: { preload: VIEW_PRELOAD, contextIsolation: true, sandbox: true, autoplayPolicy: 'document-user-activation-required' } });
+    view.webContents.setWindowOpenHandler((details) => guard.windowOpen(details, view.webContents));
     view.setBackgroundColor(OPAQUE_BACKGROUND);
     view.webContents.on('will-frame-navigate', (event) => {
       const tab = tabs.get(id);
-      const decision = frameDecision(event.url, tab?.info.url ?? '', tab?.origins ?? null, event.isMainFrame);
+      const decision = frameDecision(event.url, tab?.info.url ?? '', tab?.origins ?? null, event.isMainFrame, playing.has(id));
       if (decision === FrameDecision.Allow) {
         return;
       }
@@ -189,8 +203,6 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     await cli?.stop();
   };
 
-  const tabOf = (contents: WebContents) => [...tabs].find(([, tab]) => tab.view.webContents.id === contents.id)?.[0] ?? null;
-
   const activate = (id: string | null) => {
     active = id !== null && tabs.has(id) ? id : null;
     remember();
@@ -204,6 +216,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     active: () => active,
     activate,
     tabOf,
+    play: (id: string, on: boolean) => (on ? playing.add(id) : playing.delete(id)),
     views: (contents: WebContents, state: { tabs: ViewInfo[]; active: string }) => {
       const id = tabOf(contents);
       if (id) {

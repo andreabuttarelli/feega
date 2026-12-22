@@ -1,3 +1,4 @@
+import { guarded } from '../page-effects';
 import { BRIDGE_READY, LOCATION } from '../messages';
 import { pageUrlOf, routeOf } from './app-address';
 import { routeFromFrame } from './external-pages';
@@ -78,7 +79,7 @@ export function frameDriver(frame: HTMLIFrameElement, base: string): ReplayDrive
 }
 
 export function hiddenDriver(base: string, viewport: Viewport, external?: (url: string) => Promise<ExternalPicture>): ReplayDriver & { close: () => void } {
-  const frame = document.createElement('iframe');
+  const frame = guarded(document.createElement('iframe'));
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
   frame.style.cssText = `position:fixed;left:0;top:0;width:${viewport.w}px;height:${viewport.h}px;border:0;opacity:0;pointer-events:none;z-index:-1`;

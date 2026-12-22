@@ -1,3 +1,4 @@
+import { guarded } from '../page-effects';
 import { PAGE_STATE, PAINTED } from '../messages';
 import { branchesOfFrame, fullShotOf, originOfFrame, stillBlank } from './canvas-shot';
 import { NOT_FOUND_ROUTE } from './page-states';
@@ -89,7 +90,7 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
 }
 
 function capture(base: string, job: SnapJob, appearance: Appearance): Promise<Snap | null> {
-  const frame = document.createElement('iframe');
+  const frame = guarded(document.createElement('iframe'));
   hide(frame, job);
   if (job.state?.way === StateWay.Data) {
     frame.name = `${DATA_PREFIX}${job.state.kind}`;

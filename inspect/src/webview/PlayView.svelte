@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PLAY_FRAME_NAME } from '../page-effects';
   import { desktopShell } from './host';
   import X from '@lucide/svelte/icons/x';
   import Maximize from '@lucide/svelte/icons/maximize';
@@ -76,9 +77,13 @@
   onMount(() => {
     history.visited(pathOf(src));
     playNav.active = true;
+    desktopShell?.playing?.(true);
     publish();
 
-    return () => (playNav.active = false);
+    return () => {
+      playNav.active = false;
+      desktopShell?.playing?.(false);
+    };
   });
 
   $effect(() => {
@@ -158,7 +163,7 @@
   {/if}
   <div class="stage" bind:clientWidth={stage.w} bind:clientHeight={stage.h}>
     <div class="device" style={`width:${width * scale}px;height:${stage.h}px`}>
-      {#key reloads}<iframe src={current} {title} data-testid="play-frame" style={`width:${width}px;height:${stage.h / scale}px;transform:scale(${scale})`}></iframe>{/key}
+      {#key reloads}<iframe name={PLAY_FRAME_NAME} src={current} {title} data-testid="play-frame" style={`width:${width}px;height:${stage.h / scale}px;transform:scale(${scale})`}></iframe>{/key}
     </div>
   </div>
   {#if full}

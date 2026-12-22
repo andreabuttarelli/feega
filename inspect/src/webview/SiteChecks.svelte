@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { canvasFrame } from '../page-effects';
   import { untrack } from 'svelte';
   import { LOCAL_ORIGIN } from '../messages';
   import { pageOfFile } from '../host/page-route';
@@ -122,7 +123,7 @@
 <svelte:window {onmessage} />
 
 {#each probing as one (one.url)}
-  <iframe class="probe" src={one.url} title="" tabindex="-1" aria-hidden="true" data-testid="site-probe" data-route={one.route} style={`width:${PROBE.width}px;height:${PROBE.height}px`}></iframe>
+  <iframe {...canvasFrame} class="probe" src={one.url} title="" tabindex="-1" aria-hidden="true" data-testid="site-probe" data-route={one.route} style={`width:${PROBE.width}px;height:${PROBE.height}px`}></iframe>
 {/each}
 
 <style>
