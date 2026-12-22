@@ -755,14 +755,25 @@ describe('the model, effort and mode of a chat', () => {
     hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'config', options: [] } });
     hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'modes', available: [], current: 'x' } });
     hear({ kind: 'ai-upgrade', chat: 'c1', upgrade: { phase: 'waiting', to: { id: 'opus', name: 'Opus 5.6' } } });
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'usage', used: 42_000, size: 200_000 } });
     hear({ kind: 'ai-chat', chat: 'other', configs: [], items: [] });
 
     expect(seen).toEqual([
-      { provider: 'claude', configs, modes: [{ id: 'plan', name: 'Plan', description: '' }], mode: 'plan', upgrade: { phase: 'offered', to: { id: 'opus', name: 'Opus 5.6' } } },
+      { provider: 'claude', configs, modes: [{ id: 'plan', name: 'Plan', description: '' }], mode: 'plan', upgrade: { phase: 'offered', to: { id: 'opus', name: 'Opus 5.6' } }, usage: null },
       { configs: [] },
       { modes: [], mode: 'x' },
-      { upgrade: { phase: 'waiting', to: { id: 'opus', name: 'Opus 5.6' } } }
+      { upgrade: { phase: 'waiting', to: { id: 'opus', name: 'Opus 5.6' } } },
+      { usage: { used: 42_000, size: 200_000 } }
     ]);
+  });
+
+  it('reads the usage the chat carries when it opens', () => {
+    const { link, hear } = fakeLink();
+    const seen: any[] = [];
+    new HostTransport(link).setup('c1', (setup) => seen.push(setup));
+    hear({ kind: 'ai-chat', chat: 'c1', agent: 'claude', configs: [], modes: [], mode: null, items: [], usage: { used: 10, size: 100 } });
+
+    expect(seen[0].usage).toEqual({ used: 10, size: 100 });
   });
 
   it('changes the model, the mode and switches to the newer model', async () => {
@@ -910,5 +921,36 @@ describe('a private file', () => {
     hear({ kind: 'message-refused', of: 'phone-file' });
 
     await expect(pending).rejects.toThrow();
+  });
+});
+
+describe('switching the agent of a chat', () => {
+  it('asks the computer and settles when the chat comes back with the new agent', async () => {
+    const { link, sent, hear } = fakeLink();
+    const switching = new HostTransport(link).switchAgent('c1', { provider: 'claude', slug: 'designer' });
+    hear({ kind: 'ai-chat', chat: 'other', agent: 'codex', items: [] });
+    hear({ kind: 'ai-chat', chat: 'c1', agent: 'claude', items: [] });
+
+    await switching;
+
+    expect(sent).toEqual([{ kind: 'ai-switch', chat: 'c1', agent: 'claude', slug: 'designer' }]);
+  });
+
+  it('names no slug for a plain provider', async () => {
+    const { link, sent, hear } = fakeLink();
+    const switching = new HostTransport(link).switchAgent('c1', { provider: 'codex' });
+    hear({ kind: 'ai-chat', chat: 'c1', agent: 'codex', items: [] });
+
+    await switching;
+
+    expect(sent).toEqual([{ kind: 'ai-switch', chat: 'c1', agent: 'codex' }]);
+  });
+
+  it('fails when the computer refuses', async () => {
+    const { link, hear } = fakeLink();
+    const switching = new HostTransport(link).switchAgent('c1', { provider: 'grok' });
+    hear({ kind: 'message-refused', of: 'ai-switch' });
+
+    await expect(switching).rejects.toThrow(/would not switch/);
   });
 });

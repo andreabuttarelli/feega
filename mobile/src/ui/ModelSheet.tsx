@@ -8,8 +8,7 @@ import type { ChatSetup } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
 import { Sheet, SheetSize } from './Sheet';
 import { SheetLabel, SheetRow, TAP } from './SheetRow';
-
-const dismissed = new Set<string>();
+import { dismissed } from './upgrade-dismissed';
 
 type Props = { thread: string; setup: ChatSetup; agentName: string; onClose: () => void };
 

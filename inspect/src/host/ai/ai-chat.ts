@@ -667,18 +667,18 @@ export function aiChat(deps: AiChatDeps) {
     state(chat);
   }
 
-  async function switchAgent(agent: AcpId, id?: string) {
+  async function switchAgent(agent: AcpId, id?: string, role: RoleStart | null = null) {
     const chat = target(id);
     if (!chat?.record.items.length) {
       await start(agent);
       return;
     }
     const { record } = chat;
-    if (agent === record.agent || chat.busy || chat.opening) {
+    if ((agent === record.agent && (role?.slug ?? null) === (record.slug ?? null)) || chat.busy || chat.opening) {
       return;
     }
     await halt(chat);
-    Object.assign(record, { handoff: labelOf(record.agent), agent, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...lastChosen(agent) }, updatedAt: deps.now() });
+    Object.assign(record, { handoff: labelOf(record.agent), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...lastChosen(agent) }, updatedAt: deps.now() });
     record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(labelOf(agent)) }];
     active = record.id;
     snapshot(chat);

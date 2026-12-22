@@ -111,6 +111,8 @@ const send: Said = (message) => {
   return files ? { ...kept, files } : null;
 };
 
+const switchAgent: Said = (message) => (isShort(message.chat, MAX_ID) && isOneOf(AcpId, message.agent) && (message.slug === undefined || isSlug(message.slug)) ? pick(message, ['kind', 'chat', 'agent', 'slug']) : null);
+
 const queueEdit: Said = (message) => (isShort(message.text, MAX_TEXT) && isText(message.id) && isTextOrAbsent(message.chat) ? pick(message, ['kind', 'id', 'text', 'chat']) : null);
 
 const rename: Said = (message) => (isText(message.chat) && isShort(message.title, MAX_TITLE) && message.title.trim() !== '' ? pick(message, ['kind', 'chat', 'title']) : null);
@@ -185,6 +187,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'ai-start': textFields(['agent'], ['slug', 'request']),
     'ai-open': textFields(['chat'], ['request']),
     'ai-send': send,
+    'ai-switch': switchAgent,
     'ai-cancel': textFields([], ['chat']),
     'ai-queue-edit': queueEdit,
     'ai-rename': rename,

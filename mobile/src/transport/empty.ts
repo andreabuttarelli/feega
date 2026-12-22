@@ -135,6 +135,10 @@ export class EmptyTransport implements Transport {
     throw new Error(NOT_CONNECTED);
   }
 
+  async switchAgent(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
   async decide(_id: string, _verdict: Verdict, _say?: string): Promise<void> {
     throw new Error(NOT_CONNECTED);
   }

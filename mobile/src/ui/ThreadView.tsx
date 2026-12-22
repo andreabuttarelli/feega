@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
+import { ArrowDown } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { firstOf, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
-import { follows } from '../state/follow';
+import { jumpShown, nextFollowing } from '../state/follow';
 import { foldSteps } from '../state/fold-steps';
 import { whereOf } from '../state/runs';
 import { attachOf, withChip, withoutChip, type Context } from '../state/context';
@@ -22,6 +23,10 @@ import { AgentsSheet } from './AgentsSheet';
 import { AskCard, AskSize } from './AskCard';
 import { BackgroundLine } from './BackgroundLine';
 import { ChatBar } from './ChatBar';
+import { EmptyChat } from './EmptyChat';
+import { SwitchSheet } from './SwitchSheet';
+import { UpgradeLine } from './UpgradeLine';
+import { useSetup, useWho } from './use-crew';
 import { Composer } from './Composer';
 import { ContextChips } from './ContextChips';
 import { NewChatSheet } from './NewChatSheet';
@@ -70,6 +75,14 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [picking, setPicking] = useState(id === NEW_CHAT);
   const [managing, setManaging] = useState(false);
   const following = useRef(true);
+  const dragging = useRef(false);
+  const [away, setAway] = useState(false);
+  const [loaded, setLoaded] = useState(id === NEW_CHAT);
+  const [switching, setSwitching] = useState(false);
+  const [switchFailure, setSwitchFailure] = useState('');
+  const [epoch, setEpoch] = useState(0);
+  const setup = useSetup(id === NEW_CHAT ? null : id);
+  const who = useWho(info, target);
   const heard = useRef(false);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -87,7 +100,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       const found = threads.find((t) => t.id === id);
       found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
-    transport.history(id).then((history) => setItems(withFirst(history, firstOf(id))));
+    transport.history(id).then((history) => (setItems(withFirst(history, firstOf(id))), setLoaded(true)));
 
     return transport.watch(id, (event) => {
       if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
@@ -107,7 +120,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
       setItems((current) => applyEvent(current, event));
     });
-  }, [transport, id]);
+  }, [transport, id, epoch]);
 
   const asking = items.findLast((item) => item.kind === ItemKind.Permission);
   const status = statusOf({ running: working, waiting: asking !== undefined });
@@ -214,6 +227,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     <View ref={screen} style={styles.screen} onLayout={() => screen.current?.measureInWindow((_x: number, y: number) => setTop(y))}>
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={top}>
       <RowContext.Provider value={env}>
+        <View style={styles.listBox}>
         <FlatList
           ref={list}
           data={rows}
@@ -227,24 +241,35 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
             </View>
           )}
           ListFooterComponent={<Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>}
+          ListEmptyComponent={loaded && !working ? <EmptyChat name={who.name} seed={who.seed} onSuggest={setDraft} /> : undefined}
           onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-            following.current = follows({ offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height });
+            following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
+            setAway(!following.current);
           }}
+          onScrollBeginDrag={() => (dragging.current = true)}
+          onScrollEndDrag={() => (dragging.current = false)}
           scrollEventThrottle={64}
           onContentSizeChange={() => following.current && list.current?.scrollToEnd({ animated: true })}
-          onLayout={() => list.current?.scrollToEnd({ animated: false })}
+          onLayout={() => following.current && list.current?.scrollToEnd({ animated: false })}
           keyboardDismissMode="interactive"
           contentInsetAdjustmentBehavior="automatic"
         />
+        {jumpShown({ following: !away, rows: rows.length }) && (
+          <Pressable style={styles.jump} onPress={() => (following.current = true, setAway(false), list.current?.scrollToEnd({ animated: true }))} accessibilityRole="button" accessibilityLabel="Jump to the latest message">
+            <ArrowDown size={18} color={color.text} />
+          </Pressable>
+        )}
+        </View>
       </RowContext.Provider>
       {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
       <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
+      {id !== NEW_CHAT && <UpgradeLine thread={id} setup={setup} />}
       <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
       {id !== NEW_CHAT && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
       <Composer
         value={draft}
         onChange={setDraft}
-        bar={<ChatBar thread={id === NEW_CHAT ? null : id} info={info} target={target} onPickAgent={() => setPicking(true)} />}
+        bar={<ChatBar thread={id === NEW_CHAT ? null : id} info={info} target={target} setup={setup} onPickAgent={() => setPicking(true)} onSwitchAgent={() => (setSwitchFailure(''), setSwitching(true))} />}
         above={<ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />}
         tools={<ThreadMenu />}
         onSend={send}
@@ -263,6 +288,15 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         onClose={() => (setPicking(false), target === null && id === NEW_CHAT && router.back())}
       />
     )}
+    {switching && (
+      <SwitchSheet
+        now={{ provider: info?.agent ?? '', slug: info?.slug ?? null }}
+        busy={working}
+        failure={switchFailure}
+        onSwitch={(choice) => transport.switchAgent(id, choice.target).then(() => (setSwitching(false), setEpoch((n) => n + 1)), (error) => setSwitchFailure(String(error.message ?? error)))}
+        onClose={() => setSwitching(false)}
+      />
+    )}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}
     </View>
@@ -271,7 +305,9 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel },
+  listBox: { flex: 1 },
   list: { padding: space.s4 },
   entry: { gap: space.s2 },
+  jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile, borderWidth: 1, borderColor: color.lineStrong },
   working: { paddingTop: space.s3, color: color.text3, fontSize: font.md },
 });

@@ -1418,7 +1418,7 @@ export type HostMessage =
   | { kind: ToHost.AgentImportAsked }
   | { kind: ToHost.AgentImportRescan }
   | { kind: ToHost.AiStart; agent: AcpId; slug?: string; request?: string }
-  | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string }
+  | { kind: ToHost.AiSwitch; agent: AcpId; chat?: string; slug?: string }
   | { kind: ToHost.Where; where: ViewContext }
   | { kind: ToHost.AgentTasks; tasks: { slug: string; text: string; offer: string; connect?: ConnectAction[] }[] }
   | { kind: ToHost.Propose; agent: string; findings: Finding[]; text: string; task: TaskCard }

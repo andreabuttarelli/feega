@@ -183,6 +183,40 @@ describe('switching the provider mid-chat', () => {
   });
 });
 
+describe('switching a chat to a team agent and back', () => {
+  const designer = { slug: 'designer', prompt: 'You are the Designer.', team: '' };
+
+  it('gives the team agent its role and the earlier conversation, on the same provider', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('make the title shorter', null);
+    await done(t, 1);
+
+    await t.chat.switchAgent(AcpId.OpenCode, undefined, designer);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+
+    expect(t.rows()).toHaveLength(1);
+    expect(t.rows()[0]).toMatchObject({ slug: 'designer' });
+    const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+    expect(reply).toContain('You are the Designer.');
+    expect(reply).toContain('make the title shorter');
+    t.chat.close();
+  });
+
+  it('drops the role when the chat goes back to a plain provider', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode, designer);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    await t.chat.switchAgent(AcpId.OpenCode);
+
+    expect(t.rows()[0]?.slug ?? null).toBeNull();
+    t.chat.close();
+  });
+});
+
 describe('chats that outlive the list', () => {
   const said = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
   const old = (i: number): ChatRecord => ({ id: `old-${i}`, agent: AcpId.OpenCode, title: `old ${i}`, createdAt: i, updatedAt: i, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.User, text: `question ${i}`, context: null }] });
