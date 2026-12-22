@@ -1,7 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { Thread } from '../transport/types';
 import { color, face, font } from '../theme';
+import { whoOf } from '../state/who';
 import { Avatar } from './Avatar';
+import { useRoster } from './use-crew';
 
 type Props = { thread: Thread | null; needsYou: boolean };
 
@@ -14,19 +16,21 @@ const stateOf = (thread: Thread, needsYou: boolean): string => {
 };
 
 export function ThreadHeader({ thread, needsYou }: Props) {
+  const { roster } = useRoster();
   if (!thread) {
     return null;
   }
 
+  const who = whoOf(thread, roster);
   const state = stateOf(thread, needsYou);
 
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${thread.agent}, ${thread.title}, ${state}`}>
-      <Avatar name={thread.agent} size={32} />
+    <View style={styles.row} accessible accessibilityLabel={`${who.name}, ${thread.title}, ${state}`}>
+      <Avatar name={who.seed} size={32} />
       <View style={styles.text}>
-        <Text style={styles.title} numberOfLines={1}>{thread.title || thread.agent}</Text>
+        <Text style={styles.title} numberOfLines={1}>{thread.title || who.name}</Text>
         <Text style={styles.meta} numberOfLines={1}>
-          {thread.title ? `${thread.agent} · ` : ''}{thread.project} · <Text style={needsYou || thread.running ? styles.live : undefined}>{state}</Text>
+          {thread.title ? `${who.name} · ` : ''}{thread.project} · <Text style={needsYou || thread.running ? styles.live : undefined}>{state}</Text>
         </Text>
       </View>
     </View>
