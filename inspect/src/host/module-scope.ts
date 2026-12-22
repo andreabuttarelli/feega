@@ -59,9 +59,23 @@ export function moduleFile(root: string, from: string, spec: string): string | n
 }
 
 export class Scopes {
+  private readonly looked = new Map<string, Promise<Lookup>>();
+
   constructor(private readonly root: string) {}
 
-  async lookup(file: string, text: string, depth: number, seen: string[]): Promise<Lookup> {
+  lookup(file: string, text: string, depth: number, seen: string[]): Promise<Lookup> {
+    const key = [file, depth, ...seen].join('\0');
+    const known = this.looked.get(key);
+    if (known) {
+      return known;
+    }
+    const fresh = this.resolve(file, text, depth, seen);
+    this.looked.set(key, fresh);
+
+    return fresh;
+  }
+
+  private async resolve(file: string, text: string, depth: number, seen: string[]): Promise<Lookup> {
     const script = scriptOf(file, text);
     const bindings = bindingsOf(script);
     const imported = new Map<string, Resolved>();

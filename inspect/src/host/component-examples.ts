@@ -40,8 +40,7 @@ function exampleOf(file: string, page: string, tagAt: number, lookup: Lookup): C
   return { id: `${file}:${line}`, file, line, props, unresolved };
 }
 
-export async function examplesOf(root: string, name: string, users: string[]): Promise<ComponentExample[]> {
-  const scopes = new Scopes(root);
+export async function examplesOf(root: string, name: string, users: string[], scopes: Scopes = new Scopes(root)): Promise<ComponentExample[]> {
   const opening = new RegExp(`<${escaped(name)}(?=[\\s/>])`, 'g');
   const found: ComponentExample[] = [];
 
