@@ -18,6 +18,6 @@ const styles = StyleSheet.create({
   box: { gap: space.s1, padding: space.s2, borderRadius: radius.sm, backgroundColor: color.panel },
   path: { color: color.text2, fontFamily: MONO, fontSize: font.small, marginBottom: space.s1 },
   line: { fontFamily: MONO, fontSize: font.small },
-  added: { color: color.online },
+  added: { color: color.accent },
   removed: { color: color.text3 }
 });

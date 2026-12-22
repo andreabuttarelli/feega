@@ -9,12 +9,12 @@ import { BillingProvider } from '../src/purchases/billing';
 import { color } from '../src/theme';
 
 function Routes() {
-  const { phase, onboarded, session, demo, connected, linked } = useApp();
+  const { phase, onboarded, session, recovering, connected, linked } = useApp();
   if (phase === Phase.Loading) {
     return null;
   }
 
-  const gate = gateOf({ onboarded, signedIn: session !== null, demo, paired: connected, machines: linked.length });
+  const gate = gateOf({ onboarded, signedIn: session !== null, paired: connected, machines: linked.length, recovering });
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.panel } }}>
@@ -22,13 +22,17 @@ function Routes() {
       <Stack.Protected guard={gate === Gate.Onboarding}>
         <Stack.Screen name="onboarding" />
       </Stack.Protected>
-      <Stack.Protected guard={gate === Gate.Start}>
+      <Stack.Protected guard={gate === Gate.NewPassword}>
+        <Stack.Screen name="new-password" />
+      </Stack.Protected>
+      <Stack.Protected guard={session === null}>
         <Stack.Screen name="login" />
+        <Stack.Screen name="email" />
       </Stack.Protected>
       <Stack.Screen name="connect" />
+      <Stack.Screen name="paywall" />
       <Stack.Protected guard={gate === Gate.App || gate === Gate.Pick}>
         <Stack.Screen name="settings" />
-        <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
         <Stack.Screen name="delete-account" />
       </Stack.Protected>
       <Stack.Protected guard={gate === Gate.App} redirectTo={landingOf(gate)}>
@@ -55,7 +59,7 @@ export default function RootLayout() {
   }
 
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.backdrop }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: color.panel }}>
       <AppStateProvider>
         <BillingProvider>
           <StatusBar style="light" />

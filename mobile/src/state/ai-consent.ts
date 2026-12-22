@@ -13,11 +13,11 @@ const AGENTS: Record<string, Agent> = {
 
 export const CONSENT_KEY = 'ai-consent';
 
-type Need = { provider: string; granted: string[]; demo: boolean };
+type Need = { provider: string; granted: string[] };
 
 export type ConsentCopy = { title: string; body: string };
 
-export const consentNeeded = ({ provider, granted, demo }: Need): boolean => !demo && !granted.includes(provider);
+export const consentNeeded = ({ provider, granted }: Need): boolean => !granted.includes(provider);
 
 export const agentNameOf = (provider: string): string => AGENTS[provider]?.name ?? provider;
 

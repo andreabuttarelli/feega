@@ -1,12 +1,15 @@
+import { color } from './theme';
+
 export const dash = {
   sideWidth: 232,
   app: '#121212',
-  ink: '#ffffff',
+  ink: color.bright,
   ink2: '#b4b1ab',
   ink3: '#8a8780',
-  accent: '#ff5100',
-  pill: 'rgba(255,255,255,0.1)',
-  hover: 'rgba(255,255,255,0.07)',
+  accent: color.primary,
+  accentInk: color.primaryInk,
+  pill: color.tile,
+  hover: color.card,
   line: '#2a2a2a',
   rowHeight: 34,
   rowPadX: 14,

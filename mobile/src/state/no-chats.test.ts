@@ -6,8 +6,8 @@ describe('noChats', () => {
     expect(noChats({ connected: true, online: true })).toEqual({ title: 'No chats yet', note: 'Start one and an agent answers here.', action: NoChatsAction.StartChat });
   });
 
-  it('offline: a button that connects a computer', () => {
-    expect(noChats({ connected: false, online: false })).toEqual({ title: 'No computer connected', note: 'Run Feega on your computer and your agents appear here.', action: NoChatsAction.ConnectComputer });
+  it('nothing connected: a button that opens the start', () => {
+    expect(noChats({ connected: false, online: false })).toEqual({ title: 'No chats yet', note: 'Choose where Feega runs and your agents show up here.', action: NoChatsAction.ConnectComputer });
   });
 
   it('paired but not reachable: says so and offers to try again, not to start a chat', () => {

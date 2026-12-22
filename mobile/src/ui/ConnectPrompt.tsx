@@ -5,7 +5,7 @@ import { EmptyState } from './kit/States';
 
 const LABEL: Record<NoChatsAction, string> = {
   [NoChatsAction.StartChat]: 'Start a chat',
-  [NoChatsAction.ConnectComputer]: 'Connect a computer',
+  [NoChatsAction.ConnectComputer]: 'Get started',
   [NoChatsAction.TryAgain]: 'Try again'
 };
 

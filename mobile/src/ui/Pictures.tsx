@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { useTransport } from '../transport/context';
 import type { Picture, Pictures as Both } from '../transport/types';
-import { color, font, leading, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 
 const PANEL_ASPECT = 390 / 600;
 const MAKING = 'Making the pictures';
@@ -65,8 +65,8 @@ export function Pictures({ id }: { id: string }) {
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: space.s2 },
   panel: { flex: 1, gap: space.s1 },
-  shot: { aspectRatio: PANEL_ASPECT, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: color.divider, borderRadius: radius.lg, backgroundColor: color.backdrop },
+  shot: { aspectRatio: PANEL_ASPECT, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderWidth: 1, borderColor: color.divider, borderRadius: radius.lg, backgroundColor: color.panel },
   image: { position: 'absolute', top: 0, left: 0, width: '100%', aspectRatio: 390 / 844 },
-  reason: { padding: space.s3, color: color.text3, fontSize: font.small, lineHeight: leading.s, textAlign: 'center' },
-  label: { color: color.text2, fontSize: font.small, fontWeight: '500', textAlign: 'center' }
+  reason: { padding: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.small, lineHeight: leading.s, textAlign: 'center' },
+  label: { color: color.text2, fontFamily: face.body, fontSize: font.small, textAlign: 'center' }
 });

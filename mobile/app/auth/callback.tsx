@@ -23,7 +23,7 @@ export default function AuthCallback() {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.text}>{problem ?? 'signing you in…'}</Text>
+      <Text style={styles.text}>{problem ?? 'Signing you in…'}</Text>
       {problem ? <Button label="Back to sign in" look={ButtonLook.Secondary} onPress={() => router.replace('/')} /> : null}
     </View>
   );

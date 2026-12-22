@@ -38,7 +38,7 @@ export function Header({ title, lead = Lead.None, onLead = () => undefined, acti
     <View style={styles.bar}>
       {lead === Lead.None ? null : <LeadButton lead={lead} onLead={onLead} />}
       <View style={[styles.middle, lead === Lead.None && styles.rootTitle]}>
-        {center ?? (title ? <Text style={lead === Lead.None ? type.large : type.title} numberOfLines={1}>{title}</Text> : null)}
+        {center ?? (title ? <Text style={lead === Lead.None ? type.large : type.title} numberOfLines={lead === Lead.None ? 2 : 1}>{title}</Text> : null)}
       </View>
       <View style={styles.actions}>{shown}</View>
     </View>

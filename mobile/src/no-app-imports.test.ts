@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_DIRS = ['src', 'app'];
-const SHARED_MODELS = [resolve(MOBILE_ROOT, '..', 'packages', 'swipe-model', 'src')];
+const SHARED_MODELS = [resolve(MOBILE_ROOT, '..', 'packages', 'swipe-model', 'src'), resolve(MOBILE_ROOT, '..', 'packages', 'desktop-ui', 'src', 'logos')];
 const RELATIVE_IMPORT = /from\s+['"](\.[^'"]*)['"]/g;
 
 function sourcesIn(dir: string): string[] {

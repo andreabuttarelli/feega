@@ -2,6 +2,8 @@ export enum PasswordResult {
   SignedIn = 'signed-in',
   ConfirmEmail = 'confirm-email',
   WrongLogin = 'wrong-login',
+  WeakPassword = 'weak-password',
+  TooMany = 'too-many',
   Failed = 'failed'
 }
 
@@ -9,7 +11,10 @@ type AuthFailure = { code?: string; message?: string };
 
 const CODE_RESULT: Record<string, PasswordResult> = {
   email_not_confirmed: PasswordResult.ConfirmEmail,
-  invalid_credentials: PasswordResult.WrongLogin
+  invalid_credentials: PasswordResult.WrongLogin,
+  weak_password: PasswordResult.WeakPassword,
+  over_email_send_rate_limit: PasswordResult.TooMany,
+  over_request_rate_limit: PasswordResult.TooMany
 };
 
 export const passwordResultOf = (error: AuthFailure | null): PasswordResult => {
@@ -23,5 +28,7 @@ export const passwordResultOf = (error: AuthFailure | null): PasswordResult => {
 export const PASSWORD_NOTE: Record<Exclude<PasswordResult, PasswordResult.SignedIn>, string> = {
   [PasswordResult.ConfirmEmail]: 'Confirm your email first. We sent you a link.',
   [PasswordResult.WrongLogin]: 'Wrong email or password.',
-  [PasswordResult.Failed]: 'Could not sign in. Try again.'
+  [PasswordResult.WeakPassword]: 'Choose a longer password.',
+  [PasswordResult.TooMany]: 'Too many tries. Wait a minute.',
+  [PasswordResult.Failed]: 'That did not work. Try again.'
 };

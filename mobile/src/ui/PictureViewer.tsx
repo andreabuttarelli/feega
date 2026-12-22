@@ -84,7 +84,7 @@ export function PictureViewer({ chat, images, start, onClose }: Props) {
 const CLOSE_GLYPH_INSET = 11;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000000' },
+  root: { flex: 1, backgroundColor: color.black },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingLeft: space.gutter - CLOSE_GLYPH_INSET, paddingRight: space.gutter },
   count: { color: color.text2, fontFamily: face.body, fontSize: font.label },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

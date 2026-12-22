@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBack, useHardwareBack } from '../../nav/use-back';
 import { color, space, type } from '../../theme';
-import { Header, Lead } from './Header';
+import { HEADER_HEIGHT, Header, Lead } from './Header';
 
 export enum Body {
   Scroll = 'scroll',
@@ -18,10 +18,11 @@ type Props = {
   center?: ReactNode;
   body?: Body;
   footer?: ReactNode;
+  overlay?: ReactNode;
   children: ReactNode;
 };
 
-export function Screen({ title, lead, onBack, actions, center, body = Body.Scroll, footer, children }: Props) {
+export function Screen({ title, lead, onBack, actions, center, body = Body.Scroll, footer, overlay, children }: Props) {
   const { top, bottom } = useSafeAreaInsets();
   const { go, hasParent } = useBack();
   const back = useCallback(() => (onBack?.() ?? false) || go(), [onBack, go]);
@@ -39,6 +40,7 @@ export function Screen({ title, lead, onBack, actions, center, body = Body.Scrol
 
   return (
     <View style={[styles.root, { paddingTop: top }]}>
+      {overlay ? <View pointerEvents="none" style={[styles.overlay, { top }]}>{overlay}</View> : null}
       <Header title={shownLead === Lead.None ? title : undefined} lead={shownLead} onLead={back} actions={actions} center={center} />
       {shownLead !== Lead.None && title && !center ? <Text style={styles.heading} numberOfLines={2}>{title}</Text> : null}
       {body === Body.Scroll ? (
@@ -56,7 +58,8 @@ export function Screen({ title, lead, onBack, actions, center, body = Body.Scrol
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.panel },
   fill: { flex: 1 },
+  overlay: { position: 'absolute', left: 0, right: 0, height: HEADER_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   heading: { ...type.large, paddingHorizontal: space.gutter, paddingBottom: space.s4 },
-  content: { paddingHorizontal: space.gutter, paddingTop: space.s2, paddingBottom: space.s8, gap: space.s6 },
+  content: { flexGrow: 1, paddingHorizontal: space.gutter, paddingTop: space.s2, paddingBottom: space.s8, gap: space.s6 },
   footer: { paddingHorizontal: space.gutter, paddingTop: space.s3, gap: space.s2, backgroundColor: color.panel }
 });
