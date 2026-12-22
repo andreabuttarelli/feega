@@ -1,5 +1,11 @@
 import { json } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
+import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
+import { creditLedger } from '$lib/server/ai-credits/ledger-db';
 import { cronAuthorized } from '$lib/server/cron-auth';
+import { chargeAndStop } from './charge-and-stop';
+import { machineCharging } from './machine-billing-db';
+import { sandboxDb } from './service-db';
 import { sandboxDeps } from './deps';
 import { NotReady } from './ledger-db';
 import { reap, stopAll } from './reaper';
@@ -32,6 +38,15 @@ async function guarded(request: Request, work: (deps: Deps) => Promise<object>):
   }
 }
 
-export const reapHandler = (request: Request) => guarded(request, reap);
+async function reapAndCharge(deps: Deps): Promise<object> {
+  const tally = await reap(deps);
+  const charging = aiOffered(env) ? machineCharging(sandboxDb(), creditLedger()) : null;
+
+  const charged = await chargeAndStop(deps, charging);
+
+  return charged ? { ...tally, charged } : tally;
+}
+
+export const reapHandler = (request: Request) => guarded(request, reapAndCharge);
 
 export const stopAllHandler = (request: Request) => guarded(request, stopAll);

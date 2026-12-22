@@ -8,7 +8,7 @@ export enum MachineSize {
 }
 
 export const CREDITS_PER_HOUR: Record<MachineProvider, Record<MachineSize, number>> = {
-  [MachineProvider.Vercel]: { [MachineSize.TwoCpuFourGb]: 16 },
+  [MachineProvider.Vercel]: { [MachineSize.TwoCpuFourGb]: 20 },
   [MachineProvider.Agent37]: { [MachineSize.TwoCpuFourGb]: 5 }
 };
 
