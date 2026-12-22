@@ -2340,3 +2340,7 @@ compare la pagina col testid dell'editor.
 ### Stopping a run left its chat "running" on the phone
 
 **Signal:** after Stop, the row is gone but the chat list still shows the chat as working. **Cause:** `ai.halt` stopped the session but never cleared `busy`. **Move:** `halt` by id clears `busy` and posts the state (test `a chat halted by a stopped run is no longer running`). Maestro cannot tap a button by its text when the button has an `accessibilityLabel`; select by that label (`Stop.*`).
+
+### The Send button ignored taps with the keyboard open in a Debug build
+
+**Signal:** in the simulator, Maestro taps on the orange Send button do nothing while the keyboard is up, though the "+" button beside it works and Send works with the keyboard closed. **Cause:** not the app: the Debug dev client draws a floating grey gear that swallows touches near the right edge, and it is absent from a release build. **Move:** drag the gear to a corner first (then Send by point lands, seen with a visible marker in the field), and do not change the composer.

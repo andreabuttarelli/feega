@@ -34,10 +34,3 @@ export const photoRows = (takesImages: boolean | null): PhotoRows => {
 
   return takesImages ? { disabled: false, hint: null } : { disabled: true, hint: NO_IMAGES };
 };
-
-const CAMERA_FAILURES: { match: RegExp; words: string }[] = [
-  { match: /simulator|not available|unavailable/i, words: NO_CAMERA },
-  { match: /permission/i, words: CAMERA_DENIED }
-];
-
-export const cameraFailure = (message: string): string => CAMERA_FAILURES.find((failure) => failure.match.test(message))?.words ?? `The camera did not open: ${message}`;
