@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PAGE_GAP, focusedKey, liveKeys, liveWith, wokenKey, loadKeys, nextPages, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage, reportsTarget } from './page-view';
+import { PAGE_GAP, focusedKey, liveKeys, liveWith, wokenKey, loadKeys, nextPages, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage, reportsTarget, withReport } from './page-view';
 import { columnsOfPages, layoutFlows } from './flow-layout';
 import { placedFrames } from './flow-boxes';
 import { Size } from './sizes';
@@ -176,5 +176,29 @@ describe('a height report belongs to the route it measured', () => {
   it('is taken when the page did not say which route it measured', () => {
     expect(reportsTarget(undefined, '/plugins')).toBe(true);
     expect(reportsTarget('/plugins', null)).toBe(true);
+  });
+});
+
+describe('a height report that arrives before its route is known', () => {
+  const KEY = '/plugins::desktop';
+  const known = (key: string) => key.split('::')[0];
+
+  it('is kept and used once the route resolves', () => {
+    const live = withReport({}, KEY, 4000, '/plugins', null);
+
+    expect(pageHeights({}, live, () => null)).toEqual({ [KEY]: 4000 });
+    expect(pageHeights({}, live, known)).toEqual({ [KEY]: 4000 });
+  });
+
+  it('is ignored once the route resolves to another page', () => {
+    const live = withReport({}, KEY, 4000, '/pricing', null);
+
+    expect(pageHeights({}, live, known)).toEqual({});
+  });
+
+  it('does not replace a good height with a report from another route', () => {
+    const good = withReport({}, KEY, 4000, '/plugins', '/plugins');
+
+    expect(withReport(good, KEY, 900, '/', '/plugins')).toBe(good);
   });
 });

@@ -132,13 +132,25 @@ export const reportsTarget = (path: string | undefined, target: string | null): 
 
 export type Measured = { target: string; height: number };
 
+export function withReport(live: Record<string, Measured>, key: string, height: number, path: string | undefined, target: string | null): Record<string, Measured> {
+  if (!reportsTarget(path, target)) {
+    return live;
+  }
+  const route = path ?? target ?? '';
+  if (live[key]?.target === route && live[key].height === height) {
+    return live;
+  }
+
+  return { ...live, [key]: { target: route, height } };
+}
+
 export function pageHeights(snaps: Record<string, Measured>, live: Record<string, Measured>, targetOf: (key: string) => string | null): Record<string, number> {
   const heights: Record<string, number> = {};
 
   for (const source of [snaps, live]) {
     for (const [key, measured] of Object.entries(source)) {
       const target = targetOf(key);
-      if (measured.height > 0 && (target === null || measured.target === target)) {
+      if (measured.height > 0 && (target === null || pathOf(measured.target) === pathOf(target))) {
         heights[key] = measured.height;
       }
     }

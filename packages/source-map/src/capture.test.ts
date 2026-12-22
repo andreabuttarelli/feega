@@ -280,6 +280,16 @@ describe('the bridge answering a capture', () => {
     expect(up).toContainEqual({ type: 'feega:painted', documentHeight: expect.any(Number), path: '/', geometry: expect.objectContaining({ dpr: 1, scrollY: 0, scheme: 'light' }) });
   });
 
+  it('answers a height ask with the document height and the route', () => {
+    const { render } = renderer();
+    const { up, send } = bridged(render);
+    up.length = 0;
+
+    send({ type: 'feega:height-ask' });
+
+    expect(up).toContainEqual({ type: 'feega:height', documentHeight: expect.any(Number), path: '/' });
+  });
+
   it('tells the parent the document height as it changes, even in a frame that never paints', async () => {
     vi.useFakeTimers();
     const { render } = renderer();

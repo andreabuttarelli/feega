@@ -7,7 +7,7 @@ import { missingPieces } from './missing-fonts.js';
 import { trackRects } from './track.js';
 import { treeMemo } from './tree-memo.js';
 import { INPUT, INPUT_EVENT, INPUT_ON, SCROLL_KEY, ScrollPhase, pageInput } from './page-input.js';
-import { PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
+import { HEIGHT_ASK, PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
 import { MARK, pageMarks } from './page-marks.js';
 import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
@@ -329,6 +329,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       siteErrors && linkStatuses(request.paths, { fetchFn: siteErrors.quietFetch, concurrency: request.concurrency }).then((results) => answer({ type: LINKS_CHECKED, results }));
     },
     [HEAD]: () => reply({ type: HEAD_RESULT, head: headOf(doc) }),
+    [HEIGHT_ASK]: () => reply({ type: PAGE_HEIGHT, documentHeight: pageHeight(), path: win.location.pathname }),
     [FREEZE]: () => freezePage(doc),
     [THAW]: () => thawPage(doc),
     [REST]: (request) => {

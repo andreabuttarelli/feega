@@ -70,7 +70,7 @@
   import PlayView from './PlayView.svelte';
   import { DropKind, dropOf, type Drop } from './reorder';
   import { Freezing } from './canvas-pool';
-  import { EXTRA_LABELS, PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, liveWith, loadKeys, wokenKey, pageDevices, pageHeights, pageKeys, reportsTarget, placeholderBoxes, prefetchFrames, snugPage, type Measured } from './page-view';
+  import { EXTRA_LABELS, PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, liveWith, loadKeys, wokenKey, pageDevices, pageHeights, pageKeys, withReport, placeholderBoxes, prefetchFrames, snugPage, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, NEIGHBOUR_GAP, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
   import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
@@ -214,12 +214,7 @@
     return row ? (row.dynamic ? (row.examples[0]?.path ?? null) : row.route) : null;
   };
   const heights = $derived(pageHeights(snaps, liveHeights, targetOfKey));
-  const grew = (key: string, tall: number, path?: string) => {
-    const target = targetOfKey(key);
-    if (target !== null && reportsTarget(path, target) && (liveHeights[key]?.target !== target || liveHeights[key].height !== tall)) {
-      liveHeights[key] = { target, height: tall };
-    }
-  };
+  const grew = (key: string, tall: number, path?: string) => (liveHeights = withReport(liveHeights, key, tall, path, targetOfKey(key)));
   const treeOfRow = (route: string, states: PageRow['states']) => treeOf(route, states, snaps[`${route}::${Size.Desktop}`]?.branches);
   const cards = flowStates({ frames: () => layout.frames, routes: () => rows.map((r) => r.route), base: () => base, synced: () => synced, account: () => account, removed: () => removed, moving: () => moving, rerun });
   onDestroy(cards.close);

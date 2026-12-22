@@ -1804,6 +1804,7 @@ export const NAVIGATED = 'feega:navigated';
 export const PREFETCH = 'feega:prefetch';
 export const PAINTED = 'feega:painted';
 export const PAGE_HEIGHT = 'feega:height';
+export const HEIGHT_ASK = 'feega:height-ask';
 export const THEME = 'feega:theme';
 export const TOKEN = 'feega:token';
 export const TOKEN_SETTLE = 'feega:token:settle';
