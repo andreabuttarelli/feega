@@ -1401,6 +1401,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     runs: () => runsNow?.list() ?? [],
     post,
     previews: treePreviews,
+    peeks: platform.peeks ? { peek: (branch) => platform.peeks!(project).peek(branch), unpeek: (path) => platform.peeks!(project).unpeek(path) } : null,
     forgotten: async (path) => {
       const run = runAt(path);
       const chat = run?.chat;
@@ -2650,6 +2651,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.TreeDiscard]: (m) => guarded(Reason.Worktree, () => treesNow.discard(m.path, m.force)),
     [ToHost.TreeCompare]: (m) => treesNow.compare(m.paths),
     [ToHost.TreeWarm]: (m) => treesNow.warm(m.paths),
+    [ToHost.TreePeek]: (m) => guarded(Reason.Worktree, () => treesNow.peek(m.branch)),
+    [ToHost.TreeUnpeek]: (m) => treesNow.unpeek(m.paths),
     [ToHost.GitOpen]: (m) => platform.store(Stored.Prefs, { ...platform.stored<Prefs>(Stored.Prefs), gitOpen: m.open }).then(() => gitChanges.refresh()),
     [ToHost.Usage]: (m) => usage?.track(WEBVIEW_USAGE[m.event], webviewDimsOf(m.dims)),
     [ToHost.Comments]: comments.show,

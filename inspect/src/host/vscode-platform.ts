@@ -206,6 +206,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     git: (at) => nodeGit(at),
     sessionRepo: (at) => gitRepo(at),
     agentWorktrees: (at) => gitWorktrees(at),
+    peeks: (at) => gitWorktrees(at),
     editWorktrees: (at) => gitWorktrees(at, process.env, WorktreeKind.Edit),
     editTrees: (at) => gitEditTrees(at),
     openProject: host.openFolder,

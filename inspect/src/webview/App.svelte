@@ -3157,6 +3157,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.TreeReview]: treesHeard,
     [ToView.TreePreview]: treesHeard,
     [ToView.TreeActivity]: treesHeard,
+    [ToView.TreePeeked]: treesHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
     [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),
@@ -4870,7 +4871,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     if (treesState.compare) {
-      e.key === 'Escape' && closeCompare();
+      e.key === 'Escape' && document.querySelector('[role=menu]') === null && closeCompare();
       return;
     }
     const step = stepOf(e);

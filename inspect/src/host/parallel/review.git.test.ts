@@ -37,6 +37,16 @@ describe('treeReview', () => {
     expect(root).toBeTruthy();
   });
 
+  it('reads a detached checkout of a branch like the branch itself', async () => {
+    const { root, review } = repo();
+    const peeked = join(realpathSync(join(root, '..')), `${root.split('/').pop()}-peek`);
+    sh(root, 'worktree', 'add', '--detach', peeked, 'feat/x');
+    const seen = await review.show('main', peeked);
+
+    expect(seen).toMatchObject({ ahead: 1, behind: 0 });
+    expect(seen?.files).toEqual([{ path: 'b.txt', added: 2, removed: 0 }]);
+  });
+
   it('lists the edits an agent has not committed yet', async () => {
     const { tree, review } = repo();
     writeFileSync(join(tree, 'a.txt'), 'a\nmore\n');

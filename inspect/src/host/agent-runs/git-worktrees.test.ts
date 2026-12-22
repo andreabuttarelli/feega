@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { gitWorktrees } from './git-worktrees';
+import { isPeekPath } from './peek-path';
 import { WorktreeKind } from './worktrees';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -487,4 +488,38 @@ describe('gitWorktrees', () => {
     });
   });
 });
+
+  describe('peeks', () => {
+    it('checks a branch out detached beside the project, once, without touching the branch or the user tree', async () => {
+      const { top, root } = repo();
+      sh(top, 'branch', 'idea');
+      const status = sh(top, 'status', '--porcelain');
+      const worktrees = gitWorktrees(root, ENV);
+
+      const first = await worktrees.peek('idea');
+      const again = await worktrees.peek('idea');
+
+      expect(again).toBe(first);
+      expect(isPeekPath(first)).toBe(true);
+      expect(sh(first, 'rev-parse', 'HEAD')).toBe(sh(top, 'rev-parse', 'idea'));
+      expect(sh(first, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
+      expect(sh(top, 'status', '--porcelain')).toBe(status);
+      expect(await worktrees.leftovers()).toEqual([]);
+    });
+
+    it('removes a peek and refuses any other path', async () => {
+      const { top, root, base } = repo();
+      sh(top, 'branch', 'idea');
+      const worktrees = gitWorktrees(root, ENV);
+      const peeked = await worktrees.peek('idea');
+      const checkout = await worktrees.add('one', base);
+
+      await worktrees.unpeek(peeked);
+
+      expect(existsSync(peeked)).toBe(false);
+      expect(sh(top, 'branch', '--list', 'idea')).toContain('idea');
+      await expect(worktrees.unpeek(checkout.home)).rejects.toThrow();
+      expect(existsSync(checkout.home)).toBe(true);
+    });
+  });
 });

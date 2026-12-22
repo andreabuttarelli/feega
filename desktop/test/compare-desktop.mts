@@ -191,6 +191,58 @@ try {
   await page.keyboard.press('Escape');
   await page.setViewportSize(wide);
   await page.waitForTimeout(800);
+
+  if (STAGE >= 2) {
+    const pick = async (side: string, branch: string) => {
+      await page.locator(`[data-testid=compare-pane][data-side=${side}] [data-testid=compare-side-pick]`).click();
+      await page.locator(`[data-testid=compare-side-item][data-branch="${branch}"]`).click();
+    };
+    const aText = (side: string) => compareFrame(side).locator('article a').first().textContent({ timeout: 1000 }).catch(() => null);
+
+    await page.keyboard.press('Alt+KeyC');
+    await page.locator('[data-testid=compare]').waitFor();
+    await page.locator(`[data-testid=compare-pane][data-side=tree] [data-testid=compare-side-pick]`).click();
+    const names = await page.locator('[data-testid=compare-side-item]').evaluateAll((items) => items.map((each) => (each as HTMLElement).dataset.branch));
+    assert.deepEqual(names, ['main', 'feature-alpha', 'feature-beta', 'idea']);
+    assert.ok(await page.locator('[data-testid=compare-swap]').count());
+    await shot('6-side-menu-open');
+    await page.keyboard.press('Escape');
+
+    await pick('base', 'feature-alpha');
+    await pick('tree', 'feature-beta');
+    await until('alpha against beta', async () => (await titleOf('base')) === 'Our plans, alpha' && (await titleOf('tree')) === 'Our plans, beta');
+    assert.equal(await page.locator('[data-testid=compare-merge]').count(), 0, 'no merge between two versions');
+    assert.equal(await page.locator('[data-testid=compare-discard]').count(), 2, 'discard names each side');
+    await page.waitForTimeout(1500);
+    await shot('7-two-worktrees');
+
+    await pick('tree', 'idea');
+    await until('the branch without a checkout', async () => (await aText('tree')) === 'Explore', 150_000);
+    assert.equal(await page.locator('[data-testid=compare-discard]').count(), 1, 'a temporary version cannot be discarded');
+    await shot('8-branch-without-checkout');
+
+    await page.locator('[data-testid=compare-pane][data-side=base] [data-testid=compare-side-pick]').click();
+    await page.locator('[data-testid=compare-swap]').click();
+    await until('sides swapped', async () => (await aText('base')) === 'Explore');
+
+    await pick('base', 'main');
+    await pick('tree', 'feature-beta');
+    await until('main against beta', async () => (await titleOf('base')) === 'Our plans' && (await titleOf('tree')) === 'Our plans, beta');
+    assert.match((await page.locator('[data-testid=compare-merge]').textContent()) ?? '', /Merge feature-beta into main/);
+    const discards = await page.locator('[data-testid=compare-discard]').evaluateAll((items) => items.map((each) => (each as HTMLElement).dataset.branch));
+    assert.deepEqual(discards, ['feature-beta'], 'never discard main');
+    await page.waitForTimeout(1200);
+    const files = await page.locator('[data-testid=compare-files]').innerText();
+    assert.ok(files.includes('src/App.tsx'), 'uncommitted edits show in the files list');
+    await shot('9-main-against-beta');
+
+    await page.locator('[data-testid=compare-close]').click();
+    await page.locator('[data-testid=compare]').waitFor({ state: 'detached' });
+    await page.waitForTimeout(1500);
+    assert.ok(!sh(root, 'worktree', 'list').includes('peek-'), 'the temporary checkout is gone');
+    assert.ok(sh(wb, 'status', '--porcelain').includes('src/App.tsx'), 'uncommitted work untouched');
+    assert.ok(sh(root, 'branch', '--list', 'idea').includes('idea'), 'the branch is kept');
+  }
   console.log('PASS');
 } catch (error) {
   console.error('FAIL', error);

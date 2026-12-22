@@ -698,6 +698,8 @@ export enum ToHost {
   TreeDiscard = 'tree-discard',
   TreeCompare = 'tree-compare',
   TreeWarm = 'tree-warm',
+  TreePeek = 'tree-peek',
+  TreeUnpeek = 'tree-unpeek',
   EmailAnswer = 'email-answer'
 }
 
@@ -806,7 +808,9 @@ export type TreeRow = { path: string | null; branch: string; current: boolean; p
 
 export type ClosedRow = { name: string; reason: ClosedReason };
 
-export type TreesView = { state: GitState; base: string | null; trees: TreeRow[]; closed: ClosedRow[]; gh: boolean };
+export type TreesView = { state: GitState; base: string | null; trees: TreeRow[]; closed: ClosedRow[]; gh: boolean; peek: boolean };
+
+export type TreePeeked = { branch: string; path: string | null; reason: string | null };
 
 export type FileStat = { path: string; added: number | null; removed: number | null };
 
@@ -1074,6 +1078,7 @@ export enum ToView {
   TreeReview = 'tree-review',
   TreePreview = 'tree-preview',
   TreeActivity = 'tree-activity',
+  TreePeeked = 'tree-peeked',
   GitPr = 'git-pr',
   ContentState = 'content-state',
   ContentSaved = 'content-saved',
@@ -1463,6 +1468,8 @@ export type HostMessage =
   | { kind: ToHost.TreeDiscard; path: string; force: boolean }
   | { kind: ToHost.TreeCompare; paths: string[] }
   | { kind: ToHost.TreeWarm; paths: string[] }
+  | { kind: ToHost.TreePeek; branch: string }
+  | { kind: ToHost.TreeUnpeek; paths: string[] }
   | { kind: ToHost.AgentAnswer; id: number; png: string | null; text: string | null; error?: string }
   | { kind: ToHost.VisualShots; change: number; before: string | null; after: string | null }
   | { kind: ToHost.VisualGet; change: number }
@@ -1644,6 +1651,7 @@ export type ViewMessage =
   | { kind: ToView.TreeReview; review: TreeReview }
   | { kind: ToView.TreePreview; previews: TreePreview[] }
   | { kind: ToView.TreeActivity; activity: TreeActivity }
+  | { kind: ToView.TreePeeked; peeked: TreePeeked }
   | { kind: ToView.GitPr; view: PrView }
   | { kind: ToView.AiChat; chat: string | null; request?: string; agent?: AcpId; state: AiState; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images?: boolean; usage?: ChatUsage | null; queue?: QueuedView[]; upgrade?: Upgrade };
 

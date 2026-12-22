@@ -8,6 +8,7 @@ const done = (text: string): Result => ({ outcome: BranchOutcome.Done, text });
 const failed = (text: string): Result => ({ outcome: BranchOutcome.Failed, text });
 const dirty = (text: string): Result => ({ outcome: BranchOutcome.Dirty, text });
 
+const SHORT_SHA = 7;
 const FATAL = /^(fatal|error): /;
 const TRACKED_CHANGES = ['status', '--porcelain', '--untracked-files=no'];
 const MERGE_ARGS: Record<MergeMode, string[]> = {
@@ -28,16 +29,17 @@ export function treeReview(git: GitRun) {
 
   async function show(base: string, path: string): Promise<TreeReview | null> {
     const tree = (await trees()).find((each) => each.path === path);
-    if (!tree?.branch) {
+    if (!tree) {
       return null;
     }
 
-    const fork = (await git(['merge-base', base, tree.branch])).out.trim();
+    const ref = tree.branch ?? tree.head;
+    const fork = (await git(['merge-base', base, ref])).out.trim();
     const files = parseNumstat((await at(path, ['diff', '--numstat', '--no-renames', fork])).out);
-    const [behind, ahead] = (await git(['rev-list', '--left-right', '--count', `${base}...${tree.branch}`])).out.trim().split(/\s+/).map(Number);
+    const [behind, ahead] = (await git(['rev-list', '--left-right', '--count', `${base}...${ref}`])).out.trim().split(/\s+/).map(Number);
     const clean = !(await hasChanges(path));
 
-    return { base, path, branch: tree.branch, files, ahead: ahead ?? 0, behind: behind ?? 0, clean, canFastForward: behind === 0 };
+    return { base, path, branch: tree.branch ?? ref.slice(0, SHORT_SHA), files, ahead: ahead ?? 0, behind: behind ?? 0, clean, canFastForward: behind === 0 };
   }
 
   async function merge(base: string, path: string, mode: MergeMode): Promise<Result> {

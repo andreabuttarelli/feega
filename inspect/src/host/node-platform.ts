@@ -227,6 +227,7 @@ export function nodePlatform({ root, launcher, version, transport, print, launch
     git: (at) => nodeGit(at, env),
     sessionRepo: (at) => gitRepo(at, env),
     agentWorktrees: (at) => gitWorktrees(at, env),
+    peeks: (at) => gitWorktrees(at, env),
     editWorktrees: (at) => gitWorktrees(at, env, WorktreeKind.Edit),
     editTrees: (at) => gitEditTrees(at, env),
     notify: (text) => print(`feega: ${text}`),

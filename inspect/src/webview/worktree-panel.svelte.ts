@@ -1,4 +1,4 @@
-import { BranchOutcome, ToView, type TreeActivity, type TreePreview, type TreeReview, type TreesView, type ViewMessage } from '../messages';
+import { BranchOutcome, ToView, type TreeActivity, type TreePreview, type TreePeeked, type TreeReview, type TreesView, type ViewMessage } from '../messages';
 import type { CompareOpen } from './compare-entry';
 
 export type TreeNote = { outcome: BranchOutcome; text: string; path?: string };
@@ -9,7 +9,7 @@ export const worktrees = $state<{ open: boolean; switcher: boolean; follow: bool
 
 export const activity = $state<{ latest: Record<string, TreeActivity> }>({ latest: {} });
 
-export const trees = $state<{ view: TreesView | null; note: TreeNote | null; review: TreeReview | null; previews: TreePreview[]; compare: CompareOpen | null }>({ view: null, note: null, review: null, previews: [], compare: null });
+export const trees = $state<{ view: TreesView | null; note: TreeNote | null; review: TreeReview | null; previews: TreePreview[]; compare: CompareOpen | null; peeked: Record<string, TreePeeked> }>({ view: null, note: null, review: null, previews: [], compare: null, peeked: {} });
 
 export const currentBranch = (): string => trees.view?.trees.find((tree) => tree.current)?.branch ?? FALLBACK_BRANCH;
 
@@ -30,6 +30,10 @@ export function treesHeard(message: ViewMessage) {
   }
   if (message.kind === ToView.TreePreview) {
     trees.previews = message.previews;
+    return;
+  }
+  if (message.kind === ToView.TreePeeked) {
+    trees.peeked = { ...trees.peeked, [message.peeked.branch]: message.peeked };
     return;
   }
   if (message.kind === ToView.TreeActivity) {

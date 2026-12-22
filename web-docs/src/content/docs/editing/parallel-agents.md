@@ -46,10 +46,13 @@ When you are viewing a worktree, the live strip and the **Following** bar also o
 Compare opens on the page you are looking at, at the same scroll position. Closing it, with the close button, **Esc** or **Alt+C**, leaves the editor as it was: same mode, page, scroll and selection.
 
 - Route and scroll are synced: navigate or scroll one side and the other follows. Edit the **Route** field to jump both.
+- Click a branch name above a side to choose another version: any worktree, or any local branch. **Swap sides** exchanges them. A branch without a worktree opens in a temporary one, checked out next to the project and removed when you close Compare. Your branches and uncommitted work are never touched.
 - **Pixel diff** screenshots both sides and marks the changed pixels in red over a faded copy of the worktree, with the share of pixels that changed.
 - The side panel lists the files changed since the branch left the base, including edits the agent has not committed yet, and how many commits the branch is ahead and behind.
 
 ## Merge and discard
+
+The buttons name the version they act on. **Merge** is offered when one side is main and the other is a worktree, and merges that worktree into main. **Discard** is offered for each worktree side, never for main, the worktree you are in, or a temporary one.
 
 - **Merge into base** asks first. **Fast-forward** keeps history linear and is only offered while the base has not moved. **Merge commit** always works unless it conflicts, in which case Feega aborts the merge and leaves the base as it was.
 - Merging is refused while the base or the worktree has uncommitted tracked changes.

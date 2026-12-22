@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { ClosedReason, GitState, RunPhase, TreeChatState, type ClosedRow, type TreeChat, type TreeRow, type TreesView } from '../../messages';
 import { RunStatus, type RunView } from '../agent-runs/run-view';
 import { GIT_DISABLED, GIT_MISSING, type GitRun } from '../git-panel';
+import { isPeekPath } from '../agent-runs/peek-path';
 import { matchChats, type ChatFact } from './chat-match';
 import { parseTrees } from './tree-parse';
 
@@ -27,7 +28,7 @@ const lines = (out: string) => out.split('\n').map((line) => line.trim()).filter
 
 const canon = (path: string) => realpath(path).catch(() => path);
 
-const emptyView = (state: GitState): TreesView => ({ state, base: null, trees: [], closed: [], gh: false });
+const emptyView = (state: GitState): TreesView => ({ state, base: null, trees: [], closed: [], gh: false, peek: false });
 
 async function openPrs(gh: GitRun | null): Promise<Map<string, Pr> | null> {
   if (!gh) {
@@ -63,7 +64,7 @@ export async function treesView({ git, gh, here, chats, runs }: TreesPorts): Pro
   }
 
   const listed = parseTrees((await git(['worktree', 'list', '--porcelain'])).out);
-  const alive = await Promise.all(listed.filter((tree) => !tree.prunable).map(async (tree) => ({ ...tree, path: await canon(tree.path) })));
+  const alive = await Promise.all(listed.filter((tree) => !tree.prunable && !isPeekPath(tree.path)).map(async (tree) => ({ ...tree, path: await canon(tree.path) })));
   const base = alive[0]?.branch ?? null;
   const facts = await Promise.all(chats().map(async (chat) => ({ ...chat, cwd: await canon(chat.cwd) })));
   const matched = matchChats(alive.map((tree) => tree.path), facts);
@@ -100,5 +101,5 @@ export async function treesView({ git, gh, here, chats, runs }: TreesPorts): Pro
     ...[...new Set(matched.orphans.map((chat) => basename(chat.cwd)))].map((name) => ({ name, reason: ClosedReason.Removed }))
   ];
 
-  return { state: GitState.Ready, base, trees: [...trees, ...looseRows], closed, gh: prs !== null };
+  return { state: GitState.Ready, base, trees: [...trees, ...looseRows], closed, gh: prs !== null, peek: false };
 }

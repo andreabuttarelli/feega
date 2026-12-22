@@ -1,4 +1,5 @@
 import { BranchOutcome, ToView, type MergeMode, type ViewMessage } from '../../messages';
+import type { Peeks } from '../agent-runs/git-worktrees';
 import type { RunView } from '../agent-runs/run-view';
 import type { GitRun } from '../git-panel';
 import type { ChatFact } from './chat-match';
@@ -17,6 +18,7 @@ export type TreesPorts = {
   open: (path: string) => Promise<unknown>;
   forgotten: (path: string) => Promise<unknown>;
   previews: Previews;
+  peeks: Peeks | null;
 };
 
 export function treesHost(ports: TreesPorts) {
@@ -31,7 +33,7 @@ export function treesHost(ports: TreesPorts) {
     return next;
   };
 
-  const show = async () => void (await post({ kind: ToView.Trees, view: await treesView({ git, gh: ports.gh, here: ports.here(), chats: ports.chats, runs: ports.runs }) }));
+  const show = async () => void (await post({ kind: ToView.Trees, view: { ...(await treesView({ git, gh: ports.gh, here: ports.here(), chats: ports.chats, runs: ports.runs })), peek: ports.peeks !== null } }));
 
   const settle = async (result: Result, path?: string) => {
     await post({ kind: ToView.TreeResult, outcome: result.outcome, text: result.text, path });
@@ -67,6 +69,34 @@ export function treesHost(ports: TreesPorts) {
     return settle(result, path);
   }
 
+  const NO_PEEKS = 'Temporary worktrees are not available here.';
+
+  const peeked = (branch: string, path: string | null, reason: string | null) => post({ kind: ToView.TreePeeked, peeked: { branch, path, reason } });
+
+  async function peek(branch: string) {
+    const { peeks } = ports;
+    if (!peeks) {
+      await peeked(branch, null, NO_PEEKS);
+
+      return;
+    }
+
+    try {
+      const path = await peeks.peek(branch);
+      void previews.ensure(path);
+      await peeked(branch, path, null);
+    } catch (error) {
+      await peeked(branch, null, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function unpeek(paths: string[]) {
+    for (const path of paths) {
+      previews.release(path);
+      await ports.peeks?.unpeek(path).catch(() => undefined);
+    }
+  }
+
   const warm = (paths: string[]) => void Promise.all(paths.map((path) => previews.ensure(path)));
 
   return {
@@ -76,6 +106,8 @@ export function treesHost(ports: TreesPorts) {
     review: (base: string, path: string) => inTurn(() => showReview(base, path)),
     merge: (base: string, path: string, mode: MergeMode) => inTurn(() => merge(base, path, mode)),
     discard: (path: string, force: boolean) => inTurn(() => discard(path, force)),
+    peek: (branch: string) => inTurn(() => peek(branch)),
+    unpeek: (paths: string[]) => inTurn(() => unpeek(paths)),
     compare: warm,
     warm
   };

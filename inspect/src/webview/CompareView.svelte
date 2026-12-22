@@ -1,12 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { DropdownMenu } from 'bits-ui';
   import X from '@lucide/svelte/icons/x';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ArrowLeftRight from '@lucide/svelte/icons/arrow-left-right';
   import { toHost } from './host';
   import { fullShotOf } from './canvas-shot';
   import { Ask } from './compare-ask';
   import { diffPixels, type Raster } from './pixel-diff';
   import { previewOf, trees } from './worktree-panel.svelte';
-  import { BranchOutcome, LOCATION, MergeMode, PreviewState, SCROLL_AT, SCROLL_SYNC, SCROLL_TO, ToHost } from '../messages';
+  import { Side, SideKind, choicesOf, discardable, kindOf, mergeOf, reviewOf, swapped } from './compare-sides';
+  import { BranchOutcome, LOCATION, MergeMode, PreviewState, SCROLL_AT, SCROLL_SYNC, SCROLL_TO, ToHost, type TreeRow } from '../messages';
 
   let { route, onclose }: { route: string; onclose: () => void } = $props();
 
@@ -17,7 +21,12 @@
   const target = $derived(trees.compare!);
   const basePreview = $derived(previewOf(target.base.path));
   const treePreview = $derived(previewOf(target.tree.path));
-  const review = $derived(trees.review && trees.review.path === target.tree.path ? trees.review : null);
+  const peekedPaths = $derived(Object.values(trees.peeked).flatMap((each) => (each.path ? [each.path] : [])));
+  const reading = $derived(reviewOf(target.base, target.tree));
+  const review = $derived(trees.review && reading && trees.review.path === reading.path && trees.review.base === reading.base ? trees.review : null);
+  const mergeable = $derived(mergeOf(target.base, target.tree, peekedPaths));
+  const discardSides = $derived([target.base, target.tree].filter((row) => discardable(row, peekedPaths)));
+  const choices = $derived(choicesOf(trees.view, peekedPaths));
 
   let shared = $state(trees.compare?.route ?? route);
   let diffing = $state(false);
@@ -25,6 +34,9 @@
   let measured = $state<{ share: number; changed: number } | null>(null);
   let diffError = $state('');
   let ask = $state<Ask>(Ask.None);
+  let discarding = $state<TreeRow | null>(null);
+  let waiting = $state<{ side: Side; branch: string } | null>(null);
+  let sideNote = $state('');
   let root: HTMLElement | undefined = $state();
   let overlay: HTMLCanvasElement | undefined = $state();
 
@@ -74,11 +86,56 @@
   }
 
   onMount(() => {
-    toHost({ kind: ToHost.TreeCompare, paths: [target.base.path!, target.tree.path!] });
-    toHost({ kind: ToHost.TreeReview, base: target.base.branch, path: target.tree.path! });
     window.addEventListener('message', heard);
 
-    return () => window.removeEventListener('message', heard);
+    return () => {
+      window.removeEventListener('message', heard);
+      peekedPaths.length > 0 && toHost({ kind: ToHost.TreeUnpeek, paths: peekedPaths });
+      trees.peeked = {};
+    };
+  });
+
+  $effect(() => {
+    toHost({ kind: ToHost.TreeCompare, paths: [target.base.path!, target.tree.path!] });
+    reading && toHost({ kind: ToHost.TreeReview, base: reading.base, path: reading.path });
+  });
+
+  const put = (side: Side, row: TreeRow) => (trees.compare = { ...trees.compare!, [side === Side.Base ? 'base' : 'tree']: row });
+
+  function choose(side: Side, row: TreeRow) {
+    sideNote = '';
+    if (row.path === target.base.path || row.path === target.tree.path) {
+      row.path === (side === Side.Base ? target.tree.path : target.base.path) && (trees.compare = swapped(trees.compare!));
+
+      return;
+    }
+    if (row.path) {
+      put(side, row);
+
+      return;
+    }
+
+    const known = trees.peeked[row.branch];
+    if (known?.path) {
+      put(side, { ...row, path: known.path });
+
+      return;
+    }
+
+    trees.peeked = Object.fromEntries(Object.entries(trees.peeked).filter(([branch]) => branch !== row.branch));
+    waiting = { side, branch: row.branch };
+    toHost({ kind: ToHost.TreePeek, branch: row.branch });
+  }
+
+  $effect(() => {
+    const found = waiting ? trees.peeked[waiting.branch] : undefined;
+    if (!waiting || !found) {
+      return;
+    }
+
+    const row = trees.view?.trees.find((each) => each.branch === waiting!.branch);
+    found.path && row ? put(waiting.side, { ...row, path: found.path }) : (sideNote = found.reason ?? `Could not open ${waiting.branch}.`);
+    waiting = null;
   });
 
   async function rasterOf(frame: HTMLIFrameElement): Promise<Raster | null> {
@@ -132,12 +189,14 @@
     }
   }
 
-  const merge = (mode: MergeMode) => (toHost({ kind: ToHost.TreeMerge, base: target.base.branch, path: target.tree.path!, mode }), (ask = Ask.None));
+  const merge = (mode: MergeMode) => (mergeable && toHost({ kind: ToHost.TreeMerge, base: mergeable.into.branch, path: mergeable.source.path!, mode }), (ask = Ask.None));
 
-  const discard = (force: boolean) => (toHost({ kind: ToHost.TreeDiscard, path: target.tree.path!, force }), (ask = Ask.None));
+  const discard = (force: boolean) => (discarding && toHost({ kind: ToHost.TreeDiscard, path: discarding.path!, force }), (ask = Ask.None));
+
+  const askDiscard = (row: TreeRow) => ((discarding = row), (ask = Ask.Discard));
 
   $effect(() => {
-    if (trees.note?.path !== target.tree.path) {
+    if (!discarding || trees.note?.path !== discarding.path) {
       return;
     }
     if (trees.note.outcome === BranchOutcome.Failed && trees.note.text.includes('Discard anyway')) {
@@ -145,7 +204,7 @@
     }
   });
 
-  const gone = $derived(!trees.view?.trees.some((each) => each.path === target.tree.path));
+  const gone = $derived([target.base, target.tree].some((row) => row.path && !peekedPaths.includes(row.path) && !trees.view?.trees.some((each) => each.path === row.path)));
 
   $effect(() => {
     if (gone && trees.view) {
@@ -169,10 +228,25 @@
   </header>
   <div class="body">
     <div class="panes" class:hidden={diffing}>
-      {#each [{ side: 'base', row: target.base, preview: basePreview }, { side: 'tree', row: target.tree, preview: treePreview }] as pane (pane.side)}
+      {#each [{ side: Side.Base, row: target.base, preview: basePreview }, { side: Side.Tree, row: target.tree, preview: treePreview }] as pane (pane.side)}
         <div class="pane" data-testid="compare-pane" data-side={pane.side}>
-          <div class="label" data-testid="compare-label">{pane.row.branch}<span>{pane.side === 'base' ? 'base' : 'worktree'}</span></div>
-          {#if pending(pane.preview?.state)}
+          <div class="label" data-testid="compare-label">
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger class="side-pick" data-testid="compare-side-pick" aria-label="Choose the {pane.side === Side.Base ? 'left' : 'right'} version">{pane.row.branch}<ChevronDown size={12} /></DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content class="dropdown-menu" side="bottom" align="start" sideOffset={6} data-testid="compare-side-menu">
+                  {#each choices as choice (choice.row.branch)}
+                    <DropdownMenu.Item class="dropdown-item" disabled={choice.reason !== null} title={choice.reason ?? undefined} data-testid="compare-side-item" data-branch={choice.row.branch} onSelect={() => choose(pane.side, choice.row)}><span>{choice.row.branch}</span><span class="kind">{choice.kind}</span></DropdownMenu.Item>
+                  {/each}
+                  <DropdownMenu.Item class="dropdown-item" data-testid="compare-swap" onSelect={() => (trees.compare = swapped(trees.compare!))}><ArrowLeftRight size={13} /><span>Swap sides</span></DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+            <span>{kindOf(pane.row, peekedPaths)}</span>
+          </div>
+          {#if waiting?.side === pane.side}
+            <div class="wait" data-testid="compare-wait">Preparing {waiting.branch}…</div>
+          {:else if pending(pane.preview?.state)}
             <div class="wait" data-testid="compare-wait">{pane.preview?.state === PreviewState.Failed ? `Preview failed: ${pane.preview.reason}` : 'Starting preview…'}</div>
           {:else}
             <iframe
@@ -200,33 +274,34 @@
       {:else}
         <p class="meta">Reading changes…</p>
       {/if}
-      {#if trees.note && trees.note.path === target.tree.path}<p class="note" data-testid="compare-note" class:err={trees.note.outcome !== BranchOutcome.Done}>{trees.note.text}</p>{/if}
+      {#if sideNote}<p class="note err" data-testid="compare-side-note">{sideNote}</p>{/if}
+      {#if trees.note && (trees.note.path === mergeable?.source.path || trees.note.path === discarding?.path)}<p class="note" data-testid="compare-note" class:err={trees.note.outcome !== BranchOutcome.Done}>{trees.note.text}</p>{/if}
       <div class="actions">
-        <button type="button" class="primary" data-testid="compare-merge" disabled={!review || review.ahead === 0} onclick={() => (ask = Ask.Merge)}>Merge into {target.base.branch}</button>
-        <button type="button" class="danger" data-testid="compare-discard" onclick={() => (ask = Ask.Discard)}>Discard worktree</button>
+        {#if mergeable}<button type="button" class="primary" data-testid="compare-merge" disabled={!review || review.ahead === 0} onclick={() => (ask = Ask.Merge)}>Merge {mergeable.source.branch} into {mergeable.into.branch}</button>{/if}
+        {#each discardSides as row (row.path)}<button type="button" class="danger" data-testid="compare-discard" data-branch={row.branch} onclick={() => askDiscard(row)}>Discard {row.branch}</button>{/each}
       </div>
     </aside>
   </div>
   {#if ask !== Ask.None}
     <div class="confirm" role="dialog" aria-modal="true" data-testid="compare-confirm">
       <div class="card">
-        {#if ask === Ask.Merge}
-          <h4>Merge {target.tree.branch} into {target.base.branch}?</h4>
-          <p>{review?.files.length ?? 0} {review?.files.length === 1 ? "file changes" : "files change"} in {target.base.branch}. {review && !review.canFastForward ? `${target.base.branch} moved on, so only a merge commit works.` : 'A fast-forward keeps history linear.'}</p>
+        {#if ask === Ask.Merge && mergeable}
+          <h4>Merge {mergeable.source.branch} into {mergeable.into.branch}?</h4>
+          <p>{review?.files.length ?? 0} {review?.files.length === 1 ? "file changes" : "files change"} in {mergeable.into.branch}. {review && !review.canFastForward ? `${mergeable.into.branch} moved on, so only a merge commit works.` : 'A fast-forward keeps history linear.'}</p>
           <div class="buttons">
             <button type="button" onclick={() => (ask = Ask.None)}>Cancel</button>
             <button type="button" disabled={!review?.canFastForward} data-testid="confirm-ff" onclick={() => merge(MergeMode.FastForward)}>Fast-forward</button>
             <button type="button" class="primary" data-testid="confirm-merge" onclick={() => merge(MergeMode.Commit)}>Merge commit</button>
           </div>
         {:else if ask === Ask.Discard}
-          <h4>Discard {target.tree.branch}?</h4>
+          <h4>Discard {discarding?.branch}?</h4>
           <p>Removes the worktree folder and deletes the branch. A branch with unmerged commits is kept unless you confirm again.</p>
           <div class="buttons">
             <button type="button" onclick={() => (ask = Ask.None)}>Cancel</button>
             <button type="button" class="danger" data-testid="confirm-discard" onclick={() => discard(false)}>Discard</button>
           </div>
         {:else}
-          <h4>{target.tree.branch} has unmerged work</h4>
+          <h4>{discarding?.branch} has unmerged work</h4>
           <p>Discarding deletes those commits for good.</p>
           <div class="buttons">
             <button type="button" onclick={() => (ask = Ask.None)}>Keep it</button>
@@ -362,6 +437,33 @@
   .label span {
     color: var(--ui-text-3);
     font-family: inherit;
+  }
+
+  :global(.side-pick) {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 6px;
+    margin-left: -6px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  :global(.side-pick:hover),
+  :global(.side-pick[data-state='open']) {
+    background: var(--ui-input);
+  }
+
+  .kind {
+    margin-left: auto;
+    padding-left: 16px;
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
   }
 
   iframe {

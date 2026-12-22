@@ -61,6 +61,16 @@ describe('treesView', () => {
     expect(view.closed).toEqual([{ name: 'done', reason: ClosedReason.Merged }]);
   });
 
+  it('keeps temporary compare worktrees out of the list', async () => {
+    const { root } = repo();
+    const shelf = join(realpathSync(mkdtempSync(join(tmpdir(), 'feega-peek-'))), '.feega-worktrees');
+    mkdirSync(shelf);
+    sh(root, 'worktree', 'add', '--detach', join(shelf, 'peek-abc'), 'open-work');
+    const view = await treesView({ git: nodeGit(root, ENV), gh: null, here: root, chats: () => [], runs: () => [] });
+
+    expect(view.trees.some((tree) => tree.path?.includes('peek-abc'))).toBe(false);
+  });
+
   it('skips pull requests when gh is missing', async () => {
     const { root } = repo();
     const view = await treesView({ git: nodeGit(root, ENV), gh: null, here: root, chats: () => [], runs: () => [] });

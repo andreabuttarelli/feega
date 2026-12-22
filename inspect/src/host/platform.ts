@@ -3,6 +3,7 @@ import type { PushEvent } from '../../../packages/share-protocol/src/push';
 import type { PhoneOutcome } from './push/phone-push';
 import type { GitRun } from './git-panel';
 import type { SessionRepo } from './git-session/repo';
+import type { Peeks } from './agent-runs/git-worktrees';
 import type { Worktrees } from './agent-runs/worktrees';
 import type { PublishedBridge } from './local-bridge/publish';
 import type { BridgeState } from './local-bridge/server';
@@ -95,6 +96,7 @@ export type Platform = Transport & {
   git?: (root: string) => GitRun;
   sessionRepo?: (root: string) => SessionRepo;
   agentWorktrees?: (root: string) => Worktrees;
+  peeks?: (root: string) => Peeks;
   editWorktrees?: (root: string) => Worktrees;
   editTrees?: (root: string) => EditTrees;
   openProject?: (dir: string) => Promise<unknown>;
