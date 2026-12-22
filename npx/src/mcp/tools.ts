@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CLOUD_BASE, CloudError, CloudFailure, type CloudApi, type CloudComment } from '../../../inspect/src/host/cloud-api';
 import type { ShareHost, ShareVisibility } from '../../../inspect/src/host/share-port';
 import type { Editors } from './editors';
+import type { Tell } from './point-tools';
 
 export const BILLING_URL = `${CLOUD_BASE}/app/settings/billing`;
 
