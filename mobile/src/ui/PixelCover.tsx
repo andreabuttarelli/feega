@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
+import { radius } from '../theme';
 import { pixelField } from './pixels';
 
 const COLS = 18;
