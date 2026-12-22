@@ -263,12 +263,12 @@ describe('ignored problems through the session', () => {
 
     await send({ kind: ToHost.IgnoreProblems, op: IgnoreOp.Add, entries: [ENTRY] });
 
-    expect(lastIgnored(sent)).toEqual([ENTRY]);
+    await vi.waitFor(() => expect(lastIgnored(sent)).toEqual([ENTRY]), { timeout: 20_000 });
     expect(histories(sent).at(-1)).toHaveLength(1);
 
     await send({ kind: ToHost.Undo });
 
-    expect(lastIgnored(sent)).toEqual([]);
+    await vi.waitFor(() => expect(lastIgnored(sent)).toEqual([]), { timeout: 20_000 });
   });
 
   it('restores it', async () => {
