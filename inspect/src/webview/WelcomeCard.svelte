@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
-  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
+  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
   import { planLine, setupRefusal } from '../welcome/setup-guard';
   import ConnectCard from './ConnectCard.svelte';
+  import WelcomeChoices from './WelcomeChoices.svelte';
+  import { Direction } from './welcome-choices';
   import { Cta, LINKS, cardOf } from './connect-card';
   import { connectors, openConnectors } from './connectors.svelte';
   import { SIGNIN_OFFER, SKIP_LABEL } from './signin-providers';
@@ -25,6 +27,9 @@
     onsignin: () => void;
   };
 
+  const DIRECTION_PARAM = 'welcome';
+  const wantedDirection = new URLSearchParams(location.search).get(DIRECTION_PARAM);
+  const direction = Object.values(Direction).find((one) => one === wantedDirection) ?? Direction.Tiles;
   const LOOKING = "I'm looking at your project.";
 
   let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, onconnect, onagent, onsignin }: Props = $props();
@@ -76,6 +81,20 @@
     start();
   }
 
+  function surprise() {
+    if (!facts) {
+      return;
+    }
+    const { goals: chosen, steps: made, why } = surpriseFor(facts);
+    if (!agent || refusal) {
+      picked = chosen;
+      stage = Stage.Consent;
+      return;
+    }
+    watched = true;
+    onstart({ goals: chosen, steps: made, facts: $state.snapshot(facts), wish: '', why });
+  }
+
   function start() {
     watched = true;
     ask && onstart(ask);
@@ -100,22 +119,15 @@
       <p>{helloOf(name)}</p>
       <p data-testid="welcome-found">{facts ? foundLine(facts) : LOOKING}</p>
       <p class="question">{FIRST_QUESTION}</p>
-      <div class="options">
-        {#each goals as goal (goal)}
-          <button type="button" class="option" class:on={picked.includes(goal)} aria-pressed={picked.includes(goal)} data-testid="welcome-goal-{goal}" onclick={() => toggle(goal)}>
-            <span class="label">{GOALS[goal].label}</span>
-            <span class="detail">{GOALS[goal].detail}</span>
-          </button>
-        {/each}
-      </div>
+      <WelcomeChoices {goals} {picked} colours={facts?.colours ?? []} {direction} onsurprise={surprise} ontoggle={toggle} />
       {#if picked.includes(Goal.View)}
         <input class="wish" type="text" placeholder="What should it show?" aria-label="What should it show?" data-testid="welcome-wish" bind:value={wish} />
       {/if}
       <div class="choices">
+        <p class="hint">Pick one or more, or write to me below.</p>
         <button type="button" data-testid="welcome-skip" onclick={skip}>Not now</button>
         <button type="button" class="allow" data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={proceed}>Continue</button>
       </div>
-      <p class="hint">Pick one or more, or write to me below.</p>
     {:else}
       <p class="question">Shall I set it up?</p>
       <ul class="steps">
@@ -215,7 +227,6 @@
     font-weight: 600;
   }
 
-  .options,
   .steps {
     display: flex;
     flex-direction: column;
@@ -225,7 +236,6 @@
     list-style: none;
   }
 
-  .option,
   .steps label {
     display: grid;
     gap: 2px;
@@ -250,14 +260,8 @@
     grid-column: 2;
   }
 
-  .option:hover,
   .steps label:hover {
     background: var(--ui-input-hover);
-  }
-
-  .option.on {
-    border-color: var(--ui-accent);
-    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
   }
 
   .steps input {
@@ -330,6 +334,11 @@
     flex-wrap: wrap;
     gap: 6px;
     justify-content: flex-end;
+  }
+
+  .choices .hint {
+    margin-right: auto;
+    align-self: center;
   }
 
   .choices button,

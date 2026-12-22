@@ -194,6 +194,7 @@
   import OnboardingDialog from './Onboarding.svelte';
   import ProfileAsk from './ProfileAsk.svelte';
   import WelcomeCard from './WelcomeCard.svelte';
+  import { isShown, shownAfter } from './board-area-shown';
   import { openConnectors } from './connectors.svelte';
   import FollowAsk from './FollowAsk.svelte';
   import FollowPill from './FollowPill.svelte';
@@ -1616,14 +1617,17 @@ import { canvasSurface } from './canvas-surface';
   const GO: Record<WorkPlace, (point: AgentPoint) => void> = {
     [WorkPlace.Design]: ({ route: next }) => (active === SwitchMode.Design ? next && next !== shownRoute && go(next) : pickSwitch(SwitchMode.Design)),
     [WorkPlace.Flows]: () => pickSwitch(SwitchMode.Flows),
-    [WorkPlace.Board]: ({ id, item }) => (onBoardNow(id) ? item && revealItem(item) : id && showBoardItem(id, item)),
+    [WorkPlace.Board]: ({ id, item }) => (onBoardNow(id) ? item && revealHidden(id, item) : id && showBoardItem(id, boards.shown?.board === id ? undefined : item)),
     [WorkPlace.Data]: ({ id }) => (active !== SwitchMode.Data && pickSwitch(SwitchMode.Data), id && (loadData(), pickData({ kind: DataKind.Dashboard, id })))
   };
 
   const seedOf = (agent: string): string => whoIs(agent, roster.defs).seed;
   const goTo = (seen: Seen | null) => seen && !HERE[seen.place](seen.point) ? GO[seen.place](seen.point) : seen?.point.item && GO[seen.place](seen.point);
 
+  const revealHidden = (board: string | undefined, item: string) => isShown(boards.shown, board ?? '', boardOf(board ?? '')?.items.find((one) => one.id === item)) || revealItem(item);
+
   function heardPoint(point: AgentPoint) {
+    point.place === WorkPlace.Board && (boards.shown = shownAfter(boards.shown, point));
     const located = point.place !== undefined || point.route !== undefined || point.file !== undefined;
     spots.heard(located ? point : { ...follows.state.last[seedOf(point.agent)]?.point, ...point });
     const place = point.place ?? WorkPlace.Design;

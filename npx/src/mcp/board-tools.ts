@@ -9,6 +9,7 @@ import { sizeOfFrameSource } from '../../../packages/boards/src/frame';
 import { guideOf, labelOfFlavor, type FrameSupport } from '../../../packages/boards/src/frame-flavor';
 import { ItemKind } from '../../../packages/boards/src/model';
 import { Place } from '../../../inspect/src/agents/agent-place-kind';
+import { drawsFrames } from '../../../packages/boards/src/frame-flavor';
 import { logoShape } from '../../../packages/boards/src/starter-logo';
 import { FEWEST_POSTS, Look, MOST_POSTS, Mood } from '../../../packages/boards/src/starter-posts';
 import type { Tell } from './point-tools';
@@ -34,6 +35,8 @@ export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, lin
 const LOOKS = 'orb: a glowing planet. sun: a dithered sunset. wave: contour lines. bloom: a halftone flower on the brand colour. ribbon: folded ribbons on paper. mosaic: geometric tiles on paper. Use each once, or leave them all out and Feega chooses';
 
 const BEAT_MS = 380;
+
+const areaText = (items: { x: number; y: number; w: number; h: number }[]): string => `${Math.max(...items.map(({ x, w }) => x + w))}x${Math.max(...items.map(({ y, h }) => y + h))}`;
 
 const beat = () => new Promise((done) => setTimeout(done, BEAT_MS));
 
@@ -184,14 +187,17 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
         const mark = logo && inProject(logo) ? logoShape(await readFile(join(root, logo), 'utf8')) : null;
         const chosen: StarterPick = { ...pick, components: components.filter(({ file }) => inProject(file)), ...(mark && { logo: mark }) };
         const frames = (await ask(project, { op: 'list' })).frames;
-        const items = frames?.ok ? starterItems(chosen, frames.flavor) : starterPictures(chosen);
+        const live = drawsFrames(await readFile(join(root, 'package.json'), 'utf8').catch(() => null));
+        const items = frames?.ok && live ? starterItems(chosen, frames.flavor) : starterPictures(chosen);
         const board = (await ask(project, { op: 'create', title })).board!.id;
-        tell({ place: Place.Board, id: board, label: 'laying out the board' });
+        tell({ place: Place.Board, id: board, area: areaText(items), label: 'laying out the board' });
         for (const item of items) {
           await beat();
-          const { id } = await ask(project, { op: 'add', board, item: { ...item, author: DEFAULT_AUTHOR, ...(item.kind === ItemKind.Image && { ext: 'svg' }) } });
-          tell({ place: Place.Board, id: board, item: id, label: 'laying out the board' });
+          const { item: added } = await ask(project, { op: 'add', board, item: { ...item, author: DEFAULT_AUTHOR, ...(item.kind === ItemKind.Image && { ext: 'svg' }) } });
+          tell({ place: Place.Board, id: board, item: added!.id, label: 'laying out the board' });
         }
+        await beat();
+        tell({ place: Place.Board, id: board, label: 'laying out the board' });
 
         return { board: { id: board, title }, placed: items.map(({ name }) => name) };
       }

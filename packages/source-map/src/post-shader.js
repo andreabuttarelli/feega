@@ -11,6 +11,8 @@ const SLOWEST_STEP_MS = 60;
 const STILL_AT = 0.2;
 const CALM = 0.55;
 const SCREEN_SCALE = 0.7;
+const SHARPEST = 2;
+const ENOUGH_PX = 640;
 const MAX_SIDE = 2700;
 const PORTRAIT = 0.8;
 const WIDE = 1.05;
@@ -78,7 +80,33 @@ function zonesOf(canvas, scale) {
   return { ink: texts.at(-1), values: [...boxes, NO_ZONE, NO_ZONE].slice(0, ZONES).flat() };
 }
 
-function painterOf(win, canvas) {
+async function showStill(canvas, colour, stills) {
+  const { STILLS } = (await stills?.()) ?? { STILLS: {} };
+  const id = canvas.getAttribute(SHADER_ATTR);
+  const picture = new Image();
+  picture.src = STILLS[id] ?? STILLS[`${id}-wide`] ?? '';
+  await picture.decode().catch(() => undefined);
+  const context = canvas.getContext('2d');
+  if (!context || !picture.naturalWidth) {
+    return;
+  }
+  const { width, height } = canvas.getBoundingClientRect();
+  const fill = Math.max(width / picture.naturalWidth, height / picture.naturalHeight);
+  canvas.width = Math.round(width);
+  canvas.height = Math.round(height);
+  context.drawImage(picture, (width - picture.naturalWidth * fill) / 2, 0, picture.naturalWidth * fill, picture.naturalHeight * fill);
+  const [ground, ...others] = COLOURS.map((_, at) => colour(canvas.getAttribute(`data-colour-${at + 1}`) ?? '#000000'));
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const weights = [pixels.data[i], pixels.data[i + 1], pixels.data[i + 2]];
+    for (let part = 0; part < 3; part++) {
+      pixels.data[i + part] = 255 * ground[part] + weights.reduce((sum, weight, at) => sum + weight * (others[at][part] - ground[part]), 0);
+    }
+  }
+  context.putImageData(pixels, 0, 0);
+}
+
+function painterOf(win, canvas, stills) {
   const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false, powerPreference: 'low-power' });
   const colour = colourReader(win.document);
   const calmMotion = win.matchMedia(LESS_MOTION);
@@ -94,7 +122,7 @@ function painterOf(win, canvas) {
     if (!place || width === 0 || height === 0) {
       return false;
     }
-    const scale = Math.min(sharp || SCREEN_SCALE, MAX_SIDE / Math.max(width, height));
+    const scale = Math.min(sharp || Math.max(SCREEN_SCALE, Math.min(SHARPEST, ENOUGH_PX / width)), MAX_SIDE / Math.max(width, height));
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -105,7 +133,7 @@ function painterOf(win, canvas) {
     gl.uniform1f(place('m'), m);
     gl.uniform1f(place('k'), numberOf(canvas, 'data-scale'));
     gl.uniform1f(place('calm'), CALM);
-    gl.uniform2f(place('o'), wide > WIDE ? wide * 0.5 - 0.42 : 0, wide > WIDE ? 0.04 : 0.12);
+    gl.uniform2f(place('o'), wide > WIDE ? wide * 0.5 - 0.42 * Math.max(1, numberOf(canvas, 'data-scale')) : 0, wide > WIDE ? 0.04 : 0.12);
     COLOURS.forEach((name, at) => gl.uniform3f(place(name), ...colour(canvas.getAttribute(`data-colour-${at + 1}`) ?? '#000000')));
     gl.uniform3f(place('ink'), ...colour(ink ? win.getComputedStyle(ink).color : '#ffffff'));
     gl.uniform4fv(place('zone[0]'), values);
@@ -140,7 +168,7 @@ function painterOf(win, canvas) {
 
   function setUp() {
     place = gl && fragmentOf(canvas.getAttribute(SHADER_ATTR)) ? programOf(gl, canvas.getAttribute(SHADER_ATTR)) : null;
-    canvas.hidden = place === null;
+    place ? undefined : void showStill(canvas, colour, stills);
     refresh();
     run();
   }
@@ -178,7 +206,7 @@ function painterOf(win, canvas) {
   };
 }
 
-export function watchPosts(win, root) {
+export function watchPosts(win, root, stills) {
   const live = new Map();
 
   function sync() {
@@ -186,17 +214,25 @@ export function watchPosts(win, root) {
     [...live].filter(([canvas]) => !now.has(canvas)).forEach(([canvas, painter]) => (painter.stop(), live.delete(canvas)));
     now.forEach((canvas) => {
       if (!live.has(canvas)) {
-        live.set(canvas, painterOf(win, canvas));
+        live.set(canvas, painterOf(win, canvas, stills));
         painters.set(canvas, live.get(canvas));
       }
     });
   }
 
-  new win.MutationObserver((changes) => {
+  const changes = new win.MutationObserver((list) => {
     sync();
-    changes.forEach(({ type, target, attributeName }) => type === 'attributes' && painters.get(target)?.[attributeName === SHADER_ATTR ? 'setUp' : 'refresh']());
-  }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: WATCHED });
+    list.forEach(({ type, target, attributeName }) => type === 'attributes' && painters.get(target)?.[attributeName === SHADER_ATTR ? 'setUp' : 'refresh']());
+  });
+  changes.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: WATCHED });
   sync();
+
+  return {
+    destroy() {
+      changes.disconnect();
+      live.forEach((painter) => painter.stop());
+    }
+  };
 }
 
 export async function withSharpPosts(doc, scale, draw) {

@@ -111,16 +111,17 @@ vec3 paint(vec2 f) {
 const wave = `
 vec3 paint(vec2 f) {
   vec2 u = at(f);
-  float broad = max(1., r.x / m * .62);
+  float broad = max(1., r.x / m * .62), many = broad > 1. ? 23. : 39.;
   float x = (u.x - o.x * .5) / k, half_ = .5 * r.y / m, reach = half_ * 1.55;
   vec3 col = c1;
   float env = exp(-x * x * 8.6 / (broad * broad));
   for (int i = 0; i < 40; i++) {
-    float q = float(i) / 39., base = -half_ + q * reach;
+    if (float(i) > many) break;
+    float q = float(i) / many, base = -half_ + q * reach;
     if (u.y < base - .02 || u.y > base + .36 * env + .02) continue;
     float amp = (.05 + .17 * fbm(vec2(x * 4. + q * 3., q * 5.) + loop(.6))) * env;
     float ly = base + amp * (1. + .5 * sin(T * p + q * 6.));
-    float d = abs(u.y - ly), w = max(.0017 + .0014 * env, 1.1 / m);
+    float d = abs(u.y - ly), w = max(.0017 + .0014 * env, 1.1 / m) * (broad > 1. ? 2.3 : 1.);
     float turn = q + .1 * sin(T * p + x * 3. / broad);
     vec3 tone = mix(mix(c3, c4, smoothstep(.2, .5, turn)), c2, smoothstep(.48, .74, turn));
     float line = smoothstep(w, 0., d) * (.3 + env * 1.1) + exp(-d * 120.) * .1 * env;

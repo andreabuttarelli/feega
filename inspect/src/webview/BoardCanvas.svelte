@@ -34,6 +34,7 @@
   import { VIEWS } from './board-kinds';
   import { KeyAction, KeyFrom, canvasTakes, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
+  import { isShown } from './board-area-shown';
   import { Reveal, naturals, addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, flaggedIds, openUrl, place, redo, rememberView, removeItems, renameItem, reorder, resume, revealItem, shelve, undo, unshelve } from './boards-state.svelte';
   import { isTyping, isWhole, showsAny } from './canvas-view';
   import { SHELF_MARK } from './board-shelf';
@@ -96,6 +97,11 @@
   const whole = $derived<Bounds>(spread ? pad(spread, FIT_PAD) : EMPTY_WORLD);
   const start = $derived.by<Bounds>(() => {
     const one = board.items.find((it) => it.id === untrack(() => focus));
+
+    const shown = untrack(() => boards.shown);
+    if (shown?.board === board.id) {
+      return pad(shown.box, FIT_PAD);
+    }
 
     return one ? pad(shape(one), FOCUS_PAD) : whole;
   });
@@ -569,7 +575,7 @@
     if (!arrival || arrival.tick === arrivedAtMount) {
       return;
     }
-    untrack(() => cameraMoved || revealItem(arrival.id));
+    untrack(() => cameraMoved || isShown(boards.shown, board.id, board.items.find((one) => one.id === arrival.id)) || revealItem(arrival.id));
   });
 
   $effect(() => {

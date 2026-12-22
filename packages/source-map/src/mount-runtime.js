@@ -83,7 +83,7 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
   doc.head.append(areaStyle);
   const markFill = () => container.toggleAttribute(FILL_ATTR, fillsWidth(win, container));
   new win.MutationObserver(markFill).observe(container, { childList: true });
-  watchPosts(win, container);
+  watchPosts(win, container, () => import('./post-stills.js'));
 
   const send = (message) => win.parent.postMessage(message, '*');
   const askedControls = () => Promise.resolve().then(() => win.fetch(controlsUrl)).then((r) => r.json()).then((body) => body.controls).catch(() => null);

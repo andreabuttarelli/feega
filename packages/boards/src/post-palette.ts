@@ -15,6 +15,7 @@ export const NIGHT = '#0b0b0c';
 export const LEAST_CONTRAST = 3;
 
 const MIN_CHROMA = 0.055;
+const LEAST_LIT_CHROMA = 0.13;
 const APART = 32;
 const WARM = { from: 330, to: 125, toward: 72 };
 const COOL_TOWARD = 235;
@@ -142,7 +143,13 @@ export function brandOf(accent: string, colours: string[]): Brand {
   return { main, second: other ?? { l: clamp(main.l + (apart(h, main.h) < NEAR ? 0.2 : 0.12), 0.3, 0.86), c: main.c * 0.92, h } };
 }
 
-const lit = ({ l, c, h }: Lch, low: number, high: number): string => colourOf({ l: clamp(l, low, high), c: Math.max(c, 0.11), h });
+const OLIVE = { from: 88, to: 128, gold: 78, chroma: 0.16 };
+
+function lit({ l, c, h }: Lch, low: number, high: number): string {
+  const turnsOlive = l > high && h > OLIVE.from && h < OLIVE.to;
+
+  return colourOf(turnsOlive ? { l: high, c: OLIVE.chroma, h: OLIVE.gold } : { l: clamp(l, low, high), c: Math.max(c, LEAST_LIT_CHROMA), h });
+}
 
 const MONO: Record<Ground, PostColours> = {
   [Ground.Dark]: { colours: [NIGHT, '#7d7d80', '#d6d6d4', WHITE], ink: WHITE },

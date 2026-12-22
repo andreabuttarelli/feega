@@ -1,5 +1,6 @@
 import { FrameFlavor } from './frame-flavor';
 import { ItemKind } from './model';
+import { STILLS } from '../../source-map/src/post-stills.js';
 import { inkFor, rgbOf } from './post-palette';
 import { Mood, POSTS_GAP, POSTS_WIDTH, heightOf, isWide, linesFor, padOf, placedPosts, roomOf, unitOf, type Placed, type Post } from './starter-posts';
 
@@ -106,11 +107,9 @@ const readable = (background: string): string => (rgbOf(background) ? inkFor(bac
 const tileSheet = (component: StarterComponent, background: string, font: string, width: number): Node =>
   sheet(width, COMPONENT_SPACE.h, { display: 'flex', 'align-items': 'center', 'justify-content': 'center', padding: '24px', background, color: readable(background), 'font-family': fontOf(font) }, [{ tag: 'span', style: { ...oneLine, 'font-size': '16px' }, text: component.name, component }]);
 
-const asText: Record<FrameFlavor, (text: string) => string> = {
-  [FrameFlavor.React]: (text) => `{${JSON.stringify(text)}}`,
-  [FrameFlavor.Svelte]: (text) => `{${JSON.stringify(text).replace(/</g, '\\u003c')}}`,
-  [FrameFlavor.Vue]: (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\{\{/g, '{ {')
-};
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;' };
+
+const asText = (text: string): string => text.replace(/\s+/g, ' ').replace(/[&<>{}]/g, (one) => ENTITIES[one]);
 
 const cssOf = (style: Style): string => Object.entries(style).map(([name, value]) => `${name}: ${value};`).join(' ').replace(/"/g, "'");
 
@@ -139,7 +138,7 @@ const COMPONENT_TAG: Record<FrameFlavor, (one: StarterComponent, plain: string, 
 function markup(node: Node, flavor: FrameFlavor, depth: number): string {
   const indent = '  '.repeat(depth);
   const open = `${indent}<${node.tag}${node.xmlns ? ' xmlns="http://www.w3.org/1999/xhtml"' : ''} ${attrsOf(node.attrs)}${styleOf[flavor](node.style)}>`;
-  const inside = node.children ? `\n${node.children.map((child) => markup(child, flavor, depth + 1)).join('\n')}\n${indent}` : node.text === undefined ? '' : asText[flavor](node.text);
+  const inside = node.children ? `\n${node.children.map((child) => markup(child, flavor, depth + 1)).join('\n')}\n${indent}` : node.text === undefined ? '' : asText(node.text);
   const plain = `${open}${inside}</${node.tag}>`;
 
   return node.component ? COMPONENT_TAG[flavor](node.component, plain, indent) : plain;
@@ -173,7 +172,7 @@ const FILE: Record<FrameFlavor, (tree: Node, used: StarterComponent | undefined)
 
 const sourceOf = (tree: Node, flavor: FrameFlavor): string => FILE[flavor](tree, componentIn(tree));
 
-type Drawn = { name: string; tree: Node; box: { x: number; y: number; w: number; h: number } };
+type Drawn = { name: string; tree: Node; post?: Placed; box: { x: number; y: number; w: number; h: number } };
 
 function detailsOf({ colours, font, components, mood }: StarterPick, y: number): Drawn[] {
   const tiles = components.slice(0, MOST_COMPONENTS);
@@ -187,13 +186,37 @@ function detailsOf({ colours, font, components, mood }: StarterPick, y: number):
 function drawnOf(pick: StarterPick): Drawn[] {
   const posts = placedPosts(pick.posts, pick.mood, pick.accent, pick.colours.map(({ value }) => value));
 
-  return [...posts.map((post) => ({ name: post.title, tree: postSheet(post, pick), box: post.box })), ...detailsOf(pick, heightOf(posts) + POSTS_GAP)];
+  return [...posts.map((post) => ({ name: post.title, tree: postSheet(post, pick), box: post.box, post })), ...detailsOf(pick, heightOf(posts) + POSTS_GAP)];
 }
 
 export const starterItems = (pick: StarterPick, flavor: FrameFlavor): StarterItem[] => drawnOf(pick).map(({ name, tree, box }) => ({ kind: ItemKind.Frame, name, content: sourceOf(tree, flavor), ...box }));
 
-const svgOf = (html: string, w: number, h: number): string => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="${w}" height="${h}">${html}</foreignObject></svg>`;
+const PICTURE = 'picture';
+const CALM = 'calm';
+
+const channelOf = (hex: string, at: number): number => rgbOf(hex)![at];
+
+function recolour([ground, ...others]: string[]): string {
+  const rows = [0, 1, 2].map((at) => [...others.map((one) => (channelOf(one, at) - channelOf(ground, at)).toFixed(4)), '0', channelOf(ground, at).toFixed(4)].join(' '));
+
+  return [...rows, '0 0 0 0 1'].join(' ');
+}
+
+function backOf({ look, box, colours }: Placed): string {
+  const still = STILLS[isWide(box) ? `${look}-wide` : look];
+  const defs = `<defs><filter id="${PICTURE}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="${recolour(colours)}"/></filter><linearGradient id="${CALM}" x1="0" y1="1" x2="0" y2="0"><stop offset="0.12" stop-color="${colours[0]}" stop-opacity="0.72"/><stop offset="0.46" stop-color="${colours[0]}" stop-opacity="0"/></linearGradient></defs>`;
+
+  return `${defs}<image href="${still}" width="${box.w}" height="${box.h}" preserveAspectRatio="xMidYMid slice" filter="url(#${PICTURE})"/><rect width="${box.w}" height="${box.h}" fill="url(#${CALM})"/>`;
+}
+
+const svgOf = (html: string, back: string, { w, h }: Drawn['box']): string => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${back}<foreignObject width="${w}" height="${h}">${html}</foreignObject></svg>`;
+
+const encoded = (svg: string): string => `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+
+const wordsOnly = (tree: Node): Node => ({ ...tree, xmlns: true, style: { ...tree.style, background: 'transparent' }, children: tree.children?.filter(({ tag }) => tag !== 'canvas') });
 
 export function starterPictures(pick: StarterPick): StarterItem[] {
-  return drawnOf({ ...pick, components: [] }).map(({ name, tree, box }) => ({ kind: ItemKind.Image, name, content: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgOf(markup({ ...tree, xmlns: true }, FrameFlavor.Vue, 0), box.w, box.h))))}`, ...box }));
+  const plain = { ...pick, components: [], posts: pick.posts.map(({ title }) => ({ title })) };
+
+  return drawnOf(plain).map(({ name, tree, box, post }) => ({ kind: ItemKind.Image, name, content: encoded(svgOf(markup(post ? wordsOnly(tree) : { ...tree, xmlns: true }, FrameFlavor.Vue, 0), post ? backOf(post) : '', box)), ...box }));
 }
