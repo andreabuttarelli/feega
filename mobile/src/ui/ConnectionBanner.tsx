@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { useApp } from '../app-state';
 import { color, face, space } from '../theme';
 import { LinkState } from '../transport/reconnect';
+import { troubleOf } from './status-banner';
 
 const LINE: Record<Exclude<LinkState, LinkState.Connected>, (label: string, note: string) => string> = {
   [LinkState.Reconnecting]: (label) => `Reconnecting to ${label}`,
@@ -12,7 +13,7 @@ const LINE: Record<Exclude<LinkState, LinkState.Connected>, (label: string, note
 
 export function ConnectionBanner({ style }: { style?: ViewStyle }) {
   const { linked } = useApp();
-  const trouble = linked.find((link) => link.state !== LinkState.Connected);
+  const trouble = troubleOf(linked);
   if (!trouble || trouble.state === LinkState.Connected) {
     return null;
   }
