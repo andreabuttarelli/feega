@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { modeTitle } from '../state/who';
 import { effortOf, highlightModels, modelOf } from '../state/models';
 import { LineAction, lineOf } from '../state/upgrade';
 import { useTransport } from '../transport/context';
@@ -10,9 +11,9 @@ import { SheetLabel, SheetRow, TAP } from './SheetRow';
 
 const dismissed = new Set<string>();
 
-type Props = { thread: string; setup: ChatSetup; onClose: () => void };
+type Props = { thread: string; setup: ChatSetup; agentName: string; onClose: () => void };
 
-export function ModelSheet({ thread, setup, onClose }: Props) {
+export function ModelSheet({ thread, setup, agentName, onClose }: Props) {
   const transport = useTransport();
   const [more, setMore] = useState(false);
   const [, hide] = useState(0);
@@ -61,7 +62,7 @@ export function ModelSheet({ thread, setup, onClose }: Props) {
       ) : null}
       {setup.modes.length > 0 ? (
         <>
-          <SheetLabel text="Mode" />
+          <SheetLabel text={modeTitle(agentName)} />
           {setup.modes.map((mode) => (
             <SheetRow key={mode.id} title={mode.name} note={mode.description} selected={mode.id === setup.mode} onPress={() => void transport.setMode(thread, mode.id)} />
           ))}

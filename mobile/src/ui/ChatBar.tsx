@@ -54,7 +54,7 @@ export function ChatBar({ thread, info, target, onPickAgent }: Props) {
         <ShieldCheck size={16} color={policy === 'auto' ? color.primary : color.text2} />
         <Text style={styles.text}>{POLICY_SHORT[policy]}</Text>
       </Pressable>
-      {open === Open.Model && thread && setup ? <ModelSheet thread={thread} setup={setup} onClose={() => setOpen(Open.None)} /> : null}
+      {open === Open.Model && thread && setup ? <ModelSheet thread={thread} setup={setup} agentName={provider?.label ?? name} onClose={() => setOpen(Open.None)} /> : null}
       {open === Open.Policy ? <PolicySheet policy={policy} onChoose={choosePolicy} onClose={() => setOpen(Open.None)} /> : null}
     </View>
   );

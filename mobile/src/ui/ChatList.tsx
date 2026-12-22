@@ -6,14 +6,17 @@ import { color, face, space } from '../theme';
 import { useTransport } from '../transport/context';
 import { inProject } from '../transport/hub';
 import type { Thread } from '../transport/types';
+import { whoOf } from '../state/who';
 import { Avatar } from './Avatar';
 import { ConnectPrompt } from './ConnectPrompt';
 import { StatusBanner } from './StatusBanner';
+import { useRoster } from './use-crew';
 
 export function ChatList({ selected, onPick }: { selected: string | null; onPick: (id: string) => void }) {
   const transport = useTransport();
   const { project } = useApp();
   const [all, setAll] = useState<Thread[]>([]);
+  const { roster } = useRoster();
 
   useEffect(() => {
     transport.listThreads().then(setAll);
@@ -26,19 +29,23 @@ export function ChatList({ selected, onPick }: { selected: string | null; onPick
       ListHeaderComponent={<StatusBanner />}
       ListEmptyComponent={<ConnectPrompt connectedNote="no chats yet. start one in your editor." offlineNote="no computer connected yet. your agents' chats show up here." />}
       ItemSeparatorComponent={() => <View style={styles.sep} />}
-      renderItem={({ item }) => (
+      renderItem={({ item }) => {
+        const who = whoOf(item, roster);
+
+        return (
         <Pressable style={[styles.row, selected === item.id && styles.selected]} onPress={() => onPick(item.id)}>
-          <Avatar name={item.agent} size={40} />
+          <Avatar name={who.seed} size={40} />
           <View style={styles.body}>
             <View style={styles.top}>
               <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
               <Text style={styles.time}>{ageOf(item.updatedAt, Date.now())}</Text>
             </View>
             <Text style={item.running ? styles.running : styles.last} numberOfLines={1}>{item.running ? 'working. ' : ''}{item.last}</Text>
-            <Text style={styles.meta}>{[item.agent.toLowerCase(), item.project, item.offline ? 'offline' : ''].filter(Boolean).join(' · ')}</Text>
+            <Text style={styles.meta}>{[who.name.toLowerCase(), item.project, item.offline ? 'offline' : ''].filter(Boolean).join(' · ')}</Text>
           </View>
         </Pressable>
-      )}
+        );
+      }}
     />
   );
 }

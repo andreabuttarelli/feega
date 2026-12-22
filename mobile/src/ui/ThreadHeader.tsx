@@ -1,11 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { Thread } from '../transport/types';
 import { color, face, font } from '../theme';
-import { whoOf } from '../state/who';
 import { Avatar } from './Avatar';
-import { useRoster } from './use-crew';
+import { useWho } from './use-who';
 
-type Props = { thread: Thread | null; needsYou: boolean };
+type Props = { id: string; thread: Thread | null; needsYou: boolean };
 
 const stateOf = (thread: Thread, needsYou: boolean): string => {
   if (needsYou) {
@@ -15,13 +14,21 @@ const stateOf = (thread: Thread, needsYou: boolean): string => {
   return thread.running ? 'working' : 'idle';
 };
 
-export function ThreadHeader({ thread, needsYou }: Props) {
-  const { roster } = useRoster();
-  if (!thread) {
+export function ThreadHeader({ id, thread, needsYou }: Props) {
+  const who = useWho(id, thread);
+  if (!who) {
     return null;
   }
 
-  const who = whoOf(thread, roster);
+  if (!thread) {
+    return (
+      <View style={styles.row} accessible accessibilityLabel={who.name}>
+        <Avatar name={who.seed} size={32} />
+        <Text style={styles.title} numberOfLines={1}>{who.name}</Text>
+      </View>
+    );
+  }
+
   const state = stateOf(thread, needsYou);
 
   return (

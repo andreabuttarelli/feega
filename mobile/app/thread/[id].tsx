@@ -13,7 +13,7 @@ export default function ThreadScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: '', headerTitle: () => <ThreadHeader thread={thread} needsYou={needsYou} /> }} />
+      <Stack.Screen options={{ title: '', headerTitle: () => <ThreadHeader id={id} thread={thread} needsYou={needsYou} /> }} />
       <View style={styles.screen}>
         <ThreadView id={id} onThread={setThread} onNeedsYou={setNeedsYou} />
       </View>

@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { firstOf, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { follows } from '../state/follow';
+import { Reveal, revealOf } from '../state/keyboard-reveal';
 import type { Choice } from '../state/new-chat';
 import { applyEvent, withFirst } from '../state/thread';
 import { useTransport } from '../transport/context';
@@ -22,6 +23,8 @@ import { useDetail } from './use-detail';
 export const NEW_CHAT = 'new';
 
 let lastChoice: string | null = null;
+
+const REVEAL_DELAY_MS = 120;
 
 type Props = { id: string; onThread?: (thread: Thread) => void; onNeedsYou?: (needsYou: boolean) => void };
 
@@ -59,9 +62,31 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     });
   }, [transport, id]);
 
+  const waiting = items.filter((item) => item.kind === ItemKind.Permission).length;
+  const waitingBefore = useRef(0);
+  const keyboardOpen = useRef(false);
+
+  const reveal = (before: number) => {
+    const how = revealOf({ waiting, before, keyboard: keyboardOpen.current });
+    how === Reveal.CloseKeyboardAndScroll && Keyboard.dismiss();
+    if (how !== Reveal.None) {
+      following.current = true;
+      setTimeout(() => list.current?.scrollToEnd({ animated: true }), REVEAL_DELAY_MS);
+    }
+  };
+
   useEffect(() => {
-    onNeedsYou?.(items.some((item) => item.kind === ItemKind.Permission));
-  }, [items]);
+    onNeedsYou?.(waiting > 0);
+    reveal(waitingBefore.current);
+    waitingBefore.current = waiting;
+  }, [waiting]);
+
+  useEffect(() => {
+    const opening = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => ((keyboardOpen.current = true), reveal(waitingBefore.current)));
+    const closing = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => (keyboardOpen.current = false));
+
+    return () => (opening.remove(), closing.remove());
+  }, [waiting]);
 
   const answer = (permission: string, option: string | null) => {
     setItems((current) => applyEvent(current, { kind: EventKind.Answered, id: permission }));
