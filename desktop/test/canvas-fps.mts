@@ -17,7 +17,6 @@ const GESTURES = (process.env.GESTURES ?? 'pan,flick,zoom,fit').split(',');
 const RUNS = Number(process.env.RUNS ?? 1);
 const DEBUG_PORT = Number(process.env.CDP_PORT ?? 9731);
 const SIZE = process.env.SIZE ?? 'default';
-const MAX_LOAD = Number(process.env.MAX_LOAD ?? 10);
 const SETTLE_MS = Number(process.env.SETTLE_MS ?? 25_000);
 const EVENT_EVERY_MS = 8;
 const STUDIO = { width: 2560, height: 1440, deviceScaleFactor: 2 };
@@ -48,24 +47,11 @@ function seed(count: number) {
 }
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-
-async function quiet() {
-  for (let i = 0; i < 60; i++) {
-    const load = loadavg()[0];
-    if (load < MAX_LOAD) {
-      return load;
-    }
-    await sleep(10_000);
-  }
-  throw new Error('machine stayed loaded');
-}
 
 const RECORDER = `(() => {
   const w = window;
-  w.__rec = { raf: [], delays: [], on: true, pending: [] };
+  w.__rec = { raf: [], delays: [], on: true, pending: [], ticks: 0, writes: 0, worldWrites: 0 };
   addEventListener('wheel', (e) => w.__rec.pending.push(e.timeStamp), { capture: true, passive: true });
-  addEventListener('pointermove', (e) => w.__rec.pending.push(e.timeStamp), { capture: true, passive: true });
   const tick = (t) => {
     w.__rec.raf.push(t);
     const p = w.__rec.pending; w.__rec.pending = [];
@@ -73,10 +59,12 @@ const RECORDER = `(() => {
     w.__rec.on && requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
-  window.__wr = { writes: 0 };
+  const world = document.querySelector('[data-testid=board-canvas] .world, [data-testid=pages-canvas] .world, .canvas .world');
+  new MutationObserver((records) => { w.__rec.writes += records.length; }).observe(document.body, { attributes: true, childList: true, characterData: true, subtree: true });
+  world && new MutationObserver((records) => { w.__rec.worldWrites += records.length; w.__rec.ticks += 1; }).observe(world, { attributes: true, attributeFilter: ['style'] });
 })()`;
 
-type Rec = { raf: number[]; delays: number[] };
+type Rec = { raf: number[]; delays: number[]; ticks: number; writes: number; worldWrites: number };
 const quantile = (xs: number[], q: number) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * q))] : 0);
 
 async function wheels(cdp: CDPSession, at: { x: number; y: number }, deltas: { dx: number; dy: number; ctrl?: boolean }[]) {
@@ -101,11 +89,11 @@ const GESTURE: Record<string, (page: Page, cdp: CDPSession, at: { x: number; y: 
   }
 };
 
-async function launchApp(scene: string) {
+async function launchApp(scene: string, desktop: string) {
   scene.startsWith('board') && seed(Number(scene.replace('board', '')));
   const userData = mkdtempSync(join(tmpdir(), 'fps-'));
   writeFileSync(join(userData, 'settings.json'), JSON.stringify({ openDirs: [project], skipped: true }));
-  const app = await _electron.launch({ executablePath: electronPath, args: [DESKTOP, `--user-data-dir=${userData}`, `--remote-debugging-port=${DEBUG_PORT}`, project], env: { ...process.env, FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', FEEGA_RUNS_DIR: '/tmp/fr' } });
+  const app = await _electron.launch({ executablePath: electronPath, args: [desktop, `--user-data-dir=${userData}`, `--remote-debugging-port=${DEBUG_PORT}`, project], env: { ...process.env, FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1', FEEGA_RUNS_DIR: '/tmp/fr' } });
   await app.firstWindow();
   let page: Page | undefined;
   for (let i = 0; i < 120 && !page; i++) {
@@ -139,10 +127,10 @@ async function resize(app: Awaited<ReturnType<typeof launchApp>>['app'], page: P
   await page.waitForTimeout(1500);
 }
 
-type Run = { scene: string; gesture: string; load: number; raf: { p50: number; p95: number; p99: number; worst: number; n: number }; delay: { p50: number; p95: number; worst: number }; trace: ReturnType<typeof summarise>; metrics: Record<string, number>; layers: number };
+type Run = { build: string; scene: string; gesture: string; load: number; ticks: number; domWrites: number; worldWrites: number; trace: ReturnType<typeof summarise>; layers: number; delay: { p50: number; p95: number } };
 
-async function measure(app: Awaited<ReturnType<typeof launchApp>>['app'], page: Page, testid: string, scene: string, gesture: string): Promise<Run> {
-  const load = await quiet();
+async function measure(page: Page, testid: string, scene: string, gesture: string, build: string): Promise<Run> {
+  const load = loadavg()[0];
   const cdp = await page.context().newCDPSession(page);
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${DEBUG_PORT}`);
   await cdp.send('LayerTree.enable').catch(() => undefined);
@@ -154,55 +142,44 @@ async function measure(app: Awaited<ReturnType<typeof launchApp>>['app'], page: 
   await page.evaluate(RECORDER);
   await sleep(500);
   await browser.startTracing(browser.contexts()[0].pages()[0], { categories: TRACE_CATEGORIES.split(','), screenshots: false });
-  const t0 = await page.evaluate(() => (performance.mark('feega-bench'), performance.now()));
-  void t0;
+  await page.evaluate(() => ((window as any).__rec.ticks = (window as any).__rec.writes = (window as any).__rec.worldWrites = 0, performance.mark('feega-bench')));
   await sleep(100);
-  const from = Date.now();
   await GESTURE[gesture](page, cdp, at);
-  void from;
   await sleep(200);
-  const rec = (await page.evaluate(() => ((window as any).__rec.on = false, { raf: (window as any).__rec.raf, delays: (window as any).__rec.delays }))) as Rec;
+  const rec = (await page.evaluate(() => ((window as any).__rec.on = false, (window as any).__rec))) as Rec;
   const buffer = await browser.stopTracing();
   const events = eventsOf(buffer);
   process.env.KEEP_TRACE && writeFileSync(join(OUT, `${LABEL}-${scene}-${gesture}.trace.json`), buffer);
-  const marks = events.filter((e) => e.name === 'feega-bench').map((e) => e.ts);
-  const trace = summarise(events, 'feega-bench', [marks[0] ?? 0, events.reduce((m, e) => Math.max(m, e.ts), 0)]);
-  const metrics = (await app.evaluate(({ app: a }) => Object.fromEntries(a.getAppMetrics().map((m) => [`${m.type}-${m.pid}`, m.memory.workingSetSize / 1024])))) as Record<string, number>;
+  const start = events.find((e) => e.name === 'feega-bench')?.ts ?? 0;
+  const end = events.reduce((m, e) => Math.max(m, e.ts), 0);
+  const trace = summarise(events, 'feega-bench', start, end);
   await browser.close().catch(() => undefined);
-  const gaps = rec.raf.slice(1).map((t, i) => t - rec.raf[i]);
 
-  return {
-    scene,
-    gesture,
-    load,
-    raf: { p50: +quantile(gaps, 0.5).toFixed(2), p95: +quantile(gaps, 0.95).toFixed(2), p99: +quantile(gaps, 0.99).toFixed(2), worst: +Math.max(0, ...gaps).toFixed(1), n: gaps.length },
-    delay: { p50: +quantile(rec.delays, 0.5).toFixed(2), p95: +quantile(rec.delays, 0.95).toFixed(2), worst: +Math.max(0, ...rec.delays).toFixed(1) },
-    trace,
-    metrics,
-    layers
-  };
+  return { build, scene, gesture, load, ticks: rec.ticks, domWrites: rec.writes, worldWrites: rec.worldWrites, trace, layers, delay: { p50: +quantile(rec.delays, 0.5).toFixed(1), p95: +quantile(rec.delays, 0.95).toFixed(1) } };
 }
 
+const BUILDS = (process.env.BUILDS ?? `new=${DESKTOP}`).split(',').map((one) => one.split('=') as [string, string]);
 const rows: Run[] = [];
 for (const scene of SCENES) {
   for (let run = 0; run < RUNS; run++) {
-    const ctx = await launchApp(scene);
-    try {
-      await resize(ctx.app, ctx.page);
-      const info = (await ctx.page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }))) as object;
-      console.log(`[${LABEL}] ${scene} run ${run} window`, JSON.stringify(info));
-      for (const gesture of GESTURES) {
-        const result = await measure(ctx.app, ctx.page, ctx.testid, scene, gesture);
-        rows.push(result);
-        console.log(`[${LABEL}] ${scene} ${gesture} load=${result.load.toFixed(1)} raf p50/p95/p99/worst=${result.raf.p50}/${result.raf.p95}/${result.raf.p99}/${result.raf.worst} draw p50/p95/p99/worst=${result.trace.p50}/${result.trace.p95}/${result.trace.p99}/${result.trace.worst} delay p50/p95=${result.delay.p50}/${result.delay.p95} long8=${result.trace.long8} long16=${result.trace.long16} longest=${result.trace.longest.ms}ms ${result.trace.longest.what}`);
+    for (const [build, dir] of BUILDS) {
+      const ctx = await launchApp(scene, dir);
+      try {
+        await resize(ctx.app, ctx.page);
+        for (const gesture of GESTURES) {
+          const result = await measure(ctx.page, ctx.testid, scene, gesture, build);
+          rows.push(result);
+          const t = result.ticks || 1;
+          const c = result.trace.counts;
+          console.log(`[${LABEL}] ${build} ${scene} ${gesture} load=${result.load.toFixed(0)} ticks=${result.ticks} per-tick: restyle=${(c.restyles / t).toFixed(2)} elems=${(c.restyledElements / t).toFixed(0)} layout=${(c.layouts / t).toFixed(2)} objs=${(c.layoutObjects / t).toFixed(0)} paint=${(c.paints / t).toFixed(2)} layerUp=${(c.layerUpdates / t).toFixed(2)} domWrites=${(result.domWrites / t).toFixed(1)} cpu(ms/tick) main=${(result.trace.cpuMs.main / t).toFixed(2)} comp=${(result.trace.cpuMs.compositor / t).toFixed(2)} raster=${(result.trace.cpuMs.raster / t).toFixed(2)} gpu=${(result.trace.cpuMs.gpu / t).toFixed(2)} frames=${(result.trace.cpuMs.frames / t).toFixed(2)} pages(restyle=${(result.trace.pages.restyles / t).toFixed(2)} elems=${(result.trace.pages.restyledElements / t).toFixed(0)} layout=${(result.trace.pages.layouts / t).toFixed(2)} scriptMs=${(result.trace.pages.ms / t).toFixed(2)}) layers=${result.layers} delay=${result.delay.p50}/${result.delay.p95}`);
+        }
+      } finally {
+        await ctx.app.close().catch(() => undefined);
+        rmSync(ctx.userData, { recursive: true, force: true });
       }
-    } finally {
-      await ctx.app.close().catch(() => undefined);
-      rmSync(ctx.userData, { recursive: true, force: true });
     }
   }
 }
 
 writeFileSync(join(OUT, `${LABEL}-${SCENES.join('+')}-${SIZE}.json`), JSON.stringify(rows, null, 1));
-void median;
 void execSync;

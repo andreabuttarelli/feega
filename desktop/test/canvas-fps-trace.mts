@@ -1,105 +1,90 @@
-type TraceEvent = { ph: string; name: string; cat: string; pid: number; tid: number; ts: number; dur?: number; id?: string; id2?: { local?: string }; args?: Record<string, any> };
+type TraceEvent = { ph: string; name: string; cat: string; pid: number; tid: number; ts: number; dur?: number; tdur?: number; args?: Record<string, any> };
 
-export type Summary = {
-  frames: number;
-  p50: number;
-  p95: number;
-  p99: number;
-  worst: number;
-  dropped: number;
-  over8: number;
-  over16: number;
-  over33: number;
-  work: { p50: number; p95: number; worst: number };
-  long8: number;
-  long16: number;
-  longest: { ms: number; what: string };
-  phases: Record<string, number>;
-  rasterMs: number;
-  gpuMs: number;
-  otherRendererMs: number;
+export const TRACE_CATEGORIES = ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'toplevel', ...(process.env.INVALIDATIONS ? ['disabled-by-default-devtools.timeline.invalidationTracking'] : [])].join(',');
+
+const TASKS = new Set(['ThreadControllerImpl::RunTask', 'ThreadPool_RunTask', 'RunTask']);
+
+export type Counts = {
+  restyles: number;
+  restyledElements: number;
+  layouts: number;
+  layoutObjects: number;
+  paints: number;
+  layerUpdates: number;
+  commits: number;
 };
 
-export const TRACE_CATEGORIES = ['-*', 'devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'benchmark', 'viz', 'gpu', 'toplevel'].join(',');
+export type Cpu = { main: number; compositor: number; raster: number; gpu: number; frames: number; browser: number };
 
-const PHASES = ['UpdateLayoutTree', 'Layout', 'PrePaint', 'Paint', 'Layerize', 'Commit', 'UpdateLayer', 'HitTest', 'IntersectionObserverController::computeIntersections', 'ParseHTML', 'EvaluateScript', 'FunctionCall', 'FireAnimationFrame', 'EventDispatch', 'TimerFire', 'MajorGC', 'MinorGC', 'V8.GC_MC_BACKGROUND_MARKING'];
-
-const quantile = (xs: number[], q: number) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * q))] : 0);
-
-export function summarise(events: TraceEvent[], mark: string, windowUs: [number, number]): Summary {
-  const [from, to] = windowUs;
-  const inside = events.filter((e) => e.ts >= from && e.ts <= to);
-  const pid = events.find((e) => e.name === mark)?.pid;
-  const mainTid = (p: number) => events.find((e) => e.ph === 'M' && e.name === 'thread_name' && e.pid === p && e.args?.name === 'CrRendererMain')?.tid;
-  const tid = pid === undefined ? undefined : mainTid(pid);
-  const mine = inside.filter((e) => e.pid === pid && e.tid === tid && e.ph === 'X');
-
-  const tasks = mine.filter((e) => (e.name === 'RunTask' || e.name === 'ThreadControllerImpl::RunTask') && (e.dur ?? 0) > 0);
-  const long8 = tasks.filter((e) => e.dur! > 8000);
-  const long16 = tasks.filter((e) => e.dur! > 16000);
-  const heavy = [...tasks].sort((a, b) => b.dur! - a.dur!)[0];
-  const insideOf = (task: TraceEvent) => mine.filter((e) => e !== task && e.ts >= task.ts && e.ts + (e.dur ?? 0) <= task.ts + task.dur! && !['RunTask', 'ThreadControllerImpl::RunTask'].includes(e.name));
-  const whatOf = (task: TraceEvent) => {
-    const kids = insideOf(task).sort((a, b) => (b.dur ?? 0) - (a.dur ?? 0)).slice(0, 3);
-
-    return kids.map((k) => `${k.name}${k.args?.data?.functionName ? `:${k.args.data.functionName}` : ''}${k.args?.data?.url ? `@${String(k.args.data.url).split('/').pop()}:${k.args.data.lineNumber ?? ''}` : ''} ${((k.dur ?? 0) / 1000).toFixed(1)}ms`).join(' | ');
-  };
-
-  const phases: Record<string, number> = {};
-  for (const name of PHASES) {
-    phases[name] = +(mine.filter((e) => e.name === name).reduce((acc, e) => acc + (e.dur ?? 0), 0) / 1000).toFixed(1);
-  }
-
-  const reports = inside.filter((e) => e.name === 'PipelineReporter' && e.pid !== undefined && (e.ph === 'b' || e.ph === 'e') && e.pid === pid);
-  const begins = new Map<string, TraceEvent>();
-  const frameMs: number[] = [];
-  const workMs: number[] = [];
-  let dropped = 0;
-  for (const e of reports) {
-    const key = `${e.id ?? e.id2?.local}`;
-    if (e.ph === 'b') {
-      begins.set(key, e);
-      continue;
-    }
-    const begin = begins.get(key);
-    if (!begin) {
-      continue;
-    }
-    const state = String(e.args?.chrome_frame_reporter?.state ?? begin.args?.chrome_frame_reporter?.state ?? '');
-    state.includes('DROPPED') && dropped++;
-    frameMs.push((e.ts - begin.ts) / 1000);
-  }
-
-  const draws = inside.filter((e) => e.pid === pid && (e.name === 'DrawFrame' || e.name === 'LayerTreeHostImpl::PrepareToDraw') && e.ph !== 'e').map((e) => e.ts).sort((a, b) => a - b);
-  const gaps = draws.slice(1).map((t, i) => (t - draws[i]) / 1000);
-  void workMs;
-
-  const sumOn = (match: (e: TraceEvent) => boolean) => inside.filter((e) => e.ph === 'X' && match(e)).reduce((acc, e) => acc + (e.dur ?? 0), 0) / 1000;
-  const others = events.filter((e) => e.ph === 'M' && e.name === 'thread_name' && e.args?.name === 'CrRendererMain' && e.pid !== pid).map((e) => `${e.pid}:${e.tid}`);
-
-  return {
-    frames: gaps.length,
-    p50: +quantile(gaps, 0.5).toFixed(2),
-    p95: +quantile(gaps, 0.95).toFixed(2),
-    p99: +quantile(gaps, 0.99).toFixed(2),
-    worst: +Math.max(0, ...gaps).toFixed(1),
-    dropped,
-    over8: gaps.filter((g) => g > 8.3 * 1.5).length,
-    over16: gaps.filter((g) => g > 16.7 * 1.5).length,
-    over33: gaps.filter((g) => g > 33).length,
-    work: { p50: +quantile(tasks.map((t) => t.dur! / 1000), 0.5).toFixed(2), p95: +quantile(tasks.map((t) => t.dur! / 1000), 0.95).toFixed(2), worst: +(((heavy?.dur ?? 0) / 1000).toFixed(1)) },
-    long8: long8.length,
-    long16: long16.length,
-    longest: { ms: +((heavy?.dur ?? 0) / 1000).toFixed(1), what: heavy ? whatOf(heavy) : '' },
-    phases,
-    rasterMs: +sumOn((e) => /RasterTask|RasterBufferImpl|ImageDecodeTask/.test(e.name)).toFixed(1),
-    gpuMs: +sumOn((e) => e.name === 'GPUTask' || e.name === 'DrawAndSwap').toFixed(1),
-    otherRendererMs: +inside.filter((e) => e.ph === 'X' && e.name === 'RunTask' && others.includes(`${e.pid}:${e.tid}`)).reduce((acc, e) => acc + (e.dur ?? 0), 0) / 1000
-  };
-}
+export type Summary = { pages: { restyles: number; restyledElements: number; layouts: number; paints: number; ms: number };
+  counts: Counts; cpuMs: Cpu; longestTask: { ms: number; cpuMs: number; what: string }; tasksOver8: number; tasksOver16: number };
 
 export const eventsOf = (buffer: Buffer): TraceEvent[] => {
   const parsed = JSON.parse(buffer.toString('utf8'));
 
   return (Array.isArray(parsed) ? parsed : parsed.traceEvents) as TraceEvent[];
 };
+
+const names = (events: TraceEvent[], kind: 'thread_name' | 'process_name') => {
+  const map = new Map<string, string>();
+  for (const e of events) {
+    e.ph === 'M' && e.name === kind && map.set(kind === 'thread_name' ? `${e.pid}:${e.tid}` : `${e.pid}`, String(e.args?.name));
+  }
+
+  return map;
+};
+
+export function summarise(events: TraceEvent[], mark: string, from: number, to: number): Summary {
+  const threads = names(events, 'thread_name');
+  const procs = names(events, 'process_name');
+  const pid = events.find((e) => e.name === mark)?.pid;
+  const inside = events.filter((e) => e.ph === 'X' && e.ts >= from && e.ts <= to);
+  const mine = inside.filter((e) => e.pid === pid && threads.get(`${e.pid}:${e.tid}`) === 'CrRendererMain');
+  const frameOf = (e: TraceEvent): string | undefined => e.args?.beginData?.frame ?? e.args?.data?.frame ?? e.args?.frame;
+  const editor = events.find((e) => e.name === 'PrePaint' && e.args?.data?.isOutermostMainFrame && e.pid === pid)?.args?.data?.frame;
+  const ours = (e: TraceEvent) => frameOf(e) === editor;
+  const theirs = (e: TraceEvent) => frameOf(e) !== undefined && frameOf(e) !== editor;
+  const count = (name: string) => mine.filter((e) => e.name === name && ours(e));
+  const others = (name: string) => mine.filter((e) => e.name === name && theirs(e));
+  const PAGE_WORK = ['FireAnimationFrame', 'UpdateLayoutTree', 'Layout', 'PrePaint', 'Paint', 'FunctionCall', 'EvaluateScript', 'TimerFire', 'EventDispatch', 'HitTest'];
+  const sum = (list: TraceEvent[], pick: (e: TraceEvent) => number) => list.reduce((acc, e) => acc + pick(e), 0);
+
+  const layouts = count('Layout');
+  const restyles = count('UpdateLayoutTree');
+  const counts: Counts = {
+    restyles: restyles.length,
+    restyledElements: sum(restyles, (e) => e.args?.elementCount ?? 0),
+    layouts: layouts.length,
+    layoutObjects: sum(layouts, (e) => e.args?.beginData?.dirtyObjects ?? 0),
+    paints: count('Paint').length,
+    layerUpdates: count('UpdateLayer').length + count('Layerize').length,
+    commits: count('Commit').length
+  };
+
+  const tasks = inside.filter((e) => TASKS.has(e.name));
+  const cpu = (match: (thread: string, proc: string, e: TraceEvent) => boolean) => +(sum(tasks.filter((e) => match(threads.get(`${e.pid}:${e.tid}`) ?? '', procs.get(`${e.pid}`) ?? '', e)), (e) => e.tdur ?? 0) / 1000).toFixed(1);
+  const cpuMs: Cpu = {
+    main: cpu((t, _p, e) => t === 'CrRendererMain' && e.pid === pid),
+    compositor: cpu((t, _p, e) => t === 'Compositor' && e.pid === pid),
+    raster: cpu((t, _p, e) => /CompositorTileWorker|ThreadPoolForegroundWorker/.test(t) && e.pid === pid),
+    gpu: cpu((t, p) => p === 'GPU Process' && /CrGpuMain|VizCompositor/.test(t)),
+    frames: cpu((t, _p, e) => t === 'CrRendererMain' && e.pid !== pid),
+    browser: cpu((t) => t === 'CrBrowserMain')
+  };
+
+  const own = tasks.filter((e) => e.pid === pid && threads.get(`${e.pid}:${e.tid}`) === 'CrRendererMain');
+  const heavy = [...own].sort((a, b) => (b.dur ?? 0) - (a.dur ?? 0))[0];
+  const kids = heavy ? mine.filter((e) => e.ts >= heavy.ts && e.ts + (e.dur ?? 0) <= heavy.ts + (heavy.dur ?? 0)).sort((a, b) => (b.dur ?? 0) - (a.dur ?? 0)).slice(0, 3) : [];
+
+  const pages = { restyles: others('UpdateLayoutTree').length, restyledElements: sum(others('UpdateLayoutTree'), (e) => e.args?.elementCount ?? 0), layouts: others('Layout').length, paints: others('Paint').length, ms: +(sum(mine.filter((e) => ['FireAnimationFrame', 'TimerFire', 'EvaluateScript', 'EventDispatch'].includes(e.name) && theirs(e)), (e) => e.tdur ?? 0) / 1000).toFixed(1) };
+  void PAGE_WORK;
+
+  return {
+    pages,
+    counts,
+    cpuMs,
+    longestTask: { ms: +((heavy?.dur ?? 0) / 1000).toFixed(1), cpuMs: +((heavy?.tdur ?? 0) / 1000).toFixed(1), what: kids.map((k) => `${k.name}${k.args?.data?.functionName ? `:${k.args.data.functionName}` : ''} ${((k.dur ?? 0) / 1000).toFixed(1)}`).join(' | ') },
+    tasksOver8: own.filter((e) => (e.tdur ?? 0) > 8000).length,
+    tasksOver16: own.filter((e) => (e.tdur ?? 0) > 16000).length
+  };
+}
