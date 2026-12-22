@@ -69,7 +69,7 @@ describe('the phone pairing page', () => {
 
     expect(live.heard.some((m) => m.kind === 'proposals')).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(heard).toEqual([{ kind: 'proposals-list' }]);
+    expect(heard).toEqual([{ kind: 'proposals-list', via: 'phone' }]);
     live.close();
   });
 

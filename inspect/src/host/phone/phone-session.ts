@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { isHostPublicKey } from '../../../../packages/share-protocol/src/host-proof';
 import type { DeviceBook } from './device-book';
 import type { Pairing } from './pairing';
+import { VIA_PHONE } from './phone-limits';
 import { phoneMayHear, phoneMaySay } from './phone-standing';
 import { proofText, proofValid, type Challenges } from './proof';
 
@@ -200,7 +201,8 @@ export class PhoneSession {
       return;
     }
 
-    const { cid, ...editorMessage } = message;
+    const { cid, via: _claimed, ...rest } = message;
+    const editorMessage = { ...rest, via: VIA_PHONE };
     if (typeof cid !== 'string') {
       this.peer?.emit('message', JSON.stringify(editorMessage), false);
 

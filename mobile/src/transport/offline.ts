@@ -1,5 +1,5 @@
 import type { Outbox } from './outbox';
-import { Route, type Item, type Proposal, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type Attach, type BoardRef, type Imported, type Item, type Session, type Subagent, type Proposal, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type SnapshotStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
 
@@ -106,12 +106,12 @@ export class OfflineTransport implements Transport {
     return () => undefined;
   }
 
-  async send(threadId: string, text: string): Promise<void> {
+  async send(threadId: string, text: string, attach?: Attach): Promise<void> {
     if (!this.outbox) {
       throw new Error(UNREACHABLE);
     }
 
-    this.outbox.add({ kind: 'ai-send', text, context: null, images: [], chat: threadId });
+    this.outbox.add({ kind: 'ai-send', text, context: attach?.context ?? null, images: [], chat: threadId, ...(attach?.files.length && { files: attach.files }) });
   }
 
   async start(_text?: string): Promise<string> {
@@ -131,6 +131,30 @@ export class OfflineTransport implements Transport {
   }
 
   async unqueue(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async editQueued(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  subagents(_onChange: (rows: Subagent[]) => void): Unsubscribe {
+    return () => undefined;
+  }
+
+  async files(): Promise<string[]> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async boards(): Promise<BoardRef[]> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async sessions(): Promise<Session[]> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async importSession(): Promise<Imported> {
     throw new Error(UNREACHABLE);
   }
 

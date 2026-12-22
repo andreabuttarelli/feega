@@ -1,4 +1,4 @@
-import { Route, type Item, type Proposal, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type BoardRef, type Imported, type Item, type Session, type Subagent, type Proposal, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 const NOT_CONNECTED = 'Connect a computer first.';
 
@@ -38,6 +38,30 @@ export class EmptyTransport implements Transport {
   }
 
   async unqueue(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async editQueued(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  subagents(_onChange: (rows: Subagent[]) => void): Unsubscribe {
+    return () => undefined;
+  }
+
+  async files(): Promise<string[]> {
+    return [];
+  }
+
+  async boards(): Promise<BoardRef[]> {
+    return [];
+  }
+
+  async sessions(): Promise<Session[]> {
+    return [];
+  }
+
+  async importSession(): Promise<Imported> {
     throw new Error(NOT_CONNECTED);
   }
 

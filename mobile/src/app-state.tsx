@@ -1,11 +1,11 @@
 import type { Session } from '@supabase/supabase-js';
-import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState as Foreground, Platform } from 'react-native';
+import { AppState as Foreground } from 'react-native';
 import { fetchAccount, Reach, type AccountReach } from './account';
 import { supabase } from './auth/supabase';
 import { chunkedStorage } from './auth/secure-chunks';
+import { persisted } from './persisted';
 import { listProjects, projectOfHost } from './projects';
 import { ConnectionKind, connect, connectionLabel, type Connection, type ConnectPorts } from './transport/connect';
 import { EmptyTransport } from './transport/empty';
@@ -65,12 +65,6 @@ type AppState = {
 };
 
 const Ctx = createContext<AppState | null>(null);
-
-const persisted = {
-  get: (key: string) => (Platform.OS === 'web' ? Promise.resolve(globalThis.localStorage?.getItem(key) ?? null) : SecureStore.getItemAsync(key)),
-  set: (key: string, value: string) => (Platform.OS === 'web' ? Promise.resolve(void globalThis.localStorage?.setItem(key, value)) : SecureStore.setItemAsync(key, value)),
-  remove: (key: string) => (Platform.OS === 'web' ? Promise.resolve(void globalThis.localStorage?.removeItem(key)) : SecureStore.deleteItemAsync(key))
-};
 
 const demoTransport = new FixtureTransport();
 const emptyTransport = new EmptyTransport();

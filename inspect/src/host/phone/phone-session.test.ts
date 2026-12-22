@@ -152,7 +152,7 @@ describe('a phone session', () => {
     await session.receive({ kind: 'ai-send', text: 'hello', cid: 'm1' });
 
     expect(heard).toHaveLength(1);
-    expect(JSON.parse(heard[0])).toEqual({ kind: 'ai-send', text: 'hello' });
+    expect(JSON.parse(heard[0])).toEqual({ kind: 'ai-send', text: 'hello', via: 'phone' });
     expect(s.sent.filter((m) => m.kind === 'phone-ack')).toEqual([
       { kind: 'phone-ack', cid: 'm1' },
       { kind: 'phone-ack', cid: 'm1' }

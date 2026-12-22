@@ -1,5 +1,5 @@
 import type { Outbox } from './outbox';
-import { EventKind, type Diff, ItemKind, PeerKind, ProposalState, Route, ToolState, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type Diff, ItemKind, PeerKind, ProposalState, Route, ToolState, Verdict, type Attach, type BoardRef, type Imported, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Session, type SessionSource, type Subagent, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -75,6 +75,16 @@ const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
 
 const REQUEST_PREFIX = 'phone-';
 let requested = 0;
+
+const subagentsOf = (rows: Wire[]): Subagent[] => rows.map((row) => ({ id: row.id, chat: row.chat, name: row.name, startedAt: row.startedAt, status: row.status }));
+
+const boardsOf = (rows: Wire[]): BoardRef[] =>
+  rows.map((board) => ({ id: board.id, title: board.title, items: (board.items ?? []).map((item: Wire) => ({ id: item.id, kind: item.kind, name: item.name, content: typeof item.content === 'string' ? item.content.slice(0, ITEM_CONTENT_KEPT) : '', x: item.x, y: item.y, w: item.w, h: item.h })) }));
+
+const sessionsOf = (rows: Wire[]): Session[] => rows.map((row) => ({ source: row.source as SessionSource, id: row.id, title: row.title, at: row.at, count: row.count, agent: row.agent }));
+
+const ITEM_CONTENT_KEPT = 200;
+const BOARD_LIST = { op: 'list' };
 
 const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
 
@@ -165,7 +175,7 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd) }))
+        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '' }))
     );
   }
 
@@ -187,8 +197,8 @@ export class HostTransport implements Transport {
     });
   }
 
-  async send(threadId: string, text: string): Promise<void> {
-    const message = { kind: 'ai-send', text, context: null, images: [], chat: threadId };
+  async send(threadId: string, text: string, attach?: Attach): Promise<void> {
+    const message = { kind: 'ai-send', text, context: attach?.context ?? null, images: [], chat: threadId, ...(attach?.files.length && { files: attach.files }) };
     if (!this.link.acks || !this.outbox) {
       this.link.send(message);
 
@@ -211,6 +221,42 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'ai-queue-remove', id: queuedId, chat: threadId });
   }
 
+  async editQueued(threadId: string, queuedId: string, text: string): Promise<void> {
+    this.link.send({ kind: 'ai-queue-edit', id: queuedId, text, chat: threadId });
+  }
+
+  subagents(onChange: (rows: Subagent[]) => void): Unsubscribe {
+    return this.link.listen((message) => message.kind === 'subagents' && onChange(subagentsOf(message.subagents ?? [])));
+  }
+
+  files(query: string): Promise<string[]> {
+    const request = nextRequest();
+
+    return this.ask({ kind: 'files-find', query, request }, (message) => (message.kind === 'files-found' && message.request === request ? message.files : undefined));
+  }
+
+  boards(): Promise<BoardRef[]> {
+    const id = ++requested;
+
+    return this.ask({ kind: 'boards', id, ask: BOARD_LIST }, (message) => (message.kind === 'boards-reply' && message.id === id ? (message.ok ? boardsOf(message.boards ?? []) : []) : undefined));
+  }
+
+  sessions(): Promise<Session[]> {
+    return this.ask({ kind: 'import-list' }, (message) => (message.kind === 'import-sessions' ? sessionsOf(message.rows) : undefined));
+  }
+
+  importSession(session: Session): Promise<Imported> {
+    const request = nextRequest();
+
+    return this.ask({ kind: 'import-session', source: session.source, id: session.id, picked: null, request }, (message): Imported | undefined => {
+      if (message.kind === 'import-result' && message.error) {
+        return { error: message.error };
+      }
+
+      return message.kind === 'ai-chat' && message.request === request && message.chat ? { chat: message.chat } : undefined;
+    });
+  }
+
   async retry(threadId: string): Promise<void> {
     this.link.send({ kind: 'ai-retry', chat: threadId });
   }
@@ -226,8 +272,8 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'setting', key: CHAT_DETAIL_KEY, value: level });
   }
 
-  start(text: string): Promise<string> {
-    return this.ask({ kind: 'ai-send', text, context: null, images: [], run: DEFAULT_AGENT }, (message) => (message.kind === 'ai-chat' && message.chat ? message.chat : undefined));
+  start(text: string, attach?: Attach): Promise<string> {
+    return this.ask({ kind: 'ai-send', text, context: attach?.context ?? null, images: [], run: DEFAULT_AGENT, ...(attach?.files.length && { files: attach.files }) }, (message) => (message.kind === 'ai-chat' && message.chat ? message.chat : undefined));
   }
 
   proposals(): Promise<Proposal[]> {

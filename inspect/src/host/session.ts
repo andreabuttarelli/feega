@@ -59,6 +59,8 @@ import { EDITOR_NOTICE, NoticeSurface, noticeOnce } from './telemetry-notice';
 import { AccountState, AgentAsk, BranchOutcome, FileShow, OpensIn, Gate, ImpactKind, LogsMode, Onboarding, OnboardingOutcome, OnboardingStep, PreviewState, ServerAction, SignInProvider, ServerState, Styling, ToHost, ToView, WebviewUsage, MessageOrigin, type Author, type Authored, type Sender, type TaskCard, type Blast, type ChangeRow, type TextChange, type Look, type FileDiff, type Impact, type DevStop,  type EditAsk, type ApplyAsk, type ImpactAsk, type ReadAsk, type HostMessage, type Pick, type Prefs, type ViewMessage, type ViewContext } from '../messages';
 import { SettingKey, StylingChoice } from '../settings';
 import { SignInEnd, signIn } from './sign-in';
+import { findFiles } from './find-files';
+import { cameFromPhone, phoneLimit } from './phone/phone-limits';
 import type { AppFilter } from './apps-view';
 import { addPlugin } from './add-plugin';
 import { currentIcon } from './icon-current';
@@ -2843,6 +2845,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       found.forEach((file) => file !== null && referenced.add(file));
       await post({ kind: ToView.FileRefs, resolved: Object.fromEntries(m.paths.map((path, at) => [path, found[at]])) });
     },
+    [ToHost.FilesFind]: async (m) => post({ kind: ToView.FilesFound, request: m.request ?? null, files: await findFiles(root, m.query) }),
     [ToHost.ArtifactGet]: async (m) => post({ kind: ToView.ArtifactData, file: m.file, artifact: referenced.has(m.file) ? await artifactFile(root, m.file) : null }),
     [ToHost.ShowFile]: async (m) => {
       const file = referenced.has(m.file) ? await referencedFile(root, m.file) : null;
@@ -2913,6 +2916,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   }
 
   platform.receive((message: Authored) => {
+    if (cameFromPhone(message) && phoneLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id) }) !== null) {
+      return;
+    }
     if (message.by && peerSignalled(message.by, message)) {
       return;
     }

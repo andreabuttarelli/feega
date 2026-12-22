@@ -60,7 +60,7 @@ describe('HostTransport', () => {
     expect(sent).toEqual([{ kind: 'ai-list' }]);
     hear({ kind: 'ai-chats', active: null, chats: [{ id: 'c1', agent: 'claude', slug: 'designer', cwd: '/Users/ada/code/feega-site', title: 'Cut clicks', updatedAt: 5, running: true }] });
 
-    expect(await pending).toEqual([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site' }]);
+    expect(await pending).toEqual([{ id: 'c1', agent: 'claude', title: 'Cut clicks', last: '', updatedAt: 5, running: true, project: 'feega-site', parent: null, waiting: false, queued: 0, cwd: '/Users/ada/code/feega-site' }]);
   });
 
   it('does not mistake the team agent for the project', async () => {
@@ -411,5 +411,80 @@ describe('everything the desktop thread shows', () => {
     await new HostTransport(link).setDetail('steps');
 
     expect(sent).toEqual([{ kind: 'setting', key: 'feegaInspect.chatDetail', value: 'steps' }]);
+  });
+});
+
+describe('what the composer asks of the host', () => {
+  it('edits a waiting message in its own chat', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).editQueued('c1', 'q1', 'better');
+
+    expect(sent).toEqual([{ kind: 'ai-queue-edit', id: 'q1', text: 'better', chat: 'c1' }]);
+  });
+
+  it('sends the context and the project files with the message', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).send('c1', 'look', { context: 'Page: Pricing (/pricing)', files: [{ name: 'a.ts', path: 'src/a.ts' }] });
+
+    expect(sent).toEqual([{ kind: 'ai-send', text: 'look', context: 'Page: Pricing (/pricing)', images: [], chat: 'c1', files: [{ name: 'a.ts', path: 'src/a.ts' }] }]);
+  });
+
+  it('sends no files field when there are none', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).send('c1', 'hi');
+
+    expect(sent[0]).not.toHaveProperty('files');
+  });
+
+  it('hears the subagents the host reports', () => {
+    const { link, hear } = fakeLink();
+    const seen: unknown[] = [];
+    new HostTransport(link).subagents((rows) => seen.push(rows));
+    hear({ kind: 'subagents', subagents: [{ id: 's', chat: 'c1', name: 'Explore', startedAt: 9, status: 'Starting' }] });
+
+    expect(seen).toEqual([[{ id: 's', chat: 'c1', name: 'Explore', startedAt: 9, status: 'Starting' }]]);
+  });
+
+  it('finds project files, and answers only its own request', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).files('pric');
+    const { request } = sent[0];
+    hear({ kind: 'files-found', request: 'someone-else', files: ['x'] });
+    hear({ kind: 'files-found', request, files: ['src/pricing.tsx'] });
+
+    expect(sent[0]).toMatchObject({ kind: 'files-find', query: 'pric' });
+    expect(await pending).toEqual(['src/pricing.tsx']);
+  });
+
+  it('asks for the list of boards and nothing else', async () => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).boards();
+    hear({ kind: 'boards-reply', id: sent[0].id, ok: true, boards: [{ id: 'b', title: 'B', items: [{ id: 'i', kind: 'text', content: 'hi', x: 1, y: 2, w: 3, h: 4 }] }] });
+
+    expect(sent[0].ask).toEqual({ op: 'list' });
+    expect(await pending).toEqual([{ id: 'b', title: 'B', items: [{ id: 'i', kind: 'text', name: undefined, content: 'hi', x: 1, y: 2, w: 3, h: 4 }] }]);
+  });
+
+  it('lists the sessions of this computer and imports one as a chat', async () => {
+    const { link, sent, hear } = fakeLink();
+    const transport = new HostTransport(link);
+    const listed = transport.sessions();
+    hear({ kind: 'import-sessions', rows: [{ source: 'claude-code', id: 's1', title: 'Fix it', at: 3, count: 4, agent: 'claude', resumable: true }] });
+    const [session] = await listed;
+    const imported = transport.importSession(session);
+    const { request } = sent[1];
+    hear({ kind: 'import-result', error: null });
+    hear({ kind: 'ai-chat', request, chat: 'new-chat', items: [] });
+
+    expect(sent[1]).toMatchObject({ kind: 'import-session', source: 'claude-code', id: 's1', picked: null });
+    expect(await imported).toEqual({ chat: 'new-chat' });
+  });
+
+  it('reports why an import failed', async () => {
+    const { link, hear } = fakeLink();
+    const imported = new HostTransport(link).importSession({ source: 'codex' as never, id: 'x', title: '', at: 0, count: 0, agent: 'codex' });
+    hear({ kind: 'import-result', error: 'That conversation was not found.' });
+
+    expect(await imported).toEqual({ error: 'That conversation was not found.' });
   });
 });

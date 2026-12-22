@@ -1,6 +1,6 @@
-import { X } from 'lucide-react-native';
+import { ChevronLeft, X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, face, font, radius, space } from '../theme';
 
@@ -11,18 +11,23 @@ export enum SheetSize {
 
 const HEIGHT: Record<SheetSize, `${number}%`> = { [SheetSize.Short]: '55%', [SheetSize.Tall]: '88%' };
 
-type Props = { title: string; onClose: () => void; size?: SheetSize; children: ReactNode };
+type Props = { title: string; onClose: () => void; onBack?: () => void; size?: SheetSize; children: ReactNode };
 
-export function Sheet({ title, onClose, size = SheetSize.Short, children }: Props) {
+export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children }: Props) {
   const { bottom } = useSafeAreaInsets();
 
   return (
     <Modal transparent animationType="slide" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
-      <View style={styles.root}>
+      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
         <View style={[styles.sheet, { maxHeight: HEIGHT[size], paddingBottom: Math.max(bottom, space.s4) }]}>
           <View style={styles.grabber} />
           <View style={styles.head}>
+            {onBack && (
+              <Pressable style={styles.close} onPress={onBack} accessibilityRole="button" accessibilityLabel="Back">
+                <ChevronLeft size={20} color={color.text2} />
+              </Pressable>
+            )}
             <Text style={styles.title} numberOfLines={1}>{title}</Text>
             <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
               <X size={18} color={color.text2} />
@@ -32,7 +37,7 @@ export function Sheet({ title, onClose, size = SheetSize.Short, children }: Prop
             {children}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

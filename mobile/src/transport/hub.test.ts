@@ -22,6 +22,12 @@ const fake = (threads: Thread[], proposals: Proposal[]) => {
     stop: async (id) => void calls.push(`stop:${id}`),
     unqueue: async (id, queued) => void calls.push(`unqueue:${id}:${queued}`),
     retry: async (id) => void calls.push(`retry:${id}`),
+    editQueued: async (id, queued, text) => void calls.push(`edit:${id}:${queued}:${text}`),
+    subagents: () => () => undefined,
+    files: async () => [],
+    boards: async () => [],
+    sessions: async () => [],
+    importSession: async () => ({ chat: 'imported' }),
     detail: () => () => undefined,
     setDetail: async (level) => void calls.push(`detail:${level}`)
   };
@@ -41,6 +47,12 @@ const failing: Transport = {
   stop: async () => undefined,
   unqueue: async () => undefined,
   retry: async () => undefined,
+  editQueued: async () => undefined,
+  subagents: () => () => undefined,
+  files: async () => [],
+  boards: async () => [],
+  sessions: async () => [],
+  importSession: async () => ({ chat: 'x' }),
   detail: () => () => undefined,
   setDetail: async () => undefined,
   decide: async () => undefined
@@ -186,5 +198,21 @@ describe('a computer linked to a project', () => {
 describe('projectNames', () => {
   it('lists each project once, in order of first appearance', () => {
     expect(projectNames([thread('a', 'site', 1), thread('b', 'shop', 2), thread('c', 'site', 3)], [proposal('p', 'blog')])).toEqual(['site', 'shop', 'blog']);
+  });
+});
+
+describe('Hub and the composer', () => {
+  it('edits a waiting message on the host that owns the chat', async () => {
+    const a = fake([], []);
+    await new Hub([{ id: 'a', label: 'A', transport: a.transport }]).editQueued('a|c1', 'q', 'new text');
+
+    expect(a.calls).toContain('edit:c1:q:new text');
+  });
+
+  it('names a delegated chat by its host', async () => {
+    const a = fake([{ ...thread('t', 'p', 1), parent: 'root' }], []);
+    const [row] = await new Hub([{ id: 'a', label: 'A', transport: a.transport }]).listThreads();
+
+    expect(row.parent).toBe('a|root');
   });
 });

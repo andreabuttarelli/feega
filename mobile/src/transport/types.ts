@@ -118,7 +118,24 @@ export type ThreadEvent =
   | { kind: EventKind.Queue; queue: Queued[] }
   | { kind: EventKind.Finished };
 
-export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean };
+export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string };
+
+export type Subagent = { id: string; chat: string; name: string; startedAt: number; status: string };
+
+export type Attach = { context: string | null; files: { name: string; path: string }[] };
+
+export type BoardItemRef = { id: string; kind: string; name?: string; content: string; x: number; y: number; w: number; h: number };
+
+export type BoardRef = { id: string; title: string; items: BoardItemRef[] };
+
+export enum SessionSource {
+  ClaudeCode = 'claude-code',
+  Codex = 'codex'
+}
+
+export type Imported = { chat: string } | { error: string };
+
+export type Session = { source: SessionSource; id: string; title: string; at: number; count: number; agent: string };
 
 export type Unsubscribe = () => void;
 
@@ -127,13 +144,19 @@ export interface Transport {
   listThreads(): Promise<Thread[]>;
   history(threadId: string): Promise<Item[]>;
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe;
-  send(threadId: string, text: string): Promise<void>;
-  start(text: string): Promise<string>;
+  send(threadId: string, text: string, attach?: Attach): Promise<void>;
+  start(text: string, attach?: Attach): Promise<string>;
   proposals(): Promise<Proposal[]>;
   decide(proposalId: string, verdict: Verdict): Promise<void>;
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
   stop(threadId: string): Promise<void>;
   unqueue(threadId: string, queuedId: string): Promise<void>;
+  editQueued(threadId: string, queuedId: string, text: string): Promise<void>;
+  subagents(onChange: (rows: Subagent[]) => void): Unsubscribe;
+  files(query: string): Promise<string[]>;
+  boards(): Promise<BoardRef[]>;
+  sessions(): Promise<Session[]>;
+  importSession(session: Session): Promise<Imported>;
   retry(threadId: string): Promise<void>;
   detail(onChange: (level: string) => void): Unsubscribe;
   setDetail(level: string): Promise<void>;
