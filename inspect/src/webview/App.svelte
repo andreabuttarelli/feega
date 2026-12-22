@@ -278,7 +278,7 @@ import { canvasSurface } from './canvas-surface';
   import BoardsBar from './BoardsBar.svelte';
   import BoardCanvas from './BoardCanvas.svelte';
   import { ItemKind, type Item } from '../../../packages/boards/src/model';
-  import { boardOf, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, revealItem, saveExport, setFrameSize } from './boards-state.svelte';
+  import { boardOf, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, revealItem, saveExport, setFrameSize } from './boards-state.svelte';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
   import { boardSummaryOf, frameShotUrlOf, insideTarget } from './board-frame';
@@ -357,6 +357,8 @@ import { canvasSurface } from './canvas-surface';
   import ComponentParams from './ComponentParams.svelte';
   import PageMenu from './PageMenu.svelte';
   import PageAddress from './PageAddress.svelte';
+  import AddToBoard from './AddToBoard.svelte';
+  import { captureView } from './board-capture';
   import { pageBarOf } from './params-bar';
   import { LIBRARY_DRAG_TYPE } from './library';
   import { agentContexts, askAgentContext, commentContext, commentPrompt, selectorOf, type AgentView } from './agent-context';
@@ -611,13 +613,26 @@ import { canvasSurface } from './canvas-surface';
     thanking = email !== null;
   };
 
+  const TOAST_ACTION_MS = 6000;
   let toast = $state<string | null>(null);
+  let toastAction = $state<{ label: string; run: () => void } | null>(null);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
-  function showToast(text: string) {
+  function showToast(text: string, action: { label: string; run: () => void } | null = null) {
     toast = text;
+    toastAction = action;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast = null), TOAST_MS);
+    toastTimer = setTimeout(() => (toast = null), action ? TOAST_ACTION_MS : TOAST_MS);
   }
+  $effect(() => {
+    const placed = boardToast.placed;
+    boardToast.placed = null;
+    placed && showToast(`Added to ${boardOf(placed.board)?.title ?? 'board'}`, { label: 'Open', run: () => openBoard(placed.board, placed.item) });
+  });
+  const viewOfPage = () => {
+    const frame = document.querySelector<HTMLIFrameElement>('[data-testid=pages-canvas] iframe.shown');
+
+    return captureView({ route: shownRoute, device: pageView.device, custom: pageView.custom, frame });
+  };
   let remoteWrite = $state<{ path: string; agent: string } | null>(null);
   let flowBroken = $state<BrokenNotice | null>(null);
   const undoRemoteWrite = () => {
@@ -4917,6 +4932,7 @@ import { canvasSurface } from './canvas-surface';
     </div>
     <div class="tb-right">
     <PeerAvatars {peers} me={selfAvatar(account.email)} onjump={jumpToPeer} />
+    {#if pageViewShown}<AddToBoard capture={viewOfPage} testid="page-add-to-board" />{/if}
     {#if pageViewShown}<button type="button" class="tb-play" title="Play the page (P)" data-testid="page-play" aria-label="Play" onclick={() => pageCommand.play++}><Play size={14} /></button>{/if}
     <ShareMenu bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
@@ -5074,7 +5090,7 @@ import { canvasSurface } from './canvas-surface';
         {#if tree.length}<PluginPopover x={open.x} y={open.y} plugin={open.plugin} id={open.popover} title={open.title} {tree} {palette} onsend={(plugin, id, control, value, live) => plugins.host.control(plugin, id, control, value, live)} onclose={() => (pluginPopover = null)} />{/if}
       {/if}
       {#if shown !== ViewKind.PagesCanvas}{@render addMenuView()}{/if}
-      {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" role="status"><span>{toast}</span><CloseButton onclose={() => (toast = null)} /></div>{/if}
+      {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" class:acts={toastAction !== null} role="status"><span>{toast}</span>{#if toastAction}<button type="button" class="toast-action" data-testid="toast-action" onclick={() => (toastAction?.run(), (toast = null))}>{toastAction.label}</button>{/if}<CloseButton onclose={() => (toast = null)} /></div>{/if}
       {#if starShown}<StarPrompt onstar={() => closeStar(true)} ondismiss={() => closeStar(false)} />{/if}
 
       {#if barClosed && picked}
@@ -6228,6 +6244,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   .toast {
+    visibility: visible;
     position: absolute;
     top: 12px;
     left: 50%;
@@ -6242,6 +6259,16 @@ import { canvasSurface } from './canvas-surface';
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .toast.acts {
+    z-index: 60;
+  }
+
+  .toast-action {
+    all: unset;
+    color: var(--ui-accent);
+    cursor: pointer;
   }
 
   .width-label {
