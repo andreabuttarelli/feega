@@ -661,6 +661,11 @@ import { canvasSurface } from './canvas-surface';
     boards.conflict = null;
     clash && showToast('This document changed elsewhere while you typed. Both versions are kept.', { label: 'Show', run: () => openBoard(clash.board, clash.item) });
   });
+  $effect(() => {
+    const kept = boards.kept;
+    boards.kept = 0;
+    kept && showToast(kept === 1 ? 'Left 1 item alone: someone else changed it.' : `Left ${kept} items alone: someone else changed them.`);
+  });
   const viewOfPage = () => {
     const frame = document.querySelector<HTMLIFrameElement>('[data-testid=pages-canvas] iframe.shown');
 

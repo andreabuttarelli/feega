@@ -5,7 +5,7 @@ import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
 import { serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
 import { ItemKind, nextSlot, type Board, type Box, type Item } from '../../../packages/boards/src/model';
 import { ToHost, type HostMessage, type Pick } from '../messages';
-import { cascade, diffItems, snapshots, type Snapshots } from './board-edit';
+import { cascade, createSteps, diffItems, type Reverted, type Steps } from './board-edit';
 import { forgetBoards, type BoardsAt } from './board-resume';
 import type { CanvasView } from './canvas-view';
 
@@ -15,12 +15,12 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0 });
 
 let send: Send = () => undefined;
 let counter = 0;
 const waiting = new Map<number, (reply: Reply) => void>();
-const history = new Map<string, Snapshots>();
+const history = new Map<string, Steps>();
 const placeTimers = new Map<string, Map<string, Box>>();
 const contentTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const contentBases = new Map<string, string>();
@@ -63,6 +63,7 @@ export async function refresh() {
   stale = false;
   const reply = await ask({ op: 'list' });
   if (reply.ok && reply.boards && !pending()) {
+    boards.list.forEach((one) => history.get(one.id)?.settle(copyItems(one)));
     boards.list = reply.boards;
     boards.frames = reply.frames ?? null;
     boards.loaded = true;
@@ -119,9 +120,9 @@ export function openData(kind: string, id: string) {
   linkNav.tick++;
 }
 
-const historyOf = (board: string): Snapshots => {
+const historyOf = (board: string): Steps => {
   if (!history.has(board)) {
-    history.set(board, snapshots());
+    history.set(board, createSteps());
   }
 
   return history.get(board)!;
@@ -130,8 +131,10 @@ const historyOf = (board: string): Snapshots => {
 const copyItems = (board: Board): Item[] => board.items.map((one) => ({ ...one }));
 
 function mutate(board: Board, change: () => void) {
-  historyOf(board.id).push(copyItems(board));
+  const steps = historyOf(board.id);
+  steps.begin(copyItems(board));
   change();
+  steps.settle(copyItems(board));
 }
 
 function flushPlacements(board: string) {
@@ -195,7 +198,7 @@ export function renameItem(boardId: string, id: string, name: string) {
 
 export function checkpoint(boardId: string) {
   const board = boardOf(boardId);
-  board && historyOf(boardId).push(copyItems(board));
+  board && historyOf(boardId).begin(copyItems(board));
 }
 
 export function writeContent(boardId: string, id: string, content: string) {
@@ -356,13 +359,14 @@ export function deleteBoard(id: string) {
   void ask({ op: 'delete', board: id });
 }
 
-function restore(board: Board, items: Item[] | null) {
-  if (!items) {
+function restore(board: Board, reverted: Reverted | null) {
+  if (!reverted) {
     return;
   }
-  const asks = diffItems(board.id, board.items, items);
-  board.items = items;
-  boards.selected = boards.selected.filter((id) => items.some((one) => one.id === id));
+  const asks = diffItems(board.id, board.items, reverted.items);
+  board.items = reverted.items;
+  boards.selected = boards.selected.filter((id) => reverted.items.some((one) => one.id === id));
+  boards.kept = reverted.kept.length;
   asks.forEach((one) => void ask(one));
 }
 
