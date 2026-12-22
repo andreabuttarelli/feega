@@ -141,7 +141,7 @@
   import { chatWindows } from './chat-windows.svelte';
   import { RailMark } from './chat-window-states';
   import type { Rect } from './window-geometry';
-  import { RoomPlan, rightYields, roomPlan } from './canvas-room';
+  import { RoomPlan, rightToggled, rightYields, roomPlan } from './canvas-room';
   import { viewContext } from './view-context';
   import { viewFacts } from './view-facts.svelte';
   import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RightPanel, SwitchMode, TopBar, ViewRole, WhereField, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
@@ -989,6 +989,7 @@ import { canvasSurface } from './canvas-surface';
     pickSwitch(SwitchMode.Flows);
   });
   let devStop = $state<DevStop | null>(null);
+  const devStopShown = $derived(shown === ViewKind.PagesCanvas && boardOf(boards.open) ? null : devStop);
   let thanking = $state(false);
   let savedEdits = $state(0);
   const emailDue = $derived(thanking || emailMoment({ asked: Boolean(notices?.notices.askEmail), edits: savedEdits, busy: editing || held !== null }));
@@ -1172,7 +1173,13 @@ import { canvasSurface } from './canvas-surface';
     }
   });
   let leftAutoClosed = $state(false);
-  const barYields = $derived(rightYields({ viewport: windowW, rail: RAIL_PX, left: leftClosed ? 0 : leftPx, right: barWantedPx, chat: wins.insets.left + wins.insets.right, leftOpen: !leftClosed, autoClosed: leftAutoClosed }));
+  let barHeld = $state(false);
+  const barYieldsNow = $derived(rightYields({ viewport: windowW, rail: RAIL_PX, left: leftClosed ? 0 : leftPx, right: barWantedPx, chat: wins.insets.left + wins.insets.right, leftOpen: !leftClosed, autoClosed: leftAutoClosed }));
+  const barYields = $derived(barYieldsNow && !barHeld);
+
+  $effect(() => {
+    barYieldsNow || (barHeld = false);
+  });
 
   $effect(() => {
     const plan = roomPlan({ viewport: windowW, rail: RAIL_PX, left: Math.max(leftWidth, BAR_MIN_PX), right: rightPx, chat: wins.insets.left + wins.insets.right, leftOpen: !leftClosed, autoClosed: untrack(() => leftAutoClosed) });
@@ -1620,6 +1627,7 @@ import { canvasSurface } from './canvas-surface';
   const barCompare = $derived(barCompareOf(treesState.view, treeActivity.latest));
   const mainTarget = $derived(barCompare.kind === BarCompare.Direct && barCompare.target.tree.current ? barCompare.target : null);
   const NARROW_BAR_PX = 480;
+  const TINY_BAR_PX = 400;
   const COMPARE_PROBE_MS = 250;
   let liveScrollY = 0;
   let scrollProbe: ((y: number) => void) | null = null;
@@ -1688,7 +1696,9 @@ import { canvasSurface } from './canvas-surface';
     target && void openCompare(target);
   }
 
-  const narrowBar = $derived(viewW - leftPx - barPx < NARROW_BAR_PX);
+  const stripRoom = $derived(viewW - leftPx - barPx - wins.insets.left - wins.insets.right);
+  const narrowBar = $derived(stripRoom < NARROW_BAR_PX);
+  const tinyBar = $derived(stripRoom < TINY_BAR_PX);
   const compareInMore = $derived(inBottom(BottomItem.Compare) && narrowBar && barCompare.kind !== BarCompare.Hidden);
   const othersLive = $derived(switchable(treesState.view).some((row) => !row.current && isLive(row, ai.chats)));
   const HMR_SETTLE_MS = 700;
@@ -3926,7 +3936,9 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function toggleBar() {
-    barClosed = !barClosed;
+    const next = rightToggled({ yielding: barYields, held: barHeld, closed: barClosed });
+    barHeld = next.held;
+    barClosed = next.closed;
     savePrefs();
   }
 
@@ -5091,7 +5103,7 @@ import { canvasSurface } from './canvas-surface';
   <ConnectorsButton />
 </ModeRail>
 <div class="win-gap" style:width="{wins.insets.left}px" aria-hidden="true"></div>
-<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
+<main bind:clientWidth={viewW} class:phone data-pane={pane} data-sheet={sheet} style={`--shift: ${shiftOf(pane)}vw; --row: ${rowPx}px; grid-template-columns: ${LEFT_COLUMN[row.left]()}px minmax(0, 1fr) ${rightPx}px; grid-template-rows: auto minmax(0, 1fr); --bar: ${barPx}px; --left: ${leftPx}px`} class:sizing={sizing || leftSizing || modeSwitching} class:bare class:slim-bar={slim} class:beside class:flows={shown === ViewKind.PagesCanvas} class:paged={shown === ViewKind.PagesCanvas && pageFocus !== null} data-server={server} data-mode={active} data-left={row.left} data-view={row.view} data-thumbing={thumbing ? '' : undefined} data-aside={row.rightAside ? 'on' : 'off'} class:preview={showPreview} class:variant={pageVariantView?.active != null}>
   <header class="toolbar" bind:clientHeight={toolbarH} data-testid="toolbar">
     <div class="tb-left">
     <SideToggle side={Side.Left} on={listed ? !cmsLeftClosed : !leftClosed} title={cms ? 'Collections' : dataMode ? 'Tables and views' : 'Layers (⇧⌘\\)'} label="Toggle sidebar" testid="left-toggle" onclick={() => ((listed ? (cmsLeftClosed = !cmsLeftClosed) : (leftClosed = !leftClosed)), savePrefs())} />
@@ -5141,7 +5153,7 @@ import { canvasSurface } from './canvas-surface';
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
     {#if !account.visitor}<PublishButton publish={publishing} oninfo={() => toHost({ kind: ToHost.PublishInfo })} ondeploy={(target) => request({ kind: ToHost.Publish, target }, [ToView.Publish], { done: (reply) => reply.kind === ToView.Publish && reply.running === null })} onagent={askAgentToHandoff} oncopy={copyPrompt} onopen={(url) => external.link(url)} />{/if}
-    {#if row.right !== RightPanel.None}<SideToggle side={Side.Right} on={cms ? showPreview : !barClosed} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} testid="bar-toggle" onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} />{/if}
+    {#if row.right !== RightPanel.None}<SideToggle side={Side.Right} on={cms ? showPreview : !barClosed && !barYields} disabled={cms && !canTogglePreview(cmsAt)} title={cms ? 'Preview' : 'Sidebar (⌘\\)'} testid="bar-toggle" onclick={() => (cms ? ((previewChoice = togglePreview(cmsAt, previewChoice)), savePrefs()) : toggleBar())} />{/if}
     </div>
   </header>
   <aside class="left" class:closed={listed ? cmsLeftClosed : leftClosed}>
@@ -5183,7 +5195,7 @@ import { canvasSurface } from './canvas-surface';
     </Tabs.Content>
     </Tabs.Root>
     {/if}
-    {#if notices || devStop}<NoticesStack whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} {devStop} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
+    {#if notices || devStopShown}<NoticesStack whatsNew={notices?.notices.whatsNew ?? null} update={notices?.notices.update ?? null} updateHow={notices?.updateHow ?? null} askEmail={emailDue} devStop={devStopShown} onserver={(action) => toHost({ kind: ToHost.Server, action })} onlink={(url) => external.link(url)} onemail={answerEmail} />{/if}
     {#if !leftClosed && !listed}<span class="edge-right" role="separator" aria-orientation="vertical" aria-label="Resize Layers" title="Drag to resize, double-click to reset" onpointerdown={(e) => ((e.currentTarget as HTMLElement).setPointerCapture(e.pointerId), (leftSizing = { x: e.clientX, width: leftPx }))} onpointermove={(e) => leftSizing && (leftWidth = leftSizing.width + (e.clientX - leftSizing.x))} onpointerup={() => leftSizing && ((leftSizing = null), (leftWidth = leftPx), savePrefs())} ondblclick={() => ((leftWidth = LEFT_DEFAULT_PX), savePrefs())}></span>{/if}
   </aside>
   <section class="view" class:docked={barDocked}>
@@ -5198,7 +5210,7 @@ import { canvasSurface } from './canvas-surface';
     {#snippet structureMenu()}
       {#if menu}<StructureMenu x={menu.x} y={menu.y} items={[...askItem(askDefs), ...contextMenuItems(menuFor(selection.refs.length, detachState(picked)), plugins.contextMenu, menu.where)]} onpick={pickMenu} onclose={() => (menu = null)} />{/if}
     {/snippet}
-    {#if shown === ViewKind.PagesCanvas && boardOf(boards.open)}{#key `${boards.open}|${boards.tick}`}<BoardCanvas pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} />{/key}{:else if shown === ViewKind.PagesCanvas && url}{#key project}<PagesCanvas bind:this={flowsCanvas} flash={canvasFlash} warm={warmRoute} focus={pageFocus} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
+    {#if shown === ViewKind.PagesCanvas && boardOf(boards.open)}{#key `${boards.open}|${boards.tick}`}<BoardCanvas pages={flowsPages.filter((page) => !page.dynamic && !isExternal(page.route) && !isInternalRoute(page.route)).map((page) => ({ route: page.route, label: page.route }))} changed={filesChanged} board={boardOf(boards.open)!} focus={boards.item} base={url || null} {picked} onpick={pickInBoard} onlit={litInBoard} onexport={exportFrame} onedit={editInCanvas} components={projectComponents} app={server} />{/key}{:else if shown === ViewKind.PagesCanvas && url}{#key project}<PagesCanvas bind:this={flowsCanvas} flash={canvasFlash} warm={warmRoute} focus={pageFocus} warnings={warningsOn} tool={mode} {proposals} synced={sign?.synced != null} account={flows.state.account} details={flowsDetails} onselect={pickedInFlows} onmenu={menuInFlows} onpick={pickedInCanvas} onspacing={editSpacing} onspacingpreview={previewSpacing} current={picked} layerHover={hover} onedit={editInCanvas} {editing} ondrop={(pick, done) => toHost(DROP_MESSAGES[done.kind](pick, done))} onframe={replayPreview} {swarmLink} swarm={swarmScenario} pageVariants={pageVariantView} onvariant={(id) => toHost({ kind: ToHost.PageVariantUse, id })} onnewvariant={(name, route) => toHost({ kind: ToHost.PageVariantNew, name, route })} restored={flowsView} onstate={saveFlowsView} cacheStamp={flowsCacheStamp} onsnaps={(entries) => toHost({ kind: ToHost.FlowsCacheSave, entries })} landOn={landing} threads={threadsOf(cloud.comments, false)} {activePin} commentsOn={cloud.enabled} onsnapcomment={sendSnapComment} onpin={openSnapPin} flows={flows.state.flows} analyzing={ai.state === AiState.Busy} notes={flows.state.notes} results={flows.state.results} marks={flowMarks} replaying={flows.state.replaying} onask={askAiAbout} hintDismissed={flowsHintDismissed} ondismisshint={() => ((flowsHintDismissed = true), savePrefs())} onrecord={recordFlow} onreplay={(slug) => flows.replay(slug)} onretake={(slug, step) => flows.retake(slug, step)} onbranch={(slug, step) => void branchFrom(slug, step)} onsignin={() => (signInAsked = true)} signinIcon={sign ? sign.icons[sign.defaultBrowser ?? sign.installed[0]] : undefined} onnotes={flows.setNotes} layout={flows.state.layout} layoutResets={layoutResets} onlayout={flows.setLayout} rows={flowsPages} base={url} onexample={chooseExample} onlinks={(paths) => (linked = linkedRoutes(linked, paths))} onopen={openFromCanvas} onadd={typedExample} oncomment={commentOnPage} onclose={closePages} changed={filesChanged} askAgent={hides(Part.Agent) || editing ? null : askAgentAboutSelection} appearance={bridge.appearance} appearanceKey={`${userScheme}|${themeName}`} voice={toHost} />{/key}{/if}
     {#snippet addMenuView()}
       {#if addMenu}<StructureMenu x={addMenu.x} y={addMenu.y} items={insertMenu({ canAdd: picked !== null, base: picked && picked.instances > 1 ? [ADD_LOOP_ITEM] : [], contributed: plugins.addMenu })} label="add" draggable={true} onpick={pickAdd} onclose={() => (addMenu = null)} />{/if}
     {/snippet}
@@ -5370,8 +5382,8 @@ import { canvasSurface } from './canvas-surface';
     <footer class="strip" class:docked={barDocked} class:over-compare={treesState.compare !== null} data-testid="strip">
       {#if inBottom(BottomItem.Talk)}<TalkButton tohost={toHost} />{/if}
       {#if inBottom(BottomItem.AskAgent) && !hides(Part.Agent)}<button type="button" class="wide" title="Ask your agent. With an element selected, it comes along." data-testid="ask-agent-bar" onclick={askAgentFromBar}><Sparkles size={13} /><span>Ask</span></button>{/if}
-      {#if inBottom(BottomItem.DesignSwitch)}<span class="sep" aria-hidden="true"></span>{/if}
-      {#if inBottom(BottomItem.DesignSwitch) && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
+      {#if inBottom(BottomItem.DesignSwitch) && !tinyBar}<span class="sep" aria-hidden="true"></span>{/if}
+      {#if inBottom(BottomItem.DesignSwitch) && !tinyBar && !hides(Part.DesignSwitch)}<ModeSwitch {mode} onmode={setMode} />{/if}
       {#if inBottom(BottomItem.Compare) && !narrowBar && barCompare.kind !== BarCompare.Hidden}<CompareButton entry={barCompare} open={treesState.compare !== null} component={selectedComponent !== undefined} oncomponent={compareSelected} onopen={(target) => void openCompare(target)} onclose={closeCompare} />{/if}
       {#if inBottom(BottomItem.Undo) || inBottom(BottomItem.Redo)}<span class="sep" aria-hidden="true"></span>{/if}
       {#if inBottom(BottomItem.Undo)}<button type="button" class="icon" title="Undo (⌘Z)" disabled={!canUndo} onclick={() => toHost({ kind: ToHost.Undo })}><Undo2 size={13} /></button>{/if}
@@ -5933,7 +5945,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   main.flows:not(.paged) .tb-center,
-  main.flows:not(.paged) .tb-right > :global(:not([data-testid='share-button'])) {
+  main.flows:not(.paged) .tb-right > :global(:not([data-testid='share-button']):not([data-testid='bar-toggle'])) {
     display: none;
   }
 
@@ -5985,7 +5997,7 @@ import { canvasSurface } from './canvas-surface';
 
   .tb-center {
     flex: 0 1 var(--toolbar-center-max);
-    min-width: auto;
+    min-width: 0;
   }
 
   .tb-flows {

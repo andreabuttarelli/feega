@@ -21,3 +21,14 @@ export function roomPlan(room: Room): RoomPlan {
 }
 
 export const rightYields = (room: Room): boolean => room.chat > 0 && canvasWith(room, room.left) < COMFORTABLE_CANVAS_PX;
+
+export type RightState = { yielding: boolean; held: boolean; closed: boolean };
+
+export function rightToggled({ yielding, held, closed }: RightState): { held: boolean; closed: boolean } {
+  if (yielding) {
+    return { held: true, closed: false };
+  }
+  const nowClosed = held ? true : !closed;
+
+  return { held: held && !nowClosed, closed: nowClosed };
+}

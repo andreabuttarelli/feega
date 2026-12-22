@@ -2344,3 +2344,12 @@ compare la pagina col testid dell'editor.
 ### The Send button ignored taps with the keyboard open in a Debug build
 
 **Signal:** in the simulator, Maestro taps on the orange Send button do nothing while the keyboard is up, though the "+" button beside it works and Send works with the keyboard closed. **Cause:** not the app: the Debug dev client draws a floating grey gear that swallows touches near the right edge, and it is absent from a release build. **Move:** drag the gear to a corner first (then Send by point lands, seen with a visible marker in the field), and do not change the composer.
+
+### A board in a stopped app goes white and every view says "Can't read"
+
+**Signal:** the dev server exits while a board is open; views turn white, the list shows red "Can't read" with no reason. **Cause:** tree reads and replays kept running against a dead page and failed three times, and the dev-server notice (logs and all) sat over the layers list. **Move:** while the app is not Running the board holds the last pictures, skips reads, and shows one line with Start; when it is steady again (2.5 s) the views reload and failed rows are retried. A flapping server in a test (killed in a loop) purges frame pictures on each recovery: space the kills.
+
+### The right bar gave way and nothing could open it
+
+**Signal:** docked chat at 1000 px, the right panel gone, the toggle pushed off the window or hidden on boards. **Cause:** the panel yielded without a manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
+

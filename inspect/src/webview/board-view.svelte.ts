@@ -6,7 +6,7 @@ import { BRIDGE_READY, RECORD, STEP, TREE, TREE_RESULT, ToHost, type LayerNode }
 import { toHost } from './host';
 import { Load, answered, unanswered, type ItemTree } from './board-tree';
 import { setViewTree, trees } from './board-tree.svelte';
-import { OUTDATED, REPLAYING, Phase, runOf, stepOf, viewOf, viewUrlOf, type Run } from './board-view';
+import { REPLAYING, Phase, runOf, stepOf, unreachable, viewOf, viewUrlOf, type Run } from './board-view';
 import { boardOf, checkpoint, writeContent } from './boards-state.svelte';
 import { insideFrameOf } from './board-inside';
 import { originOfFrame, replayOnFrame, shotOf } from './canvas-shot';
@@ -27,7 +27,32 @@ const SETTLED = new Set([Phase.Ready, Phase.Held, Phase.Failed, Phase.Outdated])
 
 const settle = (frame: HTMLIFrameElement) => replayOnFrame(frame, { kind: 'restore', scroll: 0, inner: [] }, PROBE_TIMEOUT_MS);
 
-export const views = $state({ runs: {} as Record<string, Run>, using: null as string | null, reload: {} as Record<string, number>, stale: null as { keys: string[] } | null, drafts: {} as Record<string, ViewStep[]> });
+export const views = $state({ runs: {} as Record<string, Run>, using: null as string | null, reload: {} as Record<string, number>, stale: null as { keys: string[] } | null, serverDown: false, drafts: {} as Record<string, ViewStep[]> });
+
+const RECOVERY_ROUNDS = 3;
+const RECOVERY_WAIT_MS = 4000;
+
+const failedIn = (board: Board): Item[] => board.items.filter((item) => item.kind === ItemKind.View && trees[board.id]?.[item.id]?.load === Load.Failed);
+
+export async function returned(board: Board, base: string | null) {
+  if (!views.serverDown) {
+    return;
+  }
+  views.serverDown = false;
+  for (const item of board.items) {
+    delete views.runs[item.id];
+    bump(item.id);
+  }
+  for (let round = 0; round < RECOVERY_ROUNDS; round++) {
+    await new Promise((done) => setTimeout(done, RECOVERY_WAIT_MS));
+    for (const item of failedIn(board)) {
+      await retryTree(board, item.id, base);
+    }
+    if (failedIn(board).length === 0) {
+      return;
+    }
+  }
+}
 
 export const remembered = $state<Record<string, ViewEntry>>({});
 
@@ -83,6 +108,9 @@ function heardTree(frame: HTMLIFrameElement): Promise<LayerNode[] | null> {
 }
 
 async function readTree(board: string, id: string, frame: HTMLIFrameElement) {
+  if (views.serverDown) {
+    return;
+  }
   const rows = await answered(() => heardTree(frame), TREE_ATTEMPTS);
   const next: ItemTree = rows ? { load: Load.Ready, rows, stamp: String(Date.now()), reason: '' } : unanswered(trees[board]?.[id]);
   setViewTree(board, id, next);
@@ -92,13 +120,13 @@ async function readTree(board: string, id: string, frame: HTMLIFrameElement) {
 
 export async function play(board: string, item: Item, frame: HTMLIFrameElement): Promise<void> {
   const state = viewOf(item);
-  if (!state) {
+  if (!state || views.serverDown) {
     return;
   }
   views.runs[item.id] = REPLAYING;
   const probe = await settle(frame);
   if (probe.error) {
-    views.runs[item.id] = OUTDATED;
+    views.runs[item.id] = unreachable(state);
     return;
   }
   const result = await replayView(state, driverOf(frame), approvedOf(item.id));
@@ -190,7 +218,7 @@ const rowsOf = (id: string, board: string): ItemTree | undefined => trees[board]
 async function background(board: string, item: Item, base: string, force: boolean): Promise<void> {
   const url = viewUrlOf(base, item);
   const mine = rowsOf(item.id, board);
-  if (!url || loading.has(item.id) || (!force && mine?.load === Load.Ready)) {
+  if (!url || views.serverDown || loading.has(item.id) || (!force && mine?.load === Load.Ready)) {
     return;
   }
   loading.add(item.id);
@@ -212,7 +240,7 @@ async function background(board: string, item: Item, base: string, force: boolea
       await settle(frame);
       await replayView(state, driverOf(frame), approvedOf(item.id));
       await readTree(board, item.id, frame);
-    } else {
+    } else if (!views.serverDown) {
       setViewTree(board, item.id, { load: Load.Failed, rows: mine?.rows ?? [], stamp: '', reason: 'The page did not load' });
     }
   } finally {

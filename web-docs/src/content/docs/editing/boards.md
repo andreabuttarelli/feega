@@ -127,4 +127,6 @@ Agents work on boards through the `feega_boards` tool, with no editor needed for
 - `component_add` puts a component on the board with its variants. `component_set` changes its variants or width.
 - `screenshot` opens a board, or one item, in the running editor and returns a picture of it. App views are drawn as they look in the editor, in their saved state.
 
+When the app stops while a board is open, the board says "The app isn't running." once, with **Start with Feega**. The views keep their last pictures and the layers keep their rows. When the app is back, they load again by themselves. With the chat docked in a narrow window the right bar gives way; the sidebar button in the top bar (or `⌘\`) opens it again.
+
 Items an agent adds show its name as the author, and the answer gives a link to each. In a chat, a link to a board or to one item opens that board, with the item selected.

@@ -5,6 +5,7 @@ import { StepKind, labelOf, type Flow } from '../host/flow-record';
 import { pageUrlOf } from './app-address';
 import { SIZES, Size } from './sizes';
 import type { StepEvent } from './page-bridge';
+import { ServerState } from '../messages';
 
 export enum Phase {
   Replaying = 'replaying',
@@ -70,6 +71,14 @@ export function runOf(result: Result, state: ViewState): Run {
   return result.outcome === Outcome.Held ? { phase: Phase.Held, index: result.index, label, held: result.held } : { phase: Phase.Failed, index: result.index, label, held: null };
 }
 
+export const unreachable = (state: ViewState): Run => (state.steps.length > 0 ? OUTDATED : READY);
+
+const STOPPED = new Set([Phase.Held, Phase.Failed, Phase.Outdated]);
+
+export type Holding = { run: Run | undefined; pictured: boolean; down: boolean };
+
+export const holdsPicture = ({ run, pictured, down }: Holding): boolean => run?.phase === Phase.Replaying || ((down || (run !== undefined && STOPPED.has(run.phase))) && pictured);
+
 const PLUGIN_NOTE = 'Update the Feega plugin to replay steps.';
 
 const HELD_WHY: Record<Held, string> = { [Held.Submit]: 'submits a form', [Held.Destructive]: 'changes or deletes data' };
@@ -101,3 +110,9 @@ export function viewFromFlow(flow: Pick<Flow, 'start' | 'steps'>, index: number,
 
   return { route: flow.start, device, scroll: { top: scrolled, inner: [] }, steps };
 }
+
+const APP_NOTES: Partial<Record<ServerState, string>> = { [ServerState.Stopped]: "The app isn't running.", [ServerState.Restarting]: 'The app is restarting.' };
+
+export const appNote = (state: ServerState): string | null => APP_NOTES[state] ?? null;
+
+export const appIsDown = (state: ServerState): boolean => appNote(state) !== null;
