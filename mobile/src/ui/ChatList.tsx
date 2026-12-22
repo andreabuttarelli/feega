@@ -6,11 +6,15 @@ import { color, face, space } from '../theme';
 import { useTransport } from '../transport/context';
 import { inProject } from '../transport/hub';
 import type { Thread } from '../transport/types';
+import { relativeTo } from '../state/project-path';
+import { ChatStatus, LABEL, statusOf } from '../state/status';
 import { whoOf } from '../state/who';
 import { Avatar } from './Avatar';
 import { ConnectPrompt } from './ConnectPrompt';
 import { StatusBanner } from './StatusBanner';
 import { useRoster } from './use-crew';
+
+const LIST_POLL_MS = 4000;
 
 export function ChatList({ selected, onPick }: { selected: string | null; onPick: (id: string) => void }) {
   const transport = useTransport();
@@ -19,7 +23,11 @@ export function ChatList({ selected, onPick }: { selected: string | null; onPick
   const { roster } = useRoster();
 
   useEffect(() => {
-    transport.listThreads().then(setAll);
+    const read = () => transport.listThreads().then(setAll, () => undefined);
+    read();
+    const timer = setInterval(read, LIST_POLL_MS);
+
+    return () => clearInterval(timer);
   }, [transport]);
 
   return (
@@ -31,6 +39,7 @@ export function ChatList({ selected, onPick }: { selected: string | null; onPick
       ItemSeparatorComponent={() => <View style={styles.sep} />}
       renderItem={({ item }) => {
         const who = whoOf(item, roster);
+        const status = statusOf({ running: item.running, waiting: item.waiting ?? false });
 
         return (
         <Pressable style={[styles.row, selected === item.id && styles.selected]} onPress={() => onPick(item.id)}>
@@ -40,7 +49,7 @@ export function ChatList({ selected, onPick }: { selected: string | null; onPick
               <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
               <Text style={styles.time}>{ageOf(item.updatedAt, Date.now())}</Text>
             </View>
-            <Text style={item.running ? styles.running : styles.last} numberOfLines={1}>{item.running ? 'working. ' : ''}{item.last}</Text>
+            <Text style={status === ChatStatus.Idle ? styles.last : styles.running} numberOfLines={1}>{status === ChatStatus.Idle ? '' : `${LABEL[status]}. `}{relativeTo(item.cwd, item.last)}</Text>
             <Text style={styles.meta}>{[who.name.toLowerCase(), item.project, item.offline ? 'offline' : ''].filter(Boolean).join(' · ')}</Text>
           </View>
         </Pressable>

@@ -41,7 +41,7 @@ export function withFirst(history: Item[], first: string | null): Item[] {
 export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
   switch (event.kind) {
     case EventKind.Said:
-      return [...items, { kind: ItemKind.User, text: event.text }];
+      return [...items, { kind: ItemKind.User, text: event.text, context: event.context ?? null }];
     case EventKind.Delta:
       return grown(items, ItemKind.Agent, event.text);
     case EventKind.Thinking:

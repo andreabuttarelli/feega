@@ -1,4 +1,5 @@
-import { CircleAlert, RotateCcw, ShieldQuestion } from 'lucide-react-native';
+import { CircleAlert, FileText, Globe, LayoutDashboard, MousePointer2, RotateCcw, ShieldQuestion, type LucideIcon } from 'lucide-react-native';
+import { SentKind, sentOf } from '../../state/sent';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ItemKind, type PermissionOption } from '../../transport/types';
 import { color, font, radius, space } from '../../theme';
@@ -8,10 +9,33 @@ import { ProposalCard } from '../ProposalCard';
 import { Thumb } from '../Thumb';
 import { useRow, type RowProps } from './env';
 
+const CHIP_ICON: Record<SentKind, LucideIcon> = {
+  [SentKind.File]: FileText,
+  [SentKind.Board]: LayoutDashboard,
+  [SentKind.Page]: Globe,
+  [SentKind.Element]: MousePointer2
+};
+
 export function UserRow({ item }: RowProps<ItemKind.User>) {
+  const { chips, text } = sentOf(item.text, item.context ?? null);
+
   return (
     <View style={styles.user}>
-      <Text style={styles.userText} selectable>{item.text}</Text>
+      {chips.length > 0 && (
+        <View style={styles.sentChips}>
+          {chips.map((chip, at) => {
+            const Icon = CHIP_ICON[chip.kind];
+
+            return (
+              <View key={at} style={styles.sentChip} accessibilityLabel={`Attached ${chip.kind} ${chip.label}`}>
+                <Icon size={12} color={color.text2} />
+                <Text style={styles.sentChipText} numberOfLines={1}>{chip.label}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+      {text !== '' && <Text style={styles.userText} selectable>{text}</Text>}
     </View>
   );
 }
@@ -82,6 +106,9 @@ export function PermissionRow({ item }: RowProps<ItemKind.Permission>) {
 
 const styles = StyleSheet.create({
   user: { alignSelf: 'flex-end', maxWidth: '90%', paddingVertical: space.s2, paddingHorizontal: space.s3, borderRadius: radius.md, backgroundColor: color.input },
+  sentChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
+  sentChip: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: 200, paddingVertical: 3, paddingHorizontal: space.s2, borderRadius: radius.full, backgroundColor: color.tile },
+  sentChipText: { color: color.text2, fontSize: font.xs },
   userText: { color: color.text, fontSize: font.body, lineHeight: 24 },
   note: { color: color.text3, fontSize: font.md, textAlign: 'center' },
   preview: { gap: 6, padding: space.s2, borderRadius: radius.md, borderWidth: 1, borderColor: color.divider, backgroundColor: color.input },

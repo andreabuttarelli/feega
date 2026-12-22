@@ -104,7 +104,7 @@ export type Picture = { uri: string } | { reason: string };
 export type Pictures = { before: Picture; after: Picture };
 
 export type Item =
-  | { kind: ItemKind.User; text: string }
+  | { kind: ItemKind.User; text: string; context?: string | null }
   | { kind: ItemKind.Agent; text: string }
   | { kind: ItemKind.Tool; tool: ToolStep }
   | { kind: ItemKind.Preview; preview: Preview }
@@ -117,7 +117,7 @@ export type Item =
   | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string };
 
 export type ThreadEvent =
-  | { kind: EventKind.Said; text: string }
+  | { kind: EventKind.Said; text: string; context?: string | null }
   | { kind: EventKind.Delta; text: string }
   | { kind: EventKind.Tool; tool: ToolStep }
   | { kind: EventKind.Preview; preview: Preview }

@@ -3,10 +3,10 @@ import type { Diff } from '../transport/types';
 import { MONO, color, font, radius, space } from '../theme';
 import { changedLines } from './diff-lines';
 
-export function DiffBlock({ diff }: { diff: Diff }) {
+export function DiffBlock({ diff, path = diff.path }: { diff: Diff; path?: string | null }) {
   return (
     <View style={styles.box}>
-      <Text style={styles.path} numberOfLines={1}>{diff.path}</Text>
+      {path !== null && <Text style={styles.path} numberOfLines={1}>{path}</Text>}
       {changedLines(diff).map((line, at) => (
         <Text key={at} style={[styles.line, line.added ? styles.added : styles.removed]} numberOfLines={1}>{line.added ? '+ ' : '- '}{line.text}</Text>
       ))}

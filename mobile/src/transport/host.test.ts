@@ -80,7 +80,7 @@ describe('HostTransport', () => {
     hear({ kind: 'ai-chat', chat: 'c1', request: 'request-1', items: [] });
     hear({ kind: 'ai-chat', chat: 'c1', request: open.request, items: [{ kind: 'user', text: 'hi' }] });
 
-    expect(await pending).toEqual([{ kind: 'user', text: 'hi' }]);
+    expect(await pending).toEqual([{ kind: 'user', text: 'hi', context: null }]);
   });
 
   it('opens a chat and maps its items', async () => {
@@ -102,7 +102,7 @@ describe('HostTransport', () => {
     });
 
     expect(await pending).toEqual([
-      { kind: ItemKind.User, text: 'hi' },
+      { kind: ItemKind.User, text: 'hi', context: null },
       { kind: ItemKind.Agent, text: 'hello' },
       { kind: ItemKind.Thought, text: 'hmm' },
       { kind: ItemKind.Tool, tool: { id: 't', title: 'Read a.ts', state: ToolState.Done, kind: 'read', diffs: [], command: null, parent: null } }

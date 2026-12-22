@@ -1,20 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { ChatStatus, LABEL } from '../state/status';
 import type { Thread } from '../transport/types';
 import { color, face, font } from '../theme';
 import { Avatar } from './Avatar';
 import { useWho } from './use-who';
 
-type Props = { id: string; thread: Thread | null; needsYou: boolean };
+type Props = { id: string; thread: Thread | null; status: ChatStatus };
 
-const stateOf = (thread: Thread, needsYou: boolean): string => {
-  if (needsYou) {
-    return 'needs you';
-  }
-
-  return thread.running ? 'working' : 'idle';
-};
-
-export function ThreadHeader({ id, thread, needsYou }: Props) {
+export function ThreadHeader({ id, thread, status }: Props) {
   const who = useWho(id, thread);
   if (!who) {
     return null;
@@ -29,7 +22,7 @@ export function ThreadHeader({ id, thread, needsYou }: Props) {
     );
   }
 
-  const state = stateOf(thread, needsYou);
+  const state = LABEL[status];
 
   return (
     <View style={styles.row} accessible accessibilityLabel={`${who.name}, ${thread.title}, ${state}`}>
@@ -37,7 +30,7 @@ export function ThreadHeader({ id, thread, needsYou }: Props) {
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>{thread.title || who.name}</Text>
         <Text style={styles.meta} numberOfLines={1}>
-          {thread.title ? `${who.name} · ` : ''}{thread.project} · <Text style={needsYou || thread.running ? styles.live : undefined}>{state}</Text>
+          {thread.title ? `${who.name} · ` : ''}{thread.project} · <Text style={status === ChatStatus.Idle ? undefined : styles.live}>{state}</Text>
         </Text>
       </View>
     </View>

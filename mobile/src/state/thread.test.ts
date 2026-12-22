@@ -7,7 +7,7 @@ const tool = (state: ToolState) => ({ id: 't1', title: 'Edit hero.tsx', state, k
 describe('applyEvent', () => {
   it('appends the user message', () => {
     const items = applyEvent([], { kind: EventKind.Said, text: 'cut the clicks' });
-    expect(items).toEqual([{ kind: ItemKind.User, text: 'cut the clicks' }]);
+    expect(items).toEqual([{ kind: ItemKind.User, text: 'cut the clicks', context: null }]);
   });
 
   it('grows the last agent message instead of adding a new one', () => {

@@ -9,13 +9,15 @@ import { attachOf, withChip, withoutChip, type Context } from '../state/context'
 import { useDraft } from '../state/draft-store';
 import { afterQueue, injected, type Pending } from '../state/pending';
 import { left, rowsOf, withSent } from '../state/queue';
-import { Reveal, revealOf } from '../state/keyboard-reveal';
+import { statusOf, type ChatStatus } from '../state/status';
+import { sentText } from '../state/sent';
 import { applyEvent, withFirst } from '../state/thread';
 import { useTransport } from '../transport/context';
 import type { Choice } from '../state/new-chat';
 import { EventKind, ItemKind, type Item, type Queued, type Subagent, type Thread } from '../transport/types';
 import { color, font, radius, space } from '../theme';
 import { AgentsSheet } from './AgentsSheet';
+import { AskCard, AskSize } from './AskCard';
 import { BackgroundLine } from './BackgroundLine';
 import { ChatBar } from './ChatBar';
 import { Composer } from './Composer';
@@ -37,11 +39,9 @@ const SENDING = 'Sending…';
 
 let lastChoice: string | null = null;
 
-const REVEAL_DELAY_MS = 120;
+type Props = { id: string; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
 
-type Props = { id: string; onThread?: (thread: Thread) => void; onNeedsYou?: (needsYou: boolean) => void };
-
-export function ThreadView({ id, onThread, onNeedsYou }: Props) {
+export function ThreadView({ id, onThread, onStatus }: Props) {
   const transport = useTransport();
   const [items, setItems] = useState<Item[]>([]);
   const [working, setWorking] = useState(false);
@@ -63,6 +63,8 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
   const [picking, setPicking] = useState(id === NEW_CHAT);
   const [managing, setManaging] = useState(false);
   const following = useRef(true);
+  const heard = useRef(false);
+  const [typing, setTyping] = useState(false);
   useEffect(() => {
     if (id === NEW_CHAT) {
       return;
@@ -73,15 +75,19 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     setPending([]);
     setChips([]);
     waiting.current = [];
+    heard.current = false;
     transport.listThreads().then((threads) => {
       const found = threads.find((t) => t.id === id);
-      found && (setInfo(found), onThread?.(found));
+      found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
     });
     transport.history(id).then((history) => setItems(withFirst(history, firstOf(id))));
 
     return transport.watch(id, (event) => {
-      event.kind === EventKind.Working && setWorking(event.working);
-      event.kind === EventKind.Finished && setWorking(false);
+      if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
+        heard.current = true;
+        setWorking(event.kind === EventKind.Working && event.working);
+      }
+
       if (event.kind === EventKind.Queue) {
         const gone = left(waiting.current, event.queue, removed.current);
         waiting.current = event.queue;
@@ -96,17 +102,8 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     });
   }, [transport, id]);
 
-  const needing = items.filter((item) => item.kind === ItemKind.Permission).length;
-  const keyboardOpen = useRef(false);
-
-  const reveal = () => {
-    const how = revealOf({ waiting: needing, keyboard: keyboardOpen.current });
-    how === Reveal.CloseKeyboardAndScroll && Keyboard.dismiss();
-    if (how !== Reveal.None) {
-      following.current = true;
-      setTimeout(() => list.current?.scrollToEnd({ animated: true }), REVEAL_DELAY_MS);
-    }
-  };
+  const asking = items.findLast((item) => item.kind === ItemKind.Permission);
+  const status = statusOf({ running: working, waiting: asking !== undefined });
 
   useEffect(() => transport.subagents(setSubagents), [transport]);
 
@@ -140,24 +137,21 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     return () => clearInterval(timer);
   }, [pending]);
 
-  useEffect(() => {
-    onNeedsYou?.(needing > 0);
-    reveal();
-  }, [needing]);
+  useEffect(() => onStatus?.(status), [status]);
 
   useEffect(() => {
-    const opening = Keyboard.addListener('keyboardDidShow', () => ((keyboardOpen.current = true), reveal()));
-    const closing = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => (keyboardOpen.current = false));
+    const opening = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
+    const closing = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
 
     return () => (opening.remove(), closing.remove());
-  }, [needing]);
+  }, []);
 
   const answer = (permission: string, option: string | null) => {
     setItems((current) => applyEvent(current, { kind: EventKind.Answered, id: permission }));
     transport.answer(id, permission, option);
   };
 
-  const rows = useMemo(() => shown(items, detail), [items, detail]);
+  const rows = useMemo(() => shown(items, detail).filter((row) => row.item.kind !== ItemKind.Permission), [items, detail]);
   const env = useMemo(
     () => ({ detail, lastKey: String(items.length - 1), answer, retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)), openChat: (chat: string) => router.push(`/thread/${chat}`) }),
     [detail, items.length, transport, id]
@@ -167,14 +161,15 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
     const attach = attachOf(chips);
     setChips([]);
     if (id === NEW_CHAT) {
-      setItems([{ kind: ItemKind.User, text }]);
+      const first = sentText(text, attach.files);
+      setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
       setWorking(true);
-      transport.start(text, target?.target, attach).then((created) => (rememberFirst(created, text), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
+      transport.start(text, target?.target, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
 
       return;
     }
 
-    working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text }));
+    working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context }));
     transport.send(id, text, attach).catch((error) => {
       setPending((current) => current.filter((one) => one.text !== text));
       setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) }));
@@ -216,6 +211,7 @@ export function ThreadView({ id, onThread, onNeedsYou }: Props) {
           contentInsetAdjustmentBehavior="automatic"
         />
       </RowContext.Provider>
+      {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} />}
       <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
       <BackgroundLine items={background} onOpen={(chat) => router.push(`/thread/${chat}`)} onStop={(chat) => transport.stop(chat)} />
       <Composer

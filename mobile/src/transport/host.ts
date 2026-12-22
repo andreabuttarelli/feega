@@ -67,7 +67,7 @@ const optionsOf = (options: Wire[]): PermissionOption[] => options.map((option) 
 const queueOf = (queue: Wire[]): Queued[] => queue.map((row) => ({ id: row.id, text: row.text, atNextStep: row.atNextStep }));
 
 const ITEM: Record<string, (item: Wire) => Item | null> = {
-  user: (item) => ({ kind: ItemKind.User, text: item.text }),
+  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null }),
   agent: (item) => ({ kind: ItemKind.Agent, text: item.text }),
   tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool) }),
   permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs) }),
