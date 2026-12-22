@@ -194,6 +194,8 @@
   import OnboardingDialog from './Onboarding.svelte';
   import ProfileAsk from './ProfileAsk.svelte';
   import WelcomeCard from './WelcomeCard.svelte';
+  import { isShown, shownAfter } from './board-area-shown';
+  import { boardOffer, postAsks } from './board-offer';
   import { openConnectors } from './connectors.svelte';
   import FollowAsk from './FollowAsk.svelte';
   import FollowPill from './FollowPill.svelte';
@@ -1616,14 +1618,17 @@ import { canvasSurface } from './canvas-surface';
   const GO: Record<WorkPlace, (point: AgentPoint) => void> = {
     [WorkPlace.Design]: ({ route: next }) => (active === SwitchMode.Design ? next && next !== shownRoute && go(next) : pickSwitch(SwitchMode.Design)),
     [WorkPlace.Flows]: () => pickSwitch(SwitchMode.Flows),
-    [WorkPlace.Board]: ({ id, item }) => (onBoardNow(id) ? item && revealItem(item) : id && showBoardItem(id, item)),
+    [WorkPlace.Board]: ({ id, item }) => (onBoardNow(id) ? item && revealHidden(id, item) : id && showBoardItem(id, boards.shown?.board === id ? undefined : item)),
     [WorkPlace.Data]: ({ id }) => (active !== SwitchMode.Data && pickSwitch(SwitchMode.Data), id && (loadData(), pickData({ kind: DataKind.Dashboard, id })))
   };
 
   const seedOf = (agent: string): string => whoIs(agent, roster.defs).seed;
   const goTo = (seen: Seen | null) => seen && !HERE[seen.place](seen.point) ? GO[seen.place](seen.point) : seen?.point.item && GO[seen.place](seen.point);
 
+  const revealHidden = (board: string | undefined, item: string) => isShown(boards.shown, board ?? '', boardOf(board ?? '')?.items.find((one) => one.id === item)) || revealItem(item);
+
   function heardPoint(point: AgentPoint) {
+    point.place === WorkPlace.Board && (boards.shown = shownAfter(boards.shown, point));
     const located = point.place !== undefined || point.route !== undefined || point.file !== undefined;
     spots.heard(located ? point : { ...follows.state.last[seedOf(point.agent)]?.point, ...point });
     const place = point.place ?? WorkPlace.Design;
@@ -4733,6 +4738,8 @@ import { canvasSurface } from './canvas-surface';
   let proposalContext = $state<string | null>(null);
   let pendingProposalEdit = $state<PendingProposalEdit | null>(null);
   const boardContext = $derived(boardUp ? boardContextOf(boardOf(boards.open)!, boards.selected, (item) => BOARD_VIEWS[item.kind].name(item)) : null);
+  const staticRoutes = $derived(listedPages.filter((page) => !page.dynamic).map((page) => page.route));
+  const chatOffer = $derived(proposalContext === null && boardContext !== null && boards.selected.length === 0 ? boardOffer(boardOf(boards.open ?? ''), staticRoutes) : null);
   const chatContext = $derived(proposalContext ?? boardContext ?? (shown === ViewKind.PagesCanvas && flowsContext !== null ? flowsContext : aiContext === null ? null : withImpact(aiContext, impact)));
 
   function clearProposalContext(reason: ContextClearReason) {
@@ -5842,11 +5849,11 @@ import { canvasSurface } from './canvas-surface';
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
   {/if}
   {#if slug === QUICK_ASK_SLUG}
-  <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} agent={setupAgent} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} />
+  <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} agent={setupAgent} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} asks={postAsks(staticRoutes)} onask={(text) => toChat((store) => aiDraft(text, store))} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} />
   <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
   {/if}
 {/snippet}
-<AreaBoundary><ChatWindows windows={wins} {opening} greeting={welcome.phase === WelcomePhase.New} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>
+<AreaBoundary><ChatWindows windows={wins} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>
 <WorktreeFrame oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
 </div>
 

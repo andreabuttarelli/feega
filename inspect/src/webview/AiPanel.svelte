@@ -59,6 +59,7 @@
   import { carriesFiles, intakesOfDrop, intakesOfFiles, type Intake } from './ai-intake';
   import FileIcon from '@lucide/svelte/icons/file';
   import Upload from '@lucide/svelte/icons/upload';
+  import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
   import { BLOCK_MESSAGES, shownBlock, CreditsAction, CreditsLevel, creditsOffersOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, placeholderOf, emptyLineOf, shortRole, rulesOff, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
@@ -84,7 +85,7 @@
   import { markdownParts, messageArtifacts } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -99,7 +100,7 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
+  let { offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
   let text = $state('');
   let dropped = $state<string | null>(null);
@@ -696,9 +697,9 @@
     {:else if !store.items.length}
       <div class="empty" data-testid="ai-empty">
         {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
-        <p>{emptyLineOf(askedName, chip ? context : null)}</p>
+        <p>{offer?.line ?? emptyLineOf(askedName, chip ? context : null)}</p>
         {#if ready}
-          <div class="suggestions">{#each SUGGESTIONS as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
+          <div class="suggestions">{#each offer?.asks ?? SUGGESTIONS as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
         {/if}
       </div>
     {/if}

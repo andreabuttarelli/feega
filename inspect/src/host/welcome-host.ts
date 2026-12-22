@@ -8,7 +8,7 @@ export type Inventory = { flows: Made[]; boards: Made[]; views: Made[] };
 
 export type SavedWelcome = Pick<Welcome, 'phase' | 'goals' | 'steps' | 'wish' | 'facts'> & { before: Inventory };
 
-export type SetupAsk = { goals: Goal[]; steps: Step[]; facts: Facts; wish: string };
+export type SetupAsk = { goals: Goal[]; steps: Step[]; facts: Facts; wish: string; why?: string };
 
 export type WelcomeDeps = {
   onboarding: OnboardingStore;
@@ -29,7 +29,8 @@ const EMPTY: Inventory = { flows: [], boards: [], views: [] };
 
 const CLOSED: Welcome = { ...FRESH, phase: Phase.Closed };
 
-const STARTED = 'On it. You can keep working while I do this.';
+const KEEP_WORKING = 'You can keep working while I do this.';
+const STARTED = `On it. ${KEEP_WORKING}`;
 const NOTHING_TO_WRITE = 'Nothing to set up for that. Your turn.';
 const LATER_ASKED = 'Later';
 const LATER_REPLY = 'Okay. Nothing was written. Ask me when you want it.';
@@ -53,6 +54,8 @@ export function outcomeOf(steps: Step[], before: Inventory, now: Inventory): Out
     { missing: {}, made: {} }
   );
 }
+
+const SURPRISE_ASKED = 'Surprise me';
 
 const typedOf = ({ goals, wish }: SetupAsk): string => [...goals.map((goal) => GOALS[goal].label), ...(wish.trim() ? [wish.trim()] : [])].join('. ');
 
@@ -126,7 +129,7 @@ export function welcomeHost(deps: WelcomeDeps) {
       await show({ ...FRESH, apps: current.apps, goals: ask.goals, phase: Phase.Ready });
       return;
     }
-    await deps.exchange(typedOf(ask), STARTED);
+    await (ask.why ? deps.exchange(SURPRISE_ASKED, `${ask.why} ${KEEP_WORKING}`) : deps.exchange(typedOf(ask), STARTED));
     await run(ask, await deps.inventory());
   }
 
