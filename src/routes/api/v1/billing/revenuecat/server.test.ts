@@ -53,7 +53,7 @@ describe('POST /api/v1/billing/revenuecat', () => {
     const res = await call(purchase, `Bearer ${SECRET}`);
 
     expect(res.status).toBe(200);
-    expect(grants).toEqual([{ orgId: ORG, credits: 1300, transactionId: 'tx-1', periodEnd: new Date(9_999_999_999_999) }]);
+    expect(grants).toMatchObject([{ orgId: ORG, credits: 1300, transactionId: 'tx-1', periodEnd: new Date(9_999_999_999_999) }]);
   });
 
   it('answers 400 to a body that is not a RevenueCat event', async () => {

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { NoChatsAction, noChats } from '../state/no-chats';
-import { color, face, space } from '../theme';
+import { color, face, font, leading, space } from '../theme';
 import { Button, ButtonLook } from './Button';
 
 const ACTION: Record<NoChatsAction, { label: string; route: '/thread/new' | '/connect' }> = {
@@ -24,5 +24,5 @@ export function ConnectPrompt() {
 
 const styles = StyleSheet.create({
   box: { gap: space.s4, padding: space.s6, alignItems: 'stretch' },
-  note: { color: color.text2, fontFamily: face.body, fontSize: 15, lineHeight: 22, textAlign: 'center' }
+  note: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b, textAlign: 'center' }
 });

@@ -1,0 +1,41 @@
+import { CardKind as Kind, type Preview, type SwipeCard } from '../../../packages/swipe-model/src';
+import { CardKind, ProposalState, type Proposal } from '../transport/types';
+
+const YES: Record<Kind, string> = {
+  [Kind.PageChange]: 'Put it live in the code',
+  [Kind.ContentChange]: 'Put it live in the code',
+  [Kind.AgentWork]: 'Bring it into your code',
+  [Kind.Problem]: 'Ask the agent to fix it',
+  [Kind.Offer]: 'Yes, go ahead',
+  [Kind.Outside]: 'Send'
+};
+
+const KIND_OF: Record<CardKind, Kind> = {
+  [CardKind.Proposal]: Kind.PageChange,
+  [CardKind.Run]: Kind.AgentWork
+};
+
+const WHY: Record<CardKind, string> = {
+  [CardKind.Proposal]: 'Your agent noticed this',
+  [CardKind.Run]: 'You asked for it'
+};
+
+const GROUP_OF: Record<CardKind, (proposal: Proposal) => string> = {
+  [CardKind.Proposal]: (proposal) => proposal.route,
+  [CardKind.Run]: (proposal) => proposal.agent
+};
+
+const PREVIEW_OF: Record<CardKind, (proposal: Proposal) => Preview> = {
+  [CardKind.Proposal]: (proposal) => ({ kind: Kind.PageChange, route: proposal.route, routes: [proposal.route], files: proposal.files }),
+  [CardKind.Run]: (proposal) => ({ kind: Kind.AgentWork, summary: proposal.note ?? proposal.summary, pages: [], files: proposal.files, checks: null })
+};
+
+export function cardOf(proposal: Proposal): SwipeCard {
+  const kind = KIND_OF[proposal.kind];
+
+  return { id: proposal.id, kind, agent: proposal.agent, title: proposal.title, why: WHY[proposal.kind], at: 0, groupKey: GROUP_OF[proposal.kind](proposal), yesLabel: YES[kind], preview: PREVIEW_OF[proposal.kind](proposal) };
+}
+
+const inView = (proposal: Proposal, project: string | null): boolean => proposal.kind === CardKind.Run || project === null || proposal.project === project;
+
+export const waiting = (rows: Proposal[], project: string | null): Proposal[] => rows.filter((row) => row.state === ProposalState.Ready && inView(row, project));

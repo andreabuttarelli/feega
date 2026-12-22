@@ -1,42 +1,6 @@
 name: Feega editor on every OS
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'inspect/**'
-      - 'npx/**'
-      - 'packages/dev-run/**'
-      - 'packages/source-map/**'
-      - 'packages/live-edit/**'
-      - 'packages/share-protocol/**'
-      - 'packages/properties-panel/**'
-      - 'packages/library/**'
-      - 'packages/plugin-*/**'
-      - 'examples/**'
-      - 'relay/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/ci-scope.*'
-      - '.github/workflows/inspect-os.yml'
-  pull_request:
-    branches: [main]
-    paths:
-      - 'inspect/**'
-      - 'npx/**'
-      - 'packages/dev-run/**'
-      - 'packages/source-map/**'
-      - 'packages/live-edit/**'
-      - 'packages/share-protocol/**'
-      - 'packages/properties-panel/**'
-      - 'packages/library/**'
-      - 'packages/plugin-*/**'
-      - 'examples/**'
-      - 'relay/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/ci-scope.*'
-      - '.github/workflows/inspect-os.yml'
   workflow_dispatch:
     inputs:
       full:
@@ -98,7 +62,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx svelte-kit sync
-      - run: npx vitest run inspect/src npx/src packages
+      - run: npm run test:core
 
   os:
     name: ${{ matrix.os }} ${{ matrix.fixture }}

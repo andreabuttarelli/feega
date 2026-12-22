@@ -1,7 +1,7 @@
 import { X } from 'lucide-react-native';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Photo } from '../state/photos';
-import { color, face, font, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 
 const TILE = 72;
 const REMOVE_TAP = 44;
@@ -47,10 +47,10 @@ const styles = StyleSheet.create({
   wrap: { gap: space.s1 },
   row: { gap: space.s2, paddingTop: REACH, paddingRight: REACH, paddingBottom: space.s1 },
   tile: { width: TILE, height: TILE },
-  look: { width: TILE, height: TILE, overflow: 'hidden', borderRadius: radius.group, backgroundColor: color.inputHover },
+  look: { width: TILE, height: TILE, overflow: 'hidden', borderRadius: radius.lg, backgroundColor: color.inputHover },
   image: { width: TILE, height: TILE },
   remove: { position: 'absolute', top: -REACH, right: -REACH, width: REMOVE_TAP, height: REMOVE_TAP, alignItems: 'center', justifyContent: 'center' },
   dot: { width: REMOVE_DOT, height: REMOVE_DOT, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.panel, borderWidth: 1, borderColor: color.lineStrong },
-  busy: { alignItems: 'center', justifyContent: 'center', borderRadius: radius.group, backgroundColor: color.inputHover },
-  notice: { color: color.text2, fontFamily: face.body, fontSize: font.md, lineHeight: 18 }
+  busy: { alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.inputHover },
+  notice: { color: color.text2, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m }
 });

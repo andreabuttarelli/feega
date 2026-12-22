@@ -91,6 +91,19 @@ describe('deleteMyAccount', () => {
     expect(sent).toEqual({ method: 'DELETE', body: '{"confirm":"DELETE"}', auth: 'Bearer jwt' });
   });
 
+  it('sends the Apple code when the person signed in with Apple', async () => {
+    let body = '';
+    const send = async (_url: string, init: { body?: string }) => {
+      body = init.body ?? '';
+
+      return { ok: true, status: 200, headers: new Headers(), json: async () => ({}) };
+    };
+
+    await deleteMyAccount({ base: 'https://oh.feega.app', token: 'jwt', send: send as never }, 'code-1');
+
+    expect(JSON.parse(body)).toEqual({ confirm: 'DELETE', appleCode: 'code-1' });
+  });
+
   it('tells apart an old sign-in, a team that needs a new owner and a failure', async () => {
     expect(await deleteMyAccount(api(403, {}).api)).toBe(Deletion.SignInAgain);
     expect(await deleteMyAccount(api(409, {}).api)).toBe(Deletion.NeedsNewOwner);

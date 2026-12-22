@@ -9,6 +9,7 @@
   import { Access, RECOMMENDED_PLAN_PRICE, Square, columnsOf, perThousand, squaresOf } from '$lib/credits-view';
   import type { AddOnView } from '$lib/server/ai-credits/addon-subscription';
   import { formatAmount, formatDay, formatTime } from './billing-format';
+  import { SeatsCase, seatsCaseOf } from '$lib/seats-line';
   import { Zone, clockOf } from '$lib/credits-clock';
   import { PRO_CREDITS_PER_EDITOR } from '$lib/pro-credits';
   const ACCESS_TEXT: Record<Exclude<Access, Access.Full>, string> = {
@@ -36,6 +37,9 @@
   const currency = $derived(credits.currency);
   const money = (amount: number) => formatAmount(Math.round(amount * 100) / 100, currency);
   const day = (iso: string | null) => formatDay(iso) ?? '';
+  const seats = $derived(seatsCaseOf({ paid: seatsPaid, editors }));
+  const SEATS_KEY: Record<SeatsCase, string> = { [SeatsCase.Free]: 'cpCloudFree', [SeatsCase.AllUsed]: 'cpSeatsAll', [SeatsCase.SomeFree]: 'cpSeatsSome', [SeatsCase.Short]: 'cpSeatsShort' };
+  const seatsText = $derived($_(`app.settings.billing.${SEATS_KEY[seats.kind]}`, { values: { ...seats, price: cloudPrice, credits: PRO_CREDITS_PER_EDITOR } }));
   const plan = $derived(credits.plan);
   const current = $derived(plan?.plan ?? null);
   const planCredits = $derived(current ? creditsOf(current, currency) : 0);
@@ -240,7 +244,7 @@
     <h2>{$_('app.settings.billing.cpTeam')}</h2>
     <div class="line">
       <span>{$_('app.settings.billing.cpCloud')}</span>
-      <span class="q m">{seatsPaid > 0 ? $_('app.settings.billing.cpCloudPaid', { values: { paid: seatsPaid, editors } }) : $_('app.settings.billing.cpCloudFree', { values: { price: cloudPrice, credits: PRO_CREDITS_PER_EDITOR } })}</span>
+      <span class="q m">{seatsText}</span>
       <button type="button" class="lk" onclick={onSeePlans} data-testid="billing-see-plans">{$_('app.settings.billing.cpSeePlans')}</button>
     </div>
     <div class="line">
@@ -269,7 +273,8 @@
   .cp {
     --bg: var(--sx-bg, #0b0b0b);
     --s1: #141414;
-    --s2: #1c1c1c;
+    --s2: #2f2f2f;
+    --s3: #3b3b3b;
     --ink: #f0eee9;
     --ink2: #a9a6a0;
     --ink3: #85827c;
@@ -294,6 +299,7 @@
   :global(:root[data-theme='light']) .cp {
     --s1: #f1efeb;
     --s2: #e8e5e0;
+    --s3: #dcd8d1;
     --ink: #141312;
     --ink2: #5c5953;
     --ink3: #74716a;
@@ -307,6 +313,7 @@
     :global(:root:not([data-theme='dark'])) .cp {
       --s1: #f1efeb;
       --s2: #e8e5e0;
+      --s3: #dcd8d1;
       --ink: #141312;
       --ink2: #5c5953;
       --ink3: #74716a;
@@ -578,6 +585,10 @@
     cursor: pointer;
   }
 
+  .b:hover:not(:disabled) {
+    background: var(--s3);
+  }
+
   .b.o {
     background: var(--or);
     color: #fff;
@@ -691,6 +702,10 @@
 
     .big {
       font-size: 84px;
+    }
+
+    .after {
+      margin-left: 0;
     }
 
     section {

@@ -64,7 +64,7 @@ test('a token close to expiry is refreshed before use and the new grant is kept'
   const { calls, send } = recorder([['access_token', { access_token: 'ghu_2', expires_in: 28800, refresh_token: 'ghr_2', refresh_token_expires_in: 100 }]]);
   const kept: Grant[] = [];
   const grant = { token: 'ghu_1', expiresAt: NOW + 1000, refreshToken: 'ghr_1', refreshExpiresAt: NOW + 99999999 };
-  const keeper = keeperOf({ grant, app: APP, send, now: () => NOW, onRenew: (g) => kept.push(g) });
+  const keeper = keeperOf({ grant, app: APP, send, now: () => NOW, onRenew: (g) => { kept.push(g); } });
 
   assert.equal(await keeper.current(), 'ghu_2');
   assert.deepEqual(calls[0].body, { client_id: 'abc', client_secret: 'shh', grant_type: 'refresh_token', refresh_token: 'ghr_1' });

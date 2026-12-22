@@ -5,6 +5,9 @@ A fix for a published version while `main` is ahead. The tags go on a branch cut
 ## What the workflows do
 
 - `release-vX.Y.Z` (`vscode-release.yml`) builds npx and the extension, runs `test` and `e2e`, then publishes npm, the Marketplace, Open VSX and the GitHub release. `desktop-vX.Y.Z` (`desktop-release.yml`) builds mac, Windows and Linux and overwrites the `desktop-latest` feed.
+- `release-vX.Y.Z` also starts the desktop build, as a draft `desktop-vX.Y.Z`. It goes public, and `desktop-latest` is fed, only when the extension run is green. A manual `desktop-vX.Y.Z` tag still publishes on its own. The extension run skips `test` when `ci.yml` is green on that sha.
+- The Apple speech helper is not built per release: `dictation-helper.yml` builds it on dev when its sources change, and the release downloads it, checked against `scripts/dictation-helper.pin`. Only if it is missing does a Mac run.
+- Every Mac job waits at most 4 minutes for `macos-latest` (probe job); after that all of them run on `macos-15-intel` and the run summary says so (`scripts/mac-runner.sh`). Workflow files are linted by `check:touched` with actionlint.
 - Both build the tagged commit and take the version from the tag: all four surfaces carry one version.
 - `ci.yml`, `deploy.yml` and `inspect-os.yml` run on `main` only. A tag push starts none of them.
 - The release job ends by dispatching `deploy.yml` for `feega-landing` on `main`. Not the app.

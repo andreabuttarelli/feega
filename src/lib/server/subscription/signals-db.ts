@@ -16,6 +16,7 @@ const SIGNALS_VIEW = 'billing_signals';
 const SENT_TABLE = 'billing_signals_sent';
 const UNIQUE_VIOLATION = '23505';
 const TRIAL_NOTICE_DAYS = 3;
+const YEARLY_INTERVAL = 'year';
 
 type Notice = { subject: string; text: string };
 
@@ -66,6 +67,15 @@ export function signalStore(db: Db): SignalStore {
   };
 }
 
+type ProPeriod = { endsAt: Date | null; yearly: boolean };
+
+async function proPeriod(db: Db, orgId: string): Promise<ProPeriod> {
+  const { data } = await client(db).from('billing_subscriptions').select('period_end, billing_interval').eq('org_id', orgId).maybeSingle();
+  const row = data as { period_end: string | null; billing_interval: string | null } | null;
+
+  return { endsAt: row?.period_end ? new Date(row.period_end) : null, yearly: row?.billing_interval === YEARLY_INTERVAL };
+}
+
 async function paidEditors(db: Db, orgId: string): Promise<number> {
   const { data } = await client(db).from('orgs').select('seats_paid').eq('id', orgId).maybeSingle();
 
@@ -89,9 +99,16 @@ export function signalEffects(db: Db, url: URL, grant: MonthlyGrant | null = nul
     [Signal.Revenue]: async (row) => {
       captureForOrg(row.org_id, ProductEvent.RevenueRecognized, { amount: row.amount, currency: row.currency ?? '', plan: null, invoice_id: row.ref });
 
-      if (grant) {
-        await grantProCredits(grant, { orgId: row.org_id, invoiceId: row.ref, editors: await paidEditors(db, row.org_id), nowMs: Date.now() });
+      if (!grant) {
+        return;
       }
+
+      const period = await proPeriod(db, row.org_id);
+      if (period.yearly) {
+        return;
+      }
+
+      await grantProCredits(grant, { orgId: row.org_id, invoiceId: row.ref, editors: await paidEditors(db, row.org_id), nowMs: Date.now(), subscriptionEndsAt: period.endsAt });
     }
   };
 }

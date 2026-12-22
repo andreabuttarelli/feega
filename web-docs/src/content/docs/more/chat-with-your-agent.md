@@ -17,6 +17,8 @@ Feega only looks, with what it already has: the page checks, the cached facts, n
 
 > Found 3 things on /pricing: CTA contrast low, mobile header overflows, two different blues. Fix them? About 40k tokens.
 
+In a new project the first of these messages waits until you have written to an agent. The same problem found more than once is said once, with the count.
+
 It is a normal chat message, with no card or permission prompt. Answer in plain words: `yes`, `sì`, `go`, `only the first`, `no`, `later`. A clear yes, no or later is read by Feega and costs nothing; anything else goes to the agent as a normal turn, with its own proposal attached, so it does what you named. After a yes the work stays within the stated budget and the agent warns you before it would go past it. After a no, or no answer, nothing runs.
 
 The estimate comes from your own history: the token counts of the agent's past routine runs and the usage of its chats. With no history it starts from a conservative number, and it says when the estimate is a large share of what is left of your daily token limit in `.feega/governance.json`.

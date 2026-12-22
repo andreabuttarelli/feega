@@ -1,8 +1,10 @@
+import * as Linking from 'expo-linking';
 import { Ellipsis } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChatDetail, DETAIL_RULES } from '../state/detail';
-import { color, font, radius, space } from '../theme';
+import { reportLink } from '../state/report-problem';
+import { color, font, leading, radius, space } from '../theme';
 import { Sheet } from './Sheet';
 import { useDetail } from './use-detail';
 
@@ -12,7 +14,7 @@ const HINT: Record<ChatDetail, string> = {
   [ChatDetail.Full]: 'Adds thoughts, commands and diffs.'
 };
 
-export function ThreadMenu() {
+export function ThreadMenu({ chat }: { chat: string | null }) {
   const [open, setOpen] = useState(false);
   const [level, choose] = useDetail();
 
@@ -31,6 +33,11 @@ export function ThreadMenu() {
             ))}
           </View>
           <Text style={styles.hint}>{HINT[level]} Shared with the editor on your computer.</Text>
+          {chat ? (
+            <Pressable style={styles.report} onPress={() => void Linking.openURL(reportLink(chat))} accessibilityRole="button" accessibilityLabel="Report a problem">
+              <Text style={styles.reportText}>Report a problem</Text>
+            </Pressable>
+          ) : null}
         </Sheet>
       )}
     </>
@@ -39,10 +46,12 @@ export function ThreadMenu() {
 
 const styles = StyleSheet.create({
   button: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.inputHover },
-  segments: { flexDirection: 'row', padding: 3, borderRadius: radius.lg, backgroundColor: color.panel },
-  segment: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md },
+  segments: { flexDirection: 'row', padding: space.s1, borderRadius: radius.lg, backgroundColor: color.panel },
+  segment: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   active: { backgroundColor: color.tile },
-  segmentText: { color: color.text2, fontSize: font.md },
+  segmentText: { color: color.text2, fontSize: font.label },
   activeText: { color: color.text, fontWeight: '600' },
-  hint: { color: color.text3, fontSize: font.md, lineHeight: 20, paddingBottom: space.s2 }
+  report: { height: 44, justifyContent: 'center' },
+  reportText: { color: color.text, fontSize: font.label, textDecorationLine: 'underline' },
+  hint: { color: color.text3, fontSize: font.label, lineHeight: leading.b, paddingBottom: space.s2 }
 });

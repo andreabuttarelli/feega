@@ -2,7 +2,7 @@ import { Pencil, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput } from 'react-native';
 import { MAX_TITLE, newTitle } from '../state/rename';
-import { color, face, font, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 import { Button, ButtonLook } from './Button';
 import { Sheet } from './Sheet';
 import { SheetGroup, SheetRow } from './SheetRow';
@@ -55,13 +55,13 @@ export function DeleteSheet({ title, failure, onDelete, onClose }: DeleteProps) 
       <Text style={styles.warning}>"{title}" is removed from this project on your computer. This cannot be undone.</Text>
       {failure ? <Text style={styles.failure}>{failure}</Text> : null}
       <Button label="Delete chat" onPress={onDelete} />
-      <Button label="Keep it" look={ButtonLook.Quiet} onPress={onClose} />
+      <Button label="Keep it" look={ButtonLook.Secondary} onPress={onClose} />
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
   input: { height: 48, paddingHorizontal: space.s3, borderRadius: radius.lg, backgroundColor: color.input, borderWidth: 1, borderColor: color.fieldBorder, color: color.text, fontFamily: face.body, fontSize: font.body },
-  warning: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 21 },
-  failure: { color: color.primary, fontFamily: face.body, fontSize: font.md }
+  warning: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
+  failure: { color: color.primary, fontFamily: face.body, fontSize: font.label }
 });

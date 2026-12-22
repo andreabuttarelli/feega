@@ -8,6 +8,7 @@ const ENV_FILE = '.env';
 const ENV_EXAMPLE = '.env.example';
 const BUDGET_MS = 120_000;
 const SOURCE_ROOTS = ['inspect/src', 'src', 'packages', 'npx/src', 'desktop/src', 'scripts'];
+const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 const SOURCE_FILE = /\.(ts|mjs|js|svelte)$/;
 const TEST_FILE = /\.test\.(ts|js)$/;
 const DOM_TEST_FILE = /\.dom\.test\.ts$/;
@@ -48,7 +49,7 @@ export function checkPlan(changed, graph) {
   const projects = new Set(changed.map(projectOf).filter(Boolean));
   const ordered = [...tests];
 
-  return { tests: ordered.filter((file) => !DOM_TEST_FILE.test(file)), dom: ordered.filter((file) => DOM_TEST_FILE.test(file)), projects: [...projects] };
+  return { tests: ordered.filter((file) => !DOM_TEST_FILE.test(file)), dom: ordered.filter((file) => DOM_TEST_FILE.test(file)), projects: [...projects], workflows: changed.filter((file) => WORKFLOW_FILE.test(file)) };
 }
 
 function walk(dir, out) {
@@ -141,6 +142,9 @@ async function main() {
   }
   if (plan.dom.length) {
     jobs.push(run('dom tests', 'npx', ['vitest', 'run', '--config', 'vitest.dom.config.ts', '--poolOptions.forks.maxForks=1', '--poolOptions.forks.minForks=1', ...plan.dom]));
+  }
+  if (plan.workflows.length) {
+    jobs.push(run('actionlint', 'actionlint', ['-shellcheck=', ...plan.workflows]));
   }
   const lent = plan.projects.length > 0 && !existsSync(ENV_FILE);
   if (lent) {

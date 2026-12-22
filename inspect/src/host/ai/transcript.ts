@@ -1,4 +1,4 @@
-import type { MessageOrigin, Sender, TaskCard } from '../../messages';
+import { MessageOrigin, type Sender, type TaskCard } from '../../messages';
 import { AgentEventKind, INTERRUPTED_LINE, ToolStatus, type AgentEvent, type ImageRef, type OptionView, type PlanEntryView, type ToolView } from './agent-session';
 
 export enum ItemKind {
@@ -45,7 +45,21 @@ const replaced = (items: Item[], same: (item: Item) => boolean, next: Item): Ite
 
 export const said = (items: Item[], text: string, context: string | null, images: ImageRef[] = [], by?: Sender): Item[] => [...items, { kind: ItemKind.User, text, context, images, ...by }];
 
+export const isWritten = (item: Item): boolean => item.kind === ItemKind.User && item.origin !== MessageOrigin.Feega && !item.setup && !item.imported;
+
 export const peerSaid = (items: Item[], from: PeerFrom, peer: PeerKind, text: string): Item[] => [...items, { kind: ItemKind.Peer, from, peer, text }];
+
+const RAW_ERROR = /\s*\bAPI Error: [\s\S]*$/;
+
+function withoutRaw(items: Item[]): Item[] {
+  const last = items.at(-1);
+  if (last?.kind !== ItemKind.Agent) {
+    return items;
+  }
+  const text = last.text.replace(RAW_ERROR, '');
+
+  return text === '' ? items.slice(0, -1) : [...items.slice(0, -1), { ...last, text }];
+}
 
 export const heard = (items: Item[], event: AgentEvent): Item[] => {
   switch (event.kind) {
@@ -71,7 +85,7 @@ export const heard = (items: Item[], event: AgentEvent): Item[] => {
         return items;
       }
 
-      return [...items, { kind: ItemKind.Error, text: event.reason }];
+      return [...(event.covers ? withoutRaw(items) : items), { kind: ItemKind.Error, text: event.reason }];
     }
     case AgentEventKind.Done:
       return event.reason === CANCELLED ? [...items, { kind: ItemKind.Note, text: STOPPED }] : items;

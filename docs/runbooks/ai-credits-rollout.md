@@ -15,6 +15,8 @@ Apply with `lock_timeout` and `statement_timeout` set; check `pg_stat_activity` 
 | 3 | `20261223120000_feega_monthly_credits.sql` | monthly and extra buckets, `org_credit_buckets` |
 | 4 | `20261223130000_feega_addon_subscriptions.sql` | `billing_addon_subscriptions` |
 | 5 | `20261223140000_feega_machine_charges.sql` | `charged_minutes`, `credits_out_at` on `cloud_sandboxes` |
+| 6 | `20261224100000_credits_by_period.sql` | `period_key` on grants; Pro credits are owed per billing period, not per invoice |
+| 7 | `20261224110000_store_credits_by_period.sql` | `grant_store_credits`: App Store upgrades grant the difference, renewals in full |
 
 Then `node scripts/schema-drift-check.mjs`.
 

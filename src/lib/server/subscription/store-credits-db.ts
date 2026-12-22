@@ -7,8 +7,8 @@ const WHOLE_REFUND = 1;
 
 export function storeCreditsPort(client: SupabaseClient): StoreCreditsPort {
   return {
-    grant: async ({ orgId, credits, transactionId, periodEnd }) => {
-      const { data, error } = await client.rpc('grant_monthly_credits', { _org_id: orgId, _credits: credits, _invoice_id: `${STORE_REF}${transactionId}`, _period_end: periodEnd.toISOString() });
+    grant: async ({ orgId, credits, transactionId, periodEnd, purchasedAt }) => {
+      const { data, error } = await client.rpc('grant_store_credits', { _org_id: orgId, _credits: credits, _transaction_id: transactionId, _period_end: periodEnd.toISOString(), _purchased_at: purchasedAt.toISOString() });
       if (error?.code === FOREIGN_KEY_VIOLATION) {
         return GrantResult.UnknownOrg;
       }

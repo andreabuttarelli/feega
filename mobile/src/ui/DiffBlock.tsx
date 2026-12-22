@@ -15,9 +15,9 @@ export function DiffBlock({ diff, path = diff.path }: { diff: Diff; path?: strin
 }
 
 const styles = StyleSheet.create({
-  box: { gap: 2, padding: space.s2, borderRadius: radius.md, backgroundColor: color.panel },
-  path: { color: color.text2, fontFamily: MONO, fontSize: font.xs, marginBottom: 2 },
-  line: { fontFamily: MONO, fontSize: font.xs },
+  box: { gap: space.s1, padding: space.s2, borderRadius: radius.sm, backgroundColor: color.panel },
+  path: { color: color.text2, fontFamily: MONO, fontSize: font.small, marginBottom: space.s1 },
+  line: { fontFamily: MONO, fontSize: font.small },
   added: { color: color.online },
   removed: { color: color.text3 }
 });

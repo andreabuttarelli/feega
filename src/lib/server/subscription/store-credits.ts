@@ -27,7 +27,7 @@ export enum GrantResult {
 }
 
 export type StoreCreditsPort = {
-  grant: (grant: { orgId: string; credits: number; transactionId: string; periodEnd: Date }) => Promise<GrantResult>;
+  grant: (grant: { orgId: string; credits: number; transactionId: string; periodEnd: Date; purchasedAt: Date }) => Promise<GrantResult>;
   revoke: (transactionId: string) => Promise<number>;
 };
 
@@ -47,6 +47,7 @@ const eventSchema = z.object({
       transaction_id: z.string().optional(),
       cancel_reason: z.string().optional(),
       expiration_at_ms: z.number().nullish(),
+      purchased_at_ms: z.number().nullish(),
       entitlement_ids: z.array(z.string()).nullish()
     })
     .passthrough()
@@ -74,7 +75,7 @@ async function granted(port: StoreCreditsPort, event: Event): Promise<StoreOutco
     return StoreOutcome.Ignored;
   }
 
-  return OUTCOME_OF_GRANT[await port.grant({ orgId, credits, transactionId: event.transaction_id, periodEnd })];
+  return OUTCOME_OF_GRANT[await port.grant({ orgId, credits, transactionId: event.transaction_id, periodEnd, purchasedAt: new Date(event.purchased_at_ms ?? Date.now()) })];
 }
 
 async function cancelled(port: StoreCreditsPort, event: Event): Promise<StoreOutcome> {

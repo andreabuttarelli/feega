@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
 import { Reach } from '../account';
 import { dash } from '../dashboard';
-import { face } from '../theme';
+import { face, font } from '../theme';
 import { ChatList } from './ChatList';
 import { Mark } from './Mark';
 import { ProjectSwitch, SwitchLook } from './ProjectSwitch';
@@ -74,5 +74,5 @@ const styles = StyleSheet.create({
   spacer: { flex: 1 },
   account: { flexDirection: 'row', alignItems: 'center', gap: dash.gap, height: dash.rowHeight, marginVertical: dash.brandMargin, marginHorizontal: dash.navPadX, paddingLeft: dash.facePadLeft, paddingRight: dash.rowPadX, borderRadius: dash.rowRadius },
   face: { width: dash.faceSize, height: dash.faceSize, borderRadius: dash.faceSize / 2, backgroundColor: dash.accent, alignItems: 'center', justifyContent: 'center' },
-  initial: { color: '#000', fontFamily: face.strong, fontSize: 12 }
+  initial: { color: '#000', fontFamily: face.strong, fontSize: font.small }
 });

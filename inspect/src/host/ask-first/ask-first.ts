@@ -1,6 +1,6 @@
 import type { Book, BookStore, Pending } from './book';
 import { Verdict, verdictOf } from './reply';
-import { COPY, startOf, type Offer, type Runners } from './starters';
+import { COPY, listed, startOf, type Offer, type Runners } from './starters';
 import { budgetNote, estimateTokens, tokensText } from './tokens';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,6 +36,7 @@ export type AskDeps = {
   notify?: (agent: string, text: string) => Promise<void>;
   run: Runners;
   mayStart?: (agent: string) => Promise<boolean>;
+  quiet?: () => boolean;
   now: () => number;
   newId: () => string;
 };
@@ -44,7 +45,7 @@ const untilKey = (agent: string, key: string): string => `${agent}\n${key}`;
 
 const live = (one: Pending, now: number): boolean => one.open && now - one.askedAt < OFFER_TTL_MS;
 
-const taskOf = (offer: Offer): string => ('text' in offer.payload ? offer.payload.text : offer.findings.map((one) => one.text).join(', '));
+const taskOf = (offer: Offer): string => ('text' in offer.payload ? offer.payload.text : listed(offer.findings));
 
 const briefOf = (offer: Pending): string =>
   [
@@ -72,7 +73,7 @@ export function askFirst(deps: AskDeps) {
   };
 
   async function delivering(): Promise<void> {
-    if (!deps.say) {
+    if (!deps.say || deps.quiet?.()) {
       return;
     }
     const book = await deps.book.load();
@@ -80,6 +81,7 @@ export function askFirst(deps: AskDeps) {
     for (const one of waiting) {
       if (await deps.say(one.agent, one.text)) {
         one.delivered = true;
+        one.askedAt = deps.now();
         void deps.notify?.(one.agent, one.text).catch(() => undefined);
       }
     }

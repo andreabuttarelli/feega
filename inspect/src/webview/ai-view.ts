@@ -27,16 +27,32 @@ export const statusOf = (state: AiState): Status => STATUS[state];
 
 const SELECTED_ITEM = /^- \S+ \(\w+\) "([^"]*)"/gm;
 
-function subjectOf(context: string | null): string {
+const SELECTION = /^Feega selection(: \d+ elements)?/;
+
+function subjectOf(context: string | null): string | null {
+  const selection = context?.match(SELECTION);
+  if (selection) {
+    return selection[1] ? 'these elements' : 'this element';
+  }
   if (!context?.startsWith(BOARD_CONTEXT_HEAD)) {
-    return 'this element';
+    return null;
   }
   const names = [...context.matchAll(SELECTED_ITEM)].map((one) => one[1]);
 
   return names.length === 1 ? names[0] : 'this board';
 }
 
-export const placeholderOf = (label: string | null, context: string | null = null): string => `Ask ${label ?? 'an agent'} about ${subjectOf(context)}…`;
+export function placeholderOf(name: string | null, context: string | null = null): string {
+  const subject = subjectOf(context);
+
+  return `Ask ${name ?? 'an agent'}${subject ? ` about ${subject}` : ''}…`;
+}
+
+const ROLE_BREAK = /[:,.]/;
+
+export const shortRole = (role: string): string => role.split(ROLE_BREAK)[0].trim();
+
+export const emptyLineOf = (name: string | null, context: string | null): string => `Ask ${name ?? 'an agent'} to change ${subjectOf(context) ?? 'your app'}.`;
 
 const AGENT_PREFERENCE: string[] = ['claude', 'codex', 'opencode', 'gemini', 'antigravity', 'cursor', 'copilot', 'kimi'];
 
@@ -104,7 +120,7 @@ const clockOf = (untilMs: number, nowMs: number): string => {
 const machinesNoticeOf = (credits: AiCredits, nowMs: number): { notice?: string } => {
   const until = credits.machinesStopAt ? Date.parse(credits.machinesStopAt) : Number.NaN;
 
-  return Number.isNaN(until) ? {} : { notice: `Your credits are out. Your machines stay on until ${clockOf(until, nowMs)}, then sleep once your work is safe.` };
+  return Number.isNaN(until) ? {} : { notice: `Your credits are out. Your machines stay on until ${clockOf(until, nowMs)}, then sleep once your work is safe. Your own computer and your own agents keep working.` };
 };
 
 export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.now()): CreditsLine {
@@ -120,6 +136,8 @@ export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.no
 
   return credits.balance <= LOW_CREDITS ? { text, buy: true, level: CreditsLevel.Low } : { text, buy: false, level: CreditsLevel.Plenty };
 }
+
+export const shownBlock = (block: SendBlock | null, machinesNotice: string | undefined): SendBlock | null => (block === SendBlock.OutOfCredits && machinesNotice ? null : block);
 
 export enum CreditsAction {
   TopUp = 'top-up',

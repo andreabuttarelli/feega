@@ -7,7 +7,6 @@ import { Gate, gateOf, landingOf } from '../src/gate';
 import { AppStateProvider, Phase, useApp } from '../src/app-state';
 import { BillingProvider } from '../src/purchases/billing';
 import { color } from '../src/theme';
-import { CloseButton } from '../src/ui/CloseButton';
 
 function Routes() {
   const { phase, onboarded, session, demo, connected, linked } = useApp();
@@ -18,25 +17,25 @@ function Routes() {
   const gate = gateOf({ onboarded, signedIn: session !== null, demo, paired: connected, machines: linked.length });
 
   return (
-    <Stack screenOptions={{ headerStyle: { backgroundColor: color.panel }, headerShadowVisible: false, headerTintColor: color.text, headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: color.backdrop } }}>
-      <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.panel } }}>
+      <Stack.Screen name="auth/callback" />
       <Stack.Protected guard={gate === Gate.Onboarding}>
-        <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+        <Stack.Screen name="onboarding" />
       </Stack.Protected>
       <Stack.Protected guard={gate === Gate.Start}>
-        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="login" />
       </Stack.Protected>
-      <Stack.Screen name="connect" options={{ headerShown: false }} />
+      <Stack.Screen name="connect" />
       <Stack.Protected guard={gate === Gate.App || gate === Gate.Pick}>
-        <Stack.Screen name="settings" options={{ title: 'Settings', headerTitleStyle: { fontFamily: 'BdoGrotesk-Semibold' } }} />
-        <Stack.Screen name="paywall" options={{ title: '', presentation: 'modal', headerLeft: () => <CloseButton /> }} />
-        <Stack.Screen name="delete-account" options={{ title: '' }} />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="delete-account" />
       </Stack.Protected>
       <Stack.Protected guard={gate === Gate.App} redirectTo={landingOf(gate)}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="thread/[id]" options={{ title: '' }} />
-        <Stack.Screen name="run/[id]" options={{ title: '' }} />
-        <Stack.Screen name="page" options={{ presentation: 'fullScreenModal', headerShown: false }} />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="thread/[id]" />
+        <Stack.Screen name="run/[id]" />
+        <Stack.Screen name="page" options={{ presentation: 'fullScreenModal' }} />
       </Stack.Protected>
     </Stack>
   );

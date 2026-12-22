@@ -14,7 +14,7 @@ const tables = () => ({
 const run = async (data: ReturnType<typeof tables>) => {
   const cancelAtPeriodEnd = vi.fn(async (_id: string) => CancelResult.Cancelled);
   const db = viewDb(data, () => ({ data: { status: 'deleted' }, error: null }));
-  const result = await deleteAccountWith({ db, removePrefix: async () => undefined, cancelAtPeriodEnd }, USER);
+  const result = await deleteAccountWith({ db, removePrefix: async () => undefined, cancelAtPeriodEnd, resumePlan: async () => undefined }, USER);
 
   return { result, cancelled: cancelAtPeriodEnd.mock.calls.map(([id]) => id) };
 };

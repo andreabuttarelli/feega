@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { Image, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Facing, Stage, flipped, stageOf, wordsOf } from '../state/camera';
-import { color, face, font, space } from '../theme';
+import { color, face, font, radius, space } from '../theme';
 import { Button, ButtonLook } from './Button';
 
 const SHUTTER = 72;
@@ -68,7 +68,7 @@ export function CameraScreen({ onUse, onClose }: Props) {
         {stage === Stage.Review && (
           <View style={[styles.review, { paddingBottom: bottom + space.s4 }]}>
             <View style={styles.choice}>
-              <Button label="Retake" look={ButtonLook.Quiet} onPress={() => setShot(null)} />
+              <Button label="Retake" look={ButtonLook.Secondary} onPress={() => setShot(null)} />
             </View>
             <View style={styles.choice}>
               <Button label="Use" onPress={use} />
@@ -82,7 +82,7 @@ export function CameraScreen({ onUse, onClose }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.panel },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.tile, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 44, height: 44, borderRadius: radius.full, backgroundColor: color.tile, alignItems: 'center', justifyContent: 'center' },
   close: { position: 'absolute', left: space.s4, zIndex: 1 },
   words: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingHorizontal: space.s6 },
   text: { color: color.text2, fontFamily: face.body, fontSize: font.body, textAlign: 'center' },

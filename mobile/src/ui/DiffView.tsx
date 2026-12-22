@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DiffLine, lineDiff } from '../state/diff';
 import type { Diff } from '../transport/types';
-import { MONO, color, font, radius, space } from '../theme';
+import { MONO, color, font, leading, radius, space } from '../theme';
 
 const MARK: Record<DiffLine, string> = { [DiffLine.Same]: '  ', [DiffLine.Removed]: '- ', [DiffLine.Added]: '+ ' };
 
@@ -31,12 +31,12 @@ export function DiffView({ diff }: { diff: Diff }) {
 }
 
 const styles = StyleSheet.create({
-  box: { overflow: 'hidden', borderRadius: radius.md, backgroundColor: color.panel },
+  box: { overflow: 'hidden', borderRadius: radius.sm, backgroundColor: color.panel },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingHorizontal: space.s3, paddingVertical: space.s2, borderBottomWidth: 1, borderBottomColor: color.divider },
-  path: { flex: 1, color: color.text2, fontFamily: MONO, fontSize: font.xs },
-  added: { color: color.accent, fontFamily: MONO, fontSize: font.xs },
-  removed: { color: color.statusInk, fontFamily: MONO, fontSize: font.xs },
-  line: { paddingHorizontal: space.s3, color: color.text3, fontFamily: MONO, fontSize: font.sm, lineHeight: 18 },
+  path: { flex: 1, color: color.text2, fontFamily: MONO, fontSize: font.small },
+  added: { color: color.accent, fontFamily: MONO, fontSize: font.small },
+  removed: { color: color.statusInk, fontFamily: MONO, fontSize: font.small },
+  line: { paddingHorizontal: space.s3, color: color.text3, fontFamily: MONO, fontSize: font.small, lineHeight: leading.m },
   addedLine: { color: color.text, backgroundColor: color.accentSoft },
   removedLine: { color: color.text, backgroundColor: color.statusBg }
 });

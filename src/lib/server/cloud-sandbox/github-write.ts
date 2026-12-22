@@ -13,8 +13,10 @@ enum Http {
 
 const API = 'https://api.github.com';
 const HEADERS = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'content-type': 'application/json' };
+const CREATES_ON = [GithubRefusal.NoWrite, GithubRefusal.Missing];
 const PROTECTED = /protect/i;
 const EXISTS = /already exists/i;
+const MISSING = /does not exist/i;
 const NOT_FAST_FORWARD = /fast forward/i;
 
 type Rule = { when: (status: number, message: string) => boolean; refusal: GithubRefusal };
@@ -23,6 +25,7 @@ const RULES: Rule[] = [
   { when: (_status, message) => PROTECTED.test(message), refusal: GithubRefusal.Protected },
   { when: (_status, message) => NOT_FAST_FORWARD.test(message), refusal: GithubRefusal.Moved },
   { when: (status, message) => status === Http.Unprocessable && EXISTS.test(message), refusal: GithubRefusal.Exists },
+  { when: (status, message) => status === Http.Unprocessable && MISSING.test(message), refusal: GithubRefusal.Missing },
   { when: (status) => status === Http.Forbidden || status === Http.NotFound, refusal: GithubRefusal.NoWrite }
 ];
 
@@ -55,7 +58,7 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
       try {
         await call('PATCH', `/repos/${repo}/git/${ref}`, { sha, force: true });
       } catch (error) {
-        if (!(error instanceof GithubRefused) || error.refusal !== GithubRefusal.NoWrite) {
+        if (!(error instanceof GithubRefused) || !CREATES_ON.includes(error.refusal)) {
           throw error;
         }
         await call('POST', `/repos/${repo}/git/refs`, { ref, sha });

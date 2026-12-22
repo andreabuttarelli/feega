@@ -197,6 +197,34 @@ describe('billing page, Feega credits', () => {
   });
 });
 
+describe('billing page, the Pro row and the headline', () => {
+  const plans = plansOf(AddOnKind.AiCredits);
+  const credits = { balance: 1234, monthly: 0, extra: 1234, aiUsed: 0, machineUsed: 0, monthlyEndsAt: null, currency: CreditCurrency.Eur, packs: topUpsIn(CreditCurrency.Eur), plans, plansOpen: true, plan: null };
+  const seats = (seatsPaid: number, editors: number) => html({ ...FREE, credits, seatsPaid, editors } as never);
+
+  it('says the headline sells machines too, and that your own computer stays free', () => {
+    const body = seats(0, 2);
+
+    expect(body).toContain('Run agents and machines on Feega credits');
+    expect(body).toContain('Your own computer or server stays free');
+  });
+
+  it('offers the 300 credits when nothing is paid', () => {
+    expect(seats(0, 2)).toContain('300 credits a month each');
+  });
+
+  it('says plainly how many seats are paid and in use, with the credits they bring', () => {
+    expect(seats(3, 3)).toContain('3 seats paid, all in use. Each brings 300 credits a month');
+    expect(seats(3, 2)).toContain('3 seats paid, 2 in use. Each brings 300 credits a month');
+    expect(seats(3, 0)).toContain('3 seats paid, 0 in use');
+    expect(seats(2, 5)).toContain('2 seats paid, 3 more can only read. Each brings 300 credits a month');
+  });
+
+  it('never says paid of editors', () => {
+    expect(seats(3, 2)).not.toContain('3 of 2');
+  });
+});
+
 describe('billing page, Free editor', () => {
   it('names the plan, offers the upgrade and the annual price with its saving', () => {
     const body = html(FREE);

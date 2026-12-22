@@ -45,7 +45,17 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     if (!orgId || !session) {
       setPlan(null);
       setPackages(null);
-      void store.closeStore();
+      store
+        .closeStore()
+        .then(store.openGuestStore)
+        .then(async (opened) => {
+          setMode(opened);
+          setPackages(opened === PurchaseMode.Unavailable ? [] : await store.packagesOnOffer().catch(() => []));
+        })
+        .catch(() => {
+          setMode(PurchaseMode.Unavailable);
+          setPackages([]);
+        });
       return;
     }
 
@@ -108,7 +118,7 @@ export function BillingProvider({ children }: { children: ReactNode }) {
     [run, settle]
   );
 
-  const view = paywallViewOf({ plan, mode, offered: packages ? packages.length : null });
+  const view = paywallViewOf({ plan, mode, offered: packages ? packages.length : null, signedIn: Boolean(orgId && session) });
   const value = useMemo(() => ({ view, plan, packages: packages ?? [], busy, note, buy, restore }), [view, plan, packages, busy, note, buy, restore]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

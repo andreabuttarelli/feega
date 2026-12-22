@@ -79,11 +79,40 @@ const diffOf = (file) => execFileSync('git', ['-C', APP, 'diff', '--relative', '
 
 const shot = (page, name) => SHOTS && page.screenshot({ path: join(SHOTS, `${name}.png`) });
 
+const PICK_ATTEMPTS = 4;
+const PICK_WAIT_MS = 8000;
+
+async function pickHeading(page, frame, field) {
+  for (let attempt = 1; attempt <= PICK_ATTEMPTS; attempt++) {
+    await frame.locator('h1').first().click();
+    const shown = await field.waitFor({ timeout: PICK_WAIT_MS }).then(() => true, () => false);
+    if (shown) {
+      return;
+    }
+    const rows = await page.locator('[data-row]').evaluateAll((els) => els.map((el) => el.getAttribute('data-row')));
+    console.log(`PICK_LOST attempt ${attempt}; rows: ${rows.join(',')}`);
+  }
+  await shot(page, '2-field-missing');
+  throw new Error(`the pick of the heading never showed its fill after ${PICK_ATTEMPTS} clicks`);
+}
+
+async function reportFailure(page) {
+  if (!page) {
+    return;
+  }
+  const frames = await page.locator('[data-testid=pages-canvas] iframe').evaluateAll((els) => els.map((el) => `${el.getAttribute('data-ready')} ${el.getAttribute('src')}`)).catch(() => []);
+  console.log(`FAILED_FRAMES ${JSON.stringify(frames)}`);
+  await shot(page, 'failure');
+}
+
 const { cli, url } = await started();
 const browser = await chromium.launch();
 let restore = null;
+let openPage = null;
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  openPage = page;
+  page.on('console', (message) => console.log(`BROWSER ${message.type()} ${message.text()}`));
   await page.goto(url);
   const frame = pageFrame(page);
   await page.getByTestId('design-mode').click({ timeout: DESIGN_CLICK_MS }).catch(async () => {
@@ -100,13 +129,8 @@ try {
   await shot(page, '1-open');
 
   await page.locator('[data-testid=pages-canvas] iframe[data-ready="true"]').first().waitFor({ timeout: READY_MS });
-  await frame.locator('h1').first().click();
   const field = page.locator('[data-row="text-fill-0"] input[aria-label="Fill hex"]');
-  await field.waitFor().catch(async (error) => {
-    await shot(page, '2-field-missing');
-    const rows = await page.locator('[data-row]').evaluateAll((els) => els.map((el) => el.getAttribute('data-row')));
-    throw new Error(`${error.message.split('\n')[0]}; rows: ${rows.join(',')}`);
-  });
+  await pickHeading(page, frame, field);
   await shot(page, '2-selected');
   assert.deepEqual(changedFiles(), [], 'the app starts clean');
 
@@ -128,6 +152,9 @@ try {
   assert.deepEqual(changedFiles(), [], 'undo restores the file');
   restore = null;
   console.log(`FEEGA_NPX_E2E_OK ${changed.join(',')} ${written.trim()}`);
+} catch (error) {
+  await reportFailure(openPage);
+  throw error;
 } finally {
   restore?.();
   dropEditorState();

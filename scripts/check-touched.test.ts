@@ -44,7 +44,13 @@ describe('what check:touched runs', () => {
     expect(plan.projects.sort()).toEqual(['inspect', 'root']);
   });
 
+  it('lints the workflow files that changed', () => {
+    const plan = checkPlan(['.github/workflows/vscode-release.yml', '.github/workflows/ci.yaml', '.github/CODEOWNERS', 'docs/a.yml'], graph);
+
+    expect(plan.workflows).toEqual(['.github/workflows/vscode-release.yml', '.github/workflows/ci.yaml']);
+  });
+
   it('ignores files that no test or type check reads', () => {
-    expect(checkPlan(['web-docs/a.md', 'README.md'], graph)).toEqual({ tests: [], dom: [], projects: [] });
+    expect(checkPlan(['web-docs/a.md', 'README.md'], graph)).toEqual({ tests: [], dom: [], projects: [], workflows: [] });
   });
 });

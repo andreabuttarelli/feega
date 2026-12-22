@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
-import { color, face, font, space } from '../theme';
+import { color, face, font, leading, space } from '../theme';
 import { Button, ButtonLook } from './Button';
 import { Spin } from './Spin';
 import { Load } from './use-load';
@@ -31,7 +31,7 @@ export function ListStates({ state, error, empty, emptyText, onRetry }: Props) {
     return (
       <View style={styles.box}>
         <Text style={styles.note}>{error || 'Could not load this.'}</Text>
-        <Button label="Try again" look={ButtonLook.Quiet} onPress={onRetry} />
+        <Button label="Try again" look={ButtonLook.Secondary} onPress={onRetry} />
       </View>
     );
   }
@@ -41,5 +41,5 @@ export function ListStates({ state, error, empty, emptyText, onRetry }: Props) {
 
 const styles = StyleSheet.create({
   box: { gap: space.s4, paddingVertical: space.s6, alignItems: 'center' },
-  note: { color: color.text3, fontFamily: face.body, fontSize: font.sub, lineHeight: 21, textAlign: 'center', paddingVertical: space.s6 }
+  note: { color: color.text3, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b, textAlign: 'center', paddingVertical: space.s6 }
 });

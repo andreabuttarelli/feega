@@ -41,6 +41,20 @@ describe('applyStoreEvent', () => {
     }
   });
 
+  it('a product change grants nothing: the renewal that follows carries the grant', async () => {
+    const { port, grants } = ports();
+
+    expect(await applyStoreEvent(port, event({ type: 'PRODUCT_CHANGE', new_product_id: 'app.feega.mobile.credits.l.monthly' }))).toBe(StoreOutcome.Ignored);
+    expect(grants).toHaveLength(0);
+  });
+
+  it('tells the ledger when the purchase happened, so an early renewal is an upgrade', async () => {
+    const { port, grants } = ports();
+    await applyStoreEvent(port, event({ purchased_at_ms: 1_700_000_000_000 }));
+
+    expect(grants[0]).toMatchObject({ purchasedAt: new Date(1_700_000_000_000) });
+  });
+
   it('a renewal event delivered twice grants once', async () => {
     const { port, grants } = ports();
 

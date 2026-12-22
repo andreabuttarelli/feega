@@ -18,11 +18,11 @@ if (openedInsideDashboard) {
   warmDashboardSettings(new URL(location.href));
 }
 
-export const load: LayoutLoad = async ({ depends }) => {
+export const load: LayoutLoad = async ({ depends, data }) => {
   const { shell } = await loadBootstrap(depends);
   if (shell.org.role === OrgRoleName.ContentEditor) {
     throw redirect(SEE_OTHER, STUDIO_PATH);
   }
 
-  return shell;
+  return { ...shell, emailUnproven: data.emailUnproven };
 };

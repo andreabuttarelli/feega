@@ -10,7 +10,7 @@ import { load } from './+layout';
 const run = async (role: string) => {
   bootstrap.role = role;
   try {
-    return await (load as any)({ depends: () => undefined });
+    return await (load as any)({ depends: () => undefined, data: { emailUnproven: false } });
   } catch (error) {
     return isRedirect(error) ? error.location : Promise.reject(error);
   }

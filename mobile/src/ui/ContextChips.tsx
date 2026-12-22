@@ -34,8 +34,8 @@ export function ContextChips({ chips, onRemove }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: { gap: 6, paddingBottom: 2 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, maxWidth: 220, paddingLeft: space.s2, borderRadius: radius.full, backgroundColor: color.inputHover },
-  label: { flexShrink: 1, color: color.text, fontFamily: face.body, fontSize: font.md },
+  row: { gap: space.s2, paddingBottom: space.s1 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: space.s2, height: 32, maxWidth: 220, paddingLeft: space.s2, borderRadius: radius.full, backgroundColor: color.inputHover },
+  label: { flexShrink: 1, color: color.text, fontFamily: face.body, fontSize: font.label },
   remove: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }
 });

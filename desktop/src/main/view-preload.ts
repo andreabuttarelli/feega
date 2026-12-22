@@ -1,7 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
+import { hearClicks } from './clicks-heard';
 import { Channel } from './types';
+
+hearClicks(window, { clicked: (click) => ipcRenderer.send(Channel.ClickHeard, click) });
 
 contextBridge.exposeInMainWorld('feegaDesktop', {
   pathOf: (file: File): string => webUtils.getPathForFile(file),

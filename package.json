@@ -14,6 +14,8 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:touched": "node scripts/check-touched.mjs",
     "typecheck:runtime": "node scripts/typecheck-runtime.mjs",
+    "test:core": "node scripts/test-core.mjs",
+    "test:all": "vitest run",
     "test:unit": "vitest run",
     "db:migrate": "node --env-file-if-exists=.env scripts/db-migrate.mjs",
     "test:stripe-grants": "node scripts/stripe-grants-harness.mjs",

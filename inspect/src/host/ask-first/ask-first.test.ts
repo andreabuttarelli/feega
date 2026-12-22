@@ -109,6 +109,54 @@ describe('a proposal instead of work', () => {
   });
 });
 
+describe('equal findings', () => {
+  const tap = (key: string): Finding => ({ key, text: 'tap target smaller than a finger', many: 'tap targets smaller than a finger', route: '/' });
+
+  it('are said once with their count', async () => {
+    const { ask, said } = setup();
+
+    await ask.propose(fixes([tap('a'), tap('b'), tap('c')]));
+
+    expect(said[0]!.text).toBe('Found 3 tap targets smaller than a finger on /. Fix them? About 30k tokens.');
+  });
+
+  it('leave room for the other kinds', async () => {
+    const { ask, said } = setup();
+
+    await ask.propose(fixes([tap('a'), tap('b'), finding('contrast', 'CTA contrast low', '/'), finding('blues', 'two different blues', '/'), finding('alt', 'image without a description', '/')]));
+
+    expect(said[0]!.text).toContain('Found 5 things on /: 2 tap targets smaller than a finger, CTA contrast low, two different blues and 1 more.');
+  });
+
+  it('are counted when they have no plural', async () => {
+    const { ask, said } = setup();
+
+    await ask.propose({ starter: Starter.Routine, agent: 'designer', findings: [finding('a', 'Routine Tidy is waiting'), finding('b', 'Routine Tidy is waiting')], payload: { id: 'tidy', event: { kind: TriggerKind.Manual } as never } });
+
+    expect(said[0]!.text).toContain('Routine Tidy is waiting (2 times).');
+  });
+});
+
+describe('a proposal before the person has written', () => {
+  it('waits, then is said once, and a yes given a day later still counts', async () => {
+    let quiet = true;
+    const { ask, said, notified, ran, later } = setup({ quiet: () => quiet });
+    await ask.propose(fixes(threeFindings));
+
+    expect(said).toEqual([]);
+    expect(notified).toEqual([]);
+
+    later(2 * DAY_MS);
+    quiet = false;
+    await ask.deliver();
+    await ask.deliver();
+    expect(said).toHaveLength(1);
+
+    await ask.heard('designer', 'yes');
+    expect(ran).toHaveLength(1);
+  });
+});
+
 describe('the same findings are not asked again', () => {
   it('skips findings asked within the cooldown', async () => {
     const { ask, said, later } = setup();

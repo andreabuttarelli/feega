@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ deleteAccount: vi.fn(), lastSignInAt: '' }));
+const mocks = vi.hoisted(() => ({ deleteAccount: vi.fn(), revoke: vi.fn(), lastSignInAt: '' }));
+
+vi.mock('$lib/server/account/apple-revoke-env', () => ({ revokeAppleSignIn: mocks.revoke }));
 
 vi.mock('$lib/server/api/bearer-page', () => ({ bearerOf: async () => ({ db: {}, user: { id: 'user-1', last_sign_in_at: mocks.lastSignInAt } }) }));
 vi.mock('$lib/server/account/account-server', async (original) => ({ ...(await original<object>()), deleteAccount: mocks.deleteAccount }));
@@ -22,6 +24,19 @@ describe('DELETE /api/v1/me/account', () => {
 
     expect(response.status).toBe(200);
     expect(mocks.deleteAccount).toHaveBeenCalledWith('user-1');
+  });
+
+  it('revokes the Apple sign-in with the code the app sent, after the deletion', async () => {
+    await call({ confirm: 'DELETE', appleCode: 'code-1' });
+
+    expect(mocks.revoke).toHaveBeenCalledWith('code-1');
+  });
+
+  it('still deletes when the app sends no Apple code', async () => {
+    const { response } = await call({ confirm: 'DELETE' });
+
+    expect(response.status).toBe(200);
+    expect(mocks.revoke).toHaveBeenCalledWith(null);
   });
 
   it('deletes nothing without the confirmation word', async () => {

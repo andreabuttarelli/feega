@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { openPage } from '../state/open-page';
-import { color, font, radius } from '../theme';
+import { color, font, radius, space } from '../theme';
 import { PageFrame } from './PageFrame';
 
 const DESKTOP_WIDTH = 1280;
@@ -31,6 +31,6 @@ export function Thumb({ url, title, label }: Props) {
 
 const styles = StyleSheet.create({
   wrap: { flex: 1 },
-  frame: { width: '100%', overflow: 'hidden', borderRadius: radius.md, borderWidth: 1, borderColor: color.fieldBorder, backgroundColor: color.thumb },
-  label: { color: color.text2, fontSize: font.xs, marginTop: 4 }
+  frame: { width: '100%', overflow: 'hidden', borderRadius: radius.sm, borderWidth: 1, borderColor: color.fieldBorder, backgroundColor: color.thumb },
+  label: { color: color.text2, fontSize: font.small, marginTop: space.s1 }
 });
