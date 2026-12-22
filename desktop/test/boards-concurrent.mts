@@ -85,7 +85,7 @@ try {
   const byText = (text: string) => p.locator('[data-testid=board-item]', { hasText: text }).first();
 
   console.log('=== A: Claude adds a doc and an app view while the user moves, edits and deletes');
-  const adding = claude('Using only the feega MCP tools: on the board "work" add a doc with the markdown "# Claude plan\\n- one" using feega_board_item_add, then add an app view of the route / on a phone using feega_board_view_add. Reply done.');
+  const adding = claude('Using only the feega_boards MCP tool: on the board "work" add a doc with the markdown "# Claude plan\\n- one" using action add, then add an app view of the route / on a phone using action add_view. Reply done.');
   const bravo = (await byText('Bravo').boundingBox())!;
   await p.mouse.move(bravo.x + 10, bravo.y + 10);
   await p.mouse.down();
@@ -115,7 +115,7 @@ try {
   await byText('first version').dblclick();
   await p.keyboard.press('Meta+a');
   await p.keyboard.type('# Notes\nmy typing starts', { delay: 30 });
-  const rewriting = claude('Using only the feega MCP tool feega_board_item_update: on board "work" set the content of item d1 to "# Notes\\nrewritten by Claude". Reply done.');
+  const rewriting = claude('Using only the feega_boards MCP tool, action update: on board "work" set the content of item d1 to "# Notes\\nrewritten by Claude". Reply done.');
   for (let i = 0; i < 80; i++) {
     await p.keyboard.type(' more', { delay: 120 });
   }
