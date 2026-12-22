@@ -48,6 +48,12 @@
     }
   });
 
+  function shownFromTop(node: HTMLElement) {
+    const frame = requestAnimationFrame(() => node.scrollIntoView({ block: 'start' }));
+
+    return { destroy: () => cancelAnimationFrame(frame) };
+  }
+
   const without = <T,>(list: T[], one: T): T[] => list.filter((each) => each !== one);
 
   function toggle(goal: Goal) {
@@ -135,7 +141,7 @@
     {/if}
   </section>
 {:else if !working && watched && (welcome.phase === Phase.Ready || welcome.phase === Phase.Partial)}
-  <section class="welcome" data-testid="welcome-end" aria-label="Your turn">
+  <section class="welcome" data-testid="welcome-end" aria-label="Your turn" use:shownFromTop>
     {#if missing}
       <p data-testid="welcome-missing">{missing}</p>
       <div class="choices"><button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>Finish</button></div>
@@ -182,6 +188,7 @@
     gap: 10px;
     min-width: 0;
     line-height: 1.5;
+    scroll-margin-top: 48px;
   }
 
   p {

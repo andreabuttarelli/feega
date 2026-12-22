@@ -695,7 +695,7 @@
     {/if}
     <ImportedTranscript items={store.items.filter((one) => 'imported' in one)} />
     {#each store.items as item, i (i)}
-      {#if 'imported' in item}
+      {#if 'imported' in item || (greeting && item.kind === ItemKind.Error)}
       {:else if item.kind === ItemKind.User && item.origin === MessageOrigin.Feega}
         {#if item.connect && opensAt(i) === i}{@render cards(item.connect)}{/if}
       {:else if item.kind === ItemKind.User}

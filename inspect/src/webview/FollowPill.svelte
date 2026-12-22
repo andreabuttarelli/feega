@@ -36,6 +36,7 @@
     bottom: 72px;
     left: 50%;
     z-index: 32;
+    pointer-events: auto;
     transform: translateX(-50%);
     display: inline-flex;
     align-items: center;

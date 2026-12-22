@@ -139,14 +139,15 @@ const counted = (count: number, one: string): string => `${count} ${count === 1 
 
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
 
-export function foundLine({ framework, pages, components }: Facts): string {
+export function foundLine({ framework, pages, components, running }: Facts): string {
   const parts = [pages.length && counted(pages.length, 'page'), components.length && counted(components.length, 'component')].filter(Boolean);
   const project = framework ? `${article(framework)} ${framework} project` : 'your project';
+  const asleep = running ? '' : ' It is not running yet.';
   if (parts.length === 0) {
-    return `I see ${project}, with no pages yet.`;
+    return `I see ${project}, with no pages yet.${asleep}`;
   }
 
-  return `I found ${project} with ${parts.join(' and ')}.`;
+  return `I found ${project} with ${parts.join(' and ')}.${asleep}`;
 }
 
 export const helloOf = (name: string): string => `Hi, I'm ${name}. In Feega you edit your running app by hand, or ask me, and the code changes with it.`;

@@ -182,6 +182,7 @@
   import ConnectorsButton from './ConnectorsButton.svelte';
   import { closeConnectors, connectors } from './connectors.svelte';
   import type { InviteResult, ProfileView } from '../host/onboarding-profile';
+  import type { SetupAsk } from '../host/welcome-host';
   import type { Team } from '../host/teams';
   import PluginBrowser from './PluginBrowser.svelte';
   import RevertDialog from './RevertDialog.svelte';
@@ -1542,17 +1543,15 @@ import { canvasSurface } from './canvas-surface';
     const first = welcome.phase !== next.phase && next.phase === WelcomePhase.New;
     welcomed ||= (welcome.phase === WelcomePhase.Ready || welcome.phase === WelcomePhase.Partial) && next.phase === WelcomePhase.Closed;
     welcome = next;
-    fixesHeld = next.phase === WelcomePhase.New || next.phase === WelcomePhase.Working;
+    fixesHeld = next.phase !== WelcomePhase.Closed;
     first && setTimeout(() => (factsDue = true), FACTS_WAIT_MS);
   }
 
-  let greeted = false;
   $effect(() => {
     const lead = roster.defs.find((def) => def.slug === QUICK_ASK_SLUG);
-    if (greeted || welcome.phase !== WelcomePhase.New || !prefsHeard || !lead) {
+    if (welcome.phase !== WelcomePhase.New || !(prefsHeard || factsDue) || !lead) {
       return;
     }
-    greeted = true;
     untrack(() => wins.open(lead));
   });
 
@@ -1600,6 +1599,11 @@ import { canvasSurface } from './canvas-surface';
     if (follows.state.mode === Following.On && !onBoardNow(board)) {
       showBoardItem(board, item ?? undefined);
     }
+  }
+
+  function startSetup(ask: SetupAsk) {
+    toHost({ kind: ToHost.WelcomeStart, ask });
+    ask.steps.length === 0 && pickSwitch(SwitchMode.Design);
   }
 
   function followAgent(agent: string) {
@@ -5686,7 +5690,7 @@ import { canvasSurface } from './canvas-surface';
   {:else if row.centre === Centre.Data}
     <div class="agents-main" data-testid="data-main">
       {#if dataGone}<p class="data-gone" data-testid="data-gone" role="status">This {dataAt?.kind === DataKind.Table ? 'table' : 'view'} was removed elsewhere. What you see is its last state.</p>{/if}
-      {@render followPill()}
+      <div class="pill-layer">{@render followPill()}</div>
       <DataCursors open={dataAt?.id ?? null} drawn={dataAt !== null && dashboardResults[dataAt.id] !== undefined} />
       {#if dataAt?.kind === DataKind.Dashboard}
         {#if dashboardResults[dataAt.id] && hasNoRows(dashboardResults[dataAt.id])}
@@ -5722,7 +5726,7 @@ import { canvasSurface } from './canvas-surface';
     <FollowAsk onfollow={() => followAgent(slug!)} onalone={() => (follows.state = trail.declined(follows.state))} />
   {/if}
   {#if slug === QUICK_ASK_SLUG}
-  <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} provider={providerLabel} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={(ask) => toHost({ kind: ToHost.WelcomeStart, ask })} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} />
+  <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} provider={providerLabel} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} />
   <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
   {/if}
 {/snippet}
@@ -5879,6 +5883,13 @@ import { canvasSurface } from './canvas-surface';
     width: 100%;
     flex: 1 1 0;
     min-height: 0;
+  }
+
+  .agents-main > .pill-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 32;
   }
 
   main[data-left='none'] > .view {

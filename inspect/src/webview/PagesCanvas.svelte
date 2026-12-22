@@ -681,7 +681,11 @@
 
   function followCursor() {
     const led = follows.state.mode === Following.On ? agentCursors.find((cursor) => cursor.seed === follows.state.agent) : undefined;
-    led && shell?.follow(led.point, SWARM_ZOOM);
+    if (!led) {
+      return;
+    }
+    const flow = recorded.rows.find((row) => row.slug === follows.state.last[led.seed]?.point.id);
+    flow ? shell?.focusOn(flow) : shell?.follow(led.point, SWARM_ZOOM);
   }
 
   $effect(() => {
