@@ -1,6 +1,8 @@
-import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
+import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
+import { pageShot, pageShotAskOf, pageSnap, pageSnapAskOf } from './page-shot';
+import { savePng } from './save-png';
 import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
@@ -12,6 +14,7 @@ import { desktopReport, fileNudgeRecords } from './desktop-report';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { SettingKey } from '../../../inspect/src/settings';
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, parse, resolve } from 'node:path';
 import { accountStore } from './account';
@@ -24,9 +27,8 @@ import { SCHEME, acceptDeepLink, linkOfArgv, openRequestOf, type OpenRequest } f
 import { acpAgents } from '../../../inspect/src/host/ai/acp-agents';
 import { machineEnv } from '../../../inspect/src/host/agents';
 import { LINKS } from './links';
-import { onboardingUrlAllowed } from './onboarding-links';
+import { shellUrlAllowed } from './shell-links';
 import type { SignInProvider } from '../../../inspect/src/messages';
-import { finishOnboarding } from './onboarding-done';
 import { fileOnboardingStore } from '../../../inspect/src/host/onboarding';
 import { installMenu } from './menu';
 import { applyLayerBorders, startDiagnostics } from './diagnostics';
@@ -37,13 +39,15 @@ import { inviteWanted, settingsStore } from './store';
 import type { SettingValue } from '../../../inspect/src/settings';
 import { tabHost } from './tabs';
 import { reopenPlan } from './last-session';
-import { firstLaunchWanted } from './chat-onboarding';
+import { keepOriginsApart } from './agent-cluster';
+import { firstLaunchWanted } from './first-project';
 import { Launch, launchCandidates, launchPlan } from './first-launch';
 import { diskTree } from './app-tree';
 import { MENU_HASH, MenuState, menuLayer } from './menu-layer';
 import { CheckMode, updateController } from './updates/controller';
 import pkg from '../../package.json';
 import { platformRow } from './platform';
+import { syncFullScreen } from './full-screen-sync';
 import type { TeamDetail } from './team-api';
 import { Channel, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, type Link, type NodeState, type Preferences, type ProjectState, type ShellState, type ViewInfo } from './types';
 import { readLoginPath, runShell } from './login-path';
@@ -65,6 +69,9 @@ const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
 const FAILURE_LINES = 3;
 const TRAY_ICON_SIZE = 18;
+const RELOAD_CHOICE = 0;
+const WAIT_CHOICE = 1;
+const LAYER_CHECK_MS = 3000;
 const PROPOSAL_POLL_MS = 5000;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
@@ -72,7 +79,7 @@ const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
 
 app.setName(APP_NAME);
 applyLayerBorders(process.env);
-const toggleTrace = startDiagnostics();
+const { log, toggleTrace } = startDiagnostics();
 
 const ownsInstance = app.requestSingleInstanceLock();
 if (!ownsInstance) {
@@ -103,6 +110,7 @@ app.on('second-instance', (_event, argv) => {
 app.setAboutPanelOptions({ applicationName: APP_NAME, applicationVersion: pkg.version, copyright: 'Copyright 2026 Feega', website: WEBSITE, iconPath: ICON_PATH });
 
 app.whenReady().then(() => {
+  process.env.FEEGA_ORIGINS_TOGETHER || keepOriginsApart(session.defaultSession);
   nativeTheme.themeSource = 'dark';
   const icon = nativeImage.createFromPath(ICON_PATH);
   if (process.platform === 'darwin') {
@@ -127,6 +135,7 @@ app.whenReady().then(() => {
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true }
   });
 
+  const fullScreen = syncFullScreen(window, () => publish());
   let node: NodeState = { status: NodeStatus.Checking, message: '' };
   let project: ProjectState | null = null;
   let accountProjects: AccountProject[] | null = null;
@@ -154,18 +163,28 @@ app.whenReady().then(() => {
     project,
     invite: inviteWanted(settings.get(), account.email()),
     documents: app.getPath('documents'),
-    onboarded: true,
+    fullScreen: fullScreen.on(),
     editor: editor.get()
   });
 
   const menuView = new WebContentsView({ webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true } });
   menuView.setBackgroundColor(TRANSPARENT);
-  window.contentView.addChildView(menuView);
   const accountMenu = menuLayer(
-    { setVisible: (visible) => menuView.setVisible(visible), setBounds: (bounds) => menuView.setBounds(bounds), focus: () => menuView.webContents.focus() },
-    { raise: () => window.contentView.addChildView(menuView), size: () => window.getContentSize() }
+    { setBounds: (bounds) => menuView.setBounds(bounds), focus: () => menuView.webContents.focus() },
+    { attach: () => window.contentView.addChildView(menuView), detach: () => window.contentView.removeChildView(menuView), attached: () => window.contentView.children.includes(menuView), size: () => window.getContentSize() },
+    () => log('menu-layer-left', {})
   );
+  const closeMenu = () => accountMenu.show(MenuState.Closed);
   window.on('resize', () => accountMenu.resize());
+  window.on('focus', () => accountMenu.check());
+  window.on('blur', closeMenu);
+  menuView.webContents.on('unresponsive', closeMenu);
+  setInterval(() => accountMenu.check(), LAYER_CHECK_MS).unref();
+  menuView.webContents.on('render-process-gone', () => {
+    closeMenu();
+    menuView.webContents.reload();
+  });
+  window.webContents.on('render-process-gone', () => window.webContents.reload());
 
   const publish = () => {
     window.webContents.send(Channel.State, state());
@@ -189,7 +208,13 @@ app.whenReady().then(() => {
   const tabs = tabHost(window, publish, pids, {
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
-    closed: (id) => (alerts.closed(id), dock.closed(id))
+    closed: (id) => (alerts.closed(id), dock.closed(id)),
+    log,
+    reloadWanted: async (signal) => {
+      const asked = await dialog.showMessageBox(window, { type: 'warning', message: 'The editor stopped answering', detail: 'Your saved edits are in your files. Reload the editor to go on, or wait for it.', buttons: ['Reload the editor', 'Wait'], defaultId: RELOAD_CHOICE, cancelId: WAIT_CHOICE, signal });
+
+      return asked.response === RELOAD_CHOICE;
+    }
   });
   const focusWindow = () => {
     if (window.isMinimized()) {
@@ -223,6 +248,34 @@ app.whenReady().then(() => {
       note.on('click', () => (focusWindow(), tabs.activate(tab)));
       note.show();
     }
+  });
+  ipcMain.handle(Channel.CapturePage, (_event, raw: unknown) => {
+    const ask = pageShotAskOf(raw);
+
+    return ask ? pageShot(ask) : null;
+  });
+  const saved = new Set<string>();
+  ipcMain.handle(Channel.SavePng, async (event, raw: unknown) => {
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const file = await savePng(raw, {
+      downloads: () => app.getPath('downloads'),
+      choose: async (suggested) => {
+        const options = { defaultPath: suggested, filters: [{ name: 'PNG', extensions: ['png'] }] };
+        const picked = await (parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options));
+
+        return picked.canceled ? null : (picked.filePath ?? null);
+      },
+      write: (path, bytes) => writeFile(path, bytes)
+    }).catch(() => null);
+    file && saved.add(file);
+
+    return file;
+  });
+  ipcMain.handle(Channel.RevealFile, (_event, file: unknown) => typeof file === 'string' && saved.has(file) && shell.showItemInFolder(file));
+  ipcMain.handle(Channel.CapturePageSnap, (_event, raw: unknown) => {
+    const ask = pageSnapAskOf(raw);
+
+    return ask ? pageSnap(ask) : null;
   });
   ipcMain.handle(Channel.Report, (event, summary: ReportSummary) => {
     const tab = tabs.tabOf(event.sender);
@@ -421,6 +474,10 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.CloseTab, (_event, id: string) => tabs.close(id));
   ipcMain.handle(Channel.RetryTab, (_event, id: string) => void tabs.retry(id));
   ipcMain.on(Channel.Immersive, (_event, on: boolean) => tabs.immersive(on));
+  ipcMain.on(Channel.Playing, (event, on: boolean) => {
+    const id = tabs.tabOf(event.sender);
+    id && tabs.play(id, on);
+  });
   ipcMain.on(Channel.Views, (event, state: { tabs: ViewInfo[]; active: string }) => tabs.views(event.sender, state));
   ipcMain.handle(Channel.PickView, (_event, id: string, view: string) => tabs.pickView(id, view));
   ipcMain.handle(Channel.DropView, (_event, id: string, view: string) => tabs.dropView(id, view));
@@ -490,17 +547,8 @@ app.whenReady().then(() => {
     project = null;
     publish();
   });
-  ipcMain.handle(Channel.FinishOnboarding, async () => {
-    await finishOnboarding(settings, fileOnboardingStore());
-    publish();
-  });
-  ipcMain.handle(Channel.ReplayOnboarding, () => {
-    settings.replayOnboarding();
-    publish();
-  });
-  ipcMain.handle(Channel.DetectAgents, () => acpAgents(machineEnv()));
   ipcMain.handle(Channel.Copy, (_event, text: string) => clipboard.writeText(text));
-  ipcMain.handle(Channel.OpenUrl, (_event, url: string) => (onboardingUrlAllowed(url) ? shell.openExternal(url) : undefined));
+  ipcMain.handle(Channel.OpenUrl, (_event, url: string) => (shellUrlAllowed(url) ? shell.openExternal(url) : undefined));
   ipcMain.handle(Channel.DismissInvite, () => {
     settings.dismissInvite();
     publish();

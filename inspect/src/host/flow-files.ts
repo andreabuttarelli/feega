@@ -1,9 +1,10 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join, normalize, sep } from 'node:path';
+import { plainName } from './plain-name';
 import { writeAtomic } from './settings-safe/atomic-write';
 import { pictureFault } from './picture-check';
 import { flowLayoutFile, parseFlowLayout, serializeFlowLayout, type FlowLayout } from './flow-layout-file';
-import { flowFile, notesFile, parseFlow, parseNotes, serializeFlow, serializeNotes, stepWithoutPicture, type Flow, type FlowImage, type LoadedFlow, type Note } from './flow-record';
+import { flowFile, parseFlow, serializeFlow, stepWithoutPicture, type Flow, type FlowImage, type LoadedFlow } from './flow-record';
 
 const FLOWS_DIR = join('.feega', 'flows');
 const DATA_URL = /^data:[^;]+;base64,/;
@@ -33,7 +34,7 @@ export async function saveFlow(root: string, flow: Flow, images: FlowImage[]): P
   for (const image of images) {
     await write(insideFlows(root, image.path), Buffer.from(image.data.replace(DATA_URL, ''), 'base64'));
   }
-  await write(join(root, flowFile(flow.slug)), serializeFlow(flow));
+  await write(join(root, flowFile(plainName(flow.slug))), serializeFlow(flow));
 }
 
 async function readText(file: string): Promise<string | null> {
@@ -44,13 +45,15 @@ async function readText(file: string): Promise<string | null> {
   }
 }
 
-async function imageOf(root: string, path: string): Promise<string | null> {
-  const bytes = await readFile(insideFlows(root, path)).catch(() => null);
+export type CachedPicture = (path: string) => Promise<Buffer | null>;
+
+async function imageOf(root: string, path: string, cached?: CachedPicture): Promise<string | null> {
+  const bytes = (await readFile(insideFlows(root, path)).catch(() => null)) ?? (await cached?.(path)) ?? null;
 
   return pictureFault(bytes) === null ? `data:${IMAGE_TYPE};base64,${bytes!.toString('base64')}` : null;
 }
 
-export async function loadFlows(root: string): Promise<LoadedFlow[]> {
+export async function loadFlows(root: string, cached?: CachedPicture): Promise<LoadedFlow[]> {
   const names = await readdir(join(root, FLOWS_DIR)).catch(() => [] as string[]);
   const loaded: LoadedFlow[] = [];
 
@@ -64,7 +67,7 @@ export async function loadFlows(root: string): Promise<LoadedFlow[]> {
       if (!step.image) {
         continue;
       }
-      const data = await imageOf(root, step.image);
+      const data = await imageOf(root, step.image, cached);
       if (data) {
         images[step.image] = data;
       }
@@ -73,12 +76,6 @@ export async function loadFlows(root: string): Promise<LoadedFlow[]> {
   }
 
   return loaded;
-}
-
-export const saveNotes = (root: string, notes: Note[]) => write(join(root, notesFile()), serializeNotes(notes));
-
-export async function loadNotes(root: string): Promise<Note[]> {
-  return parseNotes((await readText(join(root, notesFile()))) ?? '');
 }
 
 export const saveLayout = (root: string, layout: FlowLayout) => write(join(root, flowLayoutFile()), serializeFlowLayout(layout));

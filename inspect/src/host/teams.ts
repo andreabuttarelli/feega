@@ -1,10 +1,12 @@
+import type { PhoneOutcome, PushEvent } from '../../../packages/share-protocol/src/push';
 import type { TeamApi } from './content/team-mode';
 import type { FigmaApi } from './figma-import';
-import type { AppsApi } from './apps-host';
+import type { AppToolsApi, AppsApi } from './apps-host';
 import type { GithubApi } from './github-account';
 import type { ProfileApi } from './onboarding-profile';
 import type { InviteApi } from './invite/invite-api';
 import type { PageShareApi } from './data/page-share';
+import type { AiCredits } from '../messages';
 
 export const TEAM_PAGE_PATH = '/app/team';
 
@@ -14,11 +16,14 @@ export type TeamsApi = Partial<GithubApi> & Partial<ProfileApi> & {
   teamUrl: string;
   teams: () => Promise<Team[]>;
   chooseTeam: (orgId: string) => Promise<unknown>;
+  gatewayUrl?: string;
+  credits?: () => Promise<AiCredits>;
   invite?: InviteApi;
   siteEdit?: TeamApi;
   figma?: FigmaApi;
-  apps?: AppsApi;
+  apps?: AppsApi & AppToolsApi;
   pageShares?: PageShareApi;
+  pushPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;
 };
 
 export const teamPageUrl = (base: string): string => `${base}${TEAM_PAGE_PATH}`;

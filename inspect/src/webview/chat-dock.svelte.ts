@@ -1,7 +1,7 @@
 import { ToHost, type ChatRow, type HostMessage } from '../messages';
 import type { AgentDef } from '../agents/agent-def';
 import { openAgent } from './agent-open';
-import { chatState, claimNext, forget, type ChatState } from './ai-state.svelte';
+import { chatState, claim, forget, type ChatState } from './ai-state.svelte';
 import { MAX_COLUMNS, closeColumn, openColumn } from './chat-columns';
 
 export type DockDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; cap?: () => number; changed?: () => void };
@@ -11,7 +11,7 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
   let focus = $state<string | null>(null);
   const stores = new Map<string, ChatState>();
 
-  const claimed = (store: ChatState) => (message: HostMessage) => (claimNext(store), tohost(message));
+  const claimed = (store: ChatState) => (message: HostMessage) => tohost({ ...message, request: claim(store) } as HostMessage);
 
   function release(slug: string) {
     const store = stores.get(slug);
@@ -25,13 +25,15 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
     stores.delete(slug);
   }
 
-  function show(def: AgentDef) {
+  function show(def: AgentDef, chat?: string) {
     const next = openColumn(slugs, def.slug, cap());
     slugs.filter((slug) => !next.slugs.includes(slug)).forEach(release);
     if (!stores.has(def.slug)) {
       const store = chatState();
       stores.set(def.slug, store);
-      openAgent(def, chats(), claimed(store), store);
+      chat ? claimed(store)({ kind: ToHost.AiOpen, chat }) : openAgent(def, chats(), claimed(store), store);
+    } else if (chat && stores.get(def.slug)!.chat !== chat) {
+      claimed(stores.get(def.slug)!)({ kind: ToHost.AiOpen, chat });
     }
     slugs = next.slugs;
     focus = next.focus;

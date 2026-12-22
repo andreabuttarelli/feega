@@ -23,12 +23,16 @@ const AGENT_OF_GROUP: Record<Group, string> = {
   [Group.Links]: 'seo-geo'
 };
 
-export const agentFor = ({ issue }: ReportItem): string => AGENT_OF_GROUP[RULES[issue.kind].group];
+export function agentFor({ issue }: ReportItem, team: string[] = Object.values(AGENT_OF_GROUP)): string {
+  const agent = AGENT_OF_GROUP[RULES[issue.kind].group];
 
-export function nextRuns(report: ProjectReport, ledger: Ledger, today: string): FixRun[] {
+  return team.includes(agent) ? agent : QUICK_ASK_SLUG;
+}
+
+export function nextRuns(report: ProjectReport, ledger: Ledger, today: string, team?: string[]): FixRun[] {
   const tried = new Set(ledger.keys);
   const waiting = report.top.filter((item) => AGENT_WORTHY.has(item.issue.severity) && !tried.has(fixKey(item)));
-  const byAgent = Map.groupBy(waiting, agentFor);
+  const byAgent = Map.groupBy(waiting, (item) => agentFor(item, team));
 
   return [...byAgent]
     .filter(([agent]) => runsOn(ledger, agent, today) < RUNS_PER_DAY)

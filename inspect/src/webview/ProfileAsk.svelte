@@ -32,21 +32,9 @@
 
 <style>
   .card {
-    position: fixed;
-    left: 50%;
-    bottom: 96px;
-    transform: translateX(-50%);
-    z-index: 40;
-    box-sizing: border-box;
-    width: 340px;
-    max-width: calc(100vw - 32px);
-    max-height: calc(100vh - 32px);
-    overflow-y: auto;
-    padding: 16px;
-    border-radius: var(--ui-radius-lg, 12px);
-    background: var(--ui-panel);
-    color: var(--ui-text);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    padding: 12px;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
   }
   h2 {
     margin: 0;

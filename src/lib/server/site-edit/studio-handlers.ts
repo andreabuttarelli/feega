@@ -4,10 +4,12 @@ import { isDeveloperDraft } from '@feega/site-text/seo/drafts';
 import { can, OrgAction } from '$lib/org-roles';
 import type { Studio } from './access';
 import { draftsOf, DraftKind, DraftStatus, markAs, saveDraft, type Change, type Draft } from './drafts';
-import { Http, type Reply } from './handlers';
+import { Http, writeAccess, type Reply } from './handlers';
 import { publishEntryDrafts } from './entry-handlers';
 import { Approval, publishChanges } from './publish';
 import { entryDraftsOf } from './entry-drafts';
+import { publishesOf, Undo, undoPublish } from './publishes';
+import { undoEnabled } from './undo-flag';
 import { cancelSchedule, createSchedule, rescheduleSchedule, schedulesOf } from './schedules';
 import { realVault, type Vault } from './vault';
 import { existingProject, keyStates, namesUsedBy, projectOf, publishKeys } from './view-keys';
@@ -23,6 +25,9 @@ const NOT_ALLOWED = 'Only an owner, admin or developer publishes keys';
 const NO_SCHEDULE = 'This schedule can no longer be changed';
 const NOT_DEVELOPER = 'Only an owner, admin or developer changes the canonical address or noindex';
 const NOT_REVIEWER = 'Only your agency approves these changes';
+const UNDO_OFF = 'Undo is not available yet';
+const CHANGED_SINCE = 'These files changed after the publish, so it cannot be undone:';
+const ALREADY_UNDONE = 'This publish was already undone or no longer exists';
 const NOTHING_WAITING = 'Nothing is waiting for approval';
 
 const DECISIONS = new Set<string>(Object.values(Decision));
@@ -81,6 +86,36 @@ export async function publish(studio: Studio, body: Body): Promise<Reply> {
   }
 
   return reply(Http.Ok, { ...texts?.body, ok: true, sha: files.body.sha ?? texts?.body.sha, published: Number(texts?.body.published ?? 0) + files.published });
+}
+
+export async function listPublishes(studio: Studio): Promise<Reply> {
+  if (!undoEnabled()) {
+    return reply(Http.Ok, { ok: true, undo: false, publishes: [] });
+  }
+
+  return reply(Http.Ok, { ok: true, undo: true, publishes: await publishesOf(studio.db, scopeOf(studio)) });
+}
+
+export async function undoOne(studio: Studio, body: Body): Promise<Reply> {
+  if (!undoEnabled()) {
+    return reply(Http.NotFound, { ok: false, error: UNDO_OFF });
+  }
+  if (typeof body?.id !== 'string') {
+    return bad('id is required');
+  }
+  const denied = await writeAccess(studio.hub, scopeOf(studio));
+  if (denied) {
+    return denied;
+  }
+  const done = await undoPublish(studio.db, studio.hub!, scopeOf(studio), body.id, whoOf(studio));
+  if (done.outcome === Undo.Done) {
+    return reply(Http.Ok, { ok: true, sha: done.sha });
+  }
+  if (done.outcome === Undo.Changed) {
+    return reply(Http.Conflict, { ok: false, error: `${CHANGED_SINCE} ${done.paths.join(', ')}`, paths: done.paths });
+  }
+
+  return reply(Http.NotFound, { ok: false, error: ALREADY_UNDONE });
 }
 
 export async function reviewPending(studio: Studio, body: Body): Promise<Reply> {

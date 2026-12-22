@@ -32,7 +32,8 @@ const AGENT_LABEL: Partial<Record<GitFix, (agent: string) => string>> = {
 const FIXED_LABEL: Partial<Record<GitFix, string>> = {
   [GitFix.Pull]: 'Pull',
   [GitFix.PullAndPush]: 'Pull and push',
-  [GitFix.Identity]: 'Save'
+  [GitFix.Identity]: 'Save',
+  [GitFix.CloudSave]: 'Save to GitHub'
 };
 
 export const copyOf = (fix: GitFix): string | null => COPIED[fix] ?? null;

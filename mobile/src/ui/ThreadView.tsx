@@ -1,0 +1,456 @@
+import { router } from 'expo-router';
+import { ArrowDown } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { firstOf, rememberFirst } from '../state/first-message';
+import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
+import { foldImported } from '../state/fold-imported';
+import { jumpShown, nextFollowing } from '../state/follow';
+import { foldSteps } from '../state/fold-steps';
+import { Place, whereOf } from '../state/runs';
+import { attachOf, withChip, withoutChip, type Context } from '../state/context';
+import { useDraft } from '../state/draft-store';
+import { afterQueue, injected, type Pending } from '../state/pending';
+import { left, rowsOf, withSent } from '../state/queue';
+import { statusOf, type ChatStatus } from '../state/status';
+import { sentText } from '../state/sent';
+import { applyEvent, withFirst, withoutLastSaid } from '../state/thread';
+import { fitPhotos } from '../device/photos';
+import { bytesOf } from '../state/photo-fit';
+import { Source, photoRows, type Photo } from '../state/photos';
+import { sendMessage } from '../transport/send-message';
+import { useTransport } from '../transport/context';
+import type { Choice } from '../state/new-chat';
+import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
+import { color, font, radius, space } from '../theme';
+import { useApp } from '../app-state';
+import { consentNeeded } from '../state/ai-consent';
+import { AgentsSheet } from './AgentsSheet';
+import { AiConsentSheet } from './AiConsentSheet';
+import { useAiConsent } from './use-ai-consent';
+import { AskCard, AskSize } from './AskCard';
+import { BackgroundLine } from './BackgroundLine';
+import { ChatBar } from './ChatBar';
+import { EmptyChat } from './EmptyChat';
+import { SwitchSheet } from './SwitchSheet';
+import { UpgradeLine } from './UpgradeLine';
+import { useSetup, useWho } from './use-crew';
+import { Composer } from './Composer';
+import { ContextChips } from './ContextChips';
+import { NewChatSheet } from './NewChatSheet';
+import { PhotoStrip } from './PhotoStrip';
+import { PictureViewer } from './PictureViewer';
+import { CameraScreen } from './CameraScreen';
+import { PlusSheet } from './PlusSheet';
+import { QueueList } from './QueueList';
+import { ChangesChip } from './ChangesChip';
+import { ItemRow } from './rows/registry';
+import { picturesOfChat, type Artifact } from '../state/artifacts';
+import { RowContext } from './rows/env';
+import { ThreadMenu } from './ThreadMenu';
+import { PlaceLine } from './PlaceLine';
+import { Viewer } from './Viewer';
+import { useDetail } from './use-detail';
+import { usePhotos } from './use-photos';
+import { useWork, useWorkActions } from './use-work';
+
+export const NEW_CHAT = 'new';
+
+enum AboveLine {
+  None,
+  Work,
+  Place,
+  Upgrade
+}
+
+const aboveLineOf = ({ working, inWorktree, saved }: { working: boolean; inWorktree: boolean; saved: boolean }): AboveLine => {
+  if (working) {
+    return AboveLine.Work;
+  }
+
+  if (!saved) {
+    return AboveLine.None;
+  }
+
+  return inWorktree ? AboveLine.Place : AboveLine.Upgrade;
+};
+
+const PENDING_TICK_MS = 500;
+const THREADS_POLL_MS = 4000;
+const SENDING = 'Sending…';
+const SHEET_SETTLE_MS = 450;
+
+type Sent = { text: string; chips: Context[]; photos: Photo[] };
+
+let lastChoice: string | null = null;
+
+type Props = { id: string; onThread?: (thread: Thread) => void; onStatus?: (status: ChatStatus) => void };
+
+export function ThreadView({ id, onThread, onStatus }: Props) {
+  const transport = useTransport();
+  const { demo } = useApp();
+  const consent = useAiConsent();
+  const [consenting, setConsenting] = useState<string | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [working, setWorking] = useState(false);
+  const [queue, setQueue] = useState<Queued[]>([]);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [chips, setChips] = useState<Context[]>([]);
+  const [plus, setPlus] = useState(false);
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const [viewer, setViewer] = useState<{ start: number; pictures: Artifact[] } | null>(null);
+  const [draft, setDraft] = useDraft(id);
+  const photos = usePhotos();
+  const [looking, setLooking] = useState<number | null>(null);
+  const [shooting, setShooting] = useState(false);
+  const setup = useSetup(id === NEW_CHAT ? null : id);
+  const lastSent = useRef<Sent | null>(null);
+  const draftNow = useRef(draft);
+  draftNow.current = draft;
+  const takeBack = useRef<() => void>(() => undefined);
+  const waiting = useRef<Queued[]>([]);
+  const removed = useRef(new Set<string>());
+  const list = useRef<FlatList<ThreadRow>>(null);
+  const screen = useRef<ComponentRef<typeof View>>(null);
+  const [top, setTop] = useState(0);
+  const [detail] = useDetail();
+  const [info, setInfo] = useState<Thread | null>(null);
+  const [target, setTarget] = useState<Choice | null>(null);
+  const [picking, setPicking] = useState(id === NEW_CHAT);
+  const [managing, setManaging] = useState(false);
+  const following = useRef(true);
+  const dragging = useRef(false);
+  const [away, setAway] = useState(false);
+  const [loaded, setLoaded] = useState(id === NEW_CHAT);
+  const [switching, setSwitching] = useState(false);
+  const [switchFailure, setSwitchFailure] = useState('');
+  const [epoch, setEpoch] = useState(0);
+  const who = useWho(info, target);
+  const heard = useRef(false);
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    if (id === NEW_CHAT) {
+      return;
+    }
+
+    setItems([]);
+    setQueue([]);
+    setPending([]);
+    setChips([]);
+    photos.set([]);
+    lastSent.current = null;
+    waiting.current = [];
+    heard.current = false;
+    transport.listThreads().then((threads) => {
+      const found = threads.find((t) => t.id === id);
+      found && (setInfo(found), onThread?.(found), heard.current || setWorking(found.running));
+    });
+    transport.history(id).then((history) => (setItems(withFirst(history, firstOf(id))), setLoaded(true)));
+
+    return transport.watch(id, (event) => {
+      if (event.kind === EventKind.Working || event.kind === EventKind.Finished) {
+        heard.current = true;
+        setWorking(event.kind === EventKind.Working && event.working);
+      }
+
+      if (event.kind === EventKind.Queue) {
+        const gone = left(waiting.current, event.queue, removed.current);
+        waiting.current = event.queue;
+        setQueue(event.queue);
+        setPending((current) => afterQueue(current, event.queue));
+        gone.length > 0 && setItems((current) => withSent(current, gone));
+
+        return;
+      }
+
+      const unsent = event.kind === EventKind.Refused && event.of === 'ai-send';
+      unsent && takeBack.current();
+      setItems((current) => applyEvent(current, unsent ? { kind: EventKind.Unsent, text: event.text } : event));
+    });
+  }, [transport, id, epoch]);
+
+  const asking = items.findLast((item) => item.kind === ItemKind.Permission);
+  const status = statusOf({ running: working, waiting: asking !== undefined });
+
+  useEffect(() => {
+    if (id === NEW_CHAT) {
+      return;
+    }
+
+    const read = () => transport.listThreads().then(setThreads, () => undefined);
+    read();
+    const timer = setInterval(read, THREADS_POLL_MS);
+
+    return () => clearInterval(timer);
+  }, [transport, id]);
+
+  useEffect(() => {
+    if (pending.length === 0) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      const { delivered, waiting: still } = injected(pending, Date.now());
+      if (delivered.length === 0) {
+        return;
+      }
+
+      setPending(still);
+      setItems((current) => withSent(current, delivered.map((one) => ({ id: one.local, text: one.text, atNextStep: true }))));
+    }, PENDING_TICK_MS);
+
+    return () => clearInterval(timer);
+  }, [pending]);
+
+  useEffect(() => onStatus?.(status), [status]);
+
+  useEffect(() => (setViewer(null), setUnfolded(new Set())), [id]);
+
+  useEffect(() => {
+    const opening = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
+    const closing = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
+
+    return () => (opening.remove(), closing.remove());
+  }, []);
+
+  const answer = (permission: string, option: string | null) => {
+    setItems((current) => applyEvent(current, { kind: EventKind.Answered, id: permission }));
+    transport.answer(id, permission, option);
+  };
+
+  const folded = useMemo(() => foldSteps(shown(foldImported(items), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [items, detail, unfolded]);
+  const rows = folded.rows;
+  const pictures = useMemo(() => picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), [items]);
+  const env = useMemo(
+    () => ({
+      chat: id,
+      cwd: info?.cwd,
+      pictures,
+      detail,
+      lastKey: String(items.length - 1),
+      answer,
+      again: () => {
+        const text = draftNow.current.trim();
+        if (!text) {
+          return;
+        }
+
+        setItems((current) => applyEvent(current, { kind: EventKind.Retried }));
+        setDraft('');
+        void send(text);
+      },
+      retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)),
+      openChat: (chat: string) => router.push(`/thread/${chat}`),
+      steps: folded.steps,
+      opened: unfolded,
+      toggleSteps: (key: string) => setUnfolded((current) => (current.has(key) ? new Set([...current].filter((one) => one !== key)) : new Set([...current, key]))),
+      openViewer: (start: number) => setViewer({ start, pictures })
+    }),
+    [detail, items, transport, id, pictures, folded.steps, unfolded]
+  );
+
+  const work = useWork(threads, id);
+  const where = whereOf(id, work.runs);
+  const aboveLine = aboveLineOf({ working: work.items.length > 0, inWorktree: where.place === Place.Worktree, saved: id !== NEW_CHAT });
+
+  const act = useWorkActions();
+
+  takeBack.current = () => {
+    const sent = lastSent.current;
+    if (sent === null) {
+      return;
+    }
+
+    lastSent.current = null;
+    setItems((current) => withoutLastSaid(current, sent.text));
+    setDraft(draftNow.current ? `${sent.text}\n${draftNow.current}` : sent.text);
+    setChips(sent.chips);
+    photos.set(sent.photos);
+  };
+
+  const picturesOf = async (sent: Sent, attach: Attach, chat: string): Promise<SendPicture[] | null> => {
+    if (sent.photos.length === 0) {
+      return [];
+    }
+
+    try {
+      return await fitPhotos(sent.photos, bytesOf(sendMessage(chat, sent.text, attach)));
+    } catch (error) {
+      takeBack.current();
+      photos.tell(String((error as Error).message ?? error));
+
+      return null;
+    }
+  };
+
+  const chatProvider = (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
+
+  const send = async (text: string) => {
+    if (consentNeeded({ provider: chatProvider, granted: consent.granted, demo })) {
+      setConsenting(text);
+
+      return;
+    }
+
+    await deliver(text);
+  };
+
+  const allowAi = () => {
+    const text = consenting;
+    consent.allow(chatProvider);
+    setConsenting(null);
+    text !== null && void deliver(text);
+  };
+
+  const declineAi = () => {
+    consenting !== null && setDraft(draftNow.current ? `${consenting}\n${draftNow.current}` : consenting);
+    setConsenting(null);
+  };
+
+  const deliver = async (text: string) => {
+    const attach = attachOf(chips);
+    const sent: Sent = { text, chips, photos: photos.photos };
+    lastSent.current = sent;
+    setChips([]);
+    photos.set([]);
+    if (id === NEW_CHAT) {
+      const first = sentText(text, attach.files);
+      setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
+      setWorking(true);
+      transport.start(text, target?.target, attach).then((created) => (rememberFirst(created, first), router.replace(`/thread/${created}`)),(error) => setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) })));
+
+      return;
+    }
+
+    const pictures = await picturesOf(sent, attach, id);
+    if (pictures === null) {
+      return;
+    }
+
+    const shown = sent.photos.map((photo) => ({ uri: photo.uri }));
+    working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown }));
+    transport.send(id, text, { ...attach, pictures }).catch((error) => {
+      setPending((current) => current.filter((one) => one.text !== text));
+      setItems((current) => applyEvent(current, { kind: EventKind.Unsent, text: String(error.message ?? error) }));
+      takeBack.current();
+    });
+  };
+
+  const unqueue = (queued: string) => {
+    removed.current.add(queued);
+    transport.unqueue(id, queued);
+  };
+
+  const waitingRows = [...rowsOf(queue), ...pending.map((one) => ({ id: one.local, text: one.text, when: SENDING, locked: true }))];
+
+  return (
+    <View ref={screen} style={styles.screen} onLayout={() => screen.current?.measureInWindow((_x: number, y: number) => setTop(y))}>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={top}>
+      <RowContext.Provider value={env}>
+        <View style={styles.listBox}>
+        <FlatList
+          ref={list}
+          data={rows}
+          keyExtractor={(row) => row.key}
+          contentContainerStyle={styles.list}
+          ItemSeparatorComponent={() => <View style={{ height: space.s3 }} />}
+          renderItem={({ item: row }) => (
+            <View style={styles.entry}>
+              <ItemRow item={row.item} rowKey={row.key} />
+              {row.changes && <ChangesChip diffs={row.changes} />}
+            </View>
+          )}
+          ListFooterComponent={<Text style={styles.working}>{working && detail === ChatDetail.Conversation ? 'Working…' : ''}</Text>}
+          ListEmptyComponent={loaded && !working ? <EmptyChat name={who.name} seed={who.seed} onSuggest={setDraft} /> : undefined}
+          onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+            following.current = nextFollowing({ before: following.current, scroll: { offset: contentOffset.y, content: contentSize.height, viewport: layoutMeasurement.height }, dragging: dragging.current });
+            setAway(!following.current);
+          }}
+          onScrollBeginDrag={() => (dragging.current = true)}
+          onScrollEndDrag={() => (dragging.current = false)}
+          scrollEventThrottle={64}
+          onContentSizeChange={() => following.current && list.current?.scrollToEnd({ animated: working })}
+          onLayout={() => following.current && list.current?.scrollToEnd({ animated: false })}
+          keyboardDismissMode="interactive"
+          contentInsetAdjustmentBehavior="automatic"
+        />
+        {jumpShown({ following: !away, rows: rows.length }) && (
+          <Pressable style={styles.jump} onPress={() => (following.current = true, setAway(false), list.current?.scrollToEnd({ animated: true }))} accessibilityRole="button" accessibilityLabel="Jump to the latest message">
+            <ArrowDown size={18} color={color.text} />
+          </Pressable>
+        )}
+        </View>
+      </RowContext.Provider>
+      {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
+      <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
+      {aboveLine === AboveLine.Work && (
+        <View style={styles.gutter}>
+          <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
+        </View>
+      )}
+      {aboveLine === AboveLine.Place && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
+      {aboveLine === AboveLine.Upgrade && <UpgradeLine thread={id} setup={setup} />}
+      <Composer
+        value={draft}
+        onChange={setDraft}
+        bar={<ChatBar thread={id === NEW_CHAT ? null : id} info={info} target={target} setup={setup} onPickAgent={() => setPicking(true)} onSwitchAgent={() => (setSwitchFailure(''), setSwitching(true))} />}
+        above={
+          <>
+            <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
+            <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
+          </>
+        }
+        tools={<ThreadMenu chat={id === NEW_CHAT ? null : id} />}
+        onSend={send}
+        onStop={() => transport.stop(id)}
+        onPlus={() => setPlus(true)}
+        working={working}
+        placeholder={working ? 'Add a message for the agent' : undefined}
+      />
+      {plus && (
+        <PlusSheet
+          chips={chips}
+          photoRows={photoRows(id === NEW_CHAT ? null : (setup?.images ?? true))}
+          onPick={(chip) => setChips((current) => withChip(current, chip))}
+          onPhotos={(source) => (setPlus(false), setTimeout(() => (source === Source.Camera ? setShooting(true) : void photos.add(source)), SHEET_SETTLE_MS))}
+          onClose={() => setPlus(false)}
+          onOpenChat={(chat) => router.push(`/thread/${chat}`)}
+        />
+      )}
+    </KeyboardAvoidingView>
+    {picking && !managing && (
+      <NewChatSheet
+        selected={target?.id ?? lastChoice}
+        onPick={(choice) => ((lastChoice = choice.id), setTarget(choice), setPicking(false))}
+        onManage={() => setManaging(true)}
+        onClose={() => (setPicking(false), target === null && id === NEW_CHAT && router.back())}
+      />
+    )}
+    {switching && (
+      <SwitchSheet
+        now={{ provider: info?.agent ?? '', slug: info?.slug ?? null }}
+        busy={working}
+        failure={switchFailure}
+        onSwitch={(choice) => transport.switchAgent(id, choice.target).then(() => (setSwitching(false), setEpoch((n) => n + 1)), (error) => setSwitchFailure(String(error.message ?? error)))}
+        onClose={() => setSwitching(false)}
+      />
+    )}
+    {consenting !== null && <AiConsentSheet provider={chatProvider} onAllow={allowAi} onDecline={declineAi} />}
+    {managing && <AgentsSheet onClose={() => setManaging(false)} />}
+    {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}
+    {shooting && <CameraScreen onUse={(uri) => (setShooting(false), void photos.addShot(uri))} onClose={() => setShooting(false)} />}
+    {looking !== null && <PictureViewer chat={id} images={photos.photos.map((photo) => ({ uri: photo.uri }))} start={looking} onClose={() => setLooking(null)} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.panel },
+  listBox: { flex: 1 },
+  list: { paddingHorizontal: space.gutter, paddingVertical: space.s4 },
+  gutter: { paddingHorizontal: space.gutter },
+  entry: { gap: space.s2 },
+  jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile, borderWidth: 1, borderColor: color.lineStrong },
+  working: { paddingTop: space.s3, color: color.text3, fontSize: font.label },
+});

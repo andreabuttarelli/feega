@@ -673,7 +673,6 @@
   .md :global(blockquote) {
     margin: 12px 0;
     padding: 10px 14px;
-    border-left: 3px solid var(--ui-accent);
     border-radius: 0 var(--ui-radius-md, 8px) var(--ui-radius-md, 8px) 0;
     background: color-mix(in srgb, var(--ui-accent) 10%, transparent);
   }

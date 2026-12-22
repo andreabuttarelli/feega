@@ -3,7 +3,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import X from '@lucide/svelte/icons/x';
   import { onMount } from 'svelte';
-  import { AccountState, AdapterState, AgentId, OnboardingOutcome, OnboardingStep, ToHost, type AdapterRow, type SignInProvider } from '../messages';
+  import { AccountState, AdapterState, AgentId, OnboardingStep, ToHost, type AdapterRow, type SignInProvider } from '../messages';
   import type { SupportItem } from '../support';
   import { AGENT_LOGOS } from './agent-logos';
   import { CLAUDE_CONNECTOR_LINK, CLAUDE_ROWS, LOCAL_EMPTY, LOCAL_LATER, FAQ_ANSWER, FAQ_QUESTION, MCP_COMMAND, MCP_DOCS_URL, SKILL_COMMAND, SKILL_DETAIL, SKILL_TITLE, PEERS, SLIDES, slidesShown } from './onboarding-slides';
@@ -16,7 +16,7 @@
   import type { AcpAgent } from '../host/ai/acp-agents';
   import SupportList from './SupportList.svelte';
 
-  let { start = OnboardingStep.Welcome, account, profile = null, invited = null, support, agents, local, adapters, onaccount, oninvite = () => {}, onsupport, oncopy, onlink, onstep, ondone }: { start?: OnboardingStep; account: { state: AccountState; email?: string }; profile?: ProfileView | null; invited?: InviteResult[] | null; oninvite?: (invite: { emails: string; role: string }) => void; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn, provider?: SignInProvider) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: (outcome: OnboardingOutcome) => void } = $props();
+  let { start = OnboardingStep.Welcome, account, profile = null, invited = null, support, agents, local, adapters, onaccount, oninvite = () => {}, onsupport, oncopy, onlink, onstep, ondone }: { start?: OnboardingStep; account: { state: AccountState; email?: string }; profile?: ProfileView | null; invited?: InviteResult[] | null; oninvite?: (invite: { emails: string; role: string }) => void; support: SupportItem[]; agents: AgentId[]; local: AcpAgent[]; adapters: AdapterRow[]; onaccount: (kind: ToHost.SignIn | ToHost.CancelSignIn, provider?: SignInProvider) => void; onsupport: (item: SupportItem) => void; oncopy: (text: string) => void; onlink: (url: string) => void; onstep: (step: OnboardingStep) => void; ondone: () => void } = $props();
 
   const STATUS: Record<AdapterState, string> = { [AdapterState.Installing]: 'Downloading…', [AdapterState.Ready]: 'Ready', [AdapterState.Failed]: 'Could not download' };
 
@@ -57,7 +57,7 @@
   function trap(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.stopPropagation();
-      ondone(OnboardingOutcome.Skipped);
+      ondone();
       return;
     }
     if (e.key !== 'Tab') {
@@ -90,7 +90,7 @@
 
 <div class="scrim" role="presentation" data-testid="onboarding">
   <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="onb-title" aria-describedby="onb-body" tabindex="-1" bind:this={dialog}>
-    <button type="button" class="close" aria-label="Close" title="Close" data-testid="onboarding-close" onclick={() => ondone(OnboardingOutcome.Skipped)}><X size={14} /></button>
+    <button type="button" class="close" aria-label="Close" title="Close" data-testid="onboarding-close" onclick={() => ondone()}><X size={14} /></button>
 
     <div class="body">
       <div class="hero" data-testid="onboarding-icon">
@@ -235,7 +235,7 @@
       {#if last}
         <div class="account">
           <SupportList done={support} onact={onsupport} />
-          <button type="button" class="primary" data-primary data-testid="onboarding-finish" onclick={() => ondone(OnboardingOutcome.Finished)}>Start designing</button>
+          <button type="button" class="primary" data-primary data-testid="onboarding-finish" onclick={() => ondone()}>Start designing</button>
         </div>
       {/if}
     </div>
@@ -244,7 +244,7 @@
       {#if gated}
         <button type="button" class="skip-link" data-testid="onboarding-sign-in-later" onclick={() => (index += 1)}>{SKIP_LABEL}</button>
       {:else}
-        <button type="button" class="ghost" data-testid="onboarding-skip" onclick={() => ondone(OnboardingOutcome.Skipped)}>skip</button>
+        <button type="button" class="ghost" data-testid="onboarding-skip" onclick={() => ondone()}>skip</button>
       {/if}
       <div class="dots" aria-hidden="true">
         {#each slides as _, at (at)}<span class="dot" class:on={at === index}></span>{/each}

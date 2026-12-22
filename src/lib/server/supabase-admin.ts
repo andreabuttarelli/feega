@@ -7,5 +7,5 @@ import { env } from '$env/dynamic/private';
 export function createAdminClient() {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key) throw new Error('SUPABASE_SERVICE_ROLE_KEY not configured');
-  return createClient(publicEnv.PUBLIC_SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  return createClient(publicEnv.PUBLIC_SUPABASE_URL!, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }

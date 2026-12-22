@@ -35,6 +35,7 @@ export type WakePorts = {
   variants: { create: (name: string, route: string) => Promise<string>; changed: (id: string) => Promise<boolean>; discard: (id: string) => Promise<void> };
   tree: () => Promise<string>;
   agent: { run: (job: Job) => Promise<string> };
+  start?: (agent: string) => Promise<string | null>;
   spend?: { admit: (role: string, routine?: string) => Promise<string | null> };
   save: (proposal: Proposal) => Promise<void>;
   now: () => string;
@@ -101,6 +102,9 @@ export async function approve(ports: WakePorts, request: WorkRequest): Promise<P
   }
 
   try {
+    if (await ports.start?.(request.agent)) {
+      return null;
+    }
     const now = Date.parse(ports.now());
     const settings = await ports.settings.load();
     if ((await ports.spend?.admit(request.agent)) ?? null) {

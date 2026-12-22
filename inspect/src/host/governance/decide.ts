@@ -1,4 +1,5 @@
 import { ActionClass, classOf, type ToolFacts } from './action-class';
+import { CONFINED_REASON, allowedInSetup } from './confined';
 import { NO_BLOCKS, blockedBy } from './hard-blocks';
 import { CAUTIOUS, Mode, type Rules } from './policy-table';
 import type { TaintSource } from './taint';
@@ -25,6 +26,9 @@ export function decide(rules: Rules, tool: ToolFacts, taint: TaintSource[] = [])
   }
   if (actionClass === ActionClass.Approve) {
     return { mode: Mode.Block, actionClass };
+  }
+  if (rules.confined) {
+    return allowedInSetup(tool) ? { mode: Mode.Allow, actionClass } : { mode: Mode.Block, actionClass, reason: CONFINED_REASON };
   }
   const mode = rules.table[actionClass];
   if (mode === Mode.Block) {

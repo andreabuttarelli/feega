@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { gitWorktrees } from './git-worktrees';
+import { isPeekPath } from './peek-path';
 import { WorktreeKind } from './worktrees';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -153,6 +154,19 @@ describe('gitWorktrees', () => {
     mkdirSync(join(root, 'node_modules/pkg'), { recursive: true });
     const worktrees = gitWorktrees(root, ENV);
     const checkout = await worktrees.add('one', base);
+    writeFileSync(join(checkout.dir, 'src/c.txt'), 'c\n');
+
+    const changes = await worktrees.delta(checkout);
+
+    expect(changes.map((change) => change.path)).toEqual(['src/c.txt']);
+  });
+
+  it('keeps dependency folders out of the agent changes when the project does not ignore them', async () => {
+    const { root, base } = repo();
+    const worktrees = gitWorktrees(root, ENV);
+    const checkout = await worktrees.add('one', base);
+    mkdirSync(join(checkout.dir, 'node_modules/.feega-inspect'), { recursive: true });
+    writeFileSync(join(checkout.dir, 'node_modules/.feega-inspect/bridge.js'), 'x\n');
     writeFileSync(join(checkout.dir, 'src/c.txt'), 'c\n');
 
     const changes = await worktrees.delta(checkout);
@@ -487,4 +501,124 @@ describe('gitWorktrees', () => {
     });
   });
 });
+
+  describe('peeks', () => {
+    it('checks a branch out detached beside the project, once, without touching the branch or the user tree', async () => {
+      const { top, root } = repo();
+      sh(top, 'branch', 'idea');
+      const status = sh(top, 'status', '--porcelain');
+      const worktrees = gitWorktrees(root, ENV);
+
+      const first = await worktrees.peek('idea');
+      const again = await worktrees.peek('idea');
+
+      expect(again).toBe(first);
+      expect(isPeekPath(first)).toBe(true);
+      expect(sh(first, 'rev-parse', 'HEAD')).toBe(sh(top, 'rev-parse', 'idea'));
+      expect(sh(first, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('HEAD');
+      expect(sh(top, 'status', '--porcelain')).toBe(status);
+      expect(await worktrees.leftovers()).toEqual([]);
+    });
+
+    it('removes a peek and refuses any other path', async () => {
+      const { top, root, base } = repo();
+      sh(top, 'branch', 'idea');
+      const worktrees = gitWorktrees(root, ENV);
+      const peeked = await worktrees.peek('idea');
+      const checkout = await worktrees.add('one', base);
+
+      await worktrees.unpeek(peeked);
+
+      expect(existsSync(peeked)).toBe(false);
+      expect(sh(top, 'branch', '--list', 'idea')).toContain('idea');
+      await expect(worktrees.unpeek(checkout.home)).rejects.toThrow();
+      expect(existsSync(checkout.home)).toBe(true);
+    });
+
+    it('keeps a peek that holds an edit or a commit of its own', async () => {
+      const { top, root } = repo();
+      sh(top, 'branch', 'idea');
+      sh(top, 'branch', 'other');
+      const worktrees = gitWorktrees(root, ENV);
+      const edited = await worktrees.peek('idea');
+      const committed = await worktrees.peek('other');
+      writeFileSync(join(edited, 'src/a.txt'), 'mine\n');
+      writeFileSync(join(committed, 'src/b.txt'), 'mine\n');
+      sh(committed, 'add', '-A');
+      sh(committed, 'commit', '-q', '-m', 'mine');
+
+      await worktrees.unpeek(edited);
+      await worktrees.unpeek(committed);
+
+      expect(readFileSync(join(edited, 'src/a.txt'), 'utf8')).toBe('mine\n');
+      expect(existsSync(committed)).toBe(true);
+    });
+  });
+  describe('a project that ignores the folder of the shared links', () => {
+    const RULES = ['.feega', '.feega/', '/.feega', '.feega/*', '*', '**/.feega'];
+
+    function ignoring(rule: string, sub = '') {
+      const parent = realpathSync(mkdtempSync(join(tmpdir(), 'feega-wt-')));
+      made.push(parent);
+      const top = join(parent, 'site');
+      mkdirSync(join(top, sub, 'src'), { recursive: true });
+      sh(top, 'init', '-q', '-b', 'main');
+      writeFileSync(join(top, sub, 'src/a.txt'), 'a\n');
+      writeFileSync(join(top, '.gitignore'), `${rule}\n`);
+      sh(top, 'add', '-A', '-f');
+      sh(top, 'commit', '-q', '-m', 'first');
+
+      return { top, root: join(top, sub), base: sh(top, 'rev-parse', 'HEAD') };
+    }
+
+    it.each(RULES)('reports the agent changes when .gitignore says %s', async (rule) => {
+      const { root, base } = ignoring(rule);
+      const worktrees = gitWorktrees(root, ENV);
+      const checkout = await worktrees.add('one', base);
+      writeFileSync(join(checkout.dir, 'src/a.txt'), 'changed\n');
+
+      const changes = await worktrees.delta(checkout);
+
+      expect(changes.map((change) => change.path)).toEqual(['src/a.txt']);
+    });
+
+    it.each(RULES)('names a file the agent wrote into the ignored folder when .gitignore says %s', async (rule) => {
+      const { root, base } = ignoring(rule);
+      const worktrees = gitWorktrees(root, ENV);
+      const checkout = await worktrees.add('one', base);
+      mkdirSync(join(checkout.dir, '.feega'), { recursive: true });
+      writeFileSync(join(checkout.dir, '.feega/note.md'), 'mine\n');
+
+      const changes = await worktrees.delta(checkout);
+
+      expect(changes).toEqual([]);
+      expect(await worktrees.ignored(checkout)).toContain('.feega/note.md');
+    });
+
+    it('works when the rule sits in a folder above the project', async () => {
+      const { root, base } = ignoring('.feega', 'app');
+      const worktrees = gitWorktrees(root, ENV);
+      const checkout = await worktrees.add('one', base);
+      writeFileSync(join(checkout.dir, 'src/a.txt'), 'changed\n');
+
+      const changes = await worktrees.delta(checkout);
+
+      expect(changes.map((change) => change.path)).toEqual(['src/a.txt']);
+    });
+
+    it('works when the rule is in the global gitignore', async () => {
+      const { root, base, top } = ignoring('nothing-here');
+      const global = join(dirname(top), 'global-ignore');
+      writeFileSync(global, '.feega\n');
+      const env = { ...ENV, GIT_CONFIG_GLOBAL: join(dirname(top), 'gitconfig') };
+      writeFileSync(env.GIT_CONFIG_GLOBAL, `[core]\n\texcludesFile = ${global}\n`);
+      const worktrees = gitWorktrees(root, env);
+      const checkout = await worktrees.add('one', base);
+      writeFileSync(join(checkout.dir, 'src/a.txt'), 'changed\n');
+
+      const changes = await worktrees.delta(checkout);
+
+      expect(changes.map((change) => change.path)).toEqual(['src/a.txt']);
+    });
+  });
 });

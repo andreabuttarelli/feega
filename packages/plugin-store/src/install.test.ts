@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FetchFailed } from './fetcher';
 import { installPlugin, removePlugin, type Fetcher, type Review } from './install';
 import { readRegistry, registryPath, setEnabled } from './registry';
 import { tarball } from './tar-fixture';
@@ -22,13 +23,16 @@ const serving =
     asked.push(url);
     const found = served[url];
     if (found === undefined) {
-      throw new Error(`404 ${url}`);
+      throw new FetchFailed(NOT_FOUND, url);
     }
     return typeof found === 'string' ? Buffer.from(found) : found;
   };
 
+const NOT_FOUND = 404;
+const COMMIT = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678';
+const GITHUB_COMMIT = 'https://api.github.com/repos/acme/hello/commits/HEAD';
+const GITHUB_PINNED = `https://codeload.github.com/acme/hello/tar.gz/${COMMIT}`;
 const GITHUB_TAG = 'https://codeload.github.com/acme/hello/tar.gz/refs/tags/v1.0.0';
-const GITHUB_HEAD = 'https://codeload.github.com/acme/hello/tar.gz/HEAD';
 const NPM_META = 'https://registry.npmjs.org/feega-plugin-hello/1.0.0';
 const NPM_TARBALL = 'https://registry.npmjs.org/feega-plugin-hello/-/feega-plugin-hello-1.0.0.tgz';
 
@@ -53,10 +57,28 @@ describe('installPlugin from GitHub', () => {
     expect(readRegistry(root).installed['acme.hello']).toEqual({ version: '1.0.0', source: 'github:acme/hello@v1.0.0', sha256: sha256(bytes), permissions: ['edit.style', 'network:api.example.com', 'selection'] });
   });
 
-  it('takes the default branch when no tag is given', async () => {
+  it('takes the default branch at its current commit when no tag is given, and records the commit', async () => {
     const asked: string[] = [];
-    await installPlugin({ root, fetch: serving({ [GITHUB_HEAD]: archive() }, asked), approve: yes }, 'github:acme/hello');
-    expect(asked).toEqual([GITHUB_HEAD]);
+    const fetch = serving({ [GITHUB_COMMIT]: JSON.stringify({ sha: COMMIT }), [GITHUB_PINNED]: archive() }, asked);
+
+    await installPlugin({ root, fetch, approve: yes }, 'github:acme/hello');
+
+    expect(asked).toEqual([GITHUB_COMMIT, GITHUB_PINNED]);
+    expect(readRegistry(root).installed['acme.hello']).toMatchObject({ source: 'github:acme/hello', commit: COMMIT });
+  });
+
+  it('says so when GitHub does not name a commit', async () => {
+    const fetch = serving({ [GITHUB_COMMIT]: JSON.stringify({ message: 'Not Found' }) });
+
+    const out = await installPlugin({ root, fetch, approve: yes }, 'github:acme/hello');
+
+    expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/latest commit of acme\/hello/) });
+  });
+
+  it('records no commit for a tag', async () => {
+    await installPlugin({ root, fetch: serving({ [GITHUB_TAG]: archive() }), approve: yes }, 'github:acme/hello@v1.0.0');
+
+    expect(readRegistry(root).installed['acme.hello']).not.toHaveProperty('commit');
   });
 });
 
@@ -111,9 +133,31 @@ describe('what stops an install', () => {
     expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/source/) });
   });
 
-  it('reports a failed download', async () => {
+  it('says a missing source could not be found', async () => {
     const out = await installPlugin({ root, fetch: serving({}), approve: yes }, 'github:acme/hello@v1.0.0');
-    expect(out).toMatchObject({ ok: false, reason: expect.stringMatching(/404/) });
+    expect(out).toEqual({ ok: false, reason: 'Could not find github:acme/hello@v1.0.0. Check the name and the version.' });
+  });
+
+  it('says the network is down instead of a raw error', async () => {
+    const fetch: Fetcher = async () => {
+      throw new TypeError('fetch failed');
+    };
+
+    const out = await installPlugin({ root, fetch, approve: yes }, 'github:acme/hello@v1.0.0');
+
+    expect(out).toEqual({ ok: false, reason: 'Could not reach the network. Check your connection and try again.' });
+  });
+
+  it('says npm has no such package when the answer is not a package', async () => {
+    const out = await installPlugin({ root, fetch: serving({ [NPM_META]: '<html>maintenance</html>' }), approve: yes }, 'feega-plugin-hello@1.0.0');
+
+    expect(out).toEqual({ ok: false, reason: 'npm did not return a package for feega-plugin-hello@1.0.0.' });
+  });
+
+  it('says the download is not a plugin when it is not an archive', async () => {
+    const out = await installPlugin({ root, fetch: serving({ [GITHUB_TAG]: 'not an archive' }), approve: yes }, 'github:acme/hello@v1.0.0');
+
+    expect(out).toEqual({ ok: false, reason: 'The download from github:acme/hello@v1.0.0 is not a plugin archive.' });
   });
 });
 
@@ -142,6 +186,17 @@ describe('pinning', () => {
     expect(existsSync(join(root, 'acme.hello', '1.0.0'))).toBe(false);
   });
 
+  it('keeps the old version running when the new one cannot be written', async () => {
+    await add(archive());
+
+    const out = await add(archive({ version: '1.1.0' }, { 'lib': 'a file', 'lib/inner.js': 'under a file' }), 'v1.1.0');
+
+    expect(out.ok).toBe(false);
+    expect(readFileSync(join(root, 'acme.hello', '1.0.0', 'plugin.js'), 'utf8')).toBe('self.ready = 1;');
+    expect(readRegistry(root).installed['acme.hello'].version).toBe('1.0.0');
+    expect(readdirSync(join(root, 'acme.hello'))).toEqual(['1.0.0']);
+  });
+
   it('asks again when an update wants more permissions', async () => {
     await add(archive());
     reviews.length = 0;
@@ -155,7 +210,7 @@ describe('removePlugin', () => {
     await installPlugin({ root, fetch: serving({ [GITHUB_TAG]: archive() }), approve: yes }, 'github:acme/hello@v1.0.0');
     writeFileSync(registryPath(root), JSON.stringify(setEnabled(readRegistry(root), 'acme.hello', false)));
     expect(await removePlugin(root, 'acme.hello')).toEqual({ ok: true });
-    expect(readRegistry(root)).toEqual({ installed: {}, disabled: [] });
+    expect(readRegistry(root)).toEqual({ installed: {}, disabled: [], approved: {} });
     expect(existsSync(join(root, 'acme.hello'))).toBe(false);
   });
 

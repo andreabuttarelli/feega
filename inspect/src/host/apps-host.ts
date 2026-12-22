@@ -11,6 +11,7 @@ export type AppsApi = {
 export type AppToolsApi = {
   findTools: (query: string) => Promise<unknown[]>;
   runTool: (tool: string, args: Record<string, unknown>) => Promise<unknown>;
+  triggers?: () => Promise<unknown>;
 };
 
 export type AppsHostDeps = {

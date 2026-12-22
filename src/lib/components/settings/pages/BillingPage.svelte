@@ -6,7 +6,8 @@
   import { currencyCookie } from '../../../../../packages/pricing/src/cookie';
   import { formatMoney, priceOf } from '../../../../../packages/pricing/src/prices';
   import { CheckoutOutcome } from '$lib/billing-path';
-  import { BillingBusy as Busy, BillingLinkError, checkoutLink, portalLink, type BillingLinkResult } from '$lib/settings/billing-links';
+  import CreditsPage from './CreditsPage.svelte';
+  import { BillingBusy as Busy, BillingLinkError, checkoutLink, confirmCredits, portalLink, type BillingLinkResult } from '$lib/settings/billing-links';
   import { BillingPlan } from '$lib/billing-plan';
   import type { load as sectionLoad } from '$lib/server/settings/pages/billing';
   import { invalidateAll } from '$app/navigation';
@@ -16,7 +17,17 @@
   import PixelBand from './PixelBand.svelte';
   import '../../../../../packages/site-theme/tokens.css';
 
-  let { data, outcome = CheckoutOutcome.None }: { data: Awaited<ReturnType<typeof sectionLoad>>; outcome?: CheckoutOutcome } = $props();
+  let { data, outcome = CheckoutOutcome.None, sessionId = null }: { data: Awaited<ReturnType<typeof sectionLoad>>; outcome?: CheckoutOutcome; sessionId?: string | null } = $props();
+
+  let confirming = $state(Boolean(sessionId));
+
+  $effect(() => {
+    if (sessionId) {
+      void confirmCredits(sessionId)
+        .then(() => invalidateAll())
+        .finally(() => (confirming = false));
+    }
+  });
 
   const INCLUDES = ['include1', 'include2', 'include3', 'include4'] as const;
   const EDITOR_LINES = ['editorLine1', 'editorLine2', 'editorLine3'] as const;
@@ -24,6 +35,7 @@
   const INTERVAL_UNIT = { [CloudInterval.Monthly]: 'perEditorBilledMonthly', [CloudInterval.Annual]: 'perEditorBilledYearly' } as const;
   const INTERVALS = [CloudInterval.Monthly, CloudInterval.Annual] as const;
 
+  let showPro = $state(false);
   let interval = $state(CloudInterval.Annual);
   let chosen = $state<Currency | null>(null);
   let busy = $state(Busy.Idle);
@@ -129,11 +141,22 @@
 {#if failure}
   <Notice tone="error">{$_(`app.settings.billing.error.${failure}`)}</Notice>
 {/if}
-{#if !data.canManage}
+{#if !data.canManage && (!data.credits || showPro)}
   <Notice>{$_('app.settings.billing.ownerOnly')}</Notice>
 {/if}
 
+{#if data.credits && !showPro}
+  <div data-testid="billing-page" data-plan={data.plan}>
+    <CreditsPage credits={data.credits} canManage={data.canManage} editors={data.editors} seatsPaid={data.seatsPaid} access={data.access} loading={confirming} machinesStopAt={data.machinesStopAt} cloudPrice={money(priceOf(currency, CloudInterval.Monthly).perMonth)} onSeePlans={() => (showPro = true)} onManage={manage} />
+  </div>
+{:else}
 <div class="billing" data-testid="billing-page" data-plan={data.plan}>
+  {#if data.creditsOff && !data.credits}
+    <p class="off" data-testid="credits-off">{$_('app.settings.billing.cpOff')}</p>
+  {/if}
+  {#if data.credits}
+    <button type="button" class="link" onclick={() => (showPro = false)} data-testid="billing-back">{$_('app.settings.billing.cpBack')}</button>
+  {/if}
   {#if isCloud}
     <article class="plan current" data-testid="billing-current">
       <div class="strip pixels" aria-hidden="true"><PixelBand /></div>
@@ -354,8 +377,41 @@
     </div>
   </section>
 </div>
+{/if}
 
 <style>
+  :global(:root[data-theme='light']) .billing {
+    --sx-bg: #fff;
+    --sx-ink: #141312;
+    --sx-ink-2: #5c5953;
+    --sx-ink-3: #74716a;
+    --sx-line: #e3e0da;
+    --sx-line-strong: #bdb9b1;
+    --sx-tint-grey: #f1efeb;
+    --sx-grey-1: #f1efeb;
+    --sx-hover: rgb(0 0 0 / 0.05);
+    --sx-pill: rgb(0 0 0 / 0.07);
+  }
+
+  @media (prefers-color-scheme: light) {
+    :global(:root:not([data-theme='dark'])) .billing {
+      --sx-bg: #fff;
+      --sx-ink: #141312;
+      --sx-ink-2: #5c5953;
+      --sx-ink-3: #74716a;
+      --sx-line: #e3e0da;
+      --sx-line-strong: #bdb9b1;
+      --sx-tint-grey: #f1efeb;
+      --sx-grey-1: #f1efeb;
+      --sx-hover: rgb(0 0 0 / 0.05);
+      --sx-pill: rgb(0 0 0 / 0.07);
+    }
+  }
+
+  .off {
+    color: var(--sx-ink-2);
+  }
+
   .billing {
     display: flex;
     flex-direction: column;

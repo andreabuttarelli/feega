@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,6 +22,29 @@ export function planOf({ source, work, app, identity = AD_HOC }) {
   const sign = identity === AD_HOC ? ['codesign', '--force', '-s', AD_HOC, app] : ['codesign', '--force', '--timestamp', '--options', 'runtime', '-s', identity, app];
 
   return [...compiles, ['lipo', '-create', ...slices.map(({ file }) => file), '-output', join(macos, EXECUTABLE)], sign];
+}
+
+export function hashOf(parts) {
+  const hash = createHash('sha256');
+  for (const key of Object.keys(parts).sort()) {
+    const value = Buffer.from(parts[key]);
+    hash.update(`${key}:${value.length}:`).update(value);
+  }
+
+  return hash.digest('hex');
+}
+
+export async function inputsHash() {
+  const work = await mkdtemp(join(tmpdir(), 'feega-dictate-hash-'));
+  try {
+    const { plist, swift } = await sourcesOf(work);
+    const plan = JSON.stringify(planOf({ source: 'SOURCE', work: 'WORK', app: 'APP' }));
+    const script = await readFile(fileURLToPath(import.meta.url), 'utf8');
+
+    return hashOf({ script, plist, swift, plan });
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
 }
 
 async function sourcesOf(work) {

@@ -35,6 +35,34 @@ function setup(over: Partial<AskDeps> = {}) {
   return { ask: askFirst(deps), said, notified, ran, later: (ms: number) => (at += ms), book: () => book };
 }
 
+describe('a proposal from an agent that may not start', () => {
+  it('says nothing and writes nothing', async () => {
+    const { ask, said, book } = setup({ mayStart: async () => false });
+
+    expect(await ask.propose(fixes(threeFindings))).toBe(Proposed.Skipped);
+
+    expect(said).toEqual([]);
+    expect(book().pending).toEqual([]);
+  });
+});
+
+describe('a waiting proposal of an agent turned Off', () => {
+  it('is not delivered', async () => {
+    let on = true;
+    const { ask, said, book } = setup({ mayStart: async () => on, say: undefined });
+    await ask.propose(fixes(threeFindings));
+    on = false;
+    const late = setup({ mayStart: async () => on });
+
+    await late.ask.propose(fixes(threeFindings));
+    await ask.deliver();
+
+    expect(said).toEqual([]);
+    expect(late.said).toEqual([]);
+    expect(book().pending).toHaveLength(1);
+  });
+});
+
 describe('a proposal instead of work', () => {
   it('posts one short message and runs nothing', async () => {
     const { ask, said, ran } = setup();
@@ -78,6 +106,54 @@ describe('a proposal instead of work', () => {
     expect(book().pending).toHaveLength(1);
     expect(book().pending[0]!.delivered).toBe(false);
     expect(said).toEqual([]);
+  });
+});
+
+describe('equal findings', () => {
+  const tap = (key: string): Finding => ({ key, text: 'tap target smaller than a finger', many: 'tap targets smaller than a finger', route: '/' });
+
+  it('are said once with their count', async () => {
+    const { ask, said } = setup();
+
+    await ask.propose(fixes([tap('a'), tap('b'), tap('c')]));
+
+    expect(said[0]!.text).toBe('Found 3 tap targets smaller than a finger on /. Fix them? About 30k tokens.');
+  });
+
+  it('leave room for the other kinds', async () => {
+    const { ask, said } = setup();
+
+    await ask.propose(fixes([tap('a'), tap('b'), finding('contrast', 'CTA contrast low', '/'), finding('blues', 'two different blues', '/'), finding('alt', 'image without a description', '/')]));
+
+    expect(said[0]!.text).toContain('Found 5 things on /: 2 tap targets smaller than a finger, CTA contrast low, two different blues and 1 more.');
+  });
+
+  it('are counted when they have no plural', async () => {
+    const { ask, said } = setup();
+
+    await ask.propose({ starter: Starter.Routine, agent: 'designer', findings: [finding('a', 'Routine Tidy is waiting'), finding('b', 'Routine Tidy is waiting')], payload: { id: 'tidy', event: { kind: TriggerKind.Manual } as never } });
+
+    expect(said[0]!.text).toContain('Routine Tidy is waiting (2 times).');
+  });
+});
+
+describe('a proposal before the person has written', () => {
+  it('waits, then is said once, and a yes given a day later still counts', async () => {
+    let quiet = true;
+    const { ask, said, notified, ran, later } = setup({ quiet: () => quiet });
+    await ask.propose(fixes(threeFindings));
+
+    expect(said).toEqual([]);
+    expect(notified).toEqual([]);
+
+    later(2 * DAY_MS);
+    quiet = false;
+    await ask.deliver();
+    await ask.deliver();
+    expect(said).toHaveLength(1);
+
+    await ask.heard('designer', 'yes');
+    expect(ran).toHaveLength(1);
   });
 });
 

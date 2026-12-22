@@ -60,7 +60,7 @@ async function resolveCaller(request: Request): Promise<Caller> {
   }
 
   // ── Supabase JWT path (existing) ─────────────────────────────
-  const supabase = createServerClient(publicEnv.PUBLIC_SUPABASE_URL, publicEnv.PUBLIC_SUPABASE_ANON_KEY, {
+  const supabase = createServerClient(publicEnv.PUBLIC_SUPABASE_URL!, publicEnv.PUBLIC_SUPABASE_ANON_KEY!, {
     cookies: {
       getAll: () => [],
       setAll: () => {}
@@ -89,7 +89,7 @@ async function authenticateApiKey(token: string) {
   if (!adminKey) {
     return { error: json({ error: 'Server misconfiguration' }, { status: 500 }) };
   }
-  const admin = createClient(publicEnv.PUBLIC_SUPABASE_URL, adminKey, {
+  const admin = createClient(publicEnv.PUBLIC_SUPABASE_URL!, adminKey, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
 
@@ -128,7 +128,7 @@ async function authenticateApiKey(token: string) {
     scopes
   };
 
-  const supabase = createClient(publicEnv.PUBLIC_SUPABASE_URL, adminKey, {
+  const supabase = createClient(publicEnv.PUBLIC_SUPABASE_URL!, adminKey, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
 

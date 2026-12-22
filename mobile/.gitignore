@@ -1,4 +1,4 @@
-node_modules
-dist
-.expo
-expo-env.d.ts
+ios/
+android/
+.expo/
+node_modules/

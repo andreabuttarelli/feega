@@ -21,7 +21,7 @@ await build({
   platform: 'node',
   format: 'cjs',
   target: 'node20',
-  external: ['bufferutil', 'utf-8-validate'],
+  external: ['bufferutil', 'utf-8-validate', '@babel/preset-*'],
   define: { FEEGA_VERSION: JSON.stringify(version) },
   banner: { js: '#!/usr/bin/env node' }
 });

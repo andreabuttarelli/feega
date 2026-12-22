@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro, openDesign, pageFrame, undo as pressUndo } from './intro.mjs';
+import { dismissIntro, openDesign, openLayers, openPath, pageFrame, undo as pressUndo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -36,6 +36,11 @@ const HANDLER_ATTRIBUTE = /onClick|onclick|@click/;
 const GO_PAGE_CODE = /(goto\(|location\.href = |\$router\.push\()'\/pricing'/;
 const OPEN_WAIT_MS = 5000;
 const OPEN_POLL_MS = 250;
+const until = async (page, condition) => {
+  for (let waited = 0; waited < SELECT_MS && !(await condition()); waited += OPEN_POLL_MS) {
+    await page.waitForTimeout(OPEN_POLL_MS);
+  }
+};
 const OUTLINE_TOLERANCE_PX = 2;
 const TITLE_ROW = /^\s*Plan your launch/;
 const LEAD_ROW = /^\s*Briefs, timelines/;
@@ -51,6 +56,11 @@ const LOOP_DATA = /(sveltekit|react)-css/.test(APP);
 const SITE_LINKS = ['Download', 'Documentation', 'Community', 'Pricing'];
 const LINKS_FILE = /src\/(lib\/)?links\.(ts|js)$/;
 const DRAG_STEPS = 12;
+const FAIL_LINES = 12;
+const SHOT_NAME_LENGTH = 60;
+const ARTIFACTS = process.env.FEEGA_E2E_ARTIFACTS;
+const OUTLINES = { hover: '[data-testid=pages-canvas] .pick.aimed', picked: '[data-testid=pick-outline]' };
+const ROOM_FOR_LAYERS_AND_CHAT = { width: 1900, height: 950 };
 const printed = [];
 
 const git = (...args) => execFileSync('git', ['-C', APP, ...args], { encoding: 'utf8' });
@@ -81,6 +91,13 @@ function started() {
 }
 
 const results = [];
+let shooting = null;
+const keepShot = async (name) => {
+  if (ARTIFACTS && shooting) {
+    mkdirSync(ARTIFACTS, { recursive: true });
+    await shooting.screenshot({ path: join(ARTIFACTS, `${name.replace(/\W+/g, '-').slice(0, SHOT_NAME_LENGTH)}.png`) }).catch(() => undefined);
+  }
+};
 const ONLY = process.env.FEEGA_E2E_ONLY ? new RegExp(process.env.FEEGA_E2E_ONLY) : null;
 const check = async (name, run) => {
   if (ONLY && !ONLY.test(name)) {
@@ -90,20 +107,23 @@ const check = async (name, run) => {
     await run();
     results.push(`PASS ${name}`);
   } catch (error) {
-    results.push(`FAIL ${name}: ${String(error.message).split("\n")[0]} @ ${String(error.stack).split("\n").find((l) => l.includes("editing.e2e"))}`);
+    await keepShot(name);
+    results.push(`FAIL ${name}: ${String(error.message).split("\n").slice(0, FAIL_LINES).join(' | ')} @ ${String(error.stack).split("\n").find((l) => l.includes("editing.e2e"))}`);
   }
 };
 
 const { cli, url } = await started();
 const browser = await chromium.launch();
 try {
-  const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
+  const page = await browser.newPage({ viewport: ROOM_FOR_LAYERS_AND_CHAT });
+  shooting = page;
   await page.goto(url);
   const frame = pageFrame(page);
   await openDesign(page);
   await pageFrame(page).locator('h1').first().waitFor({ timeout: READY_MS });
   await page.getByTestId('preview-loading').waitFor({ state: 'detached', timeout: READY_MS });
   await dismissIntro(page);
+  await openLayers(page);
   await page.waitForTimeout(SETTLE_MS);
   const undo = async () => {
     await pressUndo(page);
@@ -111,8 +131,7 @@ try {
   };
 
   const opened = async (locator) => {
-    const box = await locator.boundingBox();
-    await page.mouse.dblclick(box.x + 20, box.y + box.height / 2);
+    await locator.dblclick();
     await frame.locator('[contenteditable]').first().waitFor({ timeout: 5000 });
   };
 
@@ -146,8 +165,8 @@ try {
       await page.keyboard.press('Escape');
     }
     await row.hover();
-    await page.locator(`.outline.${outline}`).first().waitFor({ timeout: OPEN_WAIT_MS });
-    sameBox(await page.locator(`.outline.${outline}`).first().boundingBox(), await target.boundingBox(), `${outline} outline`);
+    await page.locator(OUTLINES[outline]).first().waitFor({ timeout: OPEN_WAIT_MS });
+    sameBox(await page.locator(OUTLINES[outline]).first().boundingBox(), await target.boundingBox(), `${outline} outline`);
   };
 
   await check('hovering a layer outlines the element on the page; clicking it selects it and the selection box matches its rect', async () => {
@@ -157,7 +176,7 @@ try {
     await layerRow(TITLE_ROW).click();
     await outlinesElement(layerRow(TITLE_ROW), frame.locator('h1').first(), 'picked');
     await page.mouse.move(0, 0);
-    assert.equal(await page.locator('.outline.hover').count(), 0, 'the hover outline goes away with the pointer');
+    assert.equal(await page.locator(OUTLINES.hover).count(), 0, 'the hover outline goes away with the pointer');
   });
 
   await check('a component layer outlines and selects its root element', async () => {
@@ -184,9 +203,9 @@ try {
     const row = page.locator('[data-testid="layers"] [data-layer]').filter({ hasText: /×3/ }).first();
     await row.scrollIntoViewIfNeeded();
     await row.click();
-    await page.locator('.outline.picked').first().waitFor({ timeout: OPEN_WAIT_MS });
+    await page.locator(OUTLINES.picked).first().waitFor({ timeout: OPEN_WAIT_MS });
     await page.waitForTimeout(800);
-    const outline = await page.locator('.outline.picked').first().boundingBox();
+    const outline = await page.locator(OUTLINES.picked).first().boundingBox();
     const stage = await page.locator('[data-testid=pages-canvas] [data-key$="::desktop"] iframe:not([src*="feega-not-found"])').boundingBox();
     assert.ok(outline.y >= stage.y && outline.y + outline.height <= stage.y + stage.height, `selection box ${outline.y} is inside the frame ${stage.y}..${stage.y + stage.height}`);
     sameBox(outline, await frame.locator('#topics > *').first().boundingBox(), 'picked outline');
@@ -200,6 +219,7 @@ try {
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.type(NEW_TITLE);
     await page.keyboard.press('Enter');
+    await until(page, () => diffText().includes(NEW_TITLE));
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(diffText().includes(NEW_TITLE), `the new title is in the source; page says: ${(await page.locator('body').innerText()).slice(0, 400).replace(/\n/g, ' | ')} h1=${await frame.locator('h1').first().innerText()}`);
     await undo();
@@ -320,8 +340,9 @@ try {
     chooser.catch(() => undefined);
     await page.locator('[data-field="choose-image"]').click();
     await (await chooser).setFiles(picture);
-    await page.waitForTimeout(SETTLE_MS);
-    const copied = IMAGE_DIRS.map((dir) => join(APP, dir, 'e2e-photo.png')).find((path) => existsSync(path));
+    const copiedTo = () => IMAGE_DIRS.map((dir) => join(APP, dir, 'e2e-photo.png')).find((path) => existsSync(path));
+    await until(page, () => copiedTo() && diffText().includes(TAILWIND ? '[background-size:cover]' : 'background-size: cover'));
+    const copied = copiedTo();
     assert.ok(copied, 'the file landed in the public folder');
     assert.ok(diffText().includes(TAILWIND ? 'bg-[url(/images/e2e-photo.png)]' : 'url("/images/e2e-photo.png")'), `the url is written:\n${diffText()}`);
     assert.ok(diffText().includes(TAILWIND ? '[background-size:cover]' : 'background-size: cover'), 'size is written');
@@ -338,13 +359,17 @@ try {
     await section.locator('[data-row="text-fill-0"] .swatch-button').click();
     await page.locator('select[aria-label="Fill type"]').selectOption('linear');
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(SETTLE_MS);
+    const clipWritten = (d) => (TAILWIND ? d.includes('bg-clip-text') && d.includes('text-transparent') : d.includes('background-clip: text') && d.includes('-webkit-background-clip: text') && d.includes('color: transparent'));
+    await until(page, () => clipWritten(diffText()));
     const diff = diffText();
-    assert.ok(TAILWIND ? diff.includes('bg-clip-text') && diff.includes('text-transparent') : diff.includes('background-clip: text') && diff.includes('-webkit-background-clip: text') && diff.includes('color: transparent'), `clip written:\n${diff}`);
-    const clip = await frame.locator('h1').first().evaluate((h) => getComputedStyle(h).webkitBackgroundClip);
+    assert.ok(clipWritten(diff), `clip written:\n${diff}`);
+    const clipOf = () => frame.locator('h1').first().evaluate((h) => getComputedStyle(h).webkitBackgroundClip);
+    await until(page, async () => (await clipOf()) === 'text');
+    const clip = await clipOf();
     assert.equal(clip, 'text', 'the page shows the clipped text');
-    await section.locator('[data-row="text-fill-0"] button[aria-label="Remove fill"]').click();
     await page.waitForTimeout(SETTLE_MS);
+    await section.locator('[data-row="text-fill-0"] button[aria-label="Remove fill"]').click();
+    await until(page, () => !/background-clip|bg-clip/.test(diffText()));
     assert.ok(!/background-clip|bg-clip/.test(diffText()), `clip dropped:\n${diffText()}`);
     await undoAll();
     assert.deepEqual(changedFiles(), [], 'undo restores everything');
@@ -357,6 +382,7 @@ try {
     const title = layers.filter({ hasText: TITLE_ROW }).first();
     const lead = layers.filter({ hasText: LEAD_ROW }).first();
     await title.dragTo(lead, { targetPosition: { x: 60, y: 20 } });
+    await until(page, () => changedFiles().length > 0);
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(changedFiles().length > 0, 'the source order changed');
     const order = await frame.locator('main').first().evaluate((main) => [...main.children].map((c) => c.tagName));
@@ -457,12 +483,13 @@ try {
     await frame.locator('main > p').first().click();
     await page.waitForTimeout(800);
     await page.keyboard.press('ControlOrMeta+g');
-    await page.waitForTimeout(SETTLE_MS);
+    const pickedRow = () => page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').first().innerText();
+    await until(page, async () => (await frame.locator('main > div > p').count()) === 1 && NEW_CONTAINER_ROW.test(await pickedRow()));
     assert.equal(await frame.locator('main > div > p').count(), 1, 'the paragraph is inside a new container');
-    const picked = await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').first().innerText();
+    const picked = await pickedRow();
     assert.ok(NEW_CONTAINER_ROW.test(picked), `the new container is selected, selection is ${picked}`);
     await page.keyboard.press('ControlOrMeta+Shift+g');
-    await page.waitForTimeout(SETTLE_MS);
+    await until(page, async () => (await frame.locator('main > div > p').count()) === 0);
     assert.equal(await frame.locator('main > div > p').count(), 0, 'the container is gone from the page');
     assert.equal(await paragraphs(), direct, 'the paragraph is back under main');
     if (TAILWIND) {
@@ -485,6 +512,7 @@ try {
     assert.equal(await section.locator('[data-row="top"]').count(), 0, 'a static element hides the offsets');
     await section.locator('[data-field="position"]').click();
     await page.getByRole('option', { name: 'absolute' }).click();
+    await until(page, () => diffText().includes('absolute'));
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(diffText().includes(TAILWIND ? 'absolute' : 'position: absolute'), `position written:\n${diffText()}`);
     assert.equal(await h1.evaluate((e) => getComputedStyle(e).position), 'absolute', 'the page shows the position');
@@ -624,6 +652,13 @@ try {
   if (LOOP_DATA) {
     const chips = frame.locator('#site-links > a');
     const labels = () => chips.allInnerTexts();
+    const labelsSettle = async (expected) => {
+      const end = Date.now() + SELECT_MS;
+      while (Date.now() < end && JSON.stringify(await labels()) !== JSON.stringify(expected)) {
+        await page.waitForTimeout(OPEN_POLL_MS);
+      }
+      return labels();
+    };
     const hrefs = () => chips.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
     const reveal = () => chips.first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const selected = async (index) => {
@@ -698,13 +733,13 @@ try {
       await page.keyboard.type('Get the app');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(SETTLE_MS);
-      assert.deepEqual(await labels(), ['Get the app', ...SITE_LINKS.slice(1)], 'the page shows the new label');
+      assert.deepEqual(await labelsSettle(['Get the app', ...SITE_LINKS.slice(1)]), ['Get the app', ...SITE_LINKS.slice(1)], 'the page shows the new label');
       onlyLinksFile();
       assert.ok(/label: 'Get the app'/.test(diffText()), `the label literal is written:\n${diffText()}`);
       assert.ok(!/label: 'Download'/.test(readFileSync(join(APP, changedFiles()[0]), 'utf8')), 'only that entry changed');
       await undo();
       assert.deepEqual(changedFiles(), [], 'undo restores the data');
-      assert.deepEqual(await labels(), SITE_LINKS);
+      assert.deepEqual(await labelsSettle(SITE_LINKS), SITE_LINKS, 'the page shows the restored labels');
     });
 
     await check('loop data: editing the address of a chip writes its href and one undo restores it', async () => {
@@ -752,7 +787,7 @@ try {
       return;
     }
     await arrow.first().waitFor({ timeout: 10_000 });
-    await arrow.locator('path').first().click({ force: true });
+    await arrow.locator('path').first().click();
     await page.waitForTimeout(800);
     const picked = page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]');
     assert.equal(await picked.count(), 1, 'the icon has its own layer row');
@@ -761,6 +796,7 @@ try {
     await page.locator('.icon-tile').first().waitFor({ timeout: 10_000 });
     assert.equal(await page.locator('.icon-tile').first().getAttribute('title'), 'arrow-right', 'the current icon is offered first');
     await page.locator('.icon-tile[title="heart"]').click();
+    await page.locator('.icon-tile').first().waitFor({ state: 'detached', timeout: 10_000 });
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(/<Heart\b/.test(diffText()) && /\bHeart\b[^\n]*from/.test(diffText()), `the usage and import are rewritten:\n${diffText()}`);
     assert.ok(!/^\+.*ArrowRight/m.test(diffText()), 'the old name is gone');
@@ -771,9 +807,7 @@ try {
 
   if (NEXT) {
     await check('a use client page renders, hydrates and lists its layers', async () => {
-      const address = page.getByTestId('address');
-      await address.fill('/client');
-      await address.press('Enter');
+      await openPath(page, '/client');
       await frame.locator('#client-title').waitFor({ timeout: CLIENT_PAGE_MS });
       await page.getByRole('radiogroup', { name: 'Mode', exact: true }).getByRole('radio', { name: 'Move' }).click();
       await frame.locator('#count').click();
@@ -783,8 +817,7 @@ try {
       await page.waitForTimeout(800);
       const picked = await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').count();
       assert.equal(picked, 1, 'the client page elements are selectable');
-      await address.fill('/');
-      await address.press('Enter');
+      await openPath(page, '/');
       await frame.locator('h1').first().waitFor({ timeout: CLIENT_PAGE_MS });
     });
   }

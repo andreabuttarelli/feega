@@ -3,8 +3,11 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
+import type { ViewMessage } from '../../inspect/src/messages';
+import { feegaHome } from '../../inspect/src/host/feega-home';
 import { appsAt, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
 import { readyLine } from './ready-line';
+import { hostHealth } from './host-health';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
 import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
 import { friendlyReason } from '../../inspect/src/host/first-run';
@@ -60,14 +63,18 @@ import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } 
 import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
 import { hostApi } from './host/api';
+import { HostAction, proofHeader } from '../../packages/share-protocol/src/host-proof';
 import { HostMode, runHostCommand } from './host/command';
 import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
 import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
 import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
+import { presenceTo } from './host/presence';
+import { attachLimitsOf } from '../../inspect/src/host/share/attach-limits';
 import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
 import { hostNotifier } from './host/host-notifier';
+import { hostPusher } from './host/host-pusher';
 import { installService, uninstallService } from './host/service';
 import { CLOUD_BASE } from '../../inspect/src/host/cloud-api';
 import { hostname } from 'node:os';
@@ -230,19 +237,21 @@ async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
 
 const HEARTBEAT_MS = 60_000;
 
+const healthNow = () => hostHealth({ env: process.env, print: say, complain: (line) => console.error(line), events: process });
+
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function hostEditor(root: string, notifyUser: Platform['notifyUser']) {
+async function hostEditor(root: string, notifyUser: Platform['notifyUser'], notifyPhone: Platform['notifyPhone']) {
   const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
-  const editor = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null);
+  const editor = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow());
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const ports = cloudShare({ api: shareApiOf(null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
   const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
-  const platform = { ...host, notifyUser, chooseApp: async (apps: string[]) => apps[0] ?? null, chooseScript: async (scripts: string[]) => scripts[0] ?? null, projectChoice: ProjectChoice.Switcher };
+  const platform = { ...host, notifyUser, notifyPhone, chooseApp: async (apps: string[]) => apps[0] ?? null, chooseScript: async (scripts: string[]) => scripts[0] ?? null, projectChoice: ProjectChoice.Switcher };
   await killOrphans(memoOf(platform));
   const editing = inspectSession(platform, root, null);
   const started = await editing.start();
@@ -251,7 +260,7 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser']) {
     say(`feega host: the dev server did not start (${friendlyReason(started)}). The editor still opens.`);
   }
 
-  return { editorUrl: editor.url, appUrl, routines: editing.routines, close: async () => (await editing.stop(), await editor.close()) };
+  return { editorUrl: editor.url, appUrl, routines: editing.routines, post: (message: ViewMessage) => void transport.send(message), close: async () => (await editing.stop(), await editor.close()) };
 }
 
 async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number> {
@@ -260,8 +269,8 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
   const abort = new AbortController();
   process.once('SIGINT', () => abort.abort());
   process.once('SIGTERM', () => abort.abort());
-  const files = hostFiles(homedir());
-  const key = await operatorKeyOf(process.env, keyStore(homedir()));
+  const files = hostFiles(feegaHome());
+  const key = await operatorKeyOf(process.env, keyStore(feegaHome()));
   const operated = key !== null && (args.relay !== undefined || (await files.read())?.selfHosted === true);
   const apiOf = (address: string, base: string) => (operated && key ? operatorApi({ key, relay: relayHostUrl(address) }) : hostApi(base, fetch));
 
@@ -288,7 +297,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         return LinkEnd.Refused;
       }
 
-      const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }));
+      const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), hostPusher({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }));
       say(`feega host: serving ${root}`);
       const feeding = new AbortController();
       abort.signal.addEventListener('abort', () => feeding.abort());
@@ -306,7 +315,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) } })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       });
       feeding.abort();
       await editor.close();
@@ -395,10 +404,10 @@ async function main(): Promise<number> {
     return hostMain(args);
   }
   if (args.run === Run.Relay) {
-    const files = hostFiles(homedir());
+    const files = hostFiles(feegaHome());
     const localHostKey = async (sid: string) => ((await files.read())?.id === sid ? (await files.key()).publicKey : null);
 
-    return runRelayCommand({ args, env: process.env, store: keyStore(homedir()), say, localHostKey });
+    return runRelayCommand({ args, env: process.env, store: keyStore(feegaHome()), say, localHostKey });
   }
   if (args.run === Run.SignIn) {
     await offerCommand();
@@ -417,7 +426,7 @@ async function main(): Promise<number> {
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere, migrate: homeMigration(args.dir) }) : null;
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing);
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow());
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);

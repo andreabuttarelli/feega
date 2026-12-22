@@ -1,5 +1,6 @@
-import { SOURCE_ATTR } from './runtime.js';
+import { MARK_ATTR, SOURCE_ATTR } from './runtime.js';
 import { geometryOf } from './paint-signal.js';
+import { withSharpPosts } from './post-shader.js';
 
 export const CAPTURE = 'feega:capture';
 export const CAPTURED = 'feega:captured';
@@ -20,9 +21,14 @@ const backdropOf = (win) => {
   return painted ?? PAPER;
 };
 
-const tabOptions = (win) => ({
+const NOT_CLONEABLE = new Set(['VITE-ERROR-OVERLAY']);
+const cloneable = (node) => !NOT_CLONEABLE.has(node.nodeName) && node.hasAttribute?.(MARK_ATTR) !== true;
+
+const tabOptions = (win, request) => ({
+  filter: cloneable,
   width: win.innerWidth,
   height: win.innerHeight,
+  ...(request.scale ? { scale: request.scale } : {}),
   backgroundColor: backdropOf(win),
   style: { transform: `translate(${-win.scrollX}px, ${-win.scrollY}px)`, transformOrigin: 'top left' }
 });
@@ -54,24 +60,30 @@ const rebuildLayout = (win) => {
   win.scrollTo?.(scrollX, scrollY);
 };
 
-const LAZY_MEDIA = 'video[preload="none"]';
+export const MEDIA_WAIT_MS = 2000;
 
-async function withLoadingVideos(doc, draw) {
-  const lazy = [...doc.querySelectorAll(LAZY_MEDIA)];
-  lazy.forEach((video) => (video.preload = 'auto'));
+const LAZY_MEDIA = [
+  { selector: 'video[preload="none"]', name: 'preload', lazy: 'none', now: 'auto' },
+  { selector: 'img[loading="lazy"]', name: 'loading', lazy: 'lazy', now: 'eager' }
+];
+
+async function withLoadedMedia(doc, draw) {
+  const waiting = LAZY_MEDIA.flatMap((kind) => [...doc.querySelectorAll(kind.selector)].map((media) => ({ media, ...kind })));
+  waiting.forEach(({ media, name, now }) => media.setAttribute(name, now));
   try {
     return await draw();
   } finally {
-    lazy.forEach((video) => (video.preload = 'none'));
+    waiting.forEach(({ media, name, lazy }) => media.setAttribute(name, lazy));
   }
 }
 
 export async function captureTab(win, request, render) {
   const doc = win.document;
+  await doc.fonts?.ready;
   rebuildLayout(win);
   const element = selected(doc, request);
-  const options = element ? { style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win);
-  const url = await withLoadingVideos(doc, () => render(element ?? doc.documentElement, options));
+  const options = element ? { filter: cloneable, style: { margin: '0' }, ...(request.fit ? { scale: sharpScale(element, request.fit) } : {}) } : tabOptions(win, request);
+  const url = await withSharpPosts(doc, options.scale ?? NATURAL_SCALE, () => withLoadedMedia(doc, () => render(element ?? doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options })));
   return url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url;
 }
 
@@ -128,8 +140,8 @@ export async function captureFull(win, request, render) {
   rebuildLayout(win);
   const document = doc.documentElement.scrollHeight;
   const height = Math.min(document, request.maxHeight);
-  const options = { width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } };
-  const url = await withLoadingVideos(doc, () => render(doc.documentElement, options));
+  const options = { filter: cloneable, width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } };
+  const url = request.bare ? '' : await withSharpPosts(doc, request.scale ?? NATURAL_SCALE, () => withLoadedMedia(doc, () => render(doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options })));
 
   return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };
 }

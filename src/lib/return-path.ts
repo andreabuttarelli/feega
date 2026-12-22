@@ -22,6 +22,12 @@ export function loginPathFor(url: URL): string {
   return `/login?${query}`;
 }
 
+export function signOutDestination(raw: string | null | undefined): string {
+  const path = returnPathOf(raw);
+
+  return path ? `/login?${new URLSearchParams({ [RETURN_PARAM]: path })}` : '/login';
+}
+
 const GATED_PREFIXES = ['/app', '/studio'];
 
 export function dashboardGateFor(url: URL): string | null {

@@ -37,6 +37,12 @@ export function filtered(rows: Row[], query: string): Row[] {
   return needle ? rows.filter((row) => Object.values(row).some((v) => text(v).toLowerCase().includes(needle))) : rows;
 }
 
+export function sameRow(open: Row, rows: Row[], key: string | null): Row | null {
+  const wanted = JSON.stringify(open);
+
+  return rows.find((row) => (key ? row[key] === open[key] : JSON.stringify(row) === wanted)) ?? null;
+}
+
 const empty = (v: Cell | undefined) => v === null || v === undefined;
 
 const order = (a: Cell | undefined, b: Cell | undefined) => (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'en', { numeric: true }));

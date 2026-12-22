@@ -5,6 +5,8 @@ import { loadRoutines, loadRuns } from '../routines/store';
 import { signalKey, type ProposalRequest } from '../signals/gate';
 import { askFirst, type AskFirst } from './ask-first';
 import { fileBook } from './book';
+import { Reach } from '../../agents/agent-state';
+import { reachRefusal } from '../agent-reach';
 import { Starter, type Offer, type Runners } from './starters';
 
 const ID_CHARS = 8;
@@ -20,6 +22,7 @@ export type AskHost = {
   say?: (agent: string, text: string) => Promise<boolean>;
   notify?: (agent: string, text: string) => Promise<void>;
   usage?: (agent: string) => number[];
+  quiet?: () => boolean;
 };
 
 export async function routineTokens(root: string, agent: string): Promise<number[]> {
@@ -40,7 +43,7 @@ export function remainingTokens(root: () => string, now: () => number): () => nu
   };
 }
 
-export function askHost({ root, run, now = Date.now, say, notify, usage }: AskHost): AskFirst {
+export function askHost({ root, run, now = Date.now, say, notify, usage, quiet }: AskHost): AskFirst {
   const left = remainingTokens(root, now);
 
   return askFirst({
@@ -49,7 +52,9 @@ export function askHost({ root, run, now = Date.now, say, notify, usage }: AskHo
     remaining: async () => left(),
     say,
     notify,
+    quiet,
     run,
+    mayStart: async (agent) => (await reachRefusal(root(), agent, Reach.StartsAlone)) === null,
     now,
     newId: () => randomUUID().slice(0, ID_CHARS)
   });

@@ -208,7 +208,6 @@
     flex-wrap: wrap;
     gap: 2px 8px;
     padding-left: 10px;
-    border-left: 2px solid var(--ui-divider);
   }
 
   .meta,

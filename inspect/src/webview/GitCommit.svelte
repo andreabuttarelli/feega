@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { GitAfter, GitFix, GitScope, GitState, ToHost, ToView, type ChangeRow, type HostMessage } from '../messages';
+  import { GitAction, GitAfter, GitFix, GitScope, GitState, ToHost, ToView, type ChangeRow, type HostMessage } from '../messages';
   import { ai } from './ai-state.svelte';
   import { git } from './git-state.svelte';
+  import { barOf, type Bar } from './cloud-bar';
+  import { cloudSave } from './cloud-save';
   import { copyOf, expandedOf, fixLabel, gitUi } from './git-view';
   import { request, toHost } from './host';
   import { pending, reportFailure } from './pending';
@@ -72,6 +74,9 @@
       agentFix();
       return;
     }
+    if (kind === GitFix.CloudSave) {
+      return saveInCloud();
+    }
     begin();
     if (kind === GitFix.Pull) {
       return gitRequest({ kind: ToHost.GitPull });
@@ -82,6 +87,47 @@
     if (kind === GitFix.Identity) {
       return gitRequest({ kind: ToHost.GitIdentity, name, email });
     }
+    settled();
+  }
+
+  const STATUS_POLL_MS = 15_000;
+  let cloudLine = $state<Bar | null>(null);
+
+  $effect(() => {
+    const project = git.view?.cloud;
+    if (!project) {
+      return;
+    }
+
+    const load = async () => (cloudLine = (await barOf(project))?.bar ?? null);
+    void load();
+    const timer = setInterval(load, STATUS_POLL_MS);
+
+    return () => clearInterval(timer);
+  });
+
+  async function pullInCloud() {
+    const project = git.view?.cloud;
+    if (!project) {
+      return;
+    }
+    begin();
+    const reply = await cloudSave(project, fetch, { pull: true });
+    git.result = { action: GitAction.Push, ok: reply.ok, text: reply.text, fix: GitFix.None };
+    if (reply.url) {
+      window.open(reply.url, '_blank');
+    }
+    settled();
+  }
+
+  async function saveInCloud() {
+    const project = git.view?.cloud;
+    if (!project) {
+      return;
+    }
+    begin();
+    const reply = await cloudSave(project);
+    git.result = { action: GitAction.Push, ok: reply.ok, text: reply.text, fix: GitFix.None };
     settled();
   }
 
@@ -139,6 +185,12 @@
       {#if failed && git.result}<div class="body">{@render alert(git.result.text, git.result.fix, true)}</div>{/if}
       {#if idleNotice}<div class="body">{@render alert(idleNotice.text, idleNotice.fix, false)}</div>{/if}
     {/if}
+    {#if git.view.cloud}
+      <p class="ok" data-testid="git-cloud-line">
+        {#if cloudLine?.kind === 'saved'}{#if cloudLine.href}<a href={cloudLine.href} target="_blank" rel="noreferrer">{cloudLine.text}</a>{:else}{cloudLine.text}{/if}{/if}
+        <button type="button" class="link" data-testid="git-cloud-pr" disabled={git.pending} use:pending={() => pullInCloud()}>Open pull request</button>
+      </p>
+    {/if}
     {#if git.result?.ok}<p class="ok" role="status" data-testid="git-result">{git.result.text}</p>{/if}
     {#if !ui.idle}<div class="bar">
       {#if git.view.state === GitState.Ready}
@@ -151,9 +203,15 @@
       <button type="button" class="icon" class:open={expanded} aria-expanded={expanded} aria-label={expanded ? 'Collapse commit area' : 'Expand commit area'} data-testid="git-toggle" disabled={forced} onclick={toggle}><ChevronDown size={14} /></button>
     </div>{/if}
   </section>
+{:else if git.view === null}
+  <section class="git skeleton" data-testid="git-skeleton" aria-hidden="true"></section>
 {/if}
 
 <style>
+  .skeleton {
+    height: 36px;
+  }
+
   .git {
     border-top: 1px solid var(--ui-divider);
     font-size: var(--ui-text-sm);
@@ -343,5 +401,16 @@
     padding: 0 12px 8px;
     color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
+  }
+
+  .ok a {
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  .ok button.link {
+    margin-left: 8px;
+    text-decoration: underline;
+    cursor: pointer;
   }
 </style>

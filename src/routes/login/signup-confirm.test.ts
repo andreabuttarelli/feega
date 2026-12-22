@@ -98,6 +98,42 @@ describe('sign-in on an unconfirmed address', () => {
   });
 });
 
+describe('an old account signing in with a password', () => {
+  const fields = { email: 'ada@gmail.com', password: 'secret1' };
+  const unproven = { id: 'u1', confirmation_sent_at: null, app_metadata: {}, identities: [{ provider: 'email' }] };
+
+  async function signIn(user: object) {
+    signInWithPassword.mockResolvedValue({ data: { user }, error: null });
+    try {
+      await run('login', fields);
+    } catch (thrown) {
+      return thrown as { status: number };
+    }
+    throw new Error('no redirect');
+  }
+
+  it('is let in and sent a confirm mail', async () => {
+    const out = await signIn(unproven);
+
+    expect(out.status).toBe(303);
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: 'ada@gmail.com', text: expect.stringContaining('type=recovery') }));
+  });
+
+  it('is let in when the mail service is down', async () => {
+    sendEmail.mockRejectedValueOnce(new Error('resend down'));
+
+    const out = await signIn(unproven);
+
+    expect(out.status).toBe(303);
+  });
+
+  it('gets no mail once the address is proven', async () => {
+    await signIn({ ...unproven, app_metadata: { email_proven_at: 1 } });
+
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+});
+
 describe('resend the confirmation link', () => {
   it('mails a link', async () => {
     const result = await run('resend', { email: 'ada@gmail.com' });

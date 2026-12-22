@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ServerState, ToView } from '../../messages';
+import { ServerState, ToHost, ToView } from '../../messages';
+import { editGate } from './gate';
 import { VIEW_RULES, viewForVisitor } from './view-filter';
+import type { VisitorInfo } from '../../../../packages/share-protocol/src/frame';
 
 const ORIGIN = 'https://abcdefghij.sessions.test';
 const WEB = 'https://web.test';
@@ -70,8 +72,8 @@ describe('viewForVisitor', () => {
   it('tells the guest whose edit waits that the host has to approve it, and nobody else', () => {
     const held = asText({ kind: ToView.Preview, ask: {}, reason: 'x', files: [{ path: 'src/a.css' }], by: { userId: 'ada', name: 'Ada' } });
 
-    expect(JSON.parse(viewForVisitor(held, ORIGIN, ADA).text!)).toEqual({ kind: ToView.Status, text: 'Waiting for the host to approve this change' });
-    expect(viewForVisitor(held, ORIGIN, { ...ADA, userId: 'bo' }).text).toBeNull();
+    expect(JSON.parse(viewForVisitor(held, ORIGIN, ADA, WEB).text!)).toEqual({ kind: ToView.Status, text: 'Waiting for the host to approve this change' });
+    expect(viewForVisitor(held, ORIGIN, { ...ADA, userId: 'bo' }, WEB).text).toBeNull();
   });
 
   it('keeps the visitor own pointer and selection out of the peers they see', () => {
@@ -85,22 +87,22 @@ describe('viewForVisitor', () => {
   it('passes a kind the visitor needs through untouched', () => {
     const text = asText({ kind: ToView.Status, text: 'hi' });
 
-    expect(viewForVisitor(text, ORIGIN, ADA)).toEqual({ text });
+    expect(viewForVisitor(text, ORIGIN, ADA, WEB)).toEqual({ text });
   });
 
   it('hides what it cannot read and what it does not know', () => {
-    expect(viewForVisitor('not json', ORIGIN, ADA).text).toBeNull();
-    expect(viewForVisitor(asText({ kind: 'brand-new-kind' }), ORIGIN, ADA).text).toBeNull();
-    expect(viewForVisitor(asText({ text: 'no kind' }), ORIGIN, ADA).text).toBeNull();
+    expect(viewForVisitor('not json', ORIGIN, ADA, WEB).text).toBeNull();
+    expect(viewForVisitor(asText({ kind: 'brand-new-kind' }), ORIGIN, ADA, WEB).text).toBeNull();
+    expect(viewForVisitor(asText({ text: 'no kind' }), ORIGIN, ADA, WEB).text).toBeNull();
   });
 });
 
 describe('what a visitor may see, kind by kind', () => {
   const VIEWER = { ...ADA, userId: 'vera', role: 'viewer' as const };
-  const PRIVATE_TO_HOST = [ToView.Visual, ToView.AgentRuns, ToView.AgentEntered, ToView.TreeSwitch, ToView.AiChat, ToView.AiImagePicked, ToView.AiImageData, ToView.AiChats, ToView.Approvals, ToView.AiEvent, ToView.AiState, ToView.Dictation, ToView.VoiceOffer, ToView.AiPolicy, ToView.FileRefs, ToView.AiAgents, ToView.AgentDefs, ToView.Alert, ToView.AlertClear, ToView.Apps, ToView.Workspace, ToView.ShowChat, ToView.AgentAsk, ToView.AgentFile, ToView.SwarmAct, ToView.SwarmCmd, ToView.Personas, ToView.Reviews, ToView.RemoteWrite, ToView.Adapters, ToView.Git, ToView.GitResult, ToView.GitBranches, ToView.GitBranchResult, ToView.GitPr, ToView.History, ToView.Session, ToView.EditDestination, ToView.EditAsk, ToView.Settings, ToView.Support, ToView.Agents, ToView.Plugin, ToView.Plugins, ToView.Notices, ToView.Onboarding, ToView.StarPrompt, ToView.SkillHint, ToView.TelemetryNotice, ToView.ClientPreview, ToView.Teams, ToView.Github, ToView.Figma, ToView.ConnectedApps, ToView.Profile, ToView.TeamInvited, ToView.CloudState, ToView.Share, ToView.DataList, ToView.DataResult, ToView.DashboardList, ToView.NavState, ToView.DashboardResult, ToView.ActionPreview, ToView.ActionDone, ToView.DataWritten, ToView.InvitePrepared, ToView.InviteAccountState, ToView.InviteStep, ToView.InviteDone, ToView.HandoffFacts, ToView.BrowserSignIn, ToView.Publish, ToView.AgentsFound, ToView.AgentTools, ToView.Memory, ToView.Located, ToView.Undone, ToView.SkillProposals, ToView.Talk, ToView.TalkDone, ToView.Partial, ToView.SettingsBackups, ToView.Routines];
-  const EDITORS_ONLY = [ToView.Library, ToView.RevertNeeds, ToView.ImageSaved, ToView.PageCreated, ToView.PageVariants, ToView.Proposals, ToView.Impact, ToView.FilesChanged, ToView.Logs, ToView.ContentProbed, ToView.Locales, ToView.Translations, ToView.Seo, ToView.SeoImage, ToView.AuditPaths, ToView.DesignFindings, ToView.Collections, ToView.EntryReply, ToView.FormMessages, ToView.Flows, ToView.FlowsCache, ToView.Externals, ToView.ExternalOffers, ToView.ExternalShot];
+  const PRIVATE_TO_HOST = [ToView.TreeActivity, ToView.Visual, ToView.AgentRuns, ToView.Subagents, ToView.Awake, ToView.AgentEntered, ToView.TreeSwitch, ToView.AiChat, ToView.AiImagePicked, ToView.AiImageData, ToView.AiImageMissing, ToView.FlowsCacheStale, ToView.AiChats, ToView.ImportSessions, ToView.ImportResult, ToView.Approvals, ToView.AiEvent, ToView.AiQueue, ToView.AiUpgrade, ToView.AiState, ToView.Dictation, ToView.VoiceOffer, ToView.AiPolicy, ToView.FileRefs, ToView.ArtifactData, ToView.AiAgents, ToView.AiCredits, ToView.AgentDefs, ToView.Alert, ToView.AlertClear, ToView.Apps, ToView.Workspace, ToView.ShowChat, ToView.AgentAsk, ToView.AgentFile, ToView.SwarmAct, ToView.SwarmCmd, ToView.Personas, ToView.Reviews, ToView.RemoteWrite, ToView.Adapters, ToView.Git, ToView.GitResult, ToView.GitBranches, ToView.GitBranchResult, ToView.Trees, ToView.TreeResult, ToView.TreeReview, ToView.TreePreview, ToView.TreePeeked, ToView.TreeScoped, ToView.GitPr, ToView.History, ToView.Session, ToView.EditDestination, ToView.EditAsk, ToView.Settings, ToView.Support, ToView.Agents, ToView.Plugin, ToView.Plugins, ToView.PluginDryRun, ToView.Notices, ToView.Welcome, ToView.StarPrompt, ToView.SkillHint, ToView.TelemetryNotice, ToView.ClientPreview, ToView.Teams, ToView.Github, ToView.Figma, ToView.ConnectedApps, ToView.Profile, ToView.TeamInvited, ToView.CloudState, ToView.Share, ToView.DataList, ToView.DataResult, ToView.DashboardList, ToView.NavState, ToView.DashboardResult, ToView.ActionPreview, ToView.ActionDone, ToView.DataWritten, ToView.InvitePrepared, ToView.InviteAccountState, ToView.InviteStep, ToView.InviteDone, ToView.HandoffFacts, ToView.BrowserSignIn, ToView.Publish, ToView.AgentsFound, ToView.AgentTools, ToView.Memory, ToView.Located, ToView.Undone, ToView.SkillProposals, ToView.Talk, ToView.TalkDone, ToView.Partial, ToView.SettingsBackups, ToView.Routines, ToView.FilesFound, ToView.MessageRefused, ToView.ProposalPicture, ToView.PhoneFileData, ToView.Swipes, ToView.SwipesOutcome, ToView.SwipesChange];
+  const EDITORS_ONLY = [ToView.Library, ToView.RevertNeeds, ToView.ImageSaved, ToView.ProjectImages, ToView.PageCreated, ToView.PageVariants, ToView.Proposals, ToView.Impact, ToView.FilesChanged, ToView.Logs, ToView.ContentProbed, ToView.Locales, ToView.Translations, ToView.Seo, ToView.SeoImage, ToView.AuditPaths, ToView.DesignFindings, ToView.Collections, ToView.EntryReply, ToView.BoardsReply, ToView.BoardsChanged, ToView.BoardOpen, ToView.FormMessages, ToView.Flows, ToView.FlowsCache, ToView.BoardViews, ToView.Externals, ToView.ExternalOffers, ToView.ExternalShot];
   const sample = (kind: string) => asText({ kind, peers: [], info: {}, url: 'http://127.0.0.1:1/', stop: { headline: 'h', detail: 'host-secret', output: 'host-secret', action: null } });
-  const seenBy = (kind: string, visitor: typeof ADA) => viewForVisitor(sample(kind), ORIGIN, visitor, WEB).text;
+  const seenBy = (kind: string, visitor: VisitorInfo) => viewForVisitor(sample(kind), ORIGIN, visitor, WEB).text;
 
   it('shows every visitor which agents are connected', () => {
     const agents = [{ userId: 'u1', name: 'Claude' }];
@@ -118,9 +120,42 @@ describe('what a visitor may see, kind by kind', () => {
     expect(seenBy(kind, VIEWER)).toBeNull();
   });
 
+  describe('the swipes deck stays with the owner', () => {
+    const SWIPES = [ToView.Swipes, ToView.SwipesOutcome, ToView.SwipesChange];
+    const CLIENT = { userId: 'cli', name: 'Client', role: 'client' as const };
+    const GUEST = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
+
+    it.each(SWIPES)('never sends %s to an editor, guest, viewer or client', (kind) => {
+      [ADA, GUEST, VIEWER, CLIENT].forEach((visitor) => expect(seenBy(kind, visitor), `${kind} to ${visitor.role}`).toBeNull());
+    });
+  });
+
   it.each(EDITORS_ONLY)('sends %s to an editor and not to a viewer', (kind) => {
     expect(seenBy(kind, ADA)).not.toBeNull();
     expect(seenBy(kind, VIEWER)).toBeNull();
+  });
+
+  describe('what the phone asks for stays with the phone', () => {
+    const GUEST = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
+    const CLIENT = { userId: 'cli', name: 'Client', role: 'client' as const };
+    const ASKED: Record<string, object> = {
+      [ToView.PhoneFileData]: { kind: ToView.PhoneFileData, rid: 'r1', ok: true, path: 'src/secret-plan.md', shape: 'note', mime: 'text/markdown', text: 'launch plan', line: 1 },
+      [ToView.FilesFound]: { kind: ToView.FilesFound, request: 'r1', files: ['src/secret-plan.md'] },
+      [ToView.MessageRefused]: { kind: ToView.MessageRefused, of: 'phone-file', reason: 'That file is private.' },
+      [ToView.ProposalPicture]: { kind: ToView.ProposalPicture, id: 'p1', side: 'after', png: 'iVBORw0KGgo=' }
+    };
+
+    it.each(Object.keys(ASKED))('never reaches an editor, a viewer, a guest or a client with %s', (kind) => {
+      for (const visitor of [ADA, VIEWER, GUEST, CLIENT]) {
+        expect(viewForVisitor(asText(ASKED[kind]), ORIGIN, visitor, WEB).text, `${kind} to ${visitor.role}`).toBeNull();
+      }
+    });
+
+    it.each([ToHost.PhoneFile, ToHost.PhoneShow, ToHost.FilesFind])('refuses %s from a visitor who is not the owner', (kind) => {
+      for (const visitor of [ADA, VIEWER, GUEST]) {
+        expect(editGate().check(visitor, { kind, chat: 'c1', path: 'src/secret-plan.md', rid: 'r1' }).ok, `${kind} from ${visitor.role}`).toBe(false);
+      }
+    });
   });
 
   it('keeps the dev server output out of the stopped notice', () => {

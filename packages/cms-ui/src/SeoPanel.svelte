@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ImageUp from '@lucide/svelte/icons/image-up';
   import Lock from '@lucide/svelte/icons/lock';
@@ -64,13 +64,27 @@
   let shownPicture = $state<{ from: string; src: string } | null>(null);
   let shut = $state<Record<Section, boolean>>({ [Section.Preview]: false, [Section.Search]: false, [Section.Social]: false, [Section.Advanced]: true });
 
+  let sent = $state<Changes>({});
+
+  $effect(() => {
+    route;
+    untrack(() => {
+      drafts = {};
+      sent = {};
+    });
+  });
+
   $effect(() => {
     seo;
-    drafts = {};
+    untrack(() => {
+      for (const key of Object.keys(sent) as SeoKey[]) {
+        fieldOf(key)?.value === sent[key] && delete sent[key];
+      }
+    });
   });
 
   const fieldOf = (key: SeoKey): SeoField | undefined => seo?.fields.find((field) => field.key === key);
-  const valueOf = (key: SeoKey): string => drafts[key] ?? pending[key] ?? fieldOf(key)?.value ?? '';
+  const valueOf = (key: SeoKey): string => drafts[key] ?? sent[key] ?? pending[key] ?? fieldOf(key)?.value ?? '';
   const locked = (key: SeoKey) => fieldOf(key)?.origin === Origin.Locked;
   const visible = (key: SeoKey) => developer || !developerOnly(key);
   const shownOf = (key: SeoKey): string => {
@@ -87,7 +101,10 @@
 
   function finish(key: SeoKey, value: string) {
     delete drafts[key];
-    value !== shownOf(key) && onsave({ [key]: value });
+    if (value !== shownOf(key)) {
+      sent[key] = value;
+      onsave({ [key]: value });
+    }
   }
 
   function chosen(e: Event & { currentTarget: HTMLInputElement }) {

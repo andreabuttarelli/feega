@@ -12,7 +12,7 @@ const electron = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '' },
-  session: { defaultSession: { webRequest: { onBeforeRequest: () => undefined } } },
+  session: { defaultSession: { webRequest: { onBeforeRequest: () => undefined }, on: () => undefined, setPermissionRequestHandler: () => undefined, setPermissionCheckHandler: () => undefined } },
   WebFrameMain: undefined,
   get webFrameMain() {
     return electron.frames;
@@ -20,10 +20,12 @@ vi.mock('electron', () => ({
   WebContentsView: class {
     webContents = {
       id: 1,
+      ipc: { on() {} },
       on: (event: string, listener: (...args: unknown[]) => void) => {
         electron.listeners.set(event, listener);
       },
       close() {},
+      setWindowOpenHandler() {},
       loadURL() {
         return Promise.resolve();
       },

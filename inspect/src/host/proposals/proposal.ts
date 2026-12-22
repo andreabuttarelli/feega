@@ -7,7 +7,7 @@ export enum ProposalState {
 
 export type ProposalSignal = { kind: string; fingerprint: string };
 
-export type ProposedFile = { path: string; content: string };
+export type ProposedFile = { path: string; content: string; base?: string | null };
 
 export type DataProposal = { finding: string; view: string; files: ProposedFile[] };
 
@@ -15,8 +15,8 @@ export type Proposal = { id: string; agent: string; project: string; route: stri
 
 const NEXT: Record<ProposalState, ProposalState[]> = {
   [ProposalState.Ready]: [ProposalState.Accepted, ProposalState.Discarded, ProposalState.Failed],
-  [ProposalState.Accepted]: [],
-  [ProposalState.Discarded]: [],
+  [ProposalState.Accepted]: [ProposalState.Ready],
+  [ProposalState.Discarded]: [ProposalState.Ready],
   [ProposalState.Failed]: []
 };
 

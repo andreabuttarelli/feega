@@ -16,6 +16,10 @@ describe('cliEnv', () => {
     expect(env).toMatchObject({ ELECTRON_RUN_AS_NODE: '1', FEEGA_STOP_ON_STDIN_END: '1', PATH: base.PATH });
   });
 
+  it('asks the app to hold the computer awake through Electron', () => {
+    expect(cliEnv(base, options, '/data').FEEGA_AWAKE_HOST).toBe('1');
+  });
+
   it('gives AI adapters a writable cache under the app data', () => {
     expect(cliEnv(base, options, '/data').XDG_CACHE_HOME).toBe(join('/data', 'editor-data'));
   });

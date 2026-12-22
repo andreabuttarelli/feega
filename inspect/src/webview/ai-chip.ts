@@ -36,6 +36,7 @@ const TAG_LOOKS: Record<string, TagLook> = {
 
 const FALLBACK_LOOK: TagLook = { name: 'Element', icon: ChipIcon.Box };
 const PROPOSAL = /^Proposal: (.+)$/m;
+const BOARD = /^Board: (.+) \(.+\)$/m;
 const MANY = /^Feega selection: (\d+ elements)/;
 const SOURCE = /^source: (.+?):(\d+):\d+$/m;
 const SELECTOR = /^selector: (.+)$/m;
@@ -48,6 +49,10 @@ const titleOf = (context: string): string => {
   const proposal = context.match(PROPOSAL);
   if (proposal) {
     return proposal[1];
+  }
+  const board = context.match(BOARD);
+  if (board) {
+    return board[1];
   }
   const many = context.match(MANY);
   if (many) {
@@ -75,6 +80,10 @@ export function chipView(context: string | null): ChipView | null {
   const proposal = context.match(PROPOSAL);
   if (proposal) {
     return { icon: ChipIcon.Box, name: 'Proposal', place: proposal[1], title };
+  }
+  const board = context.match(BOARD);
+  if (board) {
+    return { icon: ChipIcon.Box, name: 'Board', place: board[1], title };
   }
   const many = context.match(MANY);
   if (many) {

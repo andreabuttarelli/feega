@@ -1,27 +1,24 @@
-# 0005 Store subscriptions: RevenueCat, one `pro` entitlement per org
+# 0005 Store credit plans: RevenueCat, credits per team
 
 ## Status
 
-Proposed, 2026-12-20. Server side in a PR to `dev`; mobile side on `mobile-app-v0`. Nothing deployed, migration not applied.
+Accepted, 2026-12-22. Replaces the first version, which sold Pro in the stores. Server side builds on the credit ledger of PR #3919 (`grant_monthly_credits`, `revoke_monthly_credits`). Nothing deployed.
 
 ## Context
 
-The mobile app must sell Pro through the App Store and Google Play. Web billing is per org, only developer seats pay, and Stripe is read through the Stripe Sync Engine tables (`billing_subscriptions`). Apple and Google forbid linking to the web checkout from inside the app, and one org must never pay twice.
+The phone app must sell through the App Store and Google Play. Apple and Google forbid linking to the web checkout from inside the app. Pro (an editor seat) is bought by the team on the web only: nothing bought in the app adds an editor. What the stores sell is a monthly credit plan. One credit balance pays for AI and for machines, and belongs to the whole team.
 
 ## Decision
 
-1. **Identity.** The RevenueCat `app_user_id` is the org id. The app calls `Purchases.logIn(orgId)` right after the Supabase login and before the paywall can open, so a purchase is never anonymous and the entitlement is per org like Stripe.
-2. **One entitlement, `pro`.** Same meaning as a paid Stripe seat. A store subscription counts as one editor.
-3. **Stripe to RevenueCat.** RevenueCat's native Stripe integration reads our Stripe account. Checkout and the subscription carry `metadata.app_user_id = orgId` (and `client_reference_id`), the metadata key set in the RevenueCat Stripe app.
-4. **RevenueCat to Feega.** `POST /api/v1/billing/revenuecat`, authorized by `Authorization: Bearer $REVENUECAT_WEBHOOK_SECRET`, writes `billing_store_subscriptions` (one row per org, RLS select by `auth_org_ids()`, writes only by service role). Events with `store = STRIPE` are ignored: Stripe is already read from its own tables, so a web subscription is never counted twice.
-5. **Idempotency.** A row keeps `last_event_id` and `last_event_at_ms`. An event not newer than the row is a duplicate or arrived late, and changes nothing.
-6. **One place decides.** `paid-source.ts` holds the sources (`web`, `store`) in a table. `entitlementOfSources` picks the paying source (web first), and `sellingBlockedBy(channel)` says whether a channel may sell: the store paywall is blocked by an active web subscription, the web checkout by an active store one. `billing_subscriptions` stays Stripe-only; the store table is read next to it, not unioned into it, because the view carries Stripe-specific columns (price, quantity, schedule).
-7. **No double billing.** The paywall shows "managed on web" when `GET /api/v1/billing/entitlement` reports `source = web`. The web checkout refuses with `managed_in_store` when the org has an active store subscription.
-8. **Mobile.** Paywall screen from Settings and from any Pro gate (`useProGate`); the free app is never gated. Offerings, purchase and restore through `react-native-purchases`. In Expo Go the SDK runs in Browser Mode with a Test Store key; without that key the app skips purchases. On web (`Platform.OS === 'web'`) purchases are unavailable.
+1. **Identity.** The RevenueCat `app_user_id` is the org id. The app calls `Purchases.logIn(orgId)` right after the Supabase login, before any purchase.
+2. **Products.** `app.feega.mobile.credits.s.monthly`, `.m.monthly`, `.l.monthly` grant 1,300, 3,250 and 6,500 credits a month. Entitlement `credits`, offering `credits`, packages `small`, `medium`, `large`. Prices come from the store, never from the app or the server. The store prices are 25 % above the web and give 35 % fewer credits.
+3. **RevenueCat to Feega.** `POST /api/v1/billing/revenuecat`, authorized by `Authorization: Bearer $REVENUECAT_WEBHOOK_SECRET`. `INITIAL_PURCHASE` and `RENEWAL` call `grant_monthly_credits(org, credits, 'rc:' || transaction_id, period_end)`. The key is the store transaction id, so a repeated event grants nothing. A `CANCELLATION` whose reason is `CUSTOMER_SUPPORT` (a refund) calls `revoke_monthly_credits('rc:' || transaction_id, 1, 1)`, which takes back only what that grant gave and is still unspent. Any other cancellation changes nothing: no further grant comes, and the granted credits end with the period. Events with `store = STRIPE` are ignored.
+4. **One channel at a time.** A team with a web credit plan cannot buy one in the app, and the other way round. The web credit-plan route refuses `subscribe` and `change` with `managed_in_store` while an unexpired store grant exists. `GET /api/v1/billing/credit-plan?org=` says `managedOn` (`web`, `store` or none) and `canBuy` to the app.
+5. **Mobile.** The purchase entry shows only when a store is present, the `credits` offering has packages, and the team has no web plan. Before buying, the screen says the balance is shared by the whole team. A team with a web plan sees "managed on the web", with no link and no price. Restore is on the same screen. Without a product the entry is absent, so the app can ship before purchases are ready. On web (`Platform.OS === 'web'`) purchases are unavailable; in Expo Go the SDK runs in Browser Mode with a Test Store key.
 
 ## Consequences
 
-- Cloud plan and seat code still read Stripe only (`cloudSeatsOf`, `plan.ts`). A store subscription grants `pro` at the entitlement endpoint; wiring it into Cloud limits is a separate decision.
-- Stripe subscriptions created before this change carry no `app_user_id` metadata. They stay correct for Feega (read from Stripe) but do not appear as RevenueCat entitlements until backfilled.
-- A `TRANSFER` event moves a row between two orgs only when the donor org already holds it.
-- `database.types.ts` is not regenerated until the migration is applied; the store reads through an untyped client.
+- The `billing_store_subscriptions` table and `entitlement` endpoint of the first version are no longer read or written. The table stays, as migrations are immutable.
+- A store plan never counts as an editor seat. Cloud seat and Pro code still read Stripe only.
+- A `TRANSFER` event is not handled: credits stay with the org that bought them.
+- Compute plans, when they come, take the same path with their own products.

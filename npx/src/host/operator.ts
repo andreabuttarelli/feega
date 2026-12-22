@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { RelayCommand, type Args, type Run } from '../args';
 import { Mint, OPERATOR_KEY_ENV, clientLink, mintToken, originOf } from '../../../packages/share-protocol/src/operator';
 import { newSid } from '../../../packages/share-protocol/src/sid';
+import { OwnerReply } from '../../../inspect/src/host/share/owner-device';
 import { Reply, type HostApi } from './api';
 
 const DIR = '.feega';
@@ -43,7 +44,8 @@ export function operatorApi({ key, relay }: { key: string; relay: string }): Hos
   return {
     pair: async () => ({ refused: SELF_HOSTED }),
     token: async (id) => ({ reply: Reply.Token, token: await mintToken({ key, kind: Mint.Host, sid: id }), origin: originOf(relay, id) }),
-    revoke: async () => false
+    revoke: async () => false,
+    owner: async () => ({ reply: OwnerReply.Refused })
   };
 }
 

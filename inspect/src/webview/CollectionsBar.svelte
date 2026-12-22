@@ -48,7 +48,7 @@
       <ul>
         {#each shownPages as page (page.route)}
           <li>
-            <button type="button" class:on={openPage === page.route} disabled={!page.open} data-page={page.route} data-testid="collection-page" onclick={() => page.open && onpage(page.route)}>
+            <button type="button" class:on={openPage === page.route} aria-current={openPage === page.route ? 'true' : undefined} disabled={!page.open} data-page={page.route} data-testid="collection-page" onclick={() => page.open && onpage(page.route)}>
               <FileText size={14} />
               <span class="title">{page.title}</span>
               {#if dots[page.route]}<span class="dot" data-status={dots[page.route]} data-testid="page-dot" title={DOT_TITLE[dots[page.route]]}></span>{/if}
@@ -66,7 +66,7 @@
         <ul>
           {#each shownSets as set (set.id)}
             <li>
-              <button type="button" class:on={openSet === set.id} data-testid="collection-set" data-set={set.id} onclick={() => onset(set.id)}>
+              <button type="button" class:on={openSet === set.id} aria-current={openSet === set.id ? 'true' : undefined} data-testid="collection-set" data-set={set.id} onclick={() => onset(set.id)}>
                 <Newspaper size={14} />
                 <span class="title">{set.name}</span>
                 <span class="n">{countOf(set)}</span>
@@ -84,7 +84,7 @@
           {#each group.views as view (view.id)}
             {@const Icon = ICON[view.shape]}
             <li>
-              <button type="button" class:on={openView === view.id} data-testid="data-list-item" onclick={() => onview(view.id)}>
+              <button type="button" class:on={openView === view.id} aria-current={openView === view.id ? 'true' : undefined} data-testid="data-list-item" onclick={() => onview(view.id)}>
                 {#if view.problem}<TriangleAlert size={14} class="warn" />{:else}<Icon size={14} />{/if}
                 <span class="title">{view.title}</span>
               </button>
@@ -191,7 +191,7 @@
   li button.on {
     background: var(--ui-input);
     color: var(--ui-text);
-    box-shadow: inset 2px 0 0 var(--ui-accent);
+    font-weight: 600;
   }
 
   li button :global(svg) {

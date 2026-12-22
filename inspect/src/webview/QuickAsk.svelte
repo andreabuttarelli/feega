@@ -24,11 +24,12 @@
     tohost: (message: HostMessage) => void;
     oncopy: (text: string) => void;
     onnote: (text: string) => void;
+    onchat?: (text: string, context: string | null) => boolean;
   };
 
   const FIELD_MAX_PX = 120;
 
-  let { rect, scale, hidden, selection, focusTick, defs = [], slug = QUICK_ASK_SLUG, onslug = () => undefined, context, tohost, oncopy, onnote }: Props = $props();
+  let { rect, scale, hidden, selection, focusTick, defs = [], slug = QUICK_ASK_SLUG, onslug = () => undefined, context, tohost, oncopy, onnote, onchat = () => false }: Props = $props();
 
   let text = $state('');
   let openFor = $state<string | null>(null);
@@ -124,8 +125,12 @@
       return;
     }
     const agent = defaultAgent(ai.agents, ai.chats);
+    const sent = onchat(instruction, context);
     openFor = null;
     text = '';
+    if (sent) {
+      return;
+    }
     if (agent === null) {
       oncopy(promptOf(instruction, context));
       onnote(QUICK_ASK_COPIED);
@@ -172,7 +177,7 @@
               {/snippet}
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content class="quick-menu" side="top" sideOffset={6} data-testid="quick-ask-agents">
+              <DropdownMenu.Content class="quick-menu" side="top" sideOffset={6} collisionPadding={8} data-testid="quick-ask-agents">
                 {#each defs as def (def.slug)}
                   <DropdownMenu.Item class="quick-menu-item" data-testid="quick-ask-agent-option" data-slug={def.slug} onSelect={() => onslug(def.slug)}><AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={18} />{def.name}</DropdownMenu.Item>
                 {/each}

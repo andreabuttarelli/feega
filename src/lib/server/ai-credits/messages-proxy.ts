@@ -1,0 +1,189 @@
+import { CHARS_PER_INPUT_TOKEN, LIMITS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } from './abuse-policy';
+import { Reserve, type Ledger } from './ledger';
+import { creditsOfMillicredits, isSold, millicreditsFor, type TokenUsage } from './model-prices';
+import { metered, type Metered } from './usage-meter';
+
+export type ProxyDeps = {
+  ledger: Omit<Ledger, 'balance' | 'closeStale' | 'grantCheckout'>;
+  send: typeof fetch;
+  upstream: { url: string; key: string };
+  newId: () => string;
+  buyUrl: string;
+  user: string | null;
+  wait: (ms: number) => Promise<unknown>;
+};
+
+enum Failure {
+  InvalidRequest = 'invalid_request_error',
+  InsufficientCredits = 'insufficient_credits',
+  TrialMachineOnly = 'trial_credits_machine_only',
+  RateLimit = 'rate_limit_error',
+  Unavailable = 'api_error'
+}
+
+const HTTP_BAD_REQUEST = 400;
+const HTTP_PAYMENT_REQUIRED = 402;
+const HTTP_TOO_MANY = 429;
+const HTTP_BAD_GATEWAY = 502;
+const HTTP_UNAVAILABLE = 503;
+const DEFAULT_API_VERSION = '2023-06-01';
+const MESSAGES_PATH = '/v1/messages';
+const COUNT_PATH = '/v1/messages/count_tokens';
+const FORWARDED = ['anthropic-version', 'anthropic-beta', 'content-type'];
+const SETTLE_BACKOFF_MS = [0, 200, 1000];
+const RETRY_AFTER_SECONDS: Partial<Record<Reserve, number>> = { [Reserve.OrgMinute]: 60, [Reserve.UserMinute]: 60, [Reserve.OrgDay]: 3600, [Reserve.UserDay]: 3600 };
+
+type Body = { model?: string; max_tokens?: number };
+
+const failure = (status: number, type: Failure, message: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}): Response =>
+  Response.json({ type: 'error', error: { type, message, ...extra } }, { status, headers });
+
+const headersFor = (request: Request, key: string): Headers => {
+  const headers = new Headers();
+  FORWARDED.forEach((name) => {
+    const value = request.headers.get(name);
+    if (value) {
+      headers.set(name, value);
+    }
+  });
+  if (!headers.has('anthropic-version')) {
+    headers.set('anthropic-version', DEFAULT_API_VERSION);
+  }
+  headers.set('x-api-key', key);
+
+  return headers;
+};
+
+const bodyOf = (raw: string): Body | null => {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+const unavailable = () => failure(HTTP_UNAVAILABLE, Failure.Unavailable, 'Feega models are not available right now.');
+
+const unsold = (model: string) => failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, `Feega credits do not cover the model ${model}.`);
+
+const worstCaseCredits = (model: string, raw: string, maxTokens: number): number => {
+  const input = Math.min(MAX_INPUT_TOKENS, Math.ceil(raw.length / CHARS_PER_INPUT_TOKEN));
+  const usage: TokenUsage = { input, output: maxTokens, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
+
+  return Math.max(1, creditsOfMillicredits(millicreditsFor(model, usage) ?? 0));
+};
+
+const refusal = (outcome: Reserve, deps: ProxyDeps): Response => {
+  if (outcome === Reserve.TrialOnly) {
+    return failure(HTTP_PAYMENT_REQUIRED, Failure.TrialMachineOnly, `Trial credits run cloud machines, not Feega AI. Use your own agent, or start the plan at ${deps.buyUrl}`, { buy_url: deps.buyUrl });
+  }
+
+  const retryAfter = RETRY_AFTER_SECONDS[outcome];
+  if (retryAfter) {
+    return failure(HTTP_TOO_MANY, Failure.RateLimit, 'Too many Feega requests. Try again shortly.', {}, { 'retry-after': String(retryAfter) });
+  }
+
+  return failure(HTTP_PAYMENT_REQUIRED, Failure.InsufficientCredits, `Out of Feega credits. Buy more at ${deps.buyUrl}`, { buy_url: deps.buyUrl });
+};
+
+export async function forwardMessages(request: Request, orgId: string, deps: ProxyDeps): Promise<Response> {
+  const raw = await request.text();
+  const body = bodyOf(raw);
+  if (!body?.model) {
+    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, 'Send a JSON body with a model.');
+  }
+  if (!isSold(body.model)) {
+    return unsold(body.model);
+  }
+  const maxTokens = body.max_tokens;
+  if (!Number.isInteger(maxTokens) || (maxTokens as number) < 1 || (maxTokens as number) > MAX_OUTPUT_TOKENS) {
+    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, `Send max_tokens between 1 and ${MAX_OUTPUT_TOKENS}.`);
+  }
+  if (!deps.upstream.key) {
+    return unavailable();
+  }
+
+  const requestId = deps.newId();
+  const outcome = await deps.ledger.reserve({ orgId, userId: deps.user, requestId, model: body.model, credits: worstCaseCredits(body.model, raw, maxTokens as number), limits: LIMITS });
+  if (outcome !== Reserve.Ok) {
+    return refusal(outcome, deps);
+  }
+
+  const marked = deps.ledger.markForwarded(requestId).catch((error) => console.error('[ai-credits] mark forwarded failed', requestId, error));
+  const reply = await send(deps, `${deps.upstream.url}${MESSAGES_PATH}`, request, raw).catch(() => null);
+  await marked;
+  if (!reply) {
+    await release(deps, requestId);
+
+    return failure(HTTP_BAD_GATEWAY, Failure.Unavailable, 'Could not reach the model provider.');
+  }
+  if (!reply.ok) {
+    await release(deps, requestId);
+
+    return reply;
+  }
+
+  const price = (seen: Metered) => millicreditsFor(seen.model, seen.usage) ?? millicreditsFor(body.model!, seen.usage) ?? 0;
+
+  let recorded = -PROGRESS_STEP_MILLICREDITS;
+
+  return metered(reply, {
+    progress: (seen) => {
+      const worth = price(seen);
+      if (worth - recorded < PROGRESS_STEP_MILLICREDITS) {
+        return;
+      }
+
+      recorded = worth;
+      void deps.ledger.progress(requestId, worth).catch((error) => console.error('[ai-credits] progress failed', requestId, error));
+    },
+    done: (seen) => settle(deps, requestId, price(seen)),
+    cut: (seen) => (seen ? settle(deps, requestId, price(seen)) : release(deps, requestId))
+  });
+}
+
+export async function forwardCountTokens(request: Request, deps: ProxyDeps): Promise<Response> {
+  const raw = await request.text();
+  const body = bodyOf(raw);
+  if (!body?.model) {
+    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, 'Send a JSON body with a model.');
+  }
+  if (!isSold(body.model)) {
+    return unsold(body.model);
+  }
+  if (!deps.upstream.key) {
+    return unavailable();
+  }
+
+  const reply = await send(deps, `${deps.upstream.url}${COUNT_PATH}`, request, raw).catch(() => null);
+
+  return reply ?? failure(HTTP_BAD_GATEWAY, Failure.Unavailable, 'Could not reach the model provider.');
+}
+
+const send = (deps: ProxyDeps, url: string, request: Request, raw: string): Promise<Response> => deps.send(url, { method: 'POST', headers: headersFor(request, deps.upstream.key), body: raw });
+
+async function release(deps: ProxyDeps, requestId: string): Promise<void> {
+  try {
+    await deps.ledger.release(requestId);
+  } catch (error) {
+    console.error('[ai-credits] release failed', requestId, error);
+  }
+}
+
+const PROGRESS_STEP_MILLICREDITS = 1000;
+
+async function settle(deps: ProxyDeps, requestId: string, millicredits: number): Promise<void> {
+  let last: unknown;
+  for (const delay of SETTLE_BACKOFF_MS) {
+    await deps.wait(delay);
+    try {
+      await deps.ledger.settle(requestId, millicredits);
+
+      return;
+    } catch (error) {
+      last = error;
+    }
+  }
+
+  console.error('[ai-credits] settle failed, left for the hourly reconcile', requestId, last);
+}

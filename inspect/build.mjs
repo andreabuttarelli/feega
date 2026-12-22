@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build as esbuild, context } from 'esbuild';
 import { build as vite } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { effectIsolation } from './effect-isolation.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const SOURCE_MAP = here('../packages/source-map/src/');
@@ -20,6 +21,8 @@ const WATCH = process.argv.includes('--watch');
 
 await rm(here('dist'), { recursive: true, force: true });
 
+await import('./check-names.mjs');
+
 const HOST = {
   entryPoints: [here('src/host/extension.ts')],
   outfile: here('dist/extension.cjs'),
@@ -27,7 +30,7 @@ const HOST = {
   platform: 'node',
   format: 'cjs',
   target: 'node20',
-  external: ['vscode']
+  external: ['vscode', '@babel/preset-*']
 };
 
 if (WATCH) {
@@ -65,6 +68,7 @@ await Promise.all(BRIDGE_FILES.filter((f) => !BUNDLED_BRIDGE_FILES.includes(f)).
 await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `${LAUNCHER}capture-lib.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true });
 await cp(here('launcher/launch.mjs'), `${LAUNCHER}launch.mjs`);
 await cp(here('launcher/die-with-parent.mjs'), `${LAUNCHER}die-with-parent.mjs`);
+await cp(here('launcher/own-plugin.mjs'), `${LAUNCHER}own-plugin.mjs`);
 await cp(here('launcher/next-preload.cjs'), `${LAUNCHER}next-preload.cjs`);
 await cp(here('launcher/astro.mjs'), `${LAUNCHER}astro.mjs`);
 await cp(here('launcher/nuxt-layer'), `${LAUNCHER}nuxt-layer`, { recursive: true });
@@ -88,7 +92,7 @@ await esbuild({
 await vite({
   configFile: false,
   root: here('src/webview'),
-  plugins: [svelte({ configFile: false })],
+  plugins: [effectIsolation(), svelte({ configFile: false })],
   build: {
     watch: WATCH ? {} : null,
     outDir: here('dist/webview'),

@@ -77,7 +77,7 @@ export function mountRoutes(server: ViteDevServer, { root, runtimeDir }: Routes)
       reply(res, BAD_REQUEST, 'text/plain', 'bad request');
       return;
     }
-    reply(res, 200, 'text/html', await server.transformIndexHtml(MOUNT_ROUTE, mountHtml(url.search.slice(1), rootHeadOf(root()))));
+    reply(res, 200, 'text/html', await server.transformIndexHtml(MOUNT_ROUTE, mountHtml(url.search.slice(1), rootHeadOf(root()), url.searchParams.has('live'))));
   }
 
   async function astro(req: IncomingMessage, res: ServerResponse) {

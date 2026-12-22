@@ -100,6 +100,8 @@ function smallTargetsOf(win) {
     .slice(0, LIST_CAP);
 }
 
-export function designFactsOf(win) {
-  return { titles: titlesOf(win.document), crowded: crowdedOf(win), ...typeOf(win), slop: slopOf(win.document), noAlt: noAltOf(win.document), smallTargets: smallTargetsOf(win), viewportTied: viewportTiedOf(win) };
+export function designFactsOf(win, { tied = true } = {}) {
+  const viewportTied = tied ? viewportTiedOf(win) : [];
+
+  return { titles: titlesOf(win.document), crowded: crowdedOf(win), ...typeOf(win), slop: slopOf(win.document), noAlt: noAltOf(win.document), smallTargets: smallTargetsOf(win), viewportTied };
 }

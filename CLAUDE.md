@@ -168,8 +168,19 @@ setting and feature a page names must exist in `inspect/` or `npx/`.
 ```bash
 npm run dev      # the web app on :5173
 npm run check    # svelte-check
-npm run test:unit
+npm run test:core   # the core set (scripts/core-tests.mjs): what CI and the release run
+npm run test:all    # every test, by hand
+npm run check:touched  # tests and types of what you changed, before a merge to dev
 ```
+
+## When a test is worth writing (a rule, not a habit)
+
+Almost no unit tests. A test is written only for:
+
+- core logic: the parser, the source writer, a protocol, money, permissions, data loss, a security boundary, a per-framework adapter
+- a real fault: the test that reproduces it, written before the fix
+
+Never for copy, labels, class names, colours, markup, icons, layout constants, snapshots or "renders without crashing". Never for a table compared with itself, a getter, or a trivial helper whose break shows at once. Never a mock that tests a mock. Two tests of one rule at two levels: keep the higher one, which uses the real pieces. Flaky and timing-dependent: replace with a steadier test or delete.
 
 Deploys do not run migrations: `node scripts/schema-drift-check.mjs` compares the schema and the
 code (read-only). Run it after every migration and before changes that touch the database.
@@ -181,6 +192,8 @@ production deploy, and one per PR was too many. So every PR an agent opens branc
 up-to-date `origin/dev` and targets `dev` (`gh pr create --base dev`); it is merged there when CI
 `test` passes. `main` only receives batched releases `dev → main`, and only when the user says so.
 A production hotfix straight to `main` happens only when the user asks for that specific fix.
+
+CI does not run on `dev`, so before every merge run `npm run check:touched`: it runs the tests of the files changed against `origin/dev` and of their direct importers, and type checks those packages, in two minutes. A red result blocks the merge.
 
 ## The commit author, or Vercel won't build
 

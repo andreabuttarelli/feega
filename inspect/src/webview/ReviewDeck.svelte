@@ -1,167 +1,349 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
-  import Check from '@lucide/svelte/icons/check';
-  import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-  import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Clock from '@lucide/svelte/icons/clock';
-  import PenLine from '@lucide/svelte/icons/pen-line';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-  import Undo2 from '@lucide/svelte/icons/undo-2';
+  import { onMount } from 'svelte';
   import X from '@lucide/svelte/icons/x';
-  import AgentAvatar from './AgentAvatar.svelte';
-  import { markdown } from './ai-markdown';
-  import { Badge } from './agent-badge';
-  import { VERDICT_OF_KEY, Verdict, deferCard, filesOf, orderCards, verdictOfDrag, type DeckCard, type DeckTake } from './review-deck';
+  import { Scene } from '../../../packages/swipe-model/src/pixel-scene';
+  import { CardKind, Deck, Decision, KeyAct, actOfKey, pullOf, type DeckCard, type DeckPort, type Outcome, type PageBox, type Settled } from '../../../packages/swipe-model/src';
+  import { canvasFrame } from '../page-effects';
+  import { type FileDiff } from '../messages';
+  import DiffView from './DiffView.svelte';
+  import { ToHost, ToView } from '../messages';
+  import { fromHost, toHost } from './host';
+  import SwipeCard from './SwipeCard.svelte';
+  import { Tone, Verdict, type CardView, type Chip } from './swipe-card';
+  import { swipe } from './swipe-state.svelte';
 
-  type Props = { cards: DeckCard[]; base: string; variantUrl: (variant: string) => string | null; focus?: string | null; ondecide: (verdict: Verdict, take: DeckTake, card: DeckCard) => void };
+  type Props = { base: string; pageUrl: (card: DeckCard) => string | null; doing: string; onchange: (card: DeckCard, note: string) => void; onask: () => void; onclose: () => void };
 
-  let { cards, base, variantUrl, focus = null, ondecide }: Props = $props();
+  let { base, pageUrl, doing, onchange, onask, onclose }: Props = $props();
 
-  type Decision = { card: DeckCard; take: DeckTake; verdict: Verdict; timer: ReturnType<typeof setTimeout> };
-
-  const CONNECT_GITHUB_URL = 'https://docs.feega.app/editing/review-deck/';
-  const UNDO_WINDOW_MS = 4000;
-  const FLING_MS = 280;
-  const DESKTOP_WIDTH = 1280;
-  const DESKTOP_HEIGHT = 800;
-  const FLING_PX = 420;
-  const STACK_SHOWN = 3;
-  const EMPTY_PIXELS = [[3, 0], [4, 0], [2, 1], [5, 1], [1, 2], [6, 2], [1, 3], [6, 3], [1, 4], [6, 4], [2, 5], [5, 5], [3, 6], [4, 6], [3, 3], [4, 3]];
+  const PAGE_W = 1280;
+  const PAGE_H = 800;
+  const PHONE_W = 390;
+  const PHONE_H = 844;
+  const FLIGHT_MS = 280;
+  const LONG_PRESS_MS = 500;
   const TILT_DEG_PER_PX = 0.05;
-  const MAX_SHOWN_FILES = 8;
-  const LEADING_HEADING = /^#{1,6}\s+(.+)/;
-  const TITLE_MARKDOWN = /\*\*|`|#+\s*/g;
-  const TURN_ACTIONS = new Set([Verdict.Edit, Verdict.Redo]);
-  const STAMP_OF: Record<Verdict, string> = {
-    [Verdict.Accept]: 'Accept',
-    [Verdict.Discard]: 'Discard',
-    [Verdict.Edit]: 'Tweak',
-    [Verdict.Redo]: 'Another'
+  const BEHIND_CARDS = 2;
+  const MAX_FINDINGS = 3;
+  const MAX_THUMBS = 2;
+  const LIGHTBOX_FILL = 0.9;
+  const AGENT_COLORS = ['#ff5100', '#2f6bff'];
+
+  const SCENE_OF: Record<CardKind, Scene> = {
+    [CardKind.PageChange]: Scene.Sunset,
+    [CardKind.ContentChange]: Scene.Forge,
+    [CardKind.AgentWork]: Scene.Tiles,
+    [CardKind.Problem]: Scene.Rain,
+    [CardKind.Outside]: Scene.Dusk,
+    [CardKind.Offer]: Scene.Windows
+  };
+  const TAG_OF: Record<CardKind, string> = {
+    [CardKind.PageChange]: 'page change',
+    [CardKind.ContentChange]: 'content',
+    [CardKind.AgentWork]: 'finished work',
+    [CardKind.Problem]: 'problem',
+    [CardKind.Outside]: 'message',
+    [CardKind.Offer]: 'question'
+  };
+  const KIND_WORDS: Record<CardKind, string> = {
+    [CardKind.PageChange]: 'page changes',
+    [CardKind.ContentChange]: 'content changes',
+    [CardKind.AgentWork]: 'finished work',
+    [CardKind.Problem]: 'problems',
+    [CardKind.Outside]: 'messages',
+    [CardKind.Offer]: 'questions'
   };
 
-  let decisions = $state.raw<Decision[]>([]);
-  let parked = $state<string[]>([]);
-  let deferred = $state<string[]>([]);
+  let deck = $state<Deck | null>(null);
+  let version = $state(0);
+  let counter = 0;
+  let shownSignature: string | null = null;
   let dx = $state(0);
   let dy = $state(0);
   let dragging = $state(false);
-  let flung = $state<Verdict | null>(null);
-  let holdBefore = $state(false);
-  let variantAt = $state(0);
-  let routeAt = $state(0);
-  let previewW = $state(300);
+  let flying = $state<Verdict | null>(null);
+  let menuAt = $state<{ x: number; y: number } | null>(null);
+  let changing = $state(false);
+  let note = $state('');
+  let filesOpen = $state(false);
+  let zoomed = $state(false);
+  let after = $state(true);
+  let phoneView = $state(false);
+  let winW = $state(1280);
+  let winH = $state(800);
   let root: HTMLElement | undefined = $state();
   let origin = { x: 0, y: 0 };
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  const waiting = new Map<string, (out: Outcome) => void>();
 
-  const open = $derived(cards.filter((card) => !parked.includes(card.key) && !decisions.some((d) => d.card.key === card.key)));
-  const waiting = $derived(orderCards(open, deferred, focus));
-  const top = $derived(waiting[0]);
-  const take = $derived(top ? top.takes[Math.min(variantAt, top.takes.length - 1)] : null);
-  const route = $derived(take ? take.shape.routes[Math.min(routeAt, take.shape.routes.length - 1)] : '/');
-  const scale = $derived(previewW / DESKTOP_WIDTH);
+  const signature = (list: DeckCard[]): string => list.map((card) => `${card.id}:${card.members.join(',')}`).join('|');
+
+  const asked = (message: (rid: string) => Parameters<typeof toHost>[0]): Promise<Outcome> => {
+    const rid = `s${(counter += 1)}`;
+
+    return new Promise((resolve) => {
+      waiting.set(rid, resolve);
+      toHost(message(rid));
+    });
+  };
+
+  const port: DeckPort = {
+    run: (card, decision: Settled) => asked((rid) => ({ kind: ToHost.SwipesRun, card, decision, rid })),
+    revert: (card, decision: Settled) => asked((rid) => ({ kind: ToHost.SwipesRevert, card, decision, rid })),
+    change: (card) => onchange(card, note)
+  };
+
+  const seen = <T,>(read: () => T): T => {
+    void version;
+
+    return read();
+  };
+
+  $effect(() => {
+    const next = signature(swipe.cards);
+    if (next === shownSignature) {
+      return;
+    }
+    shownSignature = next;
+    if (deck === null) {
+      deck = new Deck(swipe.cards, port);
+    } else {
+      deck.sync(swipe.cards);
+    }
+    version += 1;
+  });
+
+  const top = $derived(seen(() => deck?.current() ?? null));
+  const behind = $derived(seen(() => deck?.upNext().slice(0, BEHIND_CARDS) ?? []));
+  const progress = $derived(seen(() => deck?.progress() ?? { done: 0, total: 0 }));
+  const undoable = $derived(seen(() => deck?.canUndo() ?? false));
+  const asking = $derived(seen(() => deck?.confirming() ?? false));
+  const failure = $derived(seen(() => (top ? (deck?.failureOf(top.id) ?? null) : null)));
+  const pull = $derived(pullOf(dx, dy));
+  const shift = $derived(dragging || dx || dy ? `translate3d(${pull.x}px, ${pull.y}px, 0) rotate(${pull.x * TILT_DEG_PER_PX}deg)` : null);
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pathOf = (url: string | null, at: string) => (url ? `${url.replace(/\/$/, '')}${at}` : null);
-  const afterSrc = $derived(take ? pathOf(variantUrl(take.proposal.variant), route) : null);
-  const beforeSrc = $derived(pathOf(base, route));
-  function cleanTitle(raw: string): string {
-    return raw.replace(TITLE_MARKDOWN, '').trim();
-  }
+  const colorOf = (agent: string) => AGENT_COLORS[[...agent].reduce((sum, char) => sum + char.charCodeAt(0), 0) % AGENT_COLORS.length];
+  const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  const differs = (text: string | undefined, card: DeckCard) => (text && text.trim().toLowerCase() !== card.title.trim().toLowerCase() ? text : undefined);
 
-  function splitArticle(titleIn: string, bodyIn: string): { title: string; body: string } {
-    const lines = bodyIn.split('\n');
-    const firstHeading = lines[0]?.trim().match(LEADING_HEADING);
-    const useHeading = Boolean(firstHeading && (!titleIn.trim() || titleIn.trim() === bodyIn.trim()));
-    const title = cleanTitle(useHeading ? firstHeading![1] : titleIn);
-    const body = useHeading ? lines.slice(1).join('\n').trimStart() : bodyIn;
+  const chipsOf = (card: DeckCard): Chip[] => {
+    const preview = card.preview;
+    const chips: Chip[] = [];
 
-    return { title, body };
-  }
+    if (preview.kind === CardKind.PageChange && preview.files > 0) {
+      chips.push({ label: plural(preview.files, 'file'), tone: Tone.Blue });
+    }
+    if (preview.kind === CardKind.ContentChange) {
+      chips.push({ label: plural(preview.fields.length, 'field'), tone: Tone.Blue });
+    }
+    if (preview.kind === CardKind.AgentWork && preview.files > 0) {
+      chips.push({ label: plural(preview.files, 'file'), tone: Tone.Blue });
+    }
+    if (preview.kind === CardKind.AgentWork && preview.checks) {
+      chips.push({ label: `${preview.checks.passed} of ${preview.checks.total} checks`, tone: preview.checks.passed < preview.checks.total ? Tone.Orange : Tone.Blue });
+    }
+    if (preview.kind === CardKind.Problem && card.members.length > 1) {
+      chips.push({ label: plural(card.members.length, 'error'), tone: Tone.Orange });
+    }
+    if (preview.kind === CardKind.Offer && preview.findings.length > 0) {
+      chips.push({ label: plural(preview.findings.length, 'finding'), tone: Tone.Blue });
+    }
 
-  const article = $derived(splitArticle(take?.run?.prompt || take?.proposal.line || '', take?.run?.summary || take?.proposal.line || ''));
-  const noteFiles = $derived(take?.run?.files ?? []);
-  const shownFiles = $derived(noteFiles.slice(0, MAX_SHOWN_FILES));
-  const moreFiles = $derived(Math.max(0, noteFiles.length - MAX_SHOWN_FILES));
-  const fileCount = $derived(top ? filesOf(top) : 0);
-  const fileLabel = $derived(`${fileCount} ${fileCount === 1 ? 'file' : 'files'}`);
-  const progress = $derived(cards.length > 0 ? Math.min(100, ((cards.length - waiting.length + (waiting.length > 0 ? 1 : 0)) / cards.length) * 100) : 0);
-  const lead = $derived(decisions.at(-1));
+    return chips;
+  };
 
-  function commit(decision: Decision) {
-    clearTimeout(decision.timer);
-    decisions = decisions.filter((d) => d !== decision);
-    ondecide(decision.verdict, decision.take, decision.card);
-  }
+  const routeOf = (card: DeckCard): string | null => {
+    const preview = card.preview;
 
-  function decide(verdict: Verdict) {
-    if (!top || !take || flung) {
+    if (preview.kind === CardKind.PageChange) {
+      return preview.route;
+    }
+    if (preview.kind === CardKind.Problem) {
+      return preview.route ?? (preview.screen.startsWith('/') ? preview.screen : null);
+    }
+
+    return null;
+  };
+
+  const pagesOf = (card: DeckCard): string[] => {
+    const preview = card.preview;
+
+    if (preview.kind === CardKind.AgentWork) {
+      return preview.pages;
+    }
+    if (preview.kind === CardKind.Offer && preview.routes) {
+      return [...new Set(preview.routes.filter(Boolean))];
+    }
+
+    const route = routeOf(card);
+
+    return route ? [route] : [];
+  };
+
+  const whereOf = (card: DeckCard): string | undefined => {
+    const preview = card.preview;
+
+    return routeOf(card) ?? (preview.kind === CardKind.ContentChange ? preview.entry : preview.kind === CardKind.AgentWork ? preview.pages[0] : preview.kind === CardKind.Outside ? preview.to : preview.kind === CardKind.Problem ? differs(preview.screen, card) : undefined);
+  };
+
+  const summaryOf = (card: DeckCard): string | undefined => {
+    const preview = card.preview;
+
+    if (preview.kind === CardKind.Problem) {
+      return differs(preview.broke, card) ?? (preview.fix ? preview.fix : undefined);
+    }
+    if (preview.kind === CardKind.AgentWork) {
+      return differs(preview.summary, card);
+    }
+    if (preview.kind === CardKind.Offer) {
+      return differs(preview.summary, card);
+    }
+
+    return undefined;
+  };
+
+  const fileOf = (card: DeckCard): string | undefined => {
+    const preview = card.preview;
+
+    return preview.kind === CardKind.ContentChange ? preview.entry : undefined;
+  };
+
+  const viewOf = (card: DeckCard): CardView => {
+    const preview = card.preview;
+    const field = preview.kind === CardKind.ContentChange ? preview.fields[0] : undefined;
+
+    return {
+      scene: SCENE_OF[card.kind],
+      seed: card.agent,
+      color: colorOf(card.agent),
+      agent: card.agent,
+      title: card.title,
+      chips: chipsOf(card),
+      meta: [card.agent, card.why],
+      pr: whereOf(card),
+      tag: TAG_OF[card.kind],
+      summary: summaryOf(card),
+      before: field?.before ? field.before : undefined,
+      after: field?.after ? field.after : undefined,
+      file: fileOf(card),
+      progress: Math.round(((progress.done + 1) / Math.max(progress.total, 1)) * 100),
+      left: Math.max(progress.total - progress.done, 0)
+    };
+  };
+
+  const boxOf = (card: DeckCard): PageBox | null => (card.preview.kind === CardKind.Problem ? (card.preview.box ?? null) : null);
+
+  const fit = (node: HTMLElement, box: PageBox | null) => {
+    const apply = () => {
+      const scale = node.clientWidth / PAGE_W;
+      const full = PAGE_H * scale;
+      const tall = Math.max(PAGE_H, node.clientHeight / scale);
+      const centred = box ? (box.y + box.h / 2) * full - node.clientHeight / 2 : 0;
+      const shift = -Math.min(Math.max(centred, 0), Math.max(tall * scale - node.clientHeight, 0));
+      node.style.setProperty('--tall', `${tall}px`);
+      node.style.setProperty('--scale', String(scale));
+      node.style.setProperty('--shift', `${shift}px`);
+      node.style.setProperty('--full', `${full}px`);
+    };
+    const observer = new ResizeObserver(apply);
+    observer.observe(node);
+    apply();
+
+    return { destroy: () => observer.disconnect() };
+  };
+
+  const topAfter = $derived(top ? (top.kind === CardKind.PageChange ? pathOf(pageUrl(top), routeOf(top) ?? '/') : null) : null);
+  const lightW = $derived(phoneView ? PHONE_W : PAGE_W);
+  const lightH = $derived(phoneView ? PHONE_H : PAGE_H);
+  const lightScale = $derived(Math.min((winW * LIGHTBOX_FILL) / lightW, (winH * LIGHTBOX_FILL) / lightH));
+
+  function decide(decision: Decision) {
+    if (flying || !top) {
       return;
     }
 
-    flung = verdict;
-    const card = top;
-    const chosen = take;
-
-    setTimeout(() => {
-      if (TURN_ACTIONS.has(verdict)) {
-        parked = [...parked, card.key];
-        ondecide(verdict, chosen, card);
-      } else {
-        const decision: Decision = { card, take: chosen, verdict, timer: setTimeout(() => commit(decision), UNDO_WINDOW_MS) };
-        decisions = [...decisions, decision];
-      }
-
-      flung = null;
+    menuAt = null;
+    changing = false;
+    filesOpen = false;
+    const verdict = decision === Decision.Yes ? Verdict.Apply : decision === Decision.Change ? null : Verdict.Skip;
+    const land = () => {
+      flying = null;
       dx = 0;
       dy = 0;
-      variantAt = 0;
-      routeAt = 0;
-    }, FLING_MS);
-  }
+      deck?.decide(decision);
+      version += 1;
+    };
 
-  function defer() {
-    if (!top || flung || waiting.length < 2) {
+    if (!verdict || reduced) {
+      land();
       return;
     }
 
-    deferred = deferCard(deferred, top.key);
-    variantAt = 0;
-    routeAt = 0;
-    dx = 0;
-    dy = 0;
+    flying = verdict;
+    setTimeout(land, FLIGHT_MS);
   }
 
-  function undo() {
-    const last = decisions.at(-1);
-    if (!last) {
-      return;
-    }
-
-    clearTimeout(last.timer);
-    decisions = decisions.slice(0, -1);
+  function sendChange() {
+    decide(Decision.Change);
+    note = '';
   }
+
+  function confirm() {
+    deck?.confirm();
+    version += 1;
+  }
+
+  async function undo() {
+    await deck?.undo();
+    version += 1;
+  }
+
+  const hush = (agent?: string, cardKind?: CardKind) => {
+    menuAt = null;
+    toHost({ kind: ToHost.SwipesHush, agent, cardKind });
+  };
 
   function keydown(event: KeyboardEvent) {
-    if ((event.metaKey || event.ctrlKey) && event.key === 'z') {
-      event.preventDefault();
-      undo();
+    const target = event.target as HTMLElement | null;
+    const editing = target?.matches('input, textarea, [contenteditable="true"]') ?? false;
+    const act = actOfKey({ key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, editing });
+    if (act === null) {
+      if (event.key === 'Escape' && zoomed) {
+        zoomed = false;
+        event.stopPropagation();
+      }
       return;
     }
-
-    const verdict = VERDICT_OF_KEY[event.key];
-    if (verdict && !event.metaKey && !event.ctrlKey) {
-      event.preventDefault();
-      decide(verdict);
-    } else if ((event.key === 'l' || event.key === 'L') && !event.metaKey && !event.ctrlKey && !event.altKey) {
-      event.preventDefault();
-      defer();
-    } else if (event.key === 'b') {
-      holdBefore = true;
+    event.preventDefault();
+    if (act === KeyAct.Undo) {
+      void undo();
+    } else if (act === KeyAct.Confirm) {
+      confirm();
+    } else if (act === KeyAct.Cancel) {
+      changing = false;
+      menuAt = null;
+      deck?.cancel();
+      version += 1;
+    } else if (act === Decision.Change) {
+      changing = true;
+    } else {
+      decide(act);
     }
   }
 
-  const keyup = (event: KeyboardEvent) => (event.key === 'b' ? (holdBefore = false) : undefined);
+  const faceMenu = (event: MouseEvent) => {
+    event.preventDefault();
+    menuAt = { x: event.clientX, y: event.clientY };
+  };
 
   function down(event: PointerEvent) {
-    if ((event.target as HTMLElement).closest('button, a, video, .note-body')) {
+    const target = event.target as HTMLElement;
+
+    if (target.closest('[data-testid=review-face]')) {
+      pressTimer = setTimeout(() => (menuAt = { x: event.clientX, y: event.clientY }), LONG_PRESS_MS);
+    }
+    if (event.button !== 0 || target.closest('button, a, input, textarea, .thumb, .scroll, [data-testid=review-face]')) {
       return;
     }
 
@@ -178,697 +360,426 @@
   }
 
   function up() {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
     if (!dragging) {
       return;
     }
 
     dragging = false;
-    const verdict = verdictOfDrag(dx, dy);
-    if (verdict) {
-      decide(verdict);
+    const decision = pull.decision;
+    if (decision) {
+      decide(decision);
     } else {
       dx = 0;
       dy = 0;
     }
   }
 
-  const FLING: Record<Verdict, { x: number; y: number }> = {
-    [Verdict.Accept]: { x: FLING_PX, y: 0 },
-    [Verdict.Discard]: { x: -FLING_PX, y: 0 },
-    [Verdict.Edit]: { x: 0, y: -FLING_PX },
-    [Verdict.Redo]: { x: 0, y: FLING_PX }
-  };
+  const drag = $derived(dragging && pull.decision === Decision.Yes ? Verdict.Apply : dragging && pull.decision === Decision.No ? Verdict.Skip : null);
 
-  const shiftOf = (index: number) => {
-    if (index === 0) {
-      const to = flung ? FLING[flung] : { x: dx, y: dy };
-
-      return `translate3d(${to.x}px, ${to.y}px, 0) rotate(${to.x * TILT_DEG_PER_PX}deg)`;
-    }
-
-    return `translate3d(0, ${index * 10}px, 0) scale(${1 - index * 0.035})`;
-  };
-
-  const hint = $derived(verdictOfDrag(dx, dy) ?? (dragging ? null : flung));
-
-  onMount(() => root?.focus());
-  onDestroy(() => decisions.forEach(commit));
+  onMount(() => {
+    root?.focus();
+    fromHost((message) => {
+      if (message.kind !== ToView.SwipesOutcome) {
+        return;
+      }
+      const done = waiting.get(message.rid);
+      waiting.delete(message.rid);
+      done?.(message.ok ? { ok: true } : { ok: false, reason: message.reason ?? '' });
+      version += 1;
+    });
+  });
 </script>
 
-<section class="deck" bind:this={root} tabindex="-1" role="group" aria-label="Review" data-testid="review-deck" onkeydown={keydown} onkeyup={keyup}>
-  <header class="head">
-    <div class="progress-track" aria-hidden="true">
-      <div class="progress-fill" style:width="{progress}%"></div>
-    </div>
-    {#if waiting.length > 0}<span class="count" data-testid="review-count">{waiting.length} left</span>{/if}
-  </header>
-  {#if top && take}
-    <div class="stack">
-      {#each waiting.slice(0, STACK_SHOWN).toReversed() as card, reversed (card.key)}
-        {@const index = Math.min(waiting.length, STACK_SHOWN) - 1 - reversed}
-        <article class="card" class:front={index === 0} class:dragging class:settling={!dragging} style:transform={shiftOf(index)} style:z-index={STACK_SHOWN - index} data-testid="review-card" data-proposal={card.takes[0].proposal.id} onpointerdown={index === 0 ? down : undefined} onpointermove={index === 0 ? move : undefined} onpointerup={index === 0 ? up : undefined} onpointercancel={index === 0 ? up : undefined}>
-          {#if index === 0}
-            <div class="card-head">
-              <h4 class="card-title" data-testid={afterSrc ? 'review-line' : undefined}>{article.title}</h4>
-              <p class="card-why">
-                <span>{take.proposal.agent}</span>
-                <span aria-hidden="true">·</span>
-                <span>{route}</span>
-                <span aria-hidden="true">·</span>
-                <span data-testid="review-files">{fileLabel}</span>
-                {#if take.run?.pr}
-                  <span aria-hidden="true">·</span>
-                  <a href={take.run.pr.url} data-testid="review-pr">PR #{take.run.pr.number}</a>
-                {:else if take.run}
-                  <span aria-hidden="true">·</span>
-                  <a href={CONNECT_GITHUB_URL} data-testid="review-connect">connect GitHub to get PRs</a>
-                {/if}
-              </p>
-            </div>
-            <div class="artifact-wrap">
-              <div class="artifact" class:is-preview={Boolean(afterSrc)}>
-                {#if afterSrc}
-                  <div class="preview" bind:clientWidth={previewW}>
-                    <div class="frames" style:width="{DESKTOP_WIDTH}px" style:height="{DESKTOP_HEIGHT}px" style:transform="scale({scale})">
-                      {#if beforeSrc}<iframe class="shot" title="Before" src={beforeSrc} tabindex="-1" data-testid="review-before"></iframe>{/if}
-                      <iframe class="shot" class:hidden={holdBefore} title="After" src={afterSrc} tabindex="-1" data-testid="review-after"></iframe>
-                    </div>
-                    <span class="tag" data-testid="review-which">{holdBefore ? 'Before' : 'After'}</span>
-                    <button type="button" class="hold" aria-label="Hold to see before" data-testid="review-hold" onpointerdown={() => (holdBefore = true)} onpointerup={() => (holdBefore = false)} onpointerleave={() => (holdBefore = false)}>Hold for before</button>
-                    {#if take.shape.routes.length > 1}
-                      <div class="pager routes" data-testid="review-routes">
-                        <button type="button" aria-label="Previous page" onclick={() => (routeAt = (routeAt + take.shape.routes.length - 1) % take.shape.routes.length)}><ChevronLeft size={12} /></button>
-                        <span>{route} · {routeAt + 1}/{take.shape.routes.length}</span>
-                        <button type="button" aria-label="Next page" onclick={() => (routeAt = (routeAt + 1) % take.shape.routes.length)}><ChevronRight size={12} /></button>
-                      </div>
-                    {/if}
-                  </div>
-                {:else}
-                  <div class="note" data-testid="review-note-card">
-                    <div class="note-head">
-                      <AgentAvatar seed={take.proposal.agent} provider={take.proposal.agent} label={take.proposal.agent} size={24} badge={Badge.Hidden} />
-                      <span class="note-agent">{take.proposal.agent}</span>
-                      <span class="note-meta">{fileLabel}</span>
-                    </div>
-                    <div class="note-body article" data-testid="review-line">{@html article.body ? markdown(article.body) : ''}</div>
-                    {#if shownFiles.length > 0}
-                      <ul class="note-files" data-testid="review-note-files">
-                        {#each shownFiles as path}
-                          <li>{path}</li>
-                        {/each}
-                        {#if moreFiles > 0}
-                          <li class="note-more">+{moreFiles} more</li>
-                        {/if}
-                      </ul>
-                    {/if}
-                  </div>
-                {/if}
-              </div>
-              <button type="button" class="tweak-fab" title="Open in editor (↑)" aria-label="Tweak by hand" data-testid="review-edit" onclick={() => decide(Verdict.Edit)}>
-                <PenLine size={14} />
-              </button>
-            </div>
-            {#if hint}<span class="stamp" data-verdict={hint}>{STAMP_OF[hint]}</span>{/if}
-            {#if card.takes.length > 1}
-              <div class="pager variants" data-testid="review-variants">
-                <button type="button" aria-label="Previous version" onclick={() => ((variantAt = (variantAt + card.takes.length - 1) % card.takes.length), (routeAt = 0))}><ChevronLeft size={12} /></button>
-                <span>Version {variantAt + 1} of {card.takes.length}</span>
-                <button type="button" aria-label="Next version" onclick={() => ((variantAt = (variantAt + 1) % card.takes.length), (routeAt = 0))}><ChevronRight size={12} /></button>
-              </div>
-            {/if}
-          {/if}
-        </article>
+<svelte:window onkeydown={keydown} bind:innerWidth={winW} bind:innerHeight={winH} />
+
+<section class="deck-stage" bind:this={root} tabindex="-1" role="group" aria-label="Swipes" data-testid="review-deck">
+  {#if undoable}<button type="button" class="undo" data-testid="review-undo" onclick={undo}>Undo</button>{/if}
+  <button type="button" class="close" aria-label="Close" data-testid="swipe-close" onclick={onclose}><X size={16} /></button>
+
+  <div class="deck" class:short={!top} role="presentation" onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+    {#if top}
+      {#each behind as card, index (card.id)}
+        <SwipeCard view={viewOf(card)} yes={card.yesLabel} slot={index + 1} inert />
       {/each}
-    </div>
-    <div class="actions">
-      <button type="button" class="act circle no" title="Discard (←)" aria-label="Discard" data-testid="review-discard" onclick={() => decide(Verdict.Discard)}>
-        <X size={18} />
-      </button>
-      <button type="button" class="act circle later" title="Decide later (L)" aria-label="Decide later" data-testid="review-later" disabled={waiting.length < 2} onclick={defer}>
-        <Clock size={16} />
-      </button>
-      <button type="button" class="act primary" title="Accept (→)" aria-label="Accept" data-testid="review-accept" onclick={() => decide(Verdict.Accept)}>
-        <Check size={16} />
-        <span>Apply changes</span>
-      </button>
-      <button type="button" class="act circle redo" title="Ask for another version (↓)" aria-label="Another version" data-testid="review-redo" onclick={() => decide(Verdict.Redo)}>
-        <RefreshCw size={16} />
-      </button>
-    </div>
-  {:else}
-    <div class="empty" data-testid="review-empty">
-      <svg class="pixels" viewBox="0 0 8 8" width="40" height="40" shape-rendering="crispEdges" aria-hidden="true" data-testid="review-empty-icon">
-        {#each EMPTY_PIXELS as [px, py]}<rect x={px} y={py} width="1" height="1" />{/each}
-      </svg>
-      <strong>Nothing new right now</strong>
-      <p class="empty-hint">Proposals and agent runs waiting for your review show up here.</p>
+      {#key top.id}
+        <SwipeCard
+          view={viewOf(top)}
+          kind={top.kind}
+          yes={asking ? `Sure? ${top.yesLabel}` : top.yesLabel}
+          leaving={flying}
+          preview={drag}
+          {shift}
+          onskip={() => decide(Decision.No)}
+          onlater={() => decide(Decision.Later)}
+          onapply={() => (asking ? confirm() : decide(Decision.Yes))}
+          onchange={() => (changing = !changing)}
+          onface={faceMenu}
+          onfile={top.preview.kind === CardKind.AgentWork && top.preview.diffs?.length ? () => (filesOpen = !filesOpen) : undefined}
+          note={changing ? changeField : top.preview.kind === CardKind.Outside ? mail : filesOpen && top.preview.kind === CardKind.AgentWork ? diffs : undefined}
+          media={thumbs}
+        />
+      {/key}
+    {:else}
+      <SwipeCard view={{ scene: Scene.Tiles, seed: 'feega', color: '#ff5100', agent: '', title: '', chips: [], meta: [], progress: 0, left: 0 }} yes="" empty={{ line: doing, action: 'Ask an agent', onaction: onask }} />
+      <span class="gone" data-testid="review-empty"></span>
+    {/if}
+  </div>
+
+  {#if failure}<p class="stale" role="alert" data-testid="review-failure">{failure}</p>{/if}
+
+  {#if menuAt && top}
+    <div class="menu" role="menu" style:left="{menuAt.x}px" style:top="{menuAt.y}px">
+      <button type="button" role="menuitem" data-testid="swipe-hush" onclick={() => hush(top.agent)}>Hush {top.agent}</button>
+      <button type="button" role="menuitem" onclick={() => hush(undefined, top.kind)}>Hush {KIND_WORDS[top.kind]}</button>
     </div>
   {/if}
-  {#if lead}
-    <button type="button" class="undo" data-testid="review-undo" onclick={undo}><Undo2 size={12} /> Undo {lead.verdict === Verdict.Accept ? 'accept' : 'discard'} <kbd>⌘Z</kbd></button>
+
+  {#if zoomed && top}
+    {@const src = pathOf(base, routeOf(top) ?? '/')}
+    <div class="zoom" role="presentation" data-testid="review-zoom" onclick={() => (zoomed = false)}>
+      {#if top.kind === CardKind.PageChange}
+        <div class="seg" role="presentation" onclick={(event) => event.stopPropagation()}>
+          <button type="button" class:on={!after} data-testid="review-hold" onclick={() => (after = false)}>Before</button>
+          <button type="button" class:on={after} data-testid="review-which" onclick={() => (after = true)}>After</button>
+          <button type="button" class:on={!phoneView} onclick={() => (phoneView = false)}>Desktop</button>
+          <button type="button" class:on={phoneView} onclick={() => (phoneView = true)}>Phone</button>
+        </div>
+      {/if}
+      <div class="big" style:width="{lightW * lightScale}px" style:height="{lightH * lightScale}px">
+        <div class="frames" style:width="{lightW}px" style:height="{lightH}px" style:transform="scale({lightScale})">
+          {#if top.kind === CardKind.PageChange && after && topAfter}
+            <iframe {...canvasFrame} title="After" src={topAfter} tabindex="-1" data-testid="review-after"></iframe>
+          {:else if src}
+            <iframe {...canvasFrame} title="Before" src={src} tabindex="-1" data-testid="review-before"></iframe>
+          {/if}
+        </div>
+      </div>
+    </div>
   {/if}
 </section>
 
+{#snippet changeField()}
+  <!-- svelte-ignore a11y_autofocus -->
+  <textarea class="change-field" placeholder="What should change?" autofocus bind:value={note} data-testid="review-change-field" onkeydown={(event) => (event.key === 'Enter' && !event.shiftKey ? (event.preventDefault(), sendChange()) : event.key === 'Escape' ? ((changing = false), event.stopPropagation()) : undefined)}></textarea>
+{/snippet}
+
+{#snippet mail()}
+  {#if top && top.preview.kind === CardKind.Outside}
+    <div class="scroll mail" data-testid="review-mail">
+      <p class="line"><span>To</span>{top.preview.to}</p>
+      <p class="line"><span>Subject</span>{top.preview.subject}</p>
+      <p class="body">{top.preview.body}</p>
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet diffs()}
+  {#if top && top.preview.kind === CardKind.AgentWork}
+    <div class="scroll files">
+      <DiffView diffs={(top.preview.diffs ?? []) as FileDiff[]} testid="review-diffs" />
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet thumb(card: DeckCard, route: string, src: string | null, box: PageBox | null)}
+  {#if src}
+    <button type="button" class="thumb" aria-label="Open {route}" data-testid="review-thumb" use:fit={box} onclick={() => (zoomed = true)}>
+      <iframe {...canvasFrame} title={route} {src} tabindex="-1" style:width="{PAGE_W}px" style:height="var(--tall, {PAGE_H}px)"></iframe>
+      {#if box}
+        <i class="box" style:left="{box.x * 100}%" style:top="calc(var(--shift) + var(--full) * {box.y})" style:width="{box.w * 100}%" style:height="calc(var(--full) * {box.h})"></i>
+      {/if}
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet thumbs()}
+  {#if top}
+    {@const pages = pagesOf(top)}
+    {#if top.preview.kind === CardKind.Offer}
+      <ul class="findings">
+        {#each top.preview.findings.slice(0, MAX_FINDINGS) as finding, index}
+          <li>{finding}{#if top.preview.routes?.[index]}<em>{top.preview.routes[index]}</em>{/if}</li>
+        {/each}
+      </ul>
+    {/if}
+    {#if top.preview.kind === CardKind.PageChange}
+      {@render thumb(top, pages[0] ?? '/', topAfter ?? pathOf(base, pages[0] ?? '/'), null)}
+    {:else if top.preview.kind === CardKind.AgentWork}
+      <div class="row">
+        {#each pages.slice(0, MAX_THUMBS) as page}{@render thumb(top, page, pathOf(base, page), null)}{/each}
+      </div>
+    {:else if pages.length}
+      {@render thumb(top, pages[0], pathOf(base, pages[0]), boxOf(top))}
+    {/if}
+  {/if}
+{/snippet}
+
 <style>
-  .deck {
+  .deck-stage {
+    --swipe-scale: 1.35;
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: 4px 0 0;
+    display: grid;
+    flex: 1;
+    place-items: center;
     outline: none;
     user-select: none;
   }
 
-  .head {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .progress-track {
-    flex: 1;
-    height: 4px;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--ui-divider);
-  }
-
-  .progress-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: var(--ui-text);
-    transition: width 240ms ease;
-  }
-
-  .count {
-    flex: none;
-    color: var(--ui-text-2);
-    font-size: 12px;
-    font-weight: 500;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .stack {
+  .deck {
     position: relative;
-    min-height: var(--deck-stack-height, 260px);
-    padding-bottom: 14px;
-  }
-
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 24px;
-    border-radius: 20px;
-    background: var(--ui-panel);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.14), 0 0 0 1px var(--ui-divider);
+    width: 372px;
+    height: 416px;
+    margin-bottom: 28px;
+    transform: scale(var(--swipe-scale));
     touch-action: none;
-    will-change: transform;
-  }
-
-  .card.front {
-    position: relative;
     cursor: grab;
   }
 
-  .card:not(.front) {
+  .deck.short {
+    height: auto;
+  }
+
+  .undo,
+  .close {
     position: absolute;
-    inset: 0 0 14px;
-    background: color-mix(in srgb, var(--ui-text) 3%, var(--ui-panel));
-  }
-
-  .card.dragging {
-    cursor: grabbing;
-  }
-
-  .card.settling {
-    transition: transform 380ms cubic-bezier(0.16, 1.02, 0.3, 1);
-  }
-
-  .card-head {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .card-title {
-    margin: 0;
-    color: var(--ui-text);
-    font-size: 20px;
-    font-weight: 650;
-    line-height: 1.25;
-    letter-spacing: -0.02em;
-    overflow-wrap: anywhere;
-  }
-
-  .card-why {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    margin: 0;
-    color: var(--ui-text-2);
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .card-why a {
-    color: var(--ui-accent);
-    text-decoration: none;
-  }
-
-  .card-why a:hover {
-    text-decoration: underline;
-  }
-
-  .artifact-wrap {
-    position: relative;
-  }
-
-  .artifact {
-    overflow: hidden;
-    border: 1px solid var(--ui-divider);
-    border-radius: 14px;
-    background: var(--ui-backdrop);
-  }
-
-  .artifact.is-preview {
-    padding: 0;
-  }
-
-  .preview {
-    position: relative;
-    overflow: hidden;
-    aspect-ratio: 16 / 10;
-    background: var(--ui-input);
-  }
-
-  .frames {
-    position: absolute;
-    top: 0;
-    left: 0;
-    transform-origin: 0 0;
-  }
-
-  .shot {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    top: 20px;
+    z-index: 5;
     border: 0;
-    background: #fff;
-    pointer-events: none;
-  }
-
-  .shot.hidden {
-    opacity: 0;
-  }
-
-  .tag {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    padding: 2px 8px;
-    border-radius: var(--ui-radius-sm);
-    background: rgb(0 0 0 / 0.65);
-    color: #fff;
-    font-size: var(--ui-text-xs);
-    font-weight: 500;
-  }
-
-  .hold {
-    position: absolute;
-    right: 8px;
-    bottom: 8px;
-    height: 22px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: rgb(0 0 0 / 0.65);
-    color: #fff;
+    color: rgba(240, 238, 233, 0.5);
     font: inherit;
-    font-size: var(--ui-text-xs);
     cursor: pointer;
   }
 
-  .note {
+  .undo {
+    left: 24px;
+    padding: 0;
+    background: none;
+    font-size: 12px;
+  }
+
+  .undo:hover {
+    color: #f0eee9;
+  }
+
+  .close {
+    right: 20px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .gone {
+    display: none;
+  }
+
+  .stale {
+    position: absolute;
+    bottom: 40px;
+    margin: 0;
+    color: #ff8a57;
+    font-size: 13px;
+  }
+
+  .thumb {
+    position: relative;
+    display: block;
+    flex: 1;
+    width: calc(100% + 26px);
+    min-height: 60px;
+    margin: 0 -13px -13px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0 0 11px 11px;
+    background: #fff;
+    cursor: zoom-in;
+  }
+
+  .thumb iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border: 0;
+    transform: translateY(var(--shift, 0)) scale(var(--scale, 0.25));
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+
+  .box {
+    position: absolute;
+    border: 2px solid var(--ui-accent);
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
+    pointer-events: none;
+  }
+
+  .row {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px 18px;
+    flex: 1;
+    gap: 2px;
+    min-height: 60px;
+    margin: 0 -13px -13px;
   }
 
-  .note-head {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--ui-divider);
+  .row .thumb {
+    width: auto;
+    margin: 0;
+    border-radius: 0;
   }
 
-  .note-agent {
-    color: var(--ui-text);
-    font-size: var(--ui-text-md);
-    font-weight: 600;
+  .findings {
+    display: grid;
+    gap: 3px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: rgba(240, 238, 233, 0.76);
+    font-size: 11.5px;
+    line-height: 1.35;
   }
 
-  .note-meta {
-    margin-left: auto;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-    font-variant-numeric: tabular-nums;
+  .findings em {
+    margin-left: 6px;
+    color: rgba(240, 238, 233, 0.4);
+    font-style: normal;
   }
 
-  .note-body {
-    max-height: 360px;
+  .scroll {
+    min-height: 0;
+    max-height: 150px;
     overflow-y: auto;
-    color: var(--ui-text);
-    font-size: 13.5px;
-    line-height: 1.65;
-    overflow-wrap: anywhere;
     user-select: text;
     cursor: text;
   }
 
-  .article :global(p) {
-    margin: 0 0 10px;
-  }
-
-  .article :global(p:last-child) {
-    margin-bottom: 0;
-  }
-
-  .article :global(h3),
-  .article :global(h4),
-  .article :global(h5) {
-    margin: 14px 0 6px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-
-  .article :global(h3:first-child),
-  .article :global(h4:first-child),
-  .article :global(h5:first-child) {
-    margin-top: 0;
-  }
-
-  .article :global(ul),
-  .article :global(ol) {
-    margin: 6px 0 10px;
-    padding-left: 20px;
-  }
-
-  .article :global(a) {
-    color: var(--ui-accent);
-    text-decoration: none;
-  }
-
-  .article :global(a:hover) {
-    text-decoration: underline;
-  }
-
-  .article :global(code) {
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--ui-input);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12px;
-  }
-
-  .article :global(pre) {
-    margin: 10px 0;
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: var(--ui-panel);
-    border: 1px solid var(--ui-divider);
-    overflow-x: auto;
-  }
-
-  .article :global(pre code) {
-    padding: 0;
-    background: none;
-  }
-
-  .article :global(blockquote) {
-    margin: 10px 0;
-    padding: 4px 12px;
-    border-left: 3px solid var(--ui-line-strong);
-    color: var(--ui-text-2);
-  }
-
-  .article :global(img),
-  .article :global(video) {
-    display: block;
-    max-width: 100%;
-    max-height: 300px;
-    margin: 10px 0;
-    border-radius: 10px;
-    border: 1px solid var(--ui-divider);
-    object-fit: contain;
-    background: var(--ui-panel);
-  }
-
-  .note-files {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 0;
-    padding: 12px 0 0;
-    border-top: 1px solid var(--ui-divider);
-    list-style: none;
-    color: var(--ui-text-2);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px;
-  }
-
-  .note-files li {
-    max-width: 100%;
-    overflow: hidden;
-    padding: 3px 8px;
-    border: 1px solid var(--ui-divider);
-    border-radius: 6px;
-    background: var(--ui-panel);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .note-more {
-    color: var(--ui-text-3);
-    font-family: inherit;
-    font-weight: 500;
-  }
-
-  .tweak-fab {
-    position: absolute;
-    top: 50%;
-    right: -14px;
-    z-index: 3;
+  .mail {
     display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
+    gap: 6px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: rgba(240, 238, 233, 0.86);
+  }
+
+  .mail .line {
+    margin: 0;
+  }
+
+  .mail .line span {
+    margin-right: 8px;
+    color: rgba(240, 238, 233, 0.4);
+  }
+
+  .mail .body {
+    margin: 4px 0 0;
+    white-space: pre-wrap;
+  }
+
+  .files {
+    max-height: none;
+    flex: 1;
+  }
+
+  .change-field {
+    width: 100%;
+    min-height: 90px;
     padding: 0;
     border: 0;
-    border-radius: 999px;
-    background: var(--ui-panel);
-    color: var(--ui-text);
-    box-shadow: 0 2px 10px rgb(0 0 0 / 0.16), 0 0 0 1px var(--ui-divider);
-    cursor: pointer;
-    transform: translateY(-50%);
-    transition: background var(--ui-dur-fast) ease, box-shadow var(--ui-dur-fast) ease, transform var(--ui-dur-fast) ease;
+    background: none;
+    color: #f0eee9;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.4;
+    outline: none;
+    resize: none;
   }
 
-  .tweak-fab:hover {
-    background: var(--ui-input);
-    box-shadow: 0 4px 14px rgb(0 0 0 / 0.2), 0 0 0 1px var(--ui-field-border-hover);
-    transform: translateY(-50%) translateY(-1px);
-  }
-
-  .stamp {
-    position: absolute;
-    top: 40%;
-    left: 50%;
-    z-index: 4;
-    padding: 6px 16px;
-    border: 2px solid currentColor;
-    border-radius: var(--ui-radius-md);
-    background: rgb(0 0 0 / 0.7);
-    font-weight: 700;
-    pointer-events: none;
-    text-transform: uppercase;
-    transform: translateX(-50%);
-  }
-
-  .stamp[data-verdict='accept'] {
-    color: #4ade80;
-  }
-
-  .stamp[data-verdict='discard'] {
-    color: #f87171;
-  }
-
-  .stamp[data-verdict='edit'],
-  .stamp[data-verdict='redo'] {
-    color: var(--ui-accent);
-  }
-
-  .pager {
+  .menu {
+    position: fixed;
+    z-index: 8;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
+    flex-direction: column;
+    min-width: 170px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--ui-panel);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.35), 0 0 0 1px var(--ui-divider);
   }
 
-  .pager.routes {
-    position: absolute;
-    bottom: 8px;
-    left: 8px;
-    padding: 2px 6px;
-    border-radius: var(--ui-radius-sm);
-    background: rgb(0 0 0 / 0.65);
+  .menu button {
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .menu button:hover {
+    background: var(--ui-input);
+  }
+
+  .zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    background: rgb(0 0 0 / 0.82);
+    cursor: zoom-out;
+  }
+
+  .seg {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .seg button {
+    padding: 4px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: rgba(240, 238, 233, 0.6);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .seg button.on {
+    background: rgba(255, 255, 255, 0.16);
     color: #fff;
   }
 
-  .pager.variants {
-    padding: 2px 0 0;
+  .big {
+    position: relative;
+    overflow: hidden;
+    border-radius: 10px;
+    background: #fff;
   }
 
-  .pager button {
-    display: grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
-    padding: 0;
+  .frames {
+    transform-origin: 0 0;
+  }
+
+  .frames iframe {
+    width: 100%;
+    height: 100%;
     border: 0;
-    background: none;
-    color: inherit;
-    cursor: pointer;
-  }
-
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding-top: 4px;
-  }
-
-  .act {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    height: 48px;
-    border: 0;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background var(--ui-dur-fast) ease, box-shadow var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease, opacity var(--ui-dur-fast) ease, transform var(--ui-dur-fast) ease;
-  }
-
-  .act:active {
-    transform: scale(0.97);
-  }
-
-  .act.circle {
-    flex: none;
-    width: 48px;
-    padding: 0;
-    border-radius: 999px;
-    background: var(--ui-panel);
-    color: var(--ui-text-2);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.1), 0 0 0 1px var(--ui-divider);
-  }
-
-  .act.circle:disabled {
-    opacity: 0.4;
-    cursor: default;
-    transform: none;
-  }
-
-  .act.circle:hover:not(:disabled) {
-    background: var(--ui-input);
-    color: var(--ui-text);
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.14), 0 0 0 1px var(--ui-field-border-hover);
-    transform: translateY(-1px);
-  }
-
-  .act.circle.no:hover {
-    background: color-mix(in srgb, var(--ui-red) 10%, var(--ui-panel));
-    color: var(--ui-red);
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.12), 0 0 0 1px color-mix(in srgb, var(--ui-red) 40%, transparent);
-  }
-
-  .act.primary {
-    flex: 1;
-    padding: 0 20px;
-    border-radius: 999px;
-    background: var(--ui-text);
-    color: var(--ui-panel);
-    box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-
-  .act.primary:hover {
-    opacity: 0.92;
-    transform: translateY(-1px);
-  }
-
-  .undo {
-    align-self: center;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 10px;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-panel);
-    color: var(--ui-text-2);
-    font: inherit;
-    font-size: var(--ui-text-xs);
-    cursor: pointer;
-  }
-
-  kbd {
-    color: var(--ui-text-3);
-    font: inherit;
-  }
-
-  .empty {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    align-items: center;
-    padding: 56px 28px;
-    border-radius: 20px;
-    background: var(--ui-panel);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--ui-divider);
-    text-align: center;
-  }
-
-  .empty strong {
-    color: var(--ui-text);
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-
-  .empty-hint {
-    max-width: 300px;
-    margin: 0;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-    line-height: 1.5;
-  }
-
-  .pixels {
-    fill: var(--ui-accent);
-    image-rendering: pixelated;
+    pointer-events: none;
   }
 </style>

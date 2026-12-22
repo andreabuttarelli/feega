@@ -5,6 +5,8 @@ const MAC_TITLEBAR_INSET = 80;
 
 const INSET: Record<string, number> = { darwin: MAC_TITLEBAR_INSET };
 
+export const barInset = (host: Pick<HomeHost, 'titlebarInset'>, fullScreen: boolean) => (fullScreen ? GUTTER : host.titlebarInset);
+
 export type HomeBridge = {
   openDir: HomeHost['open'];
   pickFolder: HomeHost['pickFolder'];

@@ -2,7 +2,8 @@ import { SOCKET_PATH, ToHost, type HostMessage, type ViewMessage } from '../mess
 import { plain } from './plain';
 import { HostKind } from './views';
 import { activityAnnouncer } from './activity';
-import { reconnectingLink } from './socket-link';
+import { Sent, reconnectingLink, type Receipts } from './socket-link';
+import { EDIT_ANSWERED, isTracked, type Receipt } from '../edit-receipts';
 import { embedderOf, embeddedLink, type Link } from './embedder';
 import { requester } from './host-request';
 import type { ReportSummary } from '../host/report-nudge';
@@ -25,10 +26,21 @@ function postMessageLink(post: (message: HostMessage) => void): Link {
 
 const endedHandlers: (() => void)[] = [];
 
+const RECEIPTS: Receipts<HostMessage, ViewMessage> = {
+  idOf: (message) => (isTracked(message) ? crypto.randomUUID() : null),
+  tagged: (message, editId, sent) => ({ ...message, editId, ...(sent === Sent.Again ? { resent: true } : {}) }),
+  answered: (message) => {
+    const receipt = message as unknown as Receipt;
+
+    return receipt.kind === EDIT_ANSWERED ? receipt.editId : null;
+  }
+};
+
 function socketLink(): Link {
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
 
-  return reconnectingLink<HostMessage, ViewMessage>({
+  const link = reconnectingLink<HostMessage, ViewMessage>({
+    receipts: hostKeyOf(location.hash, sessionStorage) ? undefined : RECEIPTS,
     connect: () => {
       const raw = new WebSocket(`${scheme}://${location.host}${SOCKET_PATH}`);
       const hostKey = hostKeyOf(location.hash, sessionStorage);
@@ -41,13 +53,20 @@ function socketLink(): Link {
       state === 'ended' && endedHandlers.forEach((handle) => handle());
     }
   });
+  window.addEventListener('online', link.hurry);
+
+  return link;
 }
 
 export const inVscode = typeof acquireVsCodeApi === 'function';
 
 export type ShellViews = { tabs: { id: string; title: string; closable: boolean }[]; active: string };
 
-export type DesktopShell = { pathOf: (file: File) => string | undefined; report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void };
+export type PageSnapAsk = { url: string; width: number; height: number; scale: number; maxHeight: number; messages: Record<string, unknown>[] };
+export type PageSnapReply = { png: string; height: number; capped: boolean };
+export type PageShot = { url: string; width: number; height: number; scale: number };
+
+export type DesktopShell = { capturePage?: (ask: PageShot) => Promise<string | null>; snapPage?: (ask: PageSnapAsk) => Promise<PageSnapReply | null>; savePng?: (ask: { name: string; png: string }) => Promise<string | null>; reveal?: (file: string) => void; pathOf: (file: File) => string | undefined; report: (summary: ReportSummary) => void; openSettings: () => void; views: (state: ShellViews) => void; immersive: (on: boolean) => void; playing?: (on: boolean) => void; onShow: (handle: (id: string) => void) => void; onClose: (handle: (id: string) => void) => void };
 
 export const desktopShell = (window as unknown as { feegaDesktop?: Partial<DesktopShell> }).feegaDesktop as DesktopShell | undefined;
 

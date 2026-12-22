@@ -349,6 +349,7 @@ describe('createOneTimeCreditCheckout', () => {
 			orgId: 'org_1',
 			price: 10,
 			credits: 1000,
+			currency: 'eur',
 			successUrl: 'https://app/return?ok=1',
 			cancelUrl: 'https://app/return?cancel=1'
 		});
@@ -385,6 +386,7 @@ describe('createOneTimeCreditCheckout', () => {
 				orgId: 'org_1',
 				price: 5,
 				credits: 350,
+				currency: 'eur',
 				successUrl: 'https://app/return',
 				cancelUrl: 'https://app/return'
 			})

@@ -1,12 +1,14 @@
 import { ToView, type ViewMessage } from '../messages';
-import { loadFlows, loadLayout, loadNotes, loadSwarm, saveFlow, saveLayout, saveNotes } from './flow-files';
+import { loadFlows, loadLayout, loadSwarm, saveFlow, saveLayout } from './flow-files';
 import { runnerOf } from './git-runner';
+import { boardViewsCache, type ViewEntry } from './board-views-cache';
 import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
 import { saveForAgent } from './flow-agent';
-import type { Flow, FlowImage, Note, ReplayReport } from './flow-record';
+import { PictureStore, type Flow, type FlowImage, type ReplayReport } from './flow-record';
 import { projectTestAccount } from './test-account';
 import { watchFeega } from './feega-watch';
+import { flowPictureCache } from './flow-picture-cache';
 
 const FLOWS_PREFIX = '.feega/flows/';
 const SWARM_NAME = '.feega/swarm.json';
@@ -19,7 +21,33 @@ const fromOutside = (name: string) => !ATOMIC_TEMP.test(name) && (name === SWARM
 export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; replay: (slug: string) => Promise<ReplayReport>; cacheDir?: string; bridgeDir?: () => string };
 
 export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHostDeps) {
-  const show = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
+  const pictures = () => (cacheDir ? flowPictureCache({ dir: cacheDir, root: root() }) : null);
+  let lastShown = '';
+
+  const compose = async () => {
+    const message = { kind: ToView.Flows as const, flows: await loadFlows(root(), (path) => pictures()?.read(path) ?? Promise.resolve(null)), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) };
+
+    return { message, text: JSON.stringify(message) };
+  };
+
+  const read = async () => {
+    const { message, text } = await compose();
+    lastShown = text;
+    await post(message);
+  };
+
+  const readChanged = async () => {
+    const { message, text } = await compose();
+    if (text === lastShown) {
+      return;
+    }
+    lastShown = text;
+    await post(message);
+  };
+
+  let queue: Promise<unknown> = Promise.resolve();
+  const show = () => (queue = queue.then(read, read));
+  const showChanged = () => (queue = queue.then(readChanged, readChanged));
 
   const git = runnerOf('git');
   const headOf = () => git.text(root(), ['rev-parse', 'HEAD']).catch(() => '');
@@ -28,25 +56,32 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
 
   return {
     show,
+    showChanged,
     async showCache() {
-      await post({ kind: ToView.FlowsCache, entries: (await (await cache())?.load()) ?? [] });
+      const first = await (await cache())?.loadFirst();
+      await post({ kind: ToView.FlowsCache, entries: first?.entries ?? [] });
+      const keys = (await first?.stale()) ?? [];
+      keys.length > 0 && (await post({ kind: ToView.FlowsCacheStale, keys }));
+    },
+    async showViews(board: string) {
+      await post({ kind: ToView.BoardViews, board, entries: cacheDir ? await boardViewsCache({ dir: cacheDir, root: root() }).load(board) : [] });
+    },
+    async saveView(entry: ViewEntry) {
+      cacheDir && (await boardViewsCache({ dir: cacheDir, root: root() }).save(entry));
     },
     async saveCache(entries: CachedSnap[]) {
       await (await cache())?.save(entries);
     },
-    async save(flow: Flow, images: FlowImage[]) {
-      await saveFlow(root(), flow, images);
-      await show();
+    async save(flow: Flow, images: FlowImage[], store = PictureStore.Repo) {
+      store === PictureStore.Cache ? await pictures()?.save(images) : await saveFlow(root(), flow, images);
+      await showChanged();
     },
     saveForAgent: (raw: unknown) => saveForAgent({ root, replay, show }, raw),
-    async saveNotes(notes: Note[]) {
-      await saveNotes(root(), notes);
-    },
     async saveLayout(layout: FlowLayout) {
       await saveLayout(root(), layout);
     },
     watch() {
-      return watchFeega(fromOutside)(root(), () => void show());
+      return watchFeega(fromOutside)(root(), () => void showChanged());
     }
   };
 }

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { existingAccountEmail, sendEmail, signupConfirmEmail } from '$lib/server/email';
 import type { Locale } from '$lib/i18n/locale';
+import { PROVEN_MARK } from './old-account';
 import type { ResendDeps, SignupAdmin, SignupDeps } from './signup';
 
 const ALREADY = /already|registered|exists|duplicate/i;
@@ -43,6 +44,10 @@ export function resendAdmin(client: SupabaseClient): ResendDeps['admin'] {
     },
     markSent: async (userId, at) => void (await admin.updateUserById(userId, { app_metadata: { [MAIL_MARK]: at } }))
   };
+}
+
+export async function markProven(client: SupabaseClient, userId: string, extra: { password?: string } = {}): Promise<void> {
+  await client.auth.admin.updateUserById(userId, { ...extra, app_metadata: { [PROVEN_MARK]: Date.now() } });
 }
 
 export function authMail(locale: Locale, base: string): SignupDeps['mail'] {

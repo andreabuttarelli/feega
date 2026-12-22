@@ -18,7 +18,8 @@ const LOOSE: Record<RunStatus, Row> = {
   [RunStatus.Review]: { text: finished, actions: [BannerAction.Follow, BannerAction.Apply] },
   [RunStatus.Conflict]: { text: finished, actions: [BannerAction.Follow, BannerAction.Apply] },
   [RunStatus.Failed]: { text: (run) => `${run.agent} stopped in its own copy`, actions: [BannerAction.Follow] },
-  [RunStatus.Applying]: { text: () => 'Applying the changes', actions: [] }
+  [RunStatus.Applying]: { text: () => 'Applying the changes', actions: [] },
+  [RunStatus.Interrupted]: { text: (run) => `${run.agent} was interrupted when the host restarted`, actions: [BannerAction.Follow] }
 };
 
 const INSIDE: Record<RunStatus, BannerAction[]> = {
@@ -26,7 +27,8 @@ const INSIDE: Record<RunStatus, BannerAction[]> = {
   [RunStatus.Review]: [BannerAction.Back, BannerAction.Apply],
   [RunStatus.Conflict]: [BannerAction.Back, BannerAction.Apply],
   [RunStatus.Failed]: [BannerAction.Back],
-  [RunStatus.Applying]: []
+  [RunStatus.Applying]: [],
+  [RunStatus.Interrupted]: [BannerAction.Back]
 };
 
 export const bannerOf = (run: RunView | null, entered: Entered | null): Banner | null => {

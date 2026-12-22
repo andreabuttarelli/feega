@@ -129,6 +129,20 @@ describe('runs across the repos of a workspace', () => {
     expect(existsSync(first!.dir)).toBe(false);
   });
 
+  it('forgets the worktree of a stopped run that wrote nothing, and keeps the one that did', async () => {
+    const t = setup();
+    const first = await t.router.begin('Claude Code', 'both');
+    t.router.attach(first!.id, 'chat1');
+    const second = await t.router.extend('chat1', t.app);
+    writeFileSync(join(second!.dir, 'src/page.html'), '<h1>new</h1>\n');
+
+    await t.router.stopped('chat1');
+
+    expect(existsSync(first!.dir)).toBe(false);
+    expect(existsSync(second!.dir)).toBe(true);
+    expect(t.router.dirsOf('chat1')).toEqual([second!.dir]);
+  });
+
   it('applies approved changes to the repo they belong to', async () => {
     const t = setup();
     const first = await t.router.begin('Claude Code', 'both');

@@ -123,7 +123,7 @@ export function variantServing(server: ViteDevServer, { root }: Served) {
 
       return matches.reduceRight((out, match, i) => {
         const target = resolved[i];
-        if (!target || !isOwnFile(root(), target.split('?')[0])) {
+        if (!target || target.includes('?') || !isOwnFile(root(), target)) {
           return out;
         }
         const spec = suffixed(`/${relative(server.config.root, target.split('?')[0]).split(sep).join('/')}`, parsed.variant);

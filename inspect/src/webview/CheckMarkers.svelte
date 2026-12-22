@@ -1,15 +1,18 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   import { untrack } from 'svelte';
   import { CHECK } from '../messages';
   import type { CanvasFrame } from './canvas-layout';
+  import { MarkOrder, ON_ELEMENT, inPage, type DrawingPage } from './in-page';
   import { issueKey, toneOf, type Pin } from './check-markers';
   import { siteChecks, type SiteChecks } from './site-checks.svelte';
   import { RULES, bridgeRules, type Issue } from './site-issues';
   import { fixPrompt } from './site-fix';
 
-  type Props = { frames: CanvasFrame[]; fileOf: (route: string) => string | null; onask: (prompt: string) => void; checks?: SiteChecks };
+  type Props = { frames: CanvasFrame[]; fileOf: (route: string) => string | null; onask: (prompt: string) => void; checks?: SiteChecks; offsets?: Record<string, number>; page?: DrawingPage | null; gliding?: boolean };
 
-  let { frames, fileOf, onask, checks = siteChecks }: Props = $props();
+  let { frames, fileOf, onask, checks = siteChecks, offsets = {}, page = null, gliding = false }: Props = $props();
 
   const RECHECK_MS = 600;
   const FRAMES = '[data-testid=pages-canvas] [data-key]';
@@ -49,9 +52,20 @@
 
   $effect(() => () => recheck.forEach((timer) => clearTimeout(timer)));
 
-  const visible = (frame: CanvasFrame, pins: Pin[]) => pins.filter((pin) => pin.box.y < frame.height);
+  $effect(() => {
+    if (gliding) {
+      hot = null;
+      pinned = null;
+    }
+  });
 
-  const heightOf = (frame: CanvasFrame, pin: Pin) => Math.min(pin.box.h, frame.height - pin.box.y);
+  const topOf = (frame: CanvasFrame, pin: Pin) => pin.box.y - (offsets[frame.key] ?? 0);
+
+  const inView = (frame: CanvasFrame, pin: Pin) => topOf(frame, pin) < frame.height && topOf(frame, pin) + pin.box.h > 0;
+
+  const drawn = (frame: CanvasFrame, pins: Pin[]) => (page ? pins : pins.filter((pin) => inView(frame, pin)));
+
+  const heightOf = (frame: CanvasFrame, pin: Pin) => Math.min(pin.box.h, frame.height - topOf(frame, pin));
 
   const idOf = (frame: CanvasFrame, pin: Pin) => `${frame.key}#${pin.n}`;
 
@@ -73,11 +87,12 @@
   {#each shown as { frame, marks, width } (frame.key)}
     {#if fresh(frame, width)}
       <div class="frame" style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-key={frame.key}>
-        {#each visible(frame, marks.pins) as pin (pin.n)}
+        {#each drawn(frame, marks.pins) as pin (pin.n)}
           {@const id = idOf(frame, pin)}
-          <span class="box" data-tone={toneOf(pin.issue.severity)} data-testid="check-outline" style={`left:${pin.box.x}px;top:${pin.box.y}px;width:${Math.min(pin.box.w, frame.width - pin.box.x)}px;height:${heightOf(frame, pin)}px`}>
+          <span class="spot" class:away={!inView(frame, pin)} data-tone={toneOf(pin.issue.severity)} data-testid="check-outline" style={`left:${pin.box.x}px;top:${topOf(frame, pin)}px;width:${Math.min(pin.box.w, frame.width - pin.box.x)}px;height:${heightOf(frame, pin)}px`}>
+            <span class="box" data-tone={toneOf(pin.issue.severity)} use:inPage={{ page, id: `check:${pin.n}`, at: { source: pin.issue.src!, index: 0 }, place: ON_ELEMENT, order: MarkOrder.Problem }}>{#if page}<i class="dot picture">{pin.n}</i>{/if}</span>
             <span class="tip" role="presentation" onmouseenter={() => (hot = id)} onmouseleave={() => (hot = null)}>
-              <button type="button" class="dot" data-testid="check-dot" aria-label={`Problem ${pin.n}: ${pin.issue.message}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => toggle(id)}>{pin.n}</button>
+              <button type="button" class="dot" class:ghost={page !== null} data-testid="check-dot" aria-label={`Problem ${pin.n}: ${pin.issue.message}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => toggle(id)}>{pin.n}</button>
               {#if open(id)}
                 <span class="pop" role="dialog" data-testid="check-popover" onpointerdown={(e) => e.stopPropagation()}>
                   <b>{RULES[pin.issue.kind].label}</b>
@@ -130,15 +145,29 @@
     inset: auto;
   }
 
+  .spot {
+    position: absolute;
+  }
+
+  .spot.away {
+    visibility: hidden;
+  }
+
+  .spot,
   .box {
     --tone: var(--ui-orange);
+  }
+
+  .box {
     position: absolute;
+    inset: 0;
     box-sizing: border-box;
     border: calc(1.5px / var(--zoom)) solid var(--tone);
     border-radius: calc(3px / var(--zoom));
     background: color-mix(in srgb, var(--tone) 8%, transparent);
   }
 
+  .spot[data-tone='error'],
   .box[data-tone='error'],
   .loose[data-tone='error'] {
     --tone: var(--ui-danger, #e5484d);
@@ -146,8 +175,8 @@
 
   .tip {
     position: absolute;
-    top: calc(-9px / var(--zoom));
-    left: calc(-9px / var(--zoom));
+    top: calc(-7.5px / var(--zoom));
+    left: calc(-7.5px / var(--zoom));
     pointer-events: auto;
   }
 
@@ -166,6 +195,17 @@
     font-weight: 700;
     line-height: 1;
     cursor: pointer;
+  }
+
+  .dot.picture {
+    position: absolute;
+    top: calc(-9px / var(--zoom));
+    left: calc(-9px / var(--zoom));
+    font-style: normal;
+  }
+
+  .dot.ghost {
+    opacity: 0;
   }
 
   .loose {

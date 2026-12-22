@@ -12,7 +12,7 @@ import type { Platform } from '../../inspect/src/host/platform';
 import { inspectSession } from '../../inspect/src/host/session';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { Gate, SOCKET_PATH, ShareState, ToHost, ToView, type EditAsk, type HostMessage, type ViewMessage } from '../../inspect/src/messages';
-import { BOOT_MS, HOUR_S, LOOPBACK, WAIT_MS, bootRelay, cookieOf, openVisitor, sleep, token, until, type Relay, type Visitor } from './rig';
+import { BOOT_MS, HOUR_S, LOOPBACK, TICKET_TTL_S, WAIT_MS, bootRelay, cookieOf, hostTicket, openVisitor, sleep, token, until, type Relay, type Visitor } from './rig';
 
 const FIXTURE = join(__dirname, '../../inspect/src/host/impact-fixtures/react');
 const CARD_CSS = 'src/components/Card.module.css';
@@ -45,6 +45,7 @@ describe('a host and two guests editing through the real relay and the real sess
     editor = await editorServer(root, 0);
     const api = {
       startSession: async () => ({ id: sid, url: `http://${sid}.localhost:${relay.port}`, hostToken: await token(sid, 'host', 'host-1', 'Host'), expiresAt: new Date(Date.now() + HOUR_S * 1000).toISOString() }),
+      hostTicket: async () => ({ ticket: await hostTicket(sid), expiresIn: TICKET_TTL_S }),
       closeSession: async () => ({ snapshotUploadUrl: '' }),
       setMember: async () => undefined,
       heartbeat: async () => ({ ok: true }),
@@ -86,6 +87,7 @@ describe('a host and two guests editing through the real relay and the real sess
   });
 
   it('lands concurrent edits on different elements in the source, each credited to its guest', async () => {
+    await sleep((TICKET_TTL_S + 1) * 1000);
     send(ada, { kind: ToHost.Edit, ask: card });
     send(bo, { kind: ToHost.Edit, ask: button });
 
@@ -130,6 +132,7 @@ describe('a host and two guests editing through the real relay and the real sess
     send(panel, { kind: ToHost.Edit, ask: hero, gate: Gate.Apply });
 
     await until(() => (read(HERO_CSS).includes('color: blue') ? true : undefined));
+    await until(() => (lastHistory(panel)?.changes[0]?.at === hero.at ? true : undefined));
     expect(lastHistory(panel)?.changes[0]).toMatchObject({ at: hero.at, by: 'Bo' });
   });
 

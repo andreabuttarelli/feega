@@ -1,4 +1,5 @@
 import { FORCE_ATTR, SOURCE_ATTR } from './runtime.js';
+import { perStyles } from './style-memo.js';
 
 const FORCED_STYLE_ID = 'feega-forced';
 const OWN_STYLE_IDS = new Set([FORCED_STYLE_ID, 'feega-preview', 'feega-hidden']);
@@ -20,7 +21,6 @@ const ANY_WIDTH = '(min-width: 0px)';
 const TRAILING_COMBINATOR = /[\s>+~]$/;
 
 const forced = new WeakMap();
-const indexes = new WeakMap();
 
 const has = (selector, state) => new RegExp(PSEUDO_STATES[state].pattern.source).test(selector);
 
@@ -172,18 +172,7 @@ export const forcedNow = (doc) => forced.get(doc) ?? null;
 
 export const FORCED_REBUILD_MS = REBUILD_MS;
 
-function signatureOf(doc) {
-  const counts = [...doc.styleSheets].filter((s) => !ownSheet(s)).map((s) => rulesOf(s).length);
-  const lengths = [...doc.querySelectorAll('style')].filter((s) => !OWN_STYLE_IDS.has(s.id)).map((s) => s.textContent.length);
-  return `${counts.join(',')}|${lengths.join(',')}`;
-}
-
-function indexOf(doc) {
-  const signature = signatureOf(doc);
-  const cached = indexes.get(doc);
-  if (cached?.signature === signature) {
-    return cached.entries;
-  }
+const indexOf = perStyles((doc) => {
   const entries = [];
   const rules = [...doc.styleSheets].filter((s) => !ownSheet(s)).flatMap(rulesOf);
   for (const rule of styleRules(rules)) {
@@ -193,9 +182,9 @@ function indexOf(doc) {
       }
     }
   }
-  indexes.set(doc, { signature, entries });
+
   return entries;
-}
+});
 
 function reaches(element, selector) {
   try {

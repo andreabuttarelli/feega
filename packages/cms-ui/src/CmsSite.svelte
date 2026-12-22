@@ -8,6 +8,7 @@
 import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   import type { Changes as SeoChanges, Seo } from '@feega/site-text/seo/index';
   import SeoPanel from './SeoPanel.svelte';
+  import { Problem } from './load-problem';
   import type { Sibling } from '../../../inspect/src/webview/page-form';
   import ChangedList from '../../../inspect/src/webview/ChangedList.svelte';
   import CollectionsBar from '../../../inspect/src/webview/CollectionsBar.svelte';
@@ -17,8 +18,8 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   import { CollectionKind, DataSection } from '../../../inspect/src/webview/cms';
   import type { FormItem } from '../../../inspect/src/webview/page-form';
   import { pageTitle } from '../../../inspect/src/webview/page-title';
-  import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
-  import { Decision, Layout, Phase, Preview, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
+  import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, savesOf, sectionsOf, setDraft, type Drafts } from './model';
+  import { Decision, Layout, Phase, Preview, type Published, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
 
   type PageState = { fields: Field[]; drafts: Drafts; preview: Preview; i18n: I18n | null; seo: Seo | null };
 
@@ -48,6 +49,8 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   let runAt = $state('');
   let moving = $state<{ id: string; at: string } | null>(null);
   let notice = $state('');
+  let problem = $state<Problem>(Problem.None);
+  let lastPublish = $state<Published | null>(null);
   let viewItems = $state<ViewItem[]>([]);
   let viewOpen = $state<string | null>(null);
   let viewRows = $state<ViewRows | null>(null);
@@ -57,7 +60,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   let entryChanges = $state(0);
   const currentSet = $derived(sets.find((one) => one.id === openSet) ?? null);
   let root: HTMLElement;
-  const busy = new Set<string>();
+  const saves = savesOf();
 
   const page = $derived(states[here]);
   const fields = $derived(page?.fields ?? []);
@@ -82,13 +85,33 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     await refresh();
   }
 
+  function failedWith(error: unknown): undefined {
+    problem = (error as { signedOut?: boolean })?.signedOut ? Problem.SignedOut : Problem.Failed;
+  }
+
+  function loadLists() {
+    void port.pages().then((list) => (routes = list), failedWith);
+    void port.views().then((list) => (viewItems = list), failedWith);
+    void port.reviewer().then((can) => (reviewer = can), failedWith);
+  }
+
+  async function retry() {
+    problem = Problem.None;
+    loadLists();
+    await load(here);
+  }
+
   async function load(next: string) {
     here = next;
     viewOpen = null;
     openSet = null;
     loading = true;
     if (!states[next]) {
-      const loaded = await port.fields(next);
+      const loaded = await port.fields(next).catch(failedWith);
+      if (!loaded) {
+        loading = false;
+        return;
+      }
       states[next] = { fields: loaded.fields, drafts: {}, preview: loaded.preview, i18n: loaded.i18n ?? null, seo: loaded.seo ?? null };
     }
     oni18n?.(states[next].i18n);
@@ -108,7 +131,15 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   }
 
   async function refresh() {
-    const [saved, listed] = await Promise.all([port.drafts(), port.schedules()]);
+    const mark = saves.mark();
+    const read = await Promise.all([port.drafts(), port.schedules()]).catch(failedWith);
+    if (!read) {
+      return;
+    }
+    const [saved, listed] = read;
+    if (saves.busy() || saves.startedSince(mark)) {
+      return;
+    }
     remote = saved;
     scheduled = listed;
     notice = listed.find((one) => one.status === 'failed')?.error ?? '';
@@ -119,7 +150,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
         done.forEach((one) => port.rebase(one.id, one.text));
         sent = new Set([...sent, key]);
       }
-      const next = remoteDrafts(state.fields, state.drafts, saved.filter((draft) => draft.route === key), busy);
+      const next = remoteDrafts(state.fields, state.drafts, saved.filter((draft) => draft.route === key), saves.ids());
       if (key === here) {
         show(state.fields, state.drafts, next);
       }
@@ -138,7 +169,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
 
   async function keep(routeKey: string, touched: Field[], after: Drafts) {
     const ids = touched.map((field) => field.id);
-    ids.forEach((id) => busy.add(id));
+    saves.start(ids);
     const originals = [...new Set(touched.map((field) => field.text))];
     for (const original of originals) {
       const field = touched.find((candidate) => candidate.text === original)!;
@@ -147,7 +178,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
         message = done.error;
       }
     }
-    ids.forEach((id) => busy.delete(id));
+    saves.done(ids);
     await refresh();
   }
 
@@ -171,6 +202,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     if (!('route' in sibling)) {
       return;
     }
+    saves.start([]);
     const done = await port.saveDraft(sibling.route, sibling.text, value);
     message = done.ok ? '' : done.error;
     await refresh();
@@ -223,9 +255,29 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       state.drafts = {};
     }
     port.collections?.refresh();
+    void loadLast();
     phase = Phase.Sent;
     message = reply.sha ? `Published · ${reply.sha.slice(0, 7)}` : PENDING_NOTE;
     await refresh();
+  }
+
+  async function loadLast() {
+    lastPublish = (await port.lastPublish?.()) ?? null;
+  }
+
+  async function undoLast() {
+    if (!lastPublish || !port.undo) {
+      return;
+    }
+    phase = Phase.Sending;
+    const done = await port.undo(lastPublish.id);
+    phase = Phase.Idle;
+    message = done.ok ? 'Publish undone' : done.error;
+    if (done.ok) {
+      states = {};
+      await load(here);
+    }
+    await loadLast();
   }
 
   async function decide(decision: Decision) {
@@ -292,9 +344,8 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       void load(next);
     });
     const poll = setInterval(() => void refresh(), POLL_MS);
-    void port.pages().then((list) => (routes = list));
-    void port.views().then((list) => (viewItems = list));
-    void port.reviewer().then((can) => (reviewer = can));
+    loadLists();
+    void loadLast();
     const stopSets = port.collections?.watch((list) => (sets = list));
     const stopPending = port.collections?.watchPending?.((count) => (entryChanges = count));
     port.collections?.refresh();
@@ -333,11 +384,24 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
       {#if message}<span class="msg" data-testid="send-message">{message}</span>{/if}
       <span class="spacer"></span>
       <button type="button" class="chip" class:on={changesOpen} aria-expanded={changesOpen} data-testid="changes-toggle" onclick={() => (changesOpen = !changesOpen)}>Changes{#if changes.length > 0}<span class="chip-count" data-testid="change-count">{changes.length}</span>{/if}</button>
+      {#if lastPublish && port.undo}
+        <button type="button" class="chip" data-testid="undo-publish" title={`Published by ${lastPublish.by}`} onclick={() => void undoLast()}>Undo last publish</button>
+      {/if}
       <button type="button" class="chip" disabled={idle} onclick={() => void discard()}>Discard</button>
       <button type="button" class="chip" data-testid="schedule" disabled={idle} onclick={() => (scheduling = !scheduling)}><CalendarClock size={13} />Schedule</button>
       <button type="button" class="publish" data-testid="publish" disabled={idle} onclick={() => void publish()}>{phase === Phase.Sending ? 'Publishing' : 'Publish'}</button>
     </div>
     <div class="banners">
+      {#if problem !== Problem.None}
+        <p class="alert" data-testid="load-problem">
+          {problem === Problem.SignedOut ? 'Your session ended.' : 'Could not load. Check your connection.'}
+          {#if problem === Problem.SignedOut && port.signInHref}
+            <a href={port.signInHref} data-testid="sign-in-again">Sign in again</a>
+          {:else}
+            <button type="button" class="chip" data-testid="retry-load" onclick={() => void retry()}>Try again</button>
+          {/if}
+        </p>
+      {/if}
       {#if notice}
         <p class="alert" data-testid="schedule-failed">A scheduled publish failed: {notice}</p>
       {/if}
@@ -398,8 +462,8 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
           {/if}
         </section>
       {:else}
-        {#if page?.preview === Preview.Unavailable}
-          <p class="note" data-testid="no-preview">The live page is not connected. Add the Feega script to the site or install the Feega extension to edit on the page. You can still change the texts below.</p>
+        {#if page?.preview === Preview.Unavailable && problem === Problem.None}
+          <p class="note" data-testid="no-preview">The live page did not connect in time. Add the Feega script to the site or install the Feega extension to edit on the page, or reload if it was slow. You can still change the texts below.</p>
         {/if}
         <PageForm title={pageTitle(here, localeCodes)} lead={DRAFT_LEAD} sections={sectionsOf(items)} base="" ready={!loading} uploads={false} onset={edit} onsrc={() => undefined} onalt={() => undefined} onupload={() => undefined} ontyping={typing} onsibling={(item, sibling, value) => void editSibling(sibling, value)} />
         <section class="seo-section" data-testid="seo-form"><h3>SEO</h3><SeoPanel seo={page?.seo ?? null} route={here} origin={site} base="" developer={reviewer} uploads={false} pending={seoPending} onsave={saveSeo} onupload={() => undefined} /></section>
@@ -552,6 +616,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     color: var(--ui-text-2);
     font: inherit;
     font-size: var(--ui-text-sm);
+    white-space: nowrap;
     cursor: pointer;
   }
 
@@ -732,11 +797,21 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   }
 
   .alert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
     margin: 0 0 8px;
-    padding: 6px 10px;
+    padding: 8px 12px;
     border-radius: var(--ui-radius-sm);
-    background: color-mix(in srgb, var(--ui-orange) 14%, transparent);
-    font-size: var(--ui-text-xs);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+  }
+
+  .alert a {
+    color: var(--ui-accent);
+    text-decoration: underline;
   }
 
   .schedules {

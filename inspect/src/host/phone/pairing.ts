@@ -1,60 +1,54 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const PAIRING_TTL_MS = 120_000;
+export const MAX_WRONG_TOKENS = 5;
 const TOKEN_BYTES = 24;
 
 export type PairingPorts = { now: () => number; random: () => string };
 
 export const realPorts: PairingPorts = { now: Date.now, random: () => randomBytes(TOKEN_BYTES).toString('hex') };
 
+const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
 export class Pairing {
-  private enabled = false;
   private token: { value: string; expires: number } | null = null;
-  private sessions = new Set<string>();
+  private wrong = 0;
 
   constructor(private ports: PairingPorts = realPorts) {}
 
-  isEnabled(): boolean {
-    return this.enabled;
+  isOpen(): boolean {
+    return this.token !== null && this.ports.now() <= this.token.expires;
   }
 
-  enable(): string {
-    this.enabled = true;
-
-    return this.issue();
-  }
-
-  issue(): string {
+  open(): string {
     const value = this.ports.random();
     this.token = { value, expires: this.ports.now() + PAIRING_TTL_MS };
+    this.wrong = 0;
 
     return value;
   }
 
-  redeem(given: string): string | null {
+  redeem(given: string): boolean {
     const held = this.token;
-    if (!this.enabled || !held || held.value !== given) {
-      return null;
+    if (!held || !this.isOpen()) {
+      this.close();
+
+      return false;
     }
 
-    this.token = null;
-    if (this.ports.now() > held.expires) {
-      return null;
+    if (!same(held.value, given)) {
+      this.wrong += 1;
+      this.wrong >= MAX_WRONG_TOKENS && this.close();
+
+      return false;
     }
 
-    const session = this.ports.random();
-    this.sessions.add(session);
+    this.close();
 
-    return session;
+    return true;
   }
 
-  admits(session: string): boolean {
-    return this.enabled && this.sessions.has(session);
-  }
-
-  disable(): void {
-    this.enabled = false;
+  close(): void {
     this.token = null;
-    this.sessions.clear();
   }
 }

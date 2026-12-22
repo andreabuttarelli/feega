@@ -15,7 +15,19 @@ export function agentWarm<S>({ start, stop }: WarmDeps<S>) {
     }
 
     begun.add(dir);
-    held.set(dir, start(dir).catch(() => null));
+    void ensure(dir);
+  }
+
+  function ensure(dir: string): Promise<S | null> {
+    const known = held.get(dir);
+    if (known) {
+      return known;
+    }
+
+    const pending = start(dir).catch(() => null);
+    held.set(dir, pending);
+
+    return pending;
   }
 
   async function release(dir: string) {
@@ -55,7 +67,7 @@ export function agentWarm<S>({ start, stop }: WarmDeps<S>) {
 
   const has = (dir: string) => held.has(dir);
 
-  return { listed, take, keep, has, stopAll };
+  return { listed, take, keep, has, ensure, release, stopAll };
 }
 
 export type AgentWarm<S> = ReturnType<typeof agentWarm<S>>;

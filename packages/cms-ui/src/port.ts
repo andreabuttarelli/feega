@@ -18,6 +18,8 @@ export type Saved = { route: string; original: string; text: string; by: string;
 
 export type Scheduled = { id: string; status: 'scheduled' | 'running' | 'published' | 'failed' | 'cancelled'; runAt: string; by: string; error: string | null; changes: number };
 
+export type Published = { id: string; by: string; at: string; paths: string[] };
+
 export type Done = { ok: true } | { ok: false; error: string };
 
 export enum Decision {
@@ -51,8 +53,11 @@ export interface SitePort {
   changeSchedule(id: string, runAt?: string): Promise<Done>;
   views(): Promise<ViewItem[]>;
   readView(id: string): Promise<ViewRows>;
+  lastPublish?(): Promise<Published | null>;
+  undo?(id: string): Promise<Done>;
   collections?: CollectionsPort;
   previewBase?: string;
+  signInHref?: string;
 }
 
 export enum Layout {

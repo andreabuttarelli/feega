@@ -34,7 +34,7 @@ function setup(options: { files?: Record<string, string>; role?: string; github?
       askAdmin: async (request) => void calls.asked.push(request.repo),
       registerSite: async (site) => void calls.registered.push(`${site.origin} ${site.repo} ${site.branch}`),
       putKeys: async (origin, vars) => void calls.keys.push({ origin, vars }),
-      invite: async (_org, email) => (calls.invited.push(email), { emailSent: options.mailSent ?? true }),
+      invite: async (_org, email) => (calls.invited.push(email), { emailSent: options.mailSent ?? true, link: options.mailSent === false ? 'https://oh.feega.app/invite/abc' : null, note: null }),
       studioUrl: (origin) => `${FEEGA}/studio/${new URL(origin).host}`
     }
   };
@@ -197,7 +197,7 @@ describe('runInvite', () => {
       }
       calls.invited.push(email);
 
-      return { emailSent: true };
+      return { emailSent: true, link: null, note: null };
     };
     const reports: StepReport[] = [];
     const outcome = await runInvite(ports, { emails: ['a@x.com', 'bad@x.com', 'c@x.com'], uploadKeys: false }, (report) => reports.push(report));
@@ -212,6 +212,7 @@ describe('runInvite', () => {
     const { of } = await run({ mailSent: false }, { emails: ['a@b.com'] });
 
     expect(of(Step.Invite)?.result).toBe(Result.Warn);
+    expect(of(Step.Invite)?.text).toContain('https://oh.feega.app/invite/abc');
   });
 });
 

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { isSupportItem, type SupportItem } from '../support';
+import { feegaHome } from './feega-home';
 
 export type SupportStore = {
   read: () => Promise<SupportItem[]>;
@@ -11,7 +11,7 @@ export type SupportStore = {
 const GLOBAL_KEY = 'feegaInspect.support';
 const SUPPORT_FILE = join('.config', 'feega', 'support.json');
 
-export const supportPath = (home: string = homedir()) => join(home, SUPPORT_FILE);
+export const supportPath = (home: string = feegaHome()) => join(home, SUPPORT_FILE);
 
 const known = (value: unknown): SupportItem[] => (Array.isArray(value) ? [...new Set(value.filter(isSupportItem))] : []);
 

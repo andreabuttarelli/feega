@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileInstallStore, installOf, type InstallStore } from './usage';
+import { feegaHome } from './feega-home';
 
 const DEVICE_SALT = 'feega-device-v1';
 const DEVICE_ID_LENGTH = 32;
@@ -37,7 +37,7 @@ const machineIdOf = (probes: MachineProbes): string | null => {
 
 export const deviceIdOf = (raw: string): string => createHash('sha256').update(`${DEVICE_SALT}${raw}`).digest('hex').slice(0, DEVICE_ID_LENGTH);
 
-export const fileDeviceStore = (path: string = join(homedir(), DEVICE_FILE)): InstallStore => fileInstallStore(path);
+export const fileDeviceStore = (path: string = join(feegaHome(), DEVICE_FILE)): InstallStore => fileInstallStore(path);
 
 export const nodeDeviceId = (): string => deviceIdFor(nodeMachineProbes(), fileDeviceStore());
 

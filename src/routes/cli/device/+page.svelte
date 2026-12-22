@@ -106,7 +106,6 @@
 
   .notice {
     padding: var(--sx-s3) var(--sx-s4);
-    border-left: 2px solid var(--sx-accent);
     border-radius: var(--sx-radius-md);
     background: var(--sx-tint-accent);
     color: var(--sx-ink);

@@ -7,7 +7,7 @@ export type Css = Record<string, string>;
 
 const STYLE_LITERAL = /(\sstyle=)"([^"{}]*)"/;
 const JSX_STYLE_LITERAL = /(\sstyle=)\{\{([^{}]*)\}\}/;
-const JSX_ENTRY = /^\s*([A-Za-z]+|'--[\w-]+'):\s*'([^']*)'\s*$/;
+const JSX_ENTRY = /^\s*([A-Za-z]+|'--[\w-]+'):\s*('[^']*'|-?\d+(?:\.\d+)?)\s*$/;
 const CUSTOM = /^--/;
 const QUOTED = /^'(.*)'$/;
 const STYLE_ANY = /\sstyle=/;
@@ -26,7 +26,9 @@ function declarations(text: string): Map<string, string> {
 
 const cssText = (all: Map<string, string>) => [...all].map(([name, value]) => `${name}: ${value}`).join('; ');
 
-const jsxStyle = (css: Css) => `{{ ${Object.entries(css).map(([name, value]) => `${camel(name)}: '${value}'`).join(', ')} }}`;
+const quoted = (value: string) => `'${value}'`;
+
+const jsxStyle = (literals: Css) => `{{ ${Object.entries(literals).map(([name, value]) => `${camel(name)}: ${value}`).join(', ')} }}`;
 
 const kebab = (name: string) => (QUOTED.test(name) ? name.slice(1, -1) : name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`));
 
@@ -48,7 +50,7 @@ function restyled(open: string, file: string, css: Css): string | null {
   const jsx = open.match(JSX_STYLE_LITERAL);
   const jsxAll = jsx ? jsxDeclarations(jsx[2]) : null;
   if (jsx && jsxAll) {
-    Object.entries(css).forEach(([name, value]) => (value === REMOVED ? jsxAll.delete(name) : jsxAll.set(name, value)));
+    Object.entries(css).forEach(([name, value]) => (value === REMOVED ? jsxAll.delete(name) : jsxAll.set(name, quoted(value))));
     return jsxAll.size ? open.replace(JSX_STYLE_LITERAL, `$1${jsxStyle(Object.fromEntries(jsxAll))}`) : open.replace(JSX_STYLE_LITERAL, '');
   }
   if (STYLE_ANY.test(open)) {
@@ -61,7 +63,7 @@ function restyled(open: string, file: string, css: Css): string | null {
   }
   css = added;
   const closing = open.endsWith('/>') ? open.length - 2 : open.length - 1;
-  const attr = JSX_FILE.test(file) ? `style=${jsxStyle(css)}` : `style="${cssText(new Map(Object.entries(css)))}"`;
+  const attr = JSX_FILE.test(file) ? `style=${jsxStyle(Object.fromEntries(Object.entries(css).map(([name, value]) => [name, quoted(value)])))}` : `style="${cssText(new Map(Object.entries(css)))}"`;
   return `${open.slice(0, closing).trimEnd()} ${attr}${open.slice(closing)}`;
 }
 

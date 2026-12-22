@@ -1,7 +1,8 @@
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeAtomic } from './settings-safe/atomic-write';
-import { DEFAULT_AGENTS, LEGACY_SEEDS, newAgent, agentFromMarkdown, agentToMarkdown, type AgentDef } from '../agents/agent-def';
+import type { AgentState } from '../agents/agent-state';
+import { LEAD, LEGACY_SEEDS, TEAMS, Team, newAgent, agentFromMarkdown, agentToMarkdown, type AgentDef } from '../agents/agent-def';
 
 const DIR = join('.feega', 'agents');
 const EXT = '.md';
@@ -57,9 +58,12 @@ const isLegacySeed = (agent: AgentDef): boolean => LEGACY_SEEDS.some((seed) => s
 
 const isUntouchedSeed = (agent: AgentDef): boolean => isLegacySeed(agent) || sameAs({ ...agent, slug: BLANK.slug }, BLANK);
 
-const teamOn = (provider: string): AgentDef[] => DEFAULT_AGENTS.map((agent) => ({ ...agent, provider }));
+const PROVIDER_WHEN_NONE: Record<Team, string | null> = { [Team.Solo]: LEAD.provider, [Team.Classic]: null };
 
-export async function withTeam(root: string, provider: string | null): Promise<AgentDef[]> {
+const teamOn = (team: Team, provider: string): AgentDef[] => TEAMS[team].map((agent) => ({ ...agent, provider }));
+
+export async function withTeam(root: string, installed: string | null, team: Team = Team.Classic): Promise<AgentDef[]> {
+  const provider = installed ?? PROVIDER_WHEN_NONE[team];
   const agents = (await loadAgents(root)).filter((agent) => !isLegacySeed(agent));
   if (provider === null || (await teamAdded(root))) {
     return agents;
@@ -68,10 +72,10 @@ export async function withTeam(root: string, provider: string | null): Promise<A
   const kept = agents.filter((agent) => !isUntouchedSeed(agent));
   const taken = new Set(kept.map((agent) => agent.slug));
 
-  return [...kept, ...teamOn(provider).filter((agent) => !taken.has(agent.slug))].sort((a, b) => a.name.localeCompare(b.name));
+  return [...kept, ...teamOn(team, provider).filter((agent) => !taken.has(agent.slug))].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function seedTeam(root: string, provider: string | null): Promise<AgentDef[]> {
+export async function seedTeam(root: string, provider: string | null, team: Team = Team.Classic): Promise<AgentDef[]> {
   const loaded = await loadAgents(root);
   const stale = loaded.filter(isLegacySeed);
   await Promise.all(stale.map((agent) => rm(fileOf(root, agent.slug), { force: true })));
@@ -84,9 +88,17 @@ export async function seedTeam(root: string, provider: string | null): Promise<A
   await Promise.all(seeds.map((agent) => rm(fileOf(root, agent.slug), { force: true })));
 
   const taken = new Set(agents.map((agent) => agent.slug));
-  const team = teamOn(provider).filter((agent) => !taken.has(agent.slug));
-  await Promise.all(team.map((agent) => saveAgent(root, agent)));
+  const added = teamOn(team, provider).filter((agent) => !taken.has(agent.slug));
+  await Promise.all(added.map((agent) => saveAgent(root, agent)));
   await writeAtomic(join(root, DIR, TEAM_MARK), '');
 
   return loadAgents(root);
+}
+
+export async function setAgentState(root: string, provider: string | null, slug: string, state: AgentState, team: Team = Team.Classic): Promise<void> {
+  await seedTeam(root, provider, team);
+  const agent = (await loadAgents(root)).find((each) => each.slug === slug);
+  if (agent) {
+    await saveAgent(root, { ...agent, state });
+  }
 }

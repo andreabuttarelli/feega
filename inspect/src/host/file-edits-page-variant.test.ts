@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
+import { LiveProp } from '@feega/live-edit/live-fields';
 import { createVariant, overrideOf } from '../../../packages/source-map/src/variants-store';
 import { fileEdits } from './file-edits';
 
@@ -17,7 +17,7 @@ function project(): string {
   return root;
 }
 
-const retext = (value: string) => ({ at: 'src/Page.svelte:1:1', prop: LiveProp.Text, family: ClassFamily.Text, value, was: 'Hi' });
+const retext = (value: string) => ({ at: 'src/Page.svelte:1:1', prop: LiveProp.Text, value, was: 'Hi' });
 
 describe('editing while a page variant is active', () => {
   it('writes the edit into the variant and leaves the real file alone', async () => {

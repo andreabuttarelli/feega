@@ -1,5 +1,6 @@
+import { inviteOutcome } from '../../../../src/lib/team/invite-outcome';
 import { InviteProblem, Problem } from './invite-problems';
-import type { AdminRequest, SiteTarget, TeamStatus } from './invite-run';
+import type { AdminRequest, InviteReply, SiteTarget, TeamStatus } from './invite-run';
 
 type Call = <T>(verb: string, path: string, body?: unknown) => Promise<T>;
 
@@ -8,7 +9,7 @@ export type InviteApi = {
   askAdmin: (request: AdminRequest) => Promise<void>;
   registerSite: (site: SiteTarget) => Promise<void>;
   putKeys: (origin: string, vars: { key: string; value: string }[]) => Promise<void>;
-  invite: (orgId: string, email: string) => Promise<{ emailSent: boolean }>;
+  invite: (orgId: string, email: string) => Promise<InviteReply>;
   origin: string;
   connectUrl: string;
   studioUrl: (origin: string) => string;
@@ -22,6 +23,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const ALREADY = new Set(['already_invited', 'already_member']);
+const HTTP_OK = 200;
 
 function problemOf(error: unknown, path: string): InviteProblem | null {
   const { status, failure } = error as { status?: number; failure?: string };
@@ -64,14 +66,20 @@ export function inviteApi(send: Call, base: string): InviteApi {
     putKeys: async (origin, vars) => void (await call('PUT', '/site-edit/invite-keys', { origin, vars })),
     invite: async (orgId, email) => {
       try {
-        const sent = await call<{ email_sent?: boolean }>('POST', `/orgs/${orgId}/team`, { op: 'invite', email, role: CONTENT_EDITOR });
+        const sent = await call<{ email_sent?: boolean; accept_url?: string }>('POST', `/orgs/${orgId}/team`, { op: 'invite', email, role: CONTENT_EDITOR });
+        const { note, link } = inviteOutcome(HTTP_OK, sent, email);
 
-        return { emailSent: sent.email_sent !== false };
+        return sent.email_sent === true ? { emailSent: true, link: null, note: null } : { emailSent: false, link, note };
       } catch (error) {
-        if (ALREADY.has((error as Error).message)) {
-          return { emailSent: true };
+        const { message, status } = error as { message: string; status?: number };
+        if (error instanceof InviteProblem || status === undefined) {
+          throw error;
         }
-        throw error;
+        const { note } = inviteOutcome(status, { error: message }, email);
+        if (ALREADY.has(message)) {
+          return { emailSent: false, link: null, note };
+        }
+        throw new Error(note);
       }
     },
     origin: base,

@@ -1,5 +1,8 @@
 import { json } from '@sveltejs/kit';
 import { createAdminClient } from '$lib/server/supabase-admin';
+import { env as privateEnv } from '$env/dynamic/private';
+import { env as publicEnv } from '$env/dynamic/public';
+import { turnstileFault } from '$lib/server/email-policy/turnstile';
 import type { RequestHandler } from './$types';
 
 interface ServiceCheck {
@@ -43,7 +46,11 @@ export const GET: RequestHandler = async ({ url }) => {
     }),
   ];
 
-  const services = await Promise.all([checkSupabase(), ...endpointChecks]);
+  const signupCheck = timed('signup-check', async () => {
+    if (turnstileFault({ ...privateEnv, ...publicEnv })) throw new Error('Sign-up protection is half configured');
+  });
+
+  const services = await Promise.all([checkSupabase(), signupCheck, ...endpointChecks]);
   const errorCount = services.filter((s) => s.status === 'error').length;
   const status = errorCount === 0 ? 'ok' : errorCount >= 2 ? 'critical' : 'degraded';
 

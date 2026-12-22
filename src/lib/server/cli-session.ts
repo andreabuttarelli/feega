@@ -12,7 +12,7 @@ async function mintedFor(email: string): Promise<HandoffSession | null> {
     return null;
   }
 
-  const anon = createClient(publicEnv.PUBLIC_SUPABASE_URL, publicEnv.PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const anon = createClient(publicEnv.PUBLIC_SUPABASE_URL!, publicEnv.PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data } = await anon.auth.verifyOtp({ token_hash: hashed, type: LINK_TYPE });
   const session = data.session;
 

@@ -3,6 +3,7 @@
   import { ToHost, type ChangeRow } from '../messages';
   import { Place } from '../host/settings-safe/snapshot';
   import { toHost } from './host';
+  import PhoneDevices from './PhoneDevices.svelte';
   import { backups } from './settings-state.svelte';
 
   let { rows }: { rows: ChangeRow[] } = $props();
@@ -37,6 +38,7 @@
       </ul>
     </div>
   {/if}
+  <PhoneDevices />
   <button type="button" class="link" data-testid="settings-restore-open" aria-expanded={listing} onclick={toggle}>Restore Feega settings</button>
   {#if listing}
     <ul class="snapshots" data-testid="settings-snapshots">

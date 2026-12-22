@@ -12,6 +12,7 @@ const OBJECT_NAMES = new Set(['Record', 'Partial', 'Required', 'Readonly', 'Pick
 const FUNCTION_NAMES = new Set(['Function']);
 const PROPERTY_TYPES = new Set(['Property', 'ObjectProperty']);
 const DATE_NAMES = new Set(['Date']);
+const FIRST_ENUM_VALUE = 0;
 
 const SCALARS = ['string', 'number', 'boolean'];
 
@@ -55,13 +56,40 @@ function literalType(node: TsNode): PropType {
   return typeof literal === 'object' || literal === undefined ? { tag: TypeTag.Unknown } : { tag: TypeTag.Literal, literal: literal as Scalar };
 }
 
+const typeArgumentOf = (node: TsNode): TsNode | undefined => (node.typeArguments ?? node.typeParameters)?.params?.[0];
+
+const deeper = (scope: Scope): Scope => ({ ...scope, depth: scope.depth + 1 });
+
+function fieldsOf(node: TsNode, scope: Scope): PropMember[] {
+  return membersOf(node, scope.declared).map((member) => ({ name: member.name, optional: member.optional, type: member.type && typeOf(member.type, deeper(scope)) }));
+}
+
+function enumType(node: TsNode): PropType {
+  const members = (node.members ?? node.body?.members ?? []) as TsNode[];
+  let next = FIRST_ENUM_VALUE;
+  const literals: Scalar[] = [];
+  for (const member of members) {
+    const value = member.initializer ? literalOf(member.initializer) : next;
+    if (typeof value !== 'string' && typeof value !== 'number') {
+      return { tag: TypeTag.Unknown };
+    }
+    literals.push(value);
+    next = typeof value === 'number' ? value + 1 : next;
+  }
+
+  return { tag: TypeTag.Union, members: literals.map((literal) => ({ tag: TypeTag.Literal, literal })) };
+}
+
 function referenceType(node: TsNode, scope: Scope): PropType {
   const name: string = node.typeName?.name ?? '';
   if (NODE_NAME.test(name)) {
     return { tag: TypeTag.Node };
   }
+  if (ARRAY_NAMES.has(name)) {
+    const element = typeArgumentOf(node);
+    return { tag: TypeTag.Array, ...(element && { element: typeOf(element, deeper(scope)) }) };
+  }
   const byName = [
-    [ARRAY_NAMES, TypeTag.Array],
     [OBJECT_NAMES, TypeTag.Object],
     [FUNCTION_NAMES, TypeTag.Function],
     [DATE_NAMES, TypeTag.Date]
@@ -74,10 +102,7 @@ function referenceType(node: TsNode, scope: Scope): PropType {
   if (!declaration) {
     return { tag: NAMED_TYPE.test(name) ? TypeTag.Object : TypeTag.Unknown };
   }
-  if (scope.depth >= MAX_DEPTH) {
-    return { tag: TypeTag.Unknown };
-  }
-  return declaration.type === 'TSInterfaceDeclaration' ? { tag: TypeTag.Object } : typeOf(declaration, { ...scope, depth: scope.depth + 1 });
+  return scope.depth >= MAX_DEPTH ? { tag: TypeTag.Unknown } : typeOf(declaration, deeper(scope));
 }
 
 const TYPE_OF_NODE: Record<string, (node: TsNode, scope: Scope) => PropType> = {
@@ -89,9 +114,11 @@ const TYPE_OF_NODE: Record<string, (node: TsNode, scope: Scope) => PropType> = {
   TSAnyKeyword: tagged(TypeTag.Unknown),
   TSUnknownKeyword: tagged(TypeTag.Unknown),
   TSObjectKeyword: tagged(TypeTag.Object),
-  TSTypeLiteral: tagged(TypeTag.Object),
   TSMappedType: tagged(TypeTag.Object),
-  TSArrayType: tagged(TypeTag.Array),
+  TSTypeLiteral: (node, scope) => ({ tag: TypeTag.Object, fields: fieldsOf(node, scope) }),
+  TSInterfaceDeclaration: (node, scope) => ({ tag: TypeTag.Object, fields: fieldsOf(node, scope) }),
+  TSEnumDeclaration: enumType,
+  TSArrayType: (node, scope) => ({ tag: TypeTag.Array, element: typeOf(node.elementType, deeper(scope)) }),
   TSTupleType: tagged(TypeTag.Array),
   TSFunctionType: tagged(TypeTag.Function),
   TSLiteralType: literalType,
@@ -126,7 +153,7 @@ export function declarationsOf(body: TsNode[]): Map<string, TsNode> {
   const declared = new Map<string, TsNode>();
   for (const statement of body) {
     const node = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
-    if (node?.type === 'TSInterfaceDeclaration') {
+    if (node?.type === 'TSInterfaceDeclaration' || node?.type === 'TSEnumDeclaration') {
       declared.set(node.id.name, node);
     }
     if (node?.type === 'TSTypeAliasDeclaration') {

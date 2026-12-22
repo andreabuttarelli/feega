@@ -32,6 +32,35 @@ function setup(max = 2) {
   return { queue, started, finish, changed, pending };
 }
 
+describe('snapQueue while the hand moves', () => {
+  it('drops the hidden pages it was photographing and takes them again when the hand stops', async () => {
+    const signals: AbortSignal[] = [];
+    const started: string[] = [];
+    const answers: ((snap: Snap | null) => void)[] = [];
+    const queue = snapQueue({ max: 1, capture: (j, signal) => (started.push(j.key), signals.push(signal), new Promise((resolve) => answers.push(resolve))), changed: () => undefined });
+    queue.want([job('near', 0)], VIEW, VIEWPORT);
+
+    queue.hold(true);
+    answers[0](null);
+    await flush();
+    expect(signals[0].aborted).toBe(true);
+    expect([started, [...queue.failed]]).toEqual([['near'], []]);
+
+    queue.hold(false);
+    expect(started).toEqual(['near', 'near']);
+  });
+
+  it('lets the pictures of the open page finish', () => {
+    const signals: AbortSignal[] = [];
+    const queue = snapQueue({ max: 1, capture: (_, signal) => (signals.push(signal), new Promise(() => undefined)), changed: () => undefined });
+    queue.want([job('phone', 0)], VIEW, VIEWPORT, ['phone']);
+
+    queue.hold(true);
+
+    expect(signals[0].aborted).toBe(false);
+  });
+});
+
 describe('snapQueue ordering', () => {
   it('starts the urgent frames in the order given', () => {
     const { queue, started } = setup(1);

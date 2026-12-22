@@ -18,6 +18,7 @@
   let { port, collection, entry, previewBase, onclose, ondeleted }: Props = $props();
 
   const SAVE_MS = 500;
+  const RETRY_MS = 3000;
   const DATE_LENGTH = 10;
   const SAVED_LABEL: Record<Saving, string> = { [Saving.Idle]: '', [Saving.Pending]: 'Saving', [Saving.Saved]: 'Saved', [Saving.Failed]: 'Not saved' };
 
@@ -25,6 +26,7 @@
   let problem = $state('');
   let saving = $state(Saving.Idle);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let latest = 0;
   let preview = $state(false);
   let confirming = $state(false);
   let picker = $state<HTMLInputElement | null>(null);
@@ -41,9 +43,14 @@
     if (text === null) {
       return;
     }
+    const mine = ++latest;
     const done = await port.save(entry.path, text);
-    saving = done.ok ? Saving.Saved : Saving.Failed;
+    if (mine !== latest) {
+      return;
+    }
+    saving = done.ok ? (timer ? Saving.Pending : Saving.Saved) : Saving.Failed;
     problem = done.ok ? '' : done.error;
+    done.ok || (timer = setTimeout(() => void flush(), RETRY_MS));
   }
 
   function changed(next: string) {

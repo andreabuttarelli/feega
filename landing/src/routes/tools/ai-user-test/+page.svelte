@@ -3,7 +3,6 @@
     PlaceStatus,
     USER_TEST_APP_JSON_LD,
     USER_TEST_CLAUDE_URL,
-    USER_TEST_CLOUD_URL,
     USER_TEST_CTA,
     USER_TEST_FAQ,
     USER_TEST_HERO,
@@ -132,8 +131,6 @@
             <p>{place.body} {place.note}</p>
             {#if place.status === PlaceStatus.Soon}
               <a class="quiet" href={USER_TEST_CLAUDE_URL} rel="noopener">try the prompt in Claude on the web</a>
-            {:else if place.status === PlaceStatus.Invite}
-              <a class="quiet" href={USER_TEST_CLOUD_URL} {...eventAttrs('sign_in_click', { place: 'user_test_cloud' })}>request access</a>
             {/if}
           </div>
         </li>

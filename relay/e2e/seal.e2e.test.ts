@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hostKeyPair, type HostKeyPair } from '../../packages/share-protocol/src/host-proof';
 import { clientFinish, clientStart } from '../../packages/share-protocol/src/seal';
 import { sealedSocket } from '../../packages/share-protocol/src/sealed-socket';
+import { openSocket } from '../../mobile/src/transport/socket-link';
 import { SealState, sealedClient } from '../../packages/share-protocol/src/seal-client';
 import { newSid } from '../../packages/share-protocol/src/sid';
 import { shareClient, type ShareClient } from '../../inspect/src/host/share/client';
@@ -175,5 +176,61 @@ describe('the relay never sees the editor conversation of a sealed host', () => 
 
     expect(await until(() => visitor.inbox[0])).toContain(EDITOR_ECHO);
     visitor.socket.terminate();
+  });
+
+  it('keeps the relay blind when the phone talks through its own sealed transport', async () => {
+    const sid = newSid();
+    const through = await connect(sid, true);
+    const cookie = await cookieOf(sid, 'editor', 'ada', 'Ada');
+    const original = globalThis.WebSocket;
+    const wire: string[] = [];
+    class Tapped extends WebSocket {
+      constructor(url: string, protocols?: string | string[] | null, options?: object) {
+        super(url, protocols ?? undefined, options);
+        this.on('message', (data) => void wire.push(String(data)));
+      }
+      send(data: string, ...rest: unknown[]) {
+        wire.push(String(data));
+        (super.send as (...args: unknown[]) => void)(data, ...rest);
+      }
+    }
+    globalThis.WebSocket = Tapped as never;
+
+    try {
+      const link = await openSocket({ url: `ws://${LOOPBACK}:${relay.port}${SOCKET_PATH}`, headers: { cookie, host: `${sid}.localhost:${relay.port}` }, seal: { hostKey: identity.publicKey, hostId: sid } });
+      const heard: { kind: string }[] = [];
+      link.listen((message) => void heard.push(message));
+
+      link.send({ kind: ToHost.Edit, ask: { at: MARKER } } as never);
+      const reply = await until(() => heard[0]);
+
+      expect(JSON.stringify(reply)).toContain(MARKER);
+      expect([...through.seen, ...wire].join('\n')).not.toContain(MARKER);
+    } finally {
+      globalThis.WebSocket = original;
+    }
+  });
+
+  it('never opens the phone transport for a host that is not the pinned one', async () => {
+    const sid = newSid();
+    await connect(sid, true);
+    const cookie = await cookieOf(sid, 'editor', 'ada', 'Ada');
+    const original = globalThis.WebSocket;
+    class Plain extends WebSocket {
+      constructor(url: string, protocols?: string | string[] | null, options?: object) {
+        super(url, protocols ?? undefined, options);
+      }
+    }
+    globalThis.WebSocket = Plain as never;
+    const impostor = await hostKeyPair();
+
+    try {
+      const opening = openSocket({ url: `ws://${LOOPBACK}:${relay.port}${SOCKET_PATH}`, headers: { cookie, host: `${sid}.localhost:${relay.port}` }, seal: { hostKey: impostor.publicKey, hostId: sid } });
+      const outcome = await Promise.race([opening.then(() => 'opened'), sleep(1500).then(() => 'stayed shut')]);
+
+      expect(outcome).toBe('stayed shut');
+    } finally {
+      globalThis.WebSocket = original;
+    }
   });
 });

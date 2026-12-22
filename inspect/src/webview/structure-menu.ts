@@ -8,6 +8,7 @@ export type MenuItem = { id: string; label: string; heading?: boolean; shortcut?
 export const COPY_FOR_AGENT = 'copy-for-agent';
 export const DETACH_ID = 'detach';
 export const FOCUS_ID = 'focus';
+export const COMPARE_COMPONENT_ID = 'compare-component';
 export const ADD_TO_CONTENT = 'add-to-content';
 export const SHOW_IN_FLOWS = 'show-in-flows';
 export const ADD_CHILD_PREFIX = 'add-child:';
@@ -22,12 +23,13 @@ export enum Command {
   Wrap = 'wrap',
   Detach = 'detach',
   Focus = 'focus',
+  CompareComponent = 'compare-component',
   Content = 'content',
   Flows = 'flows',
   Ask = 'ask'
 }
 
-export type Picked = { command: Command.Copy } | { command: Command.Structure; op: StructureOp } | { command: Command.Add; kind: AddKind; place: AddPlace } | { command: Command.Wrap; tag: WrapTag } | { command: Command.Detach } | { command: Command.Focus } | { command: Command.Content } | { command: Command.Flows } | { command: Command.Ask; slug: string };
+export type Picked = { command: Command.Copy } | { command: Command.Structure; op: StructureOp } | { command: Command.Add; kind: AddKind; place: AddPlace } | { command: Command.Wrap; tag: WrapTag } | { command: Command.Detach } | { command: Command.Focus } | { command: Command.CompareComponent } | { command: Command.Content } | { command: Command.Flows } | { command: Command.Ask; slug: string };
 
 export const ADD_ITEMS: MenuItem[] = [
   { id: AddKind.Text, label: 'Text' },
@@ -60,6 +62,7 @@ export const MENU_ITEMS: MenuItem[] = [
   { id: 'wrap-with', label: 'Wrap with', items: prefixed(WRAP_PREFIX, WRAP_ITEMS) },
   { id: StructureOp.Unwrap, label: 'Unwrap', shortcut: '⇧⌘G' },
   { id: FOCUS_ID, label: 'Focus component', shortcut: 'F', single: true, component: true },
+  { id: COMPARE_COMPONENT_ID, label: 'Compare component', single: true, component: true },
   { id: DETACH_ID, label: 'Detach instance', single: true, detach: true },
   { id: StructureOp.Delete, label: 'Delete', shortcut: '⌫' }
 ];
@@ -78,6 +81,9 @@ export function pickedOf(id: string): Picked {
   }
   if (id === FOCUS_ID) {
     return { command: Command.Focus };
+  }
+  if (id === COMPARE_COMPONENT_ID) {
+    return { command: Command.CompareComponent };
   }
   if (id === ADD_TO_CONTENT) {
     return { command: Command.Content };

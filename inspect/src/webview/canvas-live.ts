@@ -17,15 +17,18 @@ export const touches = (f: Placed, view: CanvasView, viewport: Viewport, margin:
   return left < viewport.w + margin && left + f.width * view.scale > -margin && top < viewport.h + margin && top + f.height * view.scale > -margin;
 };
 
+export const mayBeLive = <T extends { key: string }>(frames: T[], only: string[] | null, pictured: (key: string) => boolean): T[] => frames.filter((f) => only === null || only.includes(f.key) || !pictured(f.key));
+
 export const visibleKeys = (frames: Placed[], view: CanvasView, viewport: Viewport, margin: number): string[] => frames.filter((f) => touches(f, view, viewport, margin)).map((f) => f.key);
 
 export const gapToCentre = (f: Placed, view: CanvasView, viewport: Viewport) => Math.hypot(view.x + (f.x + f.width / 2) * view.scale - viewport.w / 2, view.y + (f.y + f.height / 2) * view.scale - viewport.h / 2);
 
 const STICKY_PULL = 400;
+const BEHIND_THE_REST = 1e9;
 
-export function liveSet(frames: Placed[], view: CanvasView, viewport: Viewport, current: string[], minWidth = MIN_LIVE_WIDTH, cap = LIVE_CAP, pinned: string[] = [], tiny: (key: string) => boolean = () => true): string[] {
+export function liveSet(frames: Placed[], view: CanvasView, viewport: Viewport, current: string[], minWidth = MIN_LIVE_WIDTH, cap = LIVE_CAP, pinned: string[] = [], tiny: (key: string) => boolean = () => true, silent: (key: string) => boolean = () => false): string[] {
   const held = (f: Placed) => current.includes(f.key);
-  const rank = (f: Placed) => gapToCentre(f, view, viewport) - (held(f) ? STICKY_PULL : 0);
+  const rank = (f: Placed) => gapToCentre(f, view, viewport) - (held(f) ? STICKY_PULL : 0) + (silent(f.key) ? BEHIND_THE_REST : 0);
 
   const kept = pinned.filter((key) => frames.some((f) => f.key === key && f.target !== null));
   const seen = frames

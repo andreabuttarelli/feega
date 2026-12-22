@@ -80,7 +80,7 @@ describe('problemsAt', () => {
 import { DriftScope } from '../messages';
 import { buttonProblems, driftProblems, selectorsOf } from './problem-pins';
 
-const drift = { excepted: 0, styles: [{ token: '--white', value: '#fff', occurrences: [{ file: 'src/a.svelte', line: 4, col: 3, literal: 'white', replacement: 'var(--white)', selector: '.lead' }, { file: 'src/a.svelte', line: 9, col: 3, literal: '#fff', replacement: 'var(--white)' }] }] };
+const drift = { excepted: 0, styles: [{ token: '--white', value: '#fff', occurrences: [{ file: 'src/a.svelte', line: 4, col: 3, literal: 'white', replacement: 'var(--white)', selector: '.lead' }, { file: 'src/a.svelte', line: 9, col: 3, literal: '#fff', replacement: 'var(--white)' }], excepted: [] }] };
 
 describe('driftProblems', () => {
   it('places a rule occurrence through its resolved selector', () => {

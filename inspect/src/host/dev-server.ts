@@ -370,7 +370,7 @@ export async function startDev(root: string, launcherSource: string, hooks: Star
   if (out === DepsOutcome.Cancelled) {
     return { refused: 'install cancelled', cause: StartCause.InstallCancelled, framework: first.framework };
   }
-  if (out !== DepsOutcome.Installed) {
+  if (typeof out === 'object') {
     return { refused: out.line, failed: out, cause: StartCause.InstallFailed, framework: first.framework };
   }
   return attempt(root, launcherSource, hooks, command, attach, asked, port, Retry.Once);

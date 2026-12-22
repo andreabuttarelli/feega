@@ -1,9 +1,10 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENTS, rolePrompt, type AgentDef } from '../../agents/agent-def';
+import { AgentState } from '../../agents/agent-state';
 import { teamRoster } from '../../agents/team-roster';
 import { TEAM_LIMITS } from '../../agents/team';
 import { AiState, MessageOrigin, ToView, type ChatRow, type ViewMessage } from '../../messages';
@@ -13,7 +14,9 @@ import { imageStore } from './image-store';
 import { AgentEventKind, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ItemKind } from './transcript';
-import { Policy } from './permission-policy';
+import { Hold, holdOf } from '../../welcome/setup-guard';
+import { Mode } from '../governance/policy-table';
+import { PRESETS, Policy, answerOf } from './permission-policy';
 import type { Alert } from './agent-alert';
 
 const FAKE = fileURLToPath(new URL('./fake-acp-agent.mjs', import.meta.url));
@@ -35,7 +38,12 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
-function setup(team: AgentDef[] = TEAM) {
+type Opening = { denied: string[] | undefined; mode: Mode };
+
+const APP_EDIT = { kind: 'edit', title: 'Edit', paths: ['/app/src/App.tsx'] };
+const CHOICES = [{ id: 'yes', name: 'Allow', allows: true }, { id: 'no', name: 'Reject', allows: false }];
+
+function setup(team: AgentDef[] = TEAM, openings: Opening[] = []) {
   const root = mkdtempSync(join(tmpdir(), 'ai-team-'));
   const sent: ViewMessage[] = [];
   const raised: Alert[] = [];
@@ -43,10 +51,10 @@ function setup(team: AgentDef[] = TEAM) {
   let members = team;
   let clock = 1000;
   let ids = 0;
-  const open: OpenAgent = (_launch, deps) => openAcpAgent({ command: process.execPath, args: [FAKE] }, deps);
+  const open: OpenAgent = (_launch, deps) => (openings.push({ denied: deps.denied, mode: answerOf(deps.policy(), APP_EDIT, CHOICES).mode }), openAcpAgent)({ command: process.execPath, args: [FAKE] }, deps);
   const chat = aiChat({
     root: () => root,
-    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode', appName: '', extensions: [] }),
+    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p.startsWith('/bin/'), appName: '', extensions: [] }),
     open,
     confirm: async () => true,
     where: () => 'project: /work/app',
@@ -78,7 +86,7 @@ function setup(team: AgentDef[] = TEAM) {
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
   const active = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m.chat] : [])).at(-1);
 
-  return { chat, raised, rows, rowOf, records, asks, events, active, sent, hire: (agent: AgentDef) => void (members = [...members, agent]) };
+  return { chat, raised, rows, rowOf, records, asks, events, active, sent, hire: (agent: AgentDef) => void (members = [...members, agent]), setState: (slug: string, state: AgentState) => void (members = members.map((each) => (each.slug === slug ? { ...each, state } : each))) };
 }
 
 type Rig = ReturnType<typeof setup>;
@@ -108,6 +116,81 @@ const refusal = async (t: Rig, from: string, to: string): Promise<string> => {
 
   return result.ok ? 'delivered' : result.error;
 };
+
+describe('the first setup', () => {
+  it('starts no agent while the person is only being greeted', async () => {
+    const openings: Opening[] = [];
+    const t = setup(TEAM, openings);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+
+    expect(openings).toEqual([]);
+
+    await t.chat.send('echo', null, [], chat);
+    expect(openings).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('runs in a session of its own that cannot touch the app, and gives the agent back afterwards', async () => {
+    const openings: Opening[] = [];
+    const t = setup([{ ...agentOf('ui-polisher', 'UI Polisher'), provider: AcpId.Claude }], openings);
+    const chat = t.chat.hold(AcpId.Claude, { slug: 'ui-polisher', prompt: '', team: '' });
+    await t.chat.send('echo', null, [], chat);
+
+    await t.chat.setup('ui-polisher', 'echo');
+    await t.chat.send('echo', null, [], chat);
+
+    expect(openings.map(({ denied, mode }) => [denied?.includes('Bash') ?? false, mode])).toEqual([
+      [false, Mode.Ask],
+      [true, Mode.Block],
+      [false, Mode.Ask]
+    ]);
+    t.chat.close();
+  });
+});
+
+describe('whether the person has written', () => {
+  it('counts their own words, not what the setup or Feega put in the chat', async () => {
+    const t = setup(TEAM, []);
+    const chat = t.chat.hold(AcpId.OpenCode, { slug: 'ui-polisher', prompt: '', team: '' });
+    await t.chat.announce('ui-polisher', 'Hello');
+    t.chat.exchange(chat, 'Check the UX', 'On it.', { origin: MessageOrigin.User, setup: true });
+    await t.chat.send('echo', null, [], chat, { origin: MessageOrigin.Feega });
+    expect(t.chat.written()).toBe(false);
+
+    await t.chat.send('echo', null, [], chat);
+    expect(t.chat.written()).toBe(true);
+    t.chat.close();
+  });
+});
+
+describe('agents Feega cannot hold', () => {
+  const OTHERS = Object.values(AcpId).filter((id) => holdOf(id) !== Hold.Proved);
+
+  it.each(OTHERS)('never runs the setup with %s', async (agent) => {
+    const openings: Opening[] = [];
+    const t = setup([{ ...agentOf('ui-polisher', 'UI Polisher'), provider: agent }], openings);
+    t.chat.hold(agent, { slug: 'ui-polisher', prompt: '', team: '' });
+
+    expect(await t.chat.setup('ui-polisher', 'echo')).toEqual({ error: expect.stringContaining('The setup needs Claude Code') });
+    expect(openings).toEqual([]);
+    t.chat.close();
+  });
+
+  it('shows why: an agent that does not ask writes in the app whatever the rules say', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'ai-unasked-'));
+    const asked: string[] = [];
+    const session = await openAcpAgent({ command: process.execPath, args: [FAKE] }, {
+      chat: 'c', from: 0, cwd: root, resume: null, preferred: {}, mcp: [], directories: [], files: { read: async () => '', write: async () => undefined },
+      policy: () => ({ table: PRESETS[Policy.Auto], confined: true }),
+      emit: (event) => event.kind === AgentEventKind.Permission && asked.push(event.tool.title)
+    });
+    await session.send('disk App.tsx');
+    session.close();
+
+    expect(asked).toEqual([]);
+    expect(existsSync(join(root, 'App.tsx'))).toBe(true);
+  });
+});
 
 describe('delivering a message to a teammate', () => {
   it('starts the teammate thread and prefixes who it is from', async () => {
@@ -400,6 +483,60 @@ describe('starting the team on its own', () => {
     const t = setup();
 
     expect(await t.chat.task('nobody', 'hi')).toMatchObject({ ok: false });
+    t.chat.close();
+  });
+});
+
+describe('agent states', () => {
+  it('lets an agent message a Hidden teammate', async () => {
+    const t = setup();
+    const polisher = await t.asks('ui-polisher');
+    t.setState('copy-editor', AgentState.Hidden);
+
+    const result = await t.chat.message({ from: polisher, to: 'copy-editor', text: 'hi', reply: ReplyTo.Poll });
+
+    expect(result.ok).toBe(true);
+    t.chat.close();
+  });
+
+  it('refuses a message to an Off teammate with a clear reply', async () => {
+    const t = setup();
+    const polisher = await t.asks('ui-polisher');
+    t.setState('copy-editor', AgentState.Off);
+
+    const result = await t.chat.message({ from: polisher, to: 'copy-editor', text: 'hi', reply: ReplyTo.Poll });
+
+    expect(result).toEqual({ ok: false, error: 'Copy Editor is off and not available. Ask the user to turn it on.' });
+    expect(t.records('copy-editor')).toHaveLength(0);
+    t.chat.close();
+  });
+
+  it('leaves an Off teammate out of the list agents see', async () => {
+    const t = setup();
+    t.setState('copy-editor', AgentState.Off);
+    t.setState('qa-bot', AgentState.Hidden);
+
+    const slugs = (await t.chat.team()).map((member) => member.slug);
+
+    expect(slugs).not.toContain('copy-editor');
+    expect(slugs).toContain('qa-bot');
+    t.chat.close();
+  });
+
+  it('does not start an Off agent from a Feega task', async () => {
+    const t = setup();
+    t.setState('copy-editor', AgentState.Off);
+
+    expect(await t.chat.task('copy-editor', 'hi')).toEqual({ ok: false, error: 'Copy Editor is off and not available. Ask the user to turn it on.' });
+    t.chat.close();
+  });
+
+  it('does not let an Off agent delegate new work', async () => {
+    const t = setup();
+    const polisher = await t.asks('ui-polisher');
+    t.setState('ui-polisher', AgentState.Off);
+
+    expect(await t.chat.delegate({ from: polisher, task: 'x', isolation: 'project' as never })).toMatchObject({ ok: false, error: expect.stringContaining('off') });
     t.chat.close();
   });
 });

@@ -21,7 +21,8 @@ const RENAMED_FIELDS = 9;
 const UNMERGED_FIELDS = 10;
 const CHANGED_PREFIX: Record<string, number> = { '1': ORDINARY_FIELDS, '2': RENAMED_FIELDS, u: UNMERGED_FIELDS };
 const UNTRACKED_PREFIX = '? ';
-const TAB = '\t';
+const NUL = '\0';
+const RENAMED = '2';
 const MAX_PROPS = 3;
 const MAX_NAMED_FILES = 2;
 const EXTENSION = /\.[^./]+$/;
@@ -34,41 +35,49 @@ const FAILURES: [RegExp, GitFailure][] = [
   [/Not possible to fast-forward|diverging branches|divergent branches/i, GitFailure.Diverged]
 ];
 
-function pathOf(line: string): string | null {
-  if (line.startsWith(UNTRACKED_PREFIX)) {
-    return line.slice(UNTRACKED_PREFIX.length);
+function pathOf(record: string): string | null {
+  if (record.startsWith(UNTRACKED_PREFIX)) {
+    return record.slice(UNTRACKED_PREFIX.length);
   }
-  const fields = CHANGED_PREFIX[line[0]];
-  if (!fields || line[1] !== ' ') {
+  const fields = CHANGED_PREFIX[record[0]];
+  if (!fields || record[1] !== ' ') {
     return null;
   }
-  const rest = line.split(' ').slice(fields).join(' ');
-  return rest.split(TAB)[0];
+
+  return record.split(' ').slice(fields).join(' ');
 }
+
+const TEMP_SUFFIX = '.feega-tmp';
 
 export function parseStatus(out: string): GitStatus {
   const status: GitStatus = { branch: null, upstream: null, ahead: 0, behind: 0, paths: [] };
-  for (const line of out.split('\n')) {
-    if (line.startsWith(HEAD)) {
-      const head = line.slice(HEAD.length);
+  const records = out.split(NUL);
+  for (let at = 0; at < records.length; at++) {
+    const record = records[at];
+    if (record.startsWith(HEAD)) {
+      const head = record.slice(HEAD.length);
       status.branch = head === DETACHED ? null : head;
       continue;
     }
-    if (line.startsWith(UPSTREAM)) {
-      status.upstream = line.slice(UPSTREAM.length);
+    if (record.startsWith(UPSTREAM)) {
+      status.upstream = record.slice(UPSTREAM.length);
       continue;
     }
-    const counts = line.match(AHEAD_BEHIND);
+    const counts = record.match(AHEAD_BEHIND);
     if (counts) {
       status.ahead = Number(counts[1]);
       status.behind = Number(counts[2]);
       continue;
     }
-    const path = pathOf(line);
-    if (path) {
+    const path = pathOf(record);
+    if (path && !path.endsWith(TEMP_SUFFIX)) {
       status.paths.push(path);
     }
+    if (record[0] === RENAMED) {
+      at++;
+    }
   }
+
   return status;
 }
 

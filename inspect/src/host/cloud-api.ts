@@ -3,11 +3,13 @@ import type { ShareVisibility } from './share-port';
 import { githubMenuOf, githubSettingsUrl, type PullState } from './github-account';
 import type { FigmaApi, FigmaStatus, ImportedTokens } from './figma-import';
 import type { AppToolsApi, AppsApi, AppsListing } from './apps-host';
+import { PhoneOutcome, type PushEvent } from '../../../packages/share-protocol/src/push';
 import { inviteApi } from './invite/invite-api';
 import { Surface } from '@feega/site-text/service';
 import type { TeamApi, TeamDraft } from './content/team-mode';
 import { teamPageUrl, type Team } from './teams';
 import type { AnswerInput, InviteResult, ProfileView } from './onboarding-profile';
+import type { AiCredits } from '../messages';
 
 export const CLOUD_BASE = 'https://oh.feega.app';
 
@@ -18,6 +20,7 @@ const SEATS_EXHAUSTED = 'seats_exhausted';
 const SEATS_REQUIRED = 'seats_required';
 const TEAM_REQUIRED = 'team_required';
 const BILLING_PATH = '/app/settings/billing';
+const GATEWAY_PATH = '/api/v1/ai';
 
 export enum VisitorRole {
   Viewer = 'viewer',
@@ -158,7 +161,8 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     connect: (toolkit) => call<{ redirectUrl: string }>(Verb.Post, '/apps', { toolkit }),
     disconnect: (toolkit) => call<unknown>(Verb.Delete, `/apps?${new URLSearchParams({ toolkit })}`),
     findTools: async (query) => (await call<{ tools: unknown[] }>(Verb.Get, `/apps/tools?${new URLSearchParams({ query })}`)).tools,
-    runTool: async (tool, args) => (await call<{ data: unknown }>(Verb.Post, '/apps/run', { tool, arguments: args })).data
+    runTool: async (tool, args) => (await call<{ data: unknown }>(Verb.Post, '/apps/run', { tool, arguments: args })).data,
+    triggers: () => call<unknown>(Verb.Get, '/apps/triggers')
   };
 
   return {
@@ -170,6 +174,12 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     github: async () => githubMenuOf(await call<{ state?: string; login?: string | null }>(Verb.Get, '/me/github'), base),
     pull: async (repo: string, branch: string) => (await call<{ pull: PullState | null }>(Verb.Get, `/me/github/pull?${new URLSearchParams({ repo, branch })}`)).pull,
     teamUrl: teamPageUrl(base),
+    gatewayUrl: `${base}${GATEWAY_PATH}`,
+    credits: async (): Promise<AiCredits> => {
+      const { balance, buyUrl, enabled, monthly, plan, planUrl, machinesStopAt } = await call<AiCredits>(Verb.Get, '/me/credits');
+
+      return { balance, buyUrl, enabled: enabled === true, ...(monthly !== undefined && { monthly }), ...(plan !== undefined && { plan }), ...(planUrl && { planUrl }), ...(machinesStopAt && { machinesStopAt }) };
+    },
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,
     onboarding: () => call<ProfileView>(Verb.Get, '/me/onboarding'),
@@ -180,9 +190,19 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
 
       return { email, ok: true };
     },
+    pushPhone: async (events: PushEvent[]): Promise<PhoneOutcome> => {
+      try {
+        const { outcome } = await call<{ outcome?: string }>(Verb.Post, '/me/push', { events });
+
+        return Object.values(PhoneOutcome).find((known) => known === outcome) ?? PhoneOutcome.Unavailable;
+      } catch (error) {
+        return error instanceof CloudError && error.failure === CloudFailure.NotSignedIn ? PhoneOutcome.Muted : PhoneOutcome.Unavailable;
+      }
+    },
     teams: async () => (await call<{ orgs: Team[] }>(Verb.Get, '/orgs')).orgs,
     chooseTeam: (orgId: string) => call<unknown>(Verb.Put, '/orgs/active', { org_id: orgId }),
     cloudPlan: () => call<CloudPlan>(Verb.Get, '/cloud/plan'),
+    hostTicket: (id: string) => call<{ ticket: string; expiresIn: number }>(Verb.Post, `/sessions/${id}/ticket`),
     closeSession: (id: string) => call<{ snapshotUploadUrl: string }>(Verb.Post, `/sessions/${id}/close`),
     removeMember: (id: string, userId: string) => call<unknown>(Verb.Delete, `/sessions/${id}/members/${userId}`),
     heartbeat: (id: string) => call<{ ok: boolean }>(Verb.Post, `/sessions/${id}/heartbeat`),

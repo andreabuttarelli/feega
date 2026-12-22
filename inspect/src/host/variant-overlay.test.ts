@@ -121,4 +121,15 @@ describe('variant overlay', () => {
 
     expect(existsSync(overlayDir(root, made.id))).toBe(false);
   });
+
+  it.each(['', '.', '..', '../..', 'a/b', '../../src'])('never removes outside its own folder for the id "%s"', async (id) => {
+    const root = project();
+    put(root, 'src/keep.ts', 'keep');
+
+    await removeOverlay(root, id).catch(() => undefined);
+
+    expect(existsSync(join(root, 'src/keep.ts'))).toBe(true);
+    expect(existsSync(join(root, 'app/page.tsx'))).toBe(true);
+    expect(existsSync(join(root, '.feega/variants/old/manifest.json'))).toBe(true);
+  });
 });

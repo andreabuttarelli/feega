@@ -1,0 +1,117 @@
+import { CardKind, ProposalState, Verdict, type Proposal } from './types';
+
+export type Wire = { kind: string; [key: string]: any };
+
+type Row = Record<string, any>;
+
+const TITLE_MAX = 90;
+const CONTEXT_TITLE_MAX = 40;
+const REVIEWABLE = ['review', 'conflict'];
+
+const PROPOSAL_STATE: Record<string, ProposalState> = {
+  ready: ProposalState.Ready,
+  accepted: ProposalState.Accepted,
+  discarded: ProposalState.Discarded,
+  failed: ProposalState.Discarded
+};
+
+const firstLine = (text: string, max: number): string => {
+  const line = text.split('\n').map((part) => part.trim()).find(Boolean) ?? '';
+
+  return line.length <= max ? line : `${line.slice(0, max).trimEnd()}…`;
+};
+
+const staleNoteOf = (shape: Row | undefined): string | null => (shape?.stale?.length ? `${shape.stale.join(', ')} changed since this was made. Choose Another version, Tweak or Discard.` : null);
+
+export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
+  return {
+    id: row.id,
+    kind: CardKind.Proposal,
+    chat: null,
+    files: shape?.files ?? 0,
+    added: shape?.added ?? null,
+    removed: shape?.removed ?? null,
+    agent: row.agent,
+    title: row.line,
+    route: row.route,
+    summary: row.line,
+    paths: [],
+    pr: null,
+    note: staleNoteOf(shape),
+    state: PROPOSAL_STATE[row.state] ?? ProposalState.Ready,
+    beforeUrl: '',
+    afterUrl: '',
+    project: row.project
+  };
+}
+
+export const reviewableRuns = (runs: Row[]): Row[] => runs.filter((run) => REVIEWABLE.includes(run.status));
+
+const sumOf = (run: Row, side: 'added' | 'removed'): number | null => {
+  const counted = run.files.filter((file: Row) => file.diff);
+
+  return counted.length === 0 ? null : counted.reduce((sum: number, file: Row) => sum + file.diff[side], 0);
+};
+
+export function cardOfRun(run: Row): Proposal {
+  const about = run.summary || run.prompt;
+
+  return {
+    id: run.id,
+    kind: CardKind.Run,
+    chat: run.chat ?? null,
+    files: run.files.length,
+    added: sumOf(run, 'added'),
+    removed: sumOf(run, 'removed'),
+    agent: run.agent,
+    title: firstLine(run.prompt || about, TITLE_MAX),
+    route: '',
+    summary: about,
+    paths: run.files.map((file: Row) => file.path),
+    pr: run.pr?.number ?? null,
+    note: about,
+    state: ProposalState.Ready,
+    beforeUrl: '',
+    afterUrl: '',
+    project: ''
+  };
+}
+
+const contextOf = (card: Proposal): string => {
+  const lines = [`Proposal: ${firstLine(card.summary || card.title, CONTEXT_TITLE_MAX)}`, `agent: ${card.agent}`];
+  card.route && lines.push(`route: ${card.route}`);
+  card.paths.length > 0 && lines.push(`files: ${card.paths.join(', ')}`);
+  card.summary && lines.push(`summary: ${card.summary}`);
+
+  return lines.join('\n');
+};
+
+const chatOf = (card: Proposal): { chat?: string } => (card.chat ? { chat: card.chat } : {});
+
+const sayAbout = (card: Proposal, text: string, context: string | null): Wire => ({ kind: 'ai-send', text, context, images: [], ...chatOf(card) });
+
+const SETTLE: Record<CardKind, Record<Verdict.Accept | Verdict.Discard, string>> = {
+  [CardKind.Proposal]: { [Verdict.Accept]: 'proposal-accept', [Verdict.Discard]: 'proposal-discard' },
+  [CardKind.Run]: { [Verdict.Accept]: 'agent-run-approve', [Verdict.Discard]: 'agent-run-reject' }
+};
+
+const anotherText = (card: Proposal): string => (card.kind === CardKind.Run ? `Make another version of "${card.title}".` : `Make another version of "${card.title}" on ${card.route}.`);
+
+export function messagesFor(card: Proposal, verdict: Verdict, say?: string): Wire[] {
+  if (verdict === Verdict.Accept || verdict === Verdict.Discard) {
+    return [{ kind: SETTLE[card.kind][verdict], id: card.id }];
+  }
+
+  if (verdict === Verdict.Another) {
+    return [sayAbout(card, anotherText(card), null)];
+  }
+
+  const text = say?.trim();
+  if (!text) {
+    return [];
+  }
+
+  const withdraw = card.kind === CardKind.Proposal ? [{ kind: 'proposal-discard', id: card.id }] : [];
+
+  return [sayAbout(card, text, contextOf(card)), ...withdraw];
+}

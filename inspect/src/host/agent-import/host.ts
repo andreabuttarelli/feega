@@ -19,6 +19,7 @@ export type ImportHost = {
   show: () => Promise<void>;
   add: (refs: string[]) => Promise<void>;
   ignore: (refs: string[]) => Promise<void>;
+  restore: (refs: string[]) => Promise<void>;
   answered: () => Promise<void>;
   rescan: () => Promise<void>;
   changed: () => Promise<void>;
@@ -34,7 +35,7 @@ export function agentImportHost(deps: ImportHostDeps): ImportHost {
       ignored: { load: () => deps.state.load().ignored, save: async (ignored) => void (await deps.state.save({ ...deps.state.load(), ignored })) }
     });
 
-  const show = async () => void deps.post({ kind: ToView.AgentsFound, found: await imports().found(), asked: deps.state.load().asked });
+  const show = async () => void deps.post({ kind: ToView.AgentsFound, found: await imports().found(), ignored: await imports().ignored(), asked: deps.state.load().asked });
 
   const answered = async () => {
     await deps.state.save({ ...deps.state.load(), asked: true });
@@ -52,6 +53,10 @@ export function agentImportHost(deps: ImportHostDeps): ImportHost {
     async ignore(refs) {
       await imports().ignore(refs);
       await answered();
+    },
+    async restore(refs) {
+      await imports().restore(refs);
+      await show();
     },
     async rescan() {
       await deps.state.save(NO_STATE);

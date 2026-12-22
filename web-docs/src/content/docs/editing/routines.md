@@ -19,6 +19,12 @@ A routine is a JSON file in `.feega/routines/<id>.json`. The file name is the ro
 }
 ```
 
+## From a sentence
+
+Ask an agent in chat: "every Monday at 9 check the home page", or "when a push lands, have the Designer look at it". The agent writes the same file with the `feega_routines` tool, answers in one line with what it set and its next run, and asks one question when something is missing. The routine is always created **off**: you switch it on in the Routines panel. The same tool lists, changes, tries and removes routines for every trigger kind below. Changing a routine never switches it on or off.
+
+**try** leaves the usual question in the agent's chat, with a token estimate, and runs nothing until you say yes. It works while the routine is off and needs the editor open.
+
 ## Triggers
 
 | Kind | Fires |
@@ -35,7 +41,7 @@ Routines run while the editor or `npx feega host` is running.
 
 A routine that fires on its own, by schedule, signal, webhook or GitHub event, does not run the agent. It leaves one short question in the agent's chat with a token estimate, and runs after your yes. **Run now** is your request and runs at once. A run creates a proposal in the Overview, never a direct edit. Every run is appended to `.feega/routines/<id>.runs.jsonl`: trigger, input digest, agent, outcome, tokens and proposals. A question that was asked is logged as `asked` and does not count against `runsPerDay`. A routine stops at `runsPerDay` and `tokensPerDay`. Agent permissions in `.feega/governance.json` also apply.
 
-The **Routines** panel in the Overview lists each routine with its next run, runs today and history, and has **On/Off** and **Run now**.
+The **Routines** panel in Swipes (the **Routines** link in its header) lists each routine with its next run, runs today and history, and has **On/Off** and **Run now**.
 
 ## Webhooks
 

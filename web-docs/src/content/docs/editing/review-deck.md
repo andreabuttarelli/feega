@@ -1,47 +1,47 @@
 ---
-title: Review deck
-description: Swipe through every change an agent made, one card at a time, before it touches your files.
+title: Swipes
+description: Decide one thing at a time on what your agents prepared, before anything touches your files or leaves your computer.
 sidebar:
   order: 22
 ---
 
-The Overview screen opens on a deck of cards. Each card is one change waiting for review: a [proposal](/editing/proposals/) from an agent, or an edit a chat agent made to a UI file.
+Swipes is a full-window dialog with one card at a time, on the same dotted ground as the Feega homepage. Open it from the stack icon in the rail (the badge counts what waits) or press Option+S. Esc closes it. New cards pulse the badge and never open the dialog on their own.
 
-Chat agents do not write UI files (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`, `.css`, `.scss`, `.html`) straight to your source. Their edits become a proposal, one per turn, and land on the deck. Other files, and everything you edit by hand, are written directly as before.
+Chat agents do not write UI files (`.svelte`, `.vue`, `.astro`, `.tsx`, `.jsx`, `.css`, `.scss`, `.html`) straight to your source. Their edits become a [proposal](/editing/proposals/), one per turn, and land here. Other files, and everything you edit by hand, are written directly.
 
 ## A card
 
-- A preview of the page at desktop width. Hold **Hold for before** (or the `B` key) to see the page without the change.
-- One line about the change, the agent and the page.
-- The number of files it touches.
-- Several versions of the same thing show as one card with a version pager.
-- A change that spans pages shows one preview per page, with a pager.
+![A Swipes card with a live page preview](/swipes/card.png)
 
-A count on the Overview header says how many cards wait. With none, the deck says "Nothing to review".
+A pixel strip on top, a progress line with how many are left (yes and no lower it, later keeps it), chips with real numbers (files, checks, errors), the title, who prepared it and why in grey with the page in orange, and a box with the agent and the thing itself:
+
+- **Page change:** a live thumbnail of the page. Click it to open it large with **Before** and **After** and a **Desktop** or **Phone** switch.
+- **Problem:** what broke and a suggested fix, with the page thumbnail and the element boxed when it is known.
+- **Finished run:** the summary, a thumbnail for each page it changed, and **2 files** to open each file's diff, as in the Changes panel. A run with no diff shows the count as plain text.
+- **Message:** to, subject and text, scrolling in the box. Nothing is sent until you say yes.
+- **Question:** what an agent asks, what it found and the page of the first finding.
+
+Equal things are grouped on one card and decided together. With nothing waiting, the card says what the agents are doing and offers **Ask an agent**.
 
 ## Decide
 
-| Gesture | Key | What happens |
-|---|---|---|
-| Drag right | → | Accept: applies the change to your files. |
-| Drag left | ← | Discard: deletes the change. |
-| Drag up | ↑ | Open the change in the editor to tweak it by hand. |
-| Drag down | ↓ | Ask the agent for another version. |
+| Gesture | Key | Button | What happens |
+|---|---|---|---|
+| Drag right | → | The primary button | Yes: does what its label says. |
+| Drag left | ← | The cross | No: discards it. |
+| Drag up | ↑ | The refresh arrows | Change: the box becomes a field. What you type goes to the agent's chat with the card attached. |
+| Drag down | ↓ | The clock | Later: moves it to the end. |
 
-Accept and Discard wait four seconds. **Undo** or ⌘Z in that window brings the card back and nothing is written. When a card holds several versions, accepting applies the one you see and discards the rest.
+Z or the quiet **Undo** in the corner undoes the last decision for real: an accepted change puts the files back, a discarded one comes back as ready. Things that cannot be undone, such as a sent message, say so. A risky yes asks once more and never on a fast swipe. If a yes fails, the card stays with the reason.
 
-## What the agents did
+Right-click, or press and hold, the agent's face to hush that agent or a kind of card. Hushed cards stop appearing.
 
-Below the deck, each agent has a line: changes accepted, discarded and still to review, for **Today** or **This week**, with its latest changes and the suggestions it has not acted on yet. Click a change to bring its card to the front, or a suggestion to open its page.
+Open a routine from the background tasks list to see its panel: each routine with its next run, runs today and history, **On/Off** and **Run now**.
 
 ## What the agent knows
 
-Each chat turn tells the agent which cards still wait for your review, with their id, title and page, so it does not offer them again or assume they are applied. After you accept or discard a card, the next turn says so. `feega_variant` `proposal_list` reports the same status and decision time.
+Each chat turn tells the agent which cards still wait for you, with their id, title and page, so it does not offer them again or assume they are applied. After you decide, the next turn says so. `feega_variant` `proposal_list` reports the same list.
 
-Agent runs that finished work in their own worktree appear in the same deck. Accept merges the run into your checkout, Discard removes its worktree and branch, Tweak opens the run in the editor, and Another version asks the agent in that chat. The run card shows the agent summary and the number of files, not a live page preview.
+Agent runs that finished work in their own worktree appear as cards too. Yes merges the run into your checkout, No removes its worktree and branch.
 
-When the project has a GitHub remote and `gh` is signed in, a finished run opens a pull request into your current branch, with the summary and the files as its description. The card shows the PR number. Accept squash-merges it, pulls your branch and removes the worktree and branch. Discard closes the PR and deletes the remote branch. Without GitHub the card is the review: Accept merges the run locally and the card links to how to connect GitHub.
-
-## Swipe overlay
-
-The deck opens as a centred Swipe overlay: click the stack icon in the rail (the badge counts cards waiting) or press Option+S. Esc closes it. New cards pulse the badge and never open the overlay on their own. The Overview section of the right bar keeps only a link to it.
+When the project has a GitHub remote and `gh` is signed in, a finished run opens a pull request into your current branch, with the summary and the files as its description. Yes squash-merges it, pulls your branch and removes the worktree.

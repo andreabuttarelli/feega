@@ -163,6 +163,6 @@ describe('editorWiring onboarding', () => {
   });
 
   it('treats it as seen in a browser VM, where Cloud already onboarded the user', async () => {
-    expect(await editorWiring({ mode: HostMode.BrowserVm, preview: 'x/{port}/' }).platform(platform).onboarding.read()).toBe(Onboarding.Seen);
+    expect(await editorWiring({ mode: HostMode.BrowserVm, preview: 'x/{port}/' }).platform(platform).onboarding.read()).toBe(Onboarding.Met);
   });
 });

@@ -6,11 +6,16 @@ const mocks = vi.hoisted(() => ({
   call: null as unknown,
   db: null as unknown,
   pushed: [] as string[],
+  standing: 'full' as string,
   seatCount: vi.fn(async () => 0),
   access: vi.fn(async (_userId: string, _repo: string) => 'push')
 }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+vi.mock('$lib/server/cloud-sandbox/edit-gate', async (importActual) => ({
+  ...(await importActual<typeof import('$lib/server/cloud-sandbox/edit-gate')>()),
+  refusalOf: async () => (mocks.standing === 'full' ? null : Response.json({ error: 'read_only', message: ({ read_only: 'This team has more editors than paid seats, so you can only read. Ask the owner to add seats.', read_and_export: 'Payment for this team needs attention, so projects are read only and can still be exported.' } as Record<string, string>)[mocks.standing] }, { status: 403 }))
+}));
 vi.mock('$lib/server/projects/repo-access-github', () => ({ liveRepoAccess: () => mocks.access }));
 vi.mock('$lib/server/subscription/store', async () => {
   const { syncedRow } = await import('$lib/server/subscription/testing/synced-row');
@@ -101,6 +106,7 @@ const COMMENT = { body: 'Tighten', selector: 'h1', sourceFile: 'src/Hero.tsx', s
 
 beforeEach(() => {
   mocks.call = null;
+  mocks.standing = 'full';
   mocks.pushed.length = 0;
   mocks.seatCount.mockReset();
   mocks.seatCount.mockResolvedValue(0);
@@ -119,6 +125,18 @@ describe('POST /api/v1/sessions', () => {
 
   it('answers 401 without credentials', async () => {
     expect((await post({ projectName: 'P', visitorRole: 'viewer' })).status).toBe(401);
+  });
+
+  it('refuses a team that can only read, with one plain sentence and no session', async () => {
+    const db = seedDb({ orgs_members: [{ org_id: ORG, user_id: 'host-1', role: 'owner' }], orgs: [{ id: ORG, stripe_customer_id: 'cus_1' }] });
+    as('host-1', db);
+    mocks.standing = 'read_and_export';
+
+    const response = await post({ projectName: 'P', visitorRole: 'viewer', visibility: 'link' });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'read_only', message: expect.stringContaining('can still be exported') });
+    expect(db.tables.share_sessions).toHaveLength(1);
   });
 
   describe('by plan state and visibility', () => {

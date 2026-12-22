@@ -1,0 +1,60 @@
+# Hotfix release
+
+A fix for a published version while `main` is ahead. The tags go on a branch cut from the release commit. `main` is not merged and not released. Nothing below runs without the founder's go.
+
+## What the workflows do
+
+- `release-vX.Y.Z` (`vscode-release.yml`) builds npx and the extension, runs `test` and `e2e`, then publishes npm, the Marketplace, Open VSX and the GitHub release. `desktop-vX.Y.Z` (`desktop-release.yml`) builds mac, Windows and Linux and overwrites the `desktop-latest` feed.
+- `release-vX.Y.Z` also starts the desktop build, as a draft `desktop-vX.Y.Z`. It goes public, and `desktop-latest` is fed, only when the extension run is green. A manual `desktop-vX.Y.Z` tag still publishes on its own. The extension run skips `test` when `ci.yml` is green on that sha.
+- The Apple speech helper is not built per release: `dictation-helper.yml` builds it on dev when its sources change, and the release downloads it, checked against `scripts/dictation-helper.pin`. Only if it is missing does a Mac run.
+- Every Mac job waits at most 4 minutes for `macos-latest` (probe job); after that all of them run on `macos-15-intel` and the run summary says so (`scripts/mac-runner.sh`). Workflow files are linted by `check:touched` with actionlint.
+- Both build the tagged commit and take the version from the tag: all four surfaces carry one version.
+- `ci.yml`, `deploy.yml` and `inspect-os.yml` run on `main` only. A tag push starts none of them.
+- The release job ends by dispatching `deploy.yml` for `feega-landing` on `main`. Not the app.
+- Publishing skips what already exists. A failed run is re-run, never re-tagged.
+- Local tags go stale when a tag was moved. Trust `origin`.
+
+## Prepare
+
+1. `git fetch origin --tags --force`
+2. `git ls-remote --tags origin 'release-vX.Y.Z' 'desktop-vX.Y.Z'` prints nothing.
+3. The branch is cut from the commit of the last release tag (`git rev-list -n1 release-v<last>`), holds only the fixes, and has no workflow change.
+4. `git log origin/dev --grep='<subject>'` finds each fix, so dev does not lose it.
+5. Without publishing, on the branch: build npx and the extension, install the packed npx in a temp folder and open a small project, load the desktop build with a temp `--user-data-dir`, run the tests of each fix. Set `FEEGA_TELEMETRY=0 DO_NOT_TRACK=1`.
+6. Release notes written in a file. Credit contributors only in the release that carries their work.
+
+## Publish
+
+Same commit for both tags. The extension first, because its `e2e` is the gate that failed before.
+
+```
+SHA=$(git rev-parse origin/hotfix-<name>)
+git tag release-vX.Y.Z "$SHA"
+git push origin release-vX.Y.Z
+gh run watch
+git tag desktop-vX.Y.Z "$SHA"
+git push origin desktop-vX.Y.Z
+gh run watch
+gh release edit release-vX.Y.Z --notes-file <notes>
+```
+
+## Check
+
+- `gh run list --limit 4` shows both runs green.
+- `npm view feega dist-tags` has `latest` at the new version.
+- `npx -y @vscode/vsce@3 show andreabuttarelli.feega` and `curl -s https://open-vsx.org/api/andreabuttarelli/feega` show it.
+- `gh release list` has `release-vX.Y.Z` as Latest and `gh release view release-vX.Y.Z` has the notes.
+- `gh release download desktop-latest -p latest-mac.json -O -` shows the version.
+
+## Go back
+
+- npm: `npm deprecate feega@X.Y.Z "<why>"`, then `npm dist-tag add feega@<last> latest`.
+- Desktop feed: `gh release download desktop-v<last> -D <dir>`, then `gh release upload desktop-latest <dir>/* --clobber`. Updaters never downgrade: whoever took the fix stays on it.
+- GitHub: `gh release delete release-vX.Y.Z --cleanup-tag`, same for `desktop-vX.Y.Z`. The previous release is Latest again.
+- Marketplace and Open VSX: no downgrade. Roll forward with a higher patch.
+
+## After
+
+- The fix is on `dev`. Delete the branch and any local tags.
+- The next release on `dev` is a higher minor, so no tag collides.
+- Lesson learned goes in `LESSONS.md` in the same commit.

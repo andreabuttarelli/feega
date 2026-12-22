@@ -37,6 +37,12 @@ function atOffset(text: string, offset: number, file: string): LiveAt {
   return { file, line: before.length, col: before[before.length - 1].length + 1 };
 }
 
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+
+const decoded = (raw: string) => raw.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => (name[0] === '#' ? String.fromCodePoint(name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1))) : (ENTITIES[name] ?? whole)));
+
+const sameText = (source: string, was: string) => collapse(source).trim() === collapse(was).trim();
+
 function jsxText(raw: string): string {
   const lines = raw.split('\n');
   if (lines.length === 1) {
@@ -234,6 +240,10 @@ export async function literalText(read: ReadFile, at: LiveAt, value: string, was
       return expression ? refusedExpression(read, text, at.file, expression[0], end + 1 + expression.index!) : { ok: false, reason: `${at.file}:${at.line}: the text is mixed with markup, not written` };
     }
     return segmentText(read, text, at, pieces, end + 1, was, value, instance);
+  }
+
+  if (was !== undefined && !sameText(decoded(JSX_FILE.test(at.file) ? jsxText(inner) : inner), was)) {
+    return { ok: false, reason: `${at.file}:${at.line}: the text is no longer what was on screen, not written` };
   }
 
   const lead = inner.match(/^\s*/)![0];
