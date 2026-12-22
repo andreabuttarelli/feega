@@ -328,7 +328,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [SCROLL_TO]: (request) => scrollToRatio(win, request),
     [REVEAL]: (request) => revealSource(win, request),
     [TEXT_EDIT]: (request) => mode === Mode.Design && editText(win, targetOf(doc, request), request, reply, unsaved),
-    [TEXT_RESTORE]: (request) => restoreText(doc, unsaved, request.source),
+    [TEXT_RESTORE]: (request) => restoreText(unsaved, request.source),
     [PAGE_STATE]: (request) => applyPageState(win, request.state),
     [SET_COOKIE]: (request) => {
       writeCookie(doc, request.name, request.value);
@@ -474,12 +474,11 @@ function reportRoutes(win) {
   win.addEventListener('popstate', report);
 }
 
-function restoreText(doc, unsaved, source) {
-  const html = unsaved.get(source);
-  const element = doc.querySelector(`[${SOURCE_ATTR}="${source}"]`);
+function restoreText(unsaved, source) {
+  const kept = unsaved.get(source);
   unsaved.delete(source);
-  if (element && html !== undefined) {
-    element.innerHTML = html;
+  if (kept) {
+    kept.element.innerHTML = kept.html;
   }
 }
 
@@ -544,7 +543,7 @@ function editText(win, target, request, reply, unsaved) {
 
   const finish = (extra = {}) => {
     release();
-    unsaved.set(element.getAttribute(SOURCE_ATTR), wasHtml);
+    unsaved.set(element.getAttribute(SOURCE_ATTR), { element, html: wasHtml });
     reply({ type: TEXT_DONE, source: element.getAttribute(SOURCE_ATTR), text: element.textContent, was, ...extra });
   };
 

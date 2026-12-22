@@ -385,3 +385,21 @@ describe('a double click on a container', () => {
     expect(win.document.querySelector('h1')!.getAttribute('contenteditable')).toBe('plaintext-only');
   });
 });
+
+describe('a refused text on one of several instances of a source', () => {
+  it('goes back in the instance that was typed in, not the first one', () => {
+    const win = new JSDOM(`<body><button data-feega-src="Switch.svelte:15:3">EUR</button><button data-feega-src="Switch.svelte:15:3">USD</button></body>`).window;
+    installBridge(win as unknown as Window);
+    const parent = { postMessage: () => undefined };
+    const send = (data: Record<string, unknown>) => win.dispatchEvent(new win.MessageEvent('message', { data, source: parent as unknown as Window }));
+    const [first, second] = [...win.document.querySelectorAll('button')];
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'button', index: 1 });
+    second.textContent = 'x';
+    key(win as unknown as Window, second, 'Escape');
+    send({ type: 'feega:text:restore', source: 'Switch.svelte:15:3' });
+
+    expect(first.textContent).toBe('EUR');
+    expect(second.textContent).toBe('USD');
+  });
+});
