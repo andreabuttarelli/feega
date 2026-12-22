@@ -2513,4 +2513,4 @@ compare la pagina col testid dell'editor.
 
 ## A file with no importer is not dead until you know who unplugged it
 
-**Signal:** a component or module nothing imports, found by an import graph. **Cause:** it may have been unplugged by accident in a larger change (`StickyNotes` and `SnapComposer` were, in #4297). **Move:** before deleting it, find the commit that removed its last importer (`git log -S<name> --oneline`) and read it. Delete only when that commit meant to retire it; otherwise reconnect it.
+**Signal:** a component or module nothing imports, found by an import graph. **Cause:** it may have been unplugged by accident in a larger change. **Move:** before deleting it, find the commit that removed its last importer (`git log -S<name> --oneline`) and read it. Delete only when that commit meant to retire it; otherwise reconnect it.
