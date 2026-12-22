@@ -22,6 +22,10 @@ describe('nextRuns', () => {
     expect(seo.queued).toBe(0);
   });
 
+  it('gives every problem to the one agent of a project that has one', () => {
+    expect(agents(nextRuns(mixed, EMPTY, '2026-12-15', ['designer']))).toEqual(['designer']);
+  });
+
   it('caps a run and says how many wait for the next one', () => {
     const [run] = nextRuns(titles(FIXES_PER_RUN + 4), EMPTY, '2026-12-15');
 

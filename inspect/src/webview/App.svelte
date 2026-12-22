@@ -841,7 +841,7 @@ import { canvasSurface } from './canvas-surface';
       return;
     }
     const today = localDay();
-    const runs = fixBatch(nextRuns(source, ledger, today), working);
+    const runs = fixBatch(nextRuns(source, ledger, today, roster.defs.map((def) => def.slug)), working);
     if (runs.length === 0) {
       return;
     }
