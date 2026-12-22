@@ -14,8 +14,8 @@ import { saveProposal } from '../../inspect/src/host/proposals/proposal-store.ts
 
 const electronPath: string = createRequire(import.meta.url)('electron');
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const SHOTS = process.env.SHOTS_DIR!;
-const FIXTURE_MODULES = '/Users/andreabuttarelli/Documents/GitHub/dazero/inspect/test/fixtures/node_modules';
+const SHOTS = process.env.SHOTS_DIR ?? here('../../proposals-merge-shots');
+const FIXTURE_MODULES = here('../../inspect/test/fixtures/node_modules');
 const BASE = '/private/tmp/fpm';
 const CSS = 'src/App.module.css';
 mkdirSync(SHOTS, { recursive: true });
@@ -137,7 +137,8 @@ try {
 
   await front('Smaller headline');
   await page.locator('[data-testid=review-stale]').waitFor({ timeout: 30_000 });
-  assert.equal(await page.locator('[data-testid=review-accept]').isDisabled(), true, 'Accept is off on a stale card');
+  assert.equal(await page.locator('[data-testid=review-accept]').count(), 0, 'Apply is not offered on a stale card');
+  assert.equal(await page.locator('[data-testid=review-after]').count(), 0, 'the outdated After picture is not shown');
   console.log('STEP 4 stale card:', await page.locator('[data-testid=review-stale]').innerText());
   await shot('04-stale-card');
   await page.locator('[data-testid=review-discard]').click();

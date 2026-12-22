@@ -71,7 +71,7 @@ export function orderCards(cards: DeckCard[], deferred: string[], focus: string 
 export function staleNoteOf(take: DeckTake): string | null {
   const files = take.shape.stale ?? [];
 
-  return files.length ? `${files.join(', ')} changed since this was made. Choose Another version, Tweak or Discard.` : null;
+  return files.length ? `${files.join(', ')} changed since this was made.` : null;
 }
 
 export const filesOf = (card: DeckCard): number => card.takes.reduce((most, take) => Math.max(most, take.shape.files), 0);

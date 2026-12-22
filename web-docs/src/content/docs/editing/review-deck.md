@@ -45,3 +45,5 @@ When the project has a GitHub remote and `gh` is signed in, a finished run opens
 ## Swipe overlay
 
 The deck opens as a centred Swipe overlay: click the stack icon in the rail (the badge counts cards waiting) or press Option+S. Esc closes it. New cards pulse the badge and never open the overlay on their own. The Overview section of the right bar keeps only a link to it.
+
+When the files a proposal touches changed after it was made, the card says so, shows the current page instead of the outdated After picture, and offers Another version, Tweak and Discard. Apply is not offered.

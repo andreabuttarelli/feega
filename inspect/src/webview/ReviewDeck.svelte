@@ -230,17 +230,13 @@
         <article class="card" class:front={index === 0} class:dragging class:settling={!dragging} style:transform={shiftOf(index)} style:z-index={STACK_SHOWN - index} data-testid="review-card" data-proposal={card.takes[0].proposal.id} onpointerdown={index === 0 ? down : undefined} onpointermove={index === 0 ? move : undefined} onpointerup={index === 0 ? up : undefined} onpointercancel={index === 0 ? up : undefined}>
           {#if index === 0}
             <div class="card-head">
-              <h4 class="card-title" data-testid={afterSrc ? 'review-line' : undefined}>{article.title}</h4>
+              <h4 class="card-title" title={article.title} data-testid={afterSrc ? 'review-line' : undefined}>{article.title}</h4>
               <p class="card-why">
                 <span>{take.proposal.agent}</span>
                 <span aria-hidden="true">·</span>
                 <span>{route}</span>
                 <span aria-hidden="true">·</span>
                 <span data-testid="review-files">{fileLabel}</span>
-                {#if staleNote}
-                  <span aria-hidden="true">·</span>
-                  <span data-testid="review-stale">{staleNote}</span>
-                {/if}
                 {#if take.run?.pr}
                   <span aria-hidden="true">·</span>
                   <a href={take.run.pr.url} data-testid="review-pr">PR #{take.run.pr.number}</a>
@@ -256,10 +252,10 @@
                   <div class="preview" bind:clientWidth={previewW}>
                     <div class="frames" style:width="{DESKTOP_WIDTH}px" style:height="{DESKTOP_HEIGHT}px" style:transform="scale({scale})">
                       {#if beforeSrc}<iframe class="shot" title="Before" src={beforeSrc} tabindex="-1" data-testid="review-before"></iframe>{/if}
-                      <iframe class="shot" class:hidden={holdBefore} title="After" src={afterSrc} tabindex="-1" data-testid="review-after"></iframe>
+                      {#if !staleNote}<iframe class="shot" class:hidden={holdBefore} title="After" src={afterSrc} tabindex="-1" data-testid="review-after"></iframe>{/if}
                     </div>
-                    <span class="tag" data-testid="review-which">{holdBefore ? 'Before' : 'After'}</span>
-                    <button type="button" class="hold" aria-label="Hold to see before" data-testid="review-hold" onpointerdown={() => (holdBefore = true)} onpointerup={() => (holdBefore = false)} onpointerleave={() => (holdBefore = false)}>Hold for before</button>
+                    <span class="tag" data-testid="review-which">{staleNote ? 'Current page' : holdBefore ? 'Before' : 'After'}</span>
+                    {#if !staleNote}<button type="button" class="hold" aria-label="Hold to see before" data-testid="review-hold" onpointerdown={() => (holdBefore = true)} onpointerup={() => (holdBefore = false)} onpointerleave={() => (holdBefore = false)}>Hold for before</button>{/if}
                     {#if take.shape.routes.length > 1}
                       <div class="pager routes" data-testid="review-routes">
                         <button type="button" aria-label="Previous page" onclick={() => (routeAt = (routeAt + take.shape.routes.length - 1) % take.shape.routes.length)}><ChevronLeft size={12} /></button>
@@ -289,9 +285,9 @@
                   </div>
                 {/if}
               </div>
-              <button type="button" class="tweak-fab" title="Open in editor (↑)" aria-label="Tweak by hand" data-testid="review-edit" onclick={() => decide(Verdict.Edit)}>
+              {#if !staleNote}<button type="button" class="tweak-fab" title="Open in editor (↑)" aria-label="Tweak by hand" data-testid="review-edit" onclick={() => decide(Verdict.Edit)}>
                 <PenLine size={14} />
-              </button>
+              </button>{/if}
             </div>
             {#if hint}<span class="stamp" data-verdict={hint}>{STAMP_OF[hint]}</span>{/if}
             {#if card.takes.length > 1}
@@ -305,20 +301,33 @@
         </article>
       {/each}
     </div>
+    {#if staleNote}
+      <p class="stale" role="status" data-testid="review-stale">{staleNote}</p>
+    {/if}
     <div class="actions">
       <button type="button" class="act circle no" title="Discard (←)" aria-label="Discard" data-testid="review-discard" onclick={() => decide(Verdict.Discard)}>
-        <X size={18} />
+        <X size={18} aria-hidden="true" />
       </button>
       <button type="button" class="act circle later" title="Decide later (L)" aria-label="Decide later" data-testid="review-later" disabled={waiting.length < 2} onclick={defer}>
-        <Clock size={16} />
+        <Clock size={16} aria-hidden="true" />
       </button>
-      <button type="button" class="act primary" title="Accept (→)" aria-label="Accept" data-testid="review-accept" disabled={Boolean(staleNote)} onclick={() => decide(Verdict.Accept)}>
-        <Check size={16} />
-        <span>Apply changes</span>
-      </button>
-      <button type="button" class="act circle redo" title="Ask for another version (↓)" aria-label="Another version" data-testid="review-redo" onclick={() => decide(Verdict.Redo)}>
-        <RefreshCw size={16} />
-      </button>
+      {#if staleNote}
+        <button type="button" class="act primary" title="Ask for another version (↓)" data-testid="review-redo" onclick={() => decide(Verdict.Redo)}>
+          <RefreshCw size={16} aria-hidden="true" />
+          <span>Another version</span>
+        </button>
+        <button type="button" class="act circle tweak" title="Tweak by hand (↑)" aria-label="Tweak by hand" data-testid="review-edit" onclick={() => decide(Verdict.Edit)}>
+          <PenLine size={16} aria-hidden="true" />
+        </button>
+      {:else}
+        <button type="button" class="act primary" title="Accept (→)" data-testid="review-accept" onclick={() => decide(Verdict.Accept)}>
+          <Check size={16} aria-hidden="true" />
+          <span>Apply changes</span>
+        </button>
+        <button type="button" class="act circle redo" title="Ask for another version (↓)" aria-label="Another version" data-testid="review-redo" onclick={() => decide(Verdict.Redo)}>
+          <RefreshCw size={16} aria-hidden="true" />
+        </button>
+      {/if}
     </div>
   {:else}
     <div class="empty" data-testid="review-empty">
@@ -377,7 +386,6 @@
 
   .stack {
     position: relative;
-    min-height: var(--deck-stack-height, 260px);
     padding-bottom: 14px;
   }
 
@@ -426,6 +434,10 @@
     line-height: 1.25;
     letter-spacing: -0.02em;
     overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   .card-why {
@@ -450,6 +462,8 @@
 
   .artifact-wrap {
     position: relative;
+    width: min(100%, calc(var(--deck-preview-max-h, 9999px) * 1.6));
+    margin: 0 auto;
   }
 
   .artifact {
@@ -547,7 +561,7 @@
   }
 
   .note-body {
-    max-height: 360px;
+    max-height: clamp(160px, calc(var(--deck-preview-max-h, 9999px) + 60px), 360px);
     overflow-y: auto;
     color: var(--ui-text);
     font-size: 13.5px;
@@ -752,6 +766,18 @@
     background: none;
     color: inherit;
     cursor: pointer;
+  }
+
+  .stale {
+    margin: 0;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-panel));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent) 35%, transparent);
+    color: var(--ui-text);
+    font-size: 13px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
 
   .actions {
