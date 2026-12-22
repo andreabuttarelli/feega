@@ -1,11 +1,11 @@
-import { Check, Clock, Pencil, RefreshCw, Undo2, X } from 'lucide-react-native';
+import { Check, Clock, Pencil, Undo2, X } from 'lucide-react-native';
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../../src/app-state';
 import { Column } from '../../src/layout';
 import { Feel, feel } from '../../src/haptics';
-import { Verdict } from '../../src/transport/types';
+import { Decision } from '../../../packages/swipe-model/src';
 import { color, radius, space, type } from '../../src/theme';
 import { Avatar } from '../../src/ui/Avatar';
 import { Centered } from '../../src/ui/Centered';
@@ -14,6 +14,7 @@ import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { EmptyState } from '../../src/ui/kit/States';
 import { useDeck } from '../../src/ui/DeckProvider';
 import { SwipeCard, type CardHandle } from '../../src/ui/SwipeCard';
+import { Button, ButtonLook } from '../../src/ui/Button';
 import { TweakSheet } from '../../src/ui/TweakSheet';
 
 const STACK_SHOWN = 3;
@@ -23,30 +24,17 @@ const MIN_TO_DEFER = 2;
 const ACTION_SIZE = 56;
 const PRIMARY_SIZE = 56;
 
-const UNDO_LABEL: Record<Verdict, string> = {
-  [Verdict.Accept]: 'Undo accept',
-  [Verdict.Discard]: 'Undo discard',
-  [Verdict.Tweak]: 'Undo',
-  [Verdict.Another]: 'Undo'
-};
-
 export default function Swipes() {
   const { connected } = useApp();
   const deck = useDeck();
   const card = useRef<CardHandle>(null);
-  const [tweaking, setTweaking] = useState(false);
-  const cards = deck.deck.cards;
-  const top = cards[0];
-  const total = deck.deck.done + cards.length;
-
-  const decided = (verdict: Verdict) => (verdict === Verdict.Tweak ? setTweaking(true) : deck.decide(verdict));
+  const { top, behind } = deck;
+  const { done, total } = deck.progress;
+  const decided = (decision: Decision) => deck.decide(decision);
 
   const actions = [
-    <HeaderAction key="later" label="Later" onPress={() => (feel(Feel.Select), deck.defer())}>
-      <Clock size={ICON} color={cards.length < MIN_TO_DEFER ? color.text3 : color.text} />
-    </HeaderAction>,
-    <HeaderAction key="another" label="Another" onPress={() => card.current?.fling(Verdict.Another)}>
-      <RefreshCw size={ICON} color={top ? color.text : color.text3} />
+    <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>
+      <Clock size={ICON} color={behind.length < MIN_TO_DEFER - 1 ? color.text3 : color.text} />
     </HeaderAction>
   ];
 
@@ -57,36 +45,35 @@ export default function Swipes() {
           <>
             <View style={styles.head}>
               <View style={styles.track}>
-                <View style={[styles.fill, { width: `${deck.progress * 100}%` }]} />
+                <View style={[styles.fill, { width: `${((done + 1) / total) * 100}%` }]} />
               </View>
-              <Text style={styles.count}>{deck.deck.done + 1} of {total}</Text>
+              <Text style={styles.count}>{done + 1} of {total}</Text>
             </View>
-            {deck.held ? (
-              <Pressable style={styles.undo} onPress={() => (feel(Feel.Select), deck.undo())} accessibilityRole="button" accessibilityLabel={UNDO_LABEL[deck.held.verdict]}>
+            {deck.canUndo ? (
+              <Pressable style={styles.undo} onPress={() => (feel(Feel.Select), deck.undo())} accessibilityRole="button" accessibilityLabel="Undo">
                 <Undo2 size={14} color={color.text} />
-                <Text style={styles.undoText}>{UNDO_LABEL[deck.held.verdict]}</Text>
+                <Text style={styles.undoText}>Undo</Text>
               </Pressable>
             ) : null}
             <View style={styles.stack}>
-              {cards
-                .slice(0, STACK_SHOWN)
-                .map((proposal, depth) => ({ proposal, depth }))
-                .slice(1)
+              {behind
+                .slice(0, STACK_SHOWN - 1)
+                .map((each, at) => ({ each, depth: at + 1 }))
                 .reverse()
-                .map(({ proposal, depth }) => (
-                  <View key={proposal.id} pointerEvents="none" style={[styles.behind, { top: -depth * BEHIND_LIFT_PX, left: depth * BEHIND_LIFT_PX, right: depth * BEHIND_LIFT_PX }]} />
+                .map(({ each, depth }) => (
+                  <View key={each.id} pointerEvents="none" style={[styles.behind, { top: -depth * BEHIND_LIFT_PX, left: depth * BEHIND_LIFT_PX, right: depth * BEHIND_LIFT_PX }]} />
                 ))}
-              <SwipeCard key={top.id} ref={card} proposal={top} onDecide={decided} />
+              <SwipeCard key={top.id} ref={card} card={top} proposal={deck.proposalOf(top.id)} onDecide={decided} />
             </View>
             <View style={styles.actions}>
-              <Pressable style={styles.round} onPress={() => card.current?.fling(Verdict.Discard)} accessibilityRole="button" accessibilityLabel="Discard">
+              <Pressable style={styles.round} onPress={() => card.current?.fling(Decision.No)} accessibilityRole="button" accessibilityLabel="No">
                 <X size={ICON} color={color.text} />
               </Pressable>
-              <Pressable style={styles.primary} onPress={() => card.current?.fling(Verdict.Accept)} accessibilityRole="button" accessibilityLabel="Accept">
+              <Pressable style={styles.primary} onPress={() => card.current?.fling(Decision.Yes)} accessibilityRole="button" accessibilityLabel="Yes">
                 <Check size={ICON} color={color.primaryInk} />
-                <Text style={styles.primaryText}>Apply changes</Text>
+                <Text style={styles.primaryText} numberOfLines={1}>{top.yesLabel}</Text>
               </Pressable>
-              <Pressable style={styles.round} onPress={() => card.current?.fling(Verdict.Tweak)} accessibilityRole="button" accessibilityLabel="Tweak">
+              <Pressable style={styles.round} onPress={() => card.current?.fling(Decision.Change)} accessibilityRole="button" accessibilityLabel="Change">
                 <Avatar name={top.agent} size={ACTION_SIZE - space.s3} />
               </Pressable>
             </View>
@@ -103,16 +90,20 @@ export default function Swipes() {
             <Text style={styles.troubleText}>Could not apply it: {deck.trouble}</Text>
           </Pressable>
         ) : null}
-        {tweaking && top ? (
-          <TweakSheet
-            about={top.title}
-            onClose={() => setTweaking(false)}
-            onSend={(say) => {
-              setTweaking(false);
-              deck.decide(Verdict.Tweak, say);
-            }}
-          />
+        {deck.confirming && top ? (
+          <View style={styles.confirm}>
+            <Text style={styles.confirmText}>{top.yesLabel}? This leaves your computer.</Text>
+            <View style={styles.confirmRow}>
+              <View style={styles.half}>
+                <Button label="Not now" look={ButtonLook.Secondary} onPress={deck.cancel} />
+              </View>
+              <View style={styles.half}>
+                <Button label="Yes, do it" look={ButtonLook.Primary} onPress={deck.confirm} />
+              </View>
+            </View>
+          </View>
         ) : null}
+        {deck.changing ? <TweakSheet about={deck.changing.title} onClose={deck.closeChange} onSend={deck.say} /> : null}
       </Centered>
     </Screen>
   );
@@ -123,6 +114,10 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s3 },
   track: { flex: 1, height: space.s1, overflow: 'hidden', borderRadius: radius.full, backgroundColor: color.divider },
   fill: { height: space.s1, borderRadius: radius.full, backgroundColor: color.text },
+  half: { flex: 1 },
+  confirm: { gap: space.s3, padding: space.s4, borderRadius: radius.lg, backgroundColor: color.card },
+  confirmText: type.body,
+  confirmRow: { flexDirection: 'row', gap: space.s3 },
   count: { ...type.small, color: color.text2 },
   stack: { flex: 1 },
   behind: { position: 'absolute', bottom: BEHIND_LIFT_PX, borderRadius: radius.lg, backgroundColor: color.tile },
