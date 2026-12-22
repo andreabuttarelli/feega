@@ -45,7 +45,7 @@ Phone conventions used below, so rows stay short:
 | C4 | Stop while the agent works | `AiPanel.svelte` | `ai-cancel` | Works | Same |
 | C5 | Send guard: no agent installed, choose an agent, connecting (message kept) | `sendBlock` in `ai-view.ts` | `ai-agents`, `ai-state` | Missing | Inline strip above the composer |
 | C6 | Empty chat: agent mark and three suggestion chips | `SUGGESTIONS` in `ai-view.ts` | none | Missing | Same, chips wrap |
-| C7 | Message sent while busy is queued, shown as "Sending at next step" or "Queued" | `AiPanel.svelte` queue block | `ai-queue` -> | Works | Same |
+| C7 | Message sent while busy is queued, shown as "Sending at next step" or "Queued" | `AiPanel.svelte` queue block | `ai-queue` -> | Works | Same. Never seen on a phone: Claude takes a message sent mid-turn at once, even while a request waits, so the host never queues it. Only a provider without steering queues, and none was run. Covered by unit tests |
 | C8 | Edit a queued message (Enter saves, Esc cancels) | `onQueuedKey` | `ai-queue-edit` | Missing | Tap the queued row to edit in place, Done saves |
 | C9 | Remove a queued message | queue block | `ai-queue-remove` | Works | Swipe row or the Remove button already there |
 | C10 | Plus menu "Add context" with grouped rows | `AiPanel.svelte` `ai-plus-menu` | none | Works | Seen on the simulator against a real computer, 2026-12-22. | Bottom sheet. The button exists and does nothing |

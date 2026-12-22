@@ -211,7 +211,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
           contentInsetAdjustmentBehavior="automatic"
         />
       </RowContext.Provider>
-      {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} />}
+      {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
       <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
       <BackgroundLine items={background} onOpen={(chat) => router.push(`/thread/${chat}`)} onStop={(chat) => transport.stop(chat)} />
       <Composer
