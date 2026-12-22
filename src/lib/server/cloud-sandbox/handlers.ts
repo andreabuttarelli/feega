@@ -10,6 +10,7 @@ import { isProjectId } from '$lib/server/projects/validate';
 import type { Account } from './abuse';
 import { sandboxDeps } from './deps';
 import { githubFactsOf } from './github-facts';
+import { savedViewOf } from '$lib/cloud/client/saved-view';
 import { Pull, saveRow } from './save-row';
 import { SaveOutcome } from './save-out';
 import { chosenAppOf } from './bootstrap';
@@ -24,7 +25,7 @@ const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null>
 
 type Call = Pick<CloudCall, 'userId' | 'hub'> & { sessionToken?: string };
 
-type Known = { deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
+type Known = { canEdit: boolean; deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
 
 async function known(call: Call, body: Record<string, unknown>, action: OrgAction): Promise<Known | Response> {
   const id = typeof body.project === 'string' ? body.project : '';
@@ -54,7 +55,7 @@ async function known(call: Call, body: Record<string, unknown>, action: OrgActio
     return reject('sandbox_not_configured', Http.Unavailable);
   }
 
-  return { deps, userId: user.id, user, supabase, project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo } };
+  return { canEdit: can(role, OrgAction.Edit), deps, userId: user.id, user, supabase, project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo } };
 }
 
 const accountOf = (user: Signed): Account => ({ emailConfirmed: Boolean(user.email_confirmed_at), createdAtMs: Date.parse(user.created_at ?? '') || Date.now() });
@@ -129,7 +130,13 @@ export async function appHandler(call: Call, body: Record<string, unknown>): Pro
 export async function statusHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
   const found = await known(call, body, OrgAction.View);
 
-  return found instanceof Response ? found : json(await statusOf(found.deps, { projectId: found.project.id }));
+  if (found instanceof Response) {
+    return found;
+  }
+
+  const status = await statusOf(found.deps, { projectId: found.project.id });
+
+  return json({ ...status, bar: savedViewOf(status.saved, { nowMs: found.deps.nowMs(), member: found.canEdit }) });
 }
 
 export async function activityHandler(call: Call, body: Record<string, unknown>): Promise<Response> {

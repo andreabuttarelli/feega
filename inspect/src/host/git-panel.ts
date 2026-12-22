@@ -15,7 +15,7 @@ export type GitOut = { code: number; out: string; err: string };
 
 export type GitRun = (args: string[]) => Promise<GitOut>;
 
-export type GitPanelHost = { opened: () => boolean; run: GitRun; post: (message: ViewMessage) => unknown; rows: () => EditedRow[] };
+export type GitPanelHost = { cloud?: string | null; opened: () => boolean; run: GitRun; post: (message: ViewMessage) => unknown; rows: () => EditedRow[] };
 
 type Snapshot = { view: GitView; status: GitStatus };
 
@@ -33,6 +33,7 @@ const DETACHED = 'No branch is checked out: switch to a branch to push.';
 const NO_REMOTE = 'This repository has no remote. Add one in a terminal with `git remote add origin <url>`, then push.';
 const NOTHING_TO_PUSH = 'Nothing to push.';
 const AUTH = 'Git could not sign in to the remote. Sign in to git or GitHub in a terminal (for example `gh auth login`), then try again. Feega does not store credentials.';
+const CLOUD_PUSH = 'This is a Feega Cloud machine. Saving to GitHub goes through Feega.';
 const NEEDS_PULL = 'The remote has commits you do not have. Pull, then push again.';
 const DIVERGED = 'Your branch and the remote have diverged. Feega only fast-forwards: run `git pull --rebase` in a terminal.';
 const IDENTITY = 'Git does not know who you are. Enter a name and email to save for this repository.';
@@ -70,7 +71,7 @@ const explain = (err: string) => FAILURE_TEXT[failureOf(err)] ?? reasonOf(err);
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
+export function gitPanel({ cloud = null, opened, run, post, rows }: GitPanelHost) {
   let turn: Promise<unknown> = Promise.resolve();
   let last: GitFailed | null = null;
   let said = '';
@@ -82,7 +83,7 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     return next;
   };
 
-  const empty = (state: GitState): GitView => ({ state, branch: null, upstream: null, remote: null, ahead: 0, behind: 0, feega: [], others: [], message: '', open: opened(), host: GitHost.Other });
+  const empty = (state: GitState): GitView => ({ state, branch: null, upstream: null, remote: null, ahead: 0, behind: 0, feega: [], others: [], message: '', open: opened(), host: GitHost.Other, cloud });
 
   async function snapshot(): Promise<Snapshot> {
     const none = { branch: null, upstream: null, ahead: 0, behind: 0, paths: [] };
@@ -104,7 +105,7 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     const inRepo = new Set(edited.flatMap((r) => r.files.map((f) => prefix.out.trim() + f)));
     const { feega, others } = splitFiles(parsed.paths, inRepo);
     const message = commitMessage(edited);
-    return { view: { state: GitState.Ready, branch: parsed.branch, upstream: parsed.upstream, remote, ahead: parsed.ahead, behind: parsed.behind, feega, others, message, open: opened(), host: hostOf(remote ? (remotes.get(remote) ?? '') : '') }, status: parsed };
+    return { view: { state: GitState.Ready, branch: parsed.branch, upstream: parsed.upstream, remote, ahead: parsed.ahead, behind: parsed.behind, feega, others, message, open: opened(), host: hostOf(remote ? (remotes.get(remote) ?? '') : ''), cloud }, status: parsed };
   }
 
   const show = async () => {
@@ -178,6 +179,10 @@ export function gitPanel({ opened, run, post, rows }: GitPanelHost) {
     const { view } = await snapshot();
     if (view.state !== GitState.Ready) {
       await show();
+      return;
+    }
+    if (cloud) {
+      await say(GitAction.Push, false, CLOUD_PUSH, GitFix.CloudSave);
       return;
     }
     if (!view.branch) {

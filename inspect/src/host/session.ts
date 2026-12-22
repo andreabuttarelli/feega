@@ -1412,7 +1412,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     ? pluginsSession({ host: { root: platform.plugins.root, project: root, dev: () => platform.plugins!.dev().map((folder) => resolve(root, folder)) }, post, notify: platform.notify, onInstalled: () => usage?.track(UsageKind.PluginInstalled), dry: pluginDry.ask })
     : null;
 
-  const gitChanges = gitPanel({ opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
+  const gitChanges = gitPanel({ cloud: process.env.FEEGA_CLOUD_PROJECT || null, opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
   const branchesNow = branchHost({
     branches: gitBranches({ run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), open: platform.openProject }),
     post,

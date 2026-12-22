@@ -33,7 +33,7 @@ async function copyOf(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
     return false;
   }
 
-  const previous = (await deps.saved.get(row.projectId)) ?? emptySaved(row.orgId, row.baseSha ?? '', deps.nowMs());
+  const previous = (await deps.saved.get(row.projectId)) ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs());
   await deps.saved.put(row.projectId, { ...previous, copy: { path: result.path, expiresAtMs: result.expiresAtMs } });
 
   return true;
@@ -46,11 +46,11 @@ async function tell(deps: BackstopDeps, row: SandboxRow, kind: Alert): Promise<v
   }
 
   await deps.alert(row, kind);
-  await deps.saved.put(row.projectId, { ...(previous ?? emptySaved(row.orgId, row.baseSha ?? '', deps.nowMs())), alertedAtMs: deps.nowMs() });
+  await deps.saved.put(row.projectId, { ...(previous ?? emptySaved(row.orgId, row.baseSha!, deps.nowMs())), alertedAtMs: deps.nowMs() });
 }
 
 export async function saveOrCopy(deps: BackstopDeps, row: SandboxRow): Promise<BackstopResult> {
-  if (!deps.saved) {
+  if (!deps.saved || !row.baseSha) {
     return { stop: true, how: Backstop.Off };
   }
   if (keptOf(await saveRow(deps, row, Pull.Skip))) {

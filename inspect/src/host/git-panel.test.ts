@@ -29,11 +29,11 @@ function repo(sub = '') {
   return { top, root, remote };
 }
 
-function panel(root: string, edited = ['src/Hero.svelte'], run: GitRun = nodeGit(root, ENV)) {
+function panel(root: string, edited = ['src/Hero.svelte'], run: GitRun = nodeGit(root, ENV), cloud: string | null = null) {
   const sent: ViewMessage[] = [];
   const calls: string[][] = [];
   const logged: GitRun = (args) => (calls.push(args), run(args));
-  const p = gitPanel({ opened: () => false, run: logged, post: (m) => void sent.push(m), rows: () => [{ at: `${edited[0]}:1:1`, prop: 'padding', files: edited }] });
+  const p = gitPanel({ cloud, opened: () => false, run: logged, post: (m) => void sent.push(m), rows: () => [{ at: `${edited[0]}:1:1`, prop: 'padding', files: edited }] });
   const view = () => (sent.filter((m) => m.kind === ToView.Git).at(-1) as { view: GitView }).view;
   const result = () => sent.filter((m) => m.kind === ToView.GitResult).at(-1) as Extract<ViewMessage, { kind: ToView.GitResult }>;
   return { p, view, result, calls };
@@ -515,5 +515,48 @@ describe('git panel process budget', () => {
     await Promise.all([running, ...Array.from({ length: 20 }, () => p.refresh())]);
 
     expect(calls).toHaveLength(3 * 2);
+  });
+});
+
+describe('git panel inside a cloud machine', () => {
+  const PROJECT = '33333333-3333-4333-8333-333333333333';
+
+  it('hands the project to the view so it can save through Feega', async () => {
+    const { root } = repo();
+    edit(root);
+    const { p, view } = panel(root, ['src/Hero.svelte'], nodeGit(root, ENV), PROJECT);
+    await p.refresh();
+
+    expect(view().cloud).toBe(PROJECT);
+  });
+
+  it('never runs git push: it asks the view to save through Feega', async () => {
+    const { root } = repo();
+    sh(root, 'commit', '--allow-empty', '-m', 'ahead');
+    const { p, result, calls } = panel(root, ['src/Hero.svelte'], nodeGit(root, ENV), PROJECT);
+    await p.push();
+
+    expect(calls.some((args) => args[0] === 'push')).toBe(false);
+    expect(result()).toMatchObject({ ok: false, fix: GitFix.CloudSave });
+    expect(result().text).not.toContain('gh auth login');
+  });
+
+  it('still commits locally, then asks the view to save', async () => {
+    const { root } = repo();
+    edit(root);
+    const { p, result } = panel(root, ['src/Hero.svelte'], nodeGit(root, ENV), PROJECT);
+    await p.commit('Tweak hero', GitScope.Feega, GitAfter.Push);
+
+    expect(result()).toMatchObject({ fix: GitFix.CloudSave });
+    expect(sh(root, 'log', '-1', '--format=%s')).toBe('Tweak hero');
+  });
+
+  it('pushes as before outside a cloud machine', async () => {
+    const { root } = repo();
+    sh(root, 'commit', '--allow-empty', '-m', 'ahead');
+    const { p, result } = panel(root);
+    await p.push();
+
+    expect(result()).toMatchObject({ ok: true });
   });
 });

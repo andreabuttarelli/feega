@@ -122,6 +122,20 @@ describe('the status the page reads about saving', () => {
     expect((await (await statusHandler(call, { project: PROJECT })).json()).saved).toMatchObject({ allowUrl: 'https://github.com/settings/installations/42', hasCopy: false });
   });
 
+  it('carries the bar the editor draws, with the button for an editor of the org', async () => {
+    const { deps, provider } = world();
+    const store = memorySaved();
+    deps.saved = store;
+    await openHandler(call, { project: PROJECT });
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusHandler(call, { project: PROJECT });
+    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: freshAutosave(null, NOW), ref: '', lastSha: null, held: [], lastError: 'github-not-connected' });
+
+    const body = await (await statusHandler(call, { project: PROJECT })).json();
+
+    expect(body.bar).toMatchObject({ kind: 'bar', text: "GitHub isn't connected. Your work isn't saved outside this machine.", button: { label: 'Connect GitHub' } });
+  });
+
   it('has no saved summary when saving is off', async () => {
     world();
     await openHandler(call, { project: PROJECT });

@@ -444,7 +444,8 @@ import { canvasSurface } from './canvas-surface';
   import type { AgentState } from '../agents/agent-state';
   import AgentImportAsk from './AgentImportAsk.svelte';
   import { branch, branchHeard } from './branch-state.svelte';
-  import { gitHeard } from './git-state.svelte';
+  import { git, gitHeard } from './git-state.svelte';
+  import CloudSaveBar from './CloudSaveBar.svelte';
   import { settingsHeard } from './settings-state.svelte';
   import { visualHeard } from './visual-state.svelte';
   import { beforeEdit } from './before-edit';
@@ -689,6 +690,7 @@ import { canvasSurface } from './canvas-surface';
   };
   let remoteWrite = $state<{ path: string; agent: string } | null>(null);
   let flowBroken = $state<BrokenNotice | null>(null);
+  let cloudBarPx = $state(0);
   const undoRemoteWrite = () => {
     toHost({ kind: ToHost.Undo });
     remoteWrite = null;
@@ -1246,6 +1248,7 @@ import { canvasSurface } from './canvas-surface';
   onMount(() => {
     toHost({ kind: ToHost.AiList });
     toHost({ kind: ToHost.AgentDefsList });
+    toHost({ kind: ToHost.GitRefresh });
   });
 
   function pickRailAgent(def: AgentDef) {
@@ -5209,7 +5212,8 @@ import { canvasSurface } from './canvas-surface';
   {#if seoRoute !== null}<section class="seo-bar" data-testid="seo-bar"><h3>Page SEO</h3><SeoPanel seo={seoShown} route={seoRoute} origin={url} base={url} developer={role !== Role.Client} uploads onsave={saveSeo} onupload={uploadSeoImage} onopen={(at) => toHost({ kind: ToHost.Open, at })} /></section>{:else}<p class="empty">Open a page to edit its SEO.</p>{/if}
 {/snippet}
 
-<div class="shell" class:phone style={`--row: ${rowPx}px`}>
+{#if git.view?.cloud}<CloudSaveBar project={git.view.cloud} onheight={(px) => (cloudBarPx = px)} />{/if}
+<div class="shell" class:phone style={`--row: ${rowPx}px; --cloud-bar: ${cloudBarPx}px`}>
 <ModeRail mode={active} onmode={pickSwitch} modes={!hides(Part.ModeSwitch)} pins={railPins} active={pinActive} onpin={openNavPin} onunpin={(target) => writeNav(unpinned(nav, target))} onpinmove={(dragged, onto) => writeNav(dropPin(nav, dragged, onto))}>
   {#snippet agents()}
   <AgentRail defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} current={wins.front} open={wins.visible} minimised={wins.minimised} waiting={wins.waiting} onpick={pickRailAgent} onedit={editRailAgent} onchat={chatWith} onnew={newRailAgent} onscan={scanAgents} onall={allChats} swipe={deckCards.length} swipeOpen={swipe.open} onswipe={() => (swipe.open = !swipe.open)} found={agentImport.found} ignored={agentImport.ignored} onimport={importAgents} onskipimport={ignoreAgents} onrestore={restoreAgents} onstate={setAgentState} />
@@ -5827,7 +5831,7 @@ import { canvasSurface } from './canvas-surface';
     --rail-top: 40px;
     --topbar-control-h: 28px;
     display: flex;
-    height: calc(100vh - var(--row, 0px));
+    height: calc(100vh - var(--row, 0px) - var(--cloud-bar, 0px));
   }
 
   .shell > main {
