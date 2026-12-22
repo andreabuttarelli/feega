@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyDataProposal } from '../proposals/data-apply';
+import { applyDataProposal, hashOfFile } from '../proposals/data-apply';
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import { Finding, SLOW_MS, STALE_MS, dataAgent, findingsOf, type DataAgentPorts, type ViewHealth } from './data-agent';
 import { parseDashboard } from './dashboard-spec';
@@ -126,7 +126,7 @@ describe('accepting a data proposal', () => {
     const { root, fns, config } = await projectWithApprovedFunctions();
     expect((await fns.view('posts', config)).approved).toBe(true);
 
-    const out = await applyDataProposal(root, proposal([{ path: functionsFile, content: 'export async function list() { return [1]; }\n' }]));
+    const out = await applyDataProposal(root, proposal([{ path: functionsFile, content: 'export async function list() { return [1]; }\n', base: hashOfFile(readFileSync(join(root, functionsFile), 'utf8')) }]));
 
     expect(out).toEqual({ ok: true });
     expect(readFileSync(join(root, functionsFile), 'utf8')).toContain('[1]');

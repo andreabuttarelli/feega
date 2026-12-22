@@ -11,7 +11,7 @@
   import AgentAvatar from './AgentAvatar.svelte';
   import { markdown } from './ai-markdown';
   import { Badge } from './agent-badge';
-  import { VERDICT_OF_KEY, Verdict, deferCard, filesOf, orderCards, verdictOfDrag, type DeckCard, type DeckTake } from './review-deck';
+  import { VERDICT_OF_KEY, Verdict, deferCard, filesOf, orderCards, staleNoteOf, verdictOfDrag, type DeckCard, type DeckTake } from './review-deck';
 
   type Props = { cards: DeckCard[]; base: string; variantUrl: (variant: string) => string | null; focus?: string | null; ondecide: (verdict: Verdict, take: DeckTake, card: DeckCard) => void };
 
@@ -80,6 +80,7 @@
   const noteFiles = $derived(take?.run?.files ?? []);
   const shownFiles = $derived(noteFiles.slice(0, MAX_SHOWN_FILES));
   const moreFiles = $derived(Math.max(0, noteFiles.length - MAX_SHOWN_FILES));
+  const staleNote = $derived(take ? staleNoteOf(take) : null);
   const fileCount = $derived(top ? filesOf(top) : 0);
   const fileLabel = $derived(`${fileCount} ${fileCount === 1 ? 'file' : 'files'}`);
   const progress = $derived(cards.length > 0 ? Math.min(100, ((cards.length - waiting.length + (waiting.length > 0 ? 1 : 0)) / cards.length) * 100) : 0);
@@ -92,7 +93,7 @@
   }
 
   function decide(verdict: Verdict) {
-    if (!top || !take || flung) {
+    if (!top || !take || flung || (verdict === Verdict.Accept && staleNote)) {
       return;
     }
 
@@ -236,6 +237,10 @@
                 <span>{route}</span>
                 <span aria-hidden="true">·</span>
                 <span data-testid="review-files">{fileLabel}</span>
+                {#if staleNote}
+                  <span aria-hidden="true">·</span>
+                  <span data-testid="review-stale">{staleNote}</span>
+                {/if}
                 {#if take.run?.pr}
                   <span aria-hidden="true">·</span>
                   <a href={take.run.pr.url} data-testid="review-pr">PR #{take.run.pr.number}</a>
@@ -307,7 +312,7 @@
       <button type="button" class="act circle later" title="Decide later (L)" aria-label="Decide later" data-testid="review-later" disabled={waiting.length < 2} onclick={defer}>
         <Clock size={16} />
       </button>
-      <button type="button" class="act primary" title="Accept (→)" aria-label="Accept" data-testid="review-accept" onclick={() => decide(Verdict.Accept)}>
+      <button type="button" class="act primary" title="Accept (→)" aria-label="Accept" data-testid="review-accept" disabled={Boolean(staleNote)} onclick={() => decide(Verdict.Accept)}>
         <Check size={16} />
         <span>Apply changes</span>
       </button>
@@ -814,9 +819,14 @@
     letter-spacing: -0.01em;
   }
 
-  .act.primary:hover {
+  .act.primary:hover:not(:disabled) {
     opacity: 0.92;
     transform: translateY(-1px);
+  }
+
+  .act.primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
   }
 
   .undo {

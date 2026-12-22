@@ -21,6 +21,8 @@ const firstLine = (text: string, max: number): string => {
   return line.length <= max ? line : `${line.slice(0, max).trimEnd()}…`;
 };
 
+const staleNoteOf = (shape: Row | undefined): string | null => (shape?.stale?.length ? `${shape.stale.join(', ')} changed since this was made. Choose Another version, Tweak or Discard.` : null);
+
 export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
   return {
     id: row.id,
@@ -35,7 +37,7 @@ export function cardOfProposal(row: Row, shape: Row | undefined): Proposal {
     summary: row.line,
     paths: [],
     pr: null,
-    note: null,
+    note: staleNoteOf(shape),
     state: PROPOSAL_STATE[row.state] ?? ProposalState.Ready,
     beforeUrl: '',
     afterUrl: '',

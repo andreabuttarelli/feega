@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FileKind, RunStatus, type RunView } from '../host/agent-runs/run-view';
 import { ToHost } from '../messages';
-import { deckOf, deferCard, orderCards, proposalContextOf, withdrawMessage } from './review-deck';
+import { deckOf, deferCard, orderCards, proposalContextOf, staleNoteOf, withdrawMessage } from './review-deck';
 
 const run = (id: string): RunView => ({
   id,
@@ -107,5 +107,21 @@ describe('withdrawMessage', () => {
 
   it('discards the proposal when the edit targets a proposal', () => {
     expect(withdrawMessage({ id: 'p1', isRun: false })).toEqual({ kind: ToHost.ProposalDiscard, id: 'p1' });
+  });
+});
+
+describe('staleNoteOf', () => {
+  const take = (shape: { routes: string[]; files: number; stale?: string[] }) => ({ proposal: {} as never, shape });
+
+  it('says nothing about a proposal that still fits the page', () => {
+    expect(staleNoteOf(take({ routes: ['/'], files: 1, added: 2, removed: 1 } as never))).toBeNull();
+  });
+
+  it('says the page changed since, and names the choices that exist', () => {
+    const note = staleNoteOf(take({ routes: ['/'], files: 1, stale: ['src/App.module.css'] }));
+
+    expect(note).toContain('changed since');
+    expect(note).toContain('src/App.module.css');
+    expect(note).toMatch(/Another version.*Tweak.*Discard/);
   });
 });

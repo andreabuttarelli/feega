@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { hashOfFile } from '../proposals/data-apply';
 import { ProposalState, type Proposal } from '../proposals/proposal';
 import { saveProposal } from '../proposals/proposal-store';
 import { VIEWS_DIR, dashboardStore } from './dashboard-store';
@@ -46,6 +49,8 @@ export async function updatePage(ports: PageUpdatePorts, id: string, spec: unkno
     return parsed;
   }
   const content = `${JSON.stringify(next, null, JSON_INDENT)}\n`;
+  const path = `${VIEWS_DIR}/${id}.json`;
+  const base = hashOfFile(await readFile(join(ports.root, path), 'utf8').catch(() => null));
   const proposal: Proposal = {
     id: ports.newId(),
     agent: PAGE_AGENT,
@@ -56,7 +61,7 @@ export async function updatePage(ports: PageUpdatePorts, id: string, spec: unkno
     signal: { kind: PAGE_UPDATE, fingerprint: `${id}:${hashOf(content)}` },
     state: ProposalState.Ready,
     at: ports.now(),
-    data: { finding: PAGE_UPDATE, view: id, files: [{ path: `${VIEWS_DIR}/${id}.json`, content }] }
+    data: { finding: PAGE_UPDATE, view: id, files: [{ path, content, base }] }
   };
   await saveProposal(ports.root, proposal);
 

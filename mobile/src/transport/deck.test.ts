@@ -18,6 +18,19 @@ describe('a card from a proposal row', () => {
   });
 });
 
+describe('a card whose page changed since', () => {
+  it('replaces the pictures with a note that names the choices', () => {
+    const card = cardOfProposal(row, { routes: ['/pricing'], files: 1, stale: ['src/App.module.css'] });
+
+    expect(card.note).toContain('src/App.module.css changed since');
+    expect(card.note).toMatch(/Another version.*Tweak.*Discard/);
+  });
+
+  it('has no note while the proposal still fits the page', () => {
+    expect(cardOfProposal(row, { routes: ['/'], files: 1, added: 1, removed: 1 }).note).toBeNull();
+  });
+});
+
 describe('a card from a finished agent run', () => {
   it('shows the summary, the files, the pull request and the lines of the run', () => {
     const card = cardOfRun(run());

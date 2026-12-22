@@ -7,7 +7,7 @@ export enum ProposalState {
 
 export type ProposalSignal = { kind: string; fingerprint: string };
 
-export type ProposedFile = { path: string; content: string };
+export type ProposedFile = { path: string; content: string; base?: string | null };
 
 export type DataProposal = { finding: string; view: string; files: ProposedFile[] };
 

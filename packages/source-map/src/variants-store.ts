@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
+import { mergeThreeWay } from './three-way';
 
 export const VARIANTS_DIR = join('.feega', 'variants');
 const MANIFEST = 'manifest.json';
 export const FILES_DIR = 'files';
+const BASES_DIR = 'base';
 const IGNORE = '.gitignore';
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const ID_MAX = 40;
@@ -134,12 +136,25 @@ export async function writeOverride(root: string, id: string, file: string, cont
     throw new Error(VariantError.Unknown);
   }
   if (!(clean in manifest.base)) {
-    await saveManifest(root, { ...manifest, base: { ...manifest.base, [clean]: hashOf(await read(join(root, clean))) } });
+    const began = await read(join(root, clean));
+    await saveManifest(root, { ...manifest, base: { ...manifest.base, [clean]: hashOf(began) } });
+    await keepBase(root, id, clean, began);
   }
 
   const target = join(dirOf(root, id), FILES_DIR, clean);
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, content);
+}
+
+async function keepBase(root: string, id: string, file: string, text: string | null): Promise<void> {
+  const target = join(dirOf(root, id), BASES_DIR, file);
+  if (text === null) {
+    await rm(target, { force: true });
+
+    return;
+  }
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, text);
 }
 
 export async function removeOverride(root: string, id: string, file: string): Promise<void> {
@@ -151,19 +166,64 @@ export async function discardVariant(root: string, id: string): Promise<void> {
   await listVariants(root);
 }
 
-export async function applyPlan(root: string, id: string): Promise<Plan> {
+async function baseOf(root: string, id: string, file: string, hash: string | null): Promise<string | null> {
+  const text = await read(join(dirOf(root, id), BASES_DIR, file));
+
+  return text !== null && hash !== null && hashOf(text) === hash ? text : null;
+}
+
+async function carryOnto(root: string, manifest: Manifest, file: string): Promise<boolean> {
+  const current = await read(join(root, file));
+  const began = manifest.base[file] ?? null;
+  if (hashOf(current) === began) {
+    return true;
+  }
+
+  const variant = await overrideOf(root, manifest.id, file);
+  if (current !== null && current === variant) {
+    return true;
+  }
+  const base = await baseOf(root, manifest.id, file, began);
+  if (current === null || variant === null || base === null) {
+    return false;
+  }
+
+  const merged = await mergeThreeWay(current, base, variant);
+  if (merged === null) {
+    return false;
+  }
+
+  await writeFile(join(dirOf(root, manifest.id), FILES_DIR, file), merged);
+  await keepBase(root, manifest.id, file, current);
+  manifest.base[file] = hashOf(current);
+
+  return true;
+}
+
+export async function carryVariant(root: string, id: string): Promise<string[]> {
   const manifest = await manifestOf(root, id);
   if (!manifest) {
     throw new Error(VariantError.Unknown);
   }
 
+  const before = JSON.stringify(manifest.base);
   const files = await overridesOf(root, id);
-  const current = await Promise.all(files.map((file) => read(join(root, file))));
-  const conflicts = files.filter((file, i) => hashOf(current[i]) !== (manifest.base[file] ?? null));
+  const carried = await Promise.all(files.map((file) => carryOnto(root, manifest, file)));
+  if (JSON.stringify(manifest.base) !== before) {
+    await saveManifest(root, manifest);
+  }
+
+  return files.filter((_, i) => !carried[i]);
+}
+
+export async function applyPlan(root: string, id: string): Promise<Plan> {
+  const conflicts = await carryVariant(root, id);
   if (conflicts.length) {
     return { ok: false, conflicts };
   }
 
+  const files = await overridesOf(root, id);
+  const current = await Promise.all(files.map((file) => read(join(root, file))));
   const after = await Promise.all(files.map((file) => overrideOf(root, id, file)));
 
   return { ok: true, changes: files.map((path, i) => ({ path, before: current[i] ?? '', after: after[i] ?? '' })).filter((c) => c.before !== c.after) };

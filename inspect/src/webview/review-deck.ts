@@ -68,6 +68,12 @@ export function orderCards(cards: DeckCard[], deferred: string[], focus: string 
   return [...fresh.filter(isFocused), ...fresh.filter((card) => !isFocused(card)), ...later];
 }
 
+export function staleNoteOf(take: DeckTake): string | null {
+  const files = take.shape.stale ?? [];
+
+  return files.length ? `${files.join(', ')} changed since this was made. Choose Another version, Tweak or Discard.` : null;
+}
+
 export const filesOf = (card: DeckCard): number => card.takes.reduce((most, take) => Math.max(most, take.shape.files), 0);
 
 const PROPOSAL_TITLE_MAX = 40;

@@ -129,6 +129,19 @@ describe('agent runs', () => {
     expect(existsSync(checkout.home)).toBe(false);
   });
 
+  it('carries the run onto a file the user changed in another place, instead of calling it a conflict', async () => {
+    const t = setup();
+    const checkout = (await t.runs.begin('Claude Code', 'make it rounder'))!;
+    t.runs.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), '.card {\n  border-radius: 16px;\n  color: red;\n}\n');
+    await t.runs.ended('chat-1', { summary: '', plan: [] });
+    writeFileSync(join(t.root, 'src/card.css'), '.card {\n  border-radius: 4px;\n  color: red;\n}\n.mine {\n  margin: 0;\n}\n');
+
+    await t.runs.approve('run1');
+
+    expect(readFileSync(join(t.root, 'src/card.css'), 'utf8')).toBe('.card {\n  border-radius: 16px;\n  color: red;\n}\n.mine {\n  margin: 0;\n}\n');
+  });
+
   it('titles the applied edit with the first line of the request, short', async () => {
     const t = setup();
     const checkout = (await t.runs.begin('Claude Code', `${'round every card corner '.repeat(8)}\nand the buttons`))!;

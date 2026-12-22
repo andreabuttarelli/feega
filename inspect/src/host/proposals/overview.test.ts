@@ -35,4 +35,22 @@ describe('the shape of a proposal for the deck', () => {
 
     expect(shape.p1).toMatchObject({ files: 1, added: 2, removed: 0 });
   });
+
+  it('counts only its own lines once the page has moved on in another place', async () => {
+    const { root, proposal } = await projectWith('a\nb\nc\nd\ne\nf\n', 'a\nB\nc\nd\ne\nf\n');
+    writeFileSync(join(root, HERO), 'a\nb\nc\nd\ne\nF\n');
+
+    const { shape } = await overviewOf(root, [proposal], []);
+
+    expect(shape.p1).toEqual({ routes: ['/'], files: 1, added: 1, removed: 1 });
+  });
+
+  it('says the page changed since when the same lines moved', async () => {
+    const { root, proposal } = await projectWith('a\nb\nc\n', 'a\nB\nc\n');
+    writeFileSync(join(root, HERO), 'a\nbeta\nc\n');
+
+    const { shape } = await overviewOf(root, [proposal], []);
+
+    expect(shape.p1).toEqual({ routes: ['/'], files: 1, stale: [HERO] });
+  });
 });

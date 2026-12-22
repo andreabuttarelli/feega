@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -73,6 +73,18 @@ describe('an agent updating a page', () => {
 
     expect(await applyDataProposal(root, proposal)).toEqual({ ok: true });
     expect(fileText(root)).toContain('new');
+  });
+
+  it('does not write over a page the user edited after the proposal', async () => {
+    const { root, ports } = await project(page('old'));
+    await updatePage(ports, 'q4', page('new'));
+    const [proposal] = await listProposals(root);
+    writeFileSync(join(root, '.feega/views/q4.json'), JSON.stringify(page('mine')));
+
+    const out = await applyDataProposal(root, proposal);
+
+    expect(out).toMatchObject({ ok: false });
+    expect(fileText(root)).toContain('mine');
   });
 
   it('writes a view that is not a page straight away', async () => {
