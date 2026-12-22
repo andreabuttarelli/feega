@@ -33,7 +33,7 @@ export function calmWatch({ now = () => performance.now(), failed = (error) => s
 
   function tell(to: boolean) {
     moving = to;
-    watchers.forEach((heard) => heard(to));
+    watchers.forEach((heard) => attempt(() => heard(to)));
   }
 
   function stopped() {

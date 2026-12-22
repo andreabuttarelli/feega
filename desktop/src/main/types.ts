@@ -99,6 +99,7 @@ export enum Channel {
   Views = 'views',
   Immersive = 'immersive',
   Playing = 'playing',
+  ClickHeard = 'click-heard',
   ShowView = 'show-view',
   CloseView = 'close-view',
   PickView = 'pick-view',
