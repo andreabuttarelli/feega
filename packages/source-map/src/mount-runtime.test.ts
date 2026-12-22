@@ -285,6 +285,19 @@ describe('a row of variants asked for in the address', () => {
     expect(posted.filter((message) => message.status === 'ready').length).toBe(before + 1);
   });
 
+  it('reports the row again when a variant grows after it was drawn, so its name stays inside the item', async () => {
+    const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"></div>') });
+    const watchers: Array<() => void> = [];
+    Object.assign(win, { ResizeObserver: class { constructor(notify: () => void) { watchers.push(notify); } observe() {} } });
+    start();
+    await wait(450);
+    const before = posted.filter((message) => message.status === 'ready').length;
+    watchers.forEach((notify) => notify());
+    await wait(450);
+
+    expect(posted.filter((message) => message.status === 'ready').length).toBe(before + 1);
+  });
+
   it('reports the background of the page so the editor can draw the component on it', async () => {
     const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<b></b>') });
     win.document.body.style.backgroundColor = 'rgb(11, 11, 16)';

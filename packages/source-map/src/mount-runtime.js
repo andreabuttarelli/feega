@@ -129,6 +129,15 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
     post({ status: Status.Ready, name, file, controls: lastControls, props: current.props, size: { width: Math.ceil(width) + padding, height: Math.ceil(height) + padding }, ...(backdrop && { backdrop }), ...(current.row && { cells, rev: current.row.rev }) });
   };
   const reportAfterRedraw = () => ready && win.setTimeout(reportReady, SETTLE_MS);
+  const watchRow = () => {
+    if (!current.row || !win.ResizeObserver) {
+      return;
+    }
+    const watcher = new win.ResizeObserver(reportAfterRedraw);
+    watcher.observe(container);
+    win.document.fonts?.ready.then(reportAfterRedraw);
+    return watcher;
+  };
   current.row && win.addEventListener('resize', reportAfterRedraw);
   const settle = async () => {
     if (rendersNothing(container)) {
@@ -142,6 +151,7 @@ export function runMount({ Target, name, file, props, controlsUrl, win = window,
     lastControls = await askedControls();
     ready = true;
     reportReady();
+    watchRow();
   };
   win.setTimeout(settle, SETTLE_MS);
 }
