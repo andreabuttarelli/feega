@@ -1,4 +1,6 @@
 import { json } from '@sveltejs/kit';
+import { env } from '$env/dynamic/private';
+import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
 import { bearerOf, ORG_PARAM } from '$lib/server/api/bearer-page';
 import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { storePlanActive } from '$lib/server/ai-credits/store-plan';
@@ -19,6 +21,10 @@ enum ManagedOn {
 }
 
 export const GET: RequestHandler = async ({ request, url }) => {
+  if (!aiOffered(env)) {
+    return json({ error: 'not_open' }, { status: HTTP_NOT_FOUND });
+  }
+
   const bearer = await bearerOf(request);
   if (bearer instanceof Response) {
     return bearer;
