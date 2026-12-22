@@ -3,6 +3,7 @@ import { elementRange } from './element-range';
 import type { ReadFile } from './files';
 import { indentOf, placed, reindented, type Structured } from './move-into';
 import { urlOf } from './known-values';
+import { safeSvg } from './safe-svg';
 import { hiddenOut, parentOf, repeated } from './move-node';
 import { UNTRACKED_ELEMENT } from './refusal';
 
@@ -65,7 +66,10 @@ export function lineCol(text: string, offset: number): { line: number; col: numb
 
 export const addNode = (read: ReadFile, at: LiveAt, req: AddRequest): Promise<Structured> => addMarkup(read, at, req.markup ?? markupOf(req, at.file), req.place);
 
-export async function addMarkup(read: ReadFile, at: LiveAt, markup: string, requested?: AddPlace): Promise<Structured> {
+const SVG_START = /^\s*<svg[\s>]/;
+
+export async function addMarkup(read: ReadFile, at: LiveAt, requestedMarkup: string, requested?: AddPlace): Promise<Structured> {
+  const markup = SVG_START.test(requestedMarkup) ? safeSvg(requestedMarkup) : requestedMarkup;
   const source = await read(at.file);
   if (source === null) {
     return { ok: false, reason: `${at.file}: cannot read the file` };
