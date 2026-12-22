@@ -105,3 +105,33 @@ describe('classesAt', () => {
     expect(view.element.map((c) => c.name)).toEqual([]);
   });
 });
+
+describe('classIndex facts kept on disk', () => {
+  const files = { 'src/a.css': '.card { color: red }', 'src/A.tsx': 'export const A = () => <div className="card" />;' };
+
+  it('a second opening reads no file and finds the same classes', async () => {
+    const { root } = project(files);
+    const factsFile = join(root, 'class-facts.json');
+    const first = classIndex(root, { factsFile });
+    const before = await first.snapshot();
+
+    const second = classIndex(root, { factsFile });
+    const after = await second.snapshot();
+
+    expect(second.reads()).toBe(0);
+    expect([...after.keys()]).toEqual([...before.keys()]);
+    expect(JSON.stringify([...after])).toBe(JSON.stringify([...before]));
+  });
+
+  it('reads again only the file that changed since', async () => {
+    const { root, put } = project(files);
+    const factsFile = join(root, 'class-facts.json');
+    await classIndex(root, { factsFile }).snapshot();
+    put('src/a.css', '.card { color: blue }', Date.now() / 1000 + 5);
+
+    const second = classIndex(root, { factsFile });
+    await second.snapshot();
+
+    expect(second.reads()).toBe(1);
+  });
+});

@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
 import { access, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, isAbsolute, join, posix, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { Framework, appsIn } from '@feega/dev-run/run-plan';
 import { FetchOutcome, GIT_MISSING, gitPanel, type GitRun } from './git-panel';
 import { SwitchPhase, switching } from './tree-switch';
@@ -750,7 +750,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let author: Author | undefined;
   const usagesOf = (dir: string) => usageIndex(dir, { watch: platform.watchFiles ?? fsWatch });
   let usages = usagesOf(root);
-  const classesOf = (dir: string) => classIndex(dir, { watch: platform.watchFiles ?? fsWatch });
+  const CLASS_FACTS_FILE = 'class-facts.json';
+  const classesOf = (dir: string) => classIndex(dir, { watch: platform.watchFiles ?? fsWatch, factsFile: platform.flowsCacheDir ? join(dirname(platform.flowsCacheDir), CLASS_FACTS_FILE) : undefined });
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
   const referenced = new Set<string>();

@@ -1,4 +1,4 @@
-import { stat } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { openTagEnd, offsetOf } from '@feega/live-edit/class-patch';
 import { buildIndex, entryOf, factsOf, type ClassEntry, type ClassIndex, type FileFacts } from '@feega/live-edit/class-index';
@@ -15,10 +15,37 @@ const SAFETY_TTL_MS = 5 * 60_000;
 
 type Seen = { mtime: number; facts: FileFacts };
 
-type Options = { now?: () => number; watch?: Watch };
+type Options = { now?: () => number; watch?: Watch; factsFile?: string };
 
-export function classIndex(root: string, { now = Date.now, watch }: Options = {}) {
+const FACTS_VERSION = 1;
+
+type Stored = { v: number; files: Record<string, Seen> };
+
+const isSeen = (one: unknown): one is Seen => {
+  const seen = one as Partial<Seen> | null;
+
+  return typeof seen?.mtime === 'number' && Array.isArray(seen.facts?.rules) && Array.isArray(seen.facts?.uses);
+};
+
+async function loadFacts(file: string): Promise<Map<string, Seen>> {
+  try {
+    const stored = JSON.parse(await readFile(file, 'utf8')) as Stored;
+
+    return stored.v === FACTS_VERSION ? new Map(Object.entries(stored.files).filter(([, one]) => isSeen(one))) : new Map();
+  } catch {
+    return new Map();
+  }
+}
+
+async function saveFacts(file: string, seen: Map<string, Seen>): Promise<void> {
+  const temp = `${file}.tmp`;
+  const stored: Stored = { v: FACTS_VERSION, files: Object.fromEntries(seen) };
+  await writeFile(temp, JSON.stringify(stored)).then(() => rename(temp, file)).catch(() => undefined);
+}
+
+export function classIndex(root: string, { now = Date.now, watch, factsFile }: Options = {}) {
   const seen = new Map<string, Seen>();
+  let loaded = factsFile === undefined;
   let built: Promise<ClassIndex> | null = null;
   let builtAt = 0;
   let reads = 0;
@@ -29,6 +56,11 @@ export function classIndex(root: string, { now = Date.now, watch }: Options = {}
   };
 
   async function refresh(): Promise<ClassIndex> {
+    if (!loaded) {
+      loaded = true;
+      (await loadFacts(factsFile!)).forEach((one, name) => seen.set(name, one));
+    }
+    const readsBefore = reads;
     const { sheets, sources } = await scanProject(root, Infinity);
     const names = new Set([...sheets, ...sources].map((full) => relativeOf(root, full)));
     for (const name of [...seen.keys()]) {
@@ -47,6 +79,8 @@ export function classIndex(root: string, { now = Date.now, watch }: Options = {}
         seen.set(name, { mtime, facts: factsOf(name, text) });
       })
     );
+    reads > readsBefore && factsFile && (await saveFacts(factsFile, seen));
+
     return buildIndex(new Map([...seen].map(([name, { facts }]) => [name, facts])));
   }
 
