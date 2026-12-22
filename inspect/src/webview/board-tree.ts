@@ -65,6 +65,8 @@ function innerOf(item: Item, tree: ItemTree, live: LiveRows | null): Pick<LayerN
   return { children: rows, ...STATES[tree.load], ...(tree.load === Load.Failed && { note: tree.reason }) };
 }
 
+const RENAMABLE = new Set([ItemKind.Frame, ItemKind.View]);
+
 const hasInner = (item: Item): boolean => KINDS[item.kind].inner !== Inner.None;
 
 function variantNodes(board: string, item: Item, inner: Pick<LayerNode, 'children'>): LayerNode[] {
@@ -83,7 +85,7 @@ export function boardNodes(board: { id: string; items: Item[] }, trees: Record<s
 
     const shown = item.kind === ItemKind.Component ? { ...inner, children: variantNodes(board.id, item, inner) } : inner;
 
-    return { name, tag, ...((item.kind === ItemKind.Frame || item.kind === ItemKind.Component) && { renameId: item.id }), display: 'block', direction: '', position: 'static', source: itemSource(board.id, item), component: false, count: 1, instance: 0, ...shown };
+    return { name, tag, ...((RENAMABLE.has(item.kind) || item.kind === ItemKind.Component) && { renameId: item.id }), display: 'block', direction: '', position: 'static', source: itemSource(board.id, item), component: false, count: 1, instance: 0, ...shown };
   });
 }
 

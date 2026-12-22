@@ -20,6 +20,14 @@ const keys = (nodes: LayerNode[]): string[] => nodes.flatMap((node) => [`${node.
 const POST = [item('post', ItemKind.Frame)];
 
 describe('board tree', () => {
+  it('lets a frame and an app view be renamed in the tree, not a note', () => {
+    const items = [item('f', ItemKind.Frame), item('v', ItemKind.View, 'v.json'), item('t', ItemKind.Text, 't.txt')];
+
+    const nodes = boardNodes({ id: BOARD, items }, {}, null, describeItem);
+
+    expect(nodes.map((node) => node.renameId)).toEqual([undefined, 'v', 'f']);
+  });
+
   it('lists the topmost item first and keeps native items as leaves', () => {
     const items = [item('a', ItemKind.Text, 'a.txt'), item('b', ItemKind.Doc, 'b.md')];
 

@@ -2281,3 +2281,8 @@ compare la pagina col testid dell'editor.
 ### Board e2e: read a clean board, and an edit inside a board item is not held for review
 
 **Signal:** `desktop/test/boards-component.mts` fails "the component is an item of the board" although the item is on screen: `boardOf()` read an older `.feega/boards/*` folder left in the temp project. Also: a colour changed inside a component item shows live but never reaches the source. **Cause:** `held()` in `inspect/src/host/session.ts` queued a Preview and waited for a click on edits to shared components. **Move:** the test deletes `.feega/boards` first; edits whose route is the mount page (`fromBoardItem`) skip the hold, since the item bar already says "every variant changes". Real Claude finds the editor only when the project path is the realpath (`/private/tmp`, not `/tmp`).
+
+## A toast in the page editor is invisible
+
+- **Signal**: a toast shows in Flows but never in the page editor, or cannot be clicked.
+- **Move**: the toast lives under `.backdrop` (`visibility: hidden` there). Give it `visibility: visible` and a z-index above the canvas.

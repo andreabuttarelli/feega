@@ -1,11 +1,13 @@
 import { ItemKind, type Board, type Item } from '../../../packages/boards/src/model';
 import { serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
 import { replayView, type Driver } from '../../../packages/boards/src/view-replay';
-import { BRIDGE_READY, RECORD, STEP, TREE, TREE_RESULT, type LayerNode } from '../messages';
+import type { ViewEntry } from '../host/board-views-cache';
+import { BRIDGE_READY, RECORD, STEP, TREE, TREE_RESULT, ToHost, type LayerNode } from '../messages';
+import { toHost } from './host';
 import { Load, type ItemTree } from './board-tree';
 import { setViewTree, trees } from './board-tree.svelte';
 import { OUTDATED, REPLAYING, Phase, runOf, stepOf, viewOf, viewUrlOf, type Run } from './board-view';
-import { checkpoint, writeContent } from './boards-state.svelte';
+import { boardOf, checkpoint, writeContent } from './boards-state.svelte';
 import { insideFrameOf } from './board-inside';
 import { originOfFrame, replayOnFrame, shotOf } from './canvas-shot';
 
@@ -26,6 +28,27 @@ const NO_TREE = 'The page did not answer';
 const settle = (frame: HTMLIFrameElement) => replayOnFrame(frame, { kind: 'restore', scroll: 0, inner: [] }, PROBE_TIMEOUT_MS);
 
 export const views = $state({ runs: {} as Record<string, Run>, using: null as string | null, reload: {} as Record<string, number>, stale: null as { keys: string[] } | null, drafts: {} as Record<string, ViewStep[]> });
+
+export const remembered = $state<Record<string, ViewEntry>>({});
+
+const memoryKey = (board: string, id: string) => `${board}|${id}`;
+
+export function adoptViews(board: string, entries: ViewEntry[]) {
+  for (const entry of entries) {
+    remembered[memoryKey(board, entry.id)] = entry;
+    entry.tree && !trees[board]?.[entry.id] && setViewTree(board, entry.id, { load: Load.Ready, rows: entry.tree, stamp: entry.stamp ?? '', reason: '' });
+  }
+}
+
+export const rememberedPicture = (board: string, item: Item): string | null => {
+  const entry = remembered[memoryKey(board, item.id)];
+
+  return entry?.content === item.content ? (entry.image ?? null) : null;
+};
+
+export function rememberPicture(board: string, item: Item, image: string) {
+  toHost({ kind: ToHost.BoardViewsSave, entry: { board, id: item.id, content: item.content, image } });
+}
 
 export const ownContent = new Set<string>();
 
@@ -63,6 +86,8 @@ async function readTree(board: string, id: string, frame: HTMLIFrameElement) {
   const rows = await heardTree(frame);
   const next: ItemTree = rows ? { load: Load.Ready, rows, stamp: String(Date.now()), reason: '' } : { load: Load.Failed, rows: trees[board]?.[id]?.rows ?? [], stamp: '', reason: NO_TREE };
   setViewTree(board, id, next);
+  const item = boardOf(board)?.items.find((one) => one.id === id)?.content;
+  rows && item !== undefined && toHost({ kind: ToHost.BoardViewsSave, entry: { board, id, content: item, tree: rows, stamp: next.stamp } });
 }
 
 export async function play(board: string, item: Item, frame: HTMLIFrameElement): Promise<void> {

@@ -28,6 +28,7 @@ import type { Action as SwarmAction, LivePersona, Result as SwarmResult, Turn } 
 import type { Flow, FlowImage, LoadedFlow, Note, Viewport } from './host/flow-record';
 import type { FlowLayout } from './host/flow-layout-file';
 import type { CachedSnap } from './host/flows-cache';
+import type { ViewEntry } from './host/board-views-cache';
 import type { FlowsViewState } from './webview/flows-view-state';
 import type { ExternalOffer } from './host/external-offers';
 import type { ExternalSync } from './host/external-pages';
@@ -512,6 +513,8 @@ export enum ToHost {
   ExternalShot = 'external-shot',
   FlowsCacheShow = 'flows-cache-show',
   FlowsCacheSave = 'flows-cache-save',
+  BoardViewsShow = 'board-views-show',
+  BoardViewsSave = 'board-views-save',
   Externals = 'externals',
   ExternalOffersList = 'external-offers-list',
   NotesSave = 'notes-save',
@@ -993,6 +996,7 @@ export enum ToView {
   Comments = 'comments',
   Flows = 'flows',
   FlowsCache = 'flows-cache',
+  BoardViews = 'board-views',
   Externals = 'externals',
   ExternalOffers = 'external-offers',
   Share = 'share',
@@ -1281,6 +1285,8 @@ export type HostMessage =
   | { kind: ToHost.ExternalShot; id: number; url: string; viewport: Viewport }
   | { kind: ToHost.FlowsCacheShow }
   | { kind: ToHost.FlowsCacheSave; entries: CachedSnap[] }
+  | { kind: ToHost.BoardViewsShow; board: string }
+  | { kind: ToHost.BoardViewsSave; entry: ViewEntry }
   | { kind: ToHost.Externals; urls: string[] }
   | { kind: ToHost.ExternalOffersList }
   | { kind: ToHost.NotesSave; notes: Note[] }
@@ -1522,6 +1528,7 @@ export type ViewMessage =
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
+  | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }

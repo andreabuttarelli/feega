@@ -283,7 +283,7 @@ import { canvasSurface } from './canvas-surface';
   import BoardCanvas from './BoardCanvas.svelte';
   import { ItemKind, type Item } from '../../../packages/boards/src/model';
   import { noteOf, viewName } from './board-view';
-  import { viewImage, views } from './board-view.svelte';
+  import { adoptViews, viewImage, views } from './board-view.svelte';
   import { addToBoard, boardOf, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, revealItem, saveExport, setFrameSize } from './boards-state.svelte';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
@@ -3108,6 +3108,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Flows]: (m) => (flows.show(m.flows, m.notes, m.layout, m.account), (swarmText = m.swarm), void pictures.poke()),
     [ToView.Externals]: (m) => (setExternalOrigins(m.origins), (externalOrigins = m.origins)),
     [ToView.ExternalOffers]: (m) => (externalOffers = m.offers),
+    [ToView.BoardViews]: (m) => adoptViews(m.board, m.entries),
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => heardOnboarding(m.state),

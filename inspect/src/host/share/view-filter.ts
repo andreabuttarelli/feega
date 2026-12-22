@@ -103,6 +103,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Comments]: Show.Everyone,
   [ToView.Flows]: Show.Editors,
   [ToView.FlowsCache]: Show.Editors,
+  [ToView.BoardViews]: Show.Editors,
   [ToView.Externals]: Show.Editors,
   [ToView.ExternalOffers]: Show.Editors,
   [ToView.ExternalShot]: Show.Editors,

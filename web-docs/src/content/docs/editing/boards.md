@@ -111,6 +111,7 @@ Agents work on boards through the `feega_boards` tool, with no editor needed for
 
 - `list` and `read` return the boards with every item, its position, size, author and content.
 - `create` makes a board. `add` puts a text, doc, link or image on it, at a position you choose or under the existing items. `update` changes content or position. `remove` deletes items and their files.
+- Each view's last picture and layers are kept in the project's cache outside git, so a board shows its views at once after a restart. Double-click a view's name, on the canvas or in the layers tree, to rename it.
 - `add_view` and `update_view` create and change an app view: route, device (phone, tablet, laptop, desktop), scroll in pixels or to the element with a given text, steps and name. The answer names every step that is held back because it submits a form or deletes; a step that cannot run is named in the screenshot answer.
 - `component_add` puts a component on the board with its variants. `component_set` changes its variants or width.
 - `screenshot` opens a board, or one item, in the running editor and returns a picture of it. App views are drawn as they look in the editor, in their saved state.

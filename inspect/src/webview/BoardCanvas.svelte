@@ -13,9 +13,11 @@
   import { BRIDGE_READY } from '../messages';
   import { Size } from './sizes';
   import { Phase, boxOfDevice, noteOf } from './board-view';
-  import { loadViewTrees, ownContent, painted, refreshViewTrees, reset, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
+  import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, reset, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
   import { FRAME_PRESETS, customSize, frameSource, type FrameSize } from '../../../packages/boards/src/frame';
   import { extOfImage } from '../../../packages/boards/src/kinds';
+  import { toHost } from './host';
+  import { ToHost } from '../messages';
   import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
   import type { Pick } from '../messages';
   import CanvasShell from './CanvasShell.svelte';
@@ -57,7 +59,7 @@
     [Grip.NW]: [0, 0]
   };
 
-  let shell = $state<{ focusOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean } | null>(null);
+  let shell = $state<{ focusOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; seed: (key: string, picture: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -277,6 +279,19 @@
   });
 
   $effect(() => {
+    void board.id;
+    toHost({ kind: ToHost.BoardViewsShow, board: board.id });
+  });
+
+  $effect(() => {
+    void remembered;
+    for (const tile of tiles) {
+      const picture = tile.item.kind === ItemKind.View ? rememberedPicture(board.id, tile.item) : null;
+      picture && shell?.seed(tile.key, picture);
+    }
+  });
+
+  $effect(() => {
     const touched = changed?.files.some((file) => !file.startsWith('.feega/'));
     touched && untrack(() => void refreshViewTrees(board, base));
   });
@@ -451,6 +466,7 @@
   onstatus={frameStatus}
   holdBack={holding}
   stale={views.stale}
+  onshot={(key, picture) => viewOf(key) && rememberPicture(board.id, viewOf(key)!, picture)}
   reload={views.reload}
   editing={views.using}
   pinned={views.using ? [views.using] : []}

@@ -2658,6 +2658,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ExternalShot]: async (m) => post({ kind: ToView.ExternalShot, id: m.id, shot: await shootExternal(m.url, m.viewport) }),
     [ToHost.FlowsCacheShow]: flowsNow.showCache,
     [ToHost.FlowsCacheSave]: (m) => flowsNow.saveCache(m.entries),
+    [ToHost.BoardViewsShow]: (m) => flowsNow.showViews(m.board),
+    [ToHost.BoardViewsSave]: (m) => flowsNow.saveView(m.entry),
     [ToHost.Externals]: (m) => externalsShown(m.urls),
     [ToHost.ExternalOffersList]: externalOffersShown,
     [ToHost.NotesSave]: (m) => flowsNow.saveNotes(m.notes),
