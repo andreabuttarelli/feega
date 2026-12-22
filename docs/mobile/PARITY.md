@@ -48,11 +48,11 @@ Phone conventions used below, so rows stay short:
 | C7 | Message sent while busy is queued, shown as "Sending at next step" or "Queued" | `AiPanel.svelte` queue block | `ai-queue` -> | Works | Same |
 | C8 | Edit a queued message (Enter saves, Esc cancels) | `onQueuedKey` | `ai-queue-edit` | Missing | Tap the queued row to edit in place, Done saves |
 | C9 | Remove a queued message | queue block | `ai-queue-remove` | Works | Swipe row or the Remove button already there |
-| C10 | Plus menu "Add context" with grouped rows | `AiPanel.svelte` `ai-plus-menu` | none | Missing | Bottom sheet. The button exists and does nothing |
+| C10 | Plus menu "Add context" with grouped rows | `AiPanel.svelte` `ai-plus-menu` | none | Works | Seen on the simulator against a real computer, 2026-12-22. | Bottom sheet. The button exists and does nothing |
 | C11 | Add images (max 5, 5 MB, only if the agent reads images, else hint "This agent can't read images") | `ai-images.ts`, `attachments.ts` | `ai-send` (`images`), `ai-state` (`images`) | Missing | Photo library and camera. Thumbnail strip with a remove button. Needs X5 on the relay |
-| C12 | Attach files (max 10, 20 MB, per-kind rules) | `attachments.ts` `KINDS` | `ai-send` (`files`) | Missing | Document picker, and the system Share sheet to Feega (SPEC phase 4) |
+| C12 | Attach files (max 10, 20 MB, per-kind rules) | `attachments.ts` `KINDS` | `ai-send` (`files`) | Works | Seen on the simulator against a real computer, 2026-12-22. | Document picker, and the system Share sheet to Feega (SPEC phase 4) |
 | C13 | Paste an image, drop files | `onpaste`, `ondrop`, `ai-intake.ts` | `ai-send` | Missing | "Paste" row in the plus sheet (clipboard). iPad drag and drop later |
-| C14 | Refusal notices (too big, too many, unreadable) | `admit` in `attachments.ts` | none | Missing | Red lines under the strip, same wording |
+| C14 | Refusal notices (too big, too many, unreadable) | `admit` in `attachments.ts` | none | Works | Seen on the simulator against a real computer, 2026-12-22. | Red lines under the strip, same wording |
 | C15 | Screenshot of the page | `shoot`, `capture` prop | none | Missing | Only with the editor WebView (section 4). Capture the WebView |
 | C16 | Selection chip: the selected element rides with the message, removable, re-addable | `chipView` in `ai-chip.ts`, `context` prop | `ai-send` (`context`) | Missing | Chip above the box. Filled by the editor WebView through the embedder bridge (section 4) |
 | C17 | Connectors row (connect apps, needs sign-in, team level) | `connectors.svelte`, `ConnectorsDialog.svelte`, `ConnectCard.svelte` | `connect-app`, `connected-apps` -> | Missing | Sheet with the list. Connect opens the OAuth page in the system browser |
@@ -125,7 +125,7 @@ Phone conventions used below, so rows stay short:
 
 | # | Ability | Desktop code | Host | State | Phone |
 |---|---|---|---|---|---|
-| B1 | "N agents working" line, list by kind (Subagent, Worktree run, Delegated agent, Routine, Team agent) with parent, elapsed time, status | `BackgroundIndicator.svelte`, `background-agents.ts`, `background-kinds.ts` | `ai-chats`, `subagents`, `agent-runs` ->, routines | Missing | Line above the composer, tap opens a sheet. In the Chats list the same count as a badge |
+| B1 | "N agents working" line, list by kind (Subagent, Worktree run, Delegated agent, Routine, Team agent) with parent, elapsed time, status | `BackgroundIndicator.svelte`, `background-agents.ts`, `background-kinds.ts` | `ai-chats`, `subagents`, `agent-runs` ->, routines | Works | Seen on the simulator against a real computer, 2026-12-22. | Line above the composer, tap opens a sheet. In the Chats list the same count as a badge |
 | B2 | Open a background item (its chat) | `backgroundPorts.show` | `ai-open` | Missing | Row tap pushes that chat |
 | B3 | Stop a worktree run, a delegated agent or a team agent (subagents and routines cannot be stopped) | `BACKGROUND_KINDS[...].stop` | `agent-run-reject`, `ai-cancel` (`chat`) | Missing | Stop button in the row, confirm for a run |
 | B4 | Subagent tool calls nested under their parent call | `ToolView.subagent`, `.parent` | `ai-event` tool -> | Missing | Indented rows |
