@@ -18,6 +18,10 @@ describe('the answer of the computer about a file', () => {
     expect(fileViewOf({ ok: false, path: '.env', reason: 'That file is private.' })).toEqual({ ok: false, path: '.env', reason: 'That file is private.' });
   });
 
+  it('marks a refusal that says the file is private', () => {
+    expect(fileViewOf({ ok: false, path: '.env', reason: 'That file is private.', private: true })).toEqual({ ok: false, path: '.env', reason: 'That file is private.', private: true });
+  });
+
   it('refuses a shape it does not know instead of guessing', () => {
     const view = fileViewOf({ ok: true, path: 'a.x', shape: 'script', mime: 'x', text: 'x', line: 1 });
 

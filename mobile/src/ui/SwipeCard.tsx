@@ -1,11 +1,13 @@
+import { router } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
 import { useImperativeHandle, type Ref } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { changeLine } from '../state/change-line';
 import { verdictOfDrag } from '../state/swipe';
-import { Verdict, type Proposal } from '../transport/types';
+import { CardKind, Verdict, type Proposal } from '../transport/types';
 import { MONO, color, font, radius, space } from '../theme';
 import { Avatar } from './Avatar';
 import { Pictures } from './Pictures';
@@ -117,6 +119,12 @@ export function SwipeCard({ proposal, onDecide, ref }: Props) {
                 ))}
                 {moreFiles > 0 ? <Text style={[styles.file, styles.more]}>+{moreFiles} more</Text> : null}
               </View>
+              {proposal.kind === CardKind.Run ? (
+                <Pressable style={styles.review} onPress={() => router.push({ pathname: '/run/[id]', params: { id: proposal.id } })} accessibilityRole="button" accessibilityLabel="See the changes">
+                  <Text style={styles.reviewText}>See the changes</Text>
+                  <ChevronRight size={16} color={color.text3} />
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -153,6 +161,8 @@ const styles = StyleSheet.create({
   noteBody: { color: color.text, fontSize: font.note, lineHeight: 22 },
   files: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.divider },
   file: { maxWidth: '100%', overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: color.divider, borderRadius: 6, backgroundColor: color.panel, color: color.text2, fontFamily: MONO, fontSize: font.xs },
+  review: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, borderTopWidth: 1, borderTopColor: color.divider },
+  reviewText: { color: color.text, fontSize: font.md, fontWeight: '500' },
   more: { color: color.text3, fontFamily: undefined, fontWeight: '500', borderWidth: 0 },
   stamp: { position: 'absolute', top: '40%', alignSelf: 'center', paddingHorizontal: space.s4, paddingVertical: 6, borderWidth: 2, borderRadius: radius.md, backgroundColor: 'rgba(0,0,0,0.7)' },
   stampText: { fontWeight: '700', textTransform: 'uppercase' }

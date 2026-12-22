@@ -5,7 +5,8 @@ import { firstOf, rememberFirst } from '../state/first-message';
 import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
 import { follows } from '../state/follow';
-import { backgroundOf } from '../state/background';
+import { foldSteps } from '../state/fold-steps';
+import { whereOf } from '../state/runs';
 import { attachOf, withChip, withoutChip, type Context } from '../state/context';
 import { useDraft } from '../state/draft-store';
 import { afterQueue, injected, type Pending } from '../state/pending';
@@ -15,7 +16,7 @@ import { sentText } from '../state/sent';
 import { applyEvent, withFirst } from '../state/thread';
 import { useTransport } from '../transport/context';
 import type { Choice } from '../state/new-chat';
-import { EventKind, ItemKind, type Item, type Queued, type Subagent, type Thread } from '../transport/types';
+import { EventKind, ItemKind, type Item, type Queued, type Thread } from '../transport/types';
 import { color, font, radius, space } from '../theme';
 import { AgentsSheet } from './AgentsSheet';
 import { AskCard, AskSize } from './AskCard';
@@ -28,10 +29,13 @@ import { PlusSheet } from './PlusSheet';
 import { QueueList } from './QueueList';
 import { ChangesChip } from './ChangesChip';
 import { ItemRow } from './rows/registry';
-import { picturesOfChat } from '../state/artifacts';
+import { picturesOfChat, type Artifact } from '../state/artifacts';
 import { RowContext } from './rows/env';
 import { ThreadMenu } from './ThreadMenu';
+import { PlaceLine } from './PlaceLine';
+import { Viewer } from './Viewer';
 import { useDetail } from './use-detail';
+import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
 
@@ -51,8 +55,9 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [pending, setPending] = useState<Pending[]>([]);
   const [chips, setChips] = useState<Context[]>([]);
   const [plus, setPlus] = useState(false);
-  const [subagents, setSubagents] = useState<Subagent[]>([]);
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const [viewer, setViewer] = useState<{ start: number; pictures: Artifact[] } | null>(null);
   const [draft, setDraft] = useDraft(id);
   const waiting = useRef<Queued[]>([]);
   const removed = useRef(new Set<string>());
@@ -107,10 +112,8 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const asking = items.findLast((item) => item.kind === ItemKind.Permission);
   const status = statusOf({ running: working, waiting: asking !== undefined });
 
-  useEffect(() => transport.subagents(setSubagents), [transport]);
-
   useEffect(() => {
-    if (!working || id === NEW_CHAT) {
+    if (id === NEW_CHAT) {
       return;
     }
 
@@ -119,7 +122,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     const timer = setInterval(read, THREADS_POLL_MS);
 
     return () => clearInterval(timer);
-  }, [transport, id, working]);
+  }, [transport, id]);
 
   useEffect(() => {
     if (pending.length === 0) {
@@ -141,6 +144,8 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
   useEffect(() => onStatus?.(status), [status]);
 
+  useEffect(() => (setViewer(null), setUnfolded(new Set())), [id]);
+
   useEffect(() => {
     const opening = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
     const closing = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setTyping(false));
@@ -153,11 +158,31 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     transport.answer(id, permission, option);
   };
 
-  const rows = useMemo(() => shown(foldImported(items), detail).filter((row) => row.item.kind !== ItemKind.Permission), [items, detail]);
+  const folded = useMemo(() => foldSteps(shown(foldImported(items), detail).filter((row) => row.item.kind !== ItemKind.Permission), unfolded), [items, detail, unfolded]);
+  const rows = folded.rows;
+  const pictures = useMemo(() => picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), [items]);
   const env = useMemo(
-    () => ({ chat: id, cwd: info?.cwd, pictures: picturesOfChat(items.flatMap((item) => (item.kind === ItemKind.Agent ? [item.text] : []))), detail, lastKey: String(items.length - 1), answer, retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)), openChat: (chat: string) => router.push(`/thread/${chat}`) }),
-    [detail, items, transport, id]
+    () => ({
+      chat: id,
+      cwd: info?.cwd,
+      pictures,
+      detail,
+      lastKey: String(items.length - 1),
+      answer,
+      retry: () => (setItems((current) => applyEvent(current, { kind: EventKind.Retried })), transport.retry(id)),
+      openChat: (chat: string) => router.push(`/thread/${chat}`),
+      steps: folded.steps,
+      opened: unfolded,
+      toggleSteps: (key: string) => setUnfolded((current) => (current.has(key) ? new Set([...current].filter((one) => one !== key)) : new Set([...current, key]))),
+      openViewer: (start: number) => setViewer({ start, pictures })
+    }),
+    [detail, items, transport, id, pictures, folded.steps, unfolded]
   );
+
+  const work = useWork(threads, id);
+  const where = whereOf(id, work.runs);
+
+  const act = useWorkActions();
 
   const send = (text: string) => {
     const attach = attachOf(chips);
@@ -184,7 +209,6 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   };
 
   const waitingRows = [...rowsOf(queue), ...pending.map((one) => ({ id: one.local, text: one.text, when: SENDING, locked: true }))];
-  const background = backgroundOf(id, subagents, threads);
 
   return (
     <View ref={screen} style={styles.screen} onLayout={() => screen.current?.measureInWindow((_x: number, y: number) => setTop(y))}>
@@ -215,7 +239,8 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       </RowContext.Provider>
       {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
       <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
-      <BackgroundLine items={background} onOpen={(chat) => router.push(`/thread/${chat}`)} onStop={(chat) => transport.stop(chat)} />
+      <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
+      {id !== NEW_CHAT && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
       <Composer
         value={draft}
         onChange={setDraft}
@@ -239,6 +264,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       />
     )}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
+    {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}
     </View>
   );
 }

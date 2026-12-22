@@ -1,3 +1,4 @@
+import type { Run } from '../state/runs';
 import { Route, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 const NOT_CONNECTED = 'Connect a computer first.';
@@ -47,6 +48,18 @@ export class EmptyTransport implements Transport {
 
   subagents(_onChange: (rows: Subagent[]) => void): Unsubscribe {
     return () => undefined;
+  }
+
+  runs(_onChange: (rows: Run[]) => void): Unsubscribe {
+    return () => undefined;
+  }
+
+  async applyRun(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  async discardRun(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
   }
 
   async files(): Promise<string[]> {

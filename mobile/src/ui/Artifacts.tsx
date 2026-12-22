@@ -11,7 +11,6 @@ import { SafeFrame } from './SafeFrame';
 import { Sheet, SheetSize } from './Sheet';
 import { useRow } from './rows/env';
 import { Load, useFile } from './use-file';
-import { Viewer } from './Viewer';
 
 const THUMB = 88;
 const THUMB_MAX = 6;
@@ -118,8 +117,7 @@ function PageCard({ chat, one }: { chat: string; one: Artifact }) {
 }
 
 export function Artifacts({ text }: { text: string }) {
-  const { chat, pictures } = useRow();
-  const [viewing, setViewing] = useState<number | null>(null);
+  const { chat, pictures, openViewer } = useRow();
   const found = useMemo(() => artifactsOf(text), [text]);
 
   if (chat === '' || found.length === 0) {
@@ -134,14 +132,13 @@ export function Artifacts({ text }: { text: string }) {
       {shown.length > 0 && (
         <View style={styles.row} accessibilityLabel="Pictures">
           {shown.slice(0, THUMB_MAX).map((one) => (
-            <Thumb key={one.path} chat={chat} one={one} open={() => setViewing(Math.max(0, pictures.findIndex((each) => each.path === one.path)))} />
+            <Thumb key={one.path} chat={chat} one={one} open={() => openViewer(Math.max(0, pictures.findIndex((each) => each.path === one.path)))} />
           ))}
           {extra > 0 && <Text style={styles.more}>{`+${extra}`}</Text>}
         </View>
       )}
       {found.filter((one) => one.kind === ArtifactKind.Note).map((one) => <NoteCard key={one.path} chat={chat} one={one} />)}
       {found.filter((one) => one.kind === ArtifactKind.Page).map((one) => <PageCard key={one.path} chat={chat} one={one} />)}
-      {viewing !== null && pictures.length > 0 && <Viewer chat={chat} pictures={pictures} start={viewing} onClose={() => setViewing(null)} />}
     </View>
   );
 }

@@ -1,3 +1,4 @@
+import type { Run } from '../state/runs';
 import { Look, pageUrl } from './fixture-pages';
 import {
   AgentState,
@@ -376,6 +377,28 @@ export class FixtureTransport implements Transport {
   private update(threadId: string, change: Partial<ChatSetup>): void {
     this.setups.set(threadId, { ...this.setupOf(threadId), ...change });
     this.setuppers.get(threadId)?.forEach((listen) => listen(change));
+  }
+
+  private sampleRuns: Run[] = [];
+
+  private runWatchers = new Set<(rows: Run[]) => void>();
+
+  runs(onChange: (rows: Run[]) => void): Unsubscribe {
+    this.runWatchers.add(onChange);
+    onChange(this.sampleRuns);
+
+    return () => {
+      this.runWatchers.delete(onChange);
+    };
+  }
+
+  async applyRun(runId: string): Promise<void> {
+    this.sampleRuns = this.sampleRuns.filter((run) => run.id !== runId);
+    this.runWatchers.forEach((watch) => watch(this.sampleRuns));
+  }
+
+  async discardRun(runId: string): Promise<void> {
+    return this.applyRun(runId);
   }
 
   async proposals(): Promise<Proposal[]> {

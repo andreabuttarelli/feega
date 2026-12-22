@@ -43,15 +43,19 @@ export function FileSheet({ at, onClose }: { at: FileAt; onClose: () => void }) 
       {loaded.load === Load.Failed && (
         <View style={styles.refusal} accessibilityRole="alert">
           <Text style={styles.reason}>{loaded.reason}</Text>
-          <Pressable style={styles.button} onPress={retry} accessibilityRole="button" accessibilityLabel="Try again">
-            <Text style={styles.buttonText}>Try again</Text>
-          </Pressable>
+          {!loaded.private && (
+            <Pressable style={styles.button} onPress={retry} accessibilityRole="button" accessibilityLabel="Try again">
+              <Text style={styles.buttonText}>Try again</Text>
+            </Pressable>
+          )}
         </View>
       )}
       {loaded.load === Load.Shown && <Lines text={loaded.view.data} line={line} />}
-      <Pressable style={styles.button} onPress={() => transport.showOnComputer(chat, at.path, line)} accessibilityRole="button" accessibilityLabel="Show on computer">
-        <Text style={styles.buttonText}>Show on computer</Text>
-      </Pressable>
+      {!(loaded.load === Load.Failed && loaded.private) && (
+        <Pressable style={styles.button} onPress={() => transport.showOnComputer(chat, at.path, line)} accessibilityRole="button" accessibilityLabel="Show on computer">
+          <Text style={styles.buttonText}>Show on computer</Text>
+        </Pressable>
+      )}
     </Sheet>
   );
 }

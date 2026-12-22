@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CardKind, ProposalState, Verdict, type Proposal } from '../transport/types';
-import { count, decide, defer, emptyDeck, failed, loaded, progress, settleHeld, undo, type Deck } from './deck';
+import { count, decide, defer, emptyDeck, failed, loaded, progress, settleHeld, show, undo, type Deck } from './deck';
 
 const card = (id: string, over: Partial<Proposal> = {}): Proposal => ({ id, kind: CardKind.Proposal, chat: null, files: 1, added: 1, removed: 0, agent: 'Designer', title: id, route: '/', summary: id, paths: [], pr: null, note: null, state: ProposalState.Ready, beforeUrl: '', afterUrl: '', project: 'site', ...over });
 
@@ -139,5 +139,25 @@ describe('progress', () => {
 
   it('is empty on an empty deck', () => {
     expect(progress(emptyDeck)).toBe(0);
+  });
+});
+
+describe('showing one card first', () => {
+  it('moves the card to the top and keeps the order of the others', () => {
+    expect(show(deckOf('a', 'b', 'c'), 'c').cards.map((one) => one.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('leaves the deck as it is for a card that is not in it', () => {
+    const deck = deckOf('a', 'b');
+
+    expect(show(deck, 'zzz')).toBe(deck);
+  });
+});
+
+describe('a card shown first stays first when the deck loads again', () => {
+  it('keeps it on top through a refresh', () => {
+    const shownFirst = show(deckOf('a', 'b', 'c'), 'c');
+
+    expect(ids(loaded(shownFirst, ['a', 'b', 'c'].map((id) => card(id)), null))).toEqual(['c', 'a', 'b']);
   });
 });

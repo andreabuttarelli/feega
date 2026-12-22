@@ -9,7 +9,7 @@ export enum Load {
   Failed = 'failed'
 }
 
-export type Loaded = { load: Load.Loading } | { load: Load.Shown; view: Extract<FileView, { ok: true }> } | { load: Load.Failed; reason: string };
+export type Loaded = { load: Load.Loading } | { load: Load.Shown; view: Extract<FileView, { ok: true }> } | { load: Load.Failed; reason: string; private: boolean };
 
 export function useFile(chat: string, path: string, line?: number): { loaded: Loaded; retry: () => void } {
   const transport = useTransport();
@@ -20,8 +20,8 @@ export function useFile(chat: string, path: string, line?: number): { loaded: Lo
     let current = true;
     setLoaded({ load: Load.Loading });
     files.get(chat, path, () => transport.file(chat, path, line)).then(
-      (view) => current && setLoaded(view.ok ? { load: Load.Shown, view } : { load: Load.Failed, reason: view.reason }),
-      (error: Error) => current && setLoaded({ load: Load.Failed, reason: error.message })
+      (view) => current && setLoaded(view.ok ? { load: Load.Shown, view } : { load: Load.Failed, reason: view.reason, private: view.private === true }),
+      (error: Error) => current && setLoaded({ load: Load.Failed, reason: error.message, private: false })
     );
 
     return () => {

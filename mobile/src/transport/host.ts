@@ -1,3 +1,4 @@
+import { Outcome, runsOfWire, settledOf, type Run, type Settled } from '../state/runs';
 import { cardOfProposal, cardOfRun, messagesFor, reviewableRuns } from './deck';
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
@@ -33,6 +34,15 @@ const REFUSED_AS: Record<string, string> = {
 };
 
 const RUNS_WAIT_MS = 4000;
+const RUN_WAIT_MS = 30_000;
+const PRIVATE = 'private';
+const PRIVATE_REASON = 'That file is private. Feega does not show keys or settings files.';
+
+class PrivateFile extends Error {
+  constructor() {
+    super(PRIVATE_REASON);
+  }
+}
 const ACCEPT_WAIT_MS = 30_000;
 const PICTURES_WAIT_MS = 60_000;
 const NOT_IN_DECK = 'That card is not in the deck.';
@@ -151,7 +161,7 @@ const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
 export class HostTransport implements Transport {
   private fileCount = 0;
   private lost = false;
-  private pending = new Map<() => void, string[]>();
+  private pending = new Map<(why?: string) => void, string[]>();
   private refusals = new Set<(of: string) => void>();
 
   constructor(
@@ -164,7 +174,7 @@ export class HostTransport implements Transport {
       [...this.pending.keys()].forEach((fail) => fail());
     });
 
-    link.listen((message) => message.kind === REFUSED && this.refused(String(message.of), message.cid));
+    link.listen((message) => message.kind === REFUSED && this.refused(String(message.of), message.cid, message.why));
 
     if (link.acks && outbox) {
       link.listen((message) => message.kind === 'phone-ack' && outbox.ack(String(message.cid)));
@@ -176,9 +186,9 @@ export class HostTransport implements Transport {
     return this.link.closed(handle);
   }
 
-  private refused(of: string, cid: unknown): void {
+  private refused(of: string, cid: unknown, why?: unknown): void {
     typeof cid === 'string' && this.outbox?.ack(cid);
-    [...this.pending].filter(([, kinds]) => kinds.includes(of)).forEach(([fail]) => fail());
+    [...this.pending].filter(([, kinds]) => kinds.includes(of)).forEach(([fail]) => fail(why === PRIVATE ? PRIVATE : undefined));
     this.refusals.forEach((tell) => tell(of));
   }
 
@@ -194,7 +204,7 @@ export class HostTransport implements Transport {
       }
 
       const sent = [request].flat();
-      const fail = () => (stop(), this.pending.delete(fail), reject(new Error(this.lost ? LINK_LOST : REFUSED_AS[sent[0].kind] ?? REFUSED_FALLBACK)));
+      const fail = (why?: string) => (stop(), this.pending.delete(fail), reject(why === PRIVATE ? new PrivateFile() : new Error(this.lost ? LINK_LOST : REFUSED_AS[sent[0].kind] ?? REFUSED_FALLBACK)));
       const stop = this.link.listen((message) => {
         const value = answer(message);
         if (value === undefined) {
@@ -423,6 +433,14 @@ export class HostTransport implements Transport {
     }
 
     const card = known ?? cardOfProposal({ id: proposalId, agent: '', project: '', route: '', line: '', state: 'ready' }, undefined);
+    if (card.kind === CardKind.Run && verdict === Verdict.Accept) {
+      return this.applyRun(card.id);
+    }
+
+    if (card.kind === CardKind.Run && verdict === Verdict.Discard) {
+      return this.discardRun(card.id);
+    }
+
     const accepting = verdict === Verdict.Accept && card.kind === CardKind.Proposal;
     const settled: Promise<Wire> | null = accepting ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
     messagesFor(card, verdict, say).forEach((message) => this.link.send(message));
@@ -436,7 +454,52 @@ export class HostTransport implements Transport {
   file(threadId: string, path: string, line?: number): Promise<FileView> {
     const rid = `f${(this.fileCount += 1)}`;
 
-    return this.ask({ kind: 'phone-file', chat: threadId, path, line, rid }, (message) => (message.kind === 'phone-file-data' && message.rid === rid ? fileViewOf(message) : undefined));
+    return this.ask({ kind: 'phone-file', chat: threadId, path, line, rid }, (message) => (message.kind === 'phone-file-data' && message.rid === rid ? fileViewOf(message) : undefined)).catch((error: Error) => {
+      if (error instanceof PrivateFile) {
+        return { ok: false, path, reason: PRIVATE_REASON, private: true };
+      }
+
+      throw error;
+    });
+  }
+
+  runs(onChange: (rows: Run[]) => void): Unsubscribe {
+    const stop = this.link.listen((message) => message.kind === 'agent-runs' && onChange(runsOfWire(message.runs ?? [])));
+    this.link.send({ kind: 'ai-list' });
+
+    return stop;
+  }
+
+  private waitForRun(id: string, done: (settled: Settled) => string | null | undefined): Promise<void> {
+    return this.waitFor<string | null>(
+      (message) => {
+        if (message.kind !== 'agent-runs') {
+          return undefined;
+        }
+
+        return done(settledOf(runsOfWire(message.runs ?? []), id));
+      },
+      RUN_WAIT_MS,
+      () => NO_ANSWER
+    ).then((reason) => {
+      if (reason) {
+        throw new Error(reason);
+      }
+    });
+  }
+
+  applyRun(runId: string): Promise<void> {
+    const settled = this.waitForRun(runId, (now) => (now.outcome === Outcome.Waiting ? undefined : now.outcome === Outcome.Refused ? now.reason : null));
+    this.link.send({ kind: 'agent-run-approve', id: runId });
+
+    return settled;
+  }
+
+  discardRun(runId: string): Promise<void> {
+    const settled = this.waitForRun(runId, (now) => (now.outcome === Outcome.Applied ? null : undefined));
+    this.link.send({ kind: 'agent-run-reject', id: runId });
+
+    return settled;
   }
 
   async showOnComputer(threadId: string, path: string, line?: number): Promise<void> {

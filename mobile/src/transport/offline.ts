@@ -1,4 +1,5 @@
 import type { Outbox } from './outbox';
+import type { Run } from '../state/runs';
 import { Route, type Attach, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type SnapshotStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
@@ -140,6 +141,18 @@ export class OfflineTransport implements Transport {
 
   subagents(_onChange: (rows: Subagent[]) => void): Unsubscribe {
     return () => undefined;
+  }
+
+  runs(_onChange: (rows: Run[]) => void): Unsubscribe {
+    return () => undefined;
+  }
+
+  async applyRun(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async discardRun(): Promise<void> {
+    throw new Error(UNREACHABLE);
   }
 
   async files(): Promise<string[]> {

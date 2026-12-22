@@ -32,7 +32,7 @@ export type Shrink = (file: string, budget: number) => Promise<Shrunk | null>;
 
 export type PhoneFileReply =
   | { rid: string; ok: true; path: string; shape: FileShape; mime: string; data?: string; text?: string; line: number }
-  | { rid: string; ok: false; path: string; reason: string };
+  | { rid: string; ok: false; path: string; reason: string; private?: true };
 
 const REASONS = {
   outside: 'That file is not in the project.',
@@ -46,7 +46,7 @@ const REASONS = {
 
 const TEXT_SHAPE: Partial<Record<FileKind, FileShape>> = { [FileKind.Markdown]: FileShape.Note, [FileKind.Html]: FileShape.Page };
 
-const refused = (ask: PhoneFileAsk, path: string, reason: string): PhoneFileReply => ({ rid: ask.rid, ok: false, path, reason });
+const refused = (ask: PhoneFileAsk, path: string, reason: string): PhoneFileReply => ({ rid: ask.rid, ok: false, path, reason, ...(reason === REASONS.private ? { private: true as const } : {}) });
 
 const fits = (reply: PhoneFileReply): boolean => JSON.stringify(reply).length < PHONE_MESSAGE_BYTES;
 

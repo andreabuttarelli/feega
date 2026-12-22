@@ -126,8 +126,8 @@ Phone conventions used below, so rows stay short:
 | # | Ability | Desktop code | Host | State | Phone |
 |---|---|---|---|---|---|
 | B1 | "N agents working" line, list by kind (Subagent, Worktree run, Delegated agent, Routine, Team agent) with parent, elapsed time, status | `BackgroundIndicator.svelte`, `background-agents.ts`, `background-kinds.ts` | `ai-chats`, `subagents`, `agent-runs` ->, routines | Works | Seen on the simulator against a real computer, 2026-12-22. | Line above the composer, tap opens a sheet. In the Chats list the same count as a badge |
-| B2 | Open a background item (its chat) | `backgroundPorts.show` | `ai-open` | Missing | Row tap pushes that chat |
-| B3 | Stop a worktree run, a delegated agent or a team agent (subagents and routines cannot be stopped) | `BACKGROUND_KINDS[...].stop` | `agent-run-reject`, `ai-cancel` (`chat`) | Missing | Stop button in the row, confirm for a run |
+| B2 | Open a background item (its chat) | `backgroundPorts.show` | `ai-open` | Done | Row tap pushes that chat |
+| B3 | Stop a worktree run, a delegated agent or a team agent (subagents and routines cannot be stopped) | `BACKGROUND_KINDS[...].stop` | `agent-run-reject`, `ai-cancel` (`chat`) | Done (run Stop seen; delegate Stop not seen) | Stop button in the row, confirm for a run |
 | B4 | Subagent tool calls nested under their parent call | `ToolView.subagent`, `.parent` | `ai-event` tool -> | Missing | Indented rows |
 | B5 | Delegated chats are hidden from the main list and reachable from the parent | `ChatRow.parent`, `projectRows` | `ai-chats` -> | Done | Seen on the simulator: delegated chat hidden from the list, shown when searching |
 
@@ -165,11 +165,11 @@ Phone conventions used below, so rows stay short:
 
 | # | Ability | Desktop code | Host | State | Phone |
 |---|---|---|---|---|---|
-| W1 | Footer says where the agent works: "main checkout" or "worktree ab12", branch, state dot | `ChatFooter.svelte`, `chat-worktree.ts` | `agent-runs` ->, `git-branches` -> | Missing | Same line under the composer |
+| W1 | Footer says where the agent works: "main checkout" or "worktree ab12", branch, state dot | `ChatFooter.svelte`, `chat-worktree.ts` | `agent-runs` ->, `git-branches` -> | Done | Same line under the composer |
 | W2 | Follow: switch the editor to that worktree | `agent-run-enter`, `tree-switch` -> | `agent-run-enter`, `agent-run-leave` | Missing | This changes the checkout on the computer. Label it "Show on computer" and confirm. On the phone itself "Preview" is the useful verb |
-| W3 | Stop and discard the run, with a confirm | `onstop` | `agent-run-reject` | Missing | Button in the footer sheet, confirm |
-| W4 | Run banner: Follow, Back to main checkout, Apply | `RunBanner.svelte` | `agent-run-enter`, `-leave`, `-approve` | Missing | Card above the composer, same three actions |
-| W5 | "Review in Swipe" link on a run line | `runLine`, `swipe.open` | `agent-runs` -> | Missing | Link opens the Swipes tab on that card |
+| W3 | Stop and discard the run, with a confirm | `onstop` | `agent-run-reject` | Done | Button in the footer sheet, confirm |
+| W4 | Run banner: Follow, Back to main checkout, Apply | `RunBanner.svelte` | `agent-run-enter`, `-leave`, `-approve` | Done (Apply and conflict reason seen) | Card above the composer, same three actions |
+| W5 | "Review in Swipe" link on a run line | `runLine`, `swipe.open` | `agent-runs` -> | Done | Link opens the Swipes tab on that card |
 | W6 | Branches and worktrees panel: rows with running dot, review badge, PR link, compare, closed ones | `WorktreePanel.svelte` | `trees` ->, `tree-open`, `tree-compare`, `tree-merge`, `tree-discard` | Missing | Screen "Worktrees", rows tappable. Merge and discard behind confirm |
 | W7 | Start an agent task in its own worktree | `start()` in `WorktreePanel.svelte` | `tree-task` (`prompt`, `agent`) | Missing | "New agent task" sheet, prompt box and agent picker |
 | W8 | Branch menu: switch, create, commit list, check out a commit | `BranchMenu.svelte` | `git-switch`, `git-branch-new`, `git-checkout-commit` | Missing | Read-only branch name in the footer. Writes are in section 3 |
@@ -179,7 +179,7 @@ Phone conventions used below, so rows stay short:
 | # | Ability | Desktop code | Host | State | Phone |
 |---|---|---|---|---|---|
 | S1 | Deck of proposals with agent, line, route, file count, PR link | `ReviewDeck.svelte`, `review-deck.ts` | Works | Partly | Seen on iPhone simulator: deck-04-card |
-| S2 | Run cards: a worktree run waiting for review appears in the deck with its summary, files (8, then "+n more") and PR | `deckOf`, `reviewableRuns`, `run-card.ts` | `agent-runs` -> | Missing | Same card |
+| S2 | Run cards: a worktree run waiting for review appears in the deck with its summary, files (8, then "+n more") and PR | `deckOf`, `reviewableRuns`, `run-card.ts` | `agent-runs` -> | Done | Same card |
 | S3 | Before and after of the page, route pager, hold to see before | `ReviewDeck.svelte` iframes | Works | Missing | Seen, both pictures: deck-04-card |
 | S4 | Accept (right, button, `ArrowRight`) | `ondecide` in `App.svelte` | Works | Partly | Seen, file changed: deck-05-accepted-undo |
 | S5 | Discard (left); on a card with several takes, discards all of them | `reviewed` in `App.svelte` | Works | Partly | Seen: deck-08-discard-chip |

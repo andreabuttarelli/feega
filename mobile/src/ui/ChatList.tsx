@@ -13,6 +13,7 @@ import { color, face, font, radius, space } from '../theme';
 import { useTransport } from '../transport/context';
 import type { Thread } from '../transport/types';
 import { Avatar } from './Avatar';
+import { BackgroundLine } from './BackgroundLine';
 import { ChatMenuSheet, DeleteSheet, RenameSheet } from './ChatSheets';
 import { ConnectPrompt } from './ConnectPrompt';
 import { ImportSheet } from './ImportSheet';
@@ -20,6 +21,7 @@ import { StatusBanner } from './StatusBanner';
 import { SwipeRow } from './SwipeRow';
 import { useRoster } from './use-crew';
 import { useSeen } from './use-seen';
+import { useWork, useWorkActions } from './use-work';
 
 const SEARCH_MAX_SCALE = 1.2;
 const LIST_POLL_MS = 4000;
@@ -41,6 +43,8 @@ export function ChatList({ selected, onPick }: Props) {
   const [importing, setImporting] = useState(false);
   const { roster } = useRoster();
   const seen = useSeen(all);
+  const work = useWork(all, null);
+  const act = useWorkActions();
 
   const read = useCallback(() => transport.listThreads().then(setAll, () => undefined), [transport]);
 
@@ -113,6 +117,7 @@ export function ChatList({ selected, onPick }: Props) {
           <>
             <StatusBanner />
             {search}
+            <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
           </>
         }
         ListEmptyComponent={

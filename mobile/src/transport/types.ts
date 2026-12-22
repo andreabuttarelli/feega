@@ -1,3 +1,5 @@
+import type { Run } from '../state/runs';
+
 export enum Route {
   Host = 'host',
   Cloud = 'cloud'
@@ -112,7 +114,7 @@ export enum FileShape {
   Text = 'text'
 }
 
-export type FileView = { ok: true; path: string; shape: FileShape; mime: string; data: string; line: number } | { ok: false; path: string; reason: string };
+export type FileView = { ok: true; path: string; shape: FileShape; mime: string; data: string; line: number } | { ok: false; path: string; reason: string; private?: true };
 
 export type Item =
   | { kind: ItemKind.User; text: string; context?: string | null; imported?: true }
@@ -202,6 +204,8 @@ export type Session = { source: SessionSource; id: string; title: string; at: nu
 
 export type Unsubscribe = () => void;
 
+export type { Run } from '../state/runs';
+
 export interface Transport {
   readonly route: Route;
   listThreads(): Promise<Thread[]>;
@@ -219,6 +223,9 @@ export interface Transport {
   unqueue(threadId: string, queuedId: string): Promise<void>;
   editQueued(threadId: string, queuedId: string, text: string): Promise<void>;
   subagents(onChange: (rows: Subagent[]) => void): Unsubscribe;
+  runs(onChange: (rows: Run[]) => void): Unsubscribe;
+  applyRun(runId: string): Promise<void>;
+  discardRun(runId: string): Promise<void>;
   files(query: string): Promise<string[]>;
   boards(): Promise<BoardRef[]>;
   sessions(): Promise<Session[]>;

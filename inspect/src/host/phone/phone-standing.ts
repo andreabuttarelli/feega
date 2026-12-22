@@ -134,6 +134,51 @@ const policy: Said = (message) => (isOneOf(Policy, message.policy) ? pick(messag
 
 const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentState, message.state) ? pick(message, ['kind', 'slug', 'state']) : null);
 
+const MAX_RUN_FILES = 30;
+const MAX_DIFF_LINES = 200;
+const MAX_RUN_LINES = 2500;
+const MAX_LINE_TEXT = 300;
+const MAX_RUN_TEXT = 4000;
+const MAX_PLAN = 30;
+const RUN_FIELDS = ['id', 'chat', 'agent', 'branch', 'status', 'conflicts', 'note', 'pr'];
+
+type Hunk = { lines: Wire[] };
+
+type Budget = { lines: number };
+
+const asRows = (value: unknown): Wire[] => (Array.isArray(value) ? (value as Wire[]) : []);
+
+const shortLine = (line: Wire): Wire => ({ ...pick(line, ['kind', 'old', 'now']), text: String(line.text ?? '').slice(0, MAX_LINE_TEXT) });
+
+const cutDiff = (diff: Wire, budget: Budget): Wire => {
+  const room = Math.max(0, Math.min(MAX_DIFF_LINES, budget.lines));
+  const all = asRows(diff.hunks).flatMap((hunk) => asRows(hunk.lines));
+  const kept = all.slice(0, room).map(shortLine);
+  budget.lines -= kept.length;
+
+  return { ...pick(diff, ['path', 'added', 'removed']), hunks: [{ lines: kept } as Hunk], ...(kept.length < all.length || diff.truncated === true ? { truncated: true } : {}) };
+};
+
+const runFile = (file: Wire, budget: Budget): Wire => {
+  const readable = isText(file.path) && !protectedPath(file.path, Access.Read) && typeof file.diff === 'object' && file.diff !== null;
+
+  return { ...pick(file, ['path', 'kind']), diff: readable ? cutDiff(file.diff as Wire, budget) : null };
+};
+
+const runOf = (run: Wire, budget: Budget): Wire => ({
+  ...pick(run, RUN_FIELDS),
+  prompt: String(run.prompt ?? '').slice(0, MAX_RUN_TEXT),
+  summary: String(run.summary ?? '').slice(0, MAX_RUN_TEXT),
+  plan: asRows(run.plan).slice(0, MAX_PLAN),
+  files: asRows(run.files).slice(0, MAX_RUN_FILES).map((file) => runFile(file, budget))
+});
+
+const runs: Heard = (message) => {
+  const budget: Budget = { lines: MAX_RUN_LINES };
+
+  return { kind: message.kind, runs: asRows(message.runs).map((run) => runOf(run, budget)) };
+};
+
 const SAYS: Record<PhoneSet, Record<string, Said>> = {
   [PhoneSet.Chats]: {
     'ai-list': passing,
@@ -201,7 +246,7 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     proposals: whole,
     'proposal-picture': whole,
     'phone-file-data': whole,
-    'agent-runs': whole,
+    'agent-runs': runs,
     settings: readable
   },
   [PhoneSet.Editor]: {}
@@ -218,6 +263,10 @@ const ruleOf = <Rule>(table: Record<PhoneSet, Record<string, Rule>>, kind: unkno
 
   return set && table[set][kind];
 };
+
+const NAMES_FILE = ['phone-file', 'phone-show'];
+
+export const refusalReason = (message: Wire): 'private' | undefined => (NAMES_FILE.includes(String(message.kind)) && isText(message.path) && protectedPath(message.path, Access.Read) ? 'private' : undefined);
 
 export const phoneMaySay = (kind: unknown): boolean => ruleOf(SAYS, kind) !== undefined;
 

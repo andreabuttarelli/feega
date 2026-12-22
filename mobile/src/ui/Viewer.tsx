@@ -6,11 +6,14 @@ import { nextIndex, pictureAt, shouldClose, type Artifact } from '../state/artif
 import { pictureHtml } from '../state/safe-html';
 import { FileShape } from '../transport/types';
 import { color, font, radius, space } from '../theme';
+import { useApp } from '../app-state';
+import { troubleOf } from './status-banner';
 import { SafeFrame, Scroll } from './SafeFrame';
 import { Load, useFile } from './use-file';
 
 const MAX_ZOOM = 5;
 const NAME_MAX_LINES = 1;
+const OFFLINE_NOTE = 'Your computer is offline. Showing what is already loaded.';
 
 const nameOf = (path: string): string => path.split('/').at(-1) ?? path;
 
@@ -31,9 +34,11 @@ function Page({ chat, path, width, height }: PageProps) {
     return (
       <View style={[styles.page, { width, height }]}>
         <Text style={styles.reason}>{loaded.reason}</Text>
-        <Pressable style={styles.retry} onPress={retry} accessibilityRole="button" accessibilityLabel="Try again">
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
+        {!loaded.private && (
+          <Pressable style={styles.retry} onPress={retry} accessibilityRole="button" accessibilityLabel="Try again">
+            <Text style={styles.retryText}>Try again</Text>
+          </Pressable>
+        )}
       </View>
     );
   }
@@ -71,6 +76,8 @@ export function Viewer({ chat, pictures, start, onClose }: Props) {
   const { top, bottom } = useSafeAreaInsets();
   const [at, setAt] = useState(start);
   const pager = useRef<ScrollViewInstance>(null);
+  const { linked } = useApp();
+  const offline = troubleOf(linked) !== undefined;
 
   const goTo = (index: number) => {
     setAt(index);
@@ -104,6 +111,12 @@ export function Viewer({ chat, pictures, start, onClose }: Props) {
           </View>
         </View>
 
+        {offline && (
+          <View style={[styles.offline, { paddingTop: top + 64 }]} pointerEvents="none" accessibilityRole="alert">
+            <Text style={styles.offlineText}>{OFFLINE_NOTE}</Text>
+          </View>
+        )}
+
         {pictures.length > 1 && (
           <View style={[styles.arrows, { paddingBottom: bottom + space.s4 }]} pointerEvents="box-none">
             <Pressable style={[styles.round, at === 0 && styles.off]} onPress={() => goTo(nextIndex(at, pictures.length, -1))} disabled={at === 0} accessibilityRole="button" accessibilityLabel="Previous picture">
@@ -130,6 +143,8 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(40,40,40,0.85)' },
   off: { opacity: 0.35 },
   arrows: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.s4 },
+  offline: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: space.s4 },
+  offlineText: { overflow: 'hidden', paddingHorizontal: space.s4, paddingVertical: space.s3, borderRadius: radius.lg, backgroundColor: 'rgba(40,40,40,0.92)', color: color.statusInk, fontSize: font.md, textAlign: 'center' },
   reason: { color: color.text, fontSize: font.body, textAlign: 'center', lineHeight: 22 },
   retry: { minHeight: 44, paddingHorizontal: space.s5, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.tile },
   retryText: { color: color.text, fontSize: font.body, fontWeight: '600' }

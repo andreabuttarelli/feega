@@ -1,4 +1,4 @@
-import { Check, ChevronRight, CircleAlert, LoaderCircle } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronRight, CircleAlert, LoaderCircle } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DETAIL_RULES, ToolRows } from '../../state/detail';
@@ -21,8 +21,9 @@ const ICON: Record<ToolState, () => React.ReactNode> = {
 
 const NESTED_INDENT = space.s5;
 
-export function ToolRow({ item }: RowProps<ItemKind.Tool>) {
-  const { detail } = useRow();
+export function ToolRow({ item, rowKey }: RowProps<ItemKind.Tool>) {
+  const { detail, steps, opened, toggleSteps } = useRow();
+  const inside = steps[rowKey] ?? 0;
   const [open, setOpen] = useState(false);
   const { tool } = item;
   const hasMore = tool.diffs.length > 0 || tool.command !== null;
@@ -35,6 +36,12 @@ export function ToolRow({ item }: RowProps<ItemKind.Tool>) {
         <Text style={styles.title} numberOfLines={1}>{tool.title}</Text>
         {hasMore && <ChevronRight size={14} color={color.text3} />}
       </Pressable>
+      {inside > 0 && (
+        <Pressable style={styles.steps} onPress={() => toggleSteps(rowKey)} accessibilityRole="button" accessibilityLabel={`${opened.has(rowKey) ? 'Hide' : 'Show'} ${inside} ${inside === 1 ? 'step' : 'steps'} of this subagent`} accessibilityState={{ expanded: opened.has(rowKey) }}>
+          {opened.has(rowKey) ? <ChevronDown size={14} color={color.text3} /> : <ChevronRight size={14} color={color.text3} />}
+          <Text style={styles.stepsText}>{`${inside} ${inside === 1 ? 'step' : 'steps'}`}</Text>
+        </Pressable>
+      )}
       {inline && tool.command !== null && <Text style={styles.command} numberOfLines={3}>$ {tool.command}</Text>}
       {inline && tool.diffs.slice(0, 1).map((diff) => <DiffView key={diff.path} diff={diff} />)}
       {open && (
@@ -52,6 +59,8 @@ export function ToolRow({ item }: RowProps<ItemKind.Tool>) {
 const styles = StyleSheet.create({
   wrap: { gap: space.s2 },
   tool: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.md, backgroundColor: color.input },
+  steps: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s3 },
+  stepsText: { color: color.text3, fontSize: font.md },
   status: { width: 14, alignItems: 'center' },
   title: { flex: 1, color: color.text2, fontSize: font.md },
   command: { padding: space.s2, borderRadius: radius.md, backgroundColor: color.panel, color: color.text2, fontFamily: MONO, fontSize: font.sm }

@@ -33,6 +33,7 @@ function Routes() {
       <Stack.Protected guard={gate === Gate.App}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="thread/[id]" options={{ title: '' }} />
+        <Stack.Screen name="run/[id]" options={{ title: '' }} />
         <Stack.Screen name="page" options={{ presentation: 'fullScreenModal', headerShown: false }} />
       </Stack.Protected>
     </Stack>

@@ -1,3 +1,4 @@
+import type { Run } from '../state/runs';
 import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
@@ -180,6 +181,30 @@ export class Hub implements Transport {
     const stops = this.sources.map((source) => source.transport.subagents((rows) => onChange(rows.map((row) => ({ ...row, chat: join(source.id, row.chat) })))));
 
     return () => stops.forEach((stop) => stop());
+  }
+
+  runs(onChange: (rows: Run[]) => void): Unsubscribe {
+    const latest = new Map<string, Run[]>();
+    const stops = this.sources.map((source) =>
+      source.transport.runs((rows) => {
+        latest.set(source.id, rows.map((row) => ({ ...row, id: join(source.id, row.id), chat: row.chat ? join(source.id, row.chat) : null })));
+        onChange([...latest.values()].flat());
+      })
+    );
+
+    return () => stops.forEach((stop) => stop());
+  }
+
+  applyRun(runId: string): Promise<void> {
+    const { source, local } = this.owner(runId);
+
+    return source.transport.applyRun(local);
+  }
+
+  discardRun(runId: string): Promise<void> {
+    const { source, local } = this.owner(runId);
+
+    return source.transport.discardRun(local);
   }
 
   files(query: string): Promise<string[]> {

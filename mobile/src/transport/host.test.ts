@@ -170,9 +170,13 @@ describe('HostTransport', () => {
     const accepted = transport.decide('p1', Verdict.Accept);
     link.hear({ kind: 'proposals', proposals: [] });
     await accepted;
-    await transport.decide('r1', Verdict.Accept);
+    const applied = transport.decide('r1', Verdict.Accept);
+    link.hear({ kind: 'agent-runs', runs: [] });
+    await applied;
     await transport.decide('p1', Verdict.Discard);
-    await transport.decide('r1', Verdict.Discard);
+    const discarded = transport.decide('r1', Verdict.Discard);
+    link.hear({ kind: 'agent-runs', runs: [] });
+    await discarded;
 
     expect(link.sent).toEqual([{ kind: 'proposal-accept', id: 'p1' }, { kind: 'agent-run-approve', id: 'r1' }, { kind: 'proposal-discard', id: 'p1' }, { kind: 'agent-run-reject', id: 'r1' }]);
   });
@@ -827,5 +831,84 @@ describe('a message the computer refused', () => {
     hear({ kind: 'message-refused', of: 'ai-send', cid: sent[0].cid });
 
     expect(outbox.waiting()).toEqual([]);
+  });
+});
+
+const runWire = (patch: Record<string, unknown> = {}) => ({ id: 'r1', chat: 'c1', agent: 'claude', branch: 'feega/r1', prompt: 'p', status: 'review', summary: 's', plan: [], files: [], conflicts: [], note: null, pr: null, ...patch });
+
+describe('apply and discard of a run in a worktree', () => {
+  it('sends the approval of the desktop and finishes when the run is gone', async () => {
+    const { link, sent, hear } = fakeLink();
+    const done = new HostTransport(link).applyRun('r1');
+    hear({ kind: 'agent-runs', runs: [runWire({ status: 'applying' })] });
+    hear({ kind: 'agent-runs', runs: [] });
+
+    await expect(done).resolves.toBeUndefined();
+    expect(sent).toContainEqual({ kind: 'agent-run-approve', id: 'r1' });
+  });
+
+  it('says why when the changes of the run meet changes in the project', async () => {
+    const { link, hear } = fakeLink();
+    const done = new HostTransport(link).applyRun('r1');
+    hear({ kind: 'agent-runs', runs: [runWire({ status: 'conflict', conflicts: ['src/a.ts'] })] });
+
+    await expect(done).rejects.toThrow(/src\/a\.ts/);
+  });
+
+  it('says why when the desktop could not apply it', async () => {
+    const { link, hear } = fakeLink();
+    const done = new HostTransport(link).applyRun('r1');
+    hear({ kind: 'agent-runs', runs: [runWire({ status: 'failed', note: 'The project changed' })] });
+
+    await expect(done).rejects.toThrow('The project changed');
+  });
+
+  it('sends the rejection of the desktop for a discard and waits for the run to go', async () => {
+    const { link, sent, hear } = fakeLink();
+    let settled = false;
+    const done = new HostTransport(link).discardRun('r1').then(() => (settled = true));
+    hear({ kind: 'agent-runs', runs: [runWire()] });
+    await Promise.resolve();
+
+    expect(settled).toBe(false);
+
+    hear({ kind: 'agent-runs', runs: [] });
+    await done;
+
+    expect(sent).toContainEqual({ kind: 'agent-run-reject', id: 'r1' });
+  });
+
+  it('applies a run from the Swipes deck through the same checks', async () => {
+    const { link, sent, hear } = fakeLink();
+    const transport = new HostTransport(link);
+    const cards = transport.proposals();
+    hear({ kind: 'proposals', proposals: [], overview: { shape: {} } });
+    hear({ kind: 'agent-runs', runs: [runWire()] });
+    await cards;
+
+    const done = transport.decide('r1', Verdict.Accept);
+    hear({ kind: 'agent-runs', runs: [] });
+    await done;
+
+    expect(sent).toContainEqual({ kind: 'agent-run-approve', id: 'r1' });
+    expect(sent).not.toContainEqual({ kind: 'proposal-accept', id: 'r1' });
+  });
+});
+
+describe('a private file', () => {
+  it('comes back as private, not as a failure to try again', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).file('c1', '.env.local');
+    hear({ kind: 'message-refused', of: 'phone-file', why: 'private' });
+
+    await expect(pending).resolves.toMatchObject({ ok: false, private: true, reason: expect.stringContaining('private') });
+  });
+
+  it('keeps any other refusal an error', async () => {
+    const { link, hear } = fakeLink();
+    const pending = new HostTransport(link).file('c1', 'src/a.ts');
+    hear({ kind: 'message-refused', of: 'phone-file' });
+
+    await expect(pending).rejects.toThrow();
   });
 });

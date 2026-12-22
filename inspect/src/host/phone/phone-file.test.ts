@@ -115,7 +115,7 @@ describe('a file a phone may not have', () => {
   });
 
   it('keeps a private name private even when the file is not there', async () => {
-    expect(await ask('.env.missing')).toMatchObject({ ok: false, reason: expect.stringContaining('private') });
+    expect(await ask('.env.missing')).toMatchObject({ ok: false, private: true, reason: expect.stringContaining('private') });
   });
 
   it('says a path outside the project is not in the project', async () => {

@@ -9,7 +9,7 @@ const UNKNOWN_SHAPE = 'The phone cannot show that kind of file.';
 export function fileViewOf(message: Wire): FileView {
   const path = String(message.path ?? '');
   if (!message.ok) {
-    return { ok: false, path, reason: String(message.reason ?? NOTHING_CAME) };
+    return { ok: false, path, reason: String(message.reason ?? NOTHING_CAME), ...(message.private === true ? { private: true as const } : {}) };
   }
 
   if (!SHAPES.has(message.shape)) {

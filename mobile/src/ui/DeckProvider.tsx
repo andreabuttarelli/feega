@@ -1,14 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useApp } from '../app-state';
-import { count, decide, defer, emptyDeck, failed, loaded, progress, settleHeld, undo, type Deck, type Held, type Settled } from '../state/deck';
+import { count, decide, defer, emptyDeck, failed, loaded, progress, settleHeld, show, undo, type Deck, type Held, type Settled } from '../state/deck';
 import { Verdict } from '../transport/types';
 
 const UNDO_WINDOW_MS = 4000;
 const POLL_MS = 5000;
 
-type Shown = { deck: Deck; waiting: number; progress: number; held: Held | null; trouble: string | null; decide: (verdict: Verdict, say?: string) => void; defer: () => void; undo: () => void; dismissTrouble: () => void };
+type Shown = { deck: Deck; waiting: number; progress: number; held: Held | null; trouble: string | null; decide: (verdict: Verdict, say?: string) => void; defer: () => void; show: (id: string) => void; undo: () => void; dismissTrouble: () => void };
 
-const NOTHING: Shown = { deck: emptyDeck, waiting: 0, progress: 0, held: null, trouble: null, decide: () => undefined, defer: () => undefined, undo: () => undefined, dismissTrouble: () => undefined };
+const NOTHING: Shown = { deck: emptyDeck, waiting: 0, progress: 0, held: null, trouble: null, decide: () => undefined, defer: () => undefined, show: () => undefined, undo: () => undefined, dismissTrouble: () => undefined };
 
 const DeckContext = createContext<Shown>(NOTHING);
 
@@ -79,6 +79,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         out.deck.held && (timer.current = setTimeout(settleNow, UNDO_WINDOW_MS));
       },
       defer: () => keep(defer(live.current)),
+      show: (id) => keep(show(live.current, id)),
       undo: () => {
         stopTimer();
         keep(undo(live.current));
