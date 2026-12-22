@@ -8,8 +8,10 @@ const nameOf = (host: string, port: number): string | null => {
   return host.endsWith(tail) ? host.slice(0, -tail.length) : null;
 };
 
+const namesItself = (headers: PhoneHeaders): boolean => headers.origin === `http://${headers.host}`;
+
 export function phoneRequestRefused(headers: PhoneHeaders, port: number, ownNames: string[]): boolean {
-  if (headers.origin !== undefined) {
+  if (headers.origin !== undefined && !namesItself(headers)) {
     return true;
   }
 

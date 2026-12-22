@@ -14,7 +14,13 @@ describe('who may talk to the phone listener', () => {
   it('refuses any request that comes from a web page', () => {
     expect(refused({ host: '192.168.1.20:47633', origin: 'http://evil.test' })).toBe(true);
     expect(refused({ host: '192.168.1.20:47633', origin: 'null' })).toBe(true);
-    expect(refused({ host: '192.168.1.20:47633', origin: 'http://192.168.1.20:47633' })).toBe(true);
+    expect(refused({ host: '192.168.1.20:47633', origin: 'http://192.168.1.20:80' })).toBe(true);
+    expect(refused({ host: '192.168.1.20:47633', origin: 'https://192.168.1.20:47633' })).toBe(true);
+  });
+
+  it('lets iOS apps in, which always name this listener as their own origin', () => {
+    expect(refused({ host: '192.168.1.20:47633', origin: 'http://192.168.1.20:47633' })).toBe(false);
+    expect(refused({ host: 'ada-mac.local:47633', origin: 'http://ada-mac.local:47633' })).toBe(false);
   });
 
   it('refuses a name that rebinds to this computer', () => {
