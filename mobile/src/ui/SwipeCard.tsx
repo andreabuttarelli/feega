@@ -27,6 +27,13 @@ const FLING_TO: Record<Exclude<Decision, Decision.Change>, { x: number; y: numbe
   [Decision.Later]: { x: 0, y: FLING_PX }
 };
 
+const ACTIONS = [
+  { name: Decision.Yes, label: 'Yes' },
+  { name: Decision.No, label: 'No' },
+  { name: Decision.Change, label: 'Change' },
+  { name: Decision.Later, label: 'Later' }
+];
+
 export type CardHandle = { fling: (decision: Decision) => void };
 
 type Props = { card: DeckCard; proposal: Proposal | undefined; onDecide: (decision: Decision) => void; ref?: Ref<CardHandle> };
@@ -97,7 +104,7 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
 
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View style={[styles.card, tilt]}>
+      <Animated.View style={[styles.card, tilt]} accessible accessibilityLabel={`${model.title}. ${model.agent}`} accessibilityActions={ACTIONS} onAccessibilityAction={(event) => fling(event.nativeEvent.actionName as Decision)}>
         <View style={styles.head}>
           <Text style={styles.title} numberOfLines={3}>{model.title}</Text>
           <Text style={styles.why} numberOfLines={1}>{[model.agent, proposal?.route, together].filter(Boolean).join(' · ')}</Text>

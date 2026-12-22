@@ -18,13 +18,15 @@ const ICONS: Record<string, ComponentType<{ size: number; color: string; strokeW
 
 const TITLES: Record<string, string> = { index: 'Chats', swipes: 'Swipes', projects: 'Projects' };
 
+const labelOf = (name: string, waiting: number): string => (name === 'swipes' && waiting > 0 ? `${TITLES[name]}, ${waiting} waiting` : TITLES[name]);
+
 type Props = { routes: { key: string; name: string }[]; index: number; onPick: (key: string) => void; waiting: number };
 
 export function TabBar({ routes, index, onPick, waiting }: Props) {
   const { bottom } = useSafeAreaInsets();
 
   return (
-    <View style={[styles.bar, { height: BAR_HEIGHT + bottom, paddingBottom: bottom }]}>
+    <View style={[styles.bar, { height: BAR_HEIGHT + bottom, paddingBottom: bottom }]} accessibilityRole="tablist">
       {routes.map((route, at) => {
         const active = index === at;
         const Icon = ICONS[route.name];
@@ -36,10 +38,10 @@ export function TabBar({ routes, index, onPick, waiting }: Props) {
             style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
             onPress={() => (feel(Feel.Select), onPick(route.key))}
             accessibilityRole="tab"
-            accessibilityLabel={TITLES[route.name]}
+            accessibilityLabel={labelOf(route.name, waiting)}
             accessibilityState={{ selected: active }}
           >
-            <View>
+            <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
               <Icon size={ICON} color={tint} strokeWidth={2} />
               {route.name === 'swipes' && waiting > 0 ? (
                 <View style={styles.badge}>
