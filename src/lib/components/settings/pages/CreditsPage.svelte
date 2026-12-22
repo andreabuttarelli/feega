@@ -9,10 +9,8 @@
   import { RECOMMENDED_PLAN_PRICE, Square, columnsOf, perThousand, squaresOf } from '$lib/credits-view';
   import type { AddOnView } from '$lib/server/ai-credits/addon-subscription';
   import { formatAmount, formatDay } from './billing-format';
-  import { CREDITS_PER_HOUR, MachineProvider, MachineSize } from '$lib/machine-rates';
+  import { MACHINE_HOUR_CREDITS, SMALL_EDIT_CREDITS_ABOUT } from '$lib/machine-rates';
 
-  const MACHINE_HOUR = CREDITS_PER_HOUR[MachineProvider.Vercel][MachineSize.TwoCpuFourGb];
-  const SMALL_EDIT_ABOUT = 2.5;
 
   type CreditsView = { balance: number; monthly: number; extra: number; monthlyEndsAt: string | null; currency: CreditCurrency; packs: readonly TopUp[]; plans: readonly CreditPlan[]; plansOpen: boolean; plan: AddOnView | null };
 
@@ -229,8 +227,8 @@
     </div>
     <div class="line" data-testid="credits-costs">
       <span>{$_('app.settings.billing.cpCost')}</span>
-      <span class="q m">{$_('app.settings.billing.cpCostMachine', { values: { hour: MACHINE_HOUR } })}</span>
-      <span class="q">{$_('app.settings.billing.cpCostEdit', { values: { credits: SMALL_EDIT_ABOUT } })}</span>
+      <span class="q m">{$_('app.settings.billing.cpCostMachine', { values: { hour: MACHINE_HOUR_CREDITS } })}</span>
+      <span class="q">{$_('app.settings.billing.cpCostEdit', { values: { credits: SMALL_EDIT_CREDITS_ABOUT } })}</span>
     </div>
   </section>
 

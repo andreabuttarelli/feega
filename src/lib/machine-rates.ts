@@ -12,6 +12,9 @@ export const CREDITS_PER_HOUR: Record<MachineProvider, Record<MachineSize, numbe
   [MachineProvider.Agent37]: { [MachineSize.TwoCpuFourGb]: 5 }
 };
 
+export const MACHINE_HOUR_CREDITS = CREDITS_PER_HOUR[MachineProvider.Vercel][MachineSize.TwoCpuFourGb];
+export const SMALL_EDIT_CREDITS_ABOUT = 2.5;
+
 const MILLICREDITS_PER_CREDIT = 1000;
 const MINUTES_PER_HOUR = 60;
 export const MINUTE_MS = 60_000;
