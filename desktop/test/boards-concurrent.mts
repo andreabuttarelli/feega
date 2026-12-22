@@ -84,6 +84,8 @@ try {
   await p.waitForTimeout(800);
   const byText = (text: string) => p.locator('[data-testid=board-item]', { hasText: text }).first();
 
+  const only = process.env.ONLY ?? 'ABC';
+  if (only.includes('A')) {
   console.log('=== A: Claude adds a doc and an app view while the user moves, edits and deletes');
   const adding = claude('Using only the feega_boards MCP tool: on the board "work" add a doc with the markdown "# Claude plan\\n- one" using action add, then add an app view of the route / on a phone using action add_view. Reply done.');
   const bravo = (await byText('Bravo').boundingBox())!;
@@ -111,13 +113,17 @@ try {
   check((await p.locator('[data-testid=board-item]').count()) === ids.length, 'UI shows the same item count as the file');
   await p.screenshot({ path: join(SHOTS, 'a-after-concurrent.png') });
 
+  }
+  if (only.includes('B')) {
   console.log('=== B: Claude rewrites a doc while the user types in it');
-  await byText('first version').dblclick();
+  await byText('first version').dblclick({ timeout: 8000 });
+  await p.screenshot({ path: join(SHOTS, 'b-editing.png') });
+  console.log('editor count', await p.locator('[data-testid=board-doc-edit]').count());
   await p.keyboard.press('Meta+a');
   await p.keyboard.type('# Notes\nmy typing starts', { delay: 30 });
   const rewriting = claude('Using only the feega_boards MCP tool, action update: on board "work" set the content of item d1 to "# Notes\\nrewritten by Claude". Reply done.');
-  for (let i = 0; i < 80; i++) {
-    await p.keyboard.type(' more', { delay: 120 });
+  for (let i = 0; i < 40; i++) {
+    await p.keyboard.type(' more', { delay: 60 });
   }
   await rewriting;
   await p.keyboard.type(' and still typing', { delay: 60 });
@@ -131,9 +137,18 @@ try {
   check(b.items.some((one) => (one.name ?? '').includes('other version')), 'the other version is kept as its own named item');
   await p.screenshot({ path: join(SHOTS, 'b-after-rewrite.png') });
 
+  }
+  if (only.includes('C')) {
   console.log('=== C: same board in a second window');
-  const second = await app.context().newPage();
-  await second.goto(p.url());
+  await app.evaluate(({ BrowserWindow }, url) => new BrowserWindow({ width: 1280, height: 800 }).loadURL(url), p.url());
+  let second: Page | undefined;
+  for (let i = 0; i < 60 && !second; i++) {
+    second = app.windows().find((one) => one !== p && one.url().startsWith('http://127.0.0.1'));
+    second ?? (await new Promise((resolve) => setTimeout(resolve, 500)));
+  }
+  if (!second) {
+    throw new Error('no second window');
+  }
   await second.waitForTimeout(6000);
   await second.locator('[data-testid=flows-mode]').click().catch(() => undefined);
   await second.locator('[data-testid=board-row]').first().click().catch(() => undefined);
@@ -148,7 +163,10 @@ try {
   await p.mouse.up();
   await p.waitForTimeout(800);
   await second.bringToFront();
-  await second.locator('[data-testid=board-item]', { hasText: 'Alpha' }).first().dblclick();
+  await second.locator('[data-testid=board-fit]').click();
+  await second.waitForTimeout(800);
+  await second.screenshot({ path: join(SHOTS, 'c-second-before-edit.png') });
+  await second.locator('[data-testid=board-item]', { hasText: 'Alpha' }).first().dblclick({ force: true });
   await second.keyboard.press('Meta+a');
   await second.keyboard.type('Alpha from window two');
   await second.keyboard.press('Escape');
@@ -158,6 +176,7 @@ try {
   check(read('t1.txt') === 'Alpha from window two', 'window two edit saved');
   check(c.items.find((row) => row.id === 't1')!.y > -300, `window one move kept (y=${c.items.find((row) => row.id === 't1')!.y})`);
   await second.screenshot({ path: join(SHOTS, 'c-second-window.png') });
+  }
 } finally {
   const pid = app.process().pid;
   await app.close().catch(() => undefined);

@@ -88,6 +88,18 @@ describe('board tools', () => {
     expect(frame.file).toMatch(/\.svelte$/);
   });
 
+  it('hands the agent a link that opens the item it just added', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Links' })) as { board: { id: string } };
+
+    const doc = (await tools.feega_board_item_add.run({ board: board.id, kind: 'doc', content: '# Plan', name: 'Plan' })) as { id: string; link: string };
+    const view = (await tools.feega_board_view_add.run({ board: board.id, route: '/', nextTo: [doc.id] })) as { id: string; link: string };
+
+    expect(doc.link).toBe(`[Plan](feega:element/${board.id}/${doc.id})`);
+    expect(view.link).toBe(`[${view.id}](feega:element/${board.id}/${view.id})`);
+    expect(BOARD_INSTRUCTIONS).toContain('feega:element');
+  });
+
   it('tells agents a poster needs large type and few words', () => {
     expect(BOARD_INSTRUCTIONS).toContain('28px');
     expect(BOARD_INSTRUCTIONS).toContain('few words');
