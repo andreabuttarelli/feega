@@ -38,6 +38,7 @@ const DARK: PanelTheme = {
 export type EditorServer = { url: string; transport: Transport; close: () => Promise<void> };
 
 const PHONE_PATH = '/phone-pairing';
+const PHONE_BOOK_ENV = 'FEEGA_PHONE_BOOK';
 const PHONE_BOOK = join('.config', 'feega', 'phone-pairing.json');
 
 export enum SocketOrigin {
@@ -70,7 +71,7 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(join(homedir(), PHONE_BOOK))): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(process.env[PHONE_BOOK_ENV] ?? join(homedir(), PHONE_BOOK))): Promise<EditorServer> {
   const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const gate = editGate();
