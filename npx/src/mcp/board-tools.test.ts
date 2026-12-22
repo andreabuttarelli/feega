@@ -100,6 +100,7 @@ describe('board tools', () => {
     const { board } = (await tools.feega_board_create.run({ title: 'Views' })) as { board: { id: string } };
 
     await expect(tools.feega_board_view_add.run({ board: board.id, route: '/', device: 'watch' })).rejects.toThrow('device must be one of');
+  });
 
   it('an agent puts a component on a board with its variants, and the item file holds them', async () => {
     const { root, tools } = await rig();
