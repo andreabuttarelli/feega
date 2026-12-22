@@ -18,6 +18,7 @@ There is no panel around the items. They sit on the canvas anywhere, in every di
 | Link | The title, the site and the picture of a page, fetched when you add it | Double-click to change the address, Cmd or Ctrl and double-click to open it |
 | Doc | Markdown, shown as a document | Double-click to edit the markdown |
 | Graphic frame | A poster or social post written in code, at a fixed size | Select it, double-click to select elements inside |
+| Component | One component of your app with its variants side by side | Select a variant to edit its props, double-click to select elements inside |
 
 Add an item from the bar above the canvas, or paste or drop onto the canvas: an image becomes an image, a link becomes a link, a short text becomes text and a long text or markdown becomes a doc. New items land under the pointer, or in the centre of the view.
 
@@ -33,7 +34,19 @@ A new frame is named after its main heading. Double-click its row in the tree, o
 
 With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
 
-Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. Frames are React for now.
+Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. Frames are React for now.
+
+## Components
+
+A component item shows one component of your app on its own, with its variants in a row and each variant's name under it. It is rendered by your dev server, in its own frame, so it uses your styles. Without a dev server the item says "Start the app". A component that cannot render on its own shows the reason on that item only.
+
+- **Add component** in the board toolbar lists your project's components, with search. In the Components panel, **Add to board** (or a drag onto the board) does the same. In Focus view, **Add to board** keeps the props you set.
+- **Add variant** duplicates the selected variant. **Suggest variants** builds variants from the prop types: one per option of a select, the opposite of each toggle. It makes no model call. The bar also sets the width.
+- Selecting a variant shows its props in the right bar. They are saved in the board file only. Your app is not changed, and the bar says so.
+- Double-click to go inside and select an element. That edits the component's own source file, which the bar names, and every variant updates.
+- The tree lists the component, its variants, then the elements.
+
+Components use the same mount route as frames: React, Vue and Svelte. A component that needs a router, a theme or data renders as it does in the Components panel.
 
 ## The layers tree
 
@@ -98,6 +111,7 @@ Agents work on boards through the `feega_boards` tool, with no editor needed for
 - `list` and `read` return the boards with every item, its position, size, author and content.
 - `create` makes a board. `add` puts a text, doc, link or image on it, at a position you choose or under the existing items. `update` changes content or position. `remove` deletes items and their files.
 - `add_view` and `update_view` create and change an app view: route, device (phone, tablet, laptop, desktop), scroll in pixels or to the element with a given text, steps and name. The answer names every step that is held back because it submits a form or deletes; a step that cannot run is named in the screenshot answer.
+- `component_add` puts a component on the board with its variants. `component_set` changes its variants or width.
 - `screenshot` opens a board, or one item, in the running editor and returns a picture of it. App views are drawn as they look in the editor, in their saved state.
 
 Items an agent adds show its name as the author. In a chat, a link to a board or to one item opens that board, with the item selected.

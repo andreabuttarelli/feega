@@ -997,6 +997,11 @@ import { canvasSurface } from './canvas-surface';
       toHost({ kind: ToHost.Components });
     }
   });
+  $effect(() => {
+    if (boards.open !== null && componentsListing === Listing.Loading) {
+      toHost({ kind: ToHost.Components });
+    }
+  });
   let canUndo = $state(false);
   let canRedo = $state(false);
   let scope = $state(Scope.Element);

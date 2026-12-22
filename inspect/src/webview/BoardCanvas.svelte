@@ -183,7 +183,7 @@
   function frameStatus(key: string, report: MountStatus) {
     heardComponent(board.id, key, report);
     const one = tileOf(key)?.item;
-    if (!one || one.kind !== ItemKind.Frame || report.kind !== 'ready' || !report.size) {
+    if (!one || (one.kind !== ItemKind.Frame && one.kind !== ItemKind.Component) || report.kind !== 'ready' || !report.size) {
       return;
     }
     const { width, height } = report.size;
@@ -226,7 +226,7 @@
   }
 
   function pickComponent(row: ComponentRow) {
-    addComponent(board.id, { file: row.file, name: row.name }, landing());
+    addComponent(board.id, { file: row.file, name: row.name });
     adding = null;
   }
 
@@ -547,7 +547,7 @@
           ondblclick={(e) => (e.metaKey || e.ctrlKey ? open(item) : edit(item))}
         >
           <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
-          {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame}
+          {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame && item.kind !== ItemKind.Component}
             {#each GRIPS as grip (grip)}
               <span class="grip" role="slider" aria-label={`Resize ${grip}`} aria-valuenow={item.w} tabindex="-1" data-grip={grip} style={`left:${GRIP_AT[grip][0]}%;top:${GRIP_AT[grip][1]}%;cursor:${grip}-resize`} onpointerdown={(e) => grab(item, grip, e)}></span>
             {/each}
