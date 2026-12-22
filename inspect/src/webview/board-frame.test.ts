@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ItemKind, type Item } from '../../../packages/boards/src/model';
 import { ALL_SIZES } from '@feega/live-edit/breakpoints';
-import { boardSummaryOf, componentNameOf, componentUrlOf, frameFileOf, frameNameOf, frameShotUrlOf, frameUrlOf, insideTarget, textDeviceOf, tilesOf } from './board-frame';
+import { boardSummaryOf, componentNameOf, componentUrlOf, frameFileOf, frameNameOf, frameShotUrlOf, frameUrlOf, insideTarget, insideTile, textDeviceOf, tilesOf } from './board-frame';
 
 const frame: Item = { id: 'poster', kind: ItemKind.Frame, x: 10, y: 20, w: 1080, h: 1350, author: null, source: 'poster.tsx', content: '' };
 const text: Item = { id: 'note', kind: ItemKind.Text, x: 0, y: 0, w: 200, h: 60, author: null, source: 'note.txt', content: 'hi' };
@@ -130,3 +130,13 @@ describe('component items on a board', () => {
   });
 });
 
+
+describe('the outline of a picked element', () => {
+  it('stays inside its view', () => {
+    expect(insideTile({ x: -40, y: 10, width: 2000, height: 5000 }, { width: 1440, height: 900 })).toEqual({ x: 0, y: 10, width: 1440, height: 890 });
+  });
+
+  it('is empty for an element wholly outside the view', () => {
+    expect(insideTile({ x: 1500, y: 0, width: 50, height: 50 }, { width: 1440, height: 900 }).width).toBe(0);
+  });
+});

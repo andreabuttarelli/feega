@@ -34,7 +34,7 @@
   import CanvasShell from './CanvasShell.svelte';
   import { CardState, type MountStatus } from './canvas-card';
   import { restsNow } from './frame-rest';
-  import { tilesOf, type Tile } from './board-frame';
+  import { insideTile, tilesOf, type Tile } from './board-frame';
   import { labelRoom } from './board-label';
   import type { Bounds } from './canvas-layout';
   import { GRIPS, Grip, dragged, type Resize } from './board-drag';
@@ -630,13 +630,15 @@
     {#if boards.lit && boards.inside}
       {@const host = tileOf(boards.inside)}
       {#if host}
-        <div class="pickbox lit" data-testid="board-frame-lit" style={`left:${host.x + boards.lit.rect.x}px;top:${host.y + boards.lit.rect.y}px;width:${boards.lit.rect.width}px;height:${boards.lit.rect.height}px`}></div>
+        {@const lit = insideTile(boards.lit.rect, host)}
+        <div class="pickbox lit" data-testid="board-frame-lit" style={`left:${host.x + lit.x}px;top:${host.y + lit.y}px;width:${lit.width}px;height:${lit.height}px`}></div>
       {/if}
     {/if}
     {#if picked && boards.inside}
       {@const host = tileOf(boards.inside)}
       {#if host}
-        <div class="pickbox" data-testid="board-frame-pick" style={`left:${host.x + picked.rect.x}px;top:${host.y + picked.rect.y}px;width:${picked.rect.width}px;height:${picked.rect.height}px`}></div>
+        {@const pickedBox = insideTile(picked.rect, host)}
+        <div class="pickbox" data-testid="board-frame-pick" style={`left:${host.x + pickedBox.x}px;top:${host.y + pickedBox.y}px;width:${pickedBox.width}px;height:${pickedBox.height}px`}></div>
       {/if}
     {/if}
   {/snippet}

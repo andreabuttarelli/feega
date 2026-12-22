@@ -38,6 +38,7 @@
   import { imageSaved } from './image-file.svelte';
   import { iconDrawn, iconsFound } from './icon-search.svelte';
   import { Hearing, pageBridge, sourceText } from './page-bridge';
+  import { pickOfText, textFateOf, textSessionIn, TextFate, TEXT_MOVED_NOTICE, type TextSession } from './board-text-edit';
   import Properties from './Properties.svelte';
   import { isContentTag } from '../host/content/editability';
   import LocaleSwitch from '../../../packages/cms-ui/src/LocaleSwitch.svelte';
@@ -1837,6 +1838,9 @@ import { canvasSurface } from './canvas-surface';
     external.link(target);
   }
 
+  let textSession: TextSession | null = null;
+  const beginText = () => (textSession = textSessionIn(boards.inside));
+
   const bridge = pageBridge(() => pageFrame() ?? liveFrame, {
     step: (step) => flows.step(step),
     stepQuiet: (at, size) => void flows.quiet(at, size),
@@ -1930,6 +1934,13 @@ import { canvasSurface } from './canvas-surface';
     removed: (source) => ((editing = false), toHost({ kind: ToHost.Structure, op: StructureOp.Delete, at: source, ...handoff(null) })),
     text: async (source, text, was, next) => {
       editing = false;
+      const session = textSession;
+      textSession = null;
+      if (textFateOf(session, boards.inside) === TextFate.Moved) {
+        showToast(TEXT_MOVED_NOTICE);
+        return;
+      }
+      const typedPick = pickOfText(picked, source);
       noteTalk({ kind: TalkKind.Edit, source: sourceText(source), text });
       const kind = next && editorMode === EditorMode.Cms ? await nextKindOf(source) : null;
       if (editorMode === EditorMode.Cms && text === was) {
@@ -1938,7 +1949,7 @@ import { canvasSurface } from './canvas-surface';
       }
       textPending = source;
       afterSave = kind ? () => insertBlock(source, kind, Placement.After) : null;
-      toHost({ kind: ToHost.Edit, ask: { ...handoff(), at: source, prop: LiveProp.Text, value: text, was, instance: picked?.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
+      toHost({ kind: ToHost.Edit, ask: { ...handoff(typedPick), at: source, prop: LiveProp.Text, value: text, was, instance: typedPick?.instanceIndex, locale: localeAsk(), breakpoint: textDeviceOf(insideKind, deviceTarget()) } });
     }
   }, Hearing.ActiveFrameOnly, canvasFrames);
 
@@ -3706,6 +3717,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function editContent(target: { x: number; y: number } | { source: Source }, source: Source) {
+    beginText();
     editing = true;
     seeing = false;
     bridge.track(WRITING_SLOT, source);
@@ -3816,6 +3828,7 @@ import { canvasSurface } from './canvas-surface';
 
   function onDouble(e: MouseEvent) {
     const { x, y } = pagePoint(e);
+    beginText();
     editing = true;
     liveFrame?.focus();
     bridge.editText(x, y);
@@ -4650,6 +4663,7 @@ import { canvasSurface } from './canvas-surface';
   }
 
   function editInCanvas(at: { x: number; y: number }) {
+    beginText();
     editing = true;
     pageFrame()?.focus();
     bridge.editText(at.x, at.y);

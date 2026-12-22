@@ -49,6 +49,15 @@ export const tilesOf = (items: Item[], board: string, base: string | null, hidde
     .filter((item) => TILED.has(item.kind) && !hidden.includes(item.id))
     .map((item) => ({ key: item.id, target: item.kind === ItemKind.View ? viewUrlOf(base, item) : frameUrlOf(base, board, item), x: item.x, y: item.y, width: item.w, height: item.h, item }));
 
+type Box = { x: number; y: number; width: number; height: number };
+
+export const insideTile = (rect: Box, tile: { width: number; height: number }): Box => {
+  const x = Math.max(0, rect.x);
+  const y = Math.max(0, rect.y);
+
+  return { x, y, width: Math.max(0, Math.min(rect.x + rect.width, tile.width) - x), height: Math.max(0, Math.min(rect.y + rect.height, tile.height) - y) };
+};
+
 const WHOLE_ITEM_TEXT = new Set<ItemKind | null>([ItemKind.Frame, ItemKind.View]);
 
 export const textDeviceOf = (inside: ItemKind | null, device: string | undefined): string | undefined => (WHOLE_ITEM_TEXT.has(inside) ? undefined : device);
