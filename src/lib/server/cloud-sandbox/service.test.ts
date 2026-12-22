@@ -303,6 +303,21 @@ describe('opening a stopped sandbox', () => {
     expect((await store.byProject(PROJECT))?.provider).toBe(ProviderKind.Agent37);
   });
 
+  it('with an archive route, bootstraps through a ticket and sends no credential in the network policy', async () => {
+    const { deps, provider } = await asleep();
+    const issued: unknown[] = [];
+    deps.archive = { url: 'https://oh.feega.app/api/v1/cloud/sandbox/tarball', issue: async (ask) => (issued.push(ask), 'tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx') };
+
+    await openSandbox(deps, input({ githubToken: 'ghs_2' }));
+
+    const created = provider.calls.find((call) => call.op === 'create')!;
+    const script = JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args);
+    expect(JSON.stringify(created.args)).not.toContain('ghs_2');
+    expect(script).toContain('Bearer tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx');
+    expect(script).not.toContain('ghs_2');
+    expect(issued).toEqual([{ orgId: ORG, repo: 'acme/shop', sha: 'abc123' }]);
+  });
+
   it('removes what is left, then creates fresh from the base snapshot: nothing is resumed', async () => {
     const { deps, provider } = await asleep();
     deps.baseSnapshotId = 'snap_base';

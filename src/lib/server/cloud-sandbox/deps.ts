@@ -4,14 +4,19 @@ import { envOf } from '../cloud-env/store';
 import { closeOnRelay } from '$lib/server/cloud/relay-close';
 import { sandboxStore } from './ledger-db';
 import { providerKindOf } from './config';
+import { ProviderKind } from './provider';
 import { routedProvider } from './routed-provider';
 import { providersOf } from './runtime';
 import type { Deps } from './service';
 import { sandboxDb } from './service-db';
 import { sharesDb } from './shares-db';
+import { ticketStore } from './tarball-live';
+import { issueTicket } from './tarball-ticket';
 
 const DEFAULT_HOST_PACKAGE = 'feega@latest';
 const DEFAULT_REGION = 'fra1';
+const ARCHIVE_ORIGIN = 'https://oh.feega.app';
+const ARCHIVE_PATH = '/api/v1/cloud/sandbox/tarball';
 
 export function sandboxDeps(): Deps | null {
   const providers = providersOf();
@@ -34,6 +39,7 @@ export function sandboxDeps(): Deps | null {
     nowMs: Date.now,
     host: { spec: env.SANDBOX_HOST_PACKAGE || DEFAULT_HOST_PACKAGE, ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
     region: env.SANDBOX_REGION || DEFAULT_REGION,
-    baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null
+    baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null,
+    ...(kind === ProviderKind.Agent37 && { archive: { url: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${ARCHIVE_PATH}`, issue: (ask) => issueTicket({ store: ticketStore(), nowMs: Date.now(), ...ask }) } })
   };
 }

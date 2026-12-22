@@ -6,7 +6,7 @@ Status 2026-12-22: prepared, off. Default stays Vercel. Facts and quotes: `docs/
 
 Not safe to switch on today, for two reasons that are ours to fix and one that only the trial can settle.
 
-1. **Private repos: blocked by design.** Agent37 cannot add a header to an outbound request, so the brokered GitHub token cannot be reproduced. The adapter refuses a policy that carries a credential (`CannotBroker`) and the token never leaves our server. Until the tarball staging below exists, only public repos could open on Agent37.
+1. **Private repos: handled by a ticket, not by a header.** Agent37 cannot add a header to an outbound request, so the brokered GitHub token cannot be reproduced and the adapter refuses a credentialed policy. The sandbox instead fetches the archive from our route with a one-use ticket; see the GitHub token section. Built, untested against real GitHub.
 2. **Isolation is the full VM, never the default type.** The default type "runs under gVisor" on "shared host resources". Users run untrusted code, so the adapter creates `type: "vm"` only (2.5x compute, $0.0162 an hour with our disk). The hypervisor is not named and "shared host cores" is stated: unverified until the trial.
 3. **The platform has no deadline.** "The platform never stops an instance on its own." Vercel kills a sandbox at its timeout even if our reaper is down. Agent37 does not. The replacement is the idle timer fed by our own keep-alive (below) plus a wallet with automatic top-up off.
 
@@ -44,24 +44,49 @@ Also weighed: five incidents in the 11 days to 2026-12-22, one of 3 h 24 min ("S
 
 Today the sandbox runs `curl https://api.github.com/repos/<repo>/tarball/<sha>` with no credentials and the platform adds `Authorization` on that one path. Agent37 offers no such thing and the token must not enter the sandbox (not as env, not as a git credential, not in `.netrc`).
 
-Design, not built: **staged tarball behind a single-use ticket.**
+Built, off by default: **a tarball behind a single-use ticket.** It runs only when the provider setting is `agent37`; with Vercel nothing changes.
 
-1. At open, the server mints a ticket: HMAC over `orgId`, `projectId`, `repo`, `sha`, expiry (10 minutes), stored once so it is spent on first use.
-2. Route `GET /api/v1/cloud/tarball/<ticket>` verifies and spends the ticket, fetches `api.github.com/repos/<repo>/tarball/<sha>` with the installation token on the server, and streams the body through unbuffered.
-3. `bootstrapScript` curls that URL instead of `api.github.com`. The token never leaves our server; a leaked ticket reads the same one tarball once, which is the scope of today's brokered rule, and less (single-use).
-4. Network stays `allow-all` (nothing to broker), so the adapter's refusal of credentialed policies stays as the seatbelt.
+1. When a sandbox opens on Agent37, the server mints a ticket (`tarball-ticket.ts`): 32 random bytes, bound to one org, one repo and one sha, valid 10 minutes. Only the SHA-256 hash is stored (`cloud_tarball_tickets`, migration below). The plain ticket goes once into the bootstrap script.
+2. The script runs `curl -H "Authorization: Bearer <ticket>" "<origin>/api/v1/cloud/sandbox/tarball?repo=<repo>&sha=<sha>"` in place of the `api.github.com` line (`bootstrap.ts`, `archive`).
+3. The route (`tarball-route.ts`) spends the ticket with one atomic `update ... where used_at is null returning`, then checks expiry, repo and sha. Any refusal answers a fixed JSON code; a wrong repo or sha still spends the ticket. It never contacts GitHub on a refusal.
+4. With a valid ticket the route takes the org's GitHub App token on the server (`hubForOrg`, same path as site edit), calls `GET api.github.com/repos/<repo>/tarball/<sha>` with `redirect: manual`, then fetches the `Location` without our token and pipes the body unbuffered. No log line carries a token; a test asserts it across responses and `console`.
+5. The network policy of the sandbox carries no credential (`brokeringOf` is null when an archive route exists), so `CannotBroker` stays as the seatbelt. Network is `allow-all` with the private ranges denied.
 
-Open: streaming time and size limits of the route on Vercel functions for large repos. Rejected: writing the tarball through exec (1 MB body, 128 KB argument), a deploy key or token in the sandbox (user code can read it), an Agent37 public port (the token would sit in the sandbox).
+**Big repos.** Facts, from the docs read 2026-12-22:
+- Vercel: "Function responses are limited to 4.5 MB, except for streamed responses", which "isn't subject to the limit". Streaming does not extend the duration: Fluid compute, 300 s default, 800 s maximum on Pro (`maxDuration: 800` is set on the route), 1800 s beta. So the real ceiling is bytes per second times 800 s, not bytes. Not measured: a measurement needs a deployed function and a real private repo, which the rules forbid. The trial step below measures it.
+- GitHub: the `tarball` endpoint answers a redirect; for private repos "these links are temporary and expire after five minutes" (REST docs, download a repository archive). The docs do not say what the link carries. Observed behaviour, not documented: the `codeload.github.com` URL carries a `?token=` query parameter, so it is a bearer credential for that one archive for five minutes. It is not our App token and it is scoped to that archive.
+- Design past the limit: the route reads `content-length` of the archive; above `STREAM_MAX_BYTES` (500 MB) it answers `302` to that short link instead of streaming, so the sandbox downloads from GitHub directly. What enters the sandbox then is a five-minute single-archive link, never the App token. Redirecting always would also work and would save function time and Vercel bandwidth, at the price of that derived credential entering every sandbox; streaming stays the default so the sandbox never holds one unless the repo is large. Confirm the `?token=` behaviour and the five minutes in the trial before relying on the redirect.
+- `curl -L` drops the `Authorization` header on a cross-host redirect, so our ticket is not sent to codeload.
 
-This is the blocker for private repos and must ship, with its own failing test, before the switch.
+The ticket in the script is visible to the sandbox user. It is single use, ten minutes, one repo and one sha, and the repo it opens is the one the user is already opening, so a leaked ticket reads the same archive once.
+
+Rejected: writing the tarball through exec (1 MB body, 128 KB argument), a deploy key or token in the sandbox (user code can read it), an Agent37 public port (the token would sit in the sandbox).
+
+### How work leaves the sandbox
+
+Today it does not leave by a push. In `bootstrap.ts` the sandbox runs `git init` and `git remote add origin https://github.com/<repo>.git` with no credential, and the Vercel brokered policy allows only `GET` of the tarball on `api.github.com` and `codeload.github.com`. The host's pull-request ending (`git push` then `gh pr create`, `git-edit-trees.ts`) therefore fails there with "gh signed out" or a git auth error; it works only on a laptop that has its own login. Files stay in git inside the sandbox, which is why `stopSandbox` refuses to stop a dirty one.
+
+If a push is wanted from a sandbox, the same rule applies on both providers: the credential stays on our server. Design, not built: the host sends the changed files to a route (same shape as the project save route), which commits a `feega/` branch and opens the pull request with the org's App token through `commitFiles` (already used by site edit). The sandbox calls the route with a ticket of the same kind (one use, one repo, short). Agent37 needs nothing special for that, since the call is an ordinary outbound HTTPS request. Agent37 cannot inject a push credential into `git`, so a `git push` from inside is not possible under this rule on either provider.
+
 
 ## What is built
 
 - `ProviderKind` enum; `SANDBOX_PROVIDER=vercel|agent37`, default Vercel. `AGENT37_API_KEY`, `AGENT37_REGION` (`eu` default, `us`, `ap-south`). Availability needs the key of the chosen provider.
+- Tarball ticket and route (`tarball-ticket.ts`, `tarball-route.ts`, `tarball-live.ts`, route `/api/v1/cloud/sandbox/tarball`), wired only when the setting is `agent37` (`deps.ts`, `archive`). `SANDBOX_ARCHIVE_ORIGIN` overrides the origin the sandbox calls (default `https://oh.feega.app`).
 - `agent37Provider` against the documented API, tested on a stateful fake (`testing/fake-agent37.ts`) whose shapes are copied from the docs.
 - `routedProvider`: calls go to the provider recorded on the row (`cloud_sandboxes.provider`, which exists), new sandboxes go to the setting, orphans are removed on every provider, listings merge. `Deps.kind` writes the provider on insert and re-records it when a stopped project is reopened on another provider.
 - `cost.ts`: one `RATES` table by provider; `hourMicros(kind, cpuShare)`; `bookSession(..., kind)`. Agent37 books wall time and is never a worst case once the duration is known.
 - `scripts/agent37-trial.ts`: the founder's trial.
+
+## The wallet is one pot
+
+Automatic top-up off makes the wallet a hard cap, and it is one wallet for all customers: when it empties, every running instance and every new create fails at once. That is the largest single failure of this move.
+
+- **Alert level.** Two thresholds, both from `GET /usage` and the balance on the billing page, checked by the reaper cron: warn at 5 days of the trailing 7-day average spend, page at 2 days. The value to size from is the cost table below: at 100 concurrent hours a day the standard session is about 16 cents a day per concurrent session. The thresholds are derived from the average, never fixed in dollars, so growth moves them.
+- **Who is told.** The founder, by email, from the reaper, once per threshold crossing, never per tick.
+- **Top-up.** Manual, from the dashboard, until Agent37 confirms in writing what happens at zero (the trial email asks). Do not turn on automatic top-up before that answer: without a cap it is an open spend.
+- **What users see.** Below the page threshold, nothing. At zero or on `402`/`503` from create: opening shows "Cloud is out of capacity, try again in a few minutes" and the opening is not charged to the customer's allowance (the session is never booked). Running sandboxes: the editor shows the existing disconnected banner, files are in git and in the instance's backup, and `stopSandbox` keeps refusing to stop a dirty one. The error code returned by the adapter on an empty wallet is unknown; it is a trial item.
+- **Not built.** The alert and the user-facing message need the wallet endpoint shape, which Agent37 does not document. They are the first thing to build after the trial, and the switch-on checklist has them as a gate.
 
 ## Migration to apply before the switch (not applied)
 
@@ -83,6 +108,33 @@ commit;
 
 The constraint name is the Postgres default for an inline column check; confirm it with `\d public.cloud_sandboxes` before applying. Run `node scripts/schema-drift-check.mjs` after.
 
+### Tarball ticket table (not applied)
+
+```sql
+begin;
+
+set local lock_timeout = '5s';
+set local statement_timeout = '60s';
+
+create table if not exists public.cloud_tarball_tickets (
+  hash text primary key check (char_length(hash) = 64),
+  org_id uuid not null references public.orgs (id) on delete cascade,
+  repo text not null check (char_length(repo) <= 200),
+  sha text not null check (sha ~ '^[0-9a-f]{6,64}$'),
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists cloud_tarball_tickets_expires_idx on public.cloud_tarball_tickets (expires_at);
+
+alter table public.cloud_tarball_tickets enable row level security;
+
+commit;
+```
+
+No policy is created: the authenticated role reads and writes nothing, and only the server (service role, declared in `service-role-uses.ts` under `sandboxDb`) touches the table. A row holds a hash, never the ticket. Expired rows are dead weight; delete rows older than a day from the reaper in a later change, or by hand.
+
 ## Moving a project from Vercel to Agent37 with no lost file
 
 Files of a project live in git, not on the provider: Vercel sandboxes are `persistent: false` and `stopSandbox` refuses to stop one with unsaved changes (`StopResult.Unsaved`, `UnsavedChanges`). So the move is the existing path:
@@ -97,10 +149,11 @@ Only gitignored files that are not env files are lost, as they already are on ev
 ## Switch-on checklist
 
 1. Trial passes (below), with a written answer from Agent37 on resale.
-2. Staged tarball shipped and tested.
-3. Migration applied.
+2. Tarball route built and tested; the trial streams one real private repo through it and one large one, and confirms the codeload link carries a token for five minutes.
+3. Both migrations applied: the provider check and the ticket table.
 4. Dedicated Agent37 workspace for production, automatic top-up off, balance a few days of expected spend.
-5. `SANDBOX_PROVIDER=agent37` for one org in `SANDBOX_ORG_IDS` first.
+5. Wallet alert built (5 and 2 days of average spend) and the empty-wallet message shown to users.
+6. `SANDBOX_PROVIDER=agent37` for one org in `SANDBOX_ORG_IDS` first.
 
 ## Costs of an hour at 2 vCPU and 4 GB, with a 10 GB state disk
 
@@ -127,6 +180,8 @@ You do these; Claude never creates the account or reads the key.
    - quick: `FEEGA_TELEMETRY=0 DO_NOT_TRACK=1 npx vite-node scripts/agent37-trial.ts`
    - with the 6 minute idle check: append `--slow`
 6. Read the final lines. The script deletes every instance and template it made, also on Ctrl-C, and prints the wallet before and after. Check https://www.agent37.com/dashboard/cloud afterwards that no `feega-trial-*` instance is left. Compute shows in `GET /v1/usage` within two hours: compare it with the estimate.
+7. Only after the route is deployed to dev with the ticket table applied (a human step): open one private project on a test org with the setting on `agent37`, and note the time to first byte and total time of the tarball step in the boot log, once for a small repo and once for a repo over 100 MB. Check the sandbox log shows no token, and that a second `curl` with the same ticket answers 401.
+8. Add to the email: what exactly happens to running instances and to create when the wallet reaches zero (status code, grace), whether the wallet has a low-balance alert or webhook, and which of France or the UK an `eu` instance lands in.
 
 Spend: at most 3 VMs (2 vCPU, 4 GB, 10 GB) for 12 minutes, 25 with `--slow`: about $0.01 and $0.03, hard ceiling printed as $0.20. The run stops itself after its time limit.
 
