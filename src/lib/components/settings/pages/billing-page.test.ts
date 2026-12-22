@@ -61,6 +61,15 @@ describe('billing page, Feega credits', () => {
     expect(html({ ...FREE, credits: subscribed, access: 'full' } as never)).not.toContain('data-testid="credits-access"');
   });
 
+  it('says plainly that the credits are out, and that work on their own computer stays free', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, balance: 0, monthly: 0, extra: 0 } });
+
+    expect(body).toContain('data-testid="credits-out"');
+    expect(body).toContain('Your credits are out');
+    expect(body).toContain('on your own computer for free');
+    expect(body).not.toContain('data-testid="credits-almost"');
+  });
+
   it('says what an hour of a machine and a small edit cost, and promises nothing as coming soon', () => {
     const body = html({ ...FREE, credits: subscribed });
 

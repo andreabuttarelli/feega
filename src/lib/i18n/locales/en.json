@@ -346,6 +346,7 @@
         "cpEditors": "Editors",
         "cpEditorsDetail": "{count} people can edit. Viewers and clients are free",
         "cpCost": "What things cost",
+        "cpOut": "Your credits are out. Running cloud machines stay on for a short while and sleep once your work is safe. You can keep working on your own computer for free. Top up or change plan to carry on here.",
         "cpAccessEnded": "Your projects stay readable and you can export them. Editing and cloud machines resume when the plan is paid.",
         "cpAccessSeats": "More editors than paid seats: the projects are read only. Nobody was removed. Add seats to edit again.",
         "cpUse": "Used this month: AI {ai}, Machines {machines}",

@@ -40,6 +40,7 @@
   const ending = $derived(plan?.state === AddOnState.Ending);
   const pastDue = $derived(plan?.state === AddOnState.PastDue);
   const almostOut = $derived(!!current && credits.monthly < planCredits * ALMOST_OUT_SHARE);
+  const out = $derived(!!current && credits.monthly + credits.extra <= 0);
   const squares = $derived(current ? squaresOf(planCredits, credits.monthly) : []);
   const used = $derived(Math.max(0, planCredits - credits.monthly));
   const planRate = $derived(credits.plans[0] ? perThousand(credits.plans[0].price, creditsOf(credits.plans[0], currency)) : 0);
@@ -130,7 +131,7 @@
 
   {#if loading}
     <section class="hero" aria-busy="true" aria-label={$_('app.settings.billing.cpLoading')}>
-      <div class="big skeleton">0000</div>
+      <div class="block pulse"></div>
       <div class="px" style="--c:25">{#each Array(50) as _unused, index (index)}<s class="pulse"></s>{/each}</div>
     </section>
   {:else if current}
@@ -152,7 +153,9 @@
         <span>{$_('app.settings.billing.cpSquare', { values: { count: SQUARE_CREDITS } })}</span>
         <span>{$_('app.settings.billing.cpUsed', { values: { count: formatCredits(used) } })}</span>
       </div>
-      {#if almostOut && !ending}
+      {#if out}
+        <p class="note" data-testid="credits-out">{$_('app.settings.billing.cpOut')}</p>
+      {:else if almostOut && !ending}
         <p class="note" data-testid="credits-almost">{$_('app.settings.billing.cpAlmost', { values: { date: renews } })}</p>
       {/if}
     </section>
@@ -406,11 +409,13 @@
     animation: pulse 1.4s ease-in-out infinite;
   }
 
-  .skeleton {
-    color: var(--off);
+  .block {
+    display: block;
+    font-size: 0;
+    color: transparent;
     background: var(--off);
     border-radius: 8px;
-    width: 3.2ch;
+    width: 220px;
     height: 96px;
   }
 
@@ -424,6 +429,10 @@
     .pulse {
       animation: none;
     }
+  }
+
+  .use {
+    margin: 14px 0 0;
   }
 
   .note,
