@@ -534,6 +534,25 @@ describe('gitWorktrees', () => {
       await expect(worktrees.unpeek(checkout.home)).rejects.toThrow();
       expect(existsSync(checkout.home)).toBe(true);
     });
+
+    it('keeps a peek that holds an edit or a commit of its own', async () => {
+      const { top, root } = repo();
+      sh(top, 'branch', 'idea');
+      sh(top, 'branch', 'other');
+      const worktrees = gitWorktrees(root, ENV);
+      const edited = await worktrees.peek('idea');
+      const committed = await worktrees.peek('other');
+      writeFileSync(join(edited, 'src/a.txt'), 'mine\n');
+      writeFileSync(join(committed, 'src/b.txt'), 'mine\n');
+      sh(committed, 'add', '-A');
+      sh(committed, 'commit', '-q', '-m', 'mine');
+
+      await worktrees.unpeek(edited);
+      await worktrees.unpeek(committed);
+
+      expect(readFileSync(join(edited, 'src/a.txt'), 'utf8')).toBe('mine\n');
+      expect(existsSync(committed)).toBe(true);
+    });
   });
   describe('a project that ignores the folder of the shared links', () => {
     const RULES = ['.feega', '.feega/', '/.feega', '.feega/*', '*', '**/.feega'];

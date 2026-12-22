@@ -1,5 +1,5 @@
 import { copyFile, link, lstat, mkdir, readFile, readdir, rm, stat, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { overrideOf, overridesOf } from '../../../packages/source-map/src/variants-store';
 
 const PREVIEW_DIR = join('.feega', 'preview');
@@ -90,4 +90,12 @@ export async function syncOverlay(root: string, id: string): Promise<string> {
   return dir;
 }
 
-export const removeOverlay = (root: string, id: string) => rm(overlayDir(root, id), { recursive: true, force: true });
+const ownFolder = (id: string) => id !== '' && id !== '.' && id !== '..' && basename(id) === id;
+
+export async function removeOverlay(root: string, id: string) {
+  if (!ownFolder(id)) {
+    throw new Error(`"${id}" is not a preview folder name.`);
+  }
+
+  await rm(overlayDir(root, id), { recursive: true, force: true });
+}

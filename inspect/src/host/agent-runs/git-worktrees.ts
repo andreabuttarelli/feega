@@ -140,9 +140,26 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return home;
   }
 
+  async function changedIn(home: string): Promise<boolean> {
+    const links = await sharedLinks(home);
+    const changed = nul(await must(home, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'])).map((row) => row.slice(STATUS_PREFIX));
+
+    return changed.some((path) => !links.includes(path) && !path.split('/').includes(DEPENDENCIES));
+  }
+
+  async function ownWork(home: string): Promise<boolean> {
+    const commits = Number((await text(home, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags'])).trim());
+
+    return commits > 0 || (await changedIn(home));
+  }
+
   async function unpeek(path: string) {
     if (!isPeekPath(path)) {
       throw new Error(`${path} is not a temporary compare worktree.`);
+    }
+
+    if (await ownWork(path).catch(() => true)) {
+      return;
     }
 
     await run(root, ['worktree', 'remove', '--force', path]);
@@ -195,10 +212,7 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
       return false;
     }
 
-    const links = await sharedLinks(home);
-    const changed = nul(await must(home, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'])).map((row) => row.slice(STATUS_PREFIX));
-
-    return changed.some((path) => !links.includes(path) && !path.split('/').includes(DEPENDENCIES));
+    return changedIn(home);
   }
 
   async function held(left: Leftover): Promise<Checkout | null> {
