@@ -1,169 +1,175 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition';
   import { canvasFrame } from '../page-effects';
-  import { onDestroy, onMount } from 'svelte';
-  import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
+  import { onMount } from 'svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
-  import Clock from '@lucide/svelte/icons/clock';
-  import PenLine from '@lucide/svelte/icons/pen-line';
-  import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-  import Undo2 from '@lucide/svelte/icons/undo-2';
-  import X from '@lucide/svelte/icons/x';
-  import AgentAvatar from './AgentAvatar.svelte';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import { CardKind, Deck, Decision, KeyAct, actOfKey, allLabel, pullOf, type DeckCard, type DeckPort, type Outcome, type Settled } from '../../../packages/swipe-model/src';
+  import { ToHost, ToView } from '../messages';
   import { markdown } from './ai-markdown';
-  import { Badge } from './agent-badge';
-  import { VERDICT_OF_KEY, Verdict, deferCard, filesOf, orderCards, staleNoteOf, verdictOfDrag, type DeckCard, type DeckTake } from './review-deck';
+  import { fromHost, toHost } from './host';
+  import { swipe } from './swipe-state.svelte';
 
-  type Props = { cards: DeckCard[]; base: string; variantUrl: (variant: string) => string | null; focus?: string | null; ondecide: (verdict: Verdict, take: DeckTake, card: DeckCard) => void };
+  type Props = { base: string; pageUrl: (card: DeckCard) => string | null; doing: string; onchange: (card: DeckCard, note: string) => void; onask: () => void; onclose: () => void; onroutines: () => void };
 
-  let { cards, base, variantUrl, focus = null, ondecide }: Props = $props();
+  let { base, pageUrl, doing, onchange, onask, onclose, onroutines }: Props = $props();
 
-  type Decision = { card: DeckCard; take: DeckTake; verdict: Verdict; timer: ReturnType<typeof setTimeout> };
-
-  const CONNECT_GITHUB_URL = 'https://docs.feega.app/editing/review-deck/';
-  const UNDO_WINDOW_MS = 4000;
-  const FLING_MS = 280;
   const DESKTOP_WIDTH = 1280;
   const DESKTOP_HEIGHT = 800;
-  const FLING_PX = 420;
-  const STACK_SHOWN = 3;
-  const EMPTY_PIXELS = [[3, 0], [4, 0], [2, 1], [5, 1], [1, 2], [6, 2], [1, 3], [6, 3], [1, 4], [6, 4], [2, 5], [5, 5], [3, 6], [4, 6], [3, 3], [4, 3]];
+  const PHONE_WIDTH = 390;
+  const PHONE_HEIGHT = 844;
+  const SLIDE_MS = 200;
+  const SLIDE_PX = 80;
   const TILT_DEG_PER_PX = 0.05;
   const MAX_SHOWN_FILES = 8;
-  const LEADING_HEADING = /^#{1,6}\s+(.+)/;
-  const TITLE_MARKDOWN = /\*\*|`|#+\s*/g;
-  const TURN_ACTIONS = new Set([Verdict.Edit, Verdict.Redo]);
-  const STAMP_OF: Record<Verdict, string> = {
-    [Verdict.Accept]: 'Accept',
-    [Verdict.Discard]: 'Discard',
-    [Verdict.Edit]: 'Tweak',
-    [Verdict.Redo]: 'Another'
+  const STAMP_OF: Partial<Record<Decision, string>> = {
+    [Decision.Yes]: 'Yes',
+    [Decision.No]: 'No',
+    [Decision.Change]: 'Change',
+    [Decision.Later]: 'Later'
+  };
+  const KIND_WORDS: Record<CardKind, string> = {
+    [CardKind.PageChange]: 'page changes',
+    [CardKind.ContentChange]: 'content changes',
+    [CardKind.AgentWork]: 'finished work',
+    [CardKind.Problem]: 'problems',
+    [CardKind.Outside]: 'messages',
+    [CardKind.Offer]: 'questions'
   };
 
-  let decisions = $state.raw<Decision[]>([]);
-  let parked = $state<string[]>([]);
-  let deferred = $state<string[]>([]);
+  let deck = $state<Deck | null>(null);
+  let version = $state(0);
+  let counter = 0;
+  let shownSignature: string | null = null;
   let dx = $state(0);
   let dy = $state(0);
   let dragging = $state(false);
-  let flung = $state<Verdict | null>(null);
-  let holdBefore = $state(false);
-  let variantAt = $state(0);
   let routeAt = $state(0);
-  let previewW = $state(300);
+  let menuOpen = $state(false);
+  let changing = $state(false);
+  let note = $state('');
+  let after = $state(true);
+  let phoneView = $state(false);
+  let artifactW = $state(800);
+  let artifactH = $state(400);
   let root: HTMLElement | undefined = $state();
   let origin = { x: 0, y: 0 };
+  const waiting = new Map<string, (out: Outcome) => void>();
 
-  const open = $derived(cards.filter((card) => !parked.includes(card.key) && !decisions.some((d) => d.card.key === card.key)));
-  const waiting = $derived(orderCards(open, deferred, focus));
-  const top = $derived(waiting[0]);
-  const take = $derived(top ? top.takes[Math.min(variantAt, top.takes.length - 1)] : null);
-  const route = $derived(take ? take.shape.routes[Math.min(routeAt, take.shape.routes.length - 1)] : '/');
-  const scale = $derived(previewW / DESKTOP_WIDTH);
+  const signature = (list: DeckCard[]): string => list.map((card) => `${card.id}:${card.members.join(',')}`).join('|');
+
+  const asked = (message: (rid: string) => Parameters<typeof toHost>[0]): Promise<Outcome> => {
+    const rid = `s${(counter += 1)}`;
+
+    return new Promise((resolve) => {
+      waiting.set(rid, resolve);
+      toHost(message(rid));
+    });
+  };
+
+  const port: DeckPort = {
+    run: (card, decision: Settled) => asked((rid) => ({ kind: ToHost.SwipesRun, card, decision, rid })),
+    revert: (card, decision: Settled) => asked((rid) => ({ kind: ToHost.SwipesRevert, card, decision, rid })),
+    change: (card) => onchange(card, note)
+  };
+
+  const seen = <T,>(read: () => T): T => {
+    void version;
+
+    return read();
+  };
+
+  $effect(() => {
+    const next = signature(swipe.cards);
+    if (next === shownSignature) {
+      return;
+    }
+    shownSignature = next;
+    if (deck === null) {
+      deck = new Deck(swipe.cards, port);
+    } else {
+      deck.sync(swipe.cards);
+    }
+    version += 1;
+  });
+
+  const top = $derived(seen(() => deck?.current() ?? null));
+  const progress = $derived(seen(() => deck?.progress() ?? { done: 0, total: 0 }));
+  const undoable = $derived(seen(() => deck?.canUndo() ?? false));
+  const asking = $derived(seen(() => deck?.confirming() ?? false));
+  const failure = $derived(seen(() => (top ? (deck?.failureOf(top.id) ?? null) : null)));
+  const left = $derived(swipe.cards.length);
+  const position = $derived(Math.min(progress.done + 1, progress.total));
+  const routes = $derived(top?.preview.kind === CardKind.PageChange ? top.preview.routes : []);
+  const route = $derived(routes[Math.min(routeAt, routes.length - 1)] ?? '/');
+  const frameW = $derived(phoneView ? PHONE_WIDTH : DESKTOP_WIDTH);
+  const frameH = $derived(phoneView ? PHONE_HEIGHT : DESKTOP_HEIGHT);
+  const scale = $derived(Math.min(artifactW / frameW, artifactH / frameH));
+  const slideMs = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SLIDE_MS;
   const pathOf = (url: string | null, at: string) => (url ? `${url.replace(/\/$/, '')}${at}` : null);
-  const afterSrc = $derived(take ? pathOf(variantUrl(take.proposal.variant), route) : null);
+  const afterSrc = $derived(top ? pathOf(pageUrl(top), route) : null);
   const beforeSrc = $derived(pathOf(base, route));
-  function cleanTitle(raw: string): string {
-    return raw.replace(TITLE_MARKDOWN, '').trim();
-  }
+  const pull = $derived(pullOf(dx, dy));
+  const stamp = $derived(pull.decision ? STAMP_OF[pull.decision] : null);
 
-  function splitArticle(titleIn: string, bodyIn: string): { title: string; body: string } {
-    const lines = bodyIn.split('\n');
-    const firstHeading = lines[0]?.trim().match(LEADING_HEADING);
-    const useHeading = Boolean(firstHeading && (!titleIn.trim() || titleIn.trim() === bodyIn.trim()));
-    const title = cleanTitle(useHeading ? firstHeading![1] : titleIn);
-    const body = useHeading ? lines.slice(1).join('\n').trimStart() : bodyIn;
-
-    return { title, body };
-  }
-
-  const article = $derived(splitArticle(take?.run?.prompt || take?.proposal.line || '', take?.run?.summary || take?.proposal.line || ''));
-  const noteFiles = $derived(take?.run?.files ?? []);
-  const shownFiles = $derived(noteFiles.slice(0, MAX_SHOWN_FILES));
-  const moreFiles = $derived(Math.max(0, noteFiles.length - MAX_SHOWN_FILES));
-  const staleNote = $derived(take ? staleNoteOf(take) : null);
-  const fileCount = $derived(top ? filesOf(top) : 0);
-  const fileLabel = $derived(`${fileCount} ${fileCount === 1 ? 'file' : 'files'}`);
-  const progress = $derived(cards.length > 0 ? Math.min(100, ((cards.length - waiting.length + (waiting.length > 0 ? 1 : 0)) / cards.length) * 100) : 0);
-  const lead = $derived(decisions.at(-1));
-
-  function commit(decision: Decision) {
-    clearTimeout(decision.timer);
-    decisions = decisions.filter((d) => d !== decision);
-    ondecide(decision.verdict, decision.take, decision.card);
-  }
-
-  function decide(verdict: Verdict) {
-    if (!top || !take || flung || (verdict === Verdict.Accept && staleNote)) {
-      return;
-    }
-
-    flung = verdict;
-    const card = top;
-    const chosen = take;
-
-    setTimeout(() => {
-      if (TURN_ACTIONS.has(verdict)) {
-        parked = [...parked, card.key];
-        ondecide(verdict, chosen, card);
-      } else {
-        const decision: Decision = { card, take: chosen, verdict, timer: setTimeout(() => commit(decision), UNDO_WINDOW_MS) };
-        decisions = [...decisions, decision];
-      }
-
-      flung = null;
-      dx = 0;
-      dy = 0;
-      variantAt = 0;
-      routeAt = 0;
-    }, FLING_MS);
-  }
-
-  function defer() {
-    if (!top || flung || waiting.length < 2) {
-      return;
-    }
-
-    deferred = deferCard(deferred, top.key);
-    variantAt = 0;
+  function decide(decision: Decision) {
+    menuOpen = false;
+    changing = false;
+    after = true;
+    deck?.decide(decision);
     routeAt = 0;
     dx = 0;
     dy = 0;
+    version += 1;
   }
 
-  function undo() {
-    const last = decisions.at(-1);
-    if (!last) {
-      return;
-    }
-
-    clearTimeout(last.timer);
-    decisions = decisions.slice(0, -1);
+  function sendChange() {
+    decide(Decision.Change);
+    note = '';
   }
+
+  function confirm() {
+    deck?.confirm();
+    version += 1;
+  }
+
+  async function undo() {
+    await deck?.undo();
+    version += 1;
+  }
+
+  const hush = (agent?: string, cardKind?: CardKind) => {
+    menuOpen = false;
+    toHost({ kind: ToHost.SwipesHush, agent, cardKind });
+  };
 
   function keydown(event: KeyboardEvent) {
-    if ((event.metaKey || event.ctrlKey) && event.key === 'z') {
-      event.preventDefault();
-      undo();
+    const target = event.target as HTMLElement | null;
+    const editing = target?.matches('input, textarea, [contenteditable="true"]') ?? false;
+    const act = actOfKey({ key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, editing });
+    if (act === null) {
       return;
     }
-
-    const verdict = VERDICT_OF_KEY[event.key];
-    if (verdict && !event.metaKey && !event.ctrlKey) {
-      event.preventDefault();
-      decide(verdict);
-    } else if ((event.key === 'l' || event.key === 'L') && !event.metaKey && !event.ctrlKey && !event.altKey) {
-      event.preventDefault();
-      defer();
-    } else if (event.key === 'b') {
-      holdBefore = true;
+    event.preventDefault();
+    if (act === KeyAct.Undo) {
+      void undo();
+    } else if (act === KeyAct.Confirm) {
+      confirm();
+    } else if (act === KeyAct.Cancel) {
+      changing = false;
+      deck?.cancel();
+      version += 1;
+    } else if (act === Decision.Change) {
+      changing = true;
+    } else {
+      decide(act);
     }
   }
 
-  const keyup = (event: KeyboardEvent) => (event.key === 'b' ? (holdBefore = false) : undefined);
-
   function down(event: PointerEvent) {
-    if ((event.target as HTMLElement).closest('button, a, video, .note-body')) {
+    if ((event.target as HTMLElement).closest('button, a, video, .note-body, .mail')) {
       return;
     }
 
@@ -185,172 +191,173 @@
     }
 
     dragging = false;
-    const verdict = verdictOfDrag(dx, dy);
-    if (verdict) {
-      decide(verdict);
+    const decision = pull.decision;
+    if (decision) {
+      decide(decision);
     } else {
       dx = 0;
       dy = 0;
     }
   }
 
-  const FLING: Record<Verdict, { x: number; y: number }> = {
-    [Verdict.Accept]: { x: FLING_PX, y: 0 },
-    [Verdict.Discard]: { x: -FLING_PX, y: 0 },
-    [Verdict.Edit]: { x: 0, y: -FLING_PX },
-    [Verdict.Redo]: { x: 0, y: FLING_PX }
-  };
+  const shift = $derived(`translate3d(${pull.x}px, ${pull.y}px, 0) rotate(${pull.x * TILT_DEG_PER_PX}deg)`);
 
-  const shiftOf = (index: number) => {
-    if (index === 0) {
-      const to = flung ? FLING[flung] : { x: dx, y: dy };
-
-      return `translate3d(${to.x}px, ${to.y}px, 0) rotate(${to.x * TILT_DEG_PER_PX}deg)`;
-    }
-
-    return `translate3d(0, ${index * 10}px, 0) scale(${1 - index * 0.035})`;
-  };
-
-  const hint = $derived(verdictOfDrag(dx, dy) ?? (dragging ? null : flung));
-
-  onMount(() => root?.focus());
-  onDestroy(() => decisions.forEach(commit));
+  onMount(() => {
+    root?.focus();
+    fromHost((message) => {
+      if (message.kind !== ToView.SwipesOutcome) {
+        return;
+      }
+      const done = waiting.get(message.rid);
+      waiting.delete(message.rid);
+      done?.(message.ok ? { ok: true } : { ok: false, reason: message.reason ?? '' });
+      version += 1;
+    });
+  });
 </script>
 
-<section class="deck" bind:this={root} tabindex="-1" role="group" aria-label="Review" data-testid="review-deck" onkeydown={keydown} onkeyup={keyup}>
+<svelte:window onkeydown={keydown} />
+
+<section class="deck" bind:this={root} tabindex="-1" role="group" aria-label="Swipes" data-testid="review-deck">
   <header class="head">
-    <div class="progress-track" aria-hidden="true">
-      <div class="progress-fill" style:width="{progress}%"></div>
-    </div>
-    {#if waiting.length > 0}<span class="count" data-testid="review-count">{waiting.length} left</span>{/if}
+    <h2>Swipes</h2>
+    {#if top}<span class="count" data-testid="review-count">{position} of {progress.total}</span>{/if}
+    {#if undoable}<button type="button" class="undo" data-testid="review-undo" onclick={undo}>Undo <kbd>Z</kbd></button>{/if}
+    <span class="grow"></span>
+    <button type="button" class="quiet" data-testid="swipes-routines" onclick={onroutines}>Routines</button>
+    <button type="button" class="close" aria-label="Close" data-testid="swipe-close" onclick={onclose}><X size={16} /></button>
   </header>
-  {#if top && take}
-    <div class="stack">
-      {#each waiting.slice(0, STACK_SHOWN).toReversed() as card, reversed (card.key)}
-        {@const index = Math.min(waiting.length, STACK_SHOWN) - 1 - reversed}
-        <article class="card" class:front={index === 0} class:dragging class:settling={!dragging} style:transform={shiftOf(index)} style:z-index={STACK_SHOWN - index} data-testid="review-card" data-proposal={card.takes[0].proposal.id} onpointerdown={index === 0 ? down : undefined} onpointermove={index === 0 ? move : undefined} onpointerup={index === 0 ? up : undefined} onpointercancel={index === 0 ? up : undefined}>
-          {#if index === 0}
-            <div class="card-head">
-              <h4 class="card-title" title={article.title} data-testid={afterSrc ? 'review-line' : undefined}>{article.title}</h4>
-              <p class="card-why">
-                <span>{take.proposal.agent}</span>
-                <span aria-hidden="true">·</span>
-                <span>{route}</span>
-                <span aria-hidden="true">·</span>
-                <span data-testid="review-files">{fileLabel}</span>
-                {#if take.run?.pr}
-                  <span aria-hidden="true">·</span>
-                  <a href={take.run.pr.url} data-testid="review-pr">PR #{take.run.pr.number}</a>
-                {:else if take.run}
-                  <span aria-hidden="true">·</span>
-                  <a href={CONNECT_GITHUB_URL} data-testid="review-connect">connect GitHub to get PRs</a>
-                {/if}
-              </p>
-            </div>
-            <div class="artifact-wrap">
-              <div class="artifact" class:is-preview={Boolean(afterSrc)}>
-                {#if afterSrc}
-                  <div class="preview" bind:clientWidth={previewW}>
-                    <div class="frames" style:width="{DESKTOP_WIDTH}px" style:height="{DESKTOP_HEIGHT}px" style:transform="scale({scale})">
-                      {#if beforeSrc}<iframe {...canvasFrame} class="shot" title="Before" src={beforeSrc} tabindex="-1" data-testid="review-before"></iframe>{/if}
-                      {#if !staleNote}<iframe {...canvasFrame} class="shot" class:hidden={holdBefore} title="After" src={afterSrc} tabindex="-1" data-testid="review-after"></iframe>{/if}
-                    </div>
-                    <span class="tag" data-testid="review-which">{staleNote ? 'Current page' : holdBefore ? 'Before' : 'After'}</span>
-                    {#if !staleNote}<button type="button" class="hold" aria-label="Hold to see before" data-testid="review-hold" onpointerdown={() => (holdBefore = true)} onpointerup={() => (holdBefore = false)} onpointerleave={() => (holdBefore = false)}>Hold for before</button>{/if}
-                    {#if take.shape.routes.length > 1}
-                      <div class="pager routes" data-testid="review-routes">
-                        <button type="button" aria-label="Previous page" onclick={() => (routeAt = (routeAt + take.shape.routes.length - 1) % take.shape.routes.length)}><ChevronLeft size={12} /></button>
-                        <span>{route} · {routeAt + 1}/{take.shape.routes.length}</span>
-                        <button type="button" aria-label="Next page" onclick={() => (routeAt = (routeAt + 1) % take.shape.routes.length)}><ChevronRight size={12} /></button>
-                      </div>
-                    {/if}
-                  </div>
-                {:else}
-                  <div class="note" data-testid="review-note-card">
-                    <div class="note-head">
-                      <AgentAvatar seed={take.proposal.agent} provider={take.proposal.agent} label={take.proposal.agent} size={24} badge={Badge.Hidden} />
-                      <span class="note-agent">{take.proposal.agent}</span>
-                      <span class="note-meta">{fileLabel}</span>
-                    </div>
-                    <div class="note-body article" data-testid="review-line">{@html article.body ? markdown(article.body) : ''}</div>
-                    {#if shownFiles.length > 0}
-                      <ul class="note-files" data-testid="review-note-files">
-                        {#each shownFiles as path}
-                          <li>{path}</li>
-                        {/each}
-                        {#if moreFiles > 0}
-                          <li class="note-more">+{moreFiles} more</li>
-                        {/if}
-                      </ul>
-                    {/if}
-                  </div>
-                {/if}
-              </div>
-              {#if !staleNote}<button type="button" class="tweak-fab" title="Open in editor (↑)" aria-label="Tweak by hand" data-testid="review-edit" onclick={() => decide(Verdict.Edit)}>
-                <PenLine size={14} />
-              </button>{/if}
-            </div>
-            {#if hint}<span class="stamp" data-verdict={hint}>{STAMP_OF[hint]}</span>{/if}
-            {#if card.takes.length > 1}
-              <div class="pager variants" data-testid="review-variants">
-                <button type="button" aria-label="Previous version" onclick={() => ((variantAt = (variantAt + card.takes.length - 1) % card.takes.length), (routeAt = 0))}><ChevronLeft size={12} /></button>
-                <span>Version {variantAt + 1} of {card.takes.length}</span>
-                <button type="button" aria-label="Next version" onclick={() => ((variantAt = (variantAt + 1) % card.takes.length), (routeAt = 0))}><ChevronRight size={12} /></button>
-              </div>
+  {#if top}
+    {#key top.id}
+      <article class="card" class:dragging style:transform={shift} data-testid="review-card" data-kind={top.kind} in:fly={{ x: SLIDE_PX, duration: slideMs }} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+        <div class="card-head">
+          <h4 class="card-title" title={top.title} data-testid="review-line">{top.title}</h4>
+          <p class="card-why">
+            <span>{top.agent}</span>
+            <span aria-hidden="true">·</span>
+            <span>{top.why}</span>
+            {#if allLabel(top)}
+              <span aria-hidden="true">·</span>
+              <span data-testid="review-group">{allLabel(top)}</span>
             {/if}
+          </p>
+        </div>
+        {#if top.preview.kind === CardKind.PageChange}
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="Version">
+            <button type="button" class:on={!after} data-testid="review-hold" onclick={() => (after = false)}>Before</button>
+            <button type="button" class:on={after} data-testid="review-which" onclick={() => (after = true)}>After</button>
+          </div>
+          <div class="seg" role="group" aria-label="Device">
+            <button type="button" class:on={!phoneView} data-testid="review-desktop" onclick={() => (phoneView = false)}>Desktop</button>
+            <button type="button" class:on={phoneView} data-testid="review-phone" onclick={() => (phoneView = true)}>Phone</button>
+          </div>
+          {#if routes.length > 1}
+            <div class="pager" data-testid="review-routes">
+              <button type="button" aria-label="Previous page" onclick={() => (routeAt = (routeAt + routes.length - 1) % routes.length)}><ChevronLeft size={12} /></button>
+              <span>{route} · {routeAt + 1}/{routes.length}</span>
+              <button type="button" aria-label="Next page" onclick={() => (routeAt = (routeAt + 1) % routes.length)}><ChevronRight size={12} /></button>
+            </div>
           {/if}
-        </article>
-      {/each}
-    </div>
-    {#if staleNote}
-      <p class="stale" role="status" data-testid="review-stale">{staleNote}</p>
+        </div>
+        {/if}
+        <div class="artifact" bind:clientWidth={artifactW} bind:clientHeight={artifactH}>
+          {#if top.preview.kind === CardKind.PageChange}
+            <div class="frames" style:width="{frameW}px" style:height="{frameH}px" style:transform="translate(-50%, -50%) scale({scale})">
+              {#if beforeSrc}<iframe {...canvasFrame} class="shot" class:hidden={after && Boolean(afterSrc)} title="Before" src={beforeSrc} tabindex="-1" data-testid="review-before"></iframe>{/if}
+              {#if afterSrc}<iframe {...canvasFrame} class="shot" class:hidden={!after} title="After" src={afterSrc} tabindex="-1" data-testid="review-after"></iframe>{/if}
+            </div>
+          {:else if top.preview.kind === CardKind.Outside}
+            <div class="sheet mail" data-testid="review-mail">
+              <dl>
+                <dt>To</dt>
+                <dd>{top.preview.to}</dd>
+                <dt>Subject</dt>
+                <dd>{top.preview.subject}</dd>
+              </dl>
+              <div class="mail-body">{top.preview.body}</div>
+            </div>
+          {:else if top.preview.kind === CardKind.Problem}
+            <div class="sheet" data-testid="review-problem">
+              <div class="note-meta">{top.preview.screen}</div>
+              <p class="problem">{top.preview.broke}</p>
+              {#if top.preview.fix}
+                <div class="fix"><span>Suggested fix</span>{top.preview.fix}</div>
+              {/if}
+            </div>
+          {:else if top.preview.kind === CardKind.AgentWork}
+            <div class="sheet" data-testid="review-note-card">
+              <div class="note-body article">{@html markdown(top.preview.summary)}</div>
+              <ul class="note-files">
+                {#each top.preview.pages.slice(0, MAX_SHOWN_FILES) as page}<li>{page}</li>{/each}
+                <li class="note-more">{top.preview.files} {top.preview.files === 1 ? 'file' : 'files'}</li>
+                {#if top.preview.checks}<li class="note-more">{top.preview.checks.passed} of {top.preview.checks.total} checks pass</li>{/if}
+              </ul>
+            </div>
+          {:else if top.preview.kind === CardKind.Offer}
+            <div class="sheet" data-testid="review-offer">
+              <p class="problem">{top.preview.summary}</p>
+              <ul class="note-files">
+                {#each top.preview.findings as finding}<li>{finding}</li>{/each}
+              </ul>
+            </div>
+          {:else}
+            <div class="sheet" data-testid="review-content">
+              <div class="note-meta">{top.preview.entry}</div>
+              {#each top.preview.fields as field}
+                <div class="field"><span>{field.label}</span><s>{field.before}</s><b>{field.after}</b></div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+        {#if stamp}<span class="stamp" data-decision={pull.decision}>{stamp}</span>{/if}
+      </article>
+    {/key}
+    {#if failure}
+      <p class="stale" role="alert" data-testid="review-failure">{failure}</p>
     {/if}
     <div class="actions">
-      <button type="button" class="act circle no" title="Discard (←)" aria-label="Discard" data-testid="review-discard" onclick={() => decide(Verdict.Discard)}>
-        <X size={18} aria-hidden="true" />
-      </button>
-      <button type="button" class="act circle later" title="Decide later (L)" aria-label="Decide later" data-testid="review-later" disabled={waiting.length < 2} onclick={defer}>
-        <Clock size={16} aria-hidden="true" />
-      </button>
-      {#if staleNote}
-        <button type="button" class="act primary" title="Ask for another version (↓)" data-testid="review-redo" onclick={() => decide(Verdict.Redo)}>
-          <RefreshCw size={16} aria-hidden="true" />
-          <span>Another version</span>
-        </button>
-        <button type="button" class="act circle tweak" title="Tweak by hand (↑)" aria-label="Tweak by hand" data-testid="review-edit" onclick={() => decide(Verdict.Edit)}>
-          <PenLine size={16} aria-hidden="true" />
-        </button>
+      {#if changing}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input class="change-field" placeholder="What should change?" autofocus bind:value={note} data-testid="review-change-field" onkeydown={(event) => (event.key === 'Enter' ? sendChange() : event.key === 'Escape' ? ((changing = false), event.stopPropagation()) : undefined)} />
+        <button type="button" class="act pill" onclick={() => (changing = false)}>Cancel</button>
+        <button type="button" class="act primary" data-testid="review-change-send" onclick={sendChange}>Send to {top.agent}</button>
       {:else}
-        <button type="button" class="act primary" title="Accept (→)" data-testid="review-accept" onclick={() => decide(Verdict.Accept)}>
-          <Check size={16} aria-hidden="true" />
-          <span>Apply changes</span>
-        </button>
-        <button type="button" class="act circle redo" title="Ask for another version (↓)" aria-label="Another version" data-testid="review-redo" onclick={() => decide(Verdict.Redo)}>
-          <RefreshCw size={16} aria-hidden="true" />
-        </button>
+        <button type="button" class="act pill" title="No (←)" data-testid="review-discard" onclick={() => decide(Decision.No)}>No</button>
+        <button type="button" class="act pill" title="Later (↓)" data-testid="review-later" disabled={left < 2} onclick={() => decide(Decision.Later)}>Later</button>
+        <button type="button" class="act pill" title="Change it (↑)" data-testid="review-edit" onclick={() => (changing = true)}>Change</button>
+        <div class="more">
+          <button type="button" class="act circle" aria-label="More" aria-expanded={menuOpen} data-testid="review-more" onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={16} aria-hidden="true" /></button>
+          {#if menuOpen}
+            <div class="menu" role="menu">
+              <button type="button" role="menuitem" data-testid="swipe-hush" onclick={() => hush(top.agent)}>Hush {top.agent}</button>
+              <button type="button" role="menuitem" onclick={() => hush(undefined, top.kind)}>Hush {KIND_WORDS[top.kind]}</button>
+            </div>
+          {/if}
+        </div>
+        <span class="grow"></span>
+        {#if asking}
+          <button type="button" class="act primary" data-testid="review-confirm" onclick={confirm}>Sure? {top.yesLabel}</button>
+        {:else}
+          <button type="button" class="act primary" title="Yes (→)" data-testid="review-accept" onclick={() => decide(Decision.Yes)}>{top.yesLabel}</button>
+        {/if}
       {/if}
     </div>
   {:else}
     <div class="empty" data-testid="review-empty">
-      <svg class="pixels" viewBox="0 0 8 8" width="40" height="40" shape-rendering="crispEdges" aria-hidden="true" data-testid="review-empty-icon">
-        {#each EMPTY_PIXELS as [px, py]}<rect x={px} y={py} width="1" height="1" />{/each}
-      </svg>
-      <strong>Nothing new right now</strong>
-      <p class="empty-hint">Proposals and agent runs waiting for your review show up here.</p>
+      <p>{doing}</p>
+      <button type="button" class="act primary" data-testid="review-ask" onclick={onask}>Ask an agent</button>
     </div>
-  {/if}
-  {#if lead}
-    <button type="button" class="undo" data-testid="review-undo" onclick={undo}><Undo2 size={12} /> Undo {lead.verdict === Verdict.Accept ? 'accept' : 'discard'} <kbd>⌘Z</kbd></button>
   {/if}
 </section>
 
 <style>
   .deck {
-    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    padding: 4px 0 0;
+    gap: 14px;
+    height: 100%;
+    padding: 0 28px 24px;
     outline: none;
     user-select: none;
   }
@@ -358,73 +365,80 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
+    min-height: 52px;
   }
 
-  .progress-track {
-    flex: 1;
-    height: 4px;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--ui-divider);
-  }
-
-  .progress-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: var(--ui-text);
-    transition: width 240ms ease;
+  h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
 
   .count {
-    flex: none;
     color: var(--ui-text-2);
     font-size: 12px;
-    font-weight: 500;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
 
-  .stack {
-    position: relative;
-    padding-bottom: 14px;
+  .grow {
+    flex: 1;
+  }
+
+  .quiet,
+  .undo {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text-3);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .quiet:hover,
+  .undo:hover {
+    color: var(--ui-text);
+  }
+
+  kbd {
+    color: var(--ui-text-3);
+    font: inherit;
+  }
+
+  .close {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ui-text) 6%, transparent);
+    color: var(--ui-text-2);
+    cursor: pointer;
   }
 
   .card {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 24px;
-    border-radius: 20px;
-    background: var(--ui-panel);
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.14), 0 0 0 1px var(--ui-divider);
-    touch-action: none;
-    will-change: transform;
-  }
-
-  .card.front {
     position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    touch-action: none;
     cursor: grab;
-  }
-
-  .card:not(.front) {
-    position: absolute;
-    inset: 0 0 14px;
-    background: color-mix(in srgb, var(--ui-text) 3%, var(--ui-panel));
   }
 
   .card.dragging {
     cursor: grabbing;
   }
 
-  .card.settling {
-    transition: transform 380ms cubic-bezier(0.16, 1.02, 0.3, 1);
-  }
-
   .card-head {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
   }
 
   .card-title {
@@ -435,61 +449,33 @@
     line-height: 1.25;
     letter-spacing: -0.02em;
     overflow-wrap: anywhere;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
   }
 
   .card-why {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
     margin: 0;
     color: var(--ui-text-2);
     font-size: 13px;
     line-height: 1.5;
   }
 
-  .card-why a {
-    color: var(--ui-accent);
-    text-decoration: none;
-  }
-
-  .card-why a:hover {
-    text-decoration: underline;
-  }
-
-  .artifact-wrap {
-    position: relative;
-    width: min(100%, calc(var(--deck-preview-max-h, 9999px) * 1.6));
-    margin: 0 auto;
-  }
-
   .artifact {
-    overflow: hidden;
-    border: 1px solid var(--ui-divider);
-    border-radius: 14px;
-    background: var(--ui-backdrop);
-  }
-
-  .artifact.is-preview {
-    padding: 0;
-  }
-
-  .preview {
     position: relative;
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
-    aspect-ratio: 16 / 10;
-    background: var(--ui-input);
+    border-radius: 14px;
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px var(--ui-divider);
   }
 
   .frames {
     position: absolute;
-    top: 0;
-    left: 0;
-    transform-origin: 0 0;
+    top: 50%;
+    left: 50%;
+    transform-origin: 50% 50%;
   }
 
   .shot {
@@ -506,92 +492,135 @@
     opacity: 0;
   }
 
-  .tag {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    padding: 2px 8px;
-    border-radius: var(--ui-radius-sm);
-    background: rgb(0 0 0 / 0.65);
-    color: #fff;
-    font-size: var(--ui-text-xs);
-    font-weight: 500;
+  .toolbar {
+    display: flex;
+    gap: 8px;
   }
 
-  .hold {
-    position: absolute;
-    right: 8px;
-    bottom: 8px;
-    height: 22px;
-    padding: 0 10px;
+  .seg {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px var(--ui-divider);
+  }
+
+  .seg button {
+    padding: 3px 10px;
     border: 0;
-    border-radius: var(--ui-radius-sm);
-    background: rgb(0 0 0 / 0.65);
-    color: #fff;
+    border-radius: 999px;
+    background: none;
+    color: var(--ui-text-2);
     font: inherit;
     font-size: var(--ui-text-xs);
     cursor: pointer;
   }
 
-  .note {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 16px 18px;
+  .seg button.on {
+    background: var(--ui-input);
+    color: var(--ui-text);
   }
 
-  .note-head {
+  .pager {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--ui-divider);
-  }
-
-  .note-agent {
-    color: var(--ui-text);
-    font-size: var(--ui-text-md);
-    font-weight: 600;
-  }
-
-  .note-meta {
-    margin-left: auto;
-    color: var(--ui-text-3);
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px var(--ui-divider);
+    color: var(--ui-text-2);
     font-size: var(--ui-text-xs);
-    font-variant-numeric: tabular-nums;
   }
 
-  .note-body {
-    max-height: clamp(160px, calc(var(--deck-preview-max-h, 9999px) + 60px), 360px);
+  .pager button {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    height: 100%;
+    padding: 24px 28px;
     overflow-y: auto;
-    color: var(--ui-text);
-    font-size: 13.5px;
-    line-height: 1.65;
-    overflow-wrap: anywhere;
     user-select: text;
     cursor: text;
   }
 
+  .mail dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 6px 14px;
+    margin: 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--ui-divider);
+    font-size: 13px;
+  }
+
+  .mail dt {
+    color: var(--ui-text-3);
+  }
+
+  .mail dd {
+    margin: 0;
+    color: var(--ui-text);
+    overflow-wrap: anywhere;
+  }
+
+  .mail-body {
+    color: var(--ui-text);
+    font-size: 14px;
+    line-height: 1.65;
+    white-space: pre-wrap;
+  }
+
+  .note-meta {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .problem {
+    margin: 0;
+    color: var(--ui-text);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .fix {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .fix span {
+    color: var(--ui-text-3);
+    font-size: var(--ui-text-xs);
+  }
+
+  .note-body {
+    color: var(--ui-text);
+    font-size: 14px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+
   .article :global(p) {
     margin: 0 0 10px;
-  }
-
-  .article :global(p:last-child) {
-    margin-bottom: 0;
-  }
-
-  .article :global(h3),
-  .article :global(h4),
-  .article :global(h5) {
-    margin: 14px 0 6px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-
-  .article :global(h3:first-child),
-  .article :global(h4:first-child),
-  .article :global(h5:first-child) {
-    margin-top: 0;
   }
 
   .article :global(ul),
@@ -605,57 +634,12 @@
     text-decoration: none;
   }
 
-  .article :global(a:hover) {
-    text-decoration: underline;
-  }
-
-  .article :global(code) {
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--ui-input);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12px;
-  }
-
-  .article :global(pre) {
-    margin: 10px 0;
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: var(--ui-panel);
-    border: 1px solid var(--ui-divider);
-    overflow-x: auto;
-  }
-
-  .article :global(pre code) {
-    padding: 0;
-    background: none;
-  }
-
-  .article :global(blockquote) {
-    margin: 10px 0;
-    padding: 4px 12px;
-    color: var(--ui-text-2);
-  }
-
-  .article :global(img),
-  .article :global(video) {
-    display: block;
-    max-width: 100%;
-    max-height: 300px;
-    margin: 10px 0;
-    border-radius: 10px;
-    border: 1px solid var(--ui-divider);
-    object-fit: contain;
-    background: var(--ui-panel);
-  }
-
   .note-files {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     margin: 0;
-    padding: 12px 0 0;
-    border-top: 1px solid var(--ui-divider);
+    padding: 0;
     list-style: none;
     color: var(--ui-text-2);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -668,7 +652,6 @@
     padding: 3px 8px;
     border: 1px solid var(--ui-divider);
     border-radius: 6px;
-    background: var(--ui-panel);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -676,33 +659,25 @@
   .note-more {
     color: var(--ui-text-3);
     font-family: inherit;
-    font-weight: 500;
   }
 
-  .tweak-fab {
-    position: absolute;
-    top: 50%;
-    right: -14px;
-    z-index: 3;
+  .field {
     display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    border: 0;
-    border-radius: 999px;
-    background: var(--ui-panel);
-    color: var(--ui-text);
-    box-shadow: 0 2px 10px rgb(0 0 0 / 0.16), 0 0 0 1px var(--ui-divider);
-    cursor: pointer;
-    transform: translateY(-50%);
-    transition: background var(--ui-dur-fast) ease, box-shadow var(--ui-dur-fast) ease, transform var(--ui-dur-fast) ease;
+    gap: 2px;
+    font-size: 13px;
   }
 
-  .tweak-fab:hover {
-    background: var(--ui-input);
-    box-shadow: 0 4px 14px rgb(0 0 0 / 0.2), 0 0 0 1px var(--ui-field-border-hover);
-    transform: translateY(-50%) translateY(-1px);
+  .field span {
+    color: var(--ui-text-3);
+  }
+
+  .field s {
+    color: var(--ui-text-2);
+  }
+
+  .field b {
+    color: var(--ui-text);
+    font-weight: 500;
   }
 
   .stamp {
@@ -720,52 +695,17 @@
     transform: translateX(-50%);
   }
 
-  .stamp[data-verdict='accept'] {
+  .stamp[data-decision='yes'] {
     color: #4ade80;
   }
 
-  .stamp[data-verdict='discard'] {
+  .stamp[data-decision='no'] {
     color: #f87171;
   }
 
-  .stamp[data-verdict='edit'],
-  .stamp[data-verdict='redo'] {
+  .stamp[data-decision='change'],
+  .stamp[data-decision='later'] {
     color: var(--ui-accent);
-  }
-
-  .pager {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-  }
-
-  .pager.routes {
-    position: absolute;
-    bottom: 8px;
-    left: 8px;
-    padding: 2px 6px;
-    border-radius: var(--ui-radius-sm);
-    background: rgb(0 0 0 / 0.65);
-    color: #fff;
-  }
-
-  .pager.variants {
-    padding: 2px 0 0;
-  }
-
-  .pager button {
-    display: grid;
-    place-items: center;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    cursor: pointer;
   }
 
   .stale {
@@ -776,15 +716,12 @@
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--ui-accent) 35%, transparent);
     color: var(--ui-text);
     font-size: 13px;
-    line-height: 1.4;
-    overflow-wrap: anywhere;
   }
 
   .actions {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding-top: 4px;
+    gap: 10px;
   }
 
   .act {
@@ -792,119 +729,114 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
-    height: 48px;
+    height: 44px;
     border: 0;
     font: inherit;
     font-weight: 600;
     cursor: pointer;
-    transition: background var(--ui-dur-fast) ease, box-shadow var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease, opacity var(--ui-dur-fast) ease, transform var(--ui-dur-fast) ease;
+    transition: background var(--ui-dur-fast) ease, opacity var(--ui-dur-fast) ease;
   }
 
-  .act:active {
-    transform: scale(0.97);
+  .act.pill,
+  .act.circle {
+    flex: none;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--ui-panel);
+    color: var(--ui-text);
+    box-shadow: 0 0 0 1px var(--ui-divider);
+    font-size: 14px;
   }
 
   .act.circle {
-    flex: none;
-    width: 48px;
+    width: 44px;
     padding: 0;
-    border-radius: 999px;
-    background: var(--ui-panel);
     color: var(--ui-text-2);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.1), 0 0 0 1px var(--ui-divider);
   }
 
-  .act.circle:disabled {
+  .act.pill:hover:not(:disabled),
+  .act.circle:hover {
+    background: var(--ui-input);
+  }
+
+  .act.pill:disabled {
     opacity: 0.4;
     cursor: default;
-    transform: none;
-  }
-
-  .act.circle:hover:not(:disabled) {
-    background: var(--ui-input);
-    color: var(--ui-text);
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.14), 0 0 0 1px var(--ui-field-border-hover);
-    transform: translateY(-1px);
-  }
-
-  .act.circle.no:hover {
-    background: color-mix(in srgb, var(--ui-red) 10%, var(--ui-panel));
-    color: var(--ui-red);
-    box-shadow: 0 4px 12px rgb(0 0 0 / 0.12), 0 0 0 1px color-mix(in srgb, var(--ui-red) 40%, transparent);
   }
 
   .act.primary {
-    flex: 1;
-    padding: 0 20px;
+    padding: 0 24px;
     border-radius: 999px;
-    background: var(--ui-text);
-    color: var(--ui-panel);
-    box-shadow: 0 4px 14px rgb(0 0 0 / 0.2);
+    background: var(--ui-accent-solid, var(--ui-accent));
+    color: #fff;
     font-size: 14px;
-    font-weight: 600;
     letter-spacing: -0.01em;
   }
 
-  .act.primary:hover:not(:disabled) {
+  .act.primary:hover {
     opacity: 0.92;
-    transform: translateY(-1px);
   }
 
-  .act.primary:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  .undo {
-    align-self: center;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 24px;
-    padding: 0 10px;
-    border: 1px solid var(--ui-divider);
-    border-radius: var(--ui-radius-full);
-    background: var(--ui-panel);
-    color: var(--ui-text-2);
+  .change-field {
+    flex: 1;
+    height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ui-input);
+    color: var(--ui-text);
     font: inherit;
-    font-size: var(--ui-text-xs);
+    font-size: 14px;
+    box-shadow: 0 0 0 1px var(--ui-divider);
+    outline: none;
+  }
+
+  .more {
+    position: relative;
+  }
+
+  .menu {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 8px);
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--ui-panel);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.25), 0 0 0 1px var(--ui-divider);
+  }
+
+  .menu button {
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
     cursor: pointer;
   }
 
-  kbd {
-    color: var(--ui-text-3);
-    font: inherit;
+  .menu button:hover {
+    background: var(--ui-input);
   }
 
   .empty {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 10px;
     align-items: center;
-    padding: 56px 28px;
-    border-radius: 20px;
-    background: var(--ui-panel);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 1px var(--ui-divider);
-    text-align: center;
+    justify-content: center;
+    gap: 16px;
   }
 
-  .empty strong {
-    color: var(--ui-text);
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
-
-  .empty-hint {
-    max-width: 300px;
+  .empty p {
     margin: 0;
-    color: var(--ui-text-3);
-    font-size: var(--ui-text-xs);
-    line-height: 1.5;
-  }
-
-  .pixels {
-    fill: var(--ui-accent);
-    image-rendering: pixelated;
+    color: var(--ui-text-2);
+    font-size: 15px;
   }
 </style>

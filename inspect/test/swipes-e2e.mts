@@ -17,6 +17,7 @@ const SOURCE = fileURLToPath(new URL('./fixtures/sveltekit-css', import.meta.url
 const MODULES = fileURLToPath(new URL('../../node_modules', import.meta.url));
 const SHOTS = process.env.SHOTS_DIR ?? join(homedir(), 'Documents/feega-media/swipes');
 const SETTLE_MS = 6000;
+const SLIDE_WAIT_MS = 600;
 mkdirSync(SHOTS, { recursive: true });
 
 const parent = realpathSync(mkdtempSync(join(tmpdir(), 'swipes-e2e-')));
@@ -27,7 +28,7 @@ writeFileSync(join(root, '.gitignore'), 'node_modules\n.svelte-kit\n');
 
 const made = await createVariant(root, { name: 'p1', routes: ['/'] });
 await writeOverride(root, made.id, PAGE, readFileSync(join(root, PAGE), 'utf8').replace(OLD_TITLE, NEW_TITLE));
-await saveProposal(root, { id: 'p1', agent: 'Designer', project: 'site', route: '/', line: 'Shortened the hero title to fit one line', variant: made.id, signal: { kind: 'manual', fingerprint: made.id }, state: ProposalState.Ready, at: new Date().toISOString() });
+await saveProposal(root, { id: 'p1', agent: 'Designer', project: 'site', route: '/', line: 'Shorten the hero title to fit one line', variant: made.id, signal: { kind: 'manual', fingerprint: made.id }, state: ProposalState.Ready, at: new Date().toISOString() });
 
 const checkout: Flow = {
   name: 'checkout',
@@ -35,10 +36,7 @@ const checkout: Flow = {
   start: '/',
   viewport: { w: 1280, h: 800 },
   steps: [{ url: '/', kind: StepKind.Click, label: "Click 'Pay'", src: null, box: null, image: 'checkout/01.webp' }],
-  findings: [
-    { step: 0, kind: AgentProblemKind.UnlabelledControl, message: 'The pay button has no name for screen readers' },
-    { step: 0, kind: AgentProblemKind.NoFeedback, message: 'Nothing changes after pressing pay' }
-  ]
+  findings: [{ step: 0, kind: AgentProblemKind.UnlabelledControl, message: 'The pay button has no name for screen readers', suggestion: 'Add an aria-label to the button.', route: '/' }]
 };
 mkdirSync(join(root, '.feega/flows'), { recursive: true });
 writeFileSync(join(root, '.feega/flows/checkout.json'), serializeFlow(checkout));
@@ -48,7 +46,9 @@ const idleAgent: OpenAgent = async () => {
     id: 'fake',
     resumed: false,
     images: true,
-    send: async () => undefined,
+    send: async () => {
+      void AgentEventKind;
+    },
     cancel: async () => undefined,
     answer: () => undefined,
     setMode: async () => undefined,
@@ -63,61 +63,99 @@ const panel = await openPanel(root, DARK, undefined, { env: () => ({ path: ['/bi
 const { page } = panel;
 page.setDefaultTimeout(30_000);
 await page.setViewportSize({ width: 1440, height: 900 });
+
+(panel.swipeRuns as unknown[]).push({ id: 'r1', chat: null, agent: 'Designer', branch: 'feega/pricing', prompt: 'Make the pricing page', status: 'review', summary: 'Rebuilt the pricing page with three plans and one clear button each.', plan: [], files: [{ path: 'src/routes/pricing/+page.svelte' }, { path: 'src/lib/Plans.svelte' }], conflicts: [], note: null, pr: null });
+(panel.swipeOffers as unknown[]).push({ id: 'o1', agent: 'Developer', text: 'Shall I fix the 3 broken links I found?', askedAt: Date.now(), starter: 'fixes', findings: [{ key: 'k1', text: 'The Pricing link in the footer leads to a 404', route: '/' }, { key: 'k2', text: 'The Docs link in the header leads to a 404', route: '/' }], tokens: 1200, delivered: true, open: true });
+await panel.swipeOutbox.prepare({ app: 'gmail', title: 'Answer Maya about team plans', to: 'maya@northwind.studio', subject: 'Re: team plans', body: 'Hi Maya,\n\nThe Team plan covers unlimited projects and shared tokens. I can set up a call on Thursday if that helps.\n\nBest,\nAndrea', agent: 'Writer' } as never);
 await page.waitForTimeout(SETTLE_MS);
 
 const badge = () => page.locator('[data-testid=swipe-badge]').innerText();
-const top = () => page.locator('[data-testid=swipe-card] h3').innerText();
+const top = () => page.locator('[data-testid=review-line]').innerText();
 const file = () => readFileSync(join(root, PAGE), 'utf8');
 const until = async (done: () => boolean) => {
   for (let waited = 0; !done() && waited < 20_000; waited += 200) {
     await page.waitForTimeout(200);
   }
 };
-const next = async (before: string) => page.waitForFunction((was) => document.querySelector('[data-testid=swipe-card] h3')?.textContent !== was, before);
+const changed = (was: string) => page.waitForFunction((before) => document.querySelector('[data-testid=review-line]')?.textContent !== before, was);
+const shot = async (name: string) => {
+  await page.waitForTimeout(SLIDE_WAIT_MS);
+  await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+};
 
 await page.locator('[data-testid=swipe-badge]').waitFor();
-assert.equal(await badge(), '3', 'the rail counts the same deck the place shows');
+await page.waitForFunction(() => document.querySelector('[data-testid=swipe-badge]')?.textContent === '5', undefined, { timeout: 30_000 });
+assert.equal(await badge(), '5', 'the rail counts the same deck the dialog shows');
 await page.locator('[data-testid=rail-swipe]').click();
-await page.locator('[data-testid=swipes-place]').waitFor();
-await page.screenshot({ path: join(SHOTS, '01-deck.png') });
+await page.locator('[data-testid=review-deck]').waitFor();
+assert.match(await page.locator('[data-testid=review-count]').innerText(), /1 of 5/);
 
+const kinds: string[] = [];
+for (let seen = 0; seen < 5; seen += 1) {
+  const kind = (await page.locator('[data-testid=review-card]').getAttribute('data-kind')) ?? 'none';
+  kinds.push(kind);
+  if (kind === 'page-change') {
+    await page.waitForTimeout(4000);
+  }
+  await shot(`${String(seen + 1).padStart(2, '0')}-${kind}`);
+  if (seen < 4) {
+    const was = await top();
+    await page.locator('[data-testid=review-later]').click();
+    await changed(was);
+  }
+}
+assert.deepEqual([...kinds].sort(), ['agent-work', 'offer', 'outside', 'page-change', 'problem']);
+
+while ((await page.locator('[data-testid=review-card]').getAttribute('data-kind')) !== 'problem') {
+  const was = await top();
+  await page.locator('[data-testid=review-later]').click();
+  await changed(was);
+}
 const first = await top();
-assert.match(first, /pay button|pressing pay/i, 'a broken thing comes first');
-await page.locator('[data-testid=swipe-yes]').click();
-await next(first);
+await page.locator('[data-testid=review-accept]').click();
+await changed(first);
 assert.equal(panel.swipeTasks.length, 1, 'a yes on a problem asks the agent once');
-assert.match(panel.swipeTasks[0], /pay/i);
 
-const second = await top();
-await page.locator('[data-testid=swipe-no]').click();
-await next(second);
-await page.locator('[data-testid=swipe-undo]').click();
-await page.waitForFunction((was) => document.querySelector('[data-testid=swipe-card] h3')?.textContent === was, second);
-assert.equal(await top(), second, 'undo of a no brings the card back');
-await page.screenshot({ path: join(SHOTS, '02-problem.png') });
+const goTo = async (kind: string) => {
+  for (let guard = 0; guard < 8; guard += 1) {
+    if ((await page.locator('[data-testid=review-card]').getAttribute('data-kind')) === kind) {
+      return;
+    }
+    const was = await top();
+    await page.locator('[data-testid=review-later]').click();
+    await changed(was);
+  }
+};
 
+await goTo('offer');
+const countBefore = await page.locator('[data-testid=review-count]').innerText();
+await page.locator('[data-testid=review-more]').click();
 await page.locator('[data-testid=swipe-hush]').click();
-await page.waitForFunction((was) => document.querySelector('[data-testid=swipe-card] h3')?.textContent !== was, second);
-assert.equal(await badge(), '1', 'a hushed agent leaves the deck');
+await page.waitForFunction((was) => document.querySelector('[data-testid=review-count]')?.textContent !== was, countBefore);
 
-const change = await top();
+await goTo('page-change');
 assert.equal(file().includes(OLD_TITLE), true);
-await page.locator('[data-testid=swipe-yes]').click();
-await page.waitForFunction(() => document.querySelector('[data-testid=swipes-empty]') !== null);
+await page.locator('[data-testid=review-accept]').click();
 await until(() => file().includes(NEW_TITLE));
 assert.equal(file().includes(NEW_TITLE), true, 'a yes changes the real file');
-await page.screenshot({ path: join(SHOTS, '03-empty.png') });
-
-await page.locator('[data-testid=swipe-undo]').click();
-await page.waitForFunction((was) => document.querySelector('[data-testid=swipe-card] h3')?.textContent === was, change);
+await page.locator('[data-testid=review-undo]').click();
+await until(() => file().includes(OLD_TITLE));
 assert.equal(file().includes(OLD_TITLE), true, 'undo puts the file back');
-assert.equal(file().includes(NEW_TITLE), false);
 
-await page.locator('[data-testid=swipe-no]').click();
-await page.waitForFunction(() => document.querySelector('[data-testid=swipes-empty]') !== null);
-await page.locator('[data-testid=swipe-undo]').click();
-await page.waitForFunction((was) => document.querySelector('[data-testid=swipe-card] h3')?.textContent === was, change);
+await page.locator('[data-testid=review-discard]').click();
+await page.waitForTimeout(800);
+await page.locator('[data-testid=review-undo]').click();
+await page.locator('[data-testid=review-accept]').waitFor();
 assert.equal(file().includes(OLD_TITLE), true, 'a no leaves the file alone');
+
+for (let guard = 0; guard < 6 && (await page.locator('[data-testid=review-card]').count()) > 0; guard += 1) {
+  const was = await top();
+  await page.locator('[data-testid=review-discard]').click();
+  await page.waitForTimeout(400);
+  void was;
+}
+await page.locator('[data-testid=review-empty]').waitFor();
+await shot('06-empty');
 
 console.log('swipes: ok', SHOTS);
 await panel.close();

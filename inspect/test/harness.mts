@@ -273,15 +273,18 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   };
   const proposalsWatching = watchUnder(PROPOSALS_DIR)(appRoot, () => void proposalsShown());
   const swipeTasks: string[] = [];
+  const swipeRuns: never[] = [];
+  const swipeOffers: never[] = [];
+  const swipeOutbox = outboxOf({ root: () => appRoot, deliver: async () => ({ ok: true }), now: Date.now, newId: () => Math.random().toString(36).slice(2, 10) });
   const swipesNow = swipesSession({
     root: () => appRoot,
     now: Date.now,
     proposals: { ready: () => proposalsNow.ready(), shapes: async (ready) => (await overviewOf(appRoot, ready, [])).shape, accept: (id) => proposalsNow.accept(id), discard: (id) => proposalsNow.discard(id), undo: (id) => proposalsNow.undo(id) },
-    runs: { list: () => [], approve: async () => undefined, reject: async () => undefined },
-    offers: { pending: async () => [], heard: async () => ({ kind: 'none' }) as never },
+    runs: { list: () => swipeRuns, approve: async () => undefined, reject: async () => undefined },
+    offers: { pending: async () => swipeOffers, heard: async () => ({ kind: 'none' }) as never },
     routines: async () => [],
     flowFindings: async () => (await loadFlows(appRoot, () => Promise.resolve(null))).flatMap(({ flow }) => (flow.findings ?? []).map((finding) => ({ flow: flow.name, finding }))),
-    outgoing: outboxOf({ root: () => appRoot, deliver: async () => ({ ok: true }), now: Date.now, newId: () => Math.random().toString(36).slice(2, 10) }),
+    outgoing: swipeOutbox,
     task: async (agent, text) => void swipeTasks.push(`${agent}: ${text}`),
     openChat: () => undefined
   });
@@ -1043,7 +1046,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const delegateBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, delegate: { start: (ask) => ai!.delegate(ask) } });
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { swipeTasks, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
+  return { swipeTasks, swipeRuns, swipeOffers, swipeOutbox, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {
