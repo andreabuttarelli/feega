@@ -143,7 +143,7 @@
 
 {#if data.credits && !showPro}
   <div data-testid="billing-page" data-plan={data.plan}>
-    <CreditsPage credits={data.credits} canManage={data.canManage} editors={data.editors} seatsPaid={data.seatsPaid} access={data.access} cloudPrice={money(priceOf(currency, CloudInterval.Monthly).perMonth)} onSeePlans={() => (showPro = true)} onManage={manage} />
+    <CreditsPage credits={data.credits} canManage={data.canManage} editors={data.editors} seatsPaid={data.seatsPaid} access={data.access} machinesStopAt={data.machinesStopAt} cloudPrice={money(priceOf(currency, CloudInterval.Monthly).perMonth)} onSeePlans={() => (showPro = true)} onManage={manage} />
   </div>
 {:else}
 <div class="billing" data-testid="billing-page" data-plan={data.plan}>

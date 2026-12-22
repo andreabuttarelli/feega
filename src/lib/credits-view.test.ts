@@ -90,6 +90,19 @@ describe('the squares, one for 100 credits', () => {
     expect(squares.filter((square) => square === Square.Left)).toHaveLength(31);
   });
 
+  it('tells the squares used by AI from the ones used by machines, in the order of their share', () => {
+    const squares = squaresOf(5000, 3150, { ai: 1300, machines: 550 });
+
+    expect(squares.filter((square) => square === Square.UsedAi)).toHaveLength(13);
+    expect(squares.filter((square) => square === Square.UsedMachine)).toHaveLength(5);
+    expect(squares.filter((square) => square === Square.Used)).toHaveLength(0);
+    expect(squares.slice(0, 13).every((square) => square === Square.UsedAi)).toBe(true);
+  });
+
+  it('leaves the used squares plain when nothing says what used them', () => {
+    expect(squaresOf(5000, 3150, { ai: 0, machines: 0 }).filter((square) => square === Square.Used)).toHaveLength(18);
+  });
+
   it('keeps every square lit when the balance is over the plan', () => {
     expect(squaresOf(2000, 2600).every((square) => square === Square.Left)).toBe(true);
     expect(squaresOf(2000, 2600)).toHaveLength(20);

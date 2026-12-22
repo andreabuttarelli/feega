@@ -38,13 +38,30 @@ describe('billing page, Feega credits', () => {
     expect(body).not.toContain('data-testid="credits-buy"');
   });
 
-  it('shows this month\'s use as AI and machines apart, with the one balance', () => {
-    const body = html({ ...FREE, credits: { ...subscribed, aiUsed: 300, machineUsed: 120 } as never });
+  it('splits the squares by AI and machines with a legend, and no line of text for it', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, aiUsed: 1300, machineUsed: 550 } as never });
 
-    expect(body).toContain('data-testid="credits-use"');
-    expect(body).toContain('AI 300');
-    expect(body).toContain('Machines 120');
+    expect(body).toContain('data-testid="credits-legend"');
+    expect(body).toContain('AI 1,300');
+    expect(body).toContain('Machines 550');
+    expect(body).toContain('class="ai');
+    expect(body).toContain('class="machine');
+    expect(body).not.toContain('Used this month');
     expect(body.match(/data-testid="credits-balance"/g)).toHaveLength(1);
+  });
+
+  it('says when the machines stop once the credits are out, and what to do', () => {
+    const body = html({ ...FREE, credits: { ...subscribed, balance: 0, monthly: 0, extra: 0 }, machinesStopAt: '2026-12-23T15:30:00.000Z' } as never);
+
+    expect(body).toContain('data-testid="credits-out"');
+    expect(body).toContain('Your credits are out');
+    expect(body).toContain('15:30');
+    expect(body).toContain('Top up');
+    expect(body).not.toContain('Almost out');
+  });
+
+  it('prints no balance line under the top up link', () => {
+    expect(html({ ...FREE, credits })).not.toContain('credits-balance-none');
   });
 
   it.each([
@@ -85,7 +102,6 @@ describe('billing page, Feega credits', () => {
     expect(body).toContain('aria-label="3,150 of 5,000 credits left"');
     expect(body).toContain('data-testid="credits-balance"');
     expect(body).toContain('Renews 23 January 2027');
-    expect(body).toContain('1,850 used');
     expect(body).toContain('1,234 left, used after the plan');
     expect(body).toContain('data-testid="credits-plan-cancel"');
     expect(body).toContain('data-testid="credits-plan-change"');
@@ -141,7 +157,7 @@ describe('billing page, Feega credits', () => {
     const body = html({ ...FREE, credits: { ...credits, plansOpen: false } });
 
     expect(body).not.toContain('data-testid="credits-plan-choose"');
-    expect(body).toContain('Team and compute');
+    expect(body).toContain('>Team<');
     expect(body).toContain('Invoices');
   });
 

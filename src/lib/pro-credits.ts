@@ -1,0 +1,1 @@
+export const PRO_CREDITS_PER_EDITOR = 300;

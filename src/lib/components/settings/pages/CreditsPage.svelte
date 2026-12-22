@@ -8,7 +8,8 @@
   import { CreditCurrency, type TopUp } from '$lib/credit-ladder';
   import { Access, RECOMMENDED_PLAN_PRICE, Square, columnsOf, perThousand, squaresOf } from '$lib/credits-view';
   import type { AddOnView } from '$lib/server/ai-credits/addon-subscription';
-  import { formatAmount, formatDay } from './billing-format';
+  import { formatAmount, formatDay, formatTime } from './billing-format';
+  import { PRO_CREDITS_PER_EDITOR } from '$lib/pro-credits';
   const ACCESS_TEXT: Record<Exclude<Access, Access.Full>, string> = {
     [Access.ReadAndExport]: 'app.settings.billing.cpAccessEnded',
     [Access.ReadOnly]: 'app.settings.billing.cpAccessSeats'
@@ -19,7 +20,7 @@
 
   type CreditsView = { balance: number; monthly: number; extra: number; monthlyEndsAt: string | null; aiUsed: number; machineUsed: number; currency: CreditCurrency; packs: readonly TopUp[]; plans: readonly CreditPlan[]; plansOpen: boolean; plan: AddOnView | null };
 
-  let { credits, canManage, editors, seatsPaid, access = Access.Full, cloudPrice, onSeePlans, onManage, loading = false }: { credits: CreditsView; canManage: boolean; editors: number; seatsPaid: number; access?: Access; cloudPrice: string; onSeePlans: () => void; onManage: () => void; loading?: boolean } = $props();
+  let { credits, canManage, editors, seatsPaid, access = Access.Full, machinesStopAt = null, cloudPrice, onSeePlans, onManage, loading = false }: { credits: CreditsView; canManage: boolean; editors: number; seatsPaid: number; access?: Access; machinesStopAt?: string | null; cloudPrice: string; onSeePlans: () => void; onManage: () => void; loading?: boolean } = $props();
 
   const ALMOST_OUT_SHARE = 0.1;
   const SQUARE_CREDITS = 100;
@@ -41,12 +42,13 @@
   const pastDue = $derived(plan?.state === AddOnState.PastDue);
   const almostOut = $derived(!!current && credits.monthly < planCredits * ALMOST_OUT_SHARE);
   const out = $derived(!!current && credits.monthly + credits.extra <= 0);
-  const squares = $derived(current ? squaresOf(planCredits, credits.monthly) : []);
+  const squares = $derived(current ? squaresOf(planCredits, credits.monthly, { ai: credits.aiUsed, machines: credits.machineUsed }) : []);
   const used = $derived(Math.max(0, planCredits - credits.monthly));
   const planRate = $derived(credits.plans[0] ? perThousand(credits.plans[0].price, creditsOf(credits.plans[0], currency)) : 0);
   const topUpRate = $derived(credits.packs[0] ? perThousand(credits.packs[0].price, credits.packs[0].credits) : 0);
   const open = $derived(credits.plansOpen);
   const showPlans = $derived(open && (!plan || changing));
+  const stopTime = $derived(formatTime(machinesStopAt));
   const renews = $derived(day(plan?.renewsAt ?? credits.monthlyEndsAt));
 
   const ariaOf = $derived($_('app.settings.billing.cpAria', { values: { left: formatCredits(credits.monthly), total: formatCredits(planCredits) } }));
@@ -79,7 +81,8 @@
     }
   }
 
-  const squareClass = (square: Square | number) => (square === Square.Used ? '' : square === Square.Left ? 'on' : 'half');
+  const SQUARE_CLASS: Record<Square, string> = { [Square.Used]: '', [Square.UsedAi]: 'ai', [Square.UsedMachine]: 'machine', [Square.Left]: 'on' };
+  const squareClass = (square: Square | number) => (typeof square === 'number' ? 'half' : SQUARE_CLASS[square]);
   const planSquares = (target: CreditPlan) => Math.round(creditsOf(target, currency) / SQUARE_CREDITS);
 </script>
 
@@ -143,7 +146,6 @@
         </div>
         <div class="q right">{ending ? $_('app.settings.billing.cpEnding', { values: { date: day(plan?.endsAt ?? credits.monthlyEndsAt) } }) : $_('app.settings.billing.cpRenews', { values: { date: renews } })}</div>
       </div>
-      <div class="q use" data-testid="credits-use">{$_('app.settings.billing.cpUse', { values: { ai: formatCredits(credits.aiUsed), machines: formatCredits(credits.machineUsed) } })}</div>
       <div class="px" style="--c:{columnsOf(squares.length)}" role="img" aria-label={ariaOf}>
         {#each squares as square, index (index)}
           <s class={squareClass(square)} style={typeof square === 'number' ? `--p:${square * 100}%` : ''}></s>
@@ -151,10 +153,14 @@
       </div>
       <div class="row q small">
         <span>{$_('app.settings.billing.cpSquare', { values: { count: SQUARE_CREDITS } })}</span>
-        <span>{$_('app.settings.billing.cpUsed', { values: { count: formatCredits(used) } })}</span>
+        <span class="legend" data-testid="credits-legend">
+          <span><i class="on"></i>{$_('app.settings.billing.cpLegendLeft', { values: { count: formatCredits(credits.monthly) } })}</span>
+          <span><i class="ai"></i>{$_('app.settings.billing.cpLegendAi', { values: { count: formatCredits(credits.aiUsed) } })}</span>
+          <span><i class="machine"></i>{$_('app.settings.billing.cpLegendMachines', { values: { count: formatCredits(credits.machineUsed) } })}</span>
+        </span>
       </div>
       {#if out}
-        <p class="note" data-testid="credits-out">{$_('app.settings.billing.cpOut')}</p>
+        <p class="note" data-testid="credits-out">{stopTime ? $_('app.settings.billing.cpOutUntil', { values: { time: stopTime } }) : $_('app.settings.billing.cpOut')}</p>
       {:else if almostOut && !ending}
         <p class="note" data-testid="credits-almost">{$_('app.settings.billing.cpAlmost', { values: { date: renews } })}</p>
       {/if}
@@ -221,7 +227,6 @@
           </div>
         {/if}
       {/if}
-      <p class="q small" data-testid="credits-balance-none">{$_('app.settings.billing.creditsBalance', { values: { count: formatCredits(credits.balance) } })}</p>
     </section>
   {/if}
 
@@ -229,7 +234,7 @@
     <h2>{$_('app.settings.billing.cpTeam')}</h2>
     <div class="line">
       <span>{$_('app.settings.billing.cpCloud')}</span>
-      <span class="q m">{seatsPaid > 0 ? $_('app.settings.billing.cpCloudPaid', { values: { paid: seatsPaid, editors } }) : $_('app.settings.billing.cpCloudFree', { values: { price: cloudPrice } })}</span>
+      <span class="q m">{seatsPaid > 0 ? $_('app.settings.billing.cpCloudPaid', { values: { paid: seatsPaid, editors } }) : $_('app.settings.billing.cpCloudFree', { values: { price: cloudPrice, credits: PRO_CREDITS_PER_EDITOR } })}</span>
       <button type="button" class="lk" onclick={onSeePlans} data-testid="billing-see-plans">{$_('app.settings.billing.cpSeePlans')}</button>
     </div>
     <div class="line">
@@ -265,6 +270,8 @@
     --line: #232323;
     --or: var(--sx-accent, #ff5100);
     --off: #262626;
+    --ai: #4d4d4d;
+    --machine: #333;
     width: min(1040px, 100%);
     margin: 0 auto;
     padding: 56px 0 120px;
@@ -275,6 +282,7 @@
     font-weight: 500;
     font-variant-numeric: proportional-nums;
     font-feature-settings: 'zero' 0;
+    letter-spacing: normal;
   }
 
   :global(:root[data-theme='light']) .cp {
@@ -285,6 +293,8 @@
     --ink3: #74716a;
     --line: #e3e0da;
     --off: #dedbd5;
+    --ai: #b9b5ad;
+    --machine: #d0ccc5;
   }
 
   @media (prefers-color-scheme: light) {
@@ -296,6 +306,8 @@
       --ink3: #74716a;
       --line: #e3e0da;
       --off: #dedbd5;
+      --ai: #b9b5ad;
+      --machine: #d0ccc5;
     }
   }
 
@@ -391,6 +403,10 @@
     margin: 36px 0 16px;
   }
 
+  .after {
+    margin-left: 6px;
+  }
+
   .px s {
     aspect-ratio: 1;
     border-radius: 1.5px;
@@ -398,6 +414,38 @@
   }
 
   .px s.on {
+    background: var(--or);
+  }
+
+  .px s.ai,
+  i.ai {
+    background: var(--ai);
+  }
+
+  .px s.machine,
+  i.machine {
+    background: var(--machine);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+  }
+
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 1.5px;
+  }
+
+  .legend i.on {
     background: var(--or);
   }
 
@@ -429,10 +477,6 @@
     .pulse {
       animation: none;
     }
-  }
-
-  .use {
-    margin: 14px 0 0;
   }
 
   .note,
@@ -530,7 +574,7 @@
 
   .b.o {
     background: var(--or);
-    color: #000;
+    color: #fff;
   }
 
   .b.here {

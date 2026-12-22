@@ -32,21 +32,34 @@ const MAX_COLUMNS = 25;
 
 export enum Square {
   Used = 'used',
+  UsedAi = 'used_ai',
+  UsedMachine = 'used_machine',
   Left = 'left'
 }
 
+export type Use = { ai: number; machines: number };
+
 export type SquareState = Square | number;
 
-export function squaresOf(planCredits: number, left: number): SquareState[] {
+export function squaresOf(planCredits: number, left: number, use: Use = { ai: 0, machines: 0 }): SquareState[] {
   const total = Math.ceil(planCredits / CREDITS_PER_SQUARE);
   const lit = Math.min(Math.max(left, 0), planCredits) / CREDITS_PER_SQUARE;
   const used = total - lit;
   const whole = Math.floor(used);
   const half = used - whole;
 
+  const aiSquares = use.ai + use.machines > 0 ? Math.round((whole * use.ai) / (use.ai + use.machines)) : 0;
+  const usedSquare = (index: number) => {
+    if (use.ai + use.machines <= 0) {
+      return Square.Used;
+    }
+
+    return index < aiSquares ? Square.UsedAi : Square.UsedMachine;
+  };
+
   return Array.from({ length: total }, (_, index): SquareState => {
     if (index < whole) {
-      return Square.Used;
+      return usedSquare(index);
     }
 
     return index === whole && half > 0 ? Number(half.toFixed(2)) : Square.Left;

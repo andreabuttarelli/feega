@@ -15,6 +15,7 @@ import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { addOnView } from '$lib/server/ai-credits/addon-subscription';
 import { AddOnKind, plansOf } from '$lib/credit-plans';
 import { offered } from '$lib/server/ai-credits/proxy-env';
+import { machinesStopAt } from '$lib/server/cloud-sandbox/credits-out';
 
 async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOverview | null> {
   try {
@@ -81,7 +82,7 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
   const db = (await locals.db()) as Db;
   const seats = await seatStatus(db, org.id);
   const currency = currencyOfRequest(request, seats.paid ? seats.currency : await customerBilledIn(db, org.id));
-  const [overview, credits] = await Promise.all([overviewOrNull(db, org.id), creditsOrNull(db, org.id, currency)]);
+  const [overview, credits, stopAt] = await Promise.all([overviewOrNull(db, org.id), creditsOrNull(db, org.id, currency), machinesStopAt(db as unknown as SupabaseClient, org.id)]);
 
   return {
     plan: seats.paid ? BillingPlan.Cloud : BillingPlan.Free,
@@ -97,6 +98,7 @@ export const load = async ({ parent, locals, request }: SharedEvent) => {
     billedCurrency: seats.paid ? seats.currency : null,
     subscription: seats.paid ? overview : null,
     access: accessOf({ paymentFailed: seats.pastDue || seats.unpaid, planEnded: Boolean(seats.endsAt) && !seats.paid, editors: seats.editors, seatsPaid: seats.paid ? (seats.seatsPaid ?? seats.editors) : 0 }),
-    credits
+    credits,
+    machinesStopAt: stopAt
   };
 };
