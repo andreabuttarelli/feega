@@ -95,12 +95,12 @@ Phone conventions used below, so rows stay short:
 
 | # | Ability | Desktop code | Host | State | Phone |
 |---|---|---|---|---|---|
-| P1 | Permission card: action title with the agent name, diffs of what it will change | `cardTitleOf`, `diffs` snippet | `ai-event` permission -> | Partly | Title and two buttons today. Add the diff, collapsed |
+| P1 | Permission card: action title with the agent name, diffs of what it will change | `cardTitleOf`, `diffs` snippet | `ai-event` permission -> | Partly | Title and two buttons today. Add the diff, collapsed Seen on the simulator against a real `npx feega` and real Claude (2026-12-22). The card's buttons are fully visible when the request arrives and when the keyboard opens over it (the keyboard closes). |
 | P2 | All the agent's options, reject first (for example Allow, Allow always, Reject) | `item.options.sort` | `ai-answer` (`optionId`) | Partly | App picks the first allow and the first reject, other options are lost. Show every option, stacked, reject on top |
 | P3 | Questions from the agent are permission items with options. There is no free-text answer in the protocol | `OptionView`, `agent-session.ts` | `ai-answer` | Partly | Same card as P1. A free-text answer would need a host change and is not on the desktop either |
-| P4 | Answered card disappears at once | `aiAnswered` | `ai-answer` | Works | Same |
+| P4 | Answered card disappears at once | `aiAnswered` | `ai-answer` | Works | Same Seen on the simulator against a real `npx feega` and real Claude (2026-12-22). Allowed and refused both leave the card at once. |
 | P5 | Approvals policy: Ask every time, Allow edits and ask for commands, Auto | `POLICY_ROWS`, `Sheet.Approvals` | `ai-policy`, `ai-policy` -> | Partly | Sheet. Global, shared with the desktop Seen on the simulator against a real `npx feega` and real Claude (2026-12-22). |
-| P6 | Agent mode (per chat, from the agent's own list) and the "Rules off" banner | `Sheet.Mode`, `rulesOff`, `RULES_OFF_NOTICE` | `ai-mode`, `ai-event` modes -> | Partly | Sheet, banner under the header Seen on the simulator in demo mode only, not yet against a real computer. |
+| P6 | Agent mode (per chat, from the agent's own list) and the "Rules off" banner | `Sheet.Mode`, `rulesOff`, `RULES_OFF_NOTICE` | `ai-mode`, `ai-event` modes -> | Partly | Sheet, banner under the header Seen on the simulator against a real `npx feega` and real Claude (2026-12-22): the sheet section is titled "Claude Code mode", apart from the Approvals sheet. |
 | P7 | "Needs you" marker in lists, header, rail | `ChatRow.waiting`, `statusOf` in `agent-status.ts` | `ai-chats` -> | Partly | Header derives it from items. List ignores `waiting`. Sort needs-you first, like `chat-list.ts` |
 | P8 | Push when an agent waits for you | `host/push/phone-push.ts` | server `/api/v1/me/devices` | Missing | Contract is in `PUSH.md`, server routes exist on dev, the app registers nothing (section 2, X9) |
 
