@@ -283,7 +283,7 @@
     }
     const job = jobOf(f);
     retaking.add(key);
-    void liveSnap(frame, job)
+    void liveSnap(frame, job, appearance, desktopShell?.snapPage)
       .then((snap) => snap && queue.adopt(job, snap))
       .finally(() => retaking.delete(key));
   }
@@ -323,7 +323,7 @@
       setTimeout(() => {
         retakeTimers.delete(key);
         const job = jobOf(f);
-        void liveSnap(frame, job).then((snap) => snap && queue.adopt(job, snap));
+        void liveSnap(frame, job, appearance, desktopShell?.snapPage).then((snap) => snap && queue.adopt(job, snap));
       }, LIVE_RETAKE_MS)
     );
   }

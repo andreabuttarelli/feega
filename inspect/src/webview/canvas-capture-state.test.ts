@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PAGE_STATE } from '../messages';
-import { capturer } from './canvas-capture';
+import { capturer, liveSnap } from './canvas-capture';
 import { StateWay, type SnapJob } from './canvas-snaps';
 
 const fake = vi.hoisted(() => ({ hits: 1 }));
@@ -190,3 +190,25 @@ describe('capturer with the browser own picture', () => {
     expect(fullShotOf).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ bare: true }));
   });
 });
+
+describe('refreshing a live frame', () => {
+  const real = { png: 'REAL', height: 5000, capped: false };
+
+  it('takes the browser picture, with the appearance the frame wears', async () => {
+    const frame = stage();
+    const native = vi.fn(async () => real);
+
+    const snap = await liveSnap(frame as never, job(), () => [{ type: 'dark' }], native);
+
+    expect(native).toHaveBeenCalledWith(expect.objectContaining({ url: frame.src, messages: [{ type: 'dark' }] }));
+    expect(snap).toMatchObject({ url: 'data:image/png;base64,REAL', height: 5000 });
+  });
+
+  it('draws the clone when there is no browser picture', async () => {
+    const frame = stage();
+
+    expect((await liveSnap(frame as never, job()))?.url).toBe('data:p');
+    expect((await liveSnap(frame as never, job(), () => [], async () => null))?.url).toBe('data:p');
+  });
+});
+

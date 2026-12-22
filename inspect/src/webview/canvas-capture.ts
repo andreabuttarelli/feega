@@ -140,9 +140,13 @@ export function capturer(base: string, appearance: Appearance = () => [], native
   };
 }
 
-export async function liveSnap(frame: HTMLIFrameElement, job: SnapJob): Promise<Snap | null> {
-  await calm.rest();
-  const shot = await fullShotOf(frame, { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, sources: job.sources, paths: job.paths });
+export async function liveSnap(frame: HTMLIFrameElement, job: SnapJob, appearance: Appearance = () => [], native?: NativeSnap): Promise<Snap | null> {
+  const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
+  const browserPicture = Boolean(native) && !job.state;
+  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, bare: browserPicture });
+  if ('reason' in shot) {
+    return null;
+  }
 
-  return 'reason' in shot ? null : shot.snap;
+  return browserPicture ? withBrowserPicture(native!, frame, job, appearance(), shot.snap, ask) : shot.snap;
 }
