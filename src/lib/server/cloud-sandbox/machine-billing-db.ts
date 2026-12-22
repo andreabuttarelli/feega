@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { MachineProvider } from '$lib/machine-rates';
+import { machineProviderOf } from '$lib/machine-rates';
 import { Reserve, type Ledger } from '$lib/server/ai-credits/ledger';
 import type { PlanLedger } from '$lib/server/ai-credits/plan-ledger';
 import type { Charging } from './machine-billing';
@@ -17,7 +17,7 @@ export function machineCharging(db: SupabaseClient, ledger: Ledger, plans: Pick<
 
   return {
     running: async () => {
-      const { data, error } = await sandboxes().select('id, org_id, started_at, charged_minutes').in('state', BILLED_STATES).not('started_at', 'is', null);
+      const { data, error } = await sandboxes().select('id, org_id, provider, started_at, charged_minutes').in('state', BILLED_STATES).not('started_at', 'is', null);
       if (error?.code === COLUMN_MISSING) {
         return [];
       }
@@ -25,7 +25,16 @@ export function machineCharging(db: SupabaseClient, ledger: Ledger, plans: Pick<
         throw new Error(`machine charges unreadable: ${error.message}`);
       }
 
-      return (data ?? []).map((row) => ({ id: row.id as string, orgId: row.org_id as string, provider: MachineProvider.Vercel, startedAtMs: Date.parse(row.started_at as string), chargedMinutes: row.charged_minutes as number }));
+      return (data ?? []).flatMap((row) => {
+        const provider = machineProviderOf(row.provider);
+        if (!provider) {
+          console.error(JSON.stringify({ event: 'machine_provider_unknown', sandboxId: row.id, provider: row.provider }));
+
+          return [];
+        }
+
+        return [{ id: row.id as string, orgId: row.org_id as string, provider, startedAtMs: Date.parse(row.started_at as string), chargedMinutes: row.charged_minutes as number }];
+      });
     },
     markCharged: async (id, minutes) => {
       const { error } = await sandboxes().update({ charged_minutes: minutes }).eq('id', id);

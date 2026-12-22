@@ -32,6 +32,7 @@ export type SandboxRow = {
   deadlineAtMs: number | null;
   snapshotBytes: number | null;
   creditsOutAtMs: number | null;
+  provider: string;
 };
 
 export type NewSandbox = { orgId: string; projectId: string; providerName: string; region: string; repo: string; shareSessionId: string | null; hostVersion: string; createdBy: string; baseSha: string | null };
@@ -141,7 +142,8 @@ function rowOf(raw: Raw): SandboxRow {
     lastActivityBy: text(raw.last_activity_by),
     deadlineAtMs: ms(raw.deadline_at),
     snapshotBytes: count(raw.snapshot_bytes),
-    creditsOutAtMs: ms(raw.credits_out_at)
+    creditsOutAtMs: ms(raw.credits_out_at),
+    provider: text(raw.provider) ?? 'vercel'
   };
 }
 

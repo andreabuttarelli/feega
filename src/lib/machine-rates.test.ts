@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MachineProvider, MachineSize, MINUTE_MS, millicreditsPerMinute, wholeMinutes } from './machine-rates';
+import { MachineProvider, MachineSize, MINUTE_MS, machineProviderOf, millicreditsPerMinute, wholeMinutes } from './machine-rates';
 
 describe('machine rates', () => {
   it('charges a Vercel hour of 2 vCPU 4 GB at 20 credits', () => {
@@ -8,6 +8,12 @@ describe('machine rates', () => {
 
   it('charges an Agent37 hour at 5 credits', () => {
     expect(millicreditsPerMinute(MachineProvider.Agent37, MachineSize.TwoCpuFourGb) * 60).toBeCloseTo(5_000, -2);
+  });
+
+  it('reads the provider a row names, and nothing else', () => {
+    expect(machineProviderOf('agent37')).toBe(MachineProvider.Agent37);
+    expect(machineProviderOf('vercel')).toBe(MachineProvider.Vercel);
+    expect(machineProviderOf('other')).toBeNull();
   });
 
   it('counts only whole minutes, never a negative span', () => {
