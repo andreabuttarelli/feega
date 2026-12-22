@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Tone, compactTokens, contextRows, toneOf, usedPercent } from './usage';
+import { Tone, compactTokens, contextRows, numberShown, toneOf, usedPercent } from './usage';
 
 describe('the context meter', () => {
   it('rounds the share used', () => {
@@ -28,5 +28,11 @@ describe('the context meter', () => {
 
   it('shows no free space when the window is full', () => {
     expect(contextRows({ used: 200_000, size: 200_000 }).at(-1)).toEqual({ name: 'Free space', tokens: 0, percent: 0 });
+  });
+});
+
+describe('the number beside the ring', () => {
+  it('appears only from seventy percent', () => {
+    expect([6, 69, 70, 95].map(numberShown)).toEqual([false, false, true, true]);
   });
 });

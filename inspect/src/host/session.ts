@@ -548,7 +548,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const agents = await withTeam(root, firstProvider());
     const agent = slug ? agents.find((each) => each.slug === slug) : undefined;
 
-    return agent ? { slug: agent.slug, prompt: rolePrompt(agent, agents), team: teamRoster(agents, agent.slug) } : null;
+    return agent ? { slug: agent.slug, name: agent.name, prompt: rolePrompt(agent, agents), team: teamRoster(agents, agent.slug) } : null;
   };
 
   const worktreesAt = (project: string): Worktrees => {

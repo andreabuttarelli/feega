@@ -33,19 +33,18 @@ export function ChatBar({ thread, info, target, setup, onPickAgent, onSwitchAgen
 
   return (
     <View style={styles.bar}>
-      <Pressable style={styles.chip} onPress={choosing ? onPickAgent : onSwitchAgent} accessibilityRole="button" accessibilityLabel={`Agent: ${name}. Change`}>
+      <Pressable style={[styles.chip, styles.agent]} onPress={choosing ? onPickAgent : onSwitchAgent} accessibilityRole="button" accessibilityLabel={`Agent: ${name}. Change`}>
         {name ? <Avatar name={seed} size={24} /> : null}
         <Text style={styles.text} numberOfLines={1}>{name || 'Choose an agent'}</Text>
         <ChevronDown size={14} color={color.text3} />
       </Pressable>
       {modelText ? (
         <Pressable style={[styles.chip, styles.model]} onPress={() => setOpen(Open.Model)} accessibilityRole="button" accessibilityLabel={`Model and effort: ${modelText}`}>
-          <Text style={styles.text} numberOfLines={1}>{modelText}</Text>
+          <Text style={[styles.text, styles.whole]}>{modelText}</Text>
           <ChevronDown size={14} color={color.text3} />
         </Pressable>
-      ) : (
-        <View style={styles.fill} />
-      )}
+      ) : null}
+      <View style={styles.fill} />
       {setup?.usage ? <ContextMeter usage={setup.usage} model={chip.model} /> : null}
       <Pressable style={styles.chip} onPress={() => setOpen(Open.Policy)} accessibilityRole="button" accessibilityLabel={`Approvals: ${POLICY_ROWS.find((row) => row.id === policy)?.name}`}>
         <ShieldCheck size={16} color={policy === 'auto' ? color.primary : color.text2} />
@@ -60,7 +59,9 @@ export function ChatBar({ thread, info, target, setup, onPickAgent, onSwitchAgen
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: space.s1, paddingHorizontal: space.s2 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TAP, paddingHorizontal: space.s2, borderRadius: radius.full, flexShrink: 1 },
-  model: { flex: 1, justifyContent: 'center' },
+  agent: { flexShrink: 1, minWidth: TAP },
+  model: { flexShrink: 0, justifyContent: 'center' },
   fill: { flex: 1 },
+  whole: { flexShrink: 0 },
   text: { color: color.text2, fontFamily: face.body, fontSize: font.md, flexShrink: 1 }
 });

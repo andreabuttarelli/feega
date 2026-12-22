@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Tone, compactTokens, contextRows, toneOf, usedPercent, type Usage } from '../state/usage';
+import Svg, { Circle } from 'react-native-svg';
+import { Tone, compactTokens, contextRows, numberShown, toneOf, usedPercent, type Usage } from '../state/usage';
 import { color, face, font, radius, space } from '../theme';
 import { Sheet } from './Sheet';
 import { TAP } from './SheetRow';
 
 const TONE_COLOR: Record<Tone, string> = { [Tone.Ok]: color.online, [Tone.Warn]: color.statusInk, [Tone.Danger]: color.primary };
+
+const RING = 20;
+const STROKE = 3;
+const RADIUS = (RING - STROKE) / 2;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 const FREE_COLOR = color.lineStrong;
 
@@ -19,10 +25,11 @@ export function ContextMeter({ usage, model }: Props) {
   return (
     <>
       <Pressable style={styles.tap} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`Context ${percent} percent used. Show the breakdown`}>
-        <View style={styles.track}>
-          <View style={[styles.fill, { width: `${percent}%`, backgroundColor: tint }]} />
-        </View>
-        <Text style={styles.percent}>{percent}%</Text>
+        <Svg width={RING} height={RING}>
+          <Circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke={color.lineStrong} strokeWidth={STROKE} fill="none" />
+          <Circle cx={RING / 2} cy={RING / 2} r={RADIUS} stroke={tint} strokeWidth={STROKE} fill="none" strokeLinecap="round" strokeDasharray={`${(CIRCUMFERENCE * percent) / 100} ${CIRCUMFERENCE}`} transform={`rotate(-90 ${RING / 2} ${RING / 2})`} />
+        </Svg>
+        {numberShown(percent) ? <Text style={[styles.percent, { color: tint }]}>{percent}%</Text> : null}
       </Pressable>
       {open ? <ContextSheet usage={usage} model={model} tint={tint} onClose={() => setOpen(false)} /> : null}
     </>
@@ -59,9 +66,7 @@ function ContextSheet({ usage, model, tint, onClose }: SheetProps) {
 }
 
 const styles = StyleSheet.create({
-  tap: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TAP, minWidth: TAP, paddingHorizontal: space.s2 },
-  track: { width: 22, height: 4, borderRadius: radius.full, backgroundColor: color.lineStrong, overflow: 'hidden' },
-  fill: { height: 4, borderRadius: radius.full },
+  tap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: TAP, minWidth: TAP, paddingHorizontal: space.s1, flexShrink: 0 },
   percent: { color: color.text2, fontFamily: face.body, fontSize: font.md },
   model: { color: color.text2, fontFamily: face.body, fontSize: font.sub },
   total: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },

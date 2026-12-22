@@ -18,6 +18,8 @@ const THOUSAND = 1000;
 const MILLION = 1_000_000;
 const WHOLE = 100;
 
+export const numberShown = (percent: number): boolean => percent >= TONES[1].from;
+
 export const toneOf = (percent: number): Tone => TONES.find((one) => percent >= one.from)!.tone;
 
 export const usedPercent = ({ used, size }: Usage): number => (size > 0 ? Math.min(WHOLE, Math.round((used / size) * WHOLE)) : 0);

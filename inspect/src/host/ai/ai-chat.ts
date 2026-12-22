@@ -69,7 +69,7 @@ export type ChatRuns = {
   working?: (chat: string) => boolean;
 };
 
-export type RoleStart = { slug: string; prompt: string; team: string };
+export type RoleStart = { slug: string; name?: string; prompt: string; team: string };
 
 export enum ReplyTo {
   Poll = 'poll',
@@ -679,7 +679,7 @@ export function aiChat(deps: AiChatDeps) {
     }
     await halt(chat);
     Object.assign(record, { handoff: labelOf(record.agent), agent, slug: role?.slug ?? null, role: role?.prompt ?? null, team: role?.team, sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...lastChosen(agent) }, updatedAt: deps.now() });
-    record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(labelOf(agent)) }];
+    record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(role?.name ?? labelOf(agent)) }];
     active = record.id;
     snapshot(chat);
     persist();

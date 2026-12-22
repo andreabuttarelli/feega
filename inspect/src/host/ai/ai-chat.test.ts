@@ -184,7 +184,7 @@ describe('switching the provider mid-chat', () => {
 });
 
 describe('switching a chat to a team agent and back', () => {
-  const designer = { slug: 'designer', prompt: 'You are the Designer.', team: '' };
+  const designer = { slug: 'designer', name: 'Designer', prompt: 'You are the Designer.', team: '' };
 
   it('gives the team agent its role and the earlier conversation, on the same provider', async () => {
     const t = setup();
@@ -198,6 +198,7 @@ describe('switching a chat to a team agent and back', () => {
 
     expect(t.rows()).toHaveLength(1);
     expect(t.rows()[0]).toMatchObject({ slug: 'designer' });
+    expect(t.snapshot()!.items.flatMap((i) => (i.kind === ItemKind.Note ? [i.text] : []))).toEqual(['Switched to Designer']);
     const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
     expect(reply).toContain('You are the Designer.');
     expect(reply).toContain('make the title shorter');
