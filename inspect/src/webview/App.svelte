@@ -218,6 +218,8 @@
   import { controlsOf, variantsOf, type PropControl, type PropValue, type Variant } from './prop-controls';
 import { FocusMode, type MountStatus } from './page-bridge';
 import { canvasSurface } from './canvas-surface';
+  import { calm } from './calm';
+  import { waitsForTheHand } from './calm-messages';
   import { FocusKey, Scheme, View, focusKeyOf, focusOf, REAL_SIZE, rowFocus, allWaysOf, appliesOf, extraThemesOf, schemeAppliesOf, shownSchemeOf, canvasSchemeOf, themeOfScheme, wheelFactor, type Focus } from './focus';
   import { guessedOnly, hasSourceInfo, matchedByText } from './source-info';
   import ChangesList from './ChangesList.svelte';
@@ -2556,6 +2558,7 @@ import { canvasSurface } from './canvas-surface';
   async function matchesOf(selector: string): Promise<Candidate[]> {
     const found: Candidate[] = [];
     for (let index = 0; index <= MANY; index++) {
+      await calm.rest();
       const hit = await bridge.find(selector, index);
       if (!hit) {
         break;
@@ -3318,7 +3321,9 @@ import { canvasSurface } from './canvas-surface';
     }
   };
 
-  fromHost((m) => (handlers[m.kind] as (m: ViewMessage) => void)(m));
+  const heard = (m: ViewMessage) => (handlers[m.kind] as (m: ViewMessage) => void)(m);
+
+  fromHost((m) => (waitsForTheHand(m) ? calm.run(() => heard(m)) : heard(m)));
   setPendingErrorSink((text) => (problem = { text }));
   toHost({ kind: ToHost.Ready });
   toHost({ kind: ToHost.Content });

@@ -156,7 +156,7 @@
   let view = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
   let viewport = $state<Viewport>({ w: 0, h: 0 });
 
-  const queue = snapQueue({ max: SNAP_CONCURRENCY, store: sessionSnaps, capture: (job) => capturer(base, appearance)(job), changed: publish });
+  const queue = snapQueue({ max: SNAP_CONCURRENCY, store: sessionSnaps, capture: (job, signal) => capturer(base, appearance)(job, signal), changed: publish });
 
   const SAVE_QUIET_MS = 300;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -353,7 +353,7 @@
     if (moving) {
       return;
     }
-    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...nearby.filter(wanted)].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus, extraByRoute));
+    queue.want([...layout.frames.filter((f) => wanted(f) && !awaitsLive(f)), ...(roaming ? [] : nearby.filter(wanted))].map(jobOf), view, viewport, focus === null ? [] : loadKeys(focus, extraByRoute));
     refreshing = queue.stale();
   });
 
@@ -375,6 +375,9 @@
   const INTERACTION_QUIET_MS = 600;
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let moving = $state(false);
+  const NEARBY_QUIET_MS = 2000;
+  let nearbyTimer: ReturnType<typeof setTimeout> | undefined;
+  let roaming = $state(false);
 
   const stateNow = (): FlowsViewState => prunedView({ ...emptyFlowsView(), view: touched ? $state.snapshot(view) : null, devices: $state.snapshot(devices), open: $state.snapshot(open), navOpen: $state.snapshot(navOpen), removed: $state.snapshot(removed) }, rows.map((r) => r.route));
 
@@ -405,6 +408,9 @@
     viewport = size;
     queue.hold(true);
     moving = true;
+    roaming = true;
+    clearTimeout(nearbyTimer);
+    nearbyTimer = setTimeout(() => (roaming = false), NEARBY_QUIET_MS);
     clearTimeout(quiet);
     quiet = setTimeout(() => (queue.hold(false), (moving = false)), INTERACTION_QUIET_MS);
   }

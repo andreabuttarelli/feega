@@ -26,9 +26,11 @@ export type StoredSnap = Snap & { target: string; device?: Viewport };
 
 export const snapFor = <T extends { target: string }>(snaps: Record<string, T>, key: string, target: string | null): T | undefined => (snaps[key]?.target === target ? snaps[key] : undefined);
 
+const DROPPED = Symbol('dropped');
+
 type Props = {
   max: number;
-  capture: (job: SnapJob) => Promise<Snap | null>;
+  capture: (job: SnapJob, signal: AbortSignal) => Promise<Snap | null>;
   changed: () => void;
   store?: Map<string, StoredSnap>;
 };
@@ -38,6 +40,7 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   const failed = new Set<string>();
   const outdated = new Set<string>();
   const running = new Map<string, number>();
+  const aborts = new Map<string, AbortController>();
   const generation = new Map<string, number>();
   let held = false;
   let resting = false;
@@ -65,15 +68,18 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
 
   function start(job: SnapJob) {
     const born = generationOf(job.key);
+    const abort = new AbortController();
     running.set(job.key, born);
-    void capture(job)
+    aborts.set(job.key, abort);
+    void capture(job, abort.signal)
       .catch(() => null)
-      .then((snap) => settle(job, born, snap));
+      .then((snap) => settle(job, born, snap === null && abort.signal.aborted ? DROPPED : snap));
   }
 
-  function settle(job: SnapJob, born: number, snap: Snap | null) {
+  function settle(job: SnapJob, born: number, snap: Snap | null | typeof DROPPED) {
     running.delete(job.key);
-    if (born !== generationOf(job.key)) {
+    aborts.delete(job.key);
+    if (snap === DROPPED || born !== generationOf(job.key)) {
       pump();
       return;
     }
@@ -118,6 +124,9 @@ export function snapQueue({ max, capture, changed, store = new Map() }: Props) {
   const stale = () => jobs.filter((job) => snaps.get(job.key)?.target === job.target && !fresh(job)).map((job) => job.key);
 
   function hold(on: boolean) {
+    if (on && !held) {
+      aborts.forEach((abort, key) => urgent.includes(key) || abort.abort());
+    }
     held = on;
     pump();
   }

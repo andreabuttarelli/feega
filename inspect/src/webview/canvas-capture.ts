@@ -89,7 +89,9 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
   return job.branches ? { ...shot.snap, branches: await branchesOfFrame(frame, ask) } : shot.snap;
 }
 
-function capture(base: string, job: SnapJob, appearance: Appearance): Promise<Snap | null> {
+const abandoned = (signal: AbortSignal | undefined) => new Promise<null>((resolve) => signal?.addEventListener('abort', () => resolve(null), { once: true }));
+
+function capture(base: string, job: SnapJob, appearance: Appearance, signal?: AbortSignal): Promise<Snap | null> {
   const frame = guarded(document.createElement('iframe'));
   hide(frame, job);
   if (job.state?.way === StateWay.Data) {
@@ -100,15 +102,15 @@ function capture(base: string, job: SnapJob, appearance: Appearance): Promise<Sn
   frame.src = urlIn(pageUrlOf(targetOf(job), base), job.context ?? Context.Open);
   document.body.appendChild(frame);
 
-  return draw(frame, job, ready, painted, appearance).finally(() => frame.remove());
+  return Promise.race([draw(frame, job, ready, painted, appearance), abandoned(signal)]).finally(() => frame.remove());
 }
 
 export function capturer(base: string, appearance: Appearance = () => []) {
-  return (job: SnapJob): Promise<Snap | null> => {
+  return (job: SnapJob, signal?: AbortSignal): Promise<Snap | null> => {
     if (job.state?.way !== StateWay.Force) {
-      return capture(base, job, appearance);
+      return capture(base, job, appearance, signal);
     }
-    const turn = forcing.then(() => capture(base, job, appearance));
+    const turn = forcing.then(() => (signal?.aborted ? null : capture(base, job, appearance, signal)));
     forcing = turn.catch(() => null);
 
     return turn;

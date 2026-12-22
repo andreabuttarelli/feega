@@ -184,6 +184,8 @@ describe('SiteChecks: the phone probe', () => {
     expect(probe()).toBeNull();
 
     vi.advanceTimersByTime(PROBE.idleMs - 1);
+    window.dispatchEvent(new Event('pointermove'));
+    vi.advanceTimersByTime(PROBE.idleMs - 1);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
     vi.advanceTimersByTime(PROBE.idleMs - 1);
     flushSync();
@@ -235,22 +237,21 @@ describe('SiteChecks: the phone probe', () => {
     expect(probe()).toBeNull();
   });
 
-  it('loads a few pages at once, never more than the limit', () => {
+  it('loads one page at a time', () => {
     showLive({ moving: false, pages: ROUTES });
     vi.advanceTimersByTime(PROBE.gapMs);
     flushSync();
 
-    expect(probes().map((frame) => frame.getAttribute('src'))).toEqual([`${ORIGIN}/a`, `${ORIGIN}/b`, `${ORIGIN}/c`].slice(0, PROBE.concurrency));
+    expect(probes().map((frame) => frame.getAttribute('src'))).toEqual([`${ORIGIN}/a`]);
   });
 
-  it('counts a page the moment it answers, while the others are still loading', () => {
+  it('counts a page the moment it answers, before the others are loaded', () => {
     const { checks } = showLive({ moving: false, pages: ROUTES });
     vi.advanceTimersByTime(PROBE.gapMs);
     flushSync();
-    say(probes()[1].contentWindow!, { type: CHECKED, report: phone({ errors: [crash] }) });
+    say(probes()[0].contentWindow!, { type: CHECKED, report: phone({ errors: [crash] }) });
 
-    expect(checks.problems(ROUTES.map((page) => row(page.route))).filter((page) => page.checked).map((page) => page.route)).toEqual(['/b']);
-    expect(probes().length).toBeGreaterThan(0);
+    expect(checks.problems(ROUTES.map((page) => row(page.route))).filter((page) => page.checked).map((page) => page.route)).toEqual(['/a']);
   });
 
   it('starts the next page as soon as one is done', () => {
@@ -261,7 +262,7 @@ describe('SiteChecks: the phone probe', () => {
     vi.advanceTimersByTime(PROBE.gapMs);
     flushSync();
 
-    expect(probes().map((frame) => frame.getAttribute('src'))).toContain(`${ORIGIN}/d`);
+    expect(probes().map((frame) => frame.getAttribute('src'))).toEqual([`${ORIGIN}/b`]);
   });
 
   it('opens the page shown in the preview first', () => {

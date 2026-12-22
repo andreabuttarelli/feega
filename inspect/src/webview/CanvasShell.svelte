@@ -5,6 +5,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import type { Snippet } from 'svelte';
   import type { Bounds } from './canvas-layout';
+  import { calm } from './calm';
   import { LIVE_CAP, liveSet, touches } from './canvas-live';
   import { frameBatch } from './frame-batch';
   import { labelMetrics, tagScale } from './canvas-labels';
@@ -374,6 +375,9 @@
   $effect(() => {
     void view;
     settle();
+    if (untrack(() => touched)) {
+      calm.moved();
+    }
   });
 
   $effect(() => {
@@ -385,6 +389,9 @@
   });
 
   $effect(() => {
+    if (touched && moving) {
+      return;
+    }
     const next = liveSet(frames.filter((f) => srcOf(f) !== null && (liveOnly === null || liveOnly.includes(f.key))), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined);
     if (next.join() !== untrack(() => live).join()) {
       live = next;

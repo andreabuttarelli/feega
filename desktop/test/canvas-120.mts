@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { _electron, chromium, type CDPSession, type ElectronApplication, type Page } from 'playwright';
-import { FRAME_BUDGET_MS, MAIN_BUDGET_MS, TRACE_CATEGORIES, eventsOf, summarise, type Summary } from './canvas-120-trace.mts';
+import { END, FRAME_BUDGET_MS, MAIN_BUDGET_MS, START, STEP, TRACE_CATEGORIES, eventsOf, stallsOf, summarise, type Stall, type Summary } from './canvas-120-trace.mts';
 
 enum Scene {
   Page = 'page',
@@ -19,30 +19,35 @@ const GESTURES = (env.GESTURES ?? 'pan,zoom').split(',');
 const SLOWDOWNS = (env.SLOWDOWNS ?? '1,4').split(',').map(Number);
 const ROUNDS = Number(env.ROUNDS ?? 1);
 const SETTLE_MS = Number(env.SETTLE_MS ?? 20_000);
+const STALLS_FOR_MS = Number(env.STALLS_FOR_MS ?? 0);
 const PORT = Number(env.CDP_PORT ?? 9747);
 const OUT = env.OUT ?? '';
+const LABEL = env.LABEL ?? 'now';
 const EVENT_MS = 1000 / 120;
-const PAN_MS = 3000;
+const GESTURE_MS = 3000;
 const ZOOM_FROM = 0.1;
 const ZOOM_TO = 4;
+const WHEEL_SPEED = 0.01;
 const WINDOW = { x: 0, y: 0, width: 2560, height: 1440 };
-const STOP_MS = 700;
+const REST_MS = 2100;
+const STALL_MS = 16;
+const STALL_WINDOW_MS = 15_000;
+const TOP_STALLS = 10;
 const BOARD_ITEMS = 10;
+const HOME = mkdtempSync(join(tmpdir(), 'c120-home-'));
 const RUNS_DIR = env.FEEGA_RUNS_DIR ?? '/tmp/c120r';
-const HOME = env.FEEGA_HOME ?? mkdtempSync(join(tmpdir(), 'c120-home-'));
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 type Point = { x: number; y: number };
 type Wheel = { dx: number; dy: number; zoom: boolean };
+type Opened = { app: ElectronApplication; page: Page; testid: string; userData: string; launchedAt: number };
 
-async function wheel(cdp: CDPSession, at: Point, { dx, dy, zoom }: Wheel) {
-  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: dx, deltaY: dy, modifiers: zoom ? 2 : 0 });
-}
+const wheel = (cdp: CDPSession, at: Point, { dx, dy, zoom }: Wheel) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: dx, deltaY: dy, modifiers: zoom ? 2 : 0 });
 
 async function play(cdp: CDPSession, at: Point, moves: Wheel[]) {
   const start = performance.now();
-  const sent: Promise<void>[] = [];
+  const sent: Promise<unknown>[] = [];
   for (const [i, move] of moves.entries()) {
     const wait = start + i * EVENT_MS - performance.now();
     wait > 0 && (await sleep(wait));
@@ -59,41 +64,28 @@ async function zoomTo(page: Page, cdp: CDPSession, at: Point, testid: string, go
     if (Math.abs(Math.log(goal / now)) < 0.02) {
       return;
     }
-    await wheel(cdp, at, { dx: 0, dy: Math.max(-40, Math.min(40, -Math.log(goal / now) * 100)), zoom: true });
+    await wheel(cdp, at, { dx: 0, dy: Math.max(-40, Math.min(40, -Math.log(goal / now) / WHEEL_SPEED)), zoom: true });
     await sleep(60);
   }
 }
 
-const panMoves = (): Wheel[] => {
-  const count = Math.round(PAN_MS / EVENT_MS);
+const COUNT = Math.round(GESTURE_MS / EVENT_MS);
+const steps = (of: (at: number) => Wheel) => Array.from({ length: COUNT }, (_, i) => of(i / COUNT));
 
-  return Array.from({ length: count }, (_, i) => ({ dx: 6 * Math.sin((i / count) * Math.PI * 4), dy: 26 * Math.sin((i / count) * Math.PI * 2), zoom: false }));
+const MOVES: Record<string, Wheel[]> = {
+  pan: steps((at) => ({ dx: 6 * Math.sin(at * Math.PI * 4), dy: 26 * Math.sin(at * Math.PI * 2), zoom: false })),
+  zoom: steps(() => ({ dx: 0, dy: -Math.log(ZOOM_TO / ZOOM_FROM) / WHEEL_SPEED / COUNT, zoom: true })),
+  sway: steps((at) => ({ dx: 0, dy: -1.4 * Math.sin(at * Math.PI * 2), zoom: true }))
 };
 
-const zoomMoves = (speed: number): Wheel[] => {
-  const count = Math.round(PAN_MS / EVENT_MS);
-  const step = -Math.log(ZOOM_TO / ZOOM_FROM) / speed / count;
-
-  return Array.from({ length: count }, () => ({ dx: 0, dy: step, zoom: true }));
-};
-
-const WHEEL_SPEED = 0.01;
-
-const PREPARE: Record<string, (page: Page, cdp: CDPSession, at: Point, testid: string) => Promise<void>> = {
-  pan: async () => undefined,
-  zoom: (page, cdp, at, testid) => zoomTo(page, cdp, at, testid, ZOOM_FROM)
-};
-
-const MOVES: Record<string, () => Wheel[]> = { pan: panMoves, zoom: () => zoomMoves(WHEEL_SPEED) };
-
-const WATCH = (id: string) => {
+const WATCH = ([id, mark, step]: string[]) => {
   const w = window as any;
-  const world = document.querySelector(`[data-testid=${id}] .world`)!;
+  const world = document.querySelector<HTMLElement>(`[data-testid=${id}] .world`)!;
   w.__moves = new Set<string>();
   w.__watch?.disconnect();
-  w.__watch = new MutationObserver(() => w.__moves.add((world as HTMLElement).style.transform));
+  w.__watch = new MutationObserver(() => (w.__moves.add(world.style.transform), performance.mark(step)));
   w.__watch.observe(world, { attributes: true, attributeFilter: ['style'] });
-  performance.mark('gesture-start');
+  performance.mark(mark);
 };
 
 function seedBoard() {
@@ -115,7 +107,7 @@ async function editorPage(app: ElectronApplication): Promise<Page> {
     if (page) {
       return page;
     }
-    await sleep(500);
+    await sleep(250);
   }
   throw new Error('the editor never opened');
 }
@@ -136,14 +128,16 @@ const OPEN: Record<Scene, (page: Page) => Promise<string>> = {
   }
 };
 
-type Opened = { app: ElectronApplication; page: Page; testid: string; userData: string };
+function settle(userData: string) {
+  writeFileSync(join(userData, 'settings.json'), JSON.stringify({ openDirs: [PROJECT], skipped: true, onboarded: true, createdProject: true, inviteDismissed: true }));
+  mkdirSync(join(HOME, '.config/feega'), { recursive: true });
+  writeFileSync(join(HOME, '.config/feega/onboarding.json'), JSON.stringify({ seen: 'seen' }));
+}
 
 async function open(scene: Scene): Promise<Opened> {
   scene === Scene.Board && seedBoard();
   const userData = mkdtempSync(join(tmpdir(), 'c120-'));
-  writeFileSync(join(userData, 'settings.json'), JSON.stringify({ openDirs: [PROJECT], skipped: true, onboarded: true, createdProject: true, inviteDismissed: true }));
-  mkdirSync(join(HOME, '.config/feega'), { recursive: true });
-  writeFileSync(join(HOME, '.config/feega/onboarding.json'), JSON.stringify({ seen: 'seen' }));
+  settle(userData);
   const app = await _electron.launch({
     executablePath: createRequire(import.meta.url)('electron') as string,
     args: [DESKTOP, `--user-data-dir=${userData}`, `--remote-debugging-port=${PORT}`, '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', PROJECT],
@@ -153,68 +147,130 @@ async function open(scene: Scene): Promise<Opened> {
   await app.evaluate(({ BrowserWindow }, bounds) => BrowserWindow.getAllWindows().forEach((one) => one.setBounds(bounds)), WINDOW);
   const page = await editorPage(app);
   page.setDefaultTimeout(120_000);
-  await page.locator('[data-testid=agent-import-ask-later]').click({ timeout: 8000 }).catch(() => undefined);
-  const testid = await OPEN[scene](page);
 
-  return { app, page, testid, userData };
+  return { app, page, testid: await OPEN[scene](page), userData, launchedAt: Date.now() };
 }
 
-type Row = Summary & { scene: string; gesture: string; slowdown: number; load: number; moves: number; from: number; to: number };
+async function traced(page: Page, work: () => Promise<void>) {
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+  await browser.startTracing(browser.contexts()[0].pages()[0], { categories: TRACE_CATEGORIES, screenshots: false });
+  await work();
+  await sleep(100);
+  const buffer = await browser.stopTracing();
+  await browser.close();
+
+  return buffer;
+}
+
+async function middleOf(page: Page, testid: string): Promise<Point> {
+  const box = (await page.locator(`[data-testid=${testid}]`).boundingBox())!;
+
+  return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+}
+
+type Row = Summary & { scene: string; gesture: string; slowdown: number; load: number; steps: number; from: number; to: number };
 
 async function measure({ page, testid }: Opened, scene: Scene, gesture: string, slowdown: number): Promise<Row> {
   const cdp = await page.context().newCDPSession(page);
-  const box = (await page.locator(`[data-testid=${testid}]`).boundingBox())!;
-  const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
-  await PREPARE[gesture](page, cdp, at, testid);
-  await sleep(STOP_MS * 3);
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+  const at = await middleOf(page, testid);
+  gesture === 'zoom' && (await zoomTo(page, cdp, at, testid, ZOOM_FROM));
+  await sleep(REST_MS);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
   const from = await scaleOf(page, testid);
-  await browser.startTracing(browser.contexts()[0].pages()[0], { categories: TRACE_CATEGORIES, screenshots: false });
-  await page.evaluate(WATCH, testid);
-  await play(cdp, at, MOVES[gesture]());
-  const moves = await page.evaluate(() => (performance.mark('gesture-end'), (window as any).__moves.size as number));
-  await sleep(300);
-  const buffer = await browser.stopTracing();
+  let moves = 0;
+  const buffer = await traced(page, async () => {
+    await page.evaluate(WATCH, [testid, START, STEP]);
+    await play(cdp, at, MOVES[gesture]);
+    moves = await page.evaluate((mark) => (performance.mark(mark), (window as any).__moves.size as number), END);
+  });
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  await browser.close();
-  const name = [env.LABEL ?? 'now', scene, gesture, slowdown].join('-');
-  env.KEEP_TRACE && writeFileSync(join(OUT, `${name}.trace.json`), buffer);
+  env.KEEP_TRACE && writeFileSync(join(OUT, `${[LABEL, scene, gesture, slowdown].join('-')}.trace.json`), buffer);
 
-  return { scene, gesture, slowdown, load: loadavg()[0], moves, from, to: await scaleOf(page, testid), ...summarise(eventsOf(buffer)) };
+  return { scene, gesture, slowdown, load: loadavg()[0], steps: moves, from, to: await scaleOf(page, testid), ...summarise(eventsOf(buffer), moves) };
 }
 
-const cell = (value: number | string, width = 7) => String(value).padStart(width);
+const missedOf = ({ frames }: Row) => Math.max(0, frames.screen - frames.shown);
+const holds = (row: Row) => row.cpu.total <= FRAME_BUDGET_MS && row.cpu.main <= MAIN_BUDGET_MS && missedOf(row) === 0;
 
-function print(row: Row) {
-  const { frames, cpu } = row;
-  const held = cpu.total <= FRAME_BUDGET_MS && cpu.main <= MAIN_BUDGET_MS && frames.missed === 0;
-  console.log([row.scene.padEnd(6), row.gesture.padEnd(5), cell(`${row.slowdown}x`, 3), cell(row.moves), cell(frames.delivered, 9), cell(frames.missed, 6), cell(frames.worst.join('/'), 15), cell(cpu.main), cell(cpu.pages), cell(cpu.compositor), cell(cpu.raster), cell(cpu.gpu), cell(cpu.total), cell(cpu.worstMain, 9), ` ${row.from.toFixed(2)}>${row.to.toFixed(2)}`, cell(row.load.toFixed(0), 5), held ? ' ok' : ' over'].join(' '));
+const COLUMNS: [string, number, (row: Row) => string | number][] = [
+  ['scene', 5, (r) => r.scene],
+  ['move', 5, (r) => r.gesture],
+  ['cpu', 4, (r) => `${r.slowdown}x`],
+  ['ms', 6, (r) => r.ms],
+  ['steps', 6, (r) => r.steps],
+  ['screen', 7, (r) => r.frames.screen],
+  ['shown', 6, (r) => r.frames.shown],
+  ['missed', 7, missedOf],
+  ['worst gaps', 14, (r) => r.frames.worst.join('/')],
+  ['main', 7, (r) => r.cpu.main],
+  ['pages', 7, (r) => r.cpu.pages],
+  ['comp', 7, (r) => r.cpu.compositor],
+  ['raster', 7, (r) => r.cpu.raster],
+  ['gpu', 7, (r) => r.cpu.gpu],
+  ['total', 7, (r) => r.cpu.total],
+  ['longest', 8, (r) => r.cpu.longest],
+  ['zoom', 11, (r) => `${r.from.toFixed(2)}>${r.to.toFixed(2)}`],
+  ['load', 5, (r) => Math.round(r.load)]
+];
+
+const print = (row: Row) => console.log(COLUMNS.map(([, width, read]) => String(read(row)).padStart(width)).join(' '), holds(row) ? ' ok' : ' over');
+
+async function budget(opened: Opened, scene: Scene) {
+  console.log(COLUMNS.map(([name, width]) => name.padStart(width)).join(' '));
+  await opened.page.waitForTimeout(SETTLE_MS);
+  for (let round = 0; round < ROUNDS; round++) {
+    for (const slowdown of SLOWDOWNS) {
+      for (const gesture of GESTURES) {
+        print(await measure(opened, scene, gesture, slowdown));
+      }
+    }
+  }
 }
 
-console.log(`canvas gestures on ${PROJECT}\n${cpus()[0].model}, load ${loadavg()[0].toFixed(0)}. CPU in ms per camera step. Budget: ${FRAME_BUDGET_MS} in total, ${MAIN_BUDGET_MS} on the main thread, no frame missed.`);
-console.log('scene  moves cpu   steps delivered missed  worst gaps ms    main   pages    comp  raster     gpu   total worstMain   zoom       load');
+async function stalls({ page, testid, launchedAt }: Opened) {
+  const cdp = await page.context().newCDPSession(page);
+  const at = await middleOf(page, testid);
+  const found: Stall[] = [];
+  let shown = 0;
+  let screen = 0;
+  while (Date.now() - launchedAt < STALLS_FOR_MS) {
+    let since = 0;
+    const buffer = await traced(page, async () => {
+      since = Date.now() - launchedAt;
+      await page.evaluate(WATCH, [testid, START, STEP]);
+      for (let spent = Date.now(); Date.now() - spent < STALL_WINDOW_MS; ) {
+        await play(cdp, at, MOVES.pan);
+        await play(cdp, at, MOVES.sway);
+      }
+      await page.evaluate((mark) => void performance.mark(mark), END);
+    });
+    const events = eventsOf(buffer);
+    env.KEEP_TRACE && writeFileSync(join(OUT, `${LABEL}-stalls-${Math.round(since / 1000)}.trace.json`), buffer);
+    const { frames } = summarise(events, 1);
+    const here = stallsOf(events, STALL_MS).map((one) => ({ ...one, at: one.at + since }));
+    shown += frames.shown;
+    screen += frames.screen;
+    found.push(...here);
+    console.log(`${Math.round(since / 1000)}s: ${frames.shown} of ${frames.screen} frames, ${frames.freezes} freezes over 50 ms (${frames.frozenMs} ms), worst ${frames.worst.join('/')} ms, ${here.filter((one) => one.thread === 'editor').length} editor tasks over ${STALL_MS} ms, longest ${Math.max(0, ...here.filter((one) => one.thread === 'editor').map((one) => one.ms))}`);
+  }
+  console.log(`\n${shown} of ${screen} frames shown.`);
+  for (const thread of new Set(found.map((one) => one.thread))) {
+    const mine = found.filter((one) => one.thread === thread).sort((a, b) => b.ms - a.ms);
+    console.log(`\n${thread}: ${mine.length} tasks over ${STALL_MS} ms, ${mine.reduce((sum, one) => sum + one.ms, 0)} ms in all`);
+    mine.slice(0, TOP_STALLS).forEach((one) => console.log(`  ${(one.at / 1000).toFixed(1).padStart(6)}s ${String(one.ms).padStart(5)} ms (cpu ${one.cpuMs}) ${one.what}`));
+  }
+}
 
-const rows: Row[] = [];
+console.log(`Canvas on ${PROJECT}\n${cpus()[0].model}, load ${Math.round(loadavg()[0])}. CPU in ms per camera step, budget ${FRAME_BUDGET_MS} in total and ${MAIN_BUDGET_MS} on the main thread.`);
 for (const scene of SCENES) {
   const opened = await open(scene);
   try {
-    await opened.page.waitForTimeout(SETTLE_MS);
-    for (let round = 0; round < ROUNDS; round++) {
-      for (const slowdown of SLOWDOWNS) {
-        for (const gesture of GESTURES) {
-          const row = await measure(opened, scene, gesture, slowdown);
-          rows.push(row);
-          print(row);
-        }
-      }
-    }
+    await (STALLS_FOR_MS > 0 ? stalls(opened) : budget(opened, scene));
     env.SHOT && (await opened.page.screenshot({ path: `${env.SHOT}-${scene}.png` }));
   } finally {
     await opened.app.close().catch(() => undefined);
     rmSync(opened.userData, { recursive: true, force: true });
   }
 }
-OUT && writeFileSync(join(OUT, `${env.LABEL ?? 'now'}.json`), JSON.stringify(rows, null, 1));
-env.FEEGA_HOME ?? rmSync(HOME, { recursive: true, force: true });
+rmSync(HOME, { recursive: true, force: true });
 process.exit(0);

@@ -1,4 +1,4 @@
-export const PROBE = { width: 390, height: 844, timeoutMs: 15000, gapMs: 100, idleMs: 2000, concurrency: 3 };
+export const PROBE = { width: 390, height: 844, timeoutMs: 15000, gapMs: 100, idleMs: 2000, concurrency: 1 };
 
 export type ProbePage = { route: string; target: string | null };
 

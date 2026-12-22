@@ -135,7 +135,7 @@
   $effect(() => () => (clearTimeout(idleTimer), giveUps.forEach((timer) => clearTimeout(timer))));
 </script>
 
-<svelte:window {onmessage} onwheel={touched} onpointerdown={touched} onkeydown={touched} />
+<svelte:window {onmessage} onwheel={touched} onpointermove={touched} onpointerdown={touched} onkeydown={touched} />
 
 {#each probing as one (one.url)}
   <iframe {...canvasFrame} class="probe" src={one.url} title="" tabindex="-1" aria-hidden="true" data-testid="site-probe" data-route={one.route} style={`width:${PROBE.width}px;height:${PROBE.height}px`}></iframe>
