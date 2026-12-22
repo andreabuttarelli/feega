@@ -47,13 +47,15 @@ export default function Settings() {
   return (
     <Screen title="settings">
       <Centered width={Column.Form} style={styles.column}>
-        <Section title="Account">
-          <Row title={known?.name ?? session?.user.email ?? 'Demo'} note={known?.email ?? accountNote ?? (demo ? 'Sample chats, nothing is saved' : undefined)} />
-          {known ? <Row title={known.org} value={known.role} label={`Workspace ${known.org}, ${known.role}`} /> : null}
-        </Section>
+        {demo ? null : (
+          <Section title="Account">
+            <Row title={known?.name ?? session?.user.email ?? 'Signed out'} note={known?.email ?? accountNote} />
+            {known ? <Row title={known.org} value={known.role} label={`Workspace ${known.org}, ${known.role}`} /> : null}
+          </Section>
+        )}
 
         <Section title="Computers">
-          {demo ? <Row title="Demo computer" note="Sample chats" /> : null}
+          {demo ? <Row title="Demo computer" note="Sample chats, nothing is saved" /> : null}
           {linked.map((link) => (
             <Row
               key={link.id}
@@ -63,8 +65,7 @@ export default function Settings() {
             />
           ))}
           {linked.length || demo ? <Row title="Agents" chevron onPress={() => setAgents(true)} /> : null}
-          <Row title="Connect a computer" chevron onPress={() => router.push('/connect')} />
-          <Row title="Paste a pairing link" chevron onPress={() => router.push({ pathname: '/connect', params: { paste: '1' } })} />
+          <Row title="Connect a computer" note="Scan a code or paste a pairing link" chevron onPress={() => router.push({ pathname: '/connect', params: { paste: '1' } })} />
         </Section>
 
         {consent.granted.length ? (

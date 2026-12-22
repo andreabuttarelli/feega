@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../src/app-state';
 import { CLOUD_ENABLED } from '../src/config';
-import { Cloud, Laptop, Plus, Server } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Check, Cloud, Copy, Laptop, Server } from 'lucide-react-native';
 import { persisted } from '../src/persisted';
-import { color, radius, space, type } from '../src/theme';
+import { TAP, color, radius, space, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
 import { Centered } from '../src/ui/Centered';
@@ -22,8 +23,11 @@ import { pairHint } from '../src/state/pair-hint';
 
 const LAST_HOST_KEY = 'feega.lastHost';
 const ICON_SIZE = 16;
+const CHOICE_ICON = 28;
 const RELAY_COMMAND = 'npx feega relay token --client --sid <host id> --relay <wss://your-relay>';
 const HOST_COMMAND = 'npx feega host';
+const COMPUTER_COMMAND = 'npx feega';
+const COPIED_MS = 1500;
 
 const HOST_TO: Record<HostKind, ConnectionKind.Remote | ConnectionKind.Cloud> = { [HostKind.Own]: ConnectionKind.Remote, [HostKind.Cloud]: ConnectionKind.Cloud };
 
@@ -35,17 +39,38 @@ const iconOf = (host: Host): typeof Laptop => {
   return role ? ICON_OF_ROLE[role] : Cloud;
 };
 
+type ChoiceProps = { icon: typeof Laptop; title: string; note: string; command: string; onOpen: () => void };
+
+function Choice({ icon: Icon, title, note, command, onOpen }: ChoiceProps) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    await Clipboard.setStringAsync(command);
+    setCopied(true);
+    setTimeout(() => setCopied(false), COPIED_MS);
+  };
+
+  return (
+    <View style={styles.choice}>
+      <Pressable style={styles.choiceBody} onPress={onOpen} accessibilityRole="button" accessibilityLabel={title}>
+        <Icon size={CHOICE_ICON} color={color.text} />
+        <Text style={type.title}>{title}</Text>
+        <Text style={styles.sub}>{note}</Text>
+      </Pressable>
+      <Pressable style={styles.command} onPress={() => void copy()} accessibilityRole="button" accessibilityLabel={`Copy ${command}`}>
+        <Text style={styles.commandText}>{command}</Text>
+        {copied ? <Check size={ICON_SIZE} color={color.text} /> : <Copy size={ICON_SIZE} color={color.text2} />}
+      </Pressable>
+    </View>
+  );
+}
+
 enum Mode {
   Pick = 'pick',
   AddComputer = 'add-computer',
   AddServer = 'add-server',
   Scan = 'scan'
 }
-
-const ADD_LINES: Record<MachineRole, string> = {
-  [MachineRole.Computer]: 'Pair with the Feega app or npx feega.',
-  [MachineRole.Server]: `Run ${HOST_COMMAND} on it.`
-};
 
 export default function Connect() {
   const { use, pairWith, tryDemo, api, session, signOut } = useApp();
@@ -219,10 +244,9 @@ export default function Connect() {
           </Section>
         ))}
 
-        <Section title={sections.length ? 'Add' : undefined}>
-          <Row title="Add a computer" note={sections.length ? undefined : ADD_LINES[MachineRole.Computer]} lead={<Plus size={ICON_SIZE} color={color.text2} />} chevron onPress={() => setMode(Mode.AddComputer)} />
-          <Row title="Add a server" note={sections.length ? undefined : ADD_LINES[MachineRole.Server]} lead={<Plus size={ICON_SIZE} color={color.text2} />} chevron onPress={() => setMode(Mode.AddServer)} />
-        </Section>
+        {sections.length ? <Text style={styles.label}>Add a machine</Text> : null}
+        <Choice icon={Laptop} title="Your computer" note="Run Feega on it and sign in with this account, or pair it with a code." command={COMPUTER_COMMAND} onOpen={() => setMode(Mode.AddComputer)} />
+        <Choice icon={Server} title="A server" note="Run this on it and sign in with this account. It shows up on the list." command={HOST_COMMAND} onOpen={() => setMode(Mode.AddServer)} />
       </Centered>
     </Screen>
   );
@@ -241,5 +265,10 @@ const styles = StyleSheet.create({
   hint: { ...type.small, color: color.text2 },
   ways: { gap: space.s2 },
   code: { ...type.mono, backgroundColor: color.card, padding: space.s3, borderRadius: radius.sm, overflow: 'hidden' },
+  label: { ...type.label, color: color.text2 },
+  choice: { gap: space.s3, padding: space.s4, borderRadius: radius.lg, backgroundColor: color.card },
+  choiceBody: { gap: space.s2 },
+  command: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: TAP, paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.input },
+  commandText: type.mono,
   camera: { height: 360, borderRadius: radius.lg }
 });

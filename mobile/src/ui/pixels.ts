@@ -24,7 +24,7 @@ const random = (seed: number) => {
   };
 };
 
-const toneAt = (depth: number, roll: number): Tone => {
+export const toneAt = (depth: number, roll: number): Tone => {
   const warm = depth;
   if (roll < 0.12) {
     return Tone.Black;
