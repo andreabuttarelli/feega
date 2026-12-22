@@ -4,6 +4,7 @@ import { detectCollections } from '../../../../packages/md-collections/src/detec
 import { entriesOf, newEntry, ownsPath } from '../../../../packages/md-collections/src/entries';
 import { isContentFile } from '../../../../packages/md-collections/src/paths';
 import { EntryOp, type CollectionView, type Collection, type EntryAsk, type EntryReply, type ProjectFiles } from '../../../../packages/md-collections/src/types';
+import { containedFull } from '@feega/live-edit/live-ask';
 import { filesIn } from '../wiring';
 
 type Saved = { ok: true; url: string } | { ok: false; reason: string };
@@ -24,6 +25,7 @@ const KNOWN_FOR_MS = 10000;
 
 type Project = { files: ProjectFiles; collections: Collection[] };
 
+const LEAVES_PROJECT = 'That entry would be written outside the project';
 const refused = (reason: string): EntryReply => ({ ok: false, reason });
 
 const ESCAPING_PATH = /(^|[\\/])\.\.([\\/]|$)|^[\\/]|^[a-zA-Z]:|\\/;
@@ -70,8 +72,12 @@ export function collectionsHost({ root, appRoot, today, saveImage, showImage }: 
     if (files.paths.includes(made.path)) {
       return refused(EXISTS);
     }
-    await mkdir(dirname(join(root(), made.path)), { recursive: true });
-    await writeFile(join(root(), made.path), made.text, { flag: 'wx' });
+    const full = await containedFull(root(), made.path);
+    if (!full) {
+      return refused(LEAVES_PROJECT);
+    }
+    await mkdir(dirname(full), { recursive: true });
+    await writeFile(full, made.text, { flag: 'wx' });
 
     return { ok: true, path: made.path, text: made.text };
   }

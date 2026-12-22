@@ -1,5 +1,6 @@
-import { app, contentTracing, shell } from 'electron';
+import { app, contentTracing, powerMonitor, shell } from 'electron';
 import { join } from 'node:path';
+import { stallWatch } from '../../../inspect/src/host/stall-watch';
 import { TRACE_CATEGORIES, diagnosticsLog, layerBordersWanted, logDir, traceFileName } from './trace-log';
 
 export const TRACE_SHORTCUT = 'CmdOrCtrl+Shift+Alt+T';
@@ -16,9 +17,24 @@ export const startDiagnostics = () => {
   const dir = logDir();
   const log = diagnosticsLog(dir);
   app.on('child-process-gone', (_event, details) => log('child-process-gone', details));
-  void app.whenReady().then(async () => log('gpu', { status: app.getGPUFeatureStatus(), info: await app.getGPUInfo('basic').catch(() => null) }));
+  app.on('render-process-gone', (_event, contents, { reason, exitCode }) => log('renderer-gone', { surface: contents.getType(), reason, exitCode }));
+  let shownGpu = '';
+  app.on('gpu-info-update', () => {
+    const status = app.getGPUFeatureStatus();
+    const now = JSON.stringify(status);
+    if (now === shownGpu) {
+      return;
+    }
+    shownGpu = now;
+    log('gpu', { status });
+  });
+  void app.whenReady().then(() => {
+    powerMonitor.on('suspend', () => log('sleep', {}));
+    powerMonitor.on('resume', () => log('wake', {}));
+    stallWatch((ms) => log('app-stalled', { ms }));
+  });
   let recordingSince: Date | null = null;
-  return async () => {
+  const toggleTrace = async () => {
     if (!recordingSince) {
       recordingSince = new Date();
       await contentTracing.startRecording({
@@ -34,4 +50,6 @@ export const startDiagnostics = () => {
     log('trace-saved', { file });
     shell.showItemInFolder(file);
   };
+
+  return { log, toggleTrace };
 };

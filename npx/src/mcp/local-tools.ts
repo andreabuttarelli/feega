@@ -126,7 +126,7 @@ export function localTools({ registry, send, cwd, git, cloud, chat, editorMs = E
       run: async (input: Ask) => ({ context: (await answer('/context', wantOf(input))).context })
     },
     feega_where: {
-      description: 'Where the user is in the running Feega editor, live: the mode (design, design-system, flows, data, cms, personas, changes) and what that mode has open, such as the page, the CMS collection and entry, the Flows frame and device, or the selected persona. Call it mid-task to check the user has not moved. Needs Feega open in this project; no sign-in.',
+      description: 'Where the user is in the running Feega editor, live: the mode (design, flows, boards, design-system, data, cms, personas, changes) and what that mode has open, such as the page, the CMS collection and entry, the Flows frame and device, the open board, or the selected persona. Call it mid-task to check the user has not moved. Needs Feega open in this project; no sign-in.',
       input: { project: PROJECT },
       run: (input: Ask) => answer('/where', wantOf(input))
     },

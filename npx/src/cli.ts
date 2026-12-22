@@ -7,6 +7,7 @@ import type { ViewMessage } from '../../inspect/src/messages';
 import { feegaHome } from '../../inspect/src/host/feega-home';
 import { appsAt, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
 import { readyLine } from './ready-line';
+import { hostHealth } from './host-health';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
 import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
 import { friendlyReason } from '../../inspect/src/host/first-run';
@@ -236,13 +237,15 @@ async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
 
 const HEARTBEAT_MS = 60_000;
 
+const healthNow = () => hostHealth({ env: process.env, print: say, complain: (line) => console.error(line), events: process });
+
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function hostEditor(root: string, notifyUser: Platform['notifyUser'], notifyPhone: Platform['notifyPhone']) {
   const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
-  const editor = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null);
+  const editor = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null, undefined, healthNow());
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
@@ -423,7 +426,7 @@ async function main(): Promise<number> {
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere, migrate: homeMigration(args.dir) }) : null;
-  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing);
+  const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow());
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);

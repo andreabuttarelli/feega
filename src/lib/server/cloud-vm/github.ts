@@ -99,7 +99,7 @@ type GrantRequest = { clientId: string; secret: string; code: string; send?: Sen
 
 export const grantOf = ({ clientId, secret, code, send = fetch, now = Date.now }: GrantRequest): Promise<Grant> => exchange({ client_id: clientId, client_secret: secret, code }, send, now);
 
-type KeeperOptions = { grant: Grant; app: { clientId: string; secret: string }; send?: Send; now?: Clock; onRenew?: (grant: Grant) => void };
+type KeeperOptions = { grant: Grant; app: { clientId: string; secret: string }; send?: Send; now?: Clock; onRenew?: (grant: Grant) => void | Promise<void> };
 
 export function keeperOf({ grant, app, send = fetch, now = Date.now, onRenew = () => {} }: KeeperOptions): Keeper {
   let held = grant;
@@ -107,7 +107,7 @@ export function keeperOf({ grant, app, send = fetch, now = Date.now, onRenew = (
 
   async function refresh() {
     held = await exchange({ client_id: app.clientId, client_secret: app.secret, grant_type: 'refresh_token', refresh_token: held.refreshToken }, send, now);
-    onRenew(held);
+    await onRenew(held);
     return held.token;
   }
 
@@ -194,6 +194,10 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
 
   async function installationIds(): Promise<number[]> {
     return (await pages('/user/installations', 'installations')).map((i: Payload) => i.id);
+  }
+
+  async function installationPages(): Promise<{ id: number; url: string }[]> {
+    return (await pages('/user/installations', 'installations')).map((i: Payload) => ({ id: i.id as number, url: i.html_url as string }));
   }
 
   async function account() {
@@ -315,5 +319,5 @@ export function github(keeper: Keeper, { send = fetch, installUrl = '' }: { send
     await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: true });
   }
 
-  return { token: keeper.current, user, account, createRepo, startHistory, repos, canRead, permissionsOf, branches, pullOf, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
+  return { token: keeper.current, user, account, installationPages, createRepo, startHistory, repos, canRead, permissionsOf, branches, pullOf, tarball, headOf, pullRequest, treeAt, blobText, commitFiles };
 }

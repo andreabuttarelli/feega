@@ -343,11 +343,14 @@ describe('the surface that edited', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE(), surface: 'editor' } });
 
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: () => new Date(Date.now() + 7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: () => new Date(Date.now() + 7_200_000) });
 
     expect(trailerOf(remote)).toBe('Edited-with: Feega editor');
   });
 });
+
+const told = vi.fn().mockResolvedValue(undefined);
+beforeEach(() => told.mockClear());
 
 describe('scheduled publish', () => {
   const when = (offset: number) => () => new Date(Date.now() + offset);
@@ -357,7 +360,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
     await draft('Ship even faster');
-    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     const first = await run();
     const second = await run();
@@ -369,19 +372,21 @@ describe('scheduled publish', () => {
     expect(mocks.db.tables.site_schedules[0].status).toBe('published');
   });
 
-  it('runs again a schedule left running by a crash, and only once', async () => {
+  it('never publishes again a schedule left running by a crash, and says so', async () => {
     const remote = connect();
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
     Object.assign(mocks.db.tables.site_schedules[0], { status: 'running', started_at: new Date(Date.now() + 3_600_000).toISOString() });
-    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    const run = () => runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     const first = await run();
     const second = await run();
 
-    expect(first).toEqual({ published: 1, failed: 0 });
+    expect(first).toEqual({ published: 0, failed: 1 });
     expect(second).toEqual({ published: 0, failed: 0 });
-    expect(remote.filesAt(remote.head())['src/routes/+page.svelte']).toContain('<h1>Ship faster</h1>');
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(remote.filesAt(remote.head())['src/routes/+page.svelte']).not.toContain('<h1>Ship faster</h1>');
+    expect(mocks.db.tables.site_schedules[0].status).toBe('failed');
   });
 
   it('leaves alone a schedule that started running a moment ago', async () => {
@@ -390,7 +395,7 @@ describe('scheduled publish', () => {
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
     Object.assign(mocks.db.tables.site_schedules[0], { status: 'running', started_at: new Date(Date.now() + 7_190_000).toISOString() });
 
-    expect(await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) })).toEqual({ published: 0, failed: 0 });
+    expect(await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) })).toEqual({ published: 0, failed: 0 });
   });
 
   it('shows a failed schedule a plain reason, never the database error', async () => {
@@ -408,7 +413,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
 
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     expect(remote.messageAt(remote.head())).toContain('Feega-Editor: Cleo Client <bea@cliente.com>');
   });
@@ -418,7 +423,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
 
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(0) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(0) });
 
     expect(patched(remote)).toBe(false);
   });
@@ -428,7 +433,7 @@ describe('scheduled publish', () => {
     await draft('Ship faster');
     await call(schedule, { method: 'POST', body: { runAt: FUTURE() } });
     remote.advance({ ...SITE, 'src/routes/+page.svelte': '<h1>Build slower</h1>' });
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     const listed = (await (await call(listSchedules)).json()).schedules;
 
@@ -446,7 +451,7 @@ describe('scheduled publish', () => {
     const id = mocks.db.tables.site_schedules[0].id;
 
     expect((await call(changeSchedule, { method: 'PATCH', body: { id } })).status).toBe(200);
-    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, now: when(7_200_000) });
+    await runDue({ db: mocks.db, hubFor: async () => mocks.hub as never, tell: told, now: when(7_200_000) });
 
     expect(patched(remote)).toBe(false);
   });

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { SOCKET_PATH, type HostMessage, type ViewMessage } from '../messages';
+import { EDIT_ANSWERED, editIdOf, type Receipt } from '../edit-receipts';
 import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
 import { panelHtml, type PanelTheme } from './panel-html';
@@ -59,6 +60,20 @@ const FRAMING: Record<SocketOrigin, Record<string, string>> = {
 const HOST_CHECKED = new Set([SocketOrigin.Own]);
 const HTTP_FORBIDDEN = 403;
 
+export type ServerWatch = { failed: (message: string, error: Error) => void; socketClosed: (code: number) => void };
+
+const errorOf = (reason: unknown) => (reason instanceof Error ? reason : new Error(String(reason)));
+
+async function answer(handle: (message: HostMessage) => unknown, message: HostMessage, failed: ServerWatch['failed']) {
+  try {
+    await handle(message);
+  } catch (reason) {
+    failed(message.kind, errorOf(reason));
+  }
+}
+
+const PRINTED: ServerWatch = { failed: (message, error) => console.error(`feega: "${message}" failed: ${error.stack ?? error.message}`), socketClosed: () => undefined };
+
 const allowedFrom = (origins: (string | undefined)[]) => (request: IncomingMessage) => origins.includes(request.headers.origin);
 
 const parsed = (text: string): HostMessage | null => {
@@ -69,9 +84,26 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath())): Promise<EditorServer> {
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(phoneBookPath()), watch: ServerWatch = PRINTED): Promise<EditorServer> {
   const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
+  const early: HostMessage[] = [];
+
+  const hear = (message: HostMessage) => {
+    if (handlers.length === 0) {
+      early.push(message);
+      return;
+    }
+    void Promise.all(handlers.map((handle) => answer(handle, message, watch.failed))).then(() => receipt(editIdOf(message)));
+  };
+
+  const receipt = (editId: string | null) => {
+    if (editId !== null) {
+      const text = JSON.stringify({ kind: EDIT_ANSWERED, editId } satisfies Receipt);
+      sockets.forEach((socket) => socket.send(text));
+    }
+  };
+
   const gate = editGate();
   let allowed: (request: IncomingMessage) => boolean = () => false;
   const phoneHost = phoneServer({ book: await openBook(phoneStorage), pairing: new Pairing(), adopt: (peer) => adopt(peer, undefined), address: lanAddress, addresses: lanAddresses, names: localNames, label: computerLabel });
@@ -105,7 +137,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
       return;
     }
     const html = panelHtml({ script: '/panel.js', style: '/panel.css', cspSource: "'self'", nonce: randomBytes(16).toString('base64'), theme: DARK });
-    response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', ...FRAMING[origin], ...feegaHeaders(FeegaServer.Editor) }).end(html);
+    response.writeHead(HTTP_OK, { 'content-type': 'text/html; charset=utf-8', 'origin-agent-cluster': '?1', ...FRAMING[origin], ...feegaHeaders(FeegaServer.Editor) }).end(html);
   });
 
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(port, HOST, resolve));
@@ -138,17 +170,24 @@ export async function editorServer(webview: string, port: number, origin = Socke
     socket.on('message', (data, isBinary) => {
       const message = isBinary ? null : parsed(String(data));
       const accepted = message && heard(context, message);
-      accepted && handlers.forEach((handle) => handle(accepted));
+      accepted && hear(accepted);
       message && !accepted && arrived.standing === Standing.Owner && socket.send(JSON.stringify({ kind: 'message-refused', of: String(message.kind) }));
     });
   };
 
-  wss.on('connection', (socket, request) => adopt(socket as unknown as Peer, request.headers[CONTEXT_HEADER]));
+  wss.on('connection', (socket, request) => {
+    socket.on('error', () => undefined);
+    socket.on('close', watch.socketClosed);
+    adopt(socket as unknown as Peer, request.headers[CONTEXT_HEADER]);
+  });
   await phoneHost.start().catch(() => undefined);
 
   const transport: Transport = {
     send: (message: ViewMessage) => sockets.forEach((socket) => socket.send(JSON.stringify(message))),
-    receive: (handle) => void handlers.push(handle)
+    receive: (handle) => {
+      handlers.push(handle);
+      early.splice(0).forEach(hear);
+    }
   };
 
   const close = async () => {

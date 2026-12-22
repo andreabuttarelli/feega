@@ -1,4 +1,4 @@
-import { AiState, ToView, type ChatRow, type ViewMessage } from '../messages';
+import { AiState, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import { AgentEventKind, type ConfigView, type ModeView, type Picture } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
@@ -14,7 +14,7 @@ import type { SubagentView } from '../host/ai/subagents';
 import type { Entered } from '../host/agent-runs/entry';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 
-export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null, runs: [], subagents: [], entered: null, switching: IDLE, run: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; missing: Record<string, true>; draft: string | null; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, missing: {}, draft: null, runs: [], subagents: [], entered: null, switching: IDLE, run: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
 
 export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null; queue: QueuedView[]; upgrade: Upgrade };
 
@@ -79,6 +79,8 @@ const owners = (): ChatState[] => [ai, ...columns];
 export function aiHeard(message: ViewMessage) {
   if (message.kind === ToView.AiAgents) {
     ai.agents = message.agents;
+  } else if (message.kind === ToView.AiCredits) {
+    ai.credits = message.credits;
   } else if (message.kind === ToView.AiChats) {
     ai.chats = message.chats;
     ai.listed = true;
@@ -108,6 +110,8 @@ export function aiHeard(message: ViewMessage) {
     });
   } else if (message.kind === ToView.AiImageData) {
     ai.pictures = { ...ai.pictures, [message.hash]: { mimeType: message.mimeType, data: message.data } };
+  } else if (message.kind === ToView.AiImageMissing) {
+    ai.missing = { ...ai.missing, [message.hash]: true };
   } else if (message.kind === ToView.AiImagePicked) {
     ai.picked = [...ai.picked, { name: message.name, data: message.data }];
   } else if (message.kind === ToView.AgentRuns) {

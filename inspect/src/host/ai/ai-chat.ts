@@ -3,9 +3,12 @@ import { placed, slice } from './placed-files';
 import type { DetachedRuns } from '../agent-runs/detached/client';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
-import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
+import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type AdapterRow, type AiCredits, type ChatRow, type TaskCard, type ViewMessage } from '../../messages';
 import type { AgentEnv } from '../agents';
-import { AcpId, acpAgents, launchOf } from './acp-agents';
+import { AcpId, acpAgents, launchOf, usesGateway } from './acp-agents';
+import { creditsRelay, type GatewayAccess } from './credits-relay';
+
+export type { GatewayAccess };
 import type { Adapters } from './adapters';
 import { rolePrompt, type AgentDef } from '../../agents/agent-def';
 import { refusalText, vet, type Run } from '../../agents/team';
@@ -17,7 +20,7 @@ import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error'
 import { DEFAULT_EXPIRY_MS, approvalKey, approvalRow, waitText, type ApprovalRow } from '../governance/approvals';
 import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, type Policy, type Stance } from './permission-policy';
-import { AgentEventKind, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
@@ -37,6 +40,7 @@ import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
+const FEEGA_CUT_OFF = 'Feega stopped when the editor closed. Its relay on this computer went with it, so the turn could not go on. Send your message again to continue.';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
 const HOST_RESTARTED_NOTE = 'Interrupted: the host restarted while the agent was working. The turn was not started again.';
 const TITLE_MAX = 40;
@@ -164,7 +168,13 @@ export type AiChatDeps = {
   detached?: Pick<DetachedRuns, 'survey' | 'collect' | 'stop'>;
   idleMs: number;
   listed?: (agent: AcpId) => string[] | null;
+  gateway?: () => Promise<GatewayAccess | null>;
+  credits?: () => Promise<AiCredits | null>;
 };
+
+const GATEWAY_ENV = { url: 'ANTHROPIC_BASE_URL', token: 'ANTHROPIC_AUTH_TOKEN' } as const;
+
+const SIGN_IN_FOR_FEEGA = 'Sign in to Feega to use Feega credits.';
 
 const PUSH_OF: Record<AlertKind, PushKind> = { [AlertKind.Finished]: PushKind.Finished, [AlertKind.Permission]: PushKind.Answer };
 
@@ -197,6 +207,7 @@ const titleFor = (text: string, by?: Sender): string => {
 };
 
 export function aiChat(deps: AiChatDeps) {
+  const relay = creditsRelay({ gateway: async () => (await deps.gateway?.()) ?? null });
   const { post } = deps;
   const chats = new Map<string, Chat>();
   const delegating = new Set<string>();
@@ -509,6 +520,9 @@ export function aiChat(deps: AiChatDeps) {
       chat.busy = false;
       chat.refused = false;
       chat.live = event.kind === AgentEventKind.Failed ? null : chat.live;
+      if (usesGateway(record.agent as AcpId)) {
+        announceCredits();
+      }
       record.updatedAt = deps.now();
       persist();
       state(chat);
@@ -548,6 +562,20 @@ export function aiChat(deps: AiChatDeps) {
     }
   };
 
+  async function launchFor(id: AcpId, adapted: boolean, chat: string): Promise<Launch | null> {
+    const launch = adapted ? deps.adapters.launch(id) : launchOf(id)!;
+    if (!usesGateway(id)) {
+      return launch;
+    }
+    if (!(await deps.gateway?.())) {
+      return null;
+    }
+
+    const lease = await relay.lease(chat);
+
+    return { ...launch, env: { ...launch.env, [GATEWAY_ENV.url]: lease.url, [GATEWAY_ENV.token]: lease.secret } };
+  }
+
   async function connect(chat: Chat): Promise<boolean> {
     const { record } = chat;
     const agent = acpAgents(deps.env()).find((a) => a.id === record.agent);
@@ -555,7 +583,7 @@ export function aiChat(deps: AiChatDeps) {
       return false;
     }
     if (!agent.installed) {
-      failed(`${agent.label} is not installed. Install it with: ${agent.install}`, record.id);
+      failed(usesGateway(agent.id) ? SIGN_IN_FOR_FEEGA : `${agent.label} is not installed. Install it with: ${agent.install}`, record.id);
       return false;
     }
     if (agent.adapter && !(await installed(chat, agent.id))) {
@@ -568,7 +596,12 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: () => deps.policy.stance?.(record.agent) ?? deps.policy.get(), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
+      const launch = await launchFor(agent.id, agent.adapter, record.id);
+      if (!launch) {
+        failed(SIGN_IN_FOR_FEEGA, record.id);
+        return false;
+      }
+      const session = await deps.open(launch, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: () => deps.policy.stance?.(record.agent) ?? deps.policy.get(), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -1314,7 +1347,7 @@ export function aiChat(deps: AiChatDeps) {
 
   async function prepare() {
     const rows: AdapterRow[] = acpAgents(deps.env())
-      .filter((a) => a.installed && a.adapter)
+      .filter((a) => a.installed && a.adapter && !usesGateway(a.id))
       .map(({ id, label }) => ({ agent: id, label, state: deps.adapters.ready(id) ? AdapterState.Ready : AdapterState.Installing }));
     const announce = () => post({ kind: ToView.Adapters, rows: rows.map((r) => ({ ...r })) });
     announce();
@@ -1331,6 +1364,22 @@ export function aiChat(deps: AiChatDeps) {
     const refresh = () => rows.filter((r) => r.state === AdapterState.Ready).forEach((r) => void deps.adapters.update?.(r.agent));
     refresh();
     setInterval(refresh, RECHECK_MS).unref();
+  }
+
+  function announceCredits() {
+    void deps.credits?.().then((credits) => post({ kind: ToView.AiCredits, credits }));
+  }
+
+  function announceProviders() {
+    const shown = acpAgents(deps.env());
+    post({ kind: ToView.AiAgents, agents: shown });
+    void deps.credits?.().then((credits) => {
+      const now = acpAgents(deps.env());
+      if (JSON.stringify(now) !== JSON.stringify(shown)) {
+        post({ kind: ToView.AiAgents, agents: now });
+      }
+      post({ kind: ToView.AiCredits, credits });
+    });
   }
 
   function open(id: string, request?: string) {
@@ -1396,13 +1445,24 @@ export function aiChat(deps: AiChatDeps) {
 
   const referenced = (): ImageRef[] => [...chats.values()].flatMap((c) => c.record.items.flatMap(imagesOf));
 
-  async function image(ref: ImageRef) {
+  const IMAGE_RETRY_MS = 400;
+
+  async function lookup(ref: ImageRef) {
     const known = referenced().find((r) => r.hash === ref.hash);
     await Promise.all(saving);
     const picture = known ? await deps.images.read(known) : null;
-    if (picture) {
-      post({ kind: ToView.AiImageData, ...known!, data: picture.data });
+
+    return picture && known ? { known, picture } : null;
+  }
+
+  async function image(ref: ImageRef) {
+    const found = (await lookup(ref)) ?? (await new Promise((done) => setTimeout(done, IMAGE_RETRY_MS)), await lookup(ref));
+    if (found) {
+      post({ kind: ToView.AiImageData, ...found.known, data: found.picture.data });
+
+      return;
     }
+    post({ kind: ToView.AiImageMissing, hash: ref.hash });
   }
 
   async function remove(id: string) {
@@ -1460,6 +1520,14 @@ export function aiChat(deps: AiChatDeps) {
     }
   }
 
+  async function endCutOffTurn(chat: Chat) {
+    await deps.detached?.stop(chat.record.id);
+    chat.record.items = [...chat.record.items, { kind: ItemKind.Note, text: FEEGA_CUT_OFF }];
+    chat.opening = false;
+    chat.waiters.splice(0).forEach((wake) => wake());
+    await settleRun(chat);
+  }
+
   async function reattachFinished(chat: Chat) {
     try {
       deps.detached?.collect(chat.record.id, chat.record.logSeen ?? 0).forEach(({ event, n }) => heard(chat, event, n));
@@ -1489,6 +1557,11 @@ export function aiChat(deps: AiChatDeps) {
     await deps.runs?.restored?.();
     for (const meta of found.live) {
       const chat = chats.get(meta.chat);
+      if (chat && usesGateway(chat.record.agent)) {
+        await endCutOffTurn(chat);
+        continue;
+      }
+
       if (chat) {
         await reattachLive(chat);
         continue;
@@ -1512,12 +1585,13 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   return {
+    refreshProviders: announceProviders,
     rows: () => (load(), rows()),
     activeChat: (): string | null => active,
     list: () => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });
-      post({ kind: ToView.AiAgents, agents: acpAgents(deps.env()) });
+      announceProviders();
       deps.reviewSkills?.();
       snapshot(current());
       postChats();
@@ -1601,6 +1675,6 @@ export function aiChat(deps: AiChatDeps) {
           return item.kind === ItemKind.Permission && one ? [approvalRow({ chat: chat.record.id, agent: chat.record.agent, project: chat.record.slug ?? '', item, openedAt: one.openedAt, ttlMs: deps.approvalExpiryMs?.() ?? DEFAULT_EXPIRY_MS })] : [];
         })
       ),
-    close: () => [...chats.values()].forEach((c) => (unrest(c), settledAll(c.record.id), c.live?.close(), (c.live = null)))
+    close: () => (relay.close(), [...chats.values()].forEach((c) => (unrest(c), settledAll(c.record.id), c.live?.close(), (c.live = null))))
   };
 }

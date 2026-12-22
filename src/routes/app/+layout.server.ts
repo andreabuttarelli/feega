@@ -5,6 +5,7 @@ import { ORG_COOKIE } from '$lib/server/tenancy/context';
 import { TOUR_PATH } from '$lib/onboarding/tour';
 import { tourSeen } from '$lib/server/onboarding/tour';
 import { sendsToStudio } from '$lib/server/org-access';
+import { emailUnproven } from '$lib/server/auth/old-account';
 import { onboardingPathFor } from '$lib/server/onboarding/onboarding';
 
 const SEE_OTHER = 303;
@@ -40,4 +41,6 @@ export const load: LayoutServerLoad = async ({ url, untrack, cookies, locals: { 
   if (!seenTour) {
     throw redirect(SEE_OTHER, TOUR_PATH);
   }
+
+  return { emailUnproven: emailUnproven(user) };
 };

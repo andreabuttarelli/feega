@@ -11,7 +11,7 @@ export const FAMILIES: Family[] = [
     actions: {
       context: { tool: 'feega_context', hint: 'the composer block: selected elements with source, selector, component, and the view (page, width, breakpoint, theme, state); answers with nothing selected' },
       selection: { tool: 'feega_selection', hint: 'the selected element: source file, line, selector, component, view; same text as Copy for agent' },
-      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, data, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
+      where: { tool: 'feega_where', hint: 'live mode (design, flows, boards, design-system, data, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
     }
   },
   {
@@ -139,7 +139,7 @@ export const FAMILIES: Family[] = [
   },
   {
     name: 'feega_boards',
-    summary: 'Boards: free canvases of text, images, links, docs and graphic frames (posters and cards in the framework of the project: React, Svelte or Vue) and components with their variants next to the app, saved as files in .feega/boards. They show live in Flows. Reading and writing need no editor; screenshot needs Feega open in this project.',
+    summary: 'Boards: free canvases of text, images, links, docs and graphic frames (posters and cards in the framework of the project: React, Svelte or Vue) and components with their variants next to the app, saved as files in .feega/boards. They show live in Boards. Reading and writing need no editor; screenshot needs Feega open in this project.',
     actions: {
       list: { tool: 'feega_board_list', hint: 'every board with its items: id, kind, position, size, author, content' },
       read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },

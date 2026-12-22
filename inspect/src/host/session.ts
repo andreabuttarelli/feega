@@ -176,6 +176,8 @@ import { aiUsage } from './ai/ai-usage';
 import { viewBlock } from './ai/view-block';
 import { breakpointOf, editCategoryOf, fileExtOf, identifierOf, linesOf, propCategoryOf, stateOf, targetOf, webviewDimsOf } from './usage-dims';
 import { editKindOf, editsElement } from './edit-kind';
+import { editJournal } from './edit-journal';
+import { editIdOf, editNameOf, untracked, type Tracked } from '../edit-receipts';
 import { selectionSync } from './selection-sync';
 import { filesIn, wiringOf } from './wiring';
 import { INCLUDED_IN_CLOUD, entriesOf, insertAskOf } from './library';
@@ -252,7 +254,7 @@ import { viewAsker } from './view-ask';
 import { mailbox } from '../swarm/mailbox';
 import { personasHost } from './personas-host';
 import { swarmCommands } from './swarm-commands';
-import { machineEnv } from './agents';
+import { machineEnv, type AgentEnv } from './agents';
 import { listRoutes, listRoutesFast, listedFiles } from './project-routes';
 import { pageRenderer, realRender } from './render-page';
 import { proposalPictures } from './proposals/pictures';
@@ -271,6 +273,7 @@ import { memoryProfileStore } from './profile-store';
 import { profileChoices } from './profile-usage';
 import { teamsHost } from './teams-host';
 import { CLOUD_BASE } from './cloud-api';
+import { accountToken } from './account';
 import { diskFiles } from './invite/disk-files';
 import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
@@ -500,12 +503,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     });
   };
   let book = bookAt(root);
+  const journal = editJournal(platform.editJournalFile);
   const keptHistory = (dir: string) => {
     const kept = platform.stored<Snapshot>(Stored.History);
 
     return kept && (kept.root === undefined || kept.root === dir) ? kept : undefined;
   };
-  const editsAt = (dir: string, history: History) => fileEdits(dir, stylingChoice, history === History.Restore ? keptHistory(dir) : undefined, pageCompiled, () => pageVariantsNow?.active() ?? null, book);
+  const editsAt = (dir: string, history: History) => fileEdits(dir, stylingChoice, history === History.Restore ? keptHistory(dir) : undefined, pageCompiled, () => pageVariantsNow?.active() ?? null, book, journal.begin);
   let pageVariantsNow: ReturnType<typeof pageVariants>;
   const histories = new Map<string, { app: string | null; edits: ReturnType<typeof editsAt> }>();
   const historyHere = (history: History) => {
@@ -536,13 +540,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         root: project
       })
     : () => undefined;
-  const firstProvider = (): string | null => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).find((agent) => agent.installed)?.id ?? null;
+  let signedIn = false;
+  let feegaModelsOn = false;
+  const agentEnv = (): AgentEnv => ({ ...(platform.ai?.env ?? (() => machineEnv()))(), feega: signedIn && feegaModelsOn });
+  const firstProvider = (): string | null => acpAgents(agentEnv()).find((agent) => agent.installed)?.id ?? null;
   const sendAgentDefs = async () => post({ kind: ToView.AgentDefs, agents: await withTeam(root, firstProvider()) });
   const importStates = () => platform.stored<Record<string, ImportState>>(Stored.AgentImports) ?? {};
   const agentImporting = agentImportHost({
     root: () => root,
     home: homedir(),
-    installed: () => acpAgents((platform.ai?.env ?? (() => machineEnv()))()).filter((agent) => agent.installed).map((agent) => agent.id),
+    installed: () => acpAgents(agentEnv()).filter((agent) => agent.installed).map((agent) => agent.id),
     fallback: () => firstProvider() ?? AcpId.Claude,
     state: { load: () => importStates()[root] ?? NO_STATE, save: (state) => platform.store(Stored.AgentImports, { ...importStates(), [root]: state }) },
     post: (message) => post(message),
@@ -559,7 +566,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const worktreesAt = (project: string): Worktrees => {
     const at = () => platform.agentWorktrees!(project);
 
-    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), ignored: (checkout) => at().ignored(checkout), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
+    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), ignored: (checkout) => at().ignored(checkout), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), held: (checkout) => at().held(checkout), leftovers: () => at().leftovers() };
   };
   const tipAt = async (project: string): Promise<string | null> => (project === root ? ((await book?.tip()) ?? null) : ((await execGit(['rev-parse', 'HEAD'], project).catch(() => '')).trim() || null));
   const parked = keptServers<Running>();
@@ -677,10 +684,22 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   });
   const ai = aiChat({
     idleMs: IDLE_AGENT_MS,
+    gateway: async () => {
+      const token = await accountToken(platform.account);
+      const url = platform.teams?.gatewayUrl;
+
+      return token && url ? { url, token } : null;
+    },
+    credits: async () => {
+      const credits = await (platform.teams?.credits?.() ?? Promise.resolve(null)).catch(() => null);
+      feegaModelsOn = credits?.enabled === true;
+
+      return credits;
+    },
     alerts: agentAlerts,
     phone,
     root: () => root,
-    env: platform.ai?.env ?? (() => machineEnv()),
+    env: agentEnv,
     open: platform.ai?.open ?? ((launch, deps) => (detached && keepRunning() === KeepRunning.Always ? detached.open : openAcpAgent)(launch, deps)),
     detached,
     listed: platform.ai ? undefined : (agent) => (agent === AcpId.Codex ? codexListed() : null),
@@ -755,7 +774,22 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let classes = classesOf(root);
   let lastServer: ViewMessage | null = null;
   const referenced = new Set<string>();
-  const post = (message: ViewMessage) => {
+  let repeated: string | null = null;
+  let pageReady = false;
+  const unheard: ViewMessage[] = [];
+
+  const named = (message: ViewMessage): ViewMessage => {
+    if (message.kind !== ToView.Edited || message.ok || repeated === null) {
+      return message;
+    }
+    const refused = { ...message, reason: message.reason?.includes(repeated) ? message.reason : `"${repeated}" was not saved before Feega restarted: ${message.reason ?? ''}` };
+    pageReady || unheard.push(refused);
+
+    return refused;
+  };
+
+  const post = (said: ViewMessage) => {
+    const message = named(said);
     lastServer = message.kind === ToView.Server ? message : lastServer;
     return platform.send(message);
   };
@@ -795,7 +829,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let personasWatching = personasNow.watch();
   const swarmCmds = swarmCommands({ send: (id, cmd) => void post({ kind: ToView.SwarmCmd, id, cmd }), waitMs: SWARM_WAIT_MS });
   const swarmBox = mailbox({ send: (persona, action) => void post({ kind: ToView.SwarmAct, persona, action }), waitMs: SWARM_WAIT_MS });
-  let signedIn = false;
   let editKind = EditKind.Other;
   const usage = platform.usage ? usageSession({ ...platform.usage, context: () => runContextOf(process.env), project: () => projectMetaOf(nodeProjectPorts(workspace, execGit), running?.plan.framework ?? null), facts: () => ({ framework: running?.plan.framework ?? null, signedIn }) }) : null;
   const aiStats = usage ? aiUsage(usage) : null;
@@ -1412,7 +1445,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     ? pluginsSession({ host: { root: platform.plugins.root, project: root, dev: () => platform.plugins!.dev().map((folder) => resolve(root, folder)) }, post, notify: platform.notify, onInstalled: () => usage?.track(UsageKind.PluginInstalled), dry: pluginDry.ask })
     : null;
 
-  const gitChanges = gitPanel({ opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
+  const gitChanges = gitPanel({ cloud: process.env.FEEGA_CLOUD_PROJECT || null, opened: () => platform.stored<Prefs>(Stored.Prefs)?.gitOpen ?? false, run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), post, rows: () => edits.history() });
   const branchesNow = branchHost({
     branches: gitBranches({ run: async (args) => (platform.git ? platform.git(root)(args) : { code: GIT_MISSING, out: '', err: '' }), open: platform.openProject }),
     post,
@@ -1632,7 +1665,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return;
     }
     accountShown = mark;
+    const was = signedIn;
     signedIn = state === AccountState.SignedIn;
+    if (signedIn !== was) {
+      ai.refreshProviders();
+    }
     return post({ kind: ToView.Account, state, email });
   };
 
@@ -2562,7 +2599,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => (entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboardingAgain(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => ((pageReady = true), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), showOnboardingAgain(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -3006,7 +3043,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     if (kind === EditKind.Other && !message.by) {
       return (handlers[message.kind] as (m: HostMessage) => unknown)(message);
     }
-    return queue.run(() => (kind === EditKind.Other || (editKind = kind), apply(message)));
+    const id = editIdOf(message);
+    const write = () => (kind === EditKind.Other || (editKind = kind), apply(id === null ? message : untracked(message)));
+
+    return queue.run(() => (id === null ? write() : appliedOnce(id, message, write)));
+  }
+
+  async function appliedOnce(id: string, message: Authored, write: () => Promise<unknown>) {
+    repeated = (message as Tracked).resent ? editNameOf(message) : null;
+    try {
+      await journal.once(id, { write, resume: edits.resume, resumed: (out) => edited(out, null) });
+    } finally {
+      repeated = null;
+    }
   }
 
   function pick(x: number, y: number): Promise<Pick | null> {

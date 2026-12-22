@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CloseCode } from '../../../packages/share-protocol/src/close';
-import { RECONNECT_BASE_MS, RECONNECT_MAX_MS, backoffMs, reconnectingLink, type SocketLike } from './socket-link';
+import { RECONNECT_BASE_MS, RECONNECT_MAX_MS, backoffMs, reconnectingLink, type Receipts, type SocketLike } from './socket-link';
 
 class FakeSocket implements SocketLike {
   static readonly CONNECTING = 0;
@@ -27,7 +27,7 @@ class FakeSocket implements SocketLike {
   }
 }
 
-function setup() {
+function setup(receipts?: Receipts<{ n: number }, { kind: string }>) {
   const sockets: FakeSocket[] = [];
   const timers: { run: () => void; ms: number }[] = [];
   const states: string[] = [];
@@ -40,7 +40,8 @@ function setup() {
       return socket;
     },
     after: (run, ms) => void timers.push({ run, ms }),
-    onState: (state) => states.push(state)
+    onState: (state) => states.push(state),
+    receipts
   });
   link.listen((message) => heard.push(message));
 
@@ -70,6 +71,38 @@ describe('the editor socket link', () => {
 
     expect(sockets[0].sent).toEqual([]);
     expect(sockets[1].sent).toEqual(['{"n":3}', '{"n":4}']);
+  });
+
+  it('connects at once when told the host is back, and only once', () => {
+    const { sockets, timers, link } = setup();
+    sockets[0].open();
+    sockets[0].drop();
+
+    link.hurry();
+    timers[0].run();
+    link.hurry();
+
+    expect(sockets).toHaveLength(2);
+  });
+
+  it('sends an edit again after a reconnect until the host answers it', () => {
+    const { sockets, timers, link, heard } = setup({ idOf: ({ n }) => (n === 7 ? 'seven' : null), tagged: (message, edit, sent) => ({ ...message, edit, sent }), answered: (message) => (message.kind === 'answered' ? 'seven' : null) });
+    sockets[0].open();
+    link.send({ n: 7 });
+    link.send({ n: 8 });
+    sockets[0].drop();
+    timers[0].run();
+    sockets[1].open();
+
+    expect(sockets[1].sent).toEqual(['{"n":7,"edit":"seven","sent":"again"}']);
+
+    sockets[1].fire('message', '{"kind":"answered"}');
+    sockets[1].drop();
+    timers[1].run();
+    sockets[2].open();
+
+    expect(sockets[2].sent).toEqual([]);
+    expect(heard).toEqual([]);
   });
 
   it('does not send an edit twice: what was written to an open socket is not queued again', () => {

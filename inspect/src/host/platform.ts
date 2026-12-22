@@ -134,6 +134,7 @@ export type Platform = Transport & {
   dictationApp?: string;
   backupHome?: string;
   flowsCacheDir?: string;
+  editJournalFile?: string;
   alerts?: AlertPort;
   report?: NudgePort;
   ai?: { env: () => AgentEnv; open: OpenAgent; adapters?: Adapters; home?: string };

@@ -3,8 +3,98 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { Dot, SendBlock, agoOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsAction, CreditsLevel, Dot, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
+
+describe('the Feega credits line', () => {
+  const buyUrl = 'https://oh.test/app/settings/billing';
+  const credits = (balance: number) => ({ balance, buyUrl, enabled: true });
+
+  it('asks for a sign-in while the balance is unknown', () => {
+    expect(creditsLineOf(null)).toEqual({ text: 'Sign in to use Feega credits', buy: false, level: CreditsLevel.Unknown });
+  });
+
+  it('shows the balance and no buy link while there is plenty', () => {
+    expect(creditsLineOf(credits(1234))).toEqual({ text: '1,234 credits', buy: false, level: CreditsLevel.Plenty });
+  });
+
+  it('warns and offers to buy once the balance is at the low mark or below', () => {
+    expect(creditsLineOf(credits(LOW_CREDITS))).toEqual({ text: `${LOW_CREDITS} credits`, buy: true, level: CreditsLevel.Low });
+    expect(creditsLineOf(credits(1))).toMatchObject({ buy: true, level: CreditsLevel.Low });
+  });
+
+  it('says out at zero', () => {
+    expect(creditsLineOf(credits(0))).toEqual({ text: '0 credits', buy: true, level: CreditsLevel.Out });
+  });
+
+  it('warns while there is still room for a few dozen small edits', () => {
+    expect(LOW_CREDITS).toBeGreaterThanOrEqual(100);
+  });
+
+  it('says how much of the balance is this month when there is a monthly plan', () => {
+    expect(creditsLineOf({ ...credits(1240), monthly: 800 }).text).toBe('1,240 credits, 800 this month');
+    expect(creditsLineOf({ ...credits(1240), monthly: 0 }).text).toBe('1,240 credits');
+  });
+});
+
+describe('what the editor says about machines when the credits run out', () => {
+  const credits = { balance: 0, buyUrl: 'https://oh.test/app/settings/billing', enabled: true };
+
+  it('says until when they stay on, in the person\'s own time', () => {
+    const line = creditsLineOf({ ...credits, machinesStopAt: '2026-12-23T15:30:00.000Z' }, Date.parse('2026-12-23T15:00:00.000Z'));
+
+    expect(line.notice).toMatch(/^Your credits are out\. Your machines stay on until (tomorrow at )?\d{2}:\d{2}, then sleep once your work is safe\.$/);
+  });
+
+  it('says nothing about machines when none waits', () => {
+    expect(creditsLineOf(credits).notice).toBeUndefined();
+  });
+});
+
+describe('what the editor offers when the credits run out', () => {
+  const base = { balance: 0, buyUrl: 'https://oh.test/app/settings/billing#top-up', planUrl: 'https://oh.test/app/settings/billing#ai-credits-plan', enabled: true };
+
+  it('offers the plan first and the top up second', () => {
+    expect(creditsOffersOf({ ...base, plan: true })).toEqual([
+      { action: CreditsAction.ChangePlan, label: 'Change plan', url: base.planUrl },
+      { action: CreditsAction.TopUp, label: 'Top up', url: base.buyUrl }
+    ]);
+  });
+
+  it('names the second offer after what the team can do', () => {
+    expect(creditsOffersOf({ ...base, plan: false })[0].label).toBe('Monthly plans');
+  });
+
+  it('offers only the top up when the server knows no plans', () => {
+    expect(creditsOffersOf({ balance: 0, buyUrl: base.buyUrl, enabled: true }).map((offer) => offer.action)).toEqual([CreditsAction.TopUp]);
+  });
+
+  it('offers nothing before the balance is known', () => {
+    expect(creditsOffersOf(null)).toEqual([]);
+  });
+});
+
+describe('sending with Feega credits', () => {
+  const base = { agent: AcpId.Feega as string, detected: 1, state: AiState.Ready };
+  const credits = (balance: number) => ({ balance, buyUrl: 'https://oh.test/buy', enabled: true });
+
+  it('is blocked at zero, with the message kept for after the purchase', () => {
+    expect(sendBlock({ ...base, credits: credits(0) })).toBe(SendBlock.OutOfCredits);
+    expect(BLOCK_MESSAGES[SendBlock.OutOfCredits]).toMatch(/message is kept/i);
+  });
+
+  it('is open with a low but positive balance', () => {
+    expect(sendBlock({ ...base, credits: credits(3) })).toBeNull();
+  });
+
+  it('is open while the balance is not known yet, so a slow answer never blocks typing', () => {
+    expect(sendBlock({ ...base, credits: null })).toBeNull();
+  });
+
+  it('never blocks another provider for a Feega balance', () => {
+    expect(sendBlock({ ...base, agent: AcpId.Claude, credits: credits(0) })).toBeNull();
+  });
+});
 
 describe('the agent status', () => {
   it('is green when ready and amber while working', () => {

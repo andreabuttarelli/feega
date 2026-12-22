@@ -1,3 +1,8 @@
+export enum ProviderKind {
+  Vercel = 'vercel',
+  Agent37 = 'agent37'
+}
+
 export enum RunState {
   Missing = 'missing',
   Pending = 'pending',

@@ -80,6 +80,22 @@ describe('app layout onboarding gate', () => {
   });
 });
 
+describe('app layout old-account notice', () => {
+  const oldUser = { id: 'u1', confirmation_sent_at: null, app_metadata: {}, identities: [{ provider: 'email' }] };
+
+  it('tells an account never proven by its owner to confirm the email', async () => {
+    onboardingPathFor.mockResolvedValue(null);
+
+    await expect(run('/app', oldUser)).resolves.toEqual({ emailUnproven: true });
+  });
+
+  it('stays quiet for a proven account', async () => {
+    onboardingPathFor.mockResolvedValue(null);
+
+    await expect(run('/app', { ...oldUser, app_metadata: { email_proven_at: 1 } })).resolves.toEqual({ emailUnproven: false });
+  });
+});
+
 describe('app layout Studio gate', () => {
   it('sends a content editor to Studio from the dashboard, a project and the links page', async () => {
     onboardingPathFor.mockResolvedValue(null);

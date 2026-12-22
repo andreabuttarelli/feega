@@ -11,7 +11,7 @@ const device = (over: Partial<Device> = {}): Device => ({ id: 'd1', orgId: 'org-
 
 type Fixture = { deps: PushDeps; sent: ExpoMessage[][]; recorded: SendRow[]; removed: string[]; queried: string[] };
 
-const fixture = (devices: Device[], over: { recent?: number; tickets?: (messages: ExpoMessage[]) => Ticket[]; authenticated?: HostRow | Response; unavailable?: boolean } = {}): Fixture => {
+const fixture = (devices: Device[], over: { recent?: number; tickets?: (messages: ExpoMessage[]) => Ticket[]; unavailable?: boolean } = {}): Fixture => {
   const out: Fixture = { deps: null as never, sent: [], recorded: [], removed: [], queried: [] };
   const store: PushStore = {
     async devicesOf(userId) {

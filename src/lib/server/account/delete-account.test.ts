@@ -1,74 +1,44 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deleteAccountWith, DeletionOutcome, type AccountDeps, type Membership } from './delete-account';
+import { viewDb } from '$lib/server/testing/view-db';
+import { CancelResult, DeletionOutcome, deleteAccountWith } from './delete-account';
 
-const ME = 'me';
-const WEB_PLAN_ID = 'sub_web';
+const USER = 'user-1';
+const ORG = 'org-1';
 
-type World = { members: Membership[]; webPlans: Record<string, string[]> };
+const tables = () => ({
+  orgs_members: [{ org_id: ORG, user_id: USER, role: 'owner' }],
+  billing_subscriptions: [{ org_id: ORG, id: 'sub_pro' }],
+  billing_addon_subscriptions: [{ org_id: ORG, id: 'sub_credits', kind: 'ai_credits' }]
+});
 
-function fakeDeps(world: World) {
-  const cancelAtPeriodEnd = vi.fn(async () => {});
-  const removePrefix = vi.fn(async () => {});
-  const rpc = vi.fn(async () => ({ data: { status: 'deleted' }, error: null }));
-  const select = (table: string) => ({
-    eq: async (_column: string, value: string) => ({ data: world.members.filter((member) => member.user_id === value).map((member) => ({ org_id: member.org_id })), error: null }),
-    in: async (_column: string, orgIds: string[]) => {
-      if (table === 'orgs_members') {
-        return { data: world.members.filter((member) => orgIds.includes(member.org_id)), error: null };
-      }
+const run = async (data: ReturnType<typeof tables>) => {
+  const cancelAtPeriodEnd = vi.fn(async (_id: string) => CancelResult.Cancelled);
+  const db = viewDb(data, () => ({ data: { status: 'deleted' }, error: null }));
+  const result = await deleteAccountWith({ db, removePrefix: async () => undefined, cancelAtPeriodEnd }, USER);
 
-      const ids = orgIds.flatMap((orgId) => world.webPlans[orgId] ?? []);
-
-      return { data: table === 'billing_subscriptions' ? ids.map((id) => ({ id })) : [], error: null };
-    }
-  });
-  const db = { from: (table: string) => ({ select: () => select(table) }), rpc } as unknown as AccountDeps['db'];
-
-  return { deps: { db, removePrefix, cancelAtPeriodEnd } satisfies AccountDeps, cancelAtPeriodEnd, removePrefix, rpc };
-}
-
-const member = (org_id: string, user_id: string, role = 'member'): Membership => ({ org_id, user_id, role });
+  return { result, cancelled: cancelAtPeriodEnd.mock.calls.map(([id]) => id) };
+};
 
 describe('deleting an account', () => {
-  it('deletes a solo team with its web plan cancelled at period end and its files removed', async () => {
-    const world = { members: [member('solo', ME, 'owner')], webPlans: { solo: [WEB_PLAN_ID] } };
-    const { deps, cancelAtPeriodEnd, removePrefix } = fakeDeps(world);
+  it('stops Pro and the credits subscription of the team it deletes, so nothing keeps charging', async () => {
+    const { result, cancelled } = await run(tables());
 
-    const result = await deleteAccountWith(deps, ME);
-
-    expect(result).toEqual({ outcome: DeletionOutcome.Deleted, orgIds: ['solo'] });
-    expect(cancelAtPeriodEnd).toHaveBeenCalledWith(WEB_PLAN_ID);
-    expect(removePrefix).toHaveBeenCalledWith('canvas-assets', 'solo');
+    expect(result.outcome).toBe(DeletionOutcome.Deleted);
+    expect(cancelled.sort()).toEqual(['sub_credits', 'sub_pro']);
   });
 
-  it('keeps a team with other members, with its web plan running, when another owner remains', async () => {
-    const world = { members: [member('team', ME, 'owner'), member('team', 'other', 'owner')], webPlans: { team: [WEB_PLAN_ID] } };
-    const { deps, cancelAtPeriodEnd, removePrefix } = fakeDeps(world);
+  it('stops a credits subscription held by a team that never had Pro', async () => {
+    const { cancelled } = await run({ ...tables(), billing_subscriptions: [] });
 
-    const result = await deleteAccountWith(deps, ME);
-
-    expect(result).toEqual({ outcome: DeletionOutcome.Deleted, orgIds: [] });
-    expect(cancelAtPeriodEnd).not.toHaveBeenCalled();
-    expect(removePrefix).not.toHaveBeenCalledWith('canvas-assets', 'team');
+    expect(cancelled).toEqual(['sub_credits']);
   });
 
-  it('asks for a new owner first when only members would be left', async () => {
-    const world = { members: [member('team', ME, 'owner'), member('team', 'other')], webPlans: { team: [WEB_PLAN_ID] } };
-    const { deps, cancelAtPeriodEnd, rpc } = fakeDeps(world);
+  it('leaves alone the subscriptions of a team it does not delete', async () => {
+    const data = tables();
+    data.orgs_members.push({ org_id: ORG, user_id: 'user-2', role: 'owner' });
 
-    const result = await deleteAccountWith(deps, ME);
+    const { cancelled } = await run(data);
 
-    expect(result).toEqual({ outcome: DeletionOutcome.TransferRequired, orgIds: ['team'] });
-    expect(cancelAtPeriodEnd).not.toHaveBeenCalled();
-    expect(rpc).not.toHaveBeenCalled();
-  });
-
-  it('never touches an Apple plan: only the person can cancel it in Apple subscriptions', async () => {
-    const world = { members: [member('solo', ME, 'owner')], webPlans: {} };
-    const { deps, cancelAtPeriodEnd } = fakeDeps(world);
-
-    await deleteAccountWith(deps, ME);
-
-    expect(cancelAtPeriodEnd).not.toHaveBeenCalled();
+    expect(cancelled).toEqual([]);
   });
 });

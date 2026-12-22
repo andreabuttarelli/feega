@@ -40,7 +40,7 @@ export async function teamGithubOf(orgId: string): Promise<ReturnType<typeof git
   }
 
   const vault = orgGithubVault();
-  const onRenew = (grant: typeof held.grant) => void keepRenewed({ vault, secret: cloudSecret(), held, grant }).catch(() => undefined);
+  const onRenew = (grant: typeof held.grant) => keepRenewed({ vault, secret: cloudSecret(), held, grant }).catch(() => undefined);
 
   return github(keeperOf({ grant: held.grant, app: { clientId: app.clientId, secret: app.secret }, onRenew }), { installUrl: installUrlOf(app.slug) });
 }
@@ -49,6 +49,12 @@ export async function teamInstallationIds(orgId: string): Promise<number[]> {
   await teamGrantOf(liveTeamDeps(), orgId);
 
   return orgGithubVault().installationIdsOf(orgId);
+}
+
+export async function teamInstallationUrl(orgId: string): Promise<string | null> {
+  const client = await teamGithubOf(orgId);
+
+  return (await client?.installationPages())?.[0]?.url ?? null;
 }
 
 export const adoptTeamGrant = async (orgId: string): Promise<void> => void (await teamGrantOf(liveTeamDeps(), orgId));

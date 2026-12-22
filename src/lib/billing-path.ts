@@ -1,4 +1,6 @@
 export const BILLING_PATH = '/app/settings/billing';
+export const TOP_UP_ANCHOR = 'top-up';
+export const CREDITS_PLAN_ANCHOR = 'ai-credits-plan';
 
 export enum CheckoutOutcome {
   None = 'none',
@@ -15,6 +17,10 @@ export function checkoutReturnUrls(billingUrl: string): { successUrl: string; ca
     successUrl: `${billingUrl}?${OUTCOME_PARAM}=success&${SESSION_PARAM}=${STRIPE_SESSION_PLACEHOLDER}`,
     cancelUrl: `${billingUrl}?${OUTCOME_PARAM}=canceled`
   };
+}
+
+export function checkoutSessionOf(url: URL): string | null {
+  return checkoutOutcomeOf(url) === CheckoutOutcome.Paid ? url.searchParams.get(SESSION_PARAM) : null;
 }
 
 export function checkoutOutcomeOf(url: URL): CheckoutOutcome {

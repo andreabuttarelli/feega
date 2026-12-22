@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CACHE_LIMIT, flowsCache, type CachedSnap } from './flows-cache';
+import { CACHE_BYTES, CACHE_LIMIT, flowsCache, type CachedSnap } from './flows-cache';
 
 let dirs: string[] = [];
 afterEach(async () => {
@@ -143,4 +143,73 @@ describe('the picture cache of the Flows canvas', () => {
 
     expect(await flowsCache({ dir: join(root, 'nothing-here'), root }).load()).toEqual([]);
   });
+
+  it('keeps the folder under its size limit, dropping the oldest pictures first', async () => {
+    const { cache, root, store } = await setup();
+    const big = (key: string) => entry(key, { snap: { url: `data:image/png;base64,${'x'.repeat(Math.floor(CACHE_BYTES / 4))}`, height: 5, capped: false, target: `/${key}`, anchors: [], branches: [] } });
+    await store.save([big('old')]);
+    const folder = join(cache, (await readdir(cache))[0]);
+    const [oldFile] = await readdir(folder);
+    await utimes(join(folder, oldFile), new Date(1000), new Date(1000));
+
+    await store.save([big('a'), big('b'), big('c'), big('d')]);
+
+    const kept = (await store.load()).map((e) => e.key).sort();
+    expect(kept).not.toContain('old');
+    expect(kept.length).toBeLessThanOrEqual(3);
+    expect(kept.length).toBeGreaterThan(0);
+    void root;
+  });
+
+  describe('showing the pictures before the freshness check', () => {
+    const source = async (root: string, name: string, at: number) => {
+      await mkdir(join(root, 'src'), { recursive: true });
+      await writeFile(join(root, name), 'x');
+      await utimes(join(root, name), new Date(at), new Date(at));
+    };
+
+    it('gives the pictures at once and names the stale ones after', async () => {
+      const { cache, root, store } = await setup();
+      await source(root, 'src/a.svelte', 1000);
+      await source(root, 'src/b.svelte', 1000);
+      await store.save([entry('a', { files: ['src/a.svelte'] }), entry('b', { files: ['src/b.svelte'] })]);
+      await source(root, 'src/a.svelte', Date.now() + 5000);
+
+      const first = await flowsCache({ dir: cache, root }).loadFirst();
+
+      expect(first.entries.map((e) => e.key).sort()).toEqual(['a', 'b']);
+      expect(await first.stale()).toEqual(['a']);
+    });
+
+    it('marks every picture when the git head moved', async () => {
+      const { cache, root, store } = await setup();
+      await source(root, 'src/a.svelte', 1000);
+      await store.save([entry('a', { files: ['src/a.svelte'] }), entry('b', { files: ['src/a.svelte'] })]);
+
+      const first = await flowsCache({ dir: cache, root, head: 'moved' }).loadFirst();
+
+      expect((await first.stale()).sort()).toEqual(['a', 'b']);
+    });
+
+    it('marks all pictures when a picture does not know its files and a source is newer', async () => {
+      const { cache, root, store } = await setup();
+      await store.save([entry('a', { files: [] })]);
+      await source(root, 'src/c.svelte', Date.now() + 5000);
+
+      const first = await flowsCache({ dir: cache, root }).loadFirst();
+
+      expect(await first.stale()).toEqual(['a']);
+    });
+
+    it('keeps every picture and marks none when nothing changed', async () => {
+      const { cache, root, store } = await setup();
+      await source(root, 'src/a.svelte', 1000);
+      await store.save([entry('a', { files: ['src/a.svelte'] })]);
+
+      const first = await flowsCache({ dir: cache, root }).loadFirst();
+
+      expect(await first.stale()).toEqual([]);
+    });
+  });
 });
+

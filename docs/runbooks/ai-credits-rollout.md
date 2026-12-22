@@ -1,0 +1,49 @@
+# AI credits and machine charges rollout
+
+Everything is off until `FEEGA_AI_ENABLED` is set. With it unset, the billing page, the API and the sandboxes behave as before, and every query tolerates the migrations not being applied.
+
+## 1. Migrations, in this order
+
+Apply with `lock_timeout` and `statement_timeout` set; check `pg_stat_activity` first. Each file sets them already.
+
+| Order | File | Adds |
+|---|---|---|
+| 1 | `20261220120000_feega_ai_credits.sql` | `debit_credits`, `grant_checkout_credits` |
+| 2 | `20261222140000_feega_ai_credit_holds.sql` | credit holds (reserve, settle) |
+| 3 | `20261223120000_feega_monthly_credits.sql` | monthly and extra buckets, `org_credit_buckets` |
+| 4 | `20261223130000_feega_addon_subscriptions.sql` | `billing_addon_subscriptions` |
+| 5 | `20261223140000_feega_machine_charges.sql` | `charged_minutes`, `credits_out_at` on `cloud_sandboxes` |
+
+Then `node scripts/schema-drift-check.mjs`.
+
+## 2. Stripe
+
+Test first, never live before the checks pass.
+
+```
+STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup-prices.mjs
+```
+
+A live key needs `--live`. The script creates the `feega_ai_credits` product and its monthly prices (20, 50, 100 in eur and usd). Set the printed price ids in the app environment.
+
+## 3. Variables
+
+| Variable | Effect |
+|---|---|
+| `FEEGA_AI_ENABLED` | Turns on credit plans, machine charging, the grace period and the stop |
+| `SANDBOX_SAVE_OUT` | `on` saves work out before a machine stops; credits-out stops wait for it |
+| `SANDBOX_PROVIDER` | Machine rate: Vercel 20 credits an hour, Agent37 5 |
+
+## 4. Check
+
+1. Billing page shows the plans; buy one on test; credits land.
+2. `/api/v1/me/credits` returns `balance`, `monthly`, `plan`.
+3. Open a sandbox; within five minutes the credits page shows machine use.
+4. Set the balance to zero on a test org: the notice appears on the page and in the editor with the stop time in your local time; after one hour the machine saves out and stops.
+5. With credits out, a write route answers 403 `read_only`; export stays open.
+
+## 5. Go back
+
+1. Unset `FEEGA_AI_ENABLED` and redeploy. Charging, notices and the stop end; the page returns to the old one.
+2. Machines waiting on credits keep `credits_out_at`; it is ignored while off.
+3. Never roll a migration back after it was applied; migrations are immutable. Leave them in place.

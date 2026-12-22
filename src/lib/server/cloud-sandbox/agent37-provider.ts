@@ -1,0 +1,338 @@
+import { AGENT37_BASE_TEMPLATE, AGENT37_DISK_GB, BYTES_PER_GB, MEMORY_GB, VCPUS } from './limits';
+import { NotRunning, RunState, type Command, type CreateSpec, type NetworkPolicy, type ProviderSandbox, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from './provider';
+
+export type Reply = { status: number; json: () => Promise<unknown> };
+
+export type Http = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<Reply>;
+
+export enum Agent37Region {
+  Us = 'us',
+  Eu = 'eu',
+  India = 'ap-south'
+}
+
+type Config = { http: Http; key: string; region: Agent37Region; nowMs: () => number };
+
+type Instance = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { disk: number } };
+
+type Event = { type: string; at: number };
+
+enum Plane {
+  Api = 'api',
+  Machine = 'machine'
+}
+
+export class Agent37Error extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(`agent37 ${status} ${code}: ${message}`);
+  }
+}
+
+export class CannotBroker extends Error {
+  constructor() {
+    super('agent37 cannot inject a header into a request: the policy carries a credential, so it is refused');
+  }
+}
+
+export class Unsupported extends Error {}
+
+const BASE: Record<Plane, string> = { [Plane.Api]: 'https://api.agent37.com/v1', [Plane.Machine]: 'https://sandbox.agent37.app/v1' };
+
+const AUTH: Record<Plane, (key: string) => Record<string, string>> = {
+  [Plane.Api]: (key) => ({ Authorization: `Bearer ${key}` }),
+  [Plane.Machine]: (key) => ({ 'X-Agent37-Key': key })
+};
+
+const NOT_FOUND = 404;
+const FAILED_REQUEST = 400;
+const MIN_IDLE_SECONDS = 300;
+const SECOND_MS = 1000;
+const DEADLINE_KEY = 'feega_deadline_ms';
+const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY]);
+const WRITE_CHUNK_BYTES = 60_000;
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+const STATE_OF: Record<string, RunState> = {
+  provisioning: RunState.Pending,
+  running: RunState.Running,
+  starting: RunState.Pending,
+  restarting: RunState.Pending,
+  updating: RunState.Pending,
+  waking: RunState.Pending,
+  stopping: RunState.Stopping,
+  deleting: RunState.Stopping,
+  stopped: RunState.Stopped,
+  sleeping: RunState.Stopped,
+  failed: RunState.Failed,
+  deleted: RunState.Missing
+};
+
+const STOPPABLE: ReadonlySet<string> = new Set(['running', 'starting']);
+
+const START_EVENTS: ReadonlySet<string> = new Set(['instance.started', 'instance.woke']);
+
+const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+
+const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
+const stateOf = (box: Instance): RunState => STATE_OF[box.status] ?? RunState.Failed;
+
+const deadlineOf = (box: Instance): number | null => {
+  const value = Number(box.metadata?.[DEADLINE_KEY]);
+
+  return Number.isFinite(value) && value > 0 ? value : null;
+};
+
+const viewOf = (box: Instance): ProviderView => ({ name: box.name ?? box.id, state: stateOf(box), sessionId: box.id, deadlineMs: deadlineOf(box) });
+
+const publicTags = (box: Instance): Record<string, string> => Object.fromEntries(Object.entries(box.metadata ?? {}).filter(([key]) => !INTERNAL_KEYS.has(key)));
+
+export function networkOf(policy: NetworkPolicy): 'deny-all' | 'allow-all' {
+  if (policy === 'deny-all') {
+    return 'deny-all';
+  }
+
+  const brokers = Object.values(policy.allow).some((rules) => rules.some((rule) => rule.transform.length > 0));
+  if (brokers) {
+    throw new CannotBroker();
+  }
+
+  return 'allow-all';
+}
+
+export function commandLine({ cmd, args = [], env = {}, cwd }: Command): string {
+  const names = Object.keys(env);
+  const bad = names.find((name) => !ENV_NAME.test(name));
+  if (bad) {
+    throw new Unsupported(`environment name ${bad} is not a shell identifier`);
+  }
+
+  const assignments = names.map((name) => `${name}=${quoted(env[name])}`);
+  const program = [...(names.length ? ['env', ...assignments] : []), cmd, ...args.map(quoted)].join(' ');
+
+  return `${cwd ? `cd ${quoted(cwd)} && ` : ''}exec ${program}`;
+}
+
+function intervalsOf(events: Event[]): { startedAtMs: number | null; stoppedAtMs: number | null; durationMs: number } {
+  let openedAt: number | null = null;
+  let first: number | null = null;
+  let lastClosed: number | null = null;
+  let total = 0;
+
+  for (const event of [...events].sort((a, b) => a.at - b.at)) {
+    if (START_EVENTS.has(event.type) && openedAt === null) {
+      openedAt = event.at * SECOND_MS;
+      first ??= openedAt;
+      continue;
+    }
+    if (!START_EVENTS.has(event.type) && openedAt !== null) {
+      lastClosed = event.at * SECOND_MS;
+      total += lastClosed - openedAt;
+      openedAt = null;
+    }
+  }
+
+  return { startedAtMs: first, stoppedAtMs: openedAt === null ? lastClosed : null, durationMs: total };
+}
+
+export function agent37Provider({ http, key, region, nowMs }: Config): SandboxProvider {
+  const ids = new Map<string, string>();
+
+  const call = async <T>(plane: Plane, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> => {
+    const reply = await http(`${BASE[plane]}${path}`, {
+      method,
+      headers: { ...AUTH[plane](key), 'Content-Type': 'application/json', ...headers },
+      ...(body !== undefined && { body: JSON.stringify(body) })
+    });
+    const payload = (await reply.json().catch(() => null)) as { error?: string | { code?: string; message?: string } } | null;
+    if (reply.status < FAILED_REQUEST) {
+      return payload as T;
+    }
+
+    const error = payload?.error;
+    const code = typeof error === 'string' ? error : (error?.code ?? 'unknown');
+    const message = typeof error === 'string' ? error : (error?.message ?? '');
+    throw new Agent37Error(reply.status, code, message);
+  };
+
+  const missing = (error: unknown) => error instanceof Agent37Error && error.status === NOT_FOUND;
+
+  const listAll = async (): Promise<Instance[]> => (await call<{ data: Instance[] }>(Plane.Api, 'GET', '/instances')).data.filter((box) => box.status !== 'deleted');
+
+  const find = async (name: string): Promise<Instance | null> => {
+    const known = ids.get(name);
+    if (known) {
+      try {
+        return await call<Instance>(Plane.Api, 'GET', `/instances/${known}`);
+      } catch (error) {
+        if (!missing(error)) {
+          throw error;
+        }
+        ids.delete(name);
+      }
+    }
+
+    const box = (await listAll()).find((one) => one.name === name) ?? null;
+    if (box) {
+      ids.set(name, box.id);
+    }
+
+    return box;
+  };
+
+  const running = async (name: string): Promise<Instance> => {
+    const box = await find(name);
+    const state = box ? stateOf(box) : RunState.Missing;
+    if (!box || state !== RunState.Running) {
+      throw new NotRunning(name, state);
+    }
+
+    return box;
+  };
+
+  const exec = (id: string, body: Record<string, unknown>) => call<{ exit_code?: number; stdout?: string; stderr?: string; pid?: number }>(Plane.Machine, 'POST', `/instances/${id}/exec`, body);
+
+  const patchMetadata = (box: Instance, extra: Record<string, string>) => call<Instance>(Plane.Api, 'PATCH', `/instances/${box.id}`, { metadata: { ...box.metadata, ...extra } });
+
+  return {
+    async view(name) {
+      const box = await find(name);
+
+      return box ? { ...viewOf(box), name } : { name, state: RunState.Missing, sessionId: null, deadlineMs: null };
+    },
+
+    async create(spec: CreateSpec) {
+      const deadline = nowMs() + spec.timeoutMs;
+      const body = {
+        type: 'vm',
+        resources: { cpu: VCPUS, memory: MEMORY_GB, disk: AGENT37_DISK_GB },
+        region,
+        name: spec.name,
+        metadata: { ...spec.tags, [DEADLINE_KEY]: String(deadline) },
+        network: networkOf(spec.networkPolicy),
+        auto_sleep: true,
+        idle_timeout_seconds: Math.max(MIN_IDLE_SECONDS, Math.ceil(spec.timeoutMs / SECOND_MS))
+      };
+      const headers = { 'Idempotency-Key': spec.name };
+      const from = (template: string) => call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, headers);
+      const preferred = spec.baseSnapshotId ?? AGENT37_BASE_TEMPLATE;
+      const box = await from(preferred).catch((error) => {
+        if (preferred === AGENT37_BASE_TEMPLATE || !missing(error)) {
+          throw error;
+        }
+
+        return from(AGENT37_BASE_TEMPLATE);
+      });
+      ids.set(spec.name, box.id);
+
+      return { ...viewOf(box), name: spec.name, deadlineMs: deadline };
+    },
+
+    async stop(name) {
+      const box = await find(name);
+      if (!box || !STOPPABLE.has(box.status)) {
+        return;
+      }
+
+      await call(Plane.Api, 'POST', `/instances/${box.id}/stop`);
+    },
+
+    async remove(name) {
+      const box = await find(name);
+      if (!box) {
+        return;
+      }
+
+      try {
+        await call(Plane.Api, 'DELETE', `/instances/${box.id}`);
+      } catch (error) {
+        if (!missing(error)) {
+          throw error;
+        }
+      }
+      ids.delete(name);
+    },
+
+    async extend(name, ms) {
+      const box = await running(name);
+      const deadline = nowMs() + ms;
+
+      await patchMetadata(box, { [DEADLINE_KEY]: String(deadline) });
+      await exec(box.id, { command: 'true' });
+
+      return { name, state: RunState.Running, sessionId: box.id, deadlineMs: deadline };
+    },
+
+    async retarget(name, policy) {
+      const box = await find(name);
+      if (!box) {
+        throw new NotRunning(name, RunState.Missing);
+      }
+
+      await call(Plane.Api, 'PATCH', `/instances/${box.id}`, { network: networkOf(policy) });
+    },
+
+    async run(name, command): Promise<RunResult> {
+      const box = await running(name);
+      const done = await exec(box.id, { command: commandLine(command), background: command.detached === true });
+      if (command.detached) {
+        return { exitCode: null, stdout: '', stderr: '' };
+      }
+
+      return { exitCode: done.exit_code ?? null, stdout: done.stdout ?? '', stderr: done.stderr ?? '' };
+    },
+
+    async write(name, path, content) {
+      const box = await running(name);
+      const bytes = Buffer.from(typeof content === 'string' ? new TextEncoder().encode(content) : content);
+      const target = quoted(path);
+      const total = Math.max(1, Math.ceil(bytes.length / WRITE_CHUNK_BYTES));
+
+      for (let index = 0; index < total; index++) {
+        const chunk = bytes.subarray(index * WRITE_CHUNK_BYTES, (index + 1) * WRITE_CHUNK_BYTES).toString('base64');
+        const redirect = index === 0 ? '>' : '>>';
+        const prepare = index === 0 ? `mkdir -p "$(dirname ${target})" && ` : '';
+        const done = await exec(box.id, { command: `${prepare}printf %s ${quoted(chunk)} | base64 -d ${redirect} ${target}` });
+        if (done.exit_code !== 0) {
+          throw new Agent37Error(FAILED_REQUEST, 'write_failed', `chunk ${index + 1} of ${total} exited ${done.exit_code}: ${done.stderr ?? ''}`);
+        }
+      }
+    },
+
+    async snapshotBytes(name) {
+      const box = await find(name);
+
+      return box ? box.resources.disk * BYTES_PER_GB : 0;
+    },
+
+    async sessions(name): Promise<ProviderSession[]> {
+      const box = await find(name);
+      if (!box) {
+        return [];
+      }
+
+      const createdMs = box.created * SECOND_MS;
+      const query = `from=${dayOf(createdMs)}&to=${dayOf(nowMs())}`;
+      const { events } = await call<{ events: Event[] }>(Plane.Api, 'GET', `/instances/${box.id}/events?${query}`);
+      const span = intervalsOf(events);
+
+      return [{ id: box.id, startedAtMs: span.startedAtMs ?? createdMs, stoppedAtMs: span.stoppedAtMs, durationMs: span.stoppedAtMs === null ? null : span.durationMs, activeCpuMs: null, ingressBytes: null, egressBytes: null, stopReason: null }];
+    },
+
+    async snapshots() {
+      return [];
+    },
+
+    async dropSnapshot() {
+      throw new Unsupported('agent37 keeps no snapshots to drop');
+    },
+
+    async tagged(tags) {
+      return (await listAll()).filter((box) => box.name && Object.entries(tags).every(([key, value]) => box.metadata?.[key] === value)).map((box) => box.name as string);
+    },
+
+    async all(): Promise<ProviderSandbox[]> {
+      return (await listAll()).filter((box) => box.name).map((box) => ({ name: box.name as string, tags: publicTags(box), createdAtMs: box.created * SECOND_MS }));
+    }
+  };
+}

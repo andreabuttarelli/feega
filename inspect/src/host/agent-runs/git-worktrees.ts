@@ -12,6 +12,8 @@ const HEAD_ROW = 'worktree ';
 const BRANCH_ROW = 'branch ';
 const DEPENDENCIES = 'node_modules';
 const OWN_CACHES = new Set(['.vite']);
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+const STATUS_PREFIX = 3;
 const DEPENDENCY_PATHS = `:(exclude,glob)**/${DEPENDENCIES}/**`;
 
 enum Source {
@@ -138,9 +140,26 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return home;
   }
 
+  async function changedIn(home: string): Promise<boolean> {
+    const links = await sharedLinks(home);
+    const changed = nul(await must(home, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'])).map((row) => row.slice(STATUS_PREFIX));
+
+    return changed.some((path) => !links.includes(path) && !path.split('/').includes(DEPENDENCIES));
+  }
+
+  async function ownWork(home: string): Promise<boolean> {
+    const commits = Number((await text(home, ['rev-list', '--count', 'HEAD', '--not', '--branches', '--remotes', '--tags'])).trim());
+
+    return commits > 0 || (await changedIn(home));
+  }
+
   async function unpeek(path: string) {
     if (!isPeekPath(path)) {
       throw new Error(`${path} is not a temporary compare worktree.`);
+    }
+
+    if (await ownWork(path).catch(() => true)) {
+      return;
     }
 
     await run(root, ['worktree', 'remove', '--force', path]);
@@ -182,6 +201,27 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     await run(root, ['branch', '-D', branch]);
   }
 
+  async function unfinished({ home, branch }: Leftover): Promise<boolean> {
+    const own = `refs/heads/${branch}`;
+    const ahead = Number((await text(root, ['rev-list', '--count', own, '--not', `--exclude=${branch}`, '--branches', '--remotes', '--tags', 'HEAD'])).trim());
+    if (ahead > 0) {
+      return true;
+    }
+
+    if (!(await exists(home))) {
+      return false;
+    }
+
+    return changedIn(home);
+  }
+
+  async function held(left: Leftover): Promise<Checkout | null> {
+    const base = await text(root, ['merge-base', `refs/heads/${left.branch}`, 'HEAD']).then((out) => out.trim(), () => EMPTY_TREE);
+    const keep = { ...left, base: base || EMPTY_TREE };
+
+    return (await unfinished(left).catch(() => true)) ? keep : null;
+  }
+
   async function leftovers(): Promise<Leftover[]> {
     const rows = (await text(root, ['worktree', 'list', '--porcelain'])).split('\n\n');
     const found: Leftover[] = [];
@@ -198,5 +238,5 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return found;
   }
 
-  return { add, delta, ignored, remove, leftovers, peek, unpeek };
+  return { add, delta, ignored, remove, held, leftovers, peek, unpeek };
 }

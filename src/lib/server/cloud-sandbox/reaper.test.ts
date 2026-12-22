@@ -330,3 +330,26 @@ describe('stop all', () => {
     expect(Outcome.Busy).toBe('busy');
   });
 });
+
+describe('cleaning saved work from the reaper', () => {
+  const cleaning = (calls: number[]) => ({ all: async () => (calls.push(1), []) }) as never;
+
+  it('runs in the first minutes of the hour', async () => {
+    const calls: number[] = [];
+    const world = setup();
+    world.deps.cleaning = cleaning(calls);
+    await reap(world.deps);
+
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not run the rest of the hour', async () => {
+    const calls: number[] = [];
+    const world = setup();
+    world.clock.nowMs = NOW + 30 * MINUTE;
+    world.deps.cleaning = cleaning(calls);
+    await reap(world.deps);
+
+    expect(calls).toEqual([]);
+  });
+});

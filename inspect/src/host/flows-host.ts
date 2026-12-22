@@ -20,10 +20,32 @@ const fromOutside = (name: string) => !ATOMIC_TEMP.test(name) && (name === SWARM
 export type FlowsHostDeps = { root: () => string; post: (message: ViewMessage) => void | Promise<unknown>; replay: (slug: string) => Promise<ReplayReport>; cacheDir?: string; bridgeDir?: () => string };
 
 export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHostDeps) {
-  const read = async () => post({ kind: ToView.Flows, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) });
+  let lastShown = '';
+
+  const compose = async () => {
+    const message = { kind: ToView.Flows as const, flows: await loadFlows(root()), notes: await loadNotes(root()), layout: await loadLayout(root()), swarm: await loadSwarm(root()), account: await projectTestAccount(root()) };
+
+    return { message, text: JSON.stringify(message) };
+  };
+
+  const read = async () => {
+    const { message, text } = await compose();
+    lastShown = text;
+    await post(message);
+  };
+
+  const readChanged = async () => {
+    const { message, text } = await compose();
+    if (text === lastShown) {
+      return;
+    }
+    lastShown = text;
+    await post(message);
+  };
 
   let queue: Promise<unknown> = Promise.resolve();
   const show = () => (queue = queue.then(read, read));
+  const showChanged = () => (queue = queue.then(readChanged, readChanged));
 
   const git = runnerOf('git');
   const headOf = () => git.text(root(), ['rev-parse', 'HEAD']).catch(() => '');
@@ -32,8 +54,12 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
 
   return {
     show,
+    showChanged,
     async showCache() {
-      await post({ kind: ToView.FlowsCache, entries: (await (await cache())?.load()) ?? [] });
+      const first = await (await cache())?.loadFirst();
+      await post({ kind: ToView.FlowsCache, entries: first?.entries ?? [] });
+      const keys = (await first?.stale()) ?? [];
+      keys.length > 0 && (await post({ kind: ToView.FlowsCacheStale, keys }));
     },
     async showViews(board: string) {
       await post({ kind: ToView.BoardViews, board, entries: cacheDir ? await boardViewsCache({ dir: cacheDir, root: root() }).load(board) : [] });
@@ -46,7 +72,7 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
     },
     async save(flow: Flow, images: FlowImage[]) {
       await saveFlow(root(), flow, images);
-      await show();
+      await showChanged();
     },
     saveForAgent: (raw: unknown) => saveForAgent({ root, replay, show }, raw),
     async saveNotes(notes: Note[]) {
@@ -56,7 +82,7 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
       await saveLayout(root(), layout);
     },
     watch() {
-      return watchFeega(fromOutside)(root(), () => void show());
+      return watchFeega(fromOutside)(root(), () => void showChanged());
     }
   };
 }

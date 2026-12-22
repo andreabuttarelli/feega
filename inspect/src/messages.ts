@@ -766,7 +766,8 @@ export enum GitFix {
   SignIn = 'sign-in',
   Identity = 'identity',
   CopyInit = 'copy-init',
-  CopyRemote = 'copy-remote'
+  CopyRemote = 'copy-remote',
+  CloudSave = 'cloud-save'
 }
 
 export enum PrState {
@@ -777,7 +778,7 @@ export enum PrState {
 
 export type PrView = { state: PrState; number: number | null; url: string | null; base: string | null; files: string[] };
 
-export type GitView = { state: GitState; branch: string | null; upstream: string | null; remote: string | null; ahead: number; behind: number; feega: string[]; others: string[]; message: string; open: boolean; host: GitHost };
+export type GitView = { state: GitState; branch: string | null; upstream: string | null; remote: string | null; ahead: number; behind: number; feega: string[]; others: string[]; message: string; open: boolean; host: GitHost; cloud?: string | null };
 
 export enum BranchOutcome {
   Done = 'done',
@@ -904,6 +905,8 @@ export enum AdapterState {
   Failed = 'failed'
 }
 
+export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string };
+
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 
 export enum TalkState {
@@ -1012,6 +1015,7 @@ export enum ToView {
   Comments = 'comments',
   Flows = 'flows',
   FlowsCache = 'flows-cache',
+  FlowsCacheStale = 'flows-cache-stale',
   BoardViews = 'board-views',
   Externals = 'externals',
   ExternalOffers = 'external-offers',
@@ -1032,6 +1036,7 @@ export enum ToView {
   AgentPresence = 'agent-presence',
   CloudState = 'cloud-state',
   AiAgents = 'ai-agents',
+  AiCredits = 'ai-credits',
   AgentDefs = 'agent-defs',
   AgentsFound = 'agents-found',
   AgentPoint = 'agent-point',
@@ -1064,6 +1069,7 @@ export enum ToView {
   AiChat = 'ai-chat',
   AiImagePicked = 'ai-image-picked',
   AiImageData = 'ai-image-data',
+  AiImageMissing = 'ai-image-missing',
   Visual = 'visual',
   AgentRuns = 'agent-runs',
   Subagents = 'subagents',
@@ -1563,6 +1569,7 @@ export type ViewMessage =
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
+  | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
@@ -1629,6 +1636,7 @@ export type ViewMessage =
   | { kind: ToView.AgentPresence; agents: AgentPresent[] }
   | { kind: ToView.CloudState; state: CloudState }
   | { kind: ToView.AiAgents; agents: AcpAgent[] }
+  | { kind: ToView.AiCredits; credits: AiCredits | null }
   | { kind: ToView.AgentDefs; agents: AgentDef[] }
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
@@ -1656,6 +1664,7 @@ export type ViewMessage =
   | { kind: ToView.Undone; redo: boolean; label: string; project?: string; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
+  | { kind: ToView.AiImageMissing; hash: string }
   | { kind: ToView.AgentRuns; runs: RunView[] }
   | { kind: ToView.Subagents; subagents: SubagentView[] }
   | { kind: ToView.Awake; machine: string | null }

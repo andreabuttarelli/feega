@@ -300,7 +300,7 @@ viewport allo `scrollHeight` misurato, sul dev server del progetto (il build pu√
 **Signal:** a page in the preview writes a cookie from its own JavaScript and reads nothing back; the same page works in a normal tab. The idea that caused it: serve the editor from `localhost` and the app from `127.0.0.1` so Chromium gives each its own renderer process (it keys processes by site, not by port). **Cause:** the app frame becomes cross-site, so Chromium rejects the cookies it writes, with or without SameSite; cookies set by the server still work, which hides it. `--disable-features=SameSiteByDefaultCookies` did not help. **Move:** keep editor and app on the same site; `desktop/test/app-frame-cookies.mts` fails if `document.cookie` stops working in the app frame.
 
 ### `Origin-Agent-Cluster: ?1` separates the processes while `window.originAgentCluster` reads false
-**Signal:** a heavy script in the app's frame stalls the editor's menus and typing: the editor and the app frames, both on `127.0.0.1`, share one renderer pid (Chromium keys processes by site, not port). **Move:** `desktop/src/main/agent-cluster.ts` adds the header to loopback responses; the processes then split (editor and app in different pids, a 300 ms block stalls the editor 4 to 22 ms instead of 316 to 1571) with cookies still first party. `window.originAgentCluster` stays false in both frames, so never use it to check; use `desktop/test/process-sharing.mts` (pids and lag) and run it at every Electron update, with `desktop/test/app-frame-cookies.mts` and `desktop/test/origin-rows.mts`. `FEEGA_ORIGINS_TOGETHER=1` turns the header off for a control run. With the header a page cannot set `document.domain`; that is expected and listed in the docs' known limits.
+**Signal:** a heavy script in the app's frame stalls the editor's menus and typing: the editor and the app frames, both on `127.0.0.1`, share one renderer pid (Chromium keys processes by site, not port). **Move:** `desktop/src/main/agent-cluster.ts` adds the header to loopback responses; the processes then split (editor and app in different pids, a 300 ms block stalls the editor 4 to 22 ms instead of 316 to 1571) with cookies still first party. `window.originAgentCluster` stays false in both frames, so never use it to check; use `desktop/test/process-sharing.mts` (pids and lag) and run it at every Electron update, with `desktop/test/app-frame-cookies.mts` and `desktop/test/origin-rows.mts`. `FEEGA_ORIGINS_TOGETHER=1` turns the header off for a control run. With the header a page cannot set `document.domain`; that is expected and listed in the docs' known limits. In Chrome (`npx feega`) the editor server and the dev plugin send the same header (`editor-server.ts`, `vite.ts`); headless Chromium, 400 ms block in the app frame: editor worst frame 383 ms without, 17 ms with; `document.cookie` still works in the frame.
 
 ## Test: distinguere il tuo difetto dal rumore
 
@@ -2362,6 +2362,14 @@ compare la pagina col testid dell'editor.
 
 **Signal:** after Stop, the row is gone but the chat list still shows the chat as working. **Cause:** `ai.halt` stopped the session but never cleared `busy`. **Move:** `halt` by id clears `busy` and posts the state (test `a chat halted by a stopped run is no longer running`). Maestro cannot tap a button by its text when the button has an `accessibilityLabel`; select by that label (`Stop.*`).
 
+### The editor build failed with `"join" is not exported by __vite-browser-external`
+
+**Signal:** `inspect/` build fails after a webview file gained a value import from `host/`. **Cause:** the webview bundle imported a host module that pulls `node:path`, such as `acp-agents`. **Move:** the webview imports only types or string constants from host code (`FEEGA_AGENT`), never values from modules using node builtins.
+
+### A merge from `dev` dropped a message route silently
+
+**Signal:** a host message is posted and the panel never changes, with no error. **Cause:** the merge kept dev's `App.svelte` route table and lost the `[ToView.X]` row. **Move:** after merging, drive the screen once; the screenshot run caught `ToView.AiCredits` missing.
+
 ### The Send button ignored taps with the keyboard open in a Debug build
 
 **Signal:** in the simulator, Maestro taps on the orange Send button do nothing while the keyboard is up, though the "+" button beside it works and Send works with the keyboard closed. **Cause:** not the app: the Debug dev client draws a floating grey gear that swallows touches near the right edge, and it is absent from a release build. **Move:** drag the gear to a corner first (then Send by point lands, seen with a visible marker in the field), and do not change the composer.
@@ -2386,6 +2394,10 @@ compare la pagina col testid dell'editor.
 
 **Signal:** the variant frame is white and prints "Failed to parse source for import analysis ... .html?feega-variant=<id>"; the base page is fine. **Cause:** `variantServing.specifiers` rewrote every import of an own file to `path?feega-variant=<id>`, dropping the query (`?raw`, `?url`), so the HTML was parsed as JS. **Move:** imports that resolve with a query are left alone; test `renders a variant of a page that imports a file with a query like ?raw`.
 
+## A second subscription on the customer changed what every "the subscription" read meant
+
+**Signal:** a team with Pro and a credits plan lost its seats, its Cloud entitlement or its trial, or kept being charged after the account was deleted. **Cause:** `billing_subscriptions`, the org link trigger, the invoice grant trigger, `hadSubscription` and account deletion all assumed one subscription per customer. **Move:** add-ons are recognised in one place (`addon_kind` in SQL, `isAddOnLookupKey` in code); the Pro view leaves them out and `billing_addon_subscriptions` reads them by kind. Every reader of subscriptions is listed in `subscription-readers.test.ts`: a new one fails that test until it says which subscription it means.
+
 ## A generated file committed minified fails its own freshness test
 
 **Signal:** `sdk.test.ts` says the committed `sdk-script.ts` is stale right after regenerating it. **Cause:** esbuild `minify` renames identifiers in an order that changes between runs. **Move:** a file that is committed and compared with its build is built without `minify`.
@@ -2393,6 +2405,14 @@ compare la pagina col testid dell'editor.
 ## `vitest --maxWorkers=2` alone crashes here
 
 **Signal:** `RangeError: options.minThreads and options.maxThreads must not conflict`, no test runs. **Move:** pass `--minWorkers=1` with it.
+
+## Two currency spellings: `USD` from Stripe and the request, `usd` in the credit tables
+
+**Signal:** a team billed in dollars sees euro credit packs. **Cause:** `Currency` is `'USD'`, `CreditCurrency` is `'usd'`, and a strict compare fell back to euros. **Move:** go through `creditCurrencyOf`, which lowercases, and test with the uppercase value.
+
+## A non-persistent Vercel sandbox loses its files on stop
+
+**Signal:** a commit made inside the machine before a stop is gone when it reopens. **Cause:** `persistent: false` skips the snapshot, and no token in the machine can push. **Move:** a stop that must not lose work refuses while `changesProbe` is above zero, or waits for the save-out function.
 
 ## A feature "off until the secret is set" turns on at the next release
 
@@ -2440,3 +2460,31 @@ compare la pagina col testid dell'editor.
 ### A board edit was undone by an answer from the disk
 
 **Signal:** shrink an item, drag it, drag it again, and the last drag is reset; a deleted item comes back; typed text in the SEO panel vanishes. **Cause:** a `list` answer replaced the whole state (`boards.list = reply.boards`) while a gesture was in memory or a save was in flight, and `pending()` did not count gestures. **Move:** the person's state is the truth. Merge answers item by item and field by field against the last disk state known (`board-merge.ts`, `three-way.ts`), drop an answer if a write started or ended since it was asked, send only the fields the person changed, retry a failed save from the difference and say so. Tests: `boards-state.race.test.ts`, `boards-state.property.test.ts`, `flows-state.race.test.ts`.
+
+## The Design icon is lit but the board stays on screen
+
+**Signal:** clicking the first rail icon from Flows with a board open changes the top bar and leaves the board in the main area. **Cause:** the rail and top bar read `editorMode`, the main area read `shown`, `pageFocus` and `boards.open`; an open board won over the mode. **Move:** the place is `editorMode`; the main area, side bars and right bar read `boardUp` (`boardUpAt(editorMode, boards.open)`, table field `boards` in `MODES`). A board left behind stays open in `boards`, unmounted, and returns as it was. Held by `editor-mode.test.ts`.
+## The editor is on screen but nothing answers
+
+**Signal:** menus open, but edits, pages and data never come back; the desktop tab still says ready. `~/Library/Logs/Feega/diagnostics.log` has a `host-exit`, with a `host-crash`, `host-rejection` or `host-handler-failed` before it. **Cause:** the host is its own Node process: one rejected promise or one handler that throws ends it, and the desktop only looked at its exit while starting. **Move:** read the log first. Handlers are awaited and caught in `editor-server.ts`, stray rejections in `host-health.ts`; `tabs.ts` starts the host again on the same port, and the page hands over the messages it held. Held by `host-exit.test.ts` and `editor-server.test.ts`.
+
+
+## A board of many pages stops at "Rendering‚Ä¶" with the computer idle
+
+**Signal:** 11 to 18 pages of 25 or 50 are drawn, the rest wait for ever, and nothing uses the processor. **Cause:** `modern-screenshot` waits for every image and video of the page, up to 30 s each, also outside the picture. An image with `loading="lazy"` below the fold never loads in a frame nobody scrolls. Pictures were taken one at a time and a live place was freed only by a picture, so a few such pages blocked the board. **Move:** the capture makes lazy images eager for its duration and waits 2 s per media (`capture.js`). `picture-lane.ts` gives a page 5 s, then the turn goes to the next. Measure with `npx/test/board-strain.mts`: headless, on a copy of the project marked with `.strain-copy`.
+## A test calls the real Keychain or keeps the Mac awake, and nothing fails
+**Signal:** a Keychain prompt appears while the suite runs, or `caffeinate` is alive after it. **Cause:** a fake left out one port (the key cache in `sign-in.test.ts`), so the default reached `security`. **Move:** `src/test/no-host-side-effects.ts` runs before every test: HOME and FEEGA_HOME point at a temp dir, and `security` or `caffeinate` through `child_process` throws. A test that trips it injects the port; it never allows the command.
+
+## An agent finished work vanishes when the editor closes
+
+**Signal:** a run waiting for review is gone after closing the editor with "Only while the editor is open", or after a start where the store of saved runs read empty; the `feega/agent-*` branch and worktree folder are deleted. **Cause:** `closeAll` and `sweep` removed worktrees with `git worktree remove --force` and `branch -D` without asking whether they held anything. **Move:** automatic paths go through `Worktrees.held`, which keeps anything with commits no other ref has or with changes in the folder, and `sweep` adopts it back as a review row from git. Only `reject` and `approve` (the person) call `remove`. A new place that removes a worktree or branch declares its guard. `unpeek` follows the same rule for compare worktrees: one with edits or its own commits stays. Held by `runs-never-delete.test.ts` and `git-worktrees.test.ts`.
+
+## A recursive remove takes its folder name from outside
+
+**Signal:** `removeOverlay(root, "../..")` removed the project root. **Cause:** the id was joined into a path without checking it is one folder name. **Move:** any `rm -r` on `join(base, name)` first requires `basename(name) === name` and not empty, `.` or `..`. Proposal ids, flow slugs and routine ids read from the repo take the same check (`plainName`). Held by `variant-overlay.test.ts` and `repo-ids.test.ts`.
+
+## An edit that touches several files stops halfway
+
+**Signal:** after a full disk, a permission error or a crash, some files carry the edit, one may be cut short, and undo does not know. **Cause:** `writtenAll` wrote each file in place with `writeFile`, in parallel, and recorded the undo step afterwards. **Move:** `atomic-write-all.ts` stages every file in a temp beside the target (following symlinks, keeping mode and bytes), renames them, and on any failure puts every file back and names the one that refused. `writtenAll` records the step before the write and takes it back on failure. A read-only file is refused before anything is touched. Cost: about 0.3 ms more per single-file write (measured 0.14 to 0.49 ms). Held by `atomic-write-all.test.ts` and `file-edits-atomic.test.ts`.
+## dev stays red because nothing runs on a merge to dev
+**Signal:** a release PR fails on tests a merged PR broke days ago (the branch panel read the old status format; two tools without an action class; 3 real type errors under CI's `.env`). **Cause:** CI runs only on main, so a merge to dev is never checked. **Move:** `npm run check:touched` before every merge to dev: tests of the changed files and of their direct importers, plus svelte-check of the touched project (errors in changed files only), killed at 120 s. It lends `.env.example` as `.env` for the check and removes it.

@@ -16,14 +16,14 @@ vi.mock('$lib/server/admin/internal-devices-db', () => ({ internalDevicesDb: sto
 const { load, actions } = await import('./+page.server');
 
 const ID = 'cd'.repeat(16);
-const BOSS = { email: 'boss@feega.app' };
+const BOSS = { email: 'boss@feega.app', email_confirmed_at: '2026-01-01T00:00:00Z' };
 
-const event = (user: { email: string } | null, entries: Record<string, string> = {}) => ({
+const event = (user: { email: string; email_confirmed_at?: string } | null, entries: Record<string, string> = {}) => ({
   locals: { safeGetSession: async () => ({ session: user ? {} : null, user }) },
   request: { formData: async () => ({ entries: () => Object.entries(entries)[Symbol.iterator]() }) }
 });
 
-const formEvent = (user: { email: string } | null, entries: Record<string, string>) => {
+const formEvent = (user: { email: string; email_confirmed_at?: string } | null, entries: Record<string, string>) => {
   const data = new FormData();
   for (const [name, value] of Object.entries(entries)) {
     data.set(name, value);

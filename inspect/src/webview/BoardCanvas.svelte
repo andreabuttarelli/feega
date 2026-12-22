@@ -60,7 +60,7 @@
   const MOVE_THRESHOLD_PX = 3;
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
-  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void } | null>(null);
+  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -79,6 +79,7 @@
   const tileOf = (key: string): Tile | undefined => tiles.find((one) => one.key === key);
   const SIZE_EPSILON = 0.5;
   const FRAME_LIVE_CAP = 6;
+  const PAGES_LOADING = 2;
   const FRAME_MIN_LIVE_PX = 240;
   const shape = (item: Item): Box => visibleBox(item, naturals[item.id] ?? null);
   const shown = $derived(board.items.filter((one) => !one.hidden).map(shape));
@@ -281,6 +282,8 @@
     void addAppView(board.id, { route, device, size: { w, h }, at: landing() }).then((placed) => revealIfHidden(placed?.item ?? null));
   }
 
+  let pagesDrawn = $state(false);
+
   const viewOf = (key: string): Item | undefined => board.items.find((one) => one.id === key && one.kind === ItemKind.View);
 
   const serverDown = $derived(appIsDown(app));
@@ -300,7 +303,7 @@
 
   $effect(() => {
     void board.id;
-    untrack(() => void loadViewTrees(board, base));
+    pagesDrawn && untrack(() => void loadViewTrees(board, base));
   });
 
   $effect(() => {
@@ -591,6 +594,8 @@
   srcOf={(tile) => tile.target}
   minLiveWidth={FRAME_MIN_LIVE_PX}
   liveCap={FRAME_LIVE_CAP}
+  maxLoading={PAGES_LOADING}
+  ondrawn={(all) => (pagesDrawn ||= all)}
   rests={restsFrame}
   hitOf={(tile) => ({ enabled: true, label: `Frame ${tile.item.id}` })}
   onopen={aim}
@@ -616,6 +621,8 @@
       <span class="note missing" data-testid="board-component-missing" title={reason}><strong>{note.title}</strong>{note.detail}<br />{note.hint}</span>
     {:else if state === CardState.Failed}
       <span class="note" data-testid="board-frame-failed" title={reason}>{reason}</span>
+    {:else if state === CardState.Unanswered}
+      <span class="note unanswered" data-testid="board-frame-unanswered">Didn't load<button type="button" data-testid="board-frame-retry" onpointerdown={(e) => e.stopPropagation()} onclick={() => shell?.retryPicture(tile.key)}>Retry</button></span>
     {:else}
       <span class="note">Rendering…</span>
     {/if}
@@ -829,6 +836,15 @@
     font-size: calc(var(--ui-text-sm) / var(--zoom));
   }
 
+  .unanswered {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(8px / var(--zoom));
+  }
+
   .missing {
     display: block;
     padding: calc(12px / var(--zoom));
@@ -840,6 +856,7 @@
     color: var(--ui-text);
   }
 
+  .unanswered button,
   .note-bar button {
     white-space: nowrap;
     height: calc(26px / var(--zoom));

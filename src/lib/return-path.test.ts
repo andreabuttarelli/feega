@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { dashboardGateFor, returnPathOf, loginPathFor } from './return-path';
+import { dashboardGateFor, returnPathOf, loginPathFor, signOutDestination } from './return-path';
+
+describe('signOutDestination', () => {
+  it('goes to the login page and comes back to the given path', () => {
+    expect(signOutDestination('/app/settings/profile')).toBe('/login?next=%2Fapp%2Fsettings%2Fprofile');
+  });
+
+  it('goes to the plain login page without a path', () => {
+    expect(signOutDestination(null)).toBe('/login');
+  });
+
+  it('refuses a path that leaves the app', () => {
+    expect(signOutDestination('https://evil.example/x')).toBe('/login');
+    expect(signOutDestination('//evil.example')).toBe('/login');
+  });
+});
 
 describe('returnPathOf', () => {
   it.each([

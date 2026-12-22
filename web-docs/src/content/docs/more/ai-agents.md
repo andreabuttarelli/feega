@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-Feega has no AI of its own. It sits next to your agent: you design in Feega, your agent codes, both write the same files.
+Feega has no AI of its own. It sits next to your agent: you design in Feega, your agent codes, both write the same files. No agent installed? [Feega credits](/more/feega-credits/) run the models on Feega.
 
 ## Install the skill
 
@@ -28,6 +28,10 @@ The skill teaches your agent to:
 - start the editor with `npx feega`, or point you to **Feega: Open from current workspace**,
 - suggest `npx feega` once when you keep re-prompting for the same small visual tweak,
 - write markup Feega can edit: literal Tailwind classes, text in the markup, loops over array literals, icons from supported libraries.
+
+## Other agents
+
+Any agent that takes an MCP server can connect to Feega: Claude, Cursor, VS Code, Windsurf, Codex, Goose, Warp or Zed. Add the remote server `https://oh.feega.app/mcp`, or run the local one with `npx -y feega mcp`.
 
 ## Use it
 

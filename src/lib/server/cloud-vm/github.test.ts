@@ -72,6 +72,22 @@ test('a token close to expiry is refreshed before use and the new grant is kept'
   assert.equal(calls.length, 1);
 });
 
+test('the new token is not handed out before the new grant is written', async () => {
+  const { send } = recorder([['access_token', { access_token: 'ghu_2', expires_in: 28800, refresh_token: 'ghr_2', refresh_token_expires_in: 100 }]]);
+  const order: string[] = [];
+  const grant = { token: 'ghu_1', expiresAt: NOW + 1000, refreshToken: 'ghr_1', refreshExpiresAt: NOW + 99999999 };
+  const slowWrite = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    order.push('written');
+  };
+  const keeper = keeperOf({ grant, app: APP, send, now: () => NOW, onRenew: slowWrite });
+
+  await keeper.current();
+  order.push('token handed out');
+
+  assert.deepEqual(order, ['written', 'token handed out']);
+});
+
 test('a fresh token is used as is', async () => {
   const { calls, send } = recorder([]);
   const grant = { token: 'ghu_1', expiresAt: NOW + 3600000, refreshToken: 'ghr_1', refreshExpiresAt: NOW + 99999999 };
@@ -303,4 +319,13 @@ test('startHistory replaces the auto commit with one root commit', async () => {
   assert.deepEqual(body('/git/trees'), { tree: [{ path: 'a.txt', mode: '100644', type: 'blob', sha: 'blob-x' }] });
   assert.deepEqual(body('/git/commits'), { message: 'Initial commit', tree: 't1', parents: [] });
   assert.deepEqual(body('/git/refs/heads/main'), { sha: 'c1', force: true });
+});
+
+test('installation pages are the html_url GitHub returns, so an org installation points at its org', async () => {
+  const { send } = recorder([['/user/installations?', { total_count: 2, installations: [{ id: 7, html_url: 'https://github.com/settings/installations/7' }, { id: 9, html_url: 'https://github.com/organizations/acme/settings/installations/9' }] }]]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).installationPages(), [
+    { id: 7, url: 'https://github.com/settings/installations/7' },
+    { id: 9, url: 'https://github.com/organizations/acme/settings/installations/9' }
+  ]);
 });
