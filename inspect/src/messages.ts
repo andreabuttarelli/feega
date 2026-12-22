@@ -1299,7 +1299,7 @@ export type HostMessage =
   | { kind: ToHost.WelcomeFinish }
   | { kind: ToHost.WelcomeClose }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
-  | { kind: ToHost.Support; item: SupportItem; by?: OpensIn }
+  | { kind: ToHost.Support; item: SupportItem; opensIn?: OpensIn }
   | { kind: ToHost.SkillHintDismiss }
   | { kind: ToHost.SkillHintNever }
   | { kind: ToHost.ImageChoose }

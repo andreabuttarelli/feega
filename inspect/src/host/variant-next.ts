@@ -72,7 +72,7 @@ export async function nextPreview(root: string, plan: RunPlan, id: string): Prom
   await linkModules(root, plan, overlay);
   const port = await freePort();
   const preload = join(root, plan.appDir, LAUNCHER_DIR, NEXT_PRELOAD);
-  const base = { ...childEnvOf(process.env), ...plan.env, PORT: String(port) };
+  const base: NodeJS.ProcessEnv = { ...childEnvOf(process.env), ...plan.env, PORT: String(port) };
   const run = launchableOf(portedDev(plan.dev, port), base, realPorts, corepackWanted(join(overlay, plan.appDir)));
   if ('absent' in run) {
     throw new Error(`The variant preview needs ${run.absent}`);

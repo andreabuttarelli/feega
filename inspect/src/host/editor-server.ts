@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { SOCKET_PATH, type HostMessage, type ViewMessage } from '../messages';
+import { SOCKET_PATH, type Authored, type HostMessage, type ViewMessage } from '../messages';
 import { EDIT_ANSWERED, editIdOf, type Receipt } from '../edit-receipts';
 import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
@@ -145,7 +145,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
   allowed = allowedFrom(ORIGINS[origin](bound));
 
   const wss = new WebSocketServer({ server, path: SOCKET_PATH, verifyClient: ({ req }: { req: IncomingMessage }) => allowed(req) });
-  const heard = (context: string | string[] | undefined, message: HostMessage): HostMessage | null => {
+  const heard = (context: string | string[] | undefined, message: HostMessage): Authored | null => {
     const known = standingOf(context);
     if (known.standing === Standing.Owner) {
       const vetted = phoneSays(message as { kind?: unknown });

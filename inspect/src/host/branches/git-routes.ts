@@ -13,7 +13,7 @@ const stringOf = (body: unknown, field: string): string | null => {
 };
 
 const write =
-  (field: string, act: (value: string) => Promise<Outcome>): Route =>
+  (field: string, act: (value: string) => Promise<Outcome | undefined>): Route =>
   async (_query, body) => {
     const value = stringOf(body, field);
 

@@ -109,7 +109,7 @@ describe('the editor socket', () => {
   });
 
   describe('a socket tunneled for a visitor', () => {
-    const viewer = () => ({ userId: 'vera', name: 'Vera', role: 'viewer' as const });
+    const viewer = () => ({ userId: 'vera', name: 'Vera', role: 'viewer' as 'viewer' | 'editor' });
 
     let received: unknown[] = [];
 

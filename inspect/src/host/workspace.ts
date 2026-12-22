@@ -26,7 +26,11 @@ async function configOf(folder: string): Promise<Config> {
 
 function hostsOf(raw: Record<string, unknown>, projects: AppOffer[]): Record<string, string> {
   const paths = new Set(projects.map((project) => project.path));
-  const known = Object.entries(raw).flatMap(([host, path]) => (typeof path === 'string' && paths.has(appOf(path)) ? [[host, appOf(path)]] : []));
+  const known = Object.entries(raw).flatMap(([host, path]) => {
+    const app = typeof path === 'string' ? appOf(path) : null;
+
+    return app !== null && paths.has(app) ? [[host, app]] : [];
+  });
 
   return Object.fromEntries(known);
 }

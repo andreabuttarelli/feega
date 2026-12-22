@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { githubVisibility, projectFieldsOf, projectMetaOf, remoteOf, type ProjectPorts, type VisibilityCache } from './project-meta';
+import { githubVisibility, projectFieldsOf, projectMetaOf, remoteOf, type ProjectPorts, type VisibilityCache, Visibility } from './project-meta';
 
 const files = (names: string[]) => names.join('\n');
 
@@ -17,7 +17,7 @@ const ports = (over: Partial<ProjectPorts> & { fs?: Record<string, string>; remo
     },
     readText: async (path) => fs[path] ?? null,
     exists: async (path) => path in fs,
-    visibilityOf: async () => 'public',
+    visibilityOf: async () => Visibility.Public,
     ...rest
   };
 };
@@ -84,7 +84,7 @@ describe('projectMetaOf', () => {
   });
 
   it('only asks GitHub about GitHub remotes', async () => {
-    const visibilityOf = vi.fn(async () => 'public' as const);
+    const visibilityOf = vi.fn(async () => Visibility.Public as const);
     await projectMetaOf(ports({ remote: 'https://gitlab.com/g/p.git', visibilityOf }), null);
 
     expect(visibilityOf).not.toHaveBeenCalled();
@@ -92,18 +92,18 @@ describe('projectMetaOf', () => {
 });
 
 describe('projectFieldsOf', () => {
-  const metaOf = (visibility: 'public' | 'private' | 'unknown', remote = 'git@github.com:feega/app.git') =>
+  const metaOf = (visibility: Visibility, remote = 'git@github.com:feega/app.git') =>
     projectMetaOf(ports({ remote, visibilityOf: async () => visibility }), null);
 
   it('sends the full name of a public repo and no hash', async () => {
-    const fields = projectFieldsOf(await metaOf('public'), false);
+    const fields = projectFieldsOf(await metaOf(Visibility.Public), false);
 
     expect(fields).toMatchObject({ repo_name: 'feega/app', repo_visibility: 'public', repo_host: 'github' });
     expect(fields).not.toHaveProperty('repo_hash');
   });
 
   it('sends only a hash for a private repo when signed out', async () => {
-    const fields = projectFieldsOf(await metaOf('private'), false);
+    const fields = projectFieldsOf(await metaOf(Visibility.Private), false);
 
     expect(fields).toMatchObject({ repo_visibility: 'private', repo_host: 'github' });
     expect(fields.repo_hash).toMatch(/^[0-9a-f]{64}$/);
@@ -112,27 +112,27 @@ describe('projectFieldsOf', () => {
   });
 
   it('sends the name of a private repo when signed in', async () => {
-    expect(projectFieldsOf(await metaOf('private'), true)).toMatchObject({ repo_name: 'feega/app', repo_visibility: 'private' });
+    expect(projectFieldsOf(await metaOf(Visibility.Private), true)).toMatchObject({ repo_name: 'feega/app', repo_visibility: 'private' });
   });
 
   it('never sends the name of a repo it could not classify, signed in or not', async () => {
-    const meta = await metaOf('unknown');
+    const meta = await metaOf(Visibility.Unknown);
 
     expect(projectFieldsOf(meta, true)).not.toHaveProperty('repo_name');
     expect(projectFieldsOf(meta, false)).toMatchObject({ repo_visibility: 'unknown' });
   });
 
   it('never sends a name for a host other than GitHub', async () => {
-    const fields = projectFieldsOf(await metaOf('unknown', 'https://gitlab.com/group/proj.git'), true);
+    const fields = projectFieldsOf(await metaOf(Visibility.Unknown, 'https://gitlab.com/group/proj.git'), true);
 
     expect(fields).toMatchObject({ repo_host: 'gitlab' });
     expect(fields).not.toHaveProperty('repo_name');
   });
 
   it('gives the same hash for the same project and a different one for another', async () => {
-    const a = projectFieldsOf(await metaOf('private'), false).repo_hash;
-    const same = projectFieldsOf(await projectMetaOf(ports({ remote: 'https://github.com/Feega/App.git', visibilityOf: async () => 'private' }), null), false).repo_hash;
-    const other = projectFieldsOf(await metaOf('private', 'git@github.com:feega/other.git'), false).repo_hash;
+    const a = projectFieldsOf(await metaOf(Visibility.Private), false).repo_hash;
+    const same = projectFieldsOf(await projectMetaOf(ports({ remote: 'https://github.com/Feega/App.git', visibilityOf: async () => Visibility.Private }), null), false).repo_hash;
+    const other = projectFieldsOf(await metaOf(Visibility.Private, 'git@github.com:feega/other.git'), false).repo_hash;
 
     expect(same).toBe(a);
     expect(other).not.toBe(a);

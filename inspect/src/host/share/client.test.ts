@@ -82,7 +82,7 @@ async function fakeRelay(options: { olderRelay?: boolean; refuseTickets?: boolea
     });
   });
   const port = await listen(server);
-  const send = (frame: Frame) => waitFor(() => host, 'host connection').then((socket) => socket.send(encodeFrame(frame)));
+  const send = (frame: Frame) => waitFor(() => host, 'host connection').then((socket) => socket?.send(encodeFrame(frame)));
   const next = (match: (frame: Frame) => boolean) => waitFor(() => {
     const at = frames.findIndex(match);
     return at >= 0 && frames.splice(at, 1)[0];
