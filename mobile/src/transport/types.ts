@@ -1,4 +1,5 @@
 import type { Run } from '../state/runs';
+import type { Usage } from '../state/usage';
 
 export enum Route {
   Host = 'host',
@@ -177,7 +178,7 @@ export enum UpgradePhase {
 
 export type Upgrade = { phase: UpgradePhase; to?: { id: string; name: string }; reason?: string };
 
-export type ChatSetup = { images?: boolean; provider: string; configs: Config[]; modes: Option[]; mode: string | null; upgrade: Upgrade };
+export type ChatSetup = { images?: boolean; provider: string; configs: Config[]; modes: Option[]; mode: string | null; upgrade: Upgrade; usage: Usage | null };
 
 export enum AgentState {
   Active = 'active',
@@ -252,4 +253,5 @@ export interface Transport {
   setConfig(threadId: string, config: string, value: string): Promise<void>;
   setMode(threadId: string, mode: string): Promise<void>;
   upgrade(threadId: string): Promise<void>;
+  switchAgent(threadId: string, target: StartTarget): Promise<void>;
 }

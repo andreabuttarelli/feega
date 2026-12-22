@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMFORTABLE_CANVAS_PX, RoomPlan, rightYields, roomPlan } from './canvas-room';
+import { COMFORTABLE_CANVAS_PX, RoomPlan, rightYields, rightToggled, roomPlan } from './canvas-room';
 
 const base = { viewport: 1440, rail: 48, left: 288, right: 288, chat: 0, leftOpen: true, autoClosed: false };
 
@@ -46,5 +46,21 @@ describe('the right panel gives way', () => {
 
   it('stays when the chat takes no room', () => {
     expect(rightYields({ ...docked, chat: 0 })).toBe(false);
+  });
+});
+
+describe('the right panel opened by hand', () => {
+  it('opens when the person asks while it gives way', () => {
+    expect(rightToggled({ yielding: true, held: false, closed: false })).toEqual({ held: true, closed: false });
+    expect(rightToggled({ yielding: true, held: false, closed: true })).toEqual({ held: true, closed: false });
+  });
+
+  it('closes again on the next ask', () => {
+    expect(rightToggled({ yielding: false, held: true, closed: false })).toEqual({ held: false, closed: true });
+  });
+
+  it('toggles like before when nothing gives way', () => {
+    expect(rightToggled({ yielding: false, held: false, closed: false })).toEqual({ held: false, closed: true });
+    expect(rightToggled({ yielding: false, held: false, closed: true })).toEqual({ held: false, closed: false });
   });
 });

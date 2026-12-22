@@ -37,6 +37,8 @@ A delegated agent is another chat of the same agent, started in the background i
 
 When it finishes, its summary arrives in the chat that started it as a message with an **Open run** chip. If that agent is idle, the message becomes a new turn and it carries on with the result. If it is busy, the message waits for the end of its turn. The delegated agent's changes stay in its worktree for you to review, as for any worktree run. A delegated agent cannot delegate again, and at most three run at once.
 
+**Stop** on a delegated agent ends its processes within seconds. Its chat stays and starts the agent again, with the conversation, when you write to it. If it had changed files, its worktree stays for review. If it had changed nothing, the worktree is removed, and a later message to that chat runs in your project folder. A finished agent that sits idle ends its processes after ten minutes and starts again the same way.
+
 ## Supported agents
 
 Feega talks to agents over the [Agent Client Protocol](https://agentclientprotocol.com). The agent picker lists the ones it finds on your machine; the others appear dimmed under **Not installed** inside the picker, with the command to install them.

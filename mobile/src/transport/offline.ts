@@ -240,6 +240,10 @@ export class OfflineTransport implements Transport {
     throw new Error(UNREACHABLE);
   }
 
+  async switchAgent(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
   async decide(_id: string, _verdict: Verdict, _say?: string): Promise<void> {
     throw new Error(UNREACHABLE);
   }

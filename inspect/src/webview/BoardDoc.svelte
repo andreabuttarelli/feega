@@ -2,15 +2,22 @@
   import type { Item } from '../../../packages/boards/src/model';
   import { markdown } from './ai-markdown';
   import { focusEnd } from './board-focus';
+  import { withoutPlaceholder } from './board-name';
 
   type Props = { item: Item; editing: boolean; onwrite: (content: string) => void; onleave: () => void };
 
   let { item, editing, onwrite, onleave }: Props = $props();
+
+  function leave() {
+    const clean = withoutPlaceholder(item.content);
+    clean !== item.content && onwrite(clean);
+    onleave();
+  }
 </script>
 
 <div class="doc" data-testid="board-doc">
   {#if editing}
-    <textarea class="source" aria-label="Markdown" data-testid="board-doc-edit" spellcheck="false" use:focusEnd value={item.content} oninput={(e) => onwrite(e.currentTarget.value)} onblur={onleave} onkeydown={(e) => e.key === 'Escape' && e.currentTarget.blur()}></textarea>
+    <textarea class="source" aria-label="Markdown" data-testid="board-doc-edit" spellcheck="false" use:focusEnd value={item.content} oninput={(e) => onwrite(e.currentTarget.value)} onblur={leave} onkeydown={(e) => e.key === 'Escape' && e.currentTarget.blur()}></textarea>
   {:else}
     <div class="md">{@html markdown(item.content)}</div>
   {/if}

@@ -369,6 +369,10 @@ if (flagValue('crash')) {
   dieWith(flagValue('crash'));
 }
 
+if (flagValue('pidfile')) {
+  writeFileSync(flagValue('pidfile'), String(process.pid));
+}
+
 if (flagValue('envfile')) {
   writeFileSync(flagValue('envfile'), JSON.stringify(process.env));
 }

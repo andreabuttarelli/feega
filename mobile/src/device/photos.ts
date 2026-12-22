@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { CAMERA_DENIED, NOTHING_TO_PASTE, PICTURE_TOO_BIG, Source, cameraFailure, type Photo } from '../state/photos';
+import { NOTHING_TO_PASTE, PICTURE_TOO_BIG, Source, type Photo } from '../state/photos';
 import { STEPS, photoBudget } from '../state/photo-fit';
 import { SEALED_PLAIN_LIMIT } from '../transport/socket-link';
 import type { SendPicture } from '../transport/types';
@@ -38,23 +38,6 @@ const fromLibrary = async (room: number): Promise<Photo[]> => {
   return picked.canceled ? [] : preparedAll(picked.assets.map((asset) => asset.uri));
 };
 
-const fromCamera = async (): Promise<Photo[]> => {
-  try {
-    const allowed = await ImagePicker.requestCameraPermissionsAsync();
-    if (!allowed.granted) {
-      throw new Error(CAMERA_DENIED);
-    }
-
-    const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], exif: false });
-
-    return shot.canceled ? [] : await preparedAll(shot.assets.map((asset) => asset.uri));
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    throw new Error(message === CAMERA_DENIED ? message : cameraFailure(message));
-  }
-};
-
 const fromClipboard = async (): Promise<Photo[]> => {
   if (!(await Clipboard.hasImageAsync())) {
     throw new Error(NOTHING_TO_PASTE);
@@ -68,11 +51,12 @@ const fromClipboard = async (): Promise<Photo[]> => {
   return [await prepared(pasted.data)];
 };
 
-export const TAKE: Record<Source, (room: number) => Promise<Photo[]>> = {
+export const TAKE: Record<Exclude<Source, Source.Camera>, (room: number) => Promise<Photo[]>> = {
   [Source.Library]: fromLibrary,
-  [Source.Camera]: fromCamera,
   [Source.Clipboard]: fromClipboard
 };
+
+export const fromShot = async (uri: string): Promise<Photo[]> => [await prepared(uri)];
 
 const fitted = async (photo: Photo, budget: number): Promise<SendPicture> => {
   for (const step of STEPS) {

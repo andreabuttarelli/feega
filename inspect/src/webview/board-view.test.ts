@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ViewStepKind } from '../../../packages/boards/src/view';
 import { Held, Outcome } from '../../../packages/boards/src/view-replay';
 import { StepKind, type Step } from '../host/flow-record';
-import { OUTDATED, Phase, boxOfDevice, viewName, noteOf, runOf, stepOf, viewFromFlow } from './board-view';
+import { OUTDATED, REPLAYING, Phase, appIsDown, appNote, boxOfDevice, holdsPicture, unreachable, viewName, noteOf, runOf, stepOf, viewFromFlow } from './board-view';
+import { ServerState } from '../messages';
 import { Size } from './sizes';
 
 const flowStep = (kind: StepKind, label: string, extra: Partial<Step> = {}): Step => ({ url: '/', kind, label, src: null, box: null, image: '', ...extra });
@@ -49,6 +50,11 @@ describe('what an item says when a replay stops', () => {
     expect(noteOf(OUTDATED)).toBe('Update the Feega plugin to replay steps.');
   });
 
+  it('asks for the update only when the view has steps to replay', () => {
+    expect(unreachable(state)).toBe(OUTDATED);
+    expect(unreachable({ ...state, steps: [] }).phase).toBe(Phase.Ready);
+  });
+
   it('names a view after its last step, its scroll or its device', () => {
     const item = (content: object) => ({ kind: 'view', content: JSON.stringify(content) }) as never;
     const base = { route: '/pricing', device: 'phone', scroll: { top: 0, inner: [] }, steps: [] };
@@ -67,5 +73,42 @@ describe('a device gives the size of the view', () => {
   it('uses the width the breakpoints will follow', () => {
     expect(boxOfDevice(Size.Phone).w).toBe(390);
     expect(boxOfDevice(Size.Custom, 500).w).toBe(500);
+  });
+});
+
+describe('holdsPicture', () => {
+  const held = (phase: Phase) => ({ run: { phase, index: 0, label: '', held: null }, pictured: true, down: false });
+
+  it('keeps the last picture of every view while the app is not running', () => {
+    expect(holdsPicture({ run: undefined, pictured: true, down: true })).toBe(true);
+    expect(holdsPicture({ run: undefined, pictured: false, down: true })).toBe(false);
+  });
+
+  it('shows the live view when the app runs and nothing stopped it', () => {
+    expect(holdsPicture({ run: undefined, pictured: true, down: false })).toBe(false);
+    expect(holdsPicture(held(Phase.Ready))).toBe(false);
+  });
+
+  it('keeps the picture of a view that stopped or waits for a plugin update', () => {
+    [Phase.Held, Phase.Failed, Phase.Outdated].forEach((phase) => expect(holdsPicture(held(phase))).toBe(true));
+    expect(holdsPicture({ ...held(Phase.Held), pictured: false })).toBe(false);
+  });
+
+  it('always holds a view while it replays', () => {
+    expect(holdsPicture({ run: REPLAYING, pictured: false, down: false })).toBe(true);
+  });
+});
+
+describe('what a board says about the app', () => {
+  it('says once, in a line, that the app is not running', () => {
+    expect(appNote(ServerState.Stopped)).toBe("The app isn't running.");
+    expect(appNote(ServerState.Restarting)).toBe('The app is restarting.');
+  });
+
+  it('is silent while the app runs, loads or reloads', () => {
+    [ServerState.Running, ServerState.Reloading, ServerState.Starting, ServerState.Detecting, ServerState.Installing].forEach((state) => {
+      expect(appNote(state)).toBeNull();
+      expect(appIsDown(state)).toBe(false);
+    });
   });
 });

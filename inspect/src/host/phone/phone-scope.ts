@@ -3,14 +3,14 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { Access, protectedPath } from '../../../../packages/share-protocol/src/file-path';
 import { VIA_PHONE } from './phone-standing';
 
-export type PhoneScope = { root: string; ownsChat: (id: string) => boolean; sees: (id: string) => Promise<boolean>; names: (chat: string, path: string) => boolean };
+export type PhoneScope = { root: string; ownsChat: (id: string) => boolean; sees: (id: string) => Promise<boolean>; names: (chat: string, path: string) => boolean; offers: (agent: string, slug: string | null) => Promise<boolean> };
 
 type Wire = { kind?: unknown; [field: string]: unknown };
 
 const PARENT = '..';
 const NAMED_KINDS = ['phone-file', 'phone-show'];
-const CHAT_KINDS = ['ai-open', 'ai-cancel', 'ai-retry', 'ai-answer', 'ai-queue-remove', 'ai-queue-edit', 'ai-send', 'ai-delete', 'ai-rename'];
-const CHAT_REQUIRED = ['ai-delete', 'ai-rename'];
+const CHAT_KINDS = ['ai-open', 'ai-cancel', 'ai-retry', 'ai-answer', 'ai-queue-remove', 'ai-queue-edit', 'ai-send', 'ai-delete', 'ai-rename', 'ai-switch'];
+const CHAT_REQUIRED = ['ai-delete', 'ai-rename', 'ai-switch'];
 const CARD_KINDS = ['proposal-accept', 'proposal-discard', 'agent-run-approve', 'agent-run-reject', 'proposal-pictures'];
 
 export const cameFromPhone = (message: object): boolean => (message as Wire).via === VIA_PHONE;
@@ -55,6 +55,14 @@ const seesChosenCard = async (message: Wire, scope: PhoneScope): Promise<boolean
   return typeof message.id === 'string' && (await scope.sees(message.id));
 };
 
+const offeredAgent = async (message: Wire, scope: PhoneScope): Promise<boolean> => {
+  if (message.kind !== 'ai-switch') {
+    return true;
+  }
+
+  return typeof message.agent === 'string' && (await scope.offers(message.agent, typeof message.slug === 'string' ? message.slug : null));
+};
+
 const namedFile = (message: Wire, scope: PhoneScope): boolean => {
   if (!NAMED_KINDS.includes(String(message.kind))) {
     return true;
@@ -64,7 +72,7 @@ const namedFile = (message: Wire, scope: PhoneScope): boolean => {
 };
 
 export async function phoneScopeLimit(message: Wire, scope: PhoneScope): Promise<string | null> {
-  const outside = !ownsChosenChat(message, scope) || !namedFile(message, scope) || !(await seesChosenCard(message, scope)) || !(await filesStayInside(message, scope.root));
+  const outside = !ownsChosenChat(message, scope) || !namedFile(message, scope) || !(await seesChosenCard(message, scope)) || !(await offeredAgent(message, scope)) || !(await filesStayInside(message, scope.root));
 
   return outside ? `${String(message.kind)} outside what a phone may do` : null;
 }

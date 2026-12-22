@@ -59,3 +59,5 @@ Everything between the phone and the host after the hello is sealed (X25519 and 
 ## Not covered
 
 An owner device can start agents and answer their permission requests on the computer: that is the feature. The one-use ledger of grant ids lives in memory, so a host restart inside the 60 seconds of a grant forgets it. A message above 1 MiB sealed (about 768 KB of text) is refused by the app with a plain message; chunking is for later. `OWNER_GRANT_SECRET` must be set on the server for the feature to exist; without it attach returns no grant and the app says so.
+
+A reply to a file the phone asked for (`phone-file-data`) is posted to every owner seat of the session, not only the seat that asked. Two paired phones of the same owner both receive it. Visitors never do. Routing it to the asking seat alone is not done.

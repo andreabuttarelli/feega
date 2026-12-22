@@ -113,6 +113,8 @@ const send: Said = (message) => {
   return files ? { ...kept, files } : null;
 };
 
+const switchAgent: Said = (message) => (isShort(message.chat, MAX_ID) && isOneOf(AcpId, message.agent) && (message.slug === undefined || isSlug(message.slug)) ? pick(message, ['kind', 'chat', 'agent', 'slug']) : null);
+
 const HASH = /^[0-9a-f]{64}$/;
 const MAX_IMAGE_DATA_CHARS = 700_000;
 
@@ -197,6 +199,7 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'ai-start': textFields(['agent'], ['slug', 'request']),
     'ai-open': textFields(['chat'], ['request']),
     'ai-send': send,
+    'ai-switch': switchAgent,
     'ai-cancel': textFields([], ['chat']),
     'ai-queue-edit': queueEdit,
     'ai-rename': rename,

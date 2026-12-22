@@ -165,6 +165,7 @@ import { nodeProjectPorts } from './project-ports';
 import { EditKind, UsageKind, usageSession, type EditDetails } from './usage';
 import { runContextOf } from './run-context';
 import { acpAgents, AcpId } from './ai/acp-agents';
+import { allows, Reach } from '../agents/agent-state';
 import { codexListed } from './ai/listed-models';
 import { aiUsage } from './ai/ai-usage';
 import { viewBlock } from './ai/view-block';
@@ -551,13 +552,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     const agents = await withTeam(root, firstProvider());
     const agent = slug ? agents.find((each) => each.slug === slug) : undefined;
 
-    return agent ? { slug: agent.slug, prompt: rolePrompt(agent, agents), team: teamRoster(agents, agent.slug) } : null;
+    return agent ? { slug: agent.slug, name: agent.name, prompt: rolePrompt(agent, agents), team: teamRoster(agents, agent.slug) } : null;
   };
 
   const worktreesAt = (project: string): Worktrees => {
     const at = () => platform.agentWorktrees!(project);
 
-    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
+    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), ignored: (checkout) => at().ignored(checkout), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
   };
   const tipAt = async (project: string): Promise<string | null> => (project === root ? ((await book?.tip()) ?? null) : ((await execGit(['rev-parse', 'HEAD'], project).catch(() => '')).trim() || null));
   const parked = keptServers<Running>();
@@ -2821,7 +2822,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
     [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
-    [ToHost.AiSwitch]: (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat)),
+    [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug))),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider()), await saveAgent(root, m.agent), sendAgentDefs()),
     [ToHost.AgentDefRemove]: async (m) => (await seedTeam(root, firstProvider()), await removeAgent(root, m.slug), sendAgentDefs()),
@@ -2953,10 +2954,19 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  const offersAgent = async (agent: string, slug: string | null): Promise<boolean> => {
+    const installed = acpAgents((platform.ai?.env ?? (() => machineEnv()))()).some((each) => each.id === agent && each.installed);
+    if (!installed || slug === null) {
+      return installed;
+    }
+
+    return (await withTeam(root, firstProvider())).some((each) => each.slug === slug && each.provider === agent && allows(each, Reach.StartsAlone));
+  };
+
   let phoneTurn: Promise<unknown> = Promise.resolve();
 
   const vetPhone = async (message: Authored): Promise<boolean> => {
-    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root) });
+    const refusal = await phoneScopeLimit(message, { root, ownsChat: (id) => ai.rows().some((row) => row.id === id), sees: async (id) => (await proposalsNow.ready()).some((one) => one.id === id) || (runsNow?.list() ?? []).some((run) => run.id === id), names: (chat, path) => namedInChat(ai.transcripts.of(chat)?.items ?? [], path, root), offers: offersAgent });
     refusal !== null && (await post({ kind: ToView.MessageRefused, of: message.kind, reason: refusal }));
 
     return refusal === null;

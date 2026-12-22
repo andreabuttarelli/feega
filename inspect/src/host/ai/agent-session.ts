@@ -90,6 +90,6 @@ export const RULES_OFF_MODES = new Set(['auto', 'bypassPermissions']);
 
 export const ASKING_MODE = 'default';
 
-export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; emit: (event: AgentEvent, at?: number) => void };
+export type AgentDeps = { chat: string; from: number; cwd: string; resume: string | null; fork?: string | null; preferred: Record<string, string>; mcp: McpServerSpec[]; directories: string[]; files: AgentFiles; policy: () => Stance; reviewer?: Reviewer; leftRulesOff?: () => void; lost?: () => void; emit: (event: AgentEvent, at?: number) => void };
 
 export type OpenAgent = (launch: Launch, deps: AgentDeps) => Promise<AgentSession>;

@@ -46,7 +46,8 @@ const fake = (threads: Thread[], proposals: Proposal[]) => {
     setup: () => () => undefined,
     setConfig: async (id, config, value) => void calls.push(`config:${id}:${config}:${value}`),
     setMode: async (id, mode) => void calls.push(`mode:${id}:${mode}`),
-    upgrade: async (id) => void calls.push(`upgrade:${id}`)
+    upgrade: async (id) => void calls.push(`upgrade:${id}`),
+    switchAgent: async (id, target) => void calls.push(`switch:${id}:${target.provider}`)
   };
 
   return { transport, calls, listeners };
@@ -89,7 +90,8 @@ const failing: Transport = {
   setup: () => () => undefined,
   setConfig: async () => undefined,
   setMode: async () => undefined,
-  upgrade: async () => undefined
+  upgrade: async () => undefined,
+  switchAgent: async () => undefined
 };
 
 describe('Hub', () => {
@@ -274,9 +276,10 @@ describe('agents, models and approvals across computers', () => {
     await hub.setConfig('two|c9', 'model', 'haiku');
     await hub.setMode('one|c1', 'plan');
     await hub.upgrade('two|c9');
+    await hub.switchAgent('two|c9', { provider: 'codex' });
 
     expect(a.calls).toEqual(['mode:c1:plan']);
-    expect(b.calls).toEqual(['config:c9:model:haiku', 'upgrade:c9']);
+    expect(b.calls).toEqual(['config:c9:model:haiku', 'upgrade:c9', 'switch:c9:codex']);
   });
 
   it('keeps the team and the approvals policy on the first computer', async () => {

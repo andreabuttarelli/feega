@@ -193,7 +193,6 @@ describe('what a phone may do with agents, models and approvals', () => {
     expect(phoneMaySay('agent-def-save')).toBe(false);
     expect(phoneMaySay('agent-def-remove')).toBe(false);
     expect(phoneMaySay('agent-import-add')).toBe(false);
-    expect(phoneMaySay('ai-switch')).toBe(false);
   });
 
   it('sends the phone the team without instructions or file paths', () => {
@@ -283,6 +282,28 @@ describe('a file the phone asks to show on the computer', () => {
 
   it.each(['../a', '.env', '/etc/hosts\0', ''])('refuses the path %s', (path) => {
     expect(show({ path })).toBeNull();
+  });
+});
+
+describe('a phone switching the agent of a chat', () => {
+  it('may say ai-switch', () => {
+    expect(phoneMaySay('ai-switch')).toBe(true);
+  });
+
+  it('keeps the chat, the provider and the team slug', () => {
+    expect(phoneSays({ kind: 'ai-switch', chat: 'c1', agent: 'codex', slug: 'designer', extra: 1 })).toEqual({ kind: 'ai-switch', chat: 'c1', agent: 'codex', slug: 'designer' });
+  });
+
+  it('refuses a provider the editor does not know', () => {
+    expect(phoneSays({ kind: 'ai-switch', chat: 'c1', agent: 'rm -rf' })).toBeNull();
+  });
+
+  it('refuses a slug that is not a slug', () => {
+    expect(phoneSays({ kind: 'ai-switch', chat: 'c1', agent: 'claude', slug: '../x' })).toBeNull();
+  });
+
+  it('refuses a message without a chat', () => {
+    expect(phoneSays({ kind: 'ai-switch', agent: 'claude' })).toBeNull();
   });
 });
 

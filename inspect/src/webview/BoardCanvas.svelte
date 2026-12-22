@@ -22,13 +22,14 @@
   import { untrack } from 'svelte';
   import { BRIDGE_READY } from '../messages';
   import { Size } from './sizes';
-  import { Phase, boxOfDevice, noteOf } from './board-view';
-  import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, retryTree, woke, reset, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
+  import { Phase, appIsDown, appNote, boxOfDevice, holdsPicture, noteOf } from './board-view';
+  import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, rereadWaiting, retryTree, woke, reset, returned, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
   import { FRAME_PRESETS, customSize, type FrameSize } from '../../../packages/boards/src/frame';
   import { sourceOf } from '../../../packages/boards/src/frame-flavor';
   import { extOfImage } from '../../../packages/boards/src/kinds';
   import { toHost } from './host';
-  import { ToHost } from '../messages';
+  import { ServerAction, ServerState, ToHost } from '../messages';
+  import { ACTION_LABEL } from './server-look';
   import { ItemKind, hull, type Box, type Board, type Item } from '../../../packages/boards/src/model';
   import type { Pick } from '../messages';
   import CanvasShell from './CanvasShell.svelte';
@@ -54,11 +55,12 @@
 
   type PageChoice = { route: string; label: string };
 
-  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[] };
+  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState };
 
-  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components }: Props = $props();
+  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
+  const APP_BACK_STEADY_MS = 2500;
   const FRAME_GAP = 120;
   const FOCUS_PAD = 220;
   const BAR_ROOM_PX = 120;
@@ -300,11 +302,20 @@
 
   const viewOf = (key: string): Item | undefined => board.items.find((one) => one.id === key && one.kind === ItemKind.View);
 
-  const holding = (tile: Tile): boolean => {
-    const run = views.runs[tile.key];
+  const serverDown = $derived(appIsDown(app));
 
-    return run?.phase === Phase.Replaying || ((run?.phase === Phase.Held || run?.phase === Phase.Failed || run?.phase === Phase.Outdated) && shell?.pictured(tile.key) === true);
-  };
+  const holding = (tile: Tile): boolean => holdsPicture({ run: views.runs[tile.key], pictured: shell?.pictured(tile.key) === true, down: serverDown });
+
+  $effect(() => {
+    if (serverDown) {
+      views.serverDown = true;
+
+      return;
+    }
+    const timer = setTimeout(() => returned(board, base), APP_BACK_STEADY_MS);
+
+    return () => clearTimeout(timer);
+  });
 
   $effect(() => {
     void board.id;
@@ -576,7 +587,7 @@
   insets={FIT_INSETS}
   keeps={(view, size) => (focused ? isWhole(view, size, pad(focused, 0), FIT_INSETS) : showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h }))))}
   onuser={() => (cameraMoved = true)}
-  onview={(view, size, touched) => touched && size.w > 0 && size.h > 0 && rememberView(board.id, view)}
+  onview={(view, size, touched) => ((boards.hover = null), touched && size.w > 0 && size.h > 0 && rememberView(board.id, view))}
   label={`Board ${board.title}`}
   testid="board-canvas"
   frameLabel={(tile) => VIEWS[tile.item.kind].name(tile.item)}
@@ -711,6 +722,9 @@
     </div>
   {/snippet}
   {#snippet hud()}
+    {#if serverDown}
+      <div class="offline" role="status" data-testid="board-app-offline"><span>{appNote(app)}</span>{#if app === ServerState.Stopped}<button type="button" data-testid="board-app-start" onclick={() => toHost({ kind: ToHost.Server, action: ServerAction.Start })}>{ACTION_LABEL[ServerAction.Start]}</button>{/if}</div>
+    {/if}
     {#if board.items.length === 0}
       <div class="empty" class:dim={adding !== null} data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Start with a note: add text from the bar above.</span><span>Paste an image or a link, or add a page of your app.</span></div>
     {/if}
@@ -1057,6 +1071,35 @@
   .empty b {
     color: var(--ui-text);
     font-weight: 600;
+  }
+
+  .offline {
+    position: absolute;
+    bottom: 72px;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 4px 4px 12px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-panel);
+    box-shadow: 0 0 0 1px var(--ui-accent), 0 4px 18px color-mix(in srgb, #000 12%, transparent);
+    color: var(--ui-text);
+    font-size: var(--ui-text-sm);
+    pointer-events: auto;
+  }
+
+  .offline button {
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-accent);
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
   }
 
   .adder {

@@ -36,6 +36,7 @@ type Row = { view: RunView; checkout: Checkout };
 const NUL = 0;
 const TITLE_MAX = 72;
 const COMMIT_SUBJECT_MAX = 72;
+const IGNORED_SHOWN = 3;
 const NOT_REVIEWABLE: RunStatus[] = [RunStatus.Working, RunStatus.Applying];
 
 const RESTORED_AS: Record<RunStatus, RunStatus> = {
@@ -53,6 +54,16 @@ const titleOf = (prompt: string): string => {
 };
 
 const firstLine = (text: string): string => text.split('\n')[0].trim().slice(0, COMMIT_SUBJECT_MAX);
+
+const ignoredNote = (paths: string[]): string | null => {
+  if (paths.length === 0) {
+    return null;
+  }
+
+  const more = paths.length - IGNORED_SHOWN;
+
+  return `Not in the changes, ignored by git: ${paths.slice(0, IGNORED_SHOWN).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`;
+};
 
 const same = (a: Buffer | null, b: Buffer | null) => (a ?? Buffer.alloc(0)).equals(b ?? Buffer.alloc(0));
 
@@ -191,14 +202,45 @@ export function agentRuns(deps: RunsDeps) {
     }
 
     const delta = await deps.worktrees.delta(row.checkout, firstLine(summary)).catch((error: Error) => error);
+    const ignored = delta instanceof Error ? [] : await deps.worktrees.ignored(row.checkout).catch((): string[] => []);
     if (!table.has(row.view.id)) {
       return;
     }
 
-    Object.assign(row.view, delta instanceof Error ? { status: RunStatus.Failed, summary, plan, note: delta.message } : { status: RunStatus.Review, summary, plan, files: delta.map(fileOf), conflicts: [], note: null });
+    Object.assign(row.view, delta instanceof Error ? { status: RunStatus.Failed, summary, plan, note: delta.message } : { status: RunStatus.Review, summary, plan, files: delta.map(fileOf), conflicts: [], note: ignoredNote(ignored) });
     publish();
     await offered(row, summary);
   }
+
+  async function stopped(chat: string) {
+    const row = rowOfChat(chat);
+    if (!row) {
+      return;
+    }
+
+    const found = await inspected(row.checkout);
+    if (!found || !table.has(row.view.id)) {
+      return;
+    }
+
+    if (found.delta.length === 0 && found.ignored.length === 0) {
+      await drop(row);
+      return;
+    }
+
+    if (row.view.status === RunStatus.Working) {
+      Object.assign(row.view, { status: RunStatus.Review, files: found.delta.map(fileOf), note: ignoredNote(found.ignored) });
+      publish();
+    }
+  }
+
+  const inspected = async (checkout: Checkout): Promise<{ delta: Delta[]; ignored: string[] } | null> => {
+    try {
+      return { delta: await deps.worktrees.delta(checkout), ignored: await deps.worktrees.ignored(checkout) };
+    } catch {
+      return null;
+    }
+  };
 
   const bodyOf = (summary: string, files: RunFile[]): string => [summary, '', ...files.map((file) => `- ${file.kind} ${file.path}`)].join('\n');
 
@@ -312,7 +354,7 @@ export function agentRuns(deps: RunsDeps) {
     await Promise.all(stale.map((left) => deps.worktrees.remove(left).catch(() => undefined)));
   }
 
-  return { begin, attach, began, ended, approve, reject, closeAll, sweep, restored: () => restoring, checkoutOf: (id: string) => table.get(id)?.checkout ?? null, show: publish, dirOf: (chat: string) => rowOfChat(chat)?.checkout.dir ?? null, enterable, list: () => [...table.values()].map((row) => row.view) };
+  return { begin, attach, began, ended, stopped, approve, reject, closeAll, sweep, restored: () => restoring, checkoutOf: (id: string) => table.get(id)?.checkout ?? null, show: publish, dirOf: (chat: string) => rowOfChat(chat)?.checkout.dir ?? null, enterable, list: () => [...table.values()].map((row) => row.view) };
 }
 
 export type AgentRuns = ReturnType<typeof agentRuns>;

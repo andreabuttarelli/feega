@@ -10,6 +10,12 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 ### A direct chat with Claude edits files itself and never makes proposals
 **Signal:** you chat with Claude in Feega, ask for a change, and Overview and the deck stay empty; or a test plan expects a proposal card from a chat turn. **Cause:** a direct chat with Claude runs Claude Code, which writes the files itself, so there is no variant and no proposal. Proposals come from two places only: `feega_proposal_create` (an agent offers a variant it made with `feega_variant_create` and `feega_variant_write`) and the agents that wake on their own (routines, signals, the data agent). **Move:** to get a proposal on screen without a real model, make it with `createVariant`, `writeOverride` and `saveProposal` (what `chat-route.ts` does), never by chatting. Every proposal keeps the file it began from (`base/` next to `files/` in the variant folder); accepting merges its change onto today's file, and a proposal on lines that changed since is refused with the card saying so.
 
+### A `git add` that excludes a path the project ignores fails the whole add
+**Signal:** every agent run in a worktree ends Failed with "The following paths are ignored by one of your .gitignore files: .feega" and its worktree stays. **Cause:** `git add -A -- . ':(exclude).feega/skills-proposed'` treats the excluded path as one you named, and refuses it when `.gitignore` (the project's, a parent's, the global one) ignores it. **Move:** add with `.` only, then `git reset -q -- <links>` the shared links; list ignored files per folder that holds a link, or the folder hides the agent's own ignored file.
+
+### "The agent supervisor stopped" on reopening a chat nobody touched
+**Signal:** reopen the app after a minute or more and a healthy idle chat shows the error with Retry; an in-process test never reproduces it. **Cause:** the supervisor ends itself 60 s after the editor left. A reopen that finds its pid still alive (a slow or frozen process: sleep, App Nap) connects, and the supervisor closes the socket before the greeting. **Move:** reproduce with a real child process stopped with SIGSTOP across its linger time. A socket closed before the greeting attaches again; one closed while no turn runs says nothing and the next message starts the agent with its conversation; only a turn that was cut shows the error.
+
 ## Ambiente e worktree
 
 ### Un bundle esbuild che arriva a `react-docgen` muore su `@babel/preset-typescript`
@@ -2348,3 +2354,27 @@ compare la pagina col testid dell'editor.
 ### A merge from `dev` dropped a message route silently
 
 **Signal:** a host message is posted and the panel never changes, with no error. **Cause:** the merge kept dev's `App.svelte` route table and lost the `[ToView.X]` row. **Move:** after merging, drive the screen once; the screenshot run caught `ToView.AiCredits` missing.
+
+### The Send button ignored taps with the keyboard open in a Debug build
+
+**Signal:** in the simulator, Maestro taps on the orange Send button do nothing while the keyboard is up, though the "+" button beside it works and Send works with the keyboard closed. **Cause:** not the app: the Debug dev client draws a floating grey gear that swallows touches near the right edge, and it is absent from a release build. **Move:** drag the gear to a corner first (then Send by point lands, seen with a visible marker in the field), and do not change the composer.
+
+### A board in a stopped app goes white and every view says "Can't read"
+
+**Signal:** the dev server exits while a board is open; views turn white, the list shows red "Can't read" with no reason. **Cause:** tree reads and replays kept running against a dead page and failed three times, and the dev-server notice (logs and all) sat over the layers list. **Move:** while the app is not Running the board holds the last pictures, skips reads, and shows one line with Start; when it is steady again (2.5 s) the views reload and failed rows are retried. A flapping server in a test (killed in a loop) purges frame pictures on each recovery: space the kills.
+
+### The right bar gave way and nothing could open it
+
+**Signal:** docked chat at 1000 px, the right panel gone, the toggle pushed off the window or hidden on boards. **Cause:** the panel yielded without a manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
+
+**Cause:** the panel yielded with no manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
+
+### Stop on a delegated agent left eight processes and its worktree for eleven minutes
+
+**Signal:** after Stop on a delegated agent, `ps` still shows its supervisor, `claude-agent-acp`, `claude` and the MCP servers (Spline, rea, feega) for about 660 s, and its empty worktree stays in the list. **Cause:** the row's Stop sends `ai-cancel`, which only cancels the turn; the process then waits for the same idle rule as any finished chat (`IDLE_AGENT_MS` 10 min, then the supervisor lingers 60 s). **Move:** `cancel` on a chat with a parent ends its agent (`endAgent`) and tells its run (`runs.stopped`): a worktree with no change and no ignored file is removed, any other stays for review, and one that cannot be inspected stays. A chat whose worktree was removed answers again in the project folder, with its conversation. Tests: `ai-chat-stop.test.ts` (through the supervisor), `runs.test.ts`, `run-router.test.ts`.
+
+**Also measured:** the idle rule already ends a finished normal chat, delegated chat and worktree run after 660 s, and the fifth chat closes the oldest idle one (`MAX_LIVE`). A project that git-ignores `.feega` makes `delta` fail (`git add` refuses the excluded link), so its runs show Failed and are never removed.
+
+## A variant of a page that imports `x.html?raw` shows a Vite parse error
+
+**Signal:** the variant frame is white and prints "Failed to parse source for import analysis ... .html?feega-variant=<id>"; the base page is fine. **Cause:** `variantServing.specifiers` rewrote every import of an own file to `path?feega-variant=<id>`, dropping the query (`?raw`, `?url`), so the HTML was parsed as JS. **Move:** imports that resolve with a query are left alone; test `renders a variant of a page that imports a file with a query like ?raw`.

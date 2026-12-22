@@ -102,6 +102,12 @@ export class Hub implements Transport {
     return source.transport.upgrade(local);
   }
 
+  switchAgent(threadId: string, target: StartTarget): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.switchAgent(local, target);
+  }
+
   async proposals(): Promise<Proposal[]> {
     return this.gather(async (source) => (await source.transport.proposals()).map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: projectOf(source, proposal.project) })));
   }

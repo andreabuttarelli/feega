@@ -9,6 +9,7 @@
   import { Inner, KINDS } from '../../../packages/boards/src/kinds';
   import { ItemKind, type Item } from '../../../packages/boards/src/model';
   import type { LayerNode, Pick, Source } from '../messages';
+  import BoardsBeta from './BoardsBeta.svelte';
   import LayersTree from './LayersTree.svelte';
   import PagesAndLayers from './PagesAndLayers.svelte';
   import { VIEWS } from './board-kinds';
@@ -170,6 +171,7 @@
   {#snippet pages()}
     <div class="head">
       <h3 class="title">Boards</h3>
+      <BoardsBeta />
       <button type="button" class="plus" data-testid="board-new" aria-label="New board" title="New board" onclick={startBoard}><Plus size={15} /></button>
     </div>
     <div role="tree" aria-label="Boards" data-testid="boards-list">
@@ -222,11 +224,14 @@
   }
 
   .title {
-    flex: 1;
     margin: 0;
     color: var(--ui-text);
     font-size: var(--ui-text-md);
     font-weight: 500;
+  }
+
+  .head :global(.beta) {
+    margin-right: auto;
   }
 
   .plus {

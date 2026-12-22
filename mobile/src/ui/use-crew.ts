@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { POLICY_DEFAULT, policyOf, type Policy } from '../state/policy';
 import { useTransport } from '../transport/context';
+import type { Choice } from '../state/new-chat';
 import { UpgradePhase, type AgentState, type ChatSetup, type Roster, type Thread } from '../transport/types';
 
 const NO_ROSTER: Roster = { team: [], providers: [] };
 
-const NO_SETUP: ChatSetup = { provider: '', configs: [], modes: [], mode: null, upgrade: { phase: UpgradePhase.None } };
+const NO_SETUP: ChatSetup = { provider: '', configs: [], modes: [], mode: null, upgrade: { phase: UpgradePhase.None }, usage: null };
 
 export function useRoster(): { roster: Roster; ready: boolean; failed: string | null; change: (slug: string, state: AgentState) => void } {
   const transport = useTransport();
@@ -73,4 +74,14 @@ export function useThreads(): Thread[] {
   }, [transport]);
 
   return threads;
+}
+
+export type Who = { name: string; seed: string; label: string };
+
+export function useWho(info: Thread | null, target: Choice | null): Who {
+  const { roster } = useRoster();
+  const team = roster.team.find((agent) => agent.slug === (info?.slug ?? target?.target.slug));
+  const provider = roster.providers.find((each) => each.id === (info?.agent ?? target?.target.provider));
+
+  return { name: team?.name ?? target?.name ?? provider?.label ?? info?.agent ?? '', seed: team?.slug ?? target?.seed ?? info?.agent ?? '', label: provider?.label ?? '' };
 }

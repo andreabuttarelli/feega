@@ -3,7 +3,12 @@ title: Boards
 description: Keep notes, images, links and docs next to your app on an infinite canvas. Every item is a file in your project, so agents and teammates edit them too.
 sidebar:
   order: 28
+  badge:
+    text: Beta
+    variant: note
 ---
+
+Boards are in beta. They work, some details will change, and we want to hear what is missing: support@feega.app.
 
 A board is a free canvas for the material around your design work: a sentence you do not want to lose, a screenshot, a link, a short doc. Open Flows in the mode rail (its tooltip reads "Flows and boards"). With no board yet, the left bar explains what a board is and offers New board. The left bar lists your boards above their items.
 
@@ -126,5 +131,7 @@ Agents work on boards through the `feega_boards` tool, with no editor needed for
 - `add_view` and `update_view` create and change an app view: route, device (phone, tablet, laptop, desktop), scroll in pixels or to the element with a given text, steps and name. The answer names every step that is held back because it submits a form or deletes; a step that cannot run is named in the screenshot answer.
 - `component_add` puts a component on the board with its variants. `component_set` changes its variants or width.
 - `screenshot` opens a board, or one item, in the running editor and returns a picture of it. App views are drawn as they look in the editor, in their saved state.
+
+When the app stops while a board is open, the board says "The app isn't running." once, with **Start with Feega**. The views keep their last pictures and the layers keep their rows. When the app is back, they load again by themselves. With the chat docked in a narrow window the right bar gives way; the sidebar button in the top bar (or `⌘\`) opens it again.
 
 Items an agent adds show its name as the author, and the answer gives a link to each. In a chat, a link to a board or to one item opens that board, with the item selected.

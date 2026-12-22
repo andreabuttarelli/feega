@@ -94,6 +94,12 @@ export function runRouter(deps: RouterDeps) {
     await Promise.all(empty.map(reject));
   }
 
+  async function stopped(chat: string) {
+    const ids = idsOf(chat);
+    await Promise.all(homesOfChat(chat).map((home) => home.runs.stopped(chat)));
+    ids.filter((id) => !homeOfRun(id)?.runs.list().some((run) => run.id === id)).forEach(forget);
+  }
+
   async function approve(id: string) {
     const home = homeOfRun(id);
     await home?.runs.approve(id);
@@ -150,6 +156,7 @@ export function runRouter(deps: RouterDeps) {
     attach,
     began,
     ended,
+    stopped,
     approve,
     reject,
     closeAll,

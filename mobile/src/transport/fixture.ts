@@ -166,7 +166,8 @@ const claudeSetup = (): ChatSetup => ({
     { id: 'plan', name: 'Plan', description: '' }
   ],
   mode: 'default',
-  upgrade: { phase: UpgradePhase.Offered, to: { id: 'opus', name: 'Opus 5.6' } }
+  upgrade: { phase: UpgradePhase.Offered, to: { id: 'opus', name: 'Opus 5.6' } },
+  usage: { used: 62_000, size: 200_000 }
 });
 
 const GRID_BEFORE = '.grid {\n  display: flex;\n  gap: 8px;\n}';
@@ -365,6 +366,11 @@ export class FixtureTransport implements Transport {
     const now = this.setupOf(threadId);
     const configs = now.configs.map((each) => (each.category === ConfigCategory.Model ? { ...each, current: now.upgrade.to?.id ?? each.current } : each));
     this.update(threadId, { configs, upgrade: { phase: UpgradePhase.Done } });
+  }
+
+  async switchAgent(threadId: string, target: StartTarget): Promise<void> {
+    const now = this.setupOf(threadId);
+    this.update(threadId, { provider: target.provider, usage: null, configs: now.configs });
   }
 
   private setupOf(threadId: string): ChatSetup {

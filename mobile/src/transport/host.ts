@@ -1,3 +1,4 @@
+import type { Usage } from '../state/usage';
 import { Outcome, runsOfWire, settledOf, type Run, type Settled } from '../state/runs';
 import { sendMessage } from './send-message';
 import { cardOfProposal, cardOfRun, messagesFor, reviewableRuns } from './deck';
@@ -31,7 +32,8 @@ const REFUSED_AS: Record<string, string> = {
   'import-session': 'Your computer would not import that conversation.',
   'proposal-pictures': 'Your computer would not send the pictures of that proposal.',
   'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
-  'phone-show': 'Your computer would not open that file.'
+  'phone-show': 'Your computer would not open that file.',
+  'ai-switch': 'Your computer would not switch the agent. It is not installed or turned on.'
 };
 
 const RUNS_WAIT_MS = 4000;
@@ -45,6 +47,8 @@ class PrivateFile extends Error {
   }
 }
 const ACCEPT_WAIT_MS = 30_000;
+const SWITCH_WAIT_MS = 15_000;
+const SWITCH_FAILED = 'The agent was not switched. Wait for the reply to end and try again.';
 const PICTURES_WAIT_MS = 60_000;
 const NOT_IN_DECK = 'That card is not in the deck.';
 const NO_ANSWER = 'The computer did not answer.';
@@ -137,13 +141,19 @@ const teamOf = (agent: Wire): TeamAgent => ({ slug: agent.slug, name: agent.name
 
 const providerOf = (agent: Wire): Provider => ({ id: agent.id, label: agent.label, installed: agent.installed, install: agent.install });
 
+const usageOf = (usage: Wire | null | undefined): Usage | null => (usage ? { used: usage.used, size: usage.size } : null);
+
 const SETUP: Record<string, (message: Wire) => Partial<ChatSetup> | null> = {
-  'ai-chat': (message) => ({ ...(typeof message.images === 'boolean' && { images: message.images }), provider: message.agent, configs: configsOf(message.configs), modes: valuesOf(message.modes), mode: message.mode ?? null, upgrade: upgradeOf(message.upgrade) }),
+  'ai-chat': (message) => ({ ...(typeof message.images === 'boolean' && { images: message.images }), provider: message.agent, configs: configsOf(message.configs), modes: valuesOf(message.modes), mode: message.mode ?? null, upgrade: upgradeOf(message.upgrade), usage: usageOf(message.usage) }),
   'ai-state': (message) => (typeof message.images === 'boolean' ? { images: message.images } : null),
   'ai-upgrade': (message) => ({ upgrade: upgradeOf(message.upgrade) }),
   'ai-event': (message) => {
     if (message.event.kind === 'config') {
       return { configs: configsOf(message.event.options) };
+    }
+
+    if (message.event.kind === 'usage') {
+      return { usage: usageOf(message.event) };
     }
 
     return message.event.kind === 'modes' ? { modes: valuesOf(message.event.available), mode: message.event.current } : null;
@@ -415,6 +425,15 @@ export class HostTransport implements Transport {
 
   async upgrade(threadId: string): Promise<void> {
     this.link.send({ kind: 'ai-upgrade-switch', chat: threadId });
+  }
+
+  async switchAgent(threadId: string, target: StartTarget): Promise<void> {
+    const named = target.slug ? { slug: target.slug } : {};
+    const switched = this.ask({ kind: 'ai-switch', chat: threadId, agent: target.provider, ...named }, (message) => (message.kind === 'ai-chat' && message.chat === threadId ? true : undefined));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(SWITCH_FAILED)), SWITCH_WAIT_MS)));
+
+    await Promise.race([switched, late]).finally(() => clearTimeout(timer));
   }
 
   private waitFor<T>(answer: (message: Wire) => T | undefined, ms: number, onTimeout: () => T | Promise<T> | never): Promise<T> {

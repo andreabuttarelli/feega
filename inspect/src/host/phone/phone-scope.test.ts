@@ -18,7 +18,7 @@ const project = () => {
   return root;
 };
 
-const scope = (root: string): PhoneScope => ({ root, ownsChat: (id) => id === 'mine', sees: async () => true, names: (chat, path) => chat === 'mine' && path === 'out/logo.svg' });
+const scope = (root: string): PhoneScope => ({ root, ownsChat: (id) => id === 'mine', sees: async () => true, names: (chat, path) => chat === 'mine' && path === 'out/logo.svg', offers: async (agent, slug) => agent === 'claude' && (slug === null || slug === 'designer') });
 
 const refuses = async (root: string, message: Record<string, unknown>) => (await phoneScopeLimit(message, scope(root))) !== null;
 
@@ -78,5 +78,30 @@ describe('what a phone may reach in the project', () => {
 
   it('refuses a symlink that points at a secret inside the project', async () => {
     expect(await refuses(project(), sendFile('src/innocent.txt'))).toBe(true);
+  });
+});
+
+describe('a switch of agent the phone asks for', () => {
+  const ask = (fields: Record<string, unknown>) => ({ kind: 'ai-switch', chat: 'mine', agent: 'claude', ...fields });
+
+  it('lets through an agent the computer offers in a chat of this project', async () => {
+    expect(await refuses(project(), ask({}))).toBe(false);
+    expect(await refuses(project(), ask({ slug: 'designer' }))).toBe(false);
+  });
+
+  it('refuses a chat that is not of this project', async () => {
+    expect(await refuses(project(), ask({ chat: 'theirs' }))).toBe(true);
+  });
+
+  it('refuses a message that names no chat', async () => {
+    expect(await refuses(project(), { kind: 'ai-switch', agent: 'claude' })).toBe(true);
+  });
+
+  it('refuses a provider the computer does not offer', async () => {
+    expect(await refuses(project(), ask({ agent: 'codex' }))).toBe(true);
+  });
+
+  it('refuses a team agent the computer does not offer', async () => {
+    expect(await refuses(project(), ask({ slug: 'ghost' }))).toBe(true);
   });
 });

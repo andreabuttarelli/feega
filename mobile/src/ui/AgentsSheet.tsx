@@ -1,6 +1,8 @@
 import { Eye, EyeOff, Power } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { workLine } from '../state/agent-work';
+import { ChoiceKind } from '../state/new-chat';
 import { SEARCH_FROM, Toggle, afterToggle, groupsOf, offAsk, stateOf } from '../state/agent-menu';
 import { AgentState, type TeamAgent } from '../transport/types';
 import { color, face, font, radius, space } from '../theme';
@@ -50,7 +52,7 @@ export function AgentsSheet({ onClose }: Props) {
                   <Avatar name={agent.slug} size={36} />
                   <View style={styles.text}>
                     <Text style={styles.name} numberOfLines={1}>{agent.name}</Text>
-                    <Text style={styles.role} numberOfLines={1}>{agent.role}</Text>
+                    <Text style={styles.role} numberOfLines={1}>{[agent.role, workLine({ kind: ChoiceKind.Team, key: agent.slug }, chats)].filter(Boolean).join(' · ')}</Text>
                   </View>
                   <Pressable style={styles.tap} onPress={() => toggle(agent, Toggle.Eye)} disabled={state === AgentState.Off} accessibilityRole="button" accessibilityLabel={`${state === AgentState.Active ? 'Hide' : 'Show'} ${agent.name}`}>
                     {state === AgentState.Active ? <Eye size={20} color={color.text2} /> : <EyeOff size={20} color={color.text3} />}
