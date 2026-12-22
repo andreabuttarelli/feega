@@ -4,7 +4,7 @@ import Svg, { Rect } from 'react-native-svg';
 import { pixelField } from './pixels';
 
 const COLS = 18;
-const COVER_RADIUS = 28;
+const COVER_RADIUS = radius.lg;
 
 type Props = { seed: number; height: number; children?: React.ReactNode };
 

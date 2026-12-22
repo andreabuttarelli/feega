@@ -48,7 +48,7 @@ export default function Settings() {
     <Screen title="settings">
       <Centered width={Column.Form} style={styles.column}>
         <Section title="Account">
-          <Row title={known?.name ?? session?.user.email ?? 'Demo'} note={known?.email ?? accountNote} />
+          <Row title={known?.name ?? session?.user.email ?? 'Demo'} note={known?.email ?? accountNote ?? (demo ? 'Sample chats, nothing is saved' : undefined)} />
           {known ? <Row title={known.org} value={known.role} label={`Workspace ${known.org}, ${known.role}`} /> : null}
         </Section>
 
@@ -103,7 +103,7 @@ export default function Settings() {
 }
 
 const styles = StyleSheet.create({
-  column: { flex: 0, gap: space.s6 },
+  column: { flex: 0, gap: space.s8 },
   action: { minHeight: 44, justifyContent: 'center' },
   actionText: { ...type.label, color: color.text2 }
 });

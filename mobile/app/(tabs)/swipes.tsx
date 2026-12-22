@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../../src/app-state';
 import { Column } from '../../src/layout';
+import { Feel, feel } from '../../src/haptics';
 import { Verdict } from '../../src/transport/types';
 import { color, radius, space, type } from '../../src/theme';
 import { Avatar } from '../../src/ui/Avatar';
@@ -41,7 +42,7 @@ export default function Swipes() {
   const decided = (verdict: Verdict) => (verdict === Verdict.Tweak ? setTweaking(true) : deck.decide(verdict));
 
   const actions = [
-    <HeaderAction key="later" label="Later" onPress={deck.defer}>
+    <HeaderAction key="later" label="Later" onPress={() => (feel(Feel.Select), deck.defer())}>
       <Clock size={ICON} color={cards.length < MIN_TO_DEFER ? color.text3 : color.text} />
     </HeaderAction>,
     <HeaderAction key="another" label="Another" onPress={() => card.current?.fling(Verdict.Another)}>
@@ -61,7 +62,7 @@ export default function Swipes() {
               <Text style={styles.count}>{deck.deck.done + 1} of {total}</Text>
             </View>
             {deck.held ? (
-              <Pressable style={styles.undo} onPress={deck.undo} accessibilityRole="button" accessibilityLabel={UNDO_LABEL[deck.held.verdict]}>
+              <Pressable style={styles.undo} onPress={() => (feel(Feel.Select), deck.undo())} accessibilityRole="button" accessibilityLabel={UNDO_LABEL[deck.held.verdict]}>
                 <Undo2 size={14} color={color.text} />
                 <Text style={styles.undoText}>{UNDO_LABEL[deck.held.verdict]}</Text>
               </Pressable>

@@ -2,6 +2,7 @@ import { Layers, MessagesSquare, Folder } from 'lucide-react-native';
 import type { ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feel, feel } from '../../haptics';
 import { color, radius, space, type } from '../../theme';
 
 const BAR_HEIGHT = 56;
@@ -27,13 +28,13 @@ export function TabBar({ routes, index, onPick, waiting }: Props) {
       {routes.map((route, at) => {
         const active = index === at;
         const Icon = ICONS[route.name];
-        const tint = active ? color.primary : color.text3;
+        const tint = active ? color.text : color.text3;
 
         return (
           <Pressable
             key={route.key}
             style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
-            onPress={() => onPick(route.key)}
+            onPress={() => (feel(Feel.Select), onPick(route.key))}
             accessibilityRole="tab"
             accessibilityLabel={TITLES[route.name]}
             accessibilityState={{ selected: active }}
@@ -58,6 +59,6 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', backgroundColor: color.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s1 },
   pressed: { opacity: PRESSED_OPACITY },
-  badge: { position: 'absolute', top: -space.s1, right: -space.s3, minWidth: BADGE, height: BADGE, borderRadius: radius.full, paddingHorizontal: space.s1, alignItems: 'center', justifyContent: 'center', backgroundColor: color.primary },
+  badge: { position: 'absolute', top: -space.s1, right: -space.s3, minWidth: BADGE, height: BADGE, borderRadius: radius.full, paddingHorizontal: space.s1, alignItems: 'center', justifyContent: 'center', backgroundColor: color.online },
   badgeText: { ...type.small, color: color.primaryInk, lineHeight: BADGE }
 });

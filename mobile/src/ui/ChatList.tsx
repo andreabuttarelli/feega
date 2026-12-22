@@ -1,5 +1,5 @@
 import { Download } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ageOf } from '../age';
 import { useApp } from '../app-state';
@@ -13,7 +13,6 @@ import { TAP, color, face, radius, space, type } from '../theme';
 import { useTransport } from '../transport/context';
 import type { Thread } from '../transport/types';
 import { Avatar } from './Avatar';
-import { BackgroundLine } from './BackgroundLine';
 import { ChatMenuSheet, DeleteSheet, RenameSheet } from './ChatSheets';
 import { ConnectPrompt } from './ConnectPrompt';
 import { SearchField } from './kit/Inputs';
@@ -27,6 +26,7 @@ import { useWork, useWorkActions } from './use-work';
 const LIST_POLL_MS = 4000;
 const SETTLE_MS = 500;
 const AVATAR = 40;
+const TOOLS_H = TAP + space.s1 + space.s3;
 
 const message = (error: unknown): string => String((error as Error)?.message ?? error);
 
@@ -45,6 +45,10 @@ export function ChatList({ selected, onPick, header }: Props) {
   const seen = useSeen(all);
   const work = useWork(all, null);
   const act = useWorkActions();
+
+  const list = useRef<FlatList<Thread>>(null);
+  const [viewport, setViewport] = useState(0);
+  const tucked = useRef(false);
 
   const read = useCallback(() => transport.listThreads().then(setAll, () => undefined), [transport]);
 
@@ -104,16 +108,18 @@ export function ChatList({ selected, onPick, header }: Props) {
   return (
     <>
       <FlatList
+        ref={list}
+        onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
+        onContentSizeChange={() => !tucked.current && viewport > 0 && ((tucked.current = true), list.current?.scrollToOffset({ offset: TOOLS_H, animated: false }))}
         data={rows}
         keyExtractor={(thread) => thread.id}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { minHeight: viewport + TOOLS_H }]}
         ListHeaderComponent={
           <>
+            {search}
             {header ? <View style={styles.scope}>{header}</View> : null}
             <StatusBanner />
-            {search}
-            <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
           </>
         }
         ListEmptyComponent={
@@ -163,7 +169,7 @@ export function ChatList({ selected, onPick, header }: Props) {
 
 const styles = StyleSheet.create({
   list: { paddingHorizontal: space.gutter, paddingBottom: space.s8 },
-  scope: { paddingBottom: space.s3 },
+  scope: { paddingBottom: space.s1 },
   fill: { flex: 1 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingBottom: space.s3 },
   import: { width: TAP + space.s1, height: TAP + space.s1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: color.input },
@@ -172,7 +178,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.s3, paddingVertical: space.s3, minHeight: TAP + space.s8, backgroundColor: color.panel },
   body: { flex: 1, gap: space.s1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  dot: { width: space.s2, height: space.s2, borderRadius: radius.full, backgroundColor: color.primary },
+  dot: { width: space.s2, height: space.s2, borderRadius: radius.full, backgroundColor: color.online },
   title: { ...type.body, fontFamily: face.strong, flex: 1 },
   time: { ...type.small, color: color.text3 },
   last: { ...type.body, color: color.text2 },

@@ -2,14 +2,16 @@ import { router, usePathname } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { BackHandler } from 'react-native';
 import { useApp } from '../app-state';
-import { Back, backTarget } from './parent';
+import { Back, backTarget, parentOf } from './parent';
 
 export function useBack() {
   const path = usePathname();
   const { demo, connected, linked } = useApp();
   const inApp = demo || connected || linked.length > 0;
 
-  return useCallback(() => {
+  const hasParent = parentOf(path, { inApp }) !== null;
+
+  const go = useCallback(() => {
     const step = backTarget(path, { inApp, canGoBack: router.canGoBack() });
 
     if (step.kind === Back.Pop) {
@@ -22,6 +24,8 @@ export function useBack() {
 
     return step.kind !== Back.Stay;
   }, [path, inApp]);
+
+  return { go, hasParent };
 }
 
 export function useHardwareBack(handler: () => boolean) {

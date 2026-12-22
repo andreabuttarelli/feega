@@ -6,6 +6,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { changeLine } from '../state/change-line';
+import { Feel, feel } from '../haptics';
 import { verdictOfDrag } from '../state/swipe';
 import { CardKind, Verdict, type Proposal } from '../transport/types';
 import { MONO, color, font, radius, space, type } from '../theme';
@@ -40,6 +41,7 @@ export function SwipeCard({ proposal, onDecide, ref }: Props) {
   };
 
   const fling = (verdict: Verdict) => {
+    feel(verdict === Verdict.Accept ? Feel.Success : Feel.Light);
     if (verdict === Verdict.Tweak) {
       settle();
       onDecide(verdict);
@@ -96,12 +98,7 @@ export function SwipeCard({ proposal, onDecide, ref }: Props) {
       <Animated.View style={[styles.card, card]}>
         <View style={styles.head}>
           <Text style={styles.title} numberOfLines={3}>{proposal.title}</Text>
-          <Text style={styles.why}>
-            {[proposal.agent, proposal.route, change.files].filter(Boolean).join(' · ')}
-            {change.added ? <Text> · <Text style={styles.added}>{change.added}</Text></Text> : null}
-            {change.removed ? <Text> <Text style={styles.removed}>{change.removed}</Text></Text> : null}
-            {proposal.pr ? <Text> · <Text style={styles.link}>PR #{proposal.pr}</Text></Text> : null}
-          </Text>
+          <Text style={styles.why} numberOfLines={1}>{[proposal.agent, proposal.route].filter(Boolean).join(' · ')}</Text>
         </View>
         <View style={styles.artifact}>
           {proposal.note === null && proposal.afterUrl === '' ? <Pictures id={proposal.id} /> : null}

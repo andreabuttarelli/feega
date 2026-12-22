@@ -7,7 +7,7 @@ import { ChatDetail, shown, type Row as ThreadRow } from '../state/detail';
 import { foldImported } from '../state/fold-imported';
 import { jumpShown, nextFollowing } from '../state/follow';
 import { foldSteps } from '../state/fold-steps';
-import { whereOf } from '../state/runs';
+import { Place, whereOf } from '../state/runs';
 import { attachOf, withChip, withoutChip, type Context } from '../state/context';
 import { useDraft } from '../state/draft-store';
 import { afterQueue, injected, type Pending } from '../state/pending';
@@ -55,6 +55,25 @@ import { usePhotos } from './use-photos';
 import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
+
+enum AboveLine {
+  None,
+  Work,
+  Place,
+  Upgrade
+}
+
+const aboveLineOf = ({ working, inWorktree, saved }: { working: boolean; inWorktree: boolean; saved: boolean }): AboveLine => {
+  if (working) {
+    return AboveLine.Work;
+  }
+
+  if (!saved) {
+    return AboveLine.None;
+  }
+
+  return inWorktree ? AboveLine.Place : AboveLine.Upgrade;
+};
 
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
@@ -222,6 +241,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
   const work = useWork(threads, id);
   const where = whereOf(id, work.runs);
+  const aboveLine = aboveLineOf({ working: work.items.length > 0, inWorktree: where.place === Place.Worktree, saved: id !== NEW_CHAT });
 
   const act = useWorkActions();
 
@@ -353,11 +373,13 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       </RowContext.Provider>
       {asking?.kind === ItemKind.Permission && <AskCard ask={asking} cwd={info?.cwd} size={typing ? AskSize.Compact : AskSize.Full} onAnswer={answer} onMore={Keyboard.dismiss} />}
       <QueueList rows={waitingRows} onEdit={(queued, text) => transport.editQueued(id, queued, text)} onRemove={unqueue} />
-      {id !== NEW_CHAT && <UpgradeLine thread={id} setup={setup} />}
-      <View style={styles.gutter}>
-        <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
-      </View>
-      {id !== NEW_CHAT && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
+      {aboveLine === AboveLine.Work && (
+        <View style={styles.gutter}>
+          <BackgroundLine items={work.items} onOpen={act.open} onStop={act.stop} />
+        </View>
+      )}
+      {aboveLine === AboveLine.Place && <PlaceLine where={where} onOpen={(run) => router.push({ pathname: '/run/[id]', params: { id: run } })} />}
+      {aboveLine === AboveLine.Upgrade && <UpgradeLine thread={id} setup={setup} />}
       <Composer
         value={draft}
         onChange={setDraft}

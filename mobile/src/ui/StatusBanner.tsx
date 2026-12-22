@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../app-state';
-import { TAP, color, face, font, radius, space } from '../theme';
+import { ChevronRight } from 'lucide-react-native';
+import { TAP, color, radius, space, type } from '../theme';
 import { Banner, statusOf } from './status-banner';
 
 export function StatusBanner() {
@@ -14,36 +15,28 @@ export function StatusBanner() {
 
   if (status.banner === Banner.Computer) {
     return (
-      <View style={styles.bar} accessible accessibilityLabel={`${status.label}, ${status.online ? 'connected' : 'offline'}`}>
+      <View style={styles.line} accessible accessibilityLabel={`${status.label}, ${status.online ? 'connected' : 'offline'}`}>
         <View style={[styles.dot, status.online ? styles.on : styles.off]} />
-        <Text style={styles.label} numberOfLines={1}>{status.label}</Text>
-        <Text style={styles.state}>{status.online ? 'connected' : 'offline'}</Text>
+        <Text style={styles.label} numberOfLines={1}>{status.label} · {status.online ? 'connected' : 'offline'}</Text>
       </View>
     );
   }
 
   return (
-    <View style={styles.bar}>
-      <View style={styles.badge}>
-        <Text style={styles.badgeText}>Demo</Text>
-      </View>
-      <Text style={[styles.label, styles.demoNote]} numberOfLines={1}>Sample chats</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Connect your computer" onPress={() => router.push('/connect')}>
-        <Text style={styles.link}>Connect your computer</Text>
-      </Pressable>
-    </View>
+    <Pressable style={styles.line} accessibilityRole="button" accessibilityLabel="Connect your computer" onPress={() => router.push('/connect')}>
+      <Text style={styles.label} numberOfLines={1}>Demo, sample chats. Connect your computer</Text>
+      <ChevronRight size={ICON} color={color.text3} />
+    </Pressable>
   );
 }
 
+const ICON = 16;
+const DOT = 8;
+
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: space.s2, marginBottom: space.s3, paddingHorizontal: space.s3, minHeight: TAP, borderRadius: radius.sm, backgroundColor: color.input },
-  dot: { width: 8, height: 8, borderRadius: radius.full },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: TAP },
+  dot: { width: DOT, height: DOT, borderRadius: radius.full },
   on: { backgroundColor: color.online },
   off: { backgroundColor: color.text3 },
-  label: { flex: 1, color: color.text, fontFamily: face.body, fontSize: font.label },
-  demoNote: { color: color.text2 },
-  state: { color: color.text3, fontSize: font.small },
-  badge: { paddingHorizontal: space.s2, height: 20, justifyContent: 'center', borderRadius: radius.full, backgroundColor: color.statusBg },
-  badgeText: { color: color.statusInk, fontFamily: face.strong, fontSize: font.small },
-  link: { color: color.primary, fontFamily: face.strong, fontSize: font.label }
+  label: { ...type.small, flex: 1, color: color.text3 }
 });
