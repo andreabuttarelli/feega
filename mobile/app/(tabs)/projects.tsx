@@ -5,11 +5,10 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
 import { Home, homeOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
-import { cardOfProject, statusLine } from '../../src/state/project-cards';
+import { cardOfProject, machineOfProject, statusLine } from '../../src/state/project-cards';
 import type { Proposal, Thread } from '../../src/transport/types';
 import { Column } from '../../src/layout';
 import { MONO, TAP, color, face, radius, space, type } from '../../src/theme';
-import { PageFrame } from '../../src/ui/PageFrame';
 import { Centered } from '../../src/ui/Centered';
 import { Lead } from '../../src/ui/kit/Header';
 import { Body, Screen } from '../../src/ui/kit/Screen';
@@ -32,20 +31,9 @@ enum Load {
 }
 
 const TILE = 40;
-const PAGE_WIDTH = 1280;
 const INITIALS = 2;
 
-function Tile({ url, framework }: { url: string | null; framework: string | null }) {
-  if (url) {
-    return (
-      <View style={[styles.tile, styles.page]} pointerEvents="none">
-        <View style={{ width: PAGE_WIDTH, height: PAGE_WIDTH, transform: [{ scale: TILE / PAGE_WIDTH }], transformOrigin: 'top left' }}>
-          <PageFrame url={url} />
-        </View>
-      </View>
-    );
-  }
-
+function Tile({ framework }: { framework: string | null }) {
   return (
     <View style={styles.tile}>
       <Text style={styles.initials}>{(framework ?? '</>').slice(0, INITIALS)}</Text>
@@ -101,7 +89,7 @@ export default function Projects() {
     transport.proposals().then(setProposals, () => undefined);
   }, [transport]);
 
-  const machine = linked[0] ? { label: linked[0].label, online: linked.some((link) => link.online) } : null;
+  const listed = [...threads, ...proposals];
 
   const open = (name: string) => {
     setProject(name);
@@ -126,11 +114,11 @@ export default function Projects() {
             </Pressable>
           }
           renderItem={({ item }) => {
-            const card = cardOfProject(item, threads, proposals, machine);
+            const card = cardOfProject(item, threads, proposals, machineOfProject(item.name, listed, linked));
 
             return (
               <Pressable accessibilityRole="button" accessibilityLabel={item.name} style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => open(item.name)}>
-                <Tile url={card.thumb} framework={item.framework} />
+                <Tile framework={item.framework} />
                 <View style={styles.body}>
                   <View style={styles.top}>
                     <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
@@ -157,7 +145,6 @@ const styles = StyleSheet.create({
   pressed: { backgroundColor: color.card },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: color.divider },
   tile: { width: TILE, height: TILE, borderRadius: radius.sm, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: color.input },
-  page: { alignItems: 'flex-start', justifyContent: 'flex-start' },
   initials: { ...type.label, fontFamily: MONO, color: color.text2, textTransform: 'uppercase' },
   body: { flex: 1, gap: space.s1 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
@@ -165,7 +152,7 @@ const styles = StyleSheet.create({
   live: { width: LIVE_DOT, height: LIVE_DOT, borderRadius: radius.full, backgroundColor: color.online },
   time: { ...type.small, color: color.text3, marginLeft: 'auto' },
   status: { ...type.body, color: color.text2 },
-  busy: { ...type.body, color: color.orange },
+  busy: { ...type.body, color: color.statusInk },
   meta: { ...type.mono, color: color.text3 },
   add: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + space.s8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
   addText: { ...type.body, color: color.text2 },

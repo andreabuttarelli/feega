@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CardKind as ModelKind } from '../../../packages/swipe-model/src';
 import { CardKind, ProposalState, type Proposal } from '../transport/types';
-import { cardOf, waiting } from './cards';
+import { cardOf, shortYes, waiting } from './cards';
 
 const proposal = (id: string, over: Partial<Proposal> = {}): Proposal => ({ id, kind: CardKind.Proposal, chat: null, files: 1, added: 1, removed: 0, agent: 'Designer', title: id, route: '/pricing', summary: id, paths: [], pr: null, note: null, state: ProposalState.Ready, beforeUrl: '', afterUrl: '', project: 'site', ...over });
 
@@ -32,6 +32,13 @@ describe('cards from the phone transport', () => {
 describe('a card from a computer that is away', () => {
   it('says it is waiting for that computer', () => {
     expect(cardOf(proposal('p1', { away: 'Old Mac' })).why).toBe('Waiting for Old Mac');
+  });
+});
+
+describe('the short label for a tight button', () => {
+  it('has one for every kind and never more than two words', () => {
+    Object.values(ModelKind).forEach((kind) => expect(shortYes(kind).split(' ').length).toBeLessThanOrEqual(2));
+    expect(shortYes(ModelKind.PageChange)).toBe('Apply');
   });
 });
 

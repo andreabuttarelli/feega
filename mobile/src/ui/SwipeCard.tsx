@@ -20,6 +20,9 @@ const TILT_DEG_PER_PX = 0.05;
 const STAMP_FULL_PX = 120;
 const MAX_SHOWN_FILES = 4;
 const MIN_NOTE_LINES = 1;
+const USEFUL_ARTIFACT_PX = 140;
+const TITLE_LINES = 3;
+const TITLE_LINES_TIGHT = 2;
 
 const FLING_TO: Record<Exclude<Decision, Decision.Change>, { x: number; y: number }> = {
   [Decision.Yes]: { x: FLING_PX, y: 0 },
@@ -102,6 +105,14 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
   const lines = proposal ? changeLine(proposal) : null;
   const together = allLabel(model);
   const [roomForBody, setRoom] = useState(0);
+  const [artifactRoom, setArtifactRoom] = useState<number | null>(null);
+  const [tight, setTight] = useState(false);
+  const measureArtifact = (event: LayoutChangeEvent) => {
+    const room = event.nativeEvent.layout.height;
+    setArtifactRoom(room);
+    room < USEFUL_ARTIFACT_PX + leading.l && setTight(true);
+  };
+  const showArtifact = artifactRoom === null || artifactRoom >= USEFUL_ARTIFACT_PX;
   const bodyLines = Math.max(MIN_NOTE_LINES, Math.floor(roomForBody / leading.b));
   const measureBody = (event: LayoutChangeEvent) => setRoom(event.nativeEvent.layout.height);
 
@@ -109,11 +120,11 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
     <GestureDetector gesture={pan}>
       <Animated.View style={[styles.card, tilt]} accessible accessibilityLabel={`${model.title}. ${model.agent}`} accessibilityActions={ACTIONS} onAccessibilityAction={(event) => fling(event.nativeEvent.actionName as Decision)}>
         <View style={styles.head}>
-          <Text style={styles.title} numberOfLines={3}>{model.title}</Text>
+          <Text style={styles.title} numberOfLines={tight ? TITLE_LINES_TIGHT : TITLE_LINES}>{model.title}</Text>
           <Text style={styles.why} numberOfLines={1}>{[model.agent, proposal?.route, together].filter(Boolean).join(' · ')}</Text>
         </View>
-        <View style={styles.artifact}>
-          {proposal ? (
+        <View style={styles.artifact} onLayout={measureArtifact}>
+          {proposal && showArtifact ? (
             <>
           {proposal.note === null && proposal.afterUrl === '' ? <Pictures id={proposal.id} /> : null}
           {proposal.note === null && proposal.afterUrl !== '' ? <Preview beforeUrl={proposal.beforeUrl} afterUrl={proposal.afterUrl} title={`${proposal.route} after`} fit={Fit.Phone} /> : null}
