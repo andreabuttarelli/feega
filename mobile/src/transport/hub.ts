@@ -109,7 +109,13 @@ export class Hub implements Transport {
   }
 
   async proposals(): Promise<Proposal[]> {
-    return this.gather(async (source) => (await source.transport.proposals()).map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: projectOf(source, proposal.project) })));
+    const settled = await Promise.allSettled(this.sources.map((source) => within(this.timeoutMs, source.transport.proposals().then((rows) => rows.map((proposal) => ({ ...proposal, id: join(source.id, proposal.id), project: projectOf(source, proposal.project) }))))));
+    const failed = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    if (failed && settled.every((result) => result.status === 'rejected')) {
+      throw failed.reason;
+    }
+
+    return settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
   }
 
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void> {

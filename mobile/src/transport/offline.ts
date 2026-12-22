@@ -126,7 +126,7 @@ export class OfflineTransport implements Transport {
   }
 
   async proposals(): Promise<Proposal[]> {
-    return [];
+    throw new Error(UNREACHABLE);
   }
 
   async answer(): Promise<void> {

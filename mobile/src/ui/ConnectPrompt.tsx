@@ -3,14 +3,20 @@ import { useApp } from '../app-state';
 import { NoChatsAction, noChats } from '../state/no-chats';
 import { EmptyState } from './kit/States';
 
-const ACTION: Record<NoChatsAction, { label: string; route: '/thread/new' | '/connect' }> = {
-  [NoChatsAction.StartChat]: { label: 'Start a chat', route: '/thread/new' },
-  [NoChatsAction.ConnectComputer]: { label: 'Connect a computer', route: '/connect' }
+const LABEL: Record<NoChatsAction, string> = {
+  [NoChatsAction.StartChat]: 'Start a chat',
+  [NoChatsAction.ConnectComputer]: 'Connect a computer',
+  [NoChatsAction.TryAgain]: 'Try again'
 };
 
 export function ConnectPrompt() {
-  const { connected } = useApp();
-  const { title, note, action } = noChats(connected);
+  const { connected, linked, reconnect } = useApp();
+  const { title, note, action } = noChats({ connected, online: linked.some((link) => link.online) });
+  const RUN: Record<NoChatsAction, () => void> = {
+    [NoChatsAction.StartChat]: () => router.push('/thread/new'),
+    [NoChatsAction.ConnectComputer]: () => router.push('/connect'),
+    [NoChatsAction.TryAgain]: reconnect
+  };
 
-  return <EmptyState title={title} note={note} action={{ label: ACTION[action].label, onPress: () => router.push(ACTION[action].route) }} />;
+  return <EmptyState title={title} note={note} action={{ label: LABEL[action], onPress: RUN[action] }} />;
 }

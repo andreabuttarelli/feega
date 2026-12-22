@@ -23,7 +23,7 @@ export function ProjectSwitch({ look = SwitchLook.Title }: { look?: SwitchLook }
       return;
     }
 
-    Promise.all([transport.listThreads(), transport.proposals()]).then(([threads, proposals]) => setNames(projectNames(threads, proposals)));
+    Promise.all([transport.listThreads(), transport.proposals()]).then(([threads, proposals]) => setNames(projectNames(threads, proposals)), () => undefined);
   }, [transport]);
 
   const choose = (next: string | null) => {

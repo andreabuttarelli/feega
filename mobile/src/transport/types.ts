@@ -62,7 +62,8 @@ export enum EventKind {
   Working = 'working',
   Queue = 'queue',
   Finished = 'finished',
-  Refused = 'refused'
+  Refused = 'refused',
+  Unsent = 'unsent'
 }
 
 export type PlanEntry = { content: string; status: string };
@@ -131,7 +132,7 @@ export type Item =
   | { kind: ItemKind.Preview; preview: Preview }
   | { kind: ItemKind.Proposal; proposal: Proposal }
   | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
-  | { kind: ItemKind.Error; text: string }
+  | { kind: ItemKind.Error; text: string; unsent?: true }
   | { kind: ItemKind.Note; text: string }
   | { kind: ItemKind.Thought; text: string }
   | { kind: ItemKind.Plan; entries: PlanEntry[] }
@@ -154,7 +155,8 @@ export type ThreadEvent =
   | { kind: EventKind.Working; working: boolean }
   | { kind: EventKind.Queue; queue: Queued[] }
   | { kind: EventKind.Finished }
-  | { kind: EventKind.Refused; of: string; text: string };
+  | { kind: EventKind.Refused; of: string; text: string }
+  | { kind: EventKind.Unsent; text: string };
 
 export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string };
 

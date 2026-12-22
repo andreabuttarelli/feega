@@ -101,7 +101,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
       onTrouble: (id, reason) => {
         decided.current.delete(id);
         setTrouble(reason);
-        void refresh();
+        rebuild();
       },
       onChange: (card) => setChanging(card)
     });
