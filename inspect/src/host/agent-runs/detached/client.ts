@@ -66,7 +66,7 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
     }
   };
 
-  const specOf = (launch: Launch, deps: AgentDeps): SupervisorSpec => ({ chat: deps.chat, launch, cwd: deps.cwd, resume: deps.resume, fork: deps.fork, preferred: deps.preferred, mcp: deps.mcp, directories: deps.directories, policy: deps.policy(), keepAwake: ports.keepAwake?.() ?? true });
+  const specOf = (launch: Launch, deps: AgentDeps): SupervisorSpec => ({ chat: deps.chat, launch, cwd: deps.cwd, resume: deps.resume, fork: deps.fork, preferred: deps.preferred, mcp: deps.mcp, directories: deps.directories, denied: deps.denied, policy: deps.policy(), keepAwake: ports.keepAwake?.() ?? true });
 
   const standing = (files: RunFiles): Standing | null => {
     const meta = readMeta(files.meta);

@@ -18,7 +18,7 @@
   import RailTip from './RailTip.svelte';
   import { Edge, Side, moveBy, resizeRect, snapAt, type Rect } from './window-geometry';
 
-  type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect'>;
+  type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting'>;
   type Props = Shared & { win: ChatWindow; def: AgentDef | null; store: ChatState; rect: Rect; area: Rect; z: number; front: boolean; onfocus: () => void; onminimise: () => void; onexpand: () => void; onclose: () => void; onmove: (dx: number, dy: number) => void; onresize: (edge: Edge, dx: number, dy: number) => void; onwidth: (px: number) => void; ondock: (side: Side.Left | Side.Right) => void; onfloat: (at: { x: number; y: number }) => void; onsnap: (side: Side) => void; settings: boolean; onsettings: (open: boolean) => void; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: CloudAgent | null; onundo?: (id: string) => void };
 
   const DETACH_PX = 6;
@@ -131,7 +131,7 @@
 <Tooltip.Provider delayDuration={250}>
   <section class="window" class:docked class:front data-state={win.state} data-slug={win.slug} data-testid="chat-window" aria-label={def ? `${def.name} chat` : 'Agent chat'} style:left="{shown.x}px" style:top="{shown.y}px" style:width="{shown.w}px" style:height="{shown.h}px" style:z-index={z} data-side={docked ? row.side : undefined} onpointerdowncapture={onfocus}>
     <div class="drag" class:moving={live !== null && !docked} role="presentation" data-testid="window-drag" onpointerdown={grab} ondblclick={onexpand}></div>
-    <AiPanel {store} title={def?.name ?? 'Agent'} seed={def?.slug} slug={def?.slug ?? null} panelOpen={settings && def !== null} bind:historyOpen={history} onpanelclose={() => onsettings(false)} onprovider={(provider) => def && onsave({ ...def, provider })} taking={front} focusTick={front ? focusTick : 0} {...shared}>
+    <AiPanel {store} title={def?.name ?? 'Agent'} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} panelOpen={settings && def !== null} bind:historyOpen={history} onpanelclose={() => onsettings(false)} onprovider={(provider) => def && onsave({ ...def, provider })} taking={front} focusTick={front ? focusTick : 0} {...shared}>
       {#snippet extra()}
         {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
       {/snippet}

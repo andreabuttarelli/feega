@@ -1,0 +1,319 @@
+<script lang="ts">
+  import type { ConnectAction } from '../host/ai/transcript';
+  import type { SetupAsk } from '../host/welcome-host';
+  import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, foundLine, goalsFor, helloOf, stepsFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
+  import ConnectCard from './ConnectCard.svelte';
+  import { Cta, LINKS, cardOf } from './connect-card';
+  import { connectors, openConnectors } from './connectors.svelte';
+  import { SIGNIN_BENEFITS, SKIP_LABEL } from './signin-providers';
+
+  type Props = {
+    welcome: Welcome;
+    name: string;
+    facts: Facts | null;
+    provider: string | null;
+    signedIn: boolean;
+    working: boolean;
+    onstart: (ask: SetupAsk) => void;
+    onlater: (ask: SetupAsk) => void;
+    onfinish: () => void;
+    onclose: () => void;
+    ontry: (goal: Goal, made: string | undefined) => void;
+    onconnect: (app: ConnectAction) => void;
+    onagent: () => void;
+    onsignin: () => void;
+  };
+
+  const LOOKING = "I'm looking at your project.";
+
+  let { welcome, name, facts, provider, signedIn, working, onstart, onlater, onfinish, onclose, ontry, onconnect, onagent, onsignin }: Props = $props();
+
+  let stage = $state(Stage.Goals);
+  let picked = $state<Goal[]>([]);
+  let wish = $state('');
+  let refused = $state<StepId[]>([]);
+  let watched = $state(false);
+  let signInOffered = $state(true);
+
+  const goals = $derived(facts ? goalsFor(facts) : []);
+  const steps = $derived(facts ? stepsFor(picked, facts, wish) : []);
+  const kept = $derived(steps.filter(({ id }) => !refused.includes(id)));
+  const missing = $derived(unfinishedLine(welcome.missing));
+  const ask = $derived<SetupAsk | null>(facts && { goals: $state.snapshot(picked), steps: $state.snapshot(kept), facts, wish });
+  const wishMissing = $derived(picked.includes(Goal.View) && wish.trim() === '');
+
+  $effect(() => {
+    if (welcome.phase === Phase.Working) {
+      watched = true;
+    }
+  });
+
+  const without = <T,>(list: T[], one: T): T[] => list.filter((each) => each !== one);
+
+  function toggle(goal: Goal) {
+    picked = picked.includes(goal) ? without(picked, goal) : [...picked, goal];
+  }
+
+  function keep(id: StepId) {
+    refused = refused.includes(id) ? without(refused, id) : [...refused, id];
+  }
+
+  function proceed() {
+    if (steps.length > 0) {
+      stage = Stage.Consent;
+      return;
+    }
+    start();
+  }
+
+  function start() {
+    watched = true;
+    ask && onstart(ask);
+  }
+
+  function skip() {
+    ask ? onlater(ask) : onclose();
+  }
+</script>
+
+{#snippet offers()}
+  {#each welcome.apps as app (app.toolkit)}
+    {@const card = cardOf(app, connectors.view)}
+    <p class="why">{app.why}.</p>
+    <ConnectCard {card} onact={() => (LINKS[card.link].act === Cta.Manage ? openConnectors() : onconnect({ label: app.label, toolkit: app.toolkit }))} ondetails={openConnectors} />
+  {/each}
+{/snippet}
+
+{#if welcome.phase === Phase.New}
+  <section class="welcome" data-testid="welcome" data-stage={stage} aria-label="Start with {name}">
+    {#if stage === Stage.Goals}
+      <p>{helloOf(name)}</p>
+      <p data-testid="welcome-found">{facts ? foundLine(facts) : LOOKING}</p>
+      <p class="question">{FIRST_QUESTION}</p>
+      <div class="options">
+        {#each goals as goal (goal)}
+          <button type="button" class="option" class:on={picked.includes(goal)} aria-pressed={picked.includes(goal)} data-testid="welcome-goal-{goal}" onclick={() => toggle(goal)}>
+            <span class="label">{GOALS[goal].label}</span>
+            <span class="detail">{GOALS[goal].detail}</span>
+          </button>
+        {/each}
+      </div>
+      {#if picked.includes(Goal.View)}
+        <input class="wish" type="text" placeholder="What should it show?" aria-label="What should it show?" data-testid="welcome-wish" bind:value={wish} />
+      {/if}
+      <div class="choices">
+        <button type="button" data-testid="welcome-skip" onclick={skip}>Not now</button>
+        <button type="button" class="allow" data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={proceed}>Continue</button>
+      </div>
+      <p class="hint">Pick one or more, or write to me below.</p>
+    {:else}
+      <p class="question">Shall I set it up?</p>
+      <ul class="steps">
+        {#each steps as step (step.id)}
+          <li>
+            <label data-testid="welcome-step-{step.id}">
+              <input type="checkbox" checked={!refused.includes(step.id)} onchange={() => keep(step.id)} />
+              <span class="label">{step.label}</span>
+              <span class="detail">Writes in <code>{step.folder}</code></span>
+            </label>
+          </li>
+        {/each}
+      </ul>
+      <p class="detail">I write only there. The code of your app stays as it is.{provider ? ` This runs on your own ${provider} plan.` : ''}</p>
+      {#if !provider}
+        <p data-testid="welcome-no-agent">I need a coding agent on this computer for this, such as Claude Code. You can keep editing by hand without one.</p>
+      {/if}
+      <div class="choices">
+        <button type="button" data-testid="welcome-back" onclick={() => (stage = Stage.Goals)}>Back</button>
+        <button type="button" data-testid="welcome-later" onclick={skip}>Later</button>
+        {#if provider}
+          <button type="button" class="allow" data-testid="welcome-go" disabled={kept.length === 0 && picked.length === 0} onclick={start}>Set it up</button>
+        {:else}
+          <button type="button" class="allow" data-testid="welcome-agent" onclick={onagent}>Get an agent</button>
+        {/if}
+      </div>
+    {/if}
+  </section>
+{:else if !working && watched && (welcome.phase === Phase.Ready || welcome.phase === Phase.Partial)}
+  <section class="welcome" data-testid="welcome-end" aria-label="Your turn">
+    {#if missing}
+      <p data-testid="welcome-missing">{missing}</p>
+      <div class="choices"><button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>Finish</button></div>
+    {/if}
+    <p class="question">Your turn</p>
+    {#each welcome.goals as goal (goal)}
+      {@const { step, tryText, tryLabel } = GOALS[goal]}
+      {#if step === null || welcome.made[step]}
+        <div class="try" data-testid="welcome-try-{goal}">
+          <p>{tryText}</p>
+          <button type="button" onclick={() => ontry(goal, step ? welcome.made[step] : undefined)}>{tryLabel}</button>
+        </div>
+      {/if}
+    {/each}
+    {#if welcome.apps.length > 0}
+      <p class="question">Apps I could use with you</p>
+      {@render offers()}
+    {/if}
+    {#if !signedIn && signInOffered}
+      <div class="try" data-testid="welcome-sign-in">
+        <p>{SIGNIN_BENEFITS}</p>
+        <div class="choices">
+          <button type="button" onclick={() => (signInOffered = false)}>{SKIP_LABEL}</button>
+          <button type="button" onclick={onsignin}>Sign in</button>
+        </div>
+      </div>
+    {/if}
+    <div class="choices"><button type="button" data-testid="welcome-close" onclick={onclose}>Done</button></div>
+  </section>
+{:else if !working && !watched && welcome.phase === Phase.Partial && missing}
+  <section class="welcome line" data-testid="welcome-unfinished" aria-label="Unfinished setup">
+    <p>{missing}</p>
+    <div class="choices">
+      <button type="button" data-testid="welcome-dismiss" onclick={onclose}>No thanks</button>
+      <button type="button" class="allow" data-testid="welcome-finish" onclick={onfinish}>Finish</button>
+    </div>
+  </section>
+{/if}
+
+<style>
+  .welcome {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    line-height: 1.5;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .question {
+    font-weight: 600;
+  }
+
+  .options,
+  .steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .option,
+  .steps label {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-md);
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .steps label {
+    grid-template-columns: auto 1fr;
+    column-gap: 8px;
+  }
+
+  .steps label .detail {
+    grid-column: 2;
+  }
+
+  .option:hover,
+  .steps label:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .option.on {
+    border-color: var(--ui-accent);
+    background: color-mix(in srgb, var(--ui-accent) 14%, transparent);
+  }
+
+  .steps input {
+    margin: 3px 0 0;
+    accent-color: var(--ui-accent);
+  }
+
+  .label {
+    font-weight: 500;
+  }
+
+  .detail,
+  .hint,
+  .why {
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+  }
+
+  code {
+    font-family: var(--ui-mono, ui-monospace, monospace);
+    overflow-wrap: anywhere;
+  }
+
+  .wish {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+
+  .choices button,
+  .try > button {
+    height: var(--ui-hit);
+    padding: 0 12px;
+    border: 1px solid var(--ui-field-border);
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .choices button:hover,
+  .try > button:hover {
+    background: var(--ui-input-hover);
+  }
+
+  .choices button.allow {
+    border-color: transparent;
+    background: var(--ui-accent);
+    color: var(--ui-accent-ink);
+  }
+
+  .choices button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .try {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-input);
+  }
+
+  .try .choices {
+    align-self: flex-end;
+  }
+</style>

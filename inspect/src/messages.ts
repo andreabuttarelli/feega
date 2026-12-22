@@ -7,6 +7,8 @@ import type { AgentDef } from './agents/agent-def';
 import type { AgentState } from './agents/agent-state';
 import type { FoundView } from './agents/agent-import/found';
 import type { AgentPoint } from './agents/agent-point';
+import type { Welcome } from './welcome/welcome';
+import type { SetupAsk } from './host/welcome-host';
 import type { CanvasShotAsk } from './agents/canvas-shot';
 import type { SessionView } from './host/git-session/view';
 import type { EditConfirm, EditDestination, EditEnding, EditView } from './host/edit-destination/destination';
@@ -487,6 +489,10 @@ export enum ToHost {
   ProfileAnswer = 'profile-answer',
   ProfileSkip = 'profile-skip',
   TeamInvite = 'team-invite',
+  WelcomeStart = 'welcome-start',
+  WelcomeLater = 'welcome-later',
+  WelcomeFinish = 'welcome-finish',
+  WelcomeClose = 'welcome-close',
   OnboardingDone = 'onboarding-done',
   OnboardingStep = 'onboarding-step',
   Support = 'support',
@@ -1000,6 +1006,7 @@ export enum ToView {
   Profile = 'profile',
   TeamInvited = 'team-invited',
   Onboarding = 'onboarding',
+  Welcome = 'welcome',
   StarPrompt = 'star-prompt',
   Support = 'support',
   Agents = 'agents',
@@ -1280,6 +1287,10 @@ export type HostMessage =
   | ({ kind: ToHost.ProfileAnswer } & AnswerInput)
   | { kind: ToHost.ProfileSkip }
   | { kind: ToHost.TeamInvite; emails: string; role: string }
+  | { kind: ToHost.WelcomeStart; ask: SetupAsk }
+  | { kind: ToHost.WelcomeLater; ask: SetupAsk }
+  | { kind: ToHost.WelcomeFinish }
+  | { kind: ToHost.WelcomeClose }
   | { kind: ToHost.OnboardingDone; outcome: OnboardingOutcome }
   | { kind: ToHost.OnboardingStep; step: OnboardingStep }
   | { kind: ToHost.Support; item: SupportItem; by?: OpensIn }
@@ -1551,6 +1562,7 @@ export type ViewMessage =
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
   | { kind: ToView.Onboarding; state: Onboarding }
+  | { kind: ToView.Welcome; welcome: Welcome }
   | { kind: ToView.StarPrompt; allowed: boolean }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }

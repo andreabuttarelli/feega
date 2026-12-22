@@ -16,7 +16,8 @@ import { PushKind, type PushEvent } from '../../../../packages/share-protocol/sr
 import { AgentErrorClass, agentErrorClass, agentErrorText } from './agent-error';
 import { DEFAULT_EXPIRY_MS, approvalKey, approvalRow, waitText, type ApprovalRow } from '../governance/approvals';
 import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
-import { isPolicy, type Policy, type Stance } from './permission-policy';
+import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
+import { DENIED_TOOLS } from '../governance/confined';
 import { AgentEventKind, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
 import { createHash, randomUUID } from 'node:crypto';
@@ -123,9 +124,9 @@ export type ChatArchive = { save: (meta: ChatMeta, items: Item[]) => Promise<voi
 
 export type ChatStore = { load: () => ChatRecord[]; save: (records: ChatRecord[]) => void };
 
-type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean };
+type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; opening: boolean; watch: TurnWatch | null; settling: Promise<void>; turn: Turn | null; quiet: boolean; waiters: (() => void)[]; line: Promise<unknown>; idle: ReturnType<typeof setTimeout> | null; afterTurn: (() => void) | null; queue: Queued[]; draining: boolean; writing: Writing; interrupting: boolean; interrupted: boolean; refused: boolean; stepping: boolean; confined: boolean };
 
-const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false });
+const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: false });
 
 export type AiChatDeps = {
   root: () => string;
@@ -548,6 +549,12 @@ export function aiChat(deps: AiChatDeps) {
     }
   };
 
+  function stanceOf(chat: Chat): Stance {
+    const stance = deps.policy.stance?.(chat.record.agent) ?? deps.policy.get();
+
+    return chat.confined ? { ...rulesOf(stance), confined: true } : stance;
+  }
+
   async function connect(chat: Chat): Promise<boolean> {
     const { record } = chat;
     const agent = acpAgents(deps.env()).find((a) => a.id === record.agent);
@@ -568,7 +575,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), files: files(chat, () => agent.label, () => chat.watch), policy: () => deps.policy.stance?.(record.agent) ?? deps.policy.get(), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
+      const session = await deps.open(agent.adapter ? deps.adapters.launch(agent.id) : launchOf(agent.id)!, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {
@@ -1154,6 +1161,38 @@ export function aiChat(deps: AiChatDeps) {
     return { ok: true };
   }
 
+  function unplug(chat: Chat) {
+    unrest(chat);
+    chat.live?.close();
+    chat.live = null;
+  }
+
+  async function setup(slug: string, text: string): Promise<Outcome> {
+    load();
+    const agents = await deps.agents();
+    const def = agents.find((each) => each.slug === slug);
+    if (!def) {
+      return { error: `No agent ${slug}.` };
+    }
+    const chat = latestOf(slug) ?? quiet(def, agents);
+    await untilIdle(chat);
+    unplug(chat);
+    chat.confined = true;
+    chat.draining = true;
+    try {
+      const outcome = await turnIn(chat, { text, context: null, images: [], by: { origin: MessageOrigin.Feega } }).finally(() => {
+        chat.confined = false;
+        unplug(chat);
+        state(chat);
+      });
+      await drain(chat);
+
+      return outcome;
+    } finally {
+      chat.draining = false;
+    }
+  }
+
   const delegatedBy = (id: string): number => [...delegating].filter((child) => chats.get(child)?.record.parent === id).length;
 
   async function isolate(chat: Chat, task: string) {
@@ -1572,6 +1611,7 @@ export function aiChat(deps: AiChatDeps) {
     delegate,
     nameOf,
     task,
+    setup,
     announce,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,

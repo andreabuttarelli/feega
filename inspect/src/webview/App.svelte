@@ -192,6 +192,8 @@
   import OnboardingDialog from './Onboarding.svelte';
   import OnboardingFlow from './OnboardingFlow.svelte';
   import ProfileAsk from './ProfileAsk.svelte';
+  import WelcomeCard from './WelcomeCard.svelte';
+  import { FRESH, GOALS, Goal, Phase as WelcomePhase, Place as WelcomePlace, type Facts, type Welcome } from '../welcome/welcome';
   import AgentTour from './AgentTour.svelte';
   import { TASKS, taskTextOf } from './onboarding-tasks';
   import StarPrompt from './StarPrompt.svelte';
@@ -1420,6 +1422,8 @@ import { canvasSurface } from './canvas-surface';
   let profileView = $state<ProfileView | null>(null);
   let teamInvited = $state<InviteResult[] | null>(null);
   let onboarding = $state(Onboarding.Seen);
+  let welcome = $state.raw<Welcome>({ ...FRESH, phase: WelcomePhase.Closed });
+  let welcomed = $state(false);
   function accountAction(kind: ToHost.SignIn | ToHost.CancelSignIn | ToHost.SignOut) {
     const route = accountRouteOf(account);
     if (route.via === AccountVia.Web) {
@@ -1560,6 +1564,43 @@ import { canvasSurface } from './canvas-surface';
     fixesHeld = false;
     openDesigner();
   }
+
+  const FACTS_WAIT_MS = 1500;
+  let factsDue = $state(false);
+
+  const welcomeFacts = $derived.by<Facts | null>(() => {
+    if (listedPages.length === 0 && !factsDue) {
+      return null;
+    }
+
+    return { framework: frameworkName(serverInfo?.framework) || null, pages: listedPages.filter((page) => !page.dynamic).map((page) => page.route), components: welcome.components, colours: palette.tokens.map(({ name, value }) => `${name} ${value}`), fonts: palette.fonts, dataFiles: welcome.dataFiles, running: server === ServerState.Running };
+  });
+  const providerLabel = $derived(ai.agents.find((agent) => agent.installed)?.label ?? null);
+
+  function heardWelcome(next: Welcome) {
+    const first = welcome.phase !== next.phase && next.phase === WelcomePhase.New;
+    welcomed ||= welcome.phase !== WelcomePhase.Closed && next.phase === WelcomePhase.Closed;
+    welcome = next;
+    fixesHeld = next.phase === WelcomePhase.New || next.phase === WelcomePhase.Working;
+    first && setTimeout(() => (factsDue = true), FACTS_WAIT_MS);
+  }
+
+  let greeted = false;
+  $effect(() => {
+    const lead = roster.defs.find((def) => def.slug === QUICK_ASK_SLUG);
+    if (greeted || welcome.phase !== WelcomePhase.New || !prefsHeard || !lead) {
+      return;
+    }
+    greeted = true;
+    untrack(() => wins.open(lead));
+  });
+
+  const PLACES: Record<WelcomePlace, (made: string | undefined) => void> = {
+    [WelcomePlace.Design]: () => pickSwitch(SwitchMode.Design),
+    [WelcomePlace.Flows]: () => (openBoard(null), pickSwitch(SwitchMode.Flows)),
+    [WelcomePlace.Board]: (made) => (pickSwitch(SwitchMode.Flows), openBoard(made ?? null)),
+    [WelcomePlace.Data]: (made) => (pickSwitch(SwitchMode.Data), made && pickData({ kind: DataKind.Dashboard, id: made }))
+  };
 
   function heardOnboarding(state: Onboarding) {
     onboarding = state;
@@ -3200,6 +3241,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.FlowsCache]: (m) => adoptCache(sessionSnaps, m.entries) > 0 && flowsCacheStamp++,
     [ToView.Comments]: (m) => (cloud = { enabled: m.enabled, comments: m.comments, review: m.review ?? cloud.review, error: m.error ?? '' }),
     [ToView.Onboarding]: (m) => heardOnboarding(m.state),
+    [ToView.Welcome]: (m) => heardWelcome(m.welcome),
     [ToView.BoardsReply]: (m) => heardBoards(m.id, m),
     [ToView.BoardsChanged]: () => boardsChanged(),
     [ToView.BoardOpen]: (m) => openBoard(m.board, m.item),
@@ -5619,7 +5661,11 @@ import { canvasSurface } from './canvas-surface';
   {/if}
 </main>
 <div class="win-gap" style:width="{wins.insets.right}px" aria-hidden="true"></div>
-<ChatWindows windows={wins} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+{#snippet opening()}
+  <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} provider={providerLabel} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={(ask) => toHost({ kind: ToHost.WelcomeStart, ask })} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} onconnect={(app) => toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit })} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} />
+  <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
+{/snippet}
+<ChatWindows windows={wins} {opening} greeting={welcome.phase === WelcomePhase.New} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
 <WorktreeFrame oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} entered={worktreeEntered} onback={() => toHost({ kind: ToHost.AgentRunLeave })} />
 </div>
 
@@ -5694,8 +5740,7 @@ import { canvasSurface } from './canvas-surface';
 {#if onboarding === Onboarding.Pending}
   <OnboardingFlow {account} facts={onboardingFacts} report={settledReport.value} plan={onboardingPlan} provider={hasProvider} suspended={reopened} target={designerAvatar} onsignin={() => toHost({ kind: ToHost.SignIn })} oncancel={() => toHost({ kind: ToHost.CancelSignIn })} oncontinue={startTeam} onsuggest={approveFixes} ondesign={startDesignPass} oninstall={() => (reopened = true)} onstep={heardStep} ondone={finishOnboarding} />
 {/if}
-<AgentImportAsk found={agentImport.found} asked={agentImport.asked} blocked={onboarding === Onboarding.Pending || reopened || (shown === ViewKind.PagesCanvas && !!boardOf(boards.open)) || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
-<ProfileAsk view={onboarding === Onboarding.Pending || reopened ? null : profileView} edited={changes.length > 0} editing={editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
+<AgentImportAsk found={agentImport.found} asked={agentImport.asked} blocked={welcome.phase !== WelcomePhase.Closed || reopened || (shown === ViewKind.PagesCanvas && !!boardOf(boards.open)) || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
 {#if touring}
   <AgentTour ondismiss={() => (touring = false)} />
 {/if}

@@ -1,0 +1,159 @@
+import { Onboarding } from '../messages';
+import type { AppClue } from '../welcome/app-clues';
+import { TALK_BRIEF, setupBrief } from '../welcome/brief';
+import { FRESH, GOALS, Phase, StepId, type Component, type Facts, type Goal, type Missing, type Step, type Welcome } from '../welcome/welcome';
+import type { OnboardingStore } from './onboarding';
+
+export type Inventory = { flows: string[]; boards: string[]; views: string[] };
+
+export type SavedWelcome = Pick<Welcome, 'phase' | 'goals' | 'steps' | 'wish' | 'facts'> & { before: Inventory };
+
+export type SetupAsk = { goals: Goal[]; steps: Step[]; facts: Facts; wish: string };
+
+export type WelcomeDeps = {
+  onboarding: OnboardingStore;
+  store: { load: () => SavedWelcome | undefined; save: (saved: SavedWelcome) => unknown };
+  inventory: () => Promise<Inventory>;
+  clues: () => Promise<AppClue[]>;
+  dataFiles: () => Promise<string[]>;
+  components: () => Promise<Component[]>;
+  setup: (text: string) => Promise<{ reply: string } | { error: string }>;
+  exchange: (typed: string, reply: string) => Promise<unknown>;
+  shown: (welcome: Welcome) => unknown;
+};
+
+const EMPTY: Inventory = { flows: [], boards: [], views: [] };
+
+const CLOSED: Welcome = { ...FRESH, phase: Phase.Closed };
+
+const STARTED = 'On it. You can keep working while I do this.';
+const NOTHING_TO_WRITE = 'Nothing to set up for that. Your turn.';
+const LATER_ASKED = 'Later';
+const LATER_REPLY = 'Okay. Nothing was written. Ask me when you want it.';
+const FINISH_ASKED = 'Finish the setup';
+
+const HOLDER: Record<StepId, keyof Inventory> = { [StepId.Flows]: 'flows', [StepId.Board]: 'boards', [StepId.Data]: 'views', [StepId.View]: 'views' };
+
+type Outcome = { missing: Missing; made: Welcome['made'] };
+
+export function outcomeOf(steps: Step[], before: Inventory, now: Inventory): Outcome {
+  const left: Inventory = { flows: [], boards: [], views: [] };
+  (Object.keys(left) as (keyof Inventory)[]).forEach((holder) => (left[holder] = now[holder].filter((id) => !before[holder].includes(id))));
+
+  return steps.reduce<Outcome>(
+    ({ missing, made }, { id, count }) => {
+      const taken = left[HOLDER[id]].splice(0, Math.max(count, 1));
+      const short = Math.max(count - taken.length, 0);
+
+      return { missing: { ...missing, ...(short && { [id]: short }) }, made: { ...made, ...(taken[0] && { [id]: taken[0] }) } };
+    },
+    { missing: {}, made: {} }
+  );
+}
+
+const typedOf = ({ goals, wish }: SetupAsk): string => [...goals.map((goal) => GOALS[goal].label), ...(wish.trim() ? [wish.trim()] : [])].join('. ');
+
+export function welcomeHost(deps: WelcomeDeps) {
+  let working = false;
+  let current: Welcome = CLOSED;
+
+  const show = (next: Welcome) => ((current = next), deps.shown(next));
+
+  async function found(saved: SavedWelcome): Promise<Welcome> {
+    return { ...FRESH, ...saved, ...outcomeOf(saved.steps, saved.before, await deps.inventory()) };
+  }
+
+  async function reopened(saved: SavedWelcome): Promise<Welcome> {
+    const welcome = await found(saved);
+    const unfinished = Object.keys(welcome.missing).length > 0;
+
+    return saved.phase !== Phase.Closed && unfinished ? { ...welcome, phase: Phase.Partial } : CLOSED;
+  }
+
+  async function open(): Promise<void> {
+    if (working) {
+      await show(current);
+      return;
+    }
+    const saved = deps.store.load();
+    if (saved) {
+      await show(await reopened(saved));
+      return;
+    }
+    if ((await deps.onboarding.read()) === Onboarding.Seen) {
+      await show(CLOSED);
+      return;
+    }
+    await show(FRESH);
+    const [apps, dataFiles, components] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => [])]);
+    current.phase === Phase.New && (await show({ ...FRESH, apps, dataFiles, components }));
+  }
+
+  async function run(ask: SetupAsk, before: Inventory): Promise<void> {
+    const kept = { goals: ask.goals, steps: ask.steps, wish: ask.wish, facts: ask.facts, before };
+    const apps = current.apps;
+    working = true;
+    try {
+      deps.store.save({ ...kept, phase: Phase.Working });
+      await show({ ...FRESH, ...kept, apps, phase: Phase.Working });
+      const outcome = await deps.setup(setupBrief(ask.steps, ask.facts, ask.wish));
+      const result = await found({ ...kept, phase: Phase.Working });
+      const phase = Object.keys(result.missing).length ? Phase.Partial : Phase.Ready;
+      deps.store.save({ ...kept, phase });
+      await show({ ...result, apps, phase, ...('error' in outcome && { error: outcome.error }) });
+    } finally {
+      working = false;
+    }
+  }
+
+  async function start(ask: SetupAsk): Promise<void> {
+    if (working) {
+      return;
+    }
+    await deps.onboarding.markSeen();
+    if (ask.steps.length === 0) {
+      deps.store.save({ phase: Phase.Ready, goals: ask.goals, steps: [], wish: '', facts: ask.facts, before: EMPTY });
+      await deps.exchange(typedOf(ask), NOTHING_TO_WRITE);
+      await show({ ...FRESH, apps: current.apps, goals: ask.goals, phase: Phase.Ready });
+      return;
+    }
+    await deps.exchange(typedOf(ask), STARTED);
+    await run(ask, await deps.inventory());
+  }
+
+  async function later(ask: SetupAsk): Promise<void> {
+    await deps.onboarding.markSeen();
+    deps.store.save({ phase: Phase.Later, goals: ask.goals, steps: ask.steps, wish: ask.wish, facts: ask.facts, before: await deps.inventory() });
+    ask.goals.length > 0 && (await deps.exchange(LATER_ASKED, LATER_REPLY));
+    await show(CLOSED);
+  }
+
+  async function finish(): Promise<void> {
+    const saved = deps.store.load();
+    if (!saved?.facts || working) {
+      return;
+    }
+    const { missing } = await found(saved);
+    const steps = saved.steps.flatMap((step) => (missing[step.id] ? [{ ...step, count: missing[step.id]! }] : []));
+    await deps.exchange(FINISH_ASKED, STARTED);
+    await run({ goals: saved.goals, steps, facts: saved.facts, wish: saved.wish }, await deps.inventory());
+  }
+
+  async function close(): Promise<void> {
+    const saved = deps.store.load();
+    await deps.onboarding.markSeen();
+    deps.store.save({ goals: [], steps: [], wish: '', facts: null, before: EMPTY, ...saved, phase: Phase.Closed });
+    await show(CLOSED);
+  }
+
+  async function talked(): Promise<string | undefined> {
+    if (current.phase !== Phase.New) {
+      return undefined;
+    }
+    await close();
+
+    return TALK_BRIEF;
+  }
+
+  return { open, start, later, finish, close, talked, phase: () => current.phase };
+}

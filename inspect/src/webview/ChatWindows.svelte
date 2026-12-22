@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, type ComponentProps } from 'svelte';
-  import type { AgentDef } from '../agents/agent-def';
+  import { QUICK_ASK_SLUG, type AgentDef } from '../agents/agent-def';
   import type { ChatRow } from '../messages';
   import type { Unread } from './agent-status';
   import { PreviewState, ToHost } from '../messages';
@@ -12,7 +12,7 @@
   import ExpandedChats from './ExpandedChats.svelte';
   import { Side, dockedRect, type Rect } from './window-geometry';
 
-  type Shared = Pick<ComponentProps<typeof ChatWindow>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect'>;
+  type Shared = Pick<ComponentProps<typeof ChatWindow>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting'>;
   type Props = Shared & { settingsSlug: string | null; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: ComponentProps<typeof ChatWindow>['cloud']; onundo?: (id: string) => void; windows: ReturnType<typeof chatWindows>; defs: AgentDef[]; chats: ChatRow[]; unread: Unread; preview: string; area: Rect };
 
   const FALLBACK_RAIL_PX = 44;
@@ -84,6 +84,8 @@
         cloud={windows.front === one.slug ? cloud : null}
         {onundo}
         {...shared}
+        opening={one.slug === QUICK_ASK_SLUG ? shared.opening : undefined}
+        greeting={one.slug === QUICK_ASK_SLUG && shared.greeting}
         context={windows.front === one.slug ? shared.context : null}
       />
     {/if}

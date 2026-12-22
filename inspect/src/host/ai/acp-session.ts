@@ -303,7 +303,9 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
 
   const directoriesOf = () => (takesDirectories && deps.directories.length ? { additionalDirectories: deps.directories } : {});
 
-  const newSession = () => connection.agent.request(methods.agent.session.new, { cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf() });
+  const limits = deps.denied?.length ? { _meta: { claudeCode: { options: { disallowedTools: deps.denied } } } } : {};
+
+  const newSession = () => connection.agent.request(methods.agent.session.new, { cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf(), ...limits });
 
   const signedIn = async () => {
     for (const method of hello.authMethods ?? []) {
@@ -326,7 +328,7 @@ export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<Ag
   const loaded = async (id: string) => {
     replaying = true;
     try {
-      const response = await connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf() });
+      const response = await connection.agent.request(methods.agent.session.load, { sessionId: id, cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf(), ...limits });
       return { sessionId: id, modes: response.modes, configOptions: response.configOptions, models: (response as { models?: SessionModels }).models };
     } catch {
       return null;

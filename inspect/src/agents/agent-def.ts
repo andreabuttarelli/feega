@@ -25,6 +25,15 @@ export const DEFAULT_AGENTS: AgentDef[] = [
   { slug: 'growth', name: 'Growth', role: 'Works on real analytics data', provider: DEFAULT_PROVIDER, instructions: 'Read the real analytics of the project before proposing anything, through the connected apps (Google Analytics, PostHog): find their tools with feega_app_tools find and run them with feega_app_tools run. When none is connected, ask the user to connect one from Connectors. Say which page loses visitors and why, and propose the smallest change to test. Never guess numbers.' }
 ];
 
+export enum Team {
+  Solo = 'solo',
+  Classic = 'classic'
+}
+
+export const LEAD: AgentDef = { slug: QUICK_ASK_SLUG, name: 'Feego', role: 'CTO', provider: DEFAULT_PROVIDER, instructions: 'You are the one agent of this project and look after all of it: UI, UX, copy, accessibility, code, speed, flows, boards, data and what search engines read. Work only on what the user asks or approves. Follow the design system of the project. Never invent claims or numbers.' };
+
+export const TEAMS: Record<Team, AgentDef[]> = { [Team.Solo]: [LEAD], [Team.Classic]: DEFAULT_AGENTS };
+
 export const LEGACY_SEED: AgentDef = { slug: 'ui-polisher', name: 'UI Polisher', role: 'Makes the interface tidy and consistent', provider: DEFAULT_PROVIDER, instructions: 'Fix spacing, alignment, sizes and colours so the page follows its own design system. Change only what was asked and keep the diff small.' };
 
 export const LEGACY_SEEDS: AgentDef[] = [
