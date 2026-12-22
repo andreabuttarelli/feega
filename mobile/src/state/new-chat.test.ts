@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AgentState } from '../transport/types';
-import { SEARCH_FROM_CHOICES, choicesOf, remembered, searchable } from './new-chat';
+import { SEARCH_FROM_CHOICES, choicesOf, remembered, searchable, suggested } from './new-chat';
 
 const team = (slug: string, state: AgentState = AgentState.Active, provider = 'claude') => ({ slug, name: slug.toUpperCase(), role: 'role', provider, state });
 const provider = (id: string, installed = true) => ({ id, label: id, installed, install: `npm i ${id}` });
@@ -51,5 +51,32 @@ describe('who a new chat can start with', () => {
     expect(remembered(choices, 'provider:claude')?.id).toBe('provider:claude');
     expect(remembered(choices, 'team:gone')).toBeNull();
     expect(remembered(choices, null)).toBeNull();
+  });
+
+  it('lists providers in the desktop order, Claude first', () => {
+    const choices = choicesOf([], [provider('gemini'), provider('codex'), provider('claude')], '');
+
+    expect(choices.map((choice) => choice.id)).toEqual(['provider:claude', 'provider:codex', 'provider:gemini']);
+  });
+});
+
+describe('who is suggested first', () => {
+  const choices = () => choicesOf([team('designer'), team('dev')], [provider('claude'), provider('gemini')], '');
+  const chat = (slug: string | undefined, agent: string, updatedAt: number) => ({ slug, agent, updatedAt });
+
+  it('is the agent used last', () => {
+    expect(suggested(choices(), [chat(undefined, 'gemini', 1), chat('dev', 'claude', 2)])?.id).toBe('team:dev');
+  });
+
+  it('is the team lead when nothing was used', () => {
+    expect(suggested(choices(), [])?.id).toBe('team:designer');
+  });
+
+  it('skips a last used agent that cannot start any more', () => {
+    expect(suggested(choices(), [chat('gone', 'claude', 5)])?.id).toBe('team:designer');
+  });
+
+  it('is the first provider when there is no team', () => {
+    expect(suggested(choicesOf([], [provider('gemini'), provider('claude')], ''), [])?.id).toBe('provider:claude');
   });
 });

@@ -56,7 +56,7 @@ export function AgentsSheet({ onClose }: Props) {
                     {state === AgentState.Active ? <Eye size={20} color={color.text2} /> : <EyeOff size={20} color={color.text3} />}
                   </Pressable>
                   <Pressable style={styles.tap} onPress={() => toggle(agent, Toggle.Power)} accessibilityRole="button" accessibilityLabel={`${state === AgentState.Off ? 'Turn on' : 'Turn off'} ${agent.name}`}>
-                    <Power size={20} color={state === AgentState.Off ? color.text3 : color.online} />
+                    <Power size={20} color={state === AgentState.Off ? color.text : color.text3} />
                   </Pressable>
                 </View>
                 {ask ? (
@@ -81,8 +81,8 @@ export function AgentsSheet({ onClose }: Props) {
 const styles = StyleSheet.create({
   search: { height: TAP, paddingHorizontal: space.s3, borderRadius: radius.group, backgroundColor: color.panel, color: color.text, fontFamily: face.body, fontSize: font.body },
   note: { color: color.text3, fontFamily: face.body, fontSize: font.sub, paddingVertical: space.s3 },
-  group: { gap: space.s2 },
-  card: { borderRadius: radius.group, backgroundColor: color.tile },
+  group: { gap: 0 },
+  card: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.divider },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + 12, paddingLeft: space.s3, paddingRight: space.s1 },
   off: { opacity: 0.55 },
   text: { flex: 1, gap: 2 },

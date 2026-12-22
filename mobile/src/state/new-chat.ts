@@ -20,8 +20,29 @@ const matches = (query: string, choice: Choice): boolean => {
   return needle === '' || `${choice.name} ${choice.note}`.toLowerCase().includes(needle);
 };
 
+const PROVIDER_ORDER = ['claude', 'codex', 'opencode', 'gemini', 'antigravity', 'cursor', 'copilot', 'kimi'];
+
+const rankOf = (provider: Provider): number => {
+  const rank = PROVIDER_ORDER.indexOf(provider.id);
+
+  return rank === -1 ? PROVIDER_ORDER.length : rank;
+};
+
+const inOrder = (providers: Provider[]): Provider[] => [...providers].sort((a, b) => rankOf(a) - rankOf(b));
+
 export const choicesOf = (team: TeamAgent[], providers: Provider[], query: string): Choice[] =>
-  [...team.filter((agent) => stateOf(agent) !== AgentState.Off).map(teamChoice), ...providers.filter((provider) => provider.installed).map(providerChoice)].filter((choice) => matches(query, choice));
+  [...team.filter((agent) => stateOf(agent) !== AgentState.Off).map(teamChoice), ...inOrder(providers.filter((provider) => provider.installed)).map(providerChoice)].filter((choice) => matches(query, choice));
+
+type Used = { slug?: string | null; agent: string; updatedAt: number };
+
+const idOf = (chat: Used): string => (chat.slug ? `${ChoiceKind.Team}:${chat.slug}` : `${ChoiceKind.Provider}:${chat.agent}`);
+
+export const suggested = (choices: Choice[], chats: Used[]): Choice | null => {
+  const latest = [...chats].sort((a, b) => b.updatedAt - a.updatedAt).map(idOf);
+  const last = latest.map((id) => choices.find((choice) => choice.id === id)).find((choice) => choice);
+
+  return last ?? choices[0] ?? null;
+};
 
 export const searchable = (count: number): boolean => count > SEARCH_FROM_CHOICES;
 

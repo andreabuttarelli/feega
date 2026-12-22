@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { ChoiceKind, choicesOf, searchable, type Choice } from '../state/new-chat';
+import { ChoiceKind, choicesOf, searchable, suggested, type Choice } from '../state/new-chat';
 import { color, face, font, radius, space } from '../theme';
 import { Avatar } from './Avatar';
 import { Button, ButtonLook } from './Button';
 import { Sheet, SheetSize } from './Sheet';
 import { SheetLabel, SheetRow, TAP } from './SheetRow';
-import { useRoster } from './use-crew';
+import { useRoster, useThreads } from './use-crew';
 
 type Props = { selected: string | null; onPick: (choice: Choice) => void; onManage: () => void; onClose: () => void };
 
@@ -14,14 +14,16 @@ const NOTE: Record<ChoiceKind, string> = { [ChoiceKind.Team]: '', [ChoiceKind.Pr
 
 export function NewChatSheet({ selected, onPick, onManage, onClose }: Props) {
   const { roster, ready, failed } = useRoster();
+  const chats = useThreads();
   const [query, setQuery] = useState('');
   const everyone = choicesOf(roster.team, roster.providers, '');
   const shown = choicesOf(roster.team, roster.providers, query);
+  const first = selected ?? suggested(everyone, chats)?.id ?? null;
   const team = shown.filter((choice) => choice.kind === ChoiceKind.Team);
   const providers = shown.filter((choice) => choice.kind === ChoiceKind.Provider);
 
   const rowOf = (choice: Choice) => (
-    <SheetRow key={choice.id} title={choice.name} note={choice.note || NOTE[choice.kind]} selected={choice.id === selected} lead={<Avatar name={choice.seed} size={36} />} onPress={() => onPick(choice)} />
+    <SheetRow key={choice.id} title={choice.name} note={choice.note || NOTE[choice.kind]} selected={choice.id === first} lead={<Avatar name={choice.seed} size={36} />} onPress={() => onPick(choice)} />
   );
 
   return (
