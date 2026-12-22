@@ -297,6 +297,7 @@ import { canvasSurface } from './canvas-surface';
   import { parseBoardsAt } from './board-resume';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
+  import { ExportEnd, exportPicture, framePicture } from './frame-export';
   import { boardSummaryOf, frameShotUrlOf, insideTarget, textDeviceOf } from './board-frame';
   import { blankComponent, serializeComponent } from '../../../packages/boards/src/component';
   import { componentView, specOf as componentSpecOf } from './board-component.svelte';
@@ -4667,15 +4668,17 @@ import { canvasSurface } from './canvas-surface';
 
   async function frameImage(item: Item, scale: number): Promise<string | null> {
     const page = boards.open ? frameShotUrlOf(url || null, boards.open, item) : null;
-    const real = page ? await desktopShell?.capturePage?.({ url: page, width: item.w, height: item.h, scale }).catch(() => null) : null;
-    if (real) {
-      return real;
-    }
-    shotFrame = item.id;
-    const png = await bridge.capture(null, 0, { selector: COMPONENT_ROOT, fit: exportScaleFit(item, scale) });
-    shotFrame = null;
+    const capture = desktopShell?.capturePage;
+    const desktop = page && capture ? () => capture({ url: page, width: item.w, height: item.h, scale }) : null;
 
-    return png;
+    return framePicture(desktop, async () => {
+      shotFrame = item.id;
+      try {
+        return await bridge.capture(null, 0, { selector: COMPONENT_ROOT, fit: exportScaleFit(item, scale) });
+      } finally {
+        shotFrame = null;
+      }
+    });
   }
 
   const frameShotOf = (item: Item) => (item.kind === ItemKind.View ? viewImage(item) : frameImage(item, 1));
@@ -4693,9 +4696,26 @@ import { canvasSurface } from './canvas-surface';
 
   async function exportFrame(id: string, scale: number) {
     const item = boardOf(boards.open)?.items.find((one) => one.id === id);
-    const png = item && boards.open ? await frameImage(item, scale) : null;
-    const file = png && boards.open ? await saveExport(boards.open, id, scale, png) : null;
-    showToast(file ? `Exported ${file}` : 'The export failed');
+    const board = boards.open;
+    if (!item || !board || boards.exporting) {
+      return;
+    }
+    boards.exporting = id;
+    const save = desktopShell?.savePng;
+    const done = await exportPicture({
+      name: `${id}@${scale}x.png`,
+      picture: () => frameImage(item, scale),
+      keep: async (png) => saveExport(board, id, scale, png, !save),
+      choose: save ? (name, png) => save({ name, png }) : null
+    });
+    boards.exporting = null;
+    if (done.end === ExportEnd.Failed) {
+      showToast(done.reason);
+    }
+    if (done.end === ExportEnd.Saved) {
+      const reveal = done.revealable ? desktopShell?.reveal : undefined;
+      showToast(`Saved ${done.file}`, reveal ? { label: 'Show in folder', run: () => reveal(done.file) } : null);
+    }
   }
 
   function pickedInCanvas(pick: Pick | null, card: string | null) {

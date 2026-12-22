@@ -77,35 +77,45 @@ const dressed = (messages: object[]) => `(async () => { ${JSON.stringify(message
 
 const whole = (value: unknown, max: number): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max;
 
+const ceiled = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? Math.ceil(value) : Number.NaN);
+
 export function pageShotAskOf(raw: unknown): PageShotAsk | null {
   const ask = raw as Partial<PageShotAsk> | null;
-  if (typeof ask?.url !== 'string' || !whole(ask.width, MAX_EDGE_PX) || !whole(ask.height, MAX_EDGE_PX) || !whole(ask.scale, MAX_SCALE)) {
+  const width = ceiled(ask?.width);
+  const height = ceiled(ask?.height);
+  if (typeof ask?.url !== 'string' || !whole(width, MAX_EDGE_PX) || !whole(height, MAX_EDGE_PX) || !whole(ask.scale, MAX_SCALE)) {
     return null;
   }
   try {
     const url = new URL(ask.url);
 
-    return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname) ? { url: url.toString(), width: ask.width, height: ask.height, scale: ask.scale } : null;
+    return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname) ? { url: url.toString(), width, height, scale: ask.scale } : null;
   } catch {
     return null;
   }
 }
 
-export async function pageShot({ url, width, height, scale }: PageShotAsk): Promise<string | null> {
-  const window = new BrowserWindow({ show: false, width, height, useContentSize: true, frame: false, transparent: true, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
-  try {
-    await window.loadURL(url);
-  process.env.FEEGA_SNAP_DEBUG && console.error('done', 'await window.loadURL(url);');
-    const contents = window.webContents;
-    contents.debugger.attach(CDP_VERSION);
-    await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
-    await contents.debugger.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
-    await contents.executeJavaScript(SETTLED);
-    const shot = await contents.debugger.sendCommand('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 }, captureBeyondViewport: false });
+async function frameShot(window: BrowserWindow, { url, width, height, scale }: PageShotAsk): Promise<string | null> {
+  const contents = window.webContents;
+  await window.loadURL(url);
+  contents.debugger.attach(CDP_VERSION);
+  await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+  await contents.debugger.sendCommand('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+  await contents.executeJavaScript(SETTLED);
+  const shot = await contents.debugger.sendCommand('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 }, captureBeyondViewport: false });
 
-    return typeof shot?.data === 'string' ? shot.data : null;
-  } catch {
-    return null;
+  return typeof shot?.data === 'string' ? shot.data : null;
+}
+
+const logged = (error: unknown): null => (console.error('frame picture failed', error), null);
+
+export async function pageShot(ask: PageShotAsk): Promise<string | null> {
+  const window = new BrowserWindow({ show: false, width: ask.width, height: ask.height, useContentSize: true, frame: false, transparent: true, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  try {
+    const png = await within(SNAP_DEADLINE_MS, frameShot(window, ask).catch(logged));
+    png === null && console.error('frame picture ended without a picture', ask.url);
+
+    return png;
   } finally {
     window.destroy();
   }

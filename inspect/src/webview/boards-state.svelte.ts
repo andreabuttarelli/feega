@@ -22,7 +22,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null, unsaved: false });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, exporting: null as string | null, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number; mode: Reveal } | null, loaded: false, inside: null as string | null, lit: null as Pick | null, conflict: null as { board: string; item: string } | null, kept: 0, arrival: null as { id: string; tick: number } | null, retry: null as { id: string; tick: number } | null, unsaved: false });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -632,10 +632,10 @@ export const redo = (boardId: string) => {
   board && restore(board, historyOf(boardId).redo(copyItems(board)));
 };
 
-export async function saveExport(board: string, id: string, scale: number, png: string): Promise<string | null> {
-  const reply = await ask({ op: 'export', board, id, scale, png });
+export async function saveExport(board: string, id: string, scale: number, png: string, downloads: boolean): Promise<{ file: string | null; saved: string | null } | null> {
+  const reply = await ask({ op: 'export', board, id, scale, png, downloads });
 
-  return reply.ok ? (reply.file ?? null) : null;
+  return reply.ok ? { file: reply.file ?? null, saved: reply.saved ?? null } : null;
 }
 
 export const openUrl = (url: string) => send({ kind: ToHost.External, url });

@@ -2,6 +2,7 @@ import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, i
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { pageShot, pageShotAskOf, pageSnap, pageSnapAskOf } from './page-shot';
+import { savePng } from './save-png';
 import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
@@ -13,6 +14,7 @@ import { desktopReport, fileNudgeRecords } from './desktop-report';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { SettingKey } from '../../../inspect/src/settings';
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, parse, resolve } from 'node:path';
 import { accountStore } from './account';
@@ -235,6 +237,24 @@ app.whenReady().then(() => {
 
     return ask ? pageShot(ask) : null;
   });
+  const saved = new Set<string>();
+  ipcMain.handle(Channel.SavePng, async (event, raw: unknown) => {
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const file = await savePng(raw, {
+      downloads: () => app.getPath('downloads'),
+      choose: async (suggested) => {
+        const options = { defaultPath: suggested, filters: [{ name: 'PNG', extensions: ['png'] }] };
+        const picked = await (parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options));
+
+        return picked.canceled ? null : (picked.filePath ?? null);
+      },
+      write: (path, bytes) => writeFile(path, bytes)
+    }).catch(() => null);
+    file && saved.add(file);
+
+    return file;
+  });
+  ipcMain.handle(Channel.RevealFile, (_event, file: unknown) => typeof file === 'string' && saved.has(file) && shell.showItemInFolder(file));
   ipcMain.handle(Channel.CapturePageSnap, (_event, raw: unknown) => {
     const ask = pageSnapAskOf(raw);
 
