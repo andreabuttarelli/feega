@@ -72,6 +72,8 @@ export function resizeRect(rect: Rect, edge: Edge, dx: number, dy: number, area:
   return { x, y, w: farX - x, h: farY - y };
 }
 
+export const shiftOf = (rect: Rect, shown: Rect): string => `translate(${shown.x - rect.x}px, ${shown.y - rect.y}px)`;
+
 export const raise = (order: string[], id: string): string[] => [...order.filter((one) => one !== id), id];
 
 export const windowSize = (area: Rect): Size => ({ w: DEFAULT_WINDOW.w, h: Math.min(DEFAULT_WINDOW.h, Math.round(area.h * SMALL_HEIGHT_SHARE)) });
