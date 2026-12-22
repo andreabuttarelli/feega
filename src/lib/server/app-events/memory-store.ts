@@ -1,4 +1,4 @@
-import { configKeyOf, Queued, type AppEvent, type AppStore, type HeldTrigger, type Subscription } from './store';
+import { configKeyOf, Queued, type AppEvent, type Attempt, type AppStore, type HeldTrigger, type Subscription } from './store';
 
 export type MemoryStore = AppStore & { queued: AppEvent[]; hooks: Record<string, { hookId: string; hostId: string; orgId: string; routineId: string }> };
 
@@ -6,6 +6,7 @@ export function memoryStore(): MemoryStore {
   const subs: Subscription[] = [];
   const held: HeldTrigger[] = [];
   const queued: AppEvent[] = [];
+  const tried: Attempt[] = [];
   const hooks: MemoryStore['hooks'] = {};
   const seen = new Set<string>();
 
@@ -20,6 +21,9 @@ export function memoryStore(): MemoryStore {
     triggerById: async (id) => held.find((one) => one.triggerId === id) ?? null,
     addTrigger: async (one) => void held.push(one),
     dropTrigger: async (id) => void held.splice(0, held.length, ...held.filter((one) => one.triggerId !== id)),
+    attempts: async (orgId) => tried.filter((one) => one.orgId === orgId),
+    noteAttempt: async (one) => void tried.push(one),
+    clearAttempt: async (one) => void tried.splice(0, tried.length, ...tried.filter((each) => !(each.orgId === one.orgId && each.toolkit === one.toolkit && each.slug === one.slug && each.configKey === one.configKey))),
     subscribers: async (one) =>
       subs
         .filter((sub) => sub.orgId === one.orgId && sub.toolkit === one.toolkit && sub.slug === one.slug && configKeyOf(sub.config) === one.configKey)

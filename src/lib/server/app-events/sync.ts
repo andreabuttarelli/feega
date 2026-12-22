@@ -6,7 +6,7 @@ export enum Check {
   Remote = 'remote'
 }
 
-export type SyncReport = { created: number; removed: number; restored: number; orphans: number; skipped: string[] };
+export type SyncReport = { created: number; removed: number; restored: number; orphans: number; foreign: number; skipped: string[] };
 
 type Deps = { store: AppStore; port: TriggerPort };
 
@@ -15,7 +15,7 @@ const keyOf = (item: { toolkit: string; slug: string; configKey: string }): stri
 const wantedOf = (subscriptions: Subscription[]): Map<string, Subscription> => new Map(subscriptions.map((sub) => [keyOf({ ...sub, configKey: configKeyOf(sub.config) }), sub]));
 
 export async function syncOrg({ store, port }: Deps, orgId: string, check: Check): Promise<SyncReport> {
-  const report: SyncReport = { created: 0, removed: 0, restored: 0, orphans: 0, skipped: [] };
+  const report: SyncReport = { created: 0, removed: 0, restored: 0, orphans: 0, foreign: 0, skipped: [] };
   const wanted = wantedOf(await store.subscriptions(orgId));
   let held = await store.triggers(orgId);
 
@@ -27,9 +27,18 @@ export async function syncOrg({ store, port }: Deps, orgId: string, check: Check
     }
     held = held.filter((one) => alive.has(one.triggerId));
     const known = new Set(held.map((one) => one.triggerId));
+    const attempts = await store.attempts(orgId);
     for (const stray of (await port.active(await port.accounts(orgId))).filter((one) => !known.has(one.triggerId))) {
+      const ours = attempts.filter((one) => one.slug === stray.slug);
+      if (ours.length === 0) {
+        report.foreign += 1;
+        continue;
+      }
       await port.remove(stray.triggerId);
       report.orphans += 1;
+      for (const one of ours) {
+        await store.clearAttempt(one);
+      }
     }
   }
 
@@ -44,8 +53,15 @@ export async function syncOrg({ store, port }: Deps, orgId: string, check: Check
     if (kept.has(key)) {
       continue;
     }
+    const attempt = { orgId, toolkit: sub.toolkit, slug: sub.slug, configKey: configKeyOf(sub.config) };
+    await store.noteAttempt(attempt);
     const added = await created(port, orgId, sub, report);
-    added && (await store.addTrigger(added));
+    if (!added) {
+      await store.clearAttempt(attempt);
+      continue;
+    }
+    await store.addTrigger(added);
+    await store.clearAttempt(attempt);
   }
 
   return report;

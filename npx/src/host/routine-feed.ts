@@ -80,13 +80,13 @@ export function routineFeed({ id, privateKey, root, api, fire, now }: RoutineFee
   }
 
   async function tellApps(routines: Routine[]): Promise<void> {
-    const mine = routines.filter(isApp);
-    const wanted: AppWanted[] = mine.filter((routine) => routine.enabled).map(({ id: routine, trigger }) => ({ routine, app: trigger.app, event: trigger.event, config: trigger.config }));
+    const wanted: AppWanted[] = routines.filter(isApp).filter((routine) => routine.enabled).map(({ id: routine, trigger }) => ({ routine, app: trigger.app, event: trigger.event, config: trigger.config }));
     const text = JSON.stringify(wanted);
-    if (text === told || (told === undefined && mine.length === 0)) {
+    if (text === told) {
       return;
     }
-    (await api.apps(id, await proof(), wanted)) && (told = text);
+    const accepted = await api.apps(id, await proof(), wanted);
+    told = accepted || wanted.length === 0 ? text : told;
   }
 
   function fireApp(routines: Routine[], incoming: Incoming[]): void {

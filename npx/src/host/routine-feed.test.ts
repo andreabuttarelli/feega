@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { HostAction, hostKeyPair, verifyProof } from '../../../packages/share-protocol/src/host-proof';
 import { TriggerKind, type Routine, type RoutineEvent } from '../../../inspect/src/host/routines/routine';
 import { loadHooks } from '../../../inspect/src/host/routines/hooks';
-import { saveRoutine } from '../../../inspect/src/host/routines/store';
+import { deleteRoutine, saveRoutine } from '../../../inspect/src/host/routines/store';
 import { routineFeed, routineFeedApi, type Incoming, type RoutineFeedApi } from './routine-feed';
 
 const ID = 'abcdefghij';
@@ -63,12 +63,24 @@ describe('routine feed for app events', () => {
     expect(appCalls.at(-1)).toEqual([]);
   });
 
-  it('says nothing to the account when no routine uses app events', async () => {
-    const { feed, appCalls } = await rig();
+  it('tells the account the list is empty at startup, once, even when it refuses', async () => {
+    const { feed, appCalls } = await rig([], { appsOn: false });
 
     await feed.poll();
+    await feed.poll();
 
-    expect(appCalls).toEqual([]);
+    expect(appCalls).toEqual([[]]);
+  });
+
+  it('tells the account the list is empty when the last app routine was deleted while the host was down', async () => {
+    const { feed, appCalls, root } = await rig([], { extra: [issues()] });
+    await feed.poll();
+    await deleteRoutine(root, 'issues');
+    const restarted = routineFeed({ id: ID, privateKey: (await hostKeyPair()).privateKey, root, api: { hook: async () => null, events: async () => [], apps: async (_id, _proof, routines) => (appCalls.push(routines), true) } as RoutineFeedApi, fire: async () => undefined, now: () => 1_000_000 });
+
+    await restarted.poll();
+
+    expect(appCalls.at(-1)).toEqual([]);
   });
 
   it('keeps only the events that pass the filter and makes one event of them, with the count', async () => {
@@ -151,7 +163,7 @@ describe('routine feed', () => {
 
   it('survives a server that cannot be reached', async () => {
     const { root, keys } = await rig();
-    const down: RoutineFeedApi = { hook: async () => null, events: async () => null };
+    const down: RoutineFeedApi = { hook: async () => null, events: async () => null, apps: async () => false };
 
     await routineFeed({ id: ID, privateKey: keys.privateKey, root, api: down, fire: async () => undefined, now: () => 1 }).poll();
 

@@ -234,18 +234,63 @@ describe('app triggers of a team', () => {
     expect((await syncOrg({ store, port: fake.port }, 'org-a', Check.Local)).skipped).toEqual(['linear is not connected']);
   });
 
-  it('the hourly check restores a trigger Composio lost and removes one nobody wants', async () => {
+  it('leaves a trigger Feega never created alone and counts it', async () => {
+    const { store } = world();
+    const fake = fakePort({ 'org-a': ['ca_a'] });
+    await store.replaceHost('host-a', 'org-a', [want('host-a', 'one')]);
+    await syncOrg({ store, port: fake.port }, 'org-a', Check.Local);
+    fake.stray({ triggerId: 'ti_by_hand', slug: 'GMAIL_NEW_GMAIL_MESSAGE', connectedAccountId: 'ca_a' });
+
+    const report = await syncOrg({ store, port: fake.port }, 'org-a', Check.Remote);
+
+    expect(fake.removed).toEqual([]);
+    expect(report).toMatchObject({ orphans: 0, foreign: 1 });
+  });
+
+  it('finds the orphan of a write that failed after Composio made the trigger', async () => {
+    const { store } = world();
+    const fake = fakePort({ 'org-a': ['ca_a'] });
+    await store.replaceHost('host-a', 'org-a', [want('host-a', 'one')]);
+    const record = store.addTrigger;
+    store.addTrigger = async () => {
+      throw new Error('db down');
+    };
+    await expect(syncOrg({ store, port: fake.port }, 'org-a', Check.Local)).rejects.toThrow('db down');
+
+    store.addTrigger = record;
+    await store.replaceHost('host-a', 'org-a', []);
+    const report = await syncOrg({ store, port: fake.port }, 'org-a', Check.Remote);
+
+    expect(report.orphans).toBe(1);
+    expect(fake.removed).toEqual(['ti_1']);
+  });
+
+  it('keeps the record of a trigger until Composio confirms its removal', async () => {
+    const { store } = world();
+    const fake = fakePort({ 'org-a': ['ca_a'] });
+    await store.replaceHost('host-a', 'org-a', [want('host-a', 'one')]);
+    await syncOrg({ store, port: fake.port }, 'org-a', Check.Local);
+    await store.replaceHost('host-a', 'org-a', []);
+    fake.port.remove = async () => {
+      throw new TriggerError('down', TriggerFailure.Unavailable);
+    };
+
+    await expect(syncOrg({ store, port: fake.port }, 'org-a', Check.Local)).rejects.toThrow('down');
+
+    expect((await store.triggers('org-a')).map((one) => one.triggerId)).toEqual(['ti_1']);
+  });
+
+  it('the hourly check restores a trigger Composio lost', async () => {
     const { store } = world();
     const fake = fakePort({ 'org-a': ['ca_a'] });
     await store.replaceHost('host-a', 'org-a', [want('host-a', 'one')]);
     await syncOrg({ store, port: fake.port }, 'org-a', Check.Local);
     fake.kill('ti_1');
-    fake.stray({ triggerId: 'ti_stray', slug: 'LINEAR_COMMENT_EVENT_TRIGGER', connectedAccountId: 'ca_a' });
 
     const report = await syncOrg({ store, port: fake.port }, 'org-a', Check.Remote);
 
-    expect(report).toMatchObject({ restored: 1, orphans: 1 });
-    expect(fake.removed).toEqual(['ti_stray']);
+    expect(report).toMatchObject({ restored: 1, orphans: 0 });
+    expect(fake.removed).toEqual([]);
     expect((await store.triggers('org-a')).map((one) => one.triggerId)).toEqual(['ti_2']);
   });
 });

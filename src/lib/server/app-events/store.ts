@@ -4,6 +4,8 @@ export type Subscription = { orgId: string; hostId: string; routineId: string; t
 
 export type HeldTrigger = { orgId: string; toolkit: string; slug: string; configKey: string; triggerId: string; connectedAccountId: string };
 
+export type Attempt = { orgId: string; toolkit: string; slug: string; configKey: string };
+
 export type Subscriber = { hookId: string; hostId: string; routineId: string };
 
 export type AppEvent = { orgId: string; hookId: string; hostId: string; routineId: string; slug: string; toolkit: string; payload: unknown; dedupe: string; receivedAt: string };
@@ -20,6 +22,9 @@ export type AppStore = {
   triggerById: (triggerId: string) => Promise<HeldTrigger | null>;
   addTrigger: (held: HeldTrigger) => Promise<void>;
   dropTrigger: (triggerId: string) => Promise<void>;
+  attempts: (orgId: string) => Promise<Attempt[]>;
+  noteAttempt: (attempt: Attempt) => Promise<void>;
+  clearAttempt: (attempt: Attempt) => Promise<void>;
   subscribers: (held: HeldTrigger) => Promise<Subscriber[]>;
   orgs: () => Promise<string[]>;
   queue: (event: AppEvent) => Promise<Queued>;

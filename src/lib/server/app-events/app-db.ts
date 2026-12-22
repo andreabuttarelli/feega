@@ -20,6 +20,8 @@ type SubRow = { org_id: string; host_id: string; routine_id: string; toolkit: st
 
 type TriggerRow = { trigger_id: string; org_id: string; toolkit: string; slug: string; config_key: string; connected_account_id: string };
 
+type AttemptRow = { org_id: string; toolkit: string; slug: string; config_key: string };
+
 const subOf = (row: SubRow): Subscription => ({ orgId: row.org_id, hostId: row.host_id, routineId: row.routine_id, toolkit: row.toolkit, slug: row.slug, config: row.config });
 
 const heldOf = (row: TriggerRow): HeldTrigger => ({ orgId: row.org_id, toolkit: row.toolkit, slug: row.slug, configKey: row.config_key, triggerId: row.trigger_id, connectedAccountId: row.connected_account_id });
@@ -54,6 +56,12 @@ export const appStoreOf = (db: SupabaseClient): AppStore => ({
   addTrigger: async (held) => void check(await db.from('app_triggers').upsert({ trigger_id: held.triggerId, org_id: held.orgId, toolkit: held.toolkit, slug: held.slug, config_key: held.configKey, connected_account_id: held.connectedAccountId }, { onConflict: 'org_id,toolkit,slug,config_key' })),
 
   dropTrigger: async (triggerId) => void check(await db.from('app_triggers').delete().eq('trigger_id', triggerId)),
+
+  attempts: async (orgId) => (check(await db.from('app_trigger_attempts').select('*').eq('org_id', orgId)) as AttemptRow[]).map((row) => ({ orgId: row.org_id, toolkit: row.toolkit, slug: row.slug, configKey: row.config_key })),
+
+  noteAttempt: async (one) => void check(await db.from('app_trigger_attempts').upsert({ org_id: one.orgId, toolkit: one.toolkit, slug: one.slug, config_key: one.configKey }, { onConflict: 'org_id,toolkit,slug,config_key' })),
+
+  clearAttempt: async (one) => void check(await db.from('app_trigger_attempts').delete().eq('org_id', one.orgId).eq('toolkit', one.toolkit).eq('slug', one.slug).eq('config_key', one.configKey)),
 
   async subscribers(held) {
     const subs = check(await db.from('app_subscriptions').select('host_id, routine_id, config_key').eq('org_id', held.orgId).eq('toolkit', held.toolkit).eq('slug', held.slug).eq('config_key', held.configKey)) as { host_id: string; routine_id: string }[];
