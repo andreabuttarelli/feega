@@ -40,6 +40,7 @@ const BILLED_SIZE = 28;
 const BILLED_LINE = 34;
 const SKELETONS = [0, 1, 2];
 const SKELETON_HEIGHT = 84;
+const LEAD_PULL = space.s4;
 const TALL_SCREEN = 800;
 const PLAN_NAME_SIZE = 17;
 const PLAN_NAME_LINE = 22;
@@ -129,7 +130,7 @@ export default function Paywall() {
       {selling && offer ? (
         <>
           {tall ? <Plans selected={selected} onChoose={setChosen} /> : null}
-          <View style={styles.billing}>
+          <View style={[styles.billing, tall && styles.billingRoomy]}>
             <Text style={styles.billed}>{offer.price}</Text>
             {offer.trial ? <Text style={styles.free}>after {offer.trial} free</Text> : null}
           </View>
@@ -152,7 +153,7 @@ export default function Paywall() {
 
   return (
     <Screen title="your agents, always on" lead={Lead.Back} onBack={leave} footer={footer}>
-      <Centered width={Column.Form} style={[styles.column, tall && styles.centered]}>
+      <Centered width={Column.Form} style={styles.column}>
         {tall ? <Text style={styles.lead}>They work in the cloud with your computer off.</Text> : null}
         {NOTES[view] ? <Text style={styles.note}>{NOTES[view]}</Text> : null}
         {view === PaywallView.Loading ? <View style={styles.plans}>{SKELETONS.map((row) => <View key={row} style={styles.skeleton} />)}</View> : null}
@@ -176,8 +177,7 @@ export default function Paywall() {
 
 const styles = StyleSheet.create({
   column: { flex: 0, gap: space.s6 },
-  centered: { flex: 1, justifyContent: 'center' },
-  lead: { ...type.body, color: color.text2 },
+  lead: { ...type.body, color: color.text2, marginTop: -LEAD_PULL },
   note: { ...type.body, color: color.text2 },
   plans: { gap: space.s2 },
   skeleton: { height: SKELETON_HEIGHT, borderRadius: radius.lg, backgroundColor: color.card },
@@ -190,7 +190,8 @@ const styles = StyleSheet.create({
   worth: { ...type.body, fontSize: PLAN_BODY_SIZE, color: color.text },
   credits: { ...type.small, color: color.text3 },
   checkRoom: { width: CHECK, alignSelf: 'center' },
-  billing: { alignItems: 'center' },
+  billing: { alignItems: 'center', marginTop: space.s3 },
+  billingRoomy: { marginTop: space.s6 },
   billed: { ...type.title, fontSize: BILLED_SIZE, lineHeight: BILLED_LINE, color: color.bright },
   free: { ...type.small, color: color.text2 },
   terms: { ...type.body, color: color.text, textAlign: 'center' },
