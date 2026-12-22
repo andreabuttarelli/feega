@@ -85,7 +85,7 @@ const modifiedAt = (path: string): number => {
   }
 };
 
-const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), CACHE_DIR);
+const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(feegaHome(env), '.cache'), CACHE_DIR);
 
 export const adapterDirOf = (env: NodeJS.ProcessEnv): string => join(cacheRoot(env), ADAPTERS_DIR);
 

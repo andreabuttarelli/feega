@@ -263,6 +263,7 @@ import { gitFacts } from './invite/git-facts';
 import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
 import { homedir } from 'node:os';
+import { feegaHome } from './feega-home';
 import { browserIcons } from './chrome-session/browser-icons';
 import { appDirsOf } from './chrome-session/browsers';
 import { runTool } from './chrome-session/keychain';
@@ -748,7 +749,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const dictationPort = machinePort(platform.dictationDir ?? join(tmpdir(), DICTATION_DIR), platform.dictationApp);
   const speechLocale = Intl.DateTimeFormat().resolvedOptions().locale;
   const appleWorks = rememberedCheck(() => macWorks(dictationPort, speechLocale), () => Date.now(), APPLE_RETRY_MS);
-  const whisperPort: WhisperPort = { home: homedir(), env: process.env, exists: (path) => access(path).then(() => true, () => false), list: (dir) => readdir(dir).catch(() => []), exec: (command, args) => dictationPort.exec(command, args), read: (path) => readFile(path, 'utf8'), remove: (path) => rm(path, { force: true }) };
+  const whisperPort: WhisperPort = { home: feegaHome(), env: process.env, exists: (path) => access(path).then(() => true, () => false), list: (dir) => readdir(dir).catch(() => []), exec: (command, args) => dictationPort.exec(command, args), read: (path) => readFile(path, 'utf8'), remove: (path) => rm(path, { force: true }) };
   const liveTakes: LiveTakes = new Map();
   const binding = machineBinding(whisperPort);
   const recognizer = recognizerOf({ binding, readPcm: (audio) => pcmOfRecording(dictationPort, liveTakes, audio), cli: { transcribe: transcriberOf(whisperPort), partial: partialOf(whisperPort) } });
