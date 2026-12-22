@@ -60,14 +60,14 @@ async function localServer(reply: (request: Seen, respond: (status: number, head
   return { url: `http://127.0.0.1:${port}/`, seen, sockets, close: () => (wss.close(), server.closeAllConnections(), server.close()) };
 }
 
-async function fakeRelay(options: { olderRelay?: boolean } = {}) {
+async function fakeRelay(options: { olderRelay?: boolean; refuseTickets?: boolean } = {}) {
   const frames: Frame[] = [];
   let host: WebSocket | null = null;
   let connections = 0;
   let token = '';
   const tokens: { token: string; via: 'header' | 'url' }[] = [];
   const server = createServer();
-  const wss = new WebSocketServer({ server, verifyClient: ({ req }: { req: IncomingMessage }) => !options.olderRelay || new URL(req.url ?? '', 'http://x').searchParams.has('token') });
+  const wss = new WebSocketServer({ server, verifyClient: ({ req }: { req: IncomingMessage }) => (!options.olderRelay || new URL(req.url ?? '', 'http://x').searchParams.has('token')) && !(options.refuseTickets && (req.headers.authorization ?? '').startsWith('Bearer ticket-')) });
   wss.on('connection', (socket, request) => {
     connections += 1;
     host = socket;
@@ -153,6 +153,25 @@ describe('shareClient', () => {
       await connect(relay, async () => Promise.reject(new Error('404')));
 
       expect(relay.tokens).toEqual([{ token: 'long-token', via: 'header' }]);
+    });
+
+    it('retries once with the long token when the relay refuses the ticket', async () => {
+      const relay = await fakeRelay({ refuseTickets: true });
+      await connect(relay, async () => 'ticket-1');
+
+      expect(relay.tokens).toEqual([{ token: 'long-token', via: 'header' }]);
+    });
+
+    it('asks for a new ticket after a drop, and falls back again when that one is refused', async () => {
+      const relay = await fakeRelay({ refuseTickets: true });
+      let issued = 0;
+      await connect(relay, async () => `ticket-${++issued}`);
+
+      relay.drop();
+
+      await waitFor(() => relay.tokens.length === 2, 'the second connection');
+      expect(issued).toBe(2);
+      expect(relay.tokens.map((t) => t.token)).toEqual(['long-token', 'long-token']);
     });
 
     it('never puts the token in the URL, even when the relay refuses the header', async () => {

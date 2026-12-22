@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { sep } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { diskTree } from './disk-tree';
 import { n } from './test-paths';
 import { appListing, appRootOf, appSwitch, appsUnder, chosenApp, hasDevScript, isWebProject, plannedRoot } from './app-root';
 
@@ -29,6 +32,14 @@ describe('the app a click designs', () => {
     const fs = tree([n('/repo/landing/package.json')]);
 
     expect(await appRootOf(n('/repo/landing/src/Hero.svelte'), n('/repo'), fs.has)).toBe(n('/repo/landing'));
+  });
+
+  it('finds the app on the real disk, the way the dashboard edit does', async () => {
+    const dir = mkdtempSync(`${tmpdir()}${sep}feega-app-root-`);
+    writeFileSync(`${dir}${sep}package.json`, JSON.stringify({ scripts: { dev: 'vite' }, devDependencies: { vite: '1' } }));
+
+    expect(await chosenApp(dir, dir, diskTree)).toBe(dir);
+    rmSync(dir, { recursive: true });
   });
 
   it('a Cloudflare project without package.json is the app', async () => {
