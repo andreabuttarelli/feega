@@ -97,7 +97,7 @@ export type ThreadEvent =
   | { kind: EventKind.Queue; queue: Queued[] }
   | { kind: EventKind.Finished };
 
-export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string };
+export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean };
 
 export type Unsubscribe = () => void;
 

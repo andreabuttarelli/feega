@@ -7,6 +7,7 @@ import { Nav } from '../../src/layout';
 import { color, face } from '../../src/theme';
 import { useLayout } from '../../src/ui/Centered';
 import { ProjectSwitch } from '../../src/ui/ProjectSwitch';
+import { ConnectionBanner } from '../../src/ui/ConnectionBanner';
 import { Sidebar } from '../../src/ui/Sidebar';
 
 const TAB_BAR_HEIGHT = 76;
@@ -49,6 +50,7 @@ export default function TabsLayout() {
           <Tabs.Screen name="swipes" options={{ title: 'Swipes', tabBarIcon: ({ color: tint, size }) => <Ionicons name="albums" color={tint as string} size={size} /> }} />
           <Tabs.Screen name="projects" options={{ title: 'Projects', tabBarIcon: ({ color: tint, size }) => <Ionicons name="folder" color={tint as string} size={size} /> }} />
         </Tabs>
+        <ConnectionBanner style={{ bottom: sidebar ? 0 : TAB_BAR_HEIGHT + insets.bottom }} />
       </View>
     </View>
   );

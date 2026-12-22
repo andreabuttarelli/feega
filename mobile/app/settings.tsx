@@ -4,7 +4,7 @@ import { Reach } from '../src/account';
 import { useApp } from '../src/app-state';
 import { useBilling } from '../src/purchases/billing';
 import { color, face, radius, space } from '../src/theme';
-import { Recovery } from '../src/transport/reconnect';
+import { LinkState, STATE_LINE } from '../src/transport/reconnect';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
@@ -15,11 +15,6 @@ const NOTES: Record<Exclude<Reach, Reach.Ok>, string> = {
   [Reach.Offline]: 'No network, account not loaded',
   [Reach.Unreachable]: 'Could not reach Feega, the request may be blocked',
   [Reach.ServerError]: 'Feega had an error, try again later'
-};
-
-const OFFLINE_NOTE: Record<Recovery, string> = {
-  [Recovery.Retry]: 'Offline, reconnecting',
-  [Recovery.Repair]: 'Offline, pair again'
 };
 
 function Settings() {
@@ -57,10 +52,10 @@ function Settings() {
           <View key={link.id} style={styles.row}>
             <View style={styles.name}>
               <Text style={styles.value}>{link.label}</Text>
-              {link.online ? null : <Text style={styles.offline}>{OFFLINE_NOTE[link.recovery]}</Text>}
+              <Text style={link.state === LinkState.Connected ? styles.online : styles.offline}>{link.note || STATE_LINE[link.state]}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Disconnect ${link.label}`} onPress={() => void drop(link.id)}>
-              <Text style={styles.remove}>Disconnect</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${link.paired ? 'Remove' : 'Disconnect'} ${link.label}`} onPress={() => void drop(link.id)}>
+              <Text style={styles.remove}>{link.paired ? 'Remove' : 'Disconnect'}</Text>
             </Pressable>
           </View>
         ))}
@@ -81,6 +76,7 @@ const styles = StyleSheet.create({
   value: { color: color.text, fontFamily: face.body, fontSize: 15 },
   row: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: color.card, alignItems: 'center', borderRadius: radius.group, paddingVertical: space.s3, paddingHorizontal: 14 },
   name: { flex: 1, gap: 2 },
+  online: { color: color.online, fontFamily: face.body, fontSize: 12 },
   offline: { color: color.statusInk, fontFamily: face.body, fontSize: 12 },
   remove: { color: color.text2, fontFamily: face.body, fontSize: 13 }
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HostTransport, type HostLink } from './host';
+import { Outbox } from './outbox';
 import { EventKind, ItemKind, ProposalState, ToolState, Verdict, type ThreadEvent } from './types';
 
 const fakeLink = () => {
@@ -249,3 +250,101 @@ describe('starting a chat from the phone', () => {
   });
 });
 
+
+const memoryStore = () => {
+  let held: string | null = null;
+
+  return { load: async () => held, save: async (text: string) => void (held = text) };
+};
+
+const ackingLink = () => {
+  const made = fakeLink();
+
+  return { ...made, link: { ...made.link, acks: true } as HostLink };
+};
+
+describe('sending to a computer that acknowledges', () => {
+  let n = 0;
+  const newId = () => `m${++n}`;
+
+  it('tags the message so the computer can tell a repeat, and stops once it is acknowledged', async () => {
+    const outbox = await Outbox.open(memoryStore(), newId);
+    const { link, sent, hear } = ackingLink();
+    await new HostTransport(link, undefined, outbox).send('t1', 'hello');
+
+    expect(sent).toEqual([{ kind: 'ai-send', text: 'hello', context: null, images: [], chat: 't1', cid: sent[0].cid }]);
+
+    hear({ kind: 'phone-ack', cid: sent[0].cid });
+
+    expect(outbox.waiting()).toEqual([]);
+  });
+
+  it('sends again the same message with the same tag when the link comes back before the acknowledgement', async () => {
+    const outbox = await Outbox.open(memoryStore(), newId);
+    const first = ackingLink();
+    await new HostTransport(first.link, undefined, outbox).send('t1', 'hello');
+    first.drop();
+    const second = ackingLink();
+    new HostTransport(second.link, undefined, outbox);
+
+    expect(second.sent).toHaveLength(1);
+    expect(second.sent[0].cid).toBe(first.sent[0].cid);
+    expect(second.sent[0].text).toBe('hello');
+  });
+
+  it('does not send again what was acknowledged', async () => {
+    const outbox = await Outbox.open(memoryStore(), newId);
+    const first = ackingLink();
+    await new HostTransport(first.link, undefined, outbox).send('t1', 'hello');
+    first.hear({ kind: 'phone-ack', cid: first.sent[0].cid });
+    first.drop();
+    const second = ackingLink();
+    new HostTransport(second.link, undefined, outbox);
+
+    expect(second.sent).toEqual([]);
+  });
+
+  it('keeps a message written while the link is down and sends it when the link is back', async () => {
+    const outbox = await Outbox.open(memoryStore(), newId);
+    const first = ackingLink();
+    const down = new HostTransport(first.link, undefined, outbox);
+    first.drop();
+    await down.send('t1', 'while away');
+    const second = ackingLink();
+    new HostTransport(second.link, undefined, outbox);
+
+    expect(first.sent).toEqual([]);
+    expect(second.sent.map((m) => m.text)).toEqual(['while away']);
+  });
+
+  it('sends in the order written', async () => {
+    const outbox = await Outbox.open(memoryStore(), newId);
+    const first = ackingLink();
+    const down = new HostTransport(first.link, undefined, outbox);
+    first.drop();
+    await down.send('t1', 'one');
+    await down.send('t1', 'two');
+    const second = ackingLink();
+    new HostTransport(second.link, undefined, outbox);
+
+    expect(second.sent.map((m) => m.text)).toEqual(['one', 'two']);
+  });
+
+  it('a link that never acknowledges is sent plainly, as before', async () => {
+    const outbox = await Outbox.open(memoryStore(), newId);
+    const { link, sent } = fakeLink();
+    await new HostTransport(link, undefined, outbox).send('t1', 'hello');
+
+    expect(sent[0]).not.toHaveProperty('cid');
+    expect(outbox.waiting()).toEqual([]);
+  });
+});
+
+describe('removing a computer from the phone', () => {
+  it('asks the computer to forget this phone too', () => {
+    const { link, sent } = ackingLink();
+    new HostTransport(link).leave();
+
+    expect(sent).toEqual([{ kind: 'phone-unpair' }]);
+  });
+});

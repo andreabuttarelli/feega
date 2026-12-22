@@ -1,12 +1,15 @@
 <script lang="ts">
   import { FlowAudience, StepKind, type AgentFinding } from '../host/flow-record';
   import { pending } from './pending';
+  import AddToBoard from './AddToBoard.svelte';
+  import { MenuSide } from './board-capture';
+  import type { NewView } from './boards-state.svelte';
   import { FlowMark, MARK_LABELS, StepStatus } from './flow-status';
   import { RECORDED_PANEL_PAD, type RecordedBranch, type RecordedCard, type RecordedRow } from './recorded-layout';
 
-  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean; skeleton?: boolean };
+  type Props = { cards: RecordedCard[]; rows: RecordedRow[]; branches?: RecordedBranch[]; replaying: string | null; onopen: (url: string) => void; onreplay: (slug: string) => unknown; onretake?: (slug: string, step: number) => unknown; onbranch?: (slug: string, step: number) => void; viewOf?: (slug: string, index: number) => NewView | null; onfix?: (flowName: string, finding: AgentFinding) => void; onsignin: () => void; signinIcon?: string; hasAccount?: boolean; skeleton?: boolean };
 
-  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, onfix = () => undefined, onsignin, signinIcon, hasAccount = false, skeleton = false }: Props = $props();
+  let { cards, rows, branches = [], replaying, onopen, onreplay, onretake = () => undefined, onbranch = () => undefined, viewOf = () => null, onfix = () => undefined, onsignin, signinIcon, hasAccount = false, skeleton = false }: Props = $props();
 
   const flowNameOf = (slug: string): string =>
     rows.find((row) => row.slug === slug)?.name ?? branches.find((branch) => branch.slug === slug)?.name ?? slug;
@@ -54,6 +57,11 @@
       <div class="tail" class:needs={!card.image} class:icons={card.radius !== null}>
         {#if !card.image}<button type="button" class="branch" data-testid="flow-retake" title="Retake" aria-label="Retake" disabled={replaying !== null} use:pending={() => onretake(card.flow, card.index)}>{card.radius === null ? 'Retake' : '↻'}</button>{/if}
         <button type="button" class="branch" data-testid="flow-branch-from" title="Branch from here" aria-label="Branch from here" onclick={() => onbranch(card.flow, card.step)}>{card.radius === null ? 'Branch from here' : '⑂'}</button>
+        {#if !skeleton}
+          <AddToBoard capture={() => viewOf(card.flow, card.index)} side={MenuSide.Above} testid="flow-add-to-board">
+            {#snippet trigger(toggle)}<button type="button" class="branch" data-testid="flow-add-to-board" title="Add to board" aria-label="Add to board" onclick={toggle}>{card.radius === null ? 'Add to board' : '▦'}</button>{/snippet}
+          </AddToBoard>
+        {/if}
       </div>
     {/if}
     {#if card.findings.length > 0}

@@ -7,20 +7,22 @@ const ports = (): ConnectPorts & { opened: string[] } => {
 
   return {
     opened,
-    pair: async (offer) => (opened.push(`pair:${offer.host}`), { url: `ws://${offer.host}/phone?session=s` }),
+    lan: async (computer) => (opened.push(`lan:${computer.id}`), { url: `ws://${computer.addresses[0]}/phone?device=${computer.deviceId}` }),
     link: async (address) => (opened.push(`link:${address}`), { url: `wss://${address}/feega-host`, headers: { cookie: 'c=1' } }),
     relay: async (id) => (opened.push(`relay:${id}`), { url: `wss://${id}/feega-host`, headers: { cookie: 'c=1' } }),
     open: async (link) => (opened.push(`open:${link.url}`), { send: () => undefined, listen: () => () => undefined, closed: () => () => undefined })
   };
 };
 
+const COMPUTER = { id: 'h1', label: 'Ada Mac', deviceId: 'dev1', hostId: 'h1', hostKey: 'k', port: 47633, addresses: ['10.0.0.2'] };
+
 describe('connect', () => {
-  it('a scanned computer goes through the pairing route', async () => {
+  it('a paired computer on the local network is reached with its device key', async () => {
     const p = ports();
-    const transport = await connect({ kind: ConnectionKind.Lan, offer: { host: '10.0.0.2', port: 1, token: 't' } }, p);
+    const transport = await connect({ kind: ConnectionKind.Lan, computer: COMPUTER }, p);
 
     expect(transport.route).toBe(Route.Host);
-    expect(p.opened).toEqual(['pair:10.0.0.2', 'open:ws://10.0.0.2/phone?session=s']);
+    expect(p.opened).toEqual(['lan:h1', 'open:ws://10.0.0.2/phone?device=dev1']);
   });
 
   it('a remote computer goes through the relay', async () => {
@@ -50,7 +52,7 @@ describe('connect', () => {
 
 describe('connectionLabel', () => {
   it.each<[Connection, string]>([
-    [{ kind: ConnectionKind.Lan, offer: { host: '10.0.0.2', port: 1, token: 't' } }, 'This network · 10.0.0.2'],
+    [{ kind: ConnectionKind.Lan, computer: COMPUTER }, 'Ada Mac'],
     [{ kind: ConnectionKind.Remote, hostId: 'h1', name: 'Studio Mac' }, 'Studio Mac'],
     [{ kind: ConnectionKind.Cloud, hostId: 'c1', name: 'Cloud 1' }, 'Feega Cloud · Cloud 1']
   ])('names %j', (connection, label) => {

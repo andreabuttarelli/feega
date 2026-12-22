@@ -83,6 +83,7 @@ An agent or a teammate that edits these files changes the open board within a se
 An app view is the running app on the board, in a specific state: a page on a device, scrolled to a point, with some elements already clicked. It is a live frame, not a picture.
 
 - **Add app view** in the board toolbar asks for a page from your pages list and a device.
+- **Add to board** in the page editor bar, in the Play bar and on a step of a Flow adds the view you are looking at: route, device, scroll and, from Play, the steps done since Play started (a new address resets them). From a Flow step the view replays the flow up to that step. Pick a board or New board; a toast with **Open** takes you to the new view.
 - **Use the app** lets you click inside the view like in Play. **Save this state** records the steps, and **Reset** goes back to the saved state.
 - The state lives in its own file under the board: route, device, scroll (the page and inner scrollers) and steps (click, fill, select, hover).
 - While a view replays its steps, the last picture stays on screen.

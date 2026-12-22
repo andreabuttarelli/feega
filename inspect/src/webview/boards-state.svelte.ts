@@ -254,22 +254,40 @@ export function reorder(boardId: string, ids: string[]) {
   void ask({ op: 'order', board: boardId, ids });
 }
 
-export async function newBoard(title: string = DEFAULT_TITLE) {
-  const reply = await ask({ op: 'create', title });
-  if (reply.ok && reply.board) {
-    boards.list = [...boards.list, reply.board];
-    openBoard(reply.board.id);
-  }
+export enum Landing {
+  Open = 'open',
+  Stay = 'stay'
 }
 
-export async function addToBoard(boardId: string | null, fresh: Fresh) {
-  const target = boardId ?? (await newBoard(), boards.open);
-  if (!target) {
-    return;
+export type Placed = { board: string; item: string };
+
+async function createBoard(title: string): Promise<string | null> {
+  const reply = await ask({ op: 'create', title });
+  if (!reply.ok || !reply.board) {
+    return null;
   }
-  addItem(target, fresh);
-  openBoard(target);
+  boards.list = [...boards.list, reply.board];
+
+  return reply.board.id;
 }
+
+export async function newBoard(title: string = DEFAULT_TITLE) {
+  const id = await createBoard(title);
+  id && openBoard(id);
+}
+
+export async function addToBoard(boardId: string | null, fresh: Fresh, landing: Landing = Landing.Open): Promise<Placed | null> {
+  const target = boardId ?? (await createBoard(DEFAULT_TITLE));
+  const item = target ? addItem(target, fresh) : null;
+  if (!target || !item) {
+    return null;
+  }
+  landing === Landing.Open && openBoard(target);
+
+  return { board: target, item };
+}
+
+export const boardToast = $state<{ placed: Placed | null }>({ placed: null });
 
 export function renameBoard(id: string, title: string) {
   const board = boardOf(id);

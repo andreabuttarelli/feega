@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useApp } from '../src/app-state';
 import { ChevronRight, Cloud, Laptop } from 'lucide-react-native';
@@ -9,7 +9,7 @@ import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
 import { ConnectionKind } from '../src/transport/connect';
-import { parsePairing } from '../src/transport/host-pair';
+import { parsePairing, type PairingOffer } from '../src/transport/host-pair';
 import { HostKind, listHosts, type Host } from '../src/transport/relay';
 
 const HOST_LOOK: Record<HostKind, { to: ConnectionKind.Remote | ConnectionKind.Cloud; meta: string; Icon: typeof Laptop }> = {
@@ -25,7 +25,7 @@ enum Mode {
 }
 
 function Connect() {
-  const { use, tryDemo, api } = useApp();
+  const { use, pairWith, tryDemo, api } = useApp();
   const router = useRouter();
   const { paste } = useLocalSearchParams<{ paste?: string }>();
   const [mode, setMode] = useState(Mode.Pick);
@@ -35,18 +35,20 @@ function Connect() {
   const [mine, setMine] = useState('');
   const [more, setMore] = useState(paste === '1');
   const [permission, askPermission] = useCameraPermissions();
+  const pairing = useRef(false);
 
   useEffect(() => {
     const current = api();
     current && listHosts(current).then(setHosts, (error) => setNote(String(error.message ?? error)));
   }, [api]);
 
-  const attach = async (connection: Parameters<typeof use>[0]) => {
+  const attach = async (connection: Parameters<typeof use>[0] | PairingOffer) => {
     setNote('name' in connection ? `Connecting to ${connection.name}…` : 'Connecting…');
     try {
-      await use(connection);
+      await ('kind' in connection ? use(connection) : pairWith(connection));
       router.replace('/');
     } catch (error) {
+      pairing.current = false;
       setNote((error as Error).message);
       setMode(Mode.Pick);
     }
@@ -59,7 +61,7 @@ function Connect() {
       return;
     }
 
-    void attach({ kind: ConnectionKind.Lan, offer });
+    void attach(offer);
   };
 
   const myRelay = () => {
@@ -74,7 +76,12 @@ function Connect() {
 
   const scanned = ({ data }: { data: string }) => {
     const offer = parsePairing(data);
-    offer && void attach({ kind: ConnectionKind.Lan, offer });
+    if (!offer || pairing.current) {
+      return;
+    }
+
+    pairing.current = true;
+    void attach(offer);
   };
 
   if (mode === Mode.Scan) {

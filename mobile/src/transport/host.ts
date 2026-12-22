@@ -1,3 +1,4 @@
+import type { Outbox } from './outbox';
 import { EventKind, type Diff, ItemKind, ProposalState, Route, ToolState, Verdict, type Item, type PermissionOption, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
@@ -6,6 +7,8 @@ export interface HostLink {
   send(message: Wire): void;
   listen(handle: (message: Wire) => void): Unsubscribe;
   closed(handle: () => void): Unsubscribe;
+  acks?: boolean;
+  close?: () => void;
 }
 
 const LINK_LOST = 'The connection to the computer was lost.';
@@ -91,15 +94,28 @@ export class HostTransport implements Transport {
   private lost = false;
   private pending = new Set<() => void>();
 
-  constructor(private link: HostLink, readonly route: Route = Route.Host) {
+  constructor(
+    private link: HostLink,
+    readonly route: Route = Route.Host,
+    private outbox: Outbox | null = null
+  ) {
     link.closed(() => {
       this.lost = true;
       this.pending.forEach((fail) => fail());
     });
+
+    if (link.acks && outbox) {
+      link.listen((message) => message.kind === 'phone-ack' && outbox.ack(String(message.cid)));
+      outbox.waiting().forEach((entry) => link.send({ ...entry.message, cid: entry.cid }));
+    }
   }
 
   closed(handle: () => void): Unsubscribe {
     return this.link.closed(handle);
+  }
+
+  leave(): void {
+    this.link.send({ kind: 'phone-unpair' });
   }
 
   private ask<T>(request: Wire, answer: (message: Wire) => T | undefined): Promise<T> {
@@ -152,7 +168,15 @@ export class HostTransport implements Transport {
   }
 
   async send(threadId: string, text: string): Promise<void> {
-    this.link.send({ kind: 'ai-send', text, context: null, images: [], chat: threadId });
+    const message = { kind: 'ai-send', text, context: null, images: [], chat: threadId };
+    if (!this.link.acks || !this.outbox) {
+      this.link.send(message);
+
+      return;
+    }
+
+    const entry = this.outbox.add(message);
+    this.lost || this.link.send({ ...entry.message, cid: entry.cid });
   }
 
   async answer(threadId: string, permissionId: string, optionId: string | null): Promise<void> {

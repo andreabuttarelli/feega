@@ -1,6 +1,7 @@
 import { HostTransport, type HostLink } from './host';
-import type { PairingOffer } from './host-pair';
+import type { Computer } from './host-pair';
 import type { SocketTarget } from './relay';
+import type { Outbox } from './outbox';
 import { Route } from './types';
 
 export enum ConnectionKind {
@@ -11,13 +12,13 @@ export enum ConnectionKind {
 }
 
 export type Connection =
-  | { kind: ConnectionKind.Lan; offer: PairingOffer }
+  | { kind: ConnectionKind.Lan; computer: Computer }
   | { kind: ConnectionKind.Remote; hostId: string; name: string }
   | { kind: ConnectionKind.Cloud; hostId: string; name: string }
   | { kind: ConnectionKind.Link; link: string; name: string };
 
 export type ConnectPorts = {
-  pair: (offer: PairingOffer) => Promise<SocketTarget>;
+  lan: (computer: Computer) => Promise<SocketTarget>;
   relay: (hostId: string) => Promise<SocketTarget>;
   link: (link: string) => Promise<SocketTarget>;
   open: (target: SocketTarget) => Promise<HostLink>;
@@ -27,9 +28,9 @@ type Adapter = { target: (connection: any, ports: ConnectPorts) => Promise<Socke
 
 const ADAPTERS: Record<ConnectionKind, Adapter> = {
   [ConnectionKind.Lan]: {
-    target: (connection: Extract<Connection, { kind: ConnectionKind.Lan }>, ports) => ports.pair(connection.offer),
+    target: (connection: Extract<Connection, { kind: ConnectionKind.Lan }>, ports) => ports.lan(connection.computer),
     route: Route.Host,
-    label: (connection: Extract<Connection, { kind: ConnectionKind.Lan }>) => `This network · ${connection.offer.host}`
+    label: (connection: Extract<Connection, { kind: ConnectionKind.Lan }>) => connection.computer.label
   },
   [ConnectionKind.Remote]: {
     target: (connection: Extract<Connection, { kind: ConnectionKind.Remote }>, ports) => ports.relay(connection.hostId),
@@ -48,11 +49,11 @@ const ADAPTERS: Record<ConnectionKind, Adapter> = {
   }
 };
 
-export async function connect(connection: Connection, ports: ConnectPorts): Promise<HostTransport> {
+export async function connect(connection: Connection, ports: ConnectPorts, outbox: Outbox | null = null): Promise<HostTransport> {
   const adapter = ADAPTERS[connection.kind];
   const link = await ports.open(await adapter.target(connection, ports));
 
-  return new HostTransport(link, adapter.route);
+  return new HostTransport(link, adapter.route, outbox);
 }
 
 export const connectionLabel = (connection: Connection): string => ADAPTERS[connection.kind].label(connection);

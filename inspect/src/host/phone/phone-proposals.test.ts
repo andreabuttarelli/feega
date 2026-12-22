@@ -2,7 +2,6 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
 import { createVariant, listVariants, writeOverride } from '../../../../packages/source-map/src/variants-store';
 import { ToHost, ToView, type HostMessage } from '../../messages';
 import { editorServer, SocketOrigin, type EditorServer } from '../editor-server';
@@ -10,7 +9,14 @@ import { pageVariants } from '../page-variants';
 import { proposalInbox } from '../proposals/inbox';
 import { ProposalState } from '../proposals/proposal';
 import { saveProposal } from '../proposals/proposal-store';
+import { enroll } from './fake-phone';
 import { lanAddress } from './phone-server';
+
+const memoryBook = () => {
+  let text: string | null = null;
+
+  return { read: () => text, write: (next: string) => void (text = next) };
+};
 
 const HERO = 'src/Hero.svelte';
 const BEFORE = '<h1>Hi</h1>\n';
@@ -53,13 +59,9 @@ const SAME_ORIGIN = (url: string) => ({ origin: url.slice(0, -1) });
 async function pairedPhone(url: string) {
   await fetch(`${url}phone-pairing/enable`, { method: 'POST', headers: SAME_ORIGIN(url) });
   const { offer } = await (await fetch(`${url}phone-pairing/state`)).json();
-  const { session } = await (await fetch(`http://${offer.host}:${offer.port}/pair`, { method: 'POST', body: JSON.stringify({ token: offer.token }) })).json();
-  const socket = new WebSocket(`ws://${offer.host}:${offer.port}/phone?session=${session}`);
-  const heard: any[] = [];
-  socket.on('message', (data) => heard.push(JSON.parse(String(data))));
-  await new Promise((resolve, reject) => (socket.once('open', resolve), socket.once('error', reject)));
+  const { live } = await enroll(offer);
 
-  return { socket, heard };
+  return { socket: { send: (text: string) => live.say(JSON.parse(text)), close: () => live.close() }, heard: live.heard };
 }
 
 const until = async (done: () => boolean) => {
@@ -69,7 +71,7 @@ const until = async (done: () => boolean) => {
 };
 
 const hostWith = async (inbox: ReturnType<typeof proposalInbox>) => {
-  server = await editorServer('.', 0, SocketOrigin.Own);
+  server = await editorServer('.', 0, SocketOrigin.Own, null, memoryBook());
   const live = server;
   live.transport.receive(async (message: HostMessage) => {
     const verdicts: Record<string, (id: string) => Promise<unknown>> = { [ToHost.ProposalAccept]: inbox.accept, [ToHost.ProposalDiscard]: inbox.discard };

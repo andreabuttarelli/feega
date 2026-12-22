@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage } from 'node:http';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -12,8 +13,10 @@ import { authorOf } from './content/content-role';
 import { editGate } from './share/gate';
 import { serveLanding, type Landing } from './landing-server';
 import { CONTEXT_HEADER, Standing, standingOf } from './share/visitor-registry';
+import { fileStorage, openBook, type BookStorage } from './phone/device-book';
 import { Pairing } from './phone/pairing';
-import { lanAddress, phoneServer } from './phone/phone-server';
+import type { Peer } from './phone/phone-session';
+import { computerLabel, lanAddress, lanAddresses, localNames, phoneServer } from './phone/phone-server';
 import { phoneRoutes } from './phone/phone-routes';
 
 const HOST = '127.0.0.1';
@@ -35,6 +38,8 @@ const DARK: PanelTheme = {
 export type EditorServer = { url: string; transport: Transport; close: () => Promise<void> };
 
 const PHONE_PATH = '/phone-pairing';
+const PHONE_BOOK_ENV = 'FEEGA_PHONE_BOOK';
+const PHONE_BOOK = join('.config', 'feega', 'phone-pairing.json');
 
 export enum SocketOrigin {
   Own = 'own',
@@ -66,12 +71,13 @@ const parsed = (text: string): HostMessage | null => {
   }
 };
 
-export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null): Promise<EditorServer> {
-  const sockets = new Set<WebSocket>();
+export async function editorServer(webview: string, port: number, origin = SocketOrigin.Own, landing: Landing | null = null, phoneStorage: BookStorage = fileStorage(process.env[PHONE_BOOK_ENV] ?? join(homedir(), PHONE_BOOK))): Promise<EditorServer> {
+  const sockets = new Set<Peer>();
   const handlers: ((message: HostMessage) => unknown)[] = [];
   const gate = editGate();
   let allowed: (request: IncomingMessage) => boolean = () => false;
-  const phone = phoneRoutes(phoneServer({ pairing: new Pairing(), adopt: (socket) => adopt(socket, undefined), address: lanAddress }), PHONE_PATH);
+  const phoneHost = phoneServer({ book: await openBook(phoneStorage), pairing: new Pairing(), adopt: (peer) => adopt(peer, undefined), address: lanAddress, addresses: lanAddresses, names: localNames, label: computerLabel });
+  const phone = phoneRoutes(phoneHost, PHONE_PATH);
 
   const server = createServer(async (request, response) => {
     if (HOST_CHECKED.has(origin) && rejectsRequest({ method: request.method, upgrade: false, headers: request.headers }, bound)) {
@@ -119,7 +125,7 @@ export async function editorServer(webview: string, port: number, origin = Socke
     return gate.check(visitor, message as { kind?: string }).ok ? { ...message, by: authorOf(visitor) } : null;
   };
 
-  const adopt = (socket: WebSocket, context: string | string[] | undefined) => {
+  const adopt = (socket: Peer, context: string | string[] | undefined) => {
     const arrived = standingOf(context);
     sockets.add(socket);
     socket.on('close', () => {
@@ -133,7 +139,8 @@ export async function editorServer(webview: string, port: number, origin = Socke
     });
   };
 
-  wss.on('connection', (socket, request) => adopt(socket, request.headers[CONTEXT_HEADER]));
+  wss.on('connection', (socket, request) => adopt(socket as unknown as Peer, request.headers[CONTEXT_HEADER]));
+  await phoneHost.start().catch(() => undefined);
 
   const transport: Transport = {
     send: (message: ViewMessage) => sockets.forEach((socket) => socket.send(JSON.stringify(message))),
