@@ -1,4 +1,4 @@
-import { AddOnKind, planForLookupKey, type AddOnPlan } from '$lib/credit-plans';
+import { AddOnKind, AddOnState, planForLookupKey, type AddOnPlan } from '$lib/credit-plans';
 import { currencyOf, type Currency } from '../../../../packages/pricing/src/currency';
 
 export type AddOnRow = {
@@ -28,11 +28,7 @@ export type AddOnStore = {
   all: (kind: AddOnKind) => Promise<AddOnRow[]>;
 };
 
-export enum AddOnState {
-  Active = 'active',
-  Ending = 'ending',
-  PastDue = 'past_due'
-}
+export { AddOnState };
 
 export type AddOnView = {
   id: string;

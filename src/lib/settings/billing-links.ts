@@ -24,6 +24,7 @@ export type BillingLinkResult = { url: string; currency: Currency | null; error?
 const CHECKOUT_API = '/api/v1/org/billing/checkout';
 const PORTAL_API = '/api/v1/org/billing/portal';
 const ONE_TIME_API = '/api/v1/org/billing/checkout/one-time';
+const PLAN_API = '/api/v1/org/billing/credits-plan';
 const VERIFY_API = '/api/v1/org/billing/checkout/verify';
 
 const ERROR_OF: Record<string, BillingLinkError> = {
@@ -56,4 +57,20 @@ export async function confirmCredits(sessionId: string): Promise<boolean> {
   const sent = await sendJson(withOrg(VERIFY_API), 'POST', { session_id: sessionId });
 
   return sent.ok && sent.body.paid === true;
+}
+
+export enum PlanStep {
+  Subscribe = 'subscribe',
+  Change = 'change',
+  Cancel = 'cancel',
+  Resume = 'resume'
+}
+
+export async function planStep(step: PlanStep, plan?: string): Promise<BillingLinkResult | { ok: true; url?: undefined; error?: undefined }> {
+  const sent = await sendJson(withOrg(`${PLAN_API}/${step}`), 'POST', plan ? { plan } : {});
+  if (sent.ok && typeof sent.body.url === 'string') {
+    return resultOf(sent);
+  }
+
+  return sent.ok ? { ok: true } : { error: ERROR_OF[String(sent.body.error)] ?? BillingLinkError.Unavailable };
 }

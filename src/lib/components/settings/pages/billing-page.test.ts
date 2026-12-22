@@ -6,6 +6,7 @@ import { CheckoutOutcome } from '$lib/billing-path';
 import { CloudInterval } from '$lib/cloud-pricing';
 import { Currency } from '../../../../../packages/pricing/src/currency';
 import { SubscriptionState } from '$lib/subscription';
+import { AddOnKind, AddOnState, plansOf } from '$lib/credit-plans';
 import type { SubscriptionOverview } from '$lib/server/subscription/manage';
 import BillingPage from './BillingPage.svelte';
 
@@ -17,7 +18,9 @@ const CLOUD: Data = { plan: BillingPlan.Cloud, canManage: true, editors: 3, seat
 const html = (data: Data, outcome = CheckoutOutcome.None) => render(BillingPage, { props: { data, outcome } }).body;
 
 describe('billing page, Feega credits', () => {
-  const credits = { balance: 1234, packs: [{ price: 10, credits: 1000 }, { price: 20, credits: 2000 }] };
+  const plans = plansOf(AddOnKind.AiCredits);
+  const credits = { balance: 1234, monthly: 0, extra: 1234, monthlyEndsAt: null, packs: [{ price: 10, credits: 1000 }, { price: 20, credits: 2000 }], plans, soon: [25, 50, 100], plansOpen: true, plan: null };
+  const subscribed = { ...credits, balance: 1534, monthly: 300, extra: 1234, monthlyEndsAt: '2027-01-23T12:00:00.000Z', plan: { id: 'sub_1', customerId: 'cus_1', itemId: 'si_1', plan: plans[0], pendingPlan: null, currency: Currency.Eur, state: AddOnState.Active, renewsAt: '2027-01-23T12:00:00.000Z', endsAt: null, scheduleId: null, paymentFailedAt: null } };
 
   it('shows the balance and one buy button per pack to the owner', () => {
     const body = html({ ...FREE, credits });
@@ -32,10 +35,43 @@ describe('billing page, Feega credits', () => {
 
     expect(body).toContain('1,234 credits left');
     expect(body).not.toContain('data-testid="credits-buy"');
+    expect(body).not.toContain('data-testid="credits-plan-choose"');
   });
 
   it('leaves the credits out when the balance could not be read', () => {
     expect(html(FREE)).not.toContain('data-testid="billing-credits"');
+  });
+
+  it('lists the three monthly plans with their credits and + VAT, and no compute checkout', () => {
+    const body = html({ ...FREE, credits });
+
+    expect(body.match(/data-testid="credits-plan-choose"/g)).toHaveLength(3);
+    expect(body).toContain('2,000 credits a month');
+    expect(body).toContain('5,000 credits a month');
+    expect(body).toContain('10,000 credits a month');
+    expect(body).toContain('Cloud compute plans, coming soon');
+    expect(body).not.toContain('data-testid="compute-choose"');
+  });
+
+  it('splits the balance into this month and extra when there is a plan', () => {
+    const body = html({ ...FREE, credits: subscribed });
+
+    expect(body).toContain('300 this month');
+    expect(body).toContain('1,234 extra');
+    expect(body).toContain('Current plan');
+    expect(body).toContain('data-testid="credits-plan-cancel"');
+  });
+
+  it('offers to keep a plan that is ending, and says the payment failed when it did', () => {
+    const ending = html({ ...FREE, credits: { ...subscribed, plan: { ...subscribed.plan, state: AddOnState.Ending, endsAt: '2027-01-23T12:00:00.000Z' } } });
+    const failed = html({ ...FREE, credits: { ...subscribed, plan: { ...subscribed.plan, state: AddOnState.PastDue } } });
+
+    expect(ending).toContain('data-testid="credits-plan-resume"');
+    expect(failed).toContain('The last payment failed');
+  });
+
+  it('hides the plans while Feega models are off', () => {
+    expect(html({ ...FREE, credits: { ...credits, plansOpen: false } })).not.toContain('data-testid="credits-plan-choose"');
   });
 });
 

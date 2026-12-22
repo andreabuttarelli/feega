@@ -1,4 +1,6 @@
 export const BILLING_PATH = '/app/settings/billing';
+export const TOP_UP_ANCHOR = 'top-up';
+export const CREDITS_PLAN_ANCHOR = 'ai-credits-plan';
 
 export enum CheckoutOutcome {
   None = 'none',

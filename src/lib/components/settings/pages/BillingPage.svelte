@@ -350,7 +350,7 @@
   {/if}
 
   {#if data.credits}
-    <CreditsCard balance={data.credits.balance} packs={data.credits.packs} canManage={data.canManage} />
+    <CreditsCard credits={data.credits} canManage={data.canManage} />
   {/if}
 
   <section class="faq" data-testid="billing-faq">

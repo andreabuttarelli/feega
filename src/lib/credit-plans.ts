@@ -10,6 +10,12 @@ export enum Availability {
   ComingSoon = 'coming_soon'
 }
 
+export enum AddOnState {
+  Active = 'active',
+  Ending = 'ending',
+  PastDue = 'past_due'
+}
+
 export enum PlanChange {
   Up = 'up',
   Down = 'down',

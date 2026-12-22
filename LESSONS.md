@@ -2378,3 +2378,7 @@ compare la pagina col testid dell'editor.
 ## A variant of a page that imports `x.html?raw` shows a Vite parse error
 
 **Signal:** the variant frame is white and prints "Failed to parse source for import analysis ... .html?feega-variant=<id>"; the base page is fine. **Cause:** `variantServing.specifiers` rewrote every import of an own file to `path?feega-variant=<id>`, dropping the query (`?raw`, `?url`), so the HTML was parsed as JS. **Move:** imports that resolve with a query are left alone; test `renders a variant of a page that imports a file with a query like ?raw`.
+
+## A second subscription on the customer changed what every "the subscription" read meant
+
+**Signal:** a team with Pro and a credits plan lost its seats, its Cloud entitlement or its trial, or kept being charged after the account was deleted. **Cause:** `billing_subscriptions`, the org link trigger, the invoice grant trigger, `hadSubscription` and account deletion all assumed one subscription per customer. **Move:** add-ons are recognised in one place (`addon_kind` in SQL, `isAddOnLookupKey` in code); the Pro view leaves them out and `billing_addon_subscriptions` reads them by kind. Every reader of subscriptions is listed in `subscription-readers.test.ts`: a new one fails that test until it says which subscription it means.

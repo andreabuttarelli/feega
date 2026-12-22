@@ -7,7 +7,11 @@ import { seatStatus } from '$lib/server/team/seat-billing';
 import { currencyOfRequest } from '$lib/server/currency';
 import { sellableCurrencies } from '$lib/server/cloud-price-env';
 import { overviewOf, type SubscriptionOverview } from '$lib/server/subscription/manage';
-import { orgCreditBalance } from '$lib/server/credits';
+import { orgCreditBuckets } from '$lib/server/credits';
+import { addOnStore } from '$lib/server/ai-credits/addon-store';
+import { addOnView } from '$lib/server/ai-credits/addon-subscription';
+import { AddOnKind, plansOf } from '$lib/credit-plans';
+import { offered } from '$lib/server/ai-credits/proxy-env';
 import { TOP_UPS } from '$lib/credit-ladder';
 
 async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOverview | null> {
@@ -20,9 +24,29 @@ async function overviewOrNull(db: Db, orgId: string): Promise<SubscriptionOvervi
   }
 }
 
+async function planOrNull(db: Db, orgId: string) {
+  try {
+    return addOnView(await addOnStore(db).ofOrg(orgId, AddOnKind.AiCredits));
+  } catch (e) {
+    console.error('[billing] credits plan unreadable', orgId, e);
+
+    return null;
+  }
+}
+
 async function creditsOrNull(db: Db, orgId: string) {
   try {
-    return { balance: await orgCreditBalance(db as unknown as SupabaseClient, orgId), packs: TOP_UPS };
+    const buckets = await orgCreditBuckets(db as unknown as SupabaseClient, orgId);
+
+    return {
+      balance: buckets.monthly + buckets.extra,
+      ...buckets,
+      packs: TOP_UPS,
+      plans: plansOf(AddOnKind.AiCredits),
+      soon: plansOf(AddOnKind.Compute).map((plan) => plan.price),
+      plansOpen: offered(),
+      plan: await planOrNull(db, orgId)
+    };
   } catch (e) {
     console.error('[billing] credit balance unreadable', orgId, e);
 

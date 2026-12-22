@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.fn();
+const ofOrg = vi.fn();
 
 const privateEnv = vi.hoisted(() => ({}) as Record<string, string>);
 
 vi.mock('$env/dynamic/private', () => ({ env: privateEnv }));
 vi.mock('$lib/server/cli-auth', () => ({ openOrg: vi.fn() }));
 vi.mock('$lib/server/app-url', () => ({ appOrigin: () => 'https://feega.test' }));
+vi.mock('$lib/server/ai-credits/addon-store', () => ({ addOnStore: () => ({ ofOrg }) }));
 
 import { GET } from './+server';
 import { openOrg } from '$lib/server/cli-auth';
@@ -22,21 +24,40 @@ beforeEach(() => {
   vi.clearAllMocks();
   Object.keys(privateEnv).forEach((key) => delete privateEnv[key]);
   vi.mocked(openOrg).mockResolvedValue({ call: { supabase: { rpc }, user: { id: 'user-1' }, orgId: 'org-1', apiKey: undefined } } as never);
+  ofOrg.mockResolvedValue(null);
 });
+
+const buckets = (monthly: number, extra: number, endsAt: string | null = null) => ({ data: [{ monthly, extra, monthly_ends_at: endsAt }], error: null });
 
 describe('GET /api/v1/me/credits', () => {
   it('returns the balance of the caller org with the packs and the buy page', async () => {
-    rpc.mockResolvedValue({ data: 420, error: null });
+    rpc.mockResolvedValue(buckets(0, 420));
 
     const response = await call();
 
-    expect(rpc).toHaveBeenCalledWith('org_credit_balance', { _org_id: 'org-1' });
-    expect(await response.json()).toEqual({ balance: 420, packs: TOP_UPS, currency: 'eur', buyUrl: 'https://feega.test/app/settings/billing', enabled: false });
+    expect(rpc).toHaveBeenCalledWith('org_credit_buckets', { _org_id: 'org-1' });
+    expect(await response.json()).toEqual({
+      balance: 420,
+      monthly: 0,
+      plan: false,
+      packs: TOP_UPS,
+      currency: 'eur',
+      buyUrl: 'https://feega.test/app/settings/billing#top-up',
+      planUrl: 'https://feega.test/app/settings/billing#ai-credits-plan',
+      enabled: false
+    });
+  });
+
+  it('adds the month to the balance and says the team has a plan', async () => {
+    rpc.mockResolvedValue(buckets(800, 440, '2027-01-23T12:00:00.000Z'));
+    ofOrg.mockResolvedValue({ id: 'sub_credits', status: 'active', customer_id: 'cus_1', price_lookup_key: 'feega_credits_20_eur' });
+
+    expect(await (await call()).json()).toMatchObject({ balance: 1240, monthly: 800, plan: true });
   });
 
   it('says Feega models are on when the switch and the key are set', async () => {
     Object.assign(privateEnv, { FEEGA_AI_ENABLED: '1', FEEGA_AI_UPSTREAM_KEY: 'sk-test' });
-    rpc.mockResolvedValue({ data: 1, error: null });
+    rpc.mockResolvedValue(buckets(0, 1));
 
     expect(await (await call()).json()).toMatchObject({ enabled: true });
   });
