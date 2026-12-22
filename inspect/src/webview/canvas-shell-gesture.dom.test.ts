@@ -64,9 +64,11 @@ describe('a pan gesture on the canvas', () => {
     writes.push(...watcher.takeRecords());
     watcher.disconnect();
 
-    const elsewhere = writes.filter((record) => record.target !== world).map((record) => `${record.type}:${(record.target as HTMLElement).className ?? ''}:${record.attributeName ?? ''}`);
+    const toggles = writes.filter((record) => record.target === canvas && record.attributeName === 'class');
+    const elsewhere = writes.filter((record) => record.target !== world && !toggles.includes(record)).map((record) => `${record.type}:${(record.target as HTMLElement).className ?? ''}:${record.attributeName ?? ''}`);
     expect(elsewhere, 'nothing but the world is written during a pan').toEqual([]);
-    expect(writes.length, 'one write per tick at most').toBeLessThanOrEqual(TICKS);
+    expect(toggles.length, 'the canvas flips its moving class once when the pan starts').toBeLessThanOrEqual(1);
+    expect(writes.length - toggles.length, 'one write per tick at most').toBeLessThanOrEqual(TICKS);
     expect(writes.length).toBeGreaterThan(0);
     expect(withoutTransform(world.getAttribute('style') ?? ''), 'a pan leaves the zoom variables alone').toBe(before);
   });
