@@ -8,7 +8,7 @@ import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { AddOnKind } from '$lib/credit-plans';
 import { appOrigin } from '$lib/server/app-url';
 import { BILLING_PATH, CREDITS_PLAN_ANCHOR, TOP_UP_ANCHOR } from '$lib/billing-path';
-import { PLAN_CURRENCY, TOP_UPS } from '$lib/credit-ladder';
+import { creditCurrencyOf, topUpsIn } from '$lib/credit-ladder';
 
 export const GET: RequestHandler = async ({ request, url }) => {
   const { call, error } = await openOrg(request);
@@ -20,14 +20,15 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const subscription = await addOnStore(call.supabase as never)
     .ofOrg(call.orgId, AddOnKind.AiCredits)
     .catch(() => null);
+  const currency = creditCurrencyOf(subscription?.currency);
   const page = `${appOrigin(url)}${BILLING_PATH}`;
 
   return json({
     balance: buckets.monthly + buckets.extra,
     monthly: buckets.monthly,
     plan: subscription !== null,
-    packs: TOP_UPS,
-    currency: PLAN_CURRENCY,
+    packs: topUpsIn(currency),
+    currency,
     buyUrl: `${page}#${TOP_UP_ANCHOR}`,
     planUrl: `${page}#${CREDITS_PLAN_ANCHOR}`,
     enabled: aiOffered(env)

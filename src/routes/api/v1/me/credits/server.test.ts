@@ -12,7 +12,7 @@ vi.mock('$lib/server/ai-credits/addon-store', () => ({ addOnStore: () => ({ ofOr
 
 import { GET } from './+server';
 import { openOrg } from '$lib/server/cli-auth';
-import { TOP_UPS } from '$lib/credit-ladder';
+import { CreditCurrency, TOP_UPS, topUpsIn } from '$lib/credit-ladder';
 
 const call = () => {
   const url = new URL('https://feega.test/api/v1/me/credits');
@@ -53,6 +53,13 @@ describe('GET /api/v1/me/credits', () => {
     ofOrg.mockResolvedValue({ id: 'sub_credits', status: 'active', customer_id: 'cus_1', price_lookup_key: 'feega_credits_20_eur' });
 
     expect(await (await call()).json()).toMatchObject({ balance: 1240, monthly: 800, plan: true });
+  });
+
+  it('offers a team with a dollar plan its top ups in dollars', async () => {
+    rpc.mockResolvedValue(buckets(800, 440, '2027-01-23T12:00:00.000Z'));
+    ofOrg.mockResolvedValue({ id: 'sub_credits', status: 'active', customer_id: 'cus_1', price_lookup_key: 'feega_credits_20_usd', currency: 'usd' });
+
+    expect(await (await call()).json()).toMatchObject({ currency: 'usd', packs: topUpsIn(CreditCurrency.Usd) });
   });
 
   it('says Feega models are on when the switch and the key are set', async () => {
