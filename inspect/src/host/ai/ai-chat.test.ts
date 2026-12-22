@@ -4,15 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PushKind, type PushEvent } from '../../../../packages/share-protocol/src/push';
 import { AdapterState, AiState, MessageOrigin, ToView, type AiCredits, type ChatRow, type ViewMessage } from '../../messages';
 import { AcpId } from './acp-agents';
-import { aiChat, MAX_LIVE, type ChatRecord, type ChatRuns, type GatewayAccess } from './ai-chat';
+import { chatFiles, type ChatFiles } from '../chats/chat-files';
+import { aiChat, LIVE_CHATS, MAX_LIVE, type ChatRecord, type ChatRuns, type GatewayAccess } from './ai-chat';
 import { imageStore } from './image-store';
 import { placeFiles } from './attachment-files';
 import type { Adapters } from './adapters';
 import { AgentEventKind, type Launch, type OpenAgent } from './agent-session';
 import { openAcpAgent } from './acp-session';
 import { ItemKind } from './transcript';
+import { NO_LIMITS, spendGuard, type Limits, type SpendGuard } from '../governance/spend';
 import { Policy } from './permission-policy';
 import { basename } from 'node:path';
 import type { Alert } from './agent-alert';
@@ -34,11 +37,15 @@ const eventually = async (check: () => boolean) => {
   }
 };
 
+const SLOW_DISK_MS = 100;
+
 const ADAPTER_LAUNCH = { command: '/node', args: ['/adapter/index.js'], env: { ELECTRON_RUN_AS_NODE: '1' } };
 
-type Options = { signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; projects?: string[] };
+type Options = { feegaOnCredits?: boolean; signedIn?: boolean; credits?: AiCredits | null; gateway?: GatewayAccess | null; flags?: string[]; confirmed?: boolean; saved?: ChatRecord[]; ready?: AcpId[]; failing?: string; imagesDir?: string; runs?: ChatRuns; idleMs?: number; note?: string | null; skills?: (agent: AcpId) => Promise<string | null>; memory?: (slug: string | null) => Promise<string | null>; archive?: ChatFiles; projects?: string[]; spend?: SpendGuard; approvalMs?: number };
 
-function setup({ signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, projects, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
+let runnerAutos = 0;
+
+function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = null, flags = [], confirmed = true, saved = [], ready = [], failing, runs, idleMs = 60_000, note = null, skills, memory, archive, projects, spend, approvalMs, imagesDir = join(mkdtempSync(join(tmpdir(), 'ai-chat-images-')), 'images') }: Options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ai-chat-'));
   writeFileSync(join(root, 'a.txt'), 'x');
   const sent: ViewMessage[] = [];
@@ -51,6 +58,7 @@ function setup({ signedIn = false, credits = null, gateway = null, flags = [], c
   let clock = 1000;
   let ids = 0;
   const raised: Alert[] = [];
+  const phoned: PushEvent[] = [];
   const cleared: string[] = [];
   const installs: AcpId[] = [];
   const launched: Launch[] = [];
@@ -73,7 +81,7 @@ function setup({ signedIn = false, credits = null, gateway = null, flags = [], c
   };
   const closedSessions: string[] = [];
   const open: OpenAgent = async (launch, deps) => {
-    opened.push(deps.resume);
+    opened.push(deps.fork ?? deps.resume);
     launched.push(launch);
     const session = await openAcpAgent({ command: process.execPath, args: [FAKE, ...flags] }, deps);
     const close = session.close;
@@ -81,7 +89,7 @@ function setup({ signedIn = false, credits = null, gateway = null, flags = [], c
   };
   const chat = aiChat({
     root: () => root,
-    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude', appName: '', extensions: [], signedIn }),
+    env: () => ({ path: ['/bin'], home: '/h', exists: (p) => p === '/bin/opencode' || p === '/bin/grok' || p === '/bin/claude', appName: '', extensions: [], feega: signedIn }),
     open,
     confirm: async () => confirmed,
     where: () => 'project: /work/app\ndev server: http://localhost:5173',
@@ -92,27 +100,36 @@ function setup({ signedIn = false, credits = null, gateway = null, flags = [], c
     write: async (path) => void writes.push(path),
     record: async (path) => void recorded.push(path),
     runs,
-    policy: { get: () => Policy.Ask, set: () => undefined },
+    policy: { get: () => Policy.Ask, set: () => undefined, runnerAuto: () => void (runnerAutos += 1) },
+    spend,
+    approvalExpiryMs: approvalMs === undefined ? undefined : () => approvalMs,
     store: { load: () => stored, save: (records) => void (stored = records) },
     now: () => ++clock,
     newId: () => `chat-${++ids}`,
     created: (chats, live) => void created.push([chats, live]),
     configured: (category, value) => void configured.push([category, value]),
     alerts: { raise: async (alert) => void raised.push(alert), clear: (id) => void cleared.push(id) },
+    phone: (event) => void phoned.push(event),
     images: imageStore({ dir: imagesDir, maxBytes: IMAGE_CAP_BYTES }),
     attachments: (dir, id, files) => placeFiles({ root: dir, chat: id, files }),
     mcp: (_chat, agent) => (mcpFor.push(agent), [{ name: 'feega', command: '/usr/bin/node', args: ['/ext/mcp.cjs'], env: { FEEGA_PROJECT: root } }]),
     agents: async () => [],
     skills,
+    memory,
+    archive,
     projects: projects ? () => [root, ...projects] : undefined,
     gateway: async () => gateway,
-    credits: async () => credits,
+    credits: async () => {
+      signedIn = feegaOnCredits ?? signedIn;
+
+      return credits;
+    },
     idleMs
   });
   const rows = (): ChatRow[] => sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : [])).at(-1) ?? [];
   const snapshot = () => sent.flatMap((m) => (m.kind === ToView.AiChat ? [m] : [])).at(-1);
   const events = () => sent.flatMap((m) => (m.kind === ToView.AiEvent ? [m.event] : []));
-  return { mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
+  return { phoned, archive, mcpFor, chat, closedSessions, writes, recorded, raised, cleared, sent, rows, snapshot, events, opened, created, configured, installs, launched, finish: () => release(), recover: () => ((reason = undefined), release()), saved: () => stored, root, imagesDir, imageFiles: () => (existsSync(imagesDir) ? readdirSync(imagesDir) : []) };
 }
 
 const done = (t: ReturnType<typeof setup>, count: number) => eventually(() => t.events().filter((e) => e.kind === AgentEventKind.Done).length >= count);
@@ -168,6 +185,84 @@ describe('switching the provider mid-chat', () => {
     const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
     expect(reply).toContain('make the title shorter');
     expect(t.launched.at(-1)?.command).toBe('grok');
+    t.chat.close();
+  });
+});
+
+describe('chats that outlive the list', () => {
+  const said = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+  const old = (i: number): ChatRecord => ({ id: `old-${i}`, agent: AcpId.OpenCode, title: `old ${i}`, createdAt: i, updatedAt: i, sessionId: null, mode: null, modes: [], configs: [], chosen: {}, items: [{ kind: ItemKind.User, text: `question ${i}`, context: null }] });
+
+  it('keeps the raw transcript of a chat on disk once the turn ends', async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-')));
+    const slow: typeof files = { ...files, save: async (meta, items) => (await new Promise((resolve) => setTimeout(resolve, SLOW_DISK_MS)), files.save(meta, items)) };
+    const t = setup({ archive: slow });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    const said = async () => (await files.read('chat-1')).some((item) => item.kind === ItemKind.User && item.text === 'echo');
+    const end = Date.now() + WAIT_MS;
+    while (!(await said()) && Date.now() < end) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(await said()).toBe(true);
+    t.chat.close();
+  });
+
+  it('hands the new provider a summary that points to the raw transcript', async () => {
+    const t = setup({ archive: chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-'))) });
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('make the title shorter', null);
+    await done(t, 1);
+
+    await t.chat.switchAgent(AcpId.Grok);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+
+    expect(said(t)).toContain('.feega/chats/chat-1.jsonl');
+    expect(said(t)).toContain('make the title shorter');
+    t.chat.close();
+  });
+
+  it('moves the chats past the live limit to the archive instead of dropping them', async () => {
+    const files = chatFiles(mkdtempSync(join(tmpdir(), 'ai-chat-files-')));
+    const t = setup({ archive: files, saved: Array.from({ length: LIVE_CHATS + 2 }, (_, i) => old(i)) });
+    t.chat.list();
+
+    await t.chat.start(AcpId.OpenCode);
+    await eventually(() => t.saved().length > 0);
+    const archived = async () => Object.values(await files.index()).filter((row) => row.archived);
+    for (let tries = 0; tries < 500 && (await archived()).length < 3; tries++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    expect(t.saved()).toHaveLength(LIVE_CHATS);
+    const index = await files.index();
+    expect(Object.values(index).filter((row) => row.archived).map((row) => row.id).sort()).toEqual(['old-0', 'old-1', 'old-2']);
+    expect(await files.read('old-0')).toHaveLength(1);
+    expect((await files.search('question 1', 100)).map((hit) => [hit.id, hit.archived])).toContainEqual(['old-1', true]);
+    t.chat.close();
+  });
+});
+
+describe('the chat list', () => {
+  it('carries the last thing the agent said', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(t.rows()[0]?.last).toContain('echo');
+    t.chat.close();
+  });
+
+  it('has no last line before the agent has said anything', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    expect(t.rows()[0]?.last).toBe('');
     t.chat.close();
   });
 });
@@ -279,6 +374,36 @@ describe('what the agent can see', () => {
     await done(t, 2);
 
     expect(said(t).split('SKILLS FOR opencode')).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('gives the agent its memory on the first message and again only when the memory changed', async () => {
+    let memory = 'MEMORY ONE';
+    const t = setup({ memory: async () => memory });
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+    memory = 'MEMORY TWO';
+    await t.chat.send('echo', null);
+    await done(t, 3);
+
+    expect(said(t).split('MEMORY ONE')).toHaveLength(2);
+    expect(said(t).split('MEMORY TWO')).toHaveLength(2);
+    t.chat.close();
+  });
+
+  it('asks for the memory of the agent the chat belongs to', async () => {
+    const asked: (string | null)[] = [];
+    const t = setup({ memory: async (slug) => (asked.push(slug), null) });
+
+    await t.chat.start(AcpId.OpenCode, { slug: 'designer', prompt: 'You are Designer', team: '' });
+    await t.chat.send('echo', null);
+    await done(t, 1);
+
+    expect(asked).toEqual(['designer']);
     t.chat.close();
   });
 
@@ -454,12 +579,15 @@ describe('the adapter in the chat', () => {
     t.chat.close();
   });
 
-  it('runs Feega on the Claude adapter, pointed at the Feega gateway with the account token', async () => {
+  it('runs Feega on the Claude adapter, pointed at a relay on this computer with a secret of its own, never the account token', async () => {
     const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
 
     await t.chat.start(AcpId.Feega);
 
-    expect(t.launched.at(-1)).toEqual({ ...ADAPTER_LAUNCH, env: { ...ADAPTER_LAUNCH.env, ANTHROPIC_BASE_URL: 'https://oh.test/api/v1/ai', ANTHROPIC_AUTH_TOKEN: 'jwt-123' } });
+    const env = t.launched.at(-1)!.env!;
+    expect(env.ANTHROPIC_BASE_URL).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(env.ANTHROPIC_AUTH_TOKEN).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(t.launched)).not.toContain('jwt-123');
     t.chat.close();
   });
 
@@ -495,7 +623,7 @@ describe('the adapter in the chat', () => {
   });
 
   it('tells the panel the Feega balance and where to buy more when the list opens', async () => {
-    const credits = { balance: 42, buyUrl: 'https://oh.test/app/settings/billing' };
+    const credits = { balance: 42, buyUrl: 'https://oh.test/app/settings/billing', enabled: true };
     const t = setup({ credits });
 
     t.chat.list();
@@ -505,8 +633,39 @@ describe('the adapter in the chat', () => {
     t.chat.close();
   });
 
+  it('shows Feega in the provider list once the balance answer says the models are on', async () => {
+    const credits = { balance: 42, buyUrl: 'https://oh.test/app/settings/billing', enabled: true };
+    const t = setup({ credits, feegaOnCredits: true });
+
+    t.chat.list();
+
+    await eventually(() => t.sent.some((m) => m.kind === ToView.AiCredits));
+    const lists = t.sent.flatMap((m) => (m.kind === ToView.AiAgents ? [m.agents] : []));
+    expect(lists.at(0)!.find((a) => a.id === AcpId.Feega)!.installed).toBe(false);
+    expect(lists.at(-1)!.find((a) => a.id === AcpId.Feega)!.installed).toBe(true);
+    t.chat.close();
+  });
+
+  it('reads the balance again when a Feega turn ends, and not after a turn of another provider', async () => {
+    const credits = { balance: 9, buyUrl: 'https://oh.test/app/settings/billing', enabled: true };
+    const t = setup({ ready: [AcpId.Feega, AcpId.OpenCode], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' }, credits });
+    const balances = () => t.sent.filter((m) => m.kind === ToView.AiCredits).length;
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    const afterOther = balances();
+    await t.chat.start(AcpId.Feega);
+    await t.chat.send('echo', null);
+    await done(t, 2);
+
+    await eventually(() => balances() > afterOther);
+    expect(afterOther).toBe(0);
+    t.chat.close();
+  });
+
   it('tells the panel the providers and the balance again when asked to refresh', async () => {
-    const credits = { balance: 7, buyUrl: 'https://oh.test/app/settings/billing' };
+    const credits = { balance: 7, buyUrl: 'https://oh.test/app/settings/billing', enabled: true };
     const t = setup({ credits });
 
     t.chat.refreshProviders();
@@ -689,6 +848,37 @@ describe('the AI chats', () => {
     t.chat.close();
   });
 
+  it('a chat halted by a stopped run is no longer running', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+    void t.chat.send('wait', null);
+    await eventually(() => t.rows()[0]?.running === true);
+
+    await t.chat.halt('chat-1');
+
+    expect(t.rows()[0]?.running).toBe(false);
+    t.chat.close();
+  });
+
+  it('answers an open with the request id it came with', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    t.chat.open('chat-1', 'request-7');
+
+    expect(t.snapshot()).toMatchObject({ chat: 'chat-1', request: 'request-7' });
+    t.chat.close();
+  });
+
+  it('answers an open of a chat that is gone with its request id and no chat', async () => {
+    const t = setup();
+
+    t.chat.open('nope', 'request-8');
+
+    expect(t.snapshot()).toMatchObject({ chat: null, request: 'request-8' });
+    t.chat.close();
+  });
+
   it('tells a logged out agent how to sign in', async () => {
     const t = setup({ failing: 'Not authenticated. Please run /login' });
 
@@ -775,7 +965,7 @@ describe('the AI chats', () => {
     await t.chat.start(AcpId.OpenCode);
 
     await t.chat.send('hello', null);
-    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'lo'));
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text.endsWith('lo')));
 
     expect(currents(t)?.[0]).toBe('haiku');
     expect(t.saved()[0].chosen).toEqual({ model: 'haiku' });
@@ -855,6 +1045,46 @@ describe('alerts for the user who is away', () => {
     t.chat.answer(ask.kind === AgentEventKind.Permission ? ask.id : '', null);
 
     expect(t.cleared).toEqual(['chat-1']);
+    await done(t, 1);
+    t.chat.close();
+  });
+});
+
+describe('events for the phone', () => {
+  it('names the agent and the chat, never the title taken from the prompt', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode);
+    await t.chat.send('hello secret-prompt', null);
+    await done(t, 1);
+
+    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1' }]);
+    expect(JSON.stringify(t.phoned)).not.toContain('secret-prompt');
+    t.chat.close();
+  });
+
+  it('adds the title once the user named the chat', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode);
+    t.chat.rename('chat-1', 'Header work');
+    await t.chat.send('hello', null);
+    await done(t, 1);
+
+    expect(t.phoned).toEqual([{ kind: PushKind.Finished, agent: 'OpenCode', chat: 'chat-1', title: 'Header work' }]);
+    t.chat.close();
+  });
+
+  it('sends an answer event when an agent asks for permission', async () => {
+    const t = setup();
+
+    await t.chat.start(AcpId.OpenCode);
+    void t.chat.send(`write ${t.root}/a.txt`, null);
+    await eventually(() => t.phoned.length === 1);
+
+    expect(t.phoned[0]).toMatchObject({ kind: PushKind.Answer, agent: 'OpenCode', chat: 'chat-1' });
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission)!;
+    t.chat.answer(ask.kind === AgentEventKind.Permission ? ask.id : '', null);
     await done(t, 1);
     t.chat.close();
   });
@@ -985,5 +1215,192 @@ describe('messages Feega wrote', () => {
     const user = reopened.snapshot()!.items.find((i) => i.kind === ItemKind.User);
     expect(user).toMatchObject({ text: 'Fix a problem on the page /', origin: MessageOrigin.Feega, task });
     expect(reopened.rows()[0]!.title).toBe('Fixing 2 problems on /');
+  });
+});
+
+const guardOf = (limits: Limits): SpendGuard => spendGuard({ limits: () => limits, now: () => Date.parse('2026-12-20T10:00:00Z'), load: () => undefined, save: () => undefined });
+
+const noticesOf = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Notice ? [e.text] : []));
+
+describe('spending caps', () => {
+  it('pauses an agent past its daily runs and shows a notice', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, agents: { [AcpId.OpenCode]: { runs: 1 } } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await done(t, 1);
+    const second = await t.chat.send('echo again', null);
+
+    expect(second).toEqual({ error: expect.stringMatching(/Daily cap reached.*1 of 1 runs/) });
+    expect(noticesOf(t)).toHaveLength(1);
+    expect(t.events().filter((e) => e.kind === AgentEventKind.Done)).toHaveLength(1);
+    t.chat.close();
+  });
+
+  it('stops counting against an agent that has no cap', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, agents: { other: { runs: 1 } } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('echo', null);
+    await t.chat.send('echo', null);
+
+    expect(noticesOf(t)).toEqual([]);
+    t.chat.close();
+  });
+
+  it('shows a notice when a turn spends more tokens than the project cap', async () => {
+    const t = setup({ spend: guardOf({ ...NO_LIMITS, project: { tokens: 50_000 } }) });
+    await t.chat.start(AcpId.OpenCode);
+
+    await t.chat.send('usage', null);
+
+    expect(noticesOf(t)).toEqual([expect.stringMatching(/the project used 53000 of 50000 tokens/)]);
+    expect(await t.chat.send('echo', null)).toEqual({ error: expect.stringMatching(/Daily cap reached/) });
+    t.chat.close();
+  });
+});
+
+describe('approvals', () => {
+  const asked = (t: ReturnType<typeof setup>) => t.events().some((e) => e.kind === AgentEventKind.Permission);
+
+  it('lists a permission the agent is waiting on, with the options it offered', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+
+    expect(t.chat.approvals()).toEqual([expect.objectContaining({ chat: 'chat-1', agent: AcpId.OpenCode, allowId: 'allow', denyId: 'reject' })]);
+    t.chat.close();
+  });
+
+  it('tells the policy when the runner started in its own auto mode, and shows the policy again', async () => {
+    runnerAutos = 0;
+    const t = setup({ flags: ['auto-start'] });
+    await t.chat.start(AcpId.OpenCode);
+
+    expect(runnerAutos).toBe(1);
+    expect(t.sent.some((m) => m.kind === ToView.AiPolicy)).toBe(true);
+    t.chat.close();
+  });
+
+  it('denies a permission nobody answered in time, says so, and stops listing it', async () => {
+    const t = setup({ approvalMs: 60 });
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => t.events().some((e) => e.kind === AgentEventKind.Text && e.text === 'denied'));
+
+    expect(noticesOf(t)).toEqual([expect.stringMatching(/expired.*denied/i)]);
+    expect(t.chat.approvals()).toEqual([]);
+    expect(readFileSync(join(t.root, 'a.txt'), 'utf8')).toBe('x');
+    t.chat.close();
+  });
+
+  it('lists a chat as waiting while a permission is unanswered, and not after', async () => {
+    const t = setup();
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+    expect(t.rows()[0]).toMatchObject({ waiting: true });
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission);
+    if (ask?.kind === AgentEventKind.Permission) {
+      t.chat.answer(ask.id, 'allow');
+    }
+    await done(t, 1);
+
+    expect(t.rows()[0]).toMatchObject({ waiting: false });
+    t.chat.close();
+  });
+
+  it('does not deny what the user allowed before the time ran out', async () => {
+    const t = setup({ approvalMs: 200 });
+    await t.chat.start(AcpId.OpenCode);
+
+    void t.chat.send(`write ${join(t.root, 'a.txt')}`, null);
+    await eventually(() => asked(t));
+    const ask = t.events().find((e) => e.kind === AgentEventKind.Permission);
+    if (ask?.kind === AgentEventKind.Permission) {
+      t.chat.answer(ask.id, 'allow');
+    }
+    await done(t, 1);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(noticesOf(t)).toEqual([]);
+    expect(t.chat.approvals()).toEqual([]);
+    t.chat.close();
+  });
+});
+
+describe('importing a conversation', () => {
+  const HISTORY = [
+    { kind: ItemKind.User as const, text: 'Shrink the hero', context: null },
+    { kind: ItemKind.Agent as const, text: 'Done.' }
+  ];
+
+  it('continues an imported chat in a copy of the old session and shows its history', async () => {
+    const t = setup({ flags: ['fork'] });
+
+    await t.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
+
+    expect(t.opened).toEqual(['old-session']);
+    expect(t.saved()[0]?.sessionId).toBe('forked-session');
+    expect(t.snapshot()?.items).toEqual(HISTORY);
+    expect(t.rows()[0]?.title).toBe('Hero');
+    t.chat.close();
+  });
+
+  it('reopens an imported chat on its own copy, never on the old session', async () => {
+    const first = setup({ flags: ['fork', 'load'] });
+    await first.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
+    first.chat.close();
+
+    const second = setup({ flags: ['fork', 'load'], saved: first.saved() });
+    second.chat.list();
+    await second.chat.send('again', null);
+
+    expect(second.opened).toEqual(['forked-session']);
+    second.chat.close();
+  });
+
+  it('falls back to the summary when the agent cannot load the session', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: [`log=${log}`] });
+    await t.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
+
+    await t.chat.send('keep going', null);
+    await done(t, 1);
+
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(last).toContain('User: Shrink the hero');
+    expect(last).toContain('keep going');
+    t.chat.close();
+  });
+
+  it('starts a new session with the summary of a pasted transcript', async () => {
+    const log = join(mkdtempSync(join(tmpdir(), 'ai-chat-log-')), 'prompts.jsonl');
+    const t = setup({ flags: ['load', `log=${log}`] });
+    await t.chat.importChat({ agent: AcpId.OpenCode, title: 'Pasted', items: HISTORY, session: null, from: 'ChatGPT' });
+
+    await t.chat.send('keep going', null);
+    await done(t, 1);
+
+    const last = readFileSync(log, 'utf8').trim().split('\n').at(-1)!;
+    expect(t.opened).toEqual([null]);
+    expect(last).toContain('This chat continues a conversation held with ChatGPT');
+    expect(last).toContain('User: Shrink the hero');
+    t.chat.close();
+  });
+
+  it('keeps the imported chat across a restart', async () => {
+    const first = setup({ flags: ['load'] });
+    await first.chat.importChat({ agent: AcpId.OpenCode, title: 'Hero', items: HISTORY, session: 'old-session', from: null });
+    first.chat.close();
+
+    const second = setup({ flags: ['load'], saved: first.saved() });
+    second.chat.list();
+
+    expect(second.rows().map((row) => row.title)).toEqual(['Hero']);
   });
 });

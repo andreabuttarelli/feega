@@ -1,10 +1,7 @@
-import type { Actions, PageServerLoad } from './$types';
-import { loadMachinesPage, MachineOp, runMachineAction } from '$lib/server/cloud/machines-page';
+import { redirect } from '@sveltejs/kit';
+import type { PageServerLoad } from './$types';
+import { MACHINES_PATH } from '$lib/app/nav';
 
-export const load: PageServerLoad = (event) => loadMachinesPage(event);
+const MOVED_PERMANENTLY = 308;
 
-export const actions: Actions = {
-  rename: runMachineAction(MachineOp.Rename),
-  removeMember: runMachineAction(MachineOp.RemoveMember),
-  revoke: runMachineAction(MachineOp.Revoke)
-};
+export const load: PageServerLoad = () => redirect(MOVED_PERMANENTLY, MACHINES_PATH);

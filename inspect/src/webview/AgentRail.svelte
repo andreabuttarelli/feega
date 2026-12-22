@@ -3,22 +3,27 @@
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard';
   import Plus from '@lucide/svelte/icons/plus';
   import type { AgentDef } from '../agents/agent-def';
+  import { Reach, allows, type AgentState } from '../agents/agent-state';
   import type { FoundView } from '../agents/agent-import/found';
   import type { ChatRow } from '../messages';
-  import AgentImportMenu from './AgentImportMenu.svelte';
+  import AgentMenu from './AgentMenu.svelte';
   import { Badge } from './agent-badge';
   import AgentAvatar from './AgentAvatar.svelte';
   import WorkingDot from './WorkingDot.svelte';
+  import BackgroundIndicator from './BackgroundIndicator.svelte';
+  import { Placement } from './background-kinds';
   import RailTip from './RailTip.svelte';
   import { tabCount } from './tab-badge';
   import { AgentStatus, lastTitle, statusOf, type Unread } from './agent-status';
 
-  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; needsReply: string | null; current: string | null; open?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onpin: (def: AgentDef) => void; onnew: () => void; onscan?: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void; found?: FoundView[]; onimport?: (refs: string[]) => void; onskipimport?: (refs: string[]) => void };
+  type Props = { defs: AgentDef[]; chats: ChatRow[]; unread: Unread; current: string | null; open?: string[]; minimised?: string[]; waiting?: string[]; onpick: (def: AgentDef) => void; onedit: (def: AgentDef) => void; onchat: (def: AgentDef) => void; onnew: () => void; onscan?: () => void; onall: () => void; swipe?: number; swipeOpen?: boolean; onswipe?: () => void; found?: FoundView[]; ignored?: FoundView[]; onimport?: (refs: string[]) => void; onskipimport?: (refs: string[]) => void; onrestore?: (refs: string[]) => void; onstate?: (slug: string, state: AgentState) => void };
 
   const UNREAD_CAP = 9;
   const PULSE_MS = 1600;
 
-  let { defs, chats, unread, needsReply, current, open = [], onpick, onedit, onchat, onpin, onnew, onscan = () => undefined, onall, swipe = 0, swipeOpen = false, onswipe, found = [], onimport = () => undefined, onskipimport = () => undefined }: Props = $props();
+  let { defs, chats, unread, current, open = [], minimised = [], waiting = [], onpick, onedit, onchat, onnew, onscan = () => undefined, onall, swipe = 0, swipeOpen = false, onswipe, found = [], ignored = [], onimport = () => undefined, onskipimport = () => undefined, onrestore = () => undefined, onstate = () => undefined }: Props = $props();
+
+  const railed = $derived(defs.filter((def) => allows(def, Reach.InRail)));
 
   let pulse = $state(false);
   let seen = 0;
@@ -34,6 +39,7 @@
 
 <Tooltip.Provider delayDuration={250}>
 <div class="agents" data-testid="rail-agents">
+  <BackgroundIndicator placement={Placement.Rail} />
   {#if onswipe}
     <RailTip label="Swipe" detail={swipe > 0 ? `${swipe} to review` : 'Nothing to review'}>
       <button type="button" class="agent swipe" class:on={swipeOpen} class:pulse aria-label="Swipe" data-testid="rail-swipe" onclick={onswipe}>
@@ -42,16 +48,16 @@
       </button>
     </RailTip>
   {/if}
-  {#each defs as def (def.slug)}
-    {@const status = statusOf(def.slug, chats, unread, needsReply)}
+  {#each railed as def (def.slug)}
+    {@const status = statusOf(def.slug, chats, unread, waiting.includes(def.slug) ? def.slug : null)}
     {@const count = tabCount(unread[def.slug] ?? 0, UNREAD_CAP)}
     <ContextMenu.Root>
       <ContextMenu.Trigger>
         {#snippet child({ props })}
           <span {...props} class="tip-wrap">
             <RailTip label={def.name} detail={lastTitle(def.slug, chats)}>
-              <button type="button" class="agent" class:on={current === def.slug || open.includes(def.slug)} data-open={open.includes(def.slug) ? '' : undefined} aria-label={def.name} data-testid="rail-agent" data-slug={def.slug} data-status={status} onclick={() => onpick(def)}>
-                <AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={16} badge={Badge.Hidden} busy={status === AgentStatus.Working} />
+              <button type="button" class="agent" class:on={current === def.slug || open.includes(def.slug)} class:min={minimised.includes(def.slug)} data-open={open.includes(def.slug) ? '' : undefined} data-minimised={minimised.includes(def.slug) ? '' : undefined} aria-label={def.name} data-testid="rail-agent" data-slug={def.slug} data-status={status} onclick={() => onpick(def)}>
+                <AgentAvatar seed={def.slug} provider={def.provider} label={def.provider} size={16} badge={Badge.Hidden} busy={status === AgentStatus.Working} still={status !== AgentStatus.Working} />
                 {#if status === AgentStatus.Working}<span class="dot working" data-testid="agent-dot"><WorkingDot /></span>{:else if status !== AgentStatus.Idle}<span class="dot {status}" data-testid="agent-dot"></span>{/if}
                 {#if count}<span class="count" data-testid="agent-unread">{count.text}</span>{/if}
               </button>
@@ -63,12 +69,11 @@
         <ContextMenu.Content class="rail-menu" data-testid="agent-menu">
           <ContextMenu.Item class="rail-menu-item" data-testid="agent-new-chat" onSelect={() => onchat(def)}>New chat</ContextMenu.Item>
           <ContextMenu.Item class="rail-menu-item" data-testid="agent-edit" onSelect={() => onedit(def)}>Edit agent</ContextMenu.Item>
-          <ContextMenu.Item class="rail-menu-item" data-testid="agent-pin" onSelect={() => onpin(def)}>Pin</ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>
   {/each}
-  <AgentImportMenu {found} onadd={onimport} onignore={onskipimport} />
+  <AgentMenu {defs} {chats} {found} {ignored} needsReply={waiting[0] ?? null} onopen={onpick} {onstate} {onimport} {onskipimport} {onrestore} />
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
@@ -146,6 +151,23 @@
 
   .agent.on {
     box-shadow: inset 0 0 0 1.5px var(--ui-accent);
+  }
+
+  .agent.min {
+    box-shadow: none;
+    background: var(--box-fill);
+  }
+
+  .agent.min::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -4px;
+    width: 10px;
+    height: 2px;
+    margin-left: -5px;
+    border-radius: 1px;
+    background: var(--ui-accent);
   }
 
   .swipe,

@@ -6,9 +6,9 @@
   import { Idle } from './avatar-motion';
   import { lookBook } from './look-book.svelte';
 
-  type Props = { seed: string; size?: number; label?: string; idle?: Idle; face?: AvatarFace; color?: string; busy?: boolean };
+  type Props = { seed: string; size?: number; label?: string; idle?: Idle; face?: AvatarFace; color?: string; busy?: boolean; avoid?: readonly AvatarFace[]; react?: string };
 
-  let { seed, size = 22, label = '', idle = Idle.Off, face, color, busy = false }: Props = $props();
+  let { seed, size = 22, label = '', idle = Idle.Off, face, color, busy = false, avoid = [], react }: Props = $props();
 
   const VIEW = 40;
   const SEED_RANGE = 1e9;
@@ -20,6 +20,7 @@
 
   let element = $state<SVGSVGElement | null>(null);
   let hovered = $state(false);
+  let popped = $state(false);
   let step = $state(0);
   let beatFace = $state<AvatarFace | null>(null);
   let move = $state<AvatarMove | null>(null);
@@ -38,6 +39,24 @@
   const drawn = $derived(tween ?? target);
 
   const prefersReduced = (): boolean => window.matchMedia?.(REDUCED_MOTION).matches ?? false;
+
+  const pop = () => {
+    if (prefersReduced()) {
+      return;
+    }
+    popped = false;
+    requestAnimationFrame(() => (popped = true));
+  };
+
+  let reacted = untrack(() => react);
+
+  $effect(() => {
+    if (react === reacted) {
+      return;
+    }
+    reacted = react;
+    pop();
+  });
 
   $effect(() => {
     if (!active || prefersReduced()) {
@@ -61,7 +80,7 @@
 
     const beat = () => {
       timer = 0;
-      const next = avatarBeatAt(beatStep++, seedNumber, performance.now() - startedAt, previous);
+      const next = avatarBeatAt(beatStep++, seedNumber, performance.now() - startedAt, previous, avoid);
       previous = next;
       beatFace = next.face;
       if (next.move) {
@@ -218,9 +237,9 @@
   });
 </script>
 
-<svg bind:this={element} class="persona-avatar" class:busy viewBox={`0 0 ${VIEW} ${VIEW}`} width={size} height={size} style={`--avatar-morph-ms: ${MORPH_MS}ms; color: ${fill}; --avatar-ink: ${ink}`} role={label ? 'img' : 'presentation'} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} data-testid="persona-avatar" data-face={look.face} data-color={fill} onpointerenter={() => (hovered = true)} onpointerleave={() => (hovered = false)}>
+<svg bind:this={element} class="persona-avatar" class:busy viewBox={`0 0 ${VIEW} ${VIEW}`} width={size} height={size} style={`--avatar-morph-ms: ${MORPH_MS}ms; color: ${fill}; --avatar-ink: ${ink}`} role={label ? 'img' : 'presentation'} aria-label={label || undefined} aria-hidden={label ? undefined : 'true'} data-testid="persona-avatar" data-face={look.face} data-color={fill} onpointerenter={() => ((hovered = true), pop())} onpointerleave={() => (hovered = false)}>
   <circle cx={BALL_RADIUS} cy={BALL_RADIUS} r={BALL_RADIUS} fill="currentColor" />
-  <g class="face" class:nod={move === 'nod'} class:tilt={move === 'tilt'} class:stretch={move === 'stretch'} onanimationend={() => (move = null)}>
+  <g class="face" class:nod={move === 'nod'} class:tilt={move === 'tilt'} class:stretch={move === 'stretch'} class:pop={popped} onanimationend={() => ((move = null), (popped = false))}>
     <g transform={`rotate(${drawn.roll} 20 20)`}>
       {#each drawn.features as feature, at (at)}
         <g transform={decalTransform(feature.x + drawn.yaw + gazeX, feature.y + gazeY, feature.kind === 'blob' ? feature.tilt : 0)}>
@@ -264,6 +283,23 @@
 
   .face.stretch {
     animation: avatar-stretch 1000ms ease-in-out;
+  }
+
+  .face.pop {
+    animation: avatar-pop 700ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes avatar-pop {
+    0%,
+    100% {
+      transform: scale(1) translateY(0);
+    }
+    35% {
+      transform: scale(1.16) translateY(-1.5px);
+    }
+    70% {
+      transform: scale(0.98) translateY(0);
+    }
   }
 
   @keyframes avatar-nod {
@@ -316,7 +352,8 @@
     .persona-avatar.busy,
     .face.nod,
     .face.tilt,
-    .face.stretch {
+    .face.stretch,
+    .face.pop {
       animation: none;
     }
 

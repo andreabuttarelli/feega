@@ -222,6 +222,40 @@ describe('snapQueue holding', () => {
   });
 });
 
+describe('snapQueue resting', () => {
+  it('starts nothing while at rest, and resumes when it wakes', () => {
+    const { queue, started } = setup();
+    queue.rest(true);
+    queue.want([job('a', 0), job('b', 100)], VIEW, VIEWPORT);
+
+    expect(started).toEqual([]);
+
+    queue.rest(false);
+
+    expect([...started].sort()).toEqual(['a', 'b']);
+  });
+
+  it('stays at rest when an interaction releases its hold', () => {
+    const { queue, started } = setup();
+    queue.rest(true);
+    queue.hold(true);
+    queue.want([job('a', 0)], VIEW, VIEWPORT);
+
+    queue.hold(false);
+
+    expect(started).toEqual([]);
+  });
+
+  it('lets a running capture finish while at rest', async () => {
+    const { queue, started, finish } = setup(1);
+    queue.want([job('a', 0), job('b', 100)], VIEW, VIEWPORT);
+    queue.rest(true);
+    await finish(started[0]);
+
+    expect(started).toHaveLength(1);
+  });
+});
+
 describe('a picture taken from the live frame', () => {
   const GEOMETRY: Geometry = { width: 100, height: 100, dpr: 2, scrollY: 0, scheme: 'light' };
   const live = (url: string): Snap => ({ url, height: 100, capped: false, geometry: GEOMETRY });

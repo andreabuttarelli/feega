@@ -1,6 +1,7 @@
 import { AgentId } from '../../messages';
 import { AGENT_CLUES, Probe, seen, type AgentEnv, type Clue } from '../agents';
 import type { Launch } from './agent-session';
+import type { OwnCliSpec } from './own-cli';
 
 export enum AcpId {
   Claude = 'claude',
@@ -25,17 +26,17 @@ export enum AcpId {
   Feega = 'feega'
 }
 
-export type AdapterSpec = { pkg: string; version: string };
+export type AdapterSpec = { pkg: string; version: string; overrides?: Record<string, string>; own?: OwnCliSpec };
 
-type Entry = { label: string; launch: Launch | null; adapter: AdapterSpec | null; clues: Clue[]; install: string; gateway?: true };
+type Entry = { label: string; launch: Launch | null; adapter: AdapterSpec | null; clues: Clue[]; install: string; gateway?: true; adapterHome?: AcpId };
 
 const binary = (value: string): Clue[] => [{ probe: Probe.Binary, value }];
 
-const CLAUDE_ADAPTER: AdapterSpec = { pkg: '@agentclientprotocol/claude-agent-acp', version: '0.110.0' };
+const CLAUDE_ADAPTER: AdapterSpec = { pkg: '@agentclientprotocol/claude-agent-acp', version: '0.119.0', overrides: { '@anthropic-ai/claude-agent-sdk': '0.3.354' }, own: { binary: 'claude', env: 'CLAUDE_CODE_EXECUTABLE', minimum: '2.1.327', bundled: '2.1.354' } };
 
 const ENTRIES: Record<AcpId, Entry> = {
   [AcpId.Claude]: { label: 'Claude Code', launch: null, adapter: CLAUDE_ADAPTER, clues: AGENT_CLUES[AgentId.ClaudeCode], install: 'npm i -g @anthropic-ai/claude-code' },
-  [AcpId.Codex]: { label: 'Codex', launch: null, adapter: { pkg: '@agentclientprotocol/codex-acp', version: '2.15.0' }, clues: AGENT_CLUES[AgentId.Codex], install: 'npm i -g @openai/codex' },
+  [AcpId.Codex]: { label: 'Codex', launch: null, adapter: { pkg: '@agentclientprotocol/codex-acp', version: '2.15.0', overrides: { '@openai/codex': '0.177.4' }, own: { binary: 'codex', env: 'CODEX_PATH', minimum: '0.177.4', bundled: '0.177.4' } }, clues: AGENT_CLUES[AgentId.Codex], install: 'npm i -g @openai/codex' },
   [AcpId.OpenCode]: { label: 'OpenCode', launch: { command: 'opencode', args: ['acp'] }, adapter: null, clues: binary('opencode'), install: 'npm i -g opencode-ai' },
   [AcpId.Gemini]: { label: 'Gemini CLI', launch: { command: 'gemini', args: ['--acp'] }, adapter: null, clues: AGENT_CLUES[AgentId.Gemini], install: 'npm i -g @google/gemini-cli' },
   [AcpId.Grok]: { label: 'Grok Build', launch: { command: 'grok', args: ['agent', 'stdio'] }, adapter: null, clues: binary('grok'), install: 'npm i -g @xai-official/grok' },
@@ -53,7 +54,7 @@ const ENTRIES: Record<AcpId, Entry> = {
   [AcpId.Droid]: { label: 'Factory Droid', launch: { command: 'droid', args: ['exec', '--output-format', 'acp'] }, adapter: null, clues: binary('droid'), install: 'curl -fsSL https://app.factory.ai/cli | sh' },
   [AcpId.Vibe]: { label: 'Mistral Vibe', launch: { command: 'vibe-acp', args: [] }, adapter: null, clues: binary('vibe-acp'), install: 'uv tool install mistral-vibe' },
   [AcpId.Antigravity]: { label: 'Antigravity', launch: { command: 'agy', args: ['acp'] }, adapter: null, clues: binary('agy'), install: 'https://antigravity.google' },
-  [AcpId.Feega]: { label: 'Feega', launch: null, adapter: CLAUDE_ADAPTER, clues: [{ probe: Probe.SignedIn, value: '' }], install: 'Sign in to Feega', gateway: true }
+  [AcpId.Feega]: { label: 'Feega', launch: null, adapter: CLAUDE_ADAPTER, clues: [{ probe: Probe.FeegaOffered, value: '' }], install: 'Sign in to Feega', gateway: true, adapterHome: AcpId.Claude }
 };
 
 export type AcpAgent = { id: AcpId; label: string; installed: boolean; install: string; adapter: boolean };
@@ -67,4 +68,6 @@ export const launchOf = (id: AcpId): Launch | null => ENTRIES[id].launch;
 
 export const adapterOf = (id: AcpId): AdapterSpec | null => ENTRIES[id].adapter;
 
-export const ADAPTED = (Object.keys(ENTRIES) as AcpId[]).filter((id) => ENTRIES[id].adapter !== null);
+export const adapterHome = (id: AcpId): AcpId => ENTRIES[id].adapterHome ?? id;
+
+export const ADAPTED = (Object.keys(ENTRIES) as AcpId[]).filter((id) => ENTRIES[id].adapter !== null && adapterHome(id) === id);

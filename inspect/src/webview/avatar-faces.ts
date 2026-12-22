@@ -105,11 +105,12 @@ function mix(a: number): number {
   return ((t ^ (t >>> 15)) >>> 0) / UINT32;
 }
 
-export function avatarBeatAt(step: number, seed: number, elapsedMs: number, prev: AvatarBeat | null = null): AvatarBeat {
+export function avatarBeatAt(step: number, seed: number, elapsedMs: number, prev: AvatarBeat | null = null, avoid: readonly AvatarFace[] = []): AvatarBeat {
   const phase = ALIVE_PHASES.find((one) => elapsedMs < one.until) ?? ALIVE_PHASES[ALIVE_PHASES.length - 1];
   const roll = (salt: number) => mix(Math.imul(seed, SEED_MULTIPLIER) + Math.imul(step, STEP_MULTIPLIER) + salt);
-  const pool = prev ? phase.faces.filter((face) => face !== prev.face) : phase.faces;
-  const face = pool[Math.floor(roll(1) * pool.length)] ?? phase.faces[0];
+  const allowed = phase.faces.filter((face) => !avoid.includes(face));
+  const pool = prev ? allowed.filter((face) => face !== prev.face) : allowed;
+  const face = pool[Math.floor(roll(1) * pool.length)] ?? allowed[0];
   const moves = !prev?.move && phase.moves.length && roll(2) < phase.chance;
   const move = moves ? (phase.moves[Math.floor(roll(3) * phase.moves.length)] ?? null) : null;
   const holdMs = Math.round(phase.hold[0] + roll(4) * (phase.hold[1] - phase.hold[0]));

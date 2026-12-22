@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -13,12 +13,14 @@ import type { OriginCookies } from './origin-cookies';
 import { OPEN_EXTERNAL } from '../messages';
 import { landedOnLogin } from '../login-page';
 import { oauthReady, readOauthCookies, type CarriedCookie } from './oauth-return';
+import { rejectsRequest } from './local-guard';
 import { visitorPolicy } from './visitor-policy';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
 
 export const BRIDGE_PATH = '/__feega/';
 
 const HOST = '127.0.0.1';
+const HTTP_FORBIDDEN = 403;
 const HTML = /text\/html|application\/xhtml\+xml/;
 const BRIDGE_FILES = new Set<string>(bridgeFiles);
 const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
@@ -51,6 +53,9 @@ const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
 const BROWSER_PAGE_PATH = '/__feega/browser-sign-in';
 const BROWSER_COOKIES_PATH = '/__feega/browser-cookies';
 const POLL_MS = 200;
+const NONCE_BYTES = 16;
+const SAFE_BASE = 'http://127.0.0.1';
+const HTTP_PROTOCOLS = new Set(['http:', 'https:']);
 const WATCH_EVERY_MS = 1000;
 const WATCH_FOR_MS = 10 * 60 * 1000;
 const CONNECT_MS = 300;
@@ -234,7 +239,7 @@ function backPath(referer: string | undefined, preview: string): string {
 }
 
 function attr(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 enum BrowserOpen {
@@ -388,14 +393,24 @@ function tookBrowserSession(carried: Carried[], gate: ReturnGate, page: string, 
   return true;
 }
 
-function browserPage(start: string, poll: string): string {
+function httpStart(start: string): string {
+  const parsed = URL.canParse(start, SAFE_BASE) ? new URL(start, SAFE_BASE) : null;
+
+  return parsed && HTTP_PROTOCOLS.has(parsed.protocol) ? start : '/';
+}
+
+function browserPolicy(nonce: string): string {
+  return `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+}
+
+function browserPage(start: string, poll: string, nonce: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Feega</title>
-<style>
+<style nonce="${nonce}">
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; font: 16px/1.5 -apple-system, system-ui, sans-serif; background: #0a0a0a; color: #fafafa; }
 main { max-width: 420px; padding: 24px; text-align: center; }
 h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.04em; margin: 0 0 12px; }
@@ -405,15 +420,14 @@ button { font: inherit; font-weight: 600; padding: 14px 28px; border: 0; border-
 </style>
 </head>
 <body>
-<main>
+<main data-start="${attr(httpStart(start))}" data-poll="${attr(poll)}">
 <h1 id="title">Sign in to your app</h1>
 <p id="lead">The sign-in opens in a new tab. Keep this one open: it tells Feega when you are in.</p>
 <button id="go">Continue to sign in</button>
 </main>
-<script>
-const start = ${JSON.stringify(start)};
-document.getElementById('go').addEventListener('click', () => window.open(start, '_blank'));
-const poll = ${JSON.stringify(poll)};
+<script nonce="${nonce}">
+const { start, poll } = document.querySelector('main').dataset;
+document.getElementById('go').addEventListener('click', () => window.open(start, '_blank', 'noopener'));
 const check = async () => {
   const res = await fetch(poll, { cache: 'no-store', credentials: 'include' }).catch(() => null);
   if (res && res.status === 200) {
@@ -632,7 +646,12 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   const gate: ReturnGate = { path: '', next: null, hostname: null, before: null, closed: false, browsers: new Map() };
   const logins: LoginListener[] = [];
   const origins: Origins = { app: target, preview: '' };
+  const ownPort = () => Number(new URL(origins.preview).port);
   const server = createServer(async (req, res) => {
+    if (rejectsRequest({ method: req.method, upgrade: false, headers: req.headers }, ownPort())) {
+      res.writeHead(HTTP_FORBIDDEN, feegaHeaders(FeegaServer.Proxy)).end();
+      return;
+    }
     const bridgeFile = bridgeFileOf(req.url);
     if (bridgeFile) {
       serveBridge(bridgeDir, bridgeFile, res);
@@ -642,7 +661,8 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
     if (feegaPath.pathname === BROWSER_PAGE_PATH) {
       const id = randomUUID();
       gate.browsers.set(id, req.headers.cookie ?? '');
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(browserPage(feegaPath.searchParams.get('start') ?? '/', `${BROWSER_COOKIES_PATH}?page=${id}`));
+      const nonce = randomBytes(NONCE_BYTES).toString('base64');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': browserPolicy(nonce), 'referrer-policy': 'no-referrer', ...feegaHeaders(FeegaServer.Proxy) }).end(browserPage(feegaPath.searchParams.get('start') ?? '/', `${BROWSER_COOKIES_PATH}?page=${id}`, nonce));
       return;
     }
     if (feegaPath.pathname === BROWSER_COOKIES_PATH) {
@@ -659,6 +679,10 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   });
 
   server.on('upgrade', (req, socket, head) => {
+    if (rejectsRequest({ method: req.method, upgrade: true, headers: req.headers }, ownPort())) {
+      socket.end(`HTTP/1.1 ${HTTP_FORBIDDEN} Forbidden\r\nconnection: close\r\n\r\n`);
+      return;
+    }
     const upstream = dial(target, () => {
       const remote = remoteVisitor(req.headers);
       const headers = withoutLane(req.headers);

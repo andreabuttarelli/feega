@@ -5,9 +5,10 @@ import { AdminOp, commandOf, type AdminCommand } from '../../packages/share-prot
 import { EDITOR_SOCKET_PATH, VISITOR_HEADER, decodeVisitor, isGuest, withVisitor } from '../../packages/share-protocol/src/visitor';
 import type { VisitorInfo, VisitorRole } from '../../packages/share-protocol/src/frame';
 import { ANSWER_MS, Outcome, randomKey, sdpCheck, type OfferReply, type PeerAnswerBody, type PeerEndBody, type PeerOfferBody, type PeerReportBody } from '../../packages/share-protocol/src/p2p';
-import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, INTENT_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, stunOf, type Env } from './env';
+import { ADMIN_HEADER, AGENT_HEADER, ASK_HEADER, CloseCode, EXP_HEADER, HOST_SUB_HEADER, CAP_HEADER, INTENT_HEADER, PERM_HEADER, Intent, SID_HEADER, VISITOR_EXP_HEADER, stunOf, type Env } from './env';
 import { takeToken, type Bucket } from '../../packages/share-protocol/src/bucket';
 import { guestAdmittable } from './guest-rate';
+import { FALLBACK_CAP_BYTES, FallbackMeter, THROTTLE_BYTES_PER_S, type FallbackUsage } from './fallback';
 import { refusalOf } from '../../packages/share-protocol/src/guards';
 import { Deadline, MAX_BODY_BYTES, MAX_GUESTS, MAX_MESSAGE_BYTES, MAX_OPEN_ASKS, MAX_OPEN_REQUESTS, MAX_PEERS_PER_USER, MAX_PENDING_OFFERS, MAX_RESPONSE_BYTES, MAX_VISITORS, MESSAGES_PER_SECOND, MESSAGE_BURST, OFFERS_PER_SECOND, OFFER_BURST, REQUESTS_PER_SECOND, REQUEST_BURST, deadlineOf } from './limits';
 import { Offers } from './offers';
@@ -55,6 +56,8 @@ enum Key {
   Block = 'streamBlock',
   HostSub = 'hostSub',
   Perm = 'perm',
+  Fallback = 'fallback',
+  Cap = 'fallbackCap',
   Peers = 'peers'
 }
 
@@ -76,6 +79,10 @@ const jsonObject = (raw: string): Record<string, unknown> | null => {
   }
 };
 
+const STREAMED: ReadonlySet<FrameType> = new Set([FrameType.ResHead, FrameType.ResBody, FrameType.ResEnd, FrameType.Error, FrameType.WsText, FrameType.WsBinary, FrameType.WsClose]);
+const COUNTED: ReadonlySet<FrameType> = new Set([FrameType.ResBody, FrameType.WsText, FrameType.WsBinary]);
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 const streamTag = (id: number) => `s:${id}`;
 const userTag = (id: string) => `u:${id}`;
 const safeCode = (code: number) => (VALID_CLOSE(code) ? code : CloseCode.Normal);
@@ -92,10 +99,17 @@ export class Session extends DurableObject<Env> {
   private offerBuckets = new Map<string, Bucket>();
   private guestsSeen = new Map<string, number>();
   private next = 1;
+  private fallback: FallbackMeter;
+  private lane: Promise<void> = Promise.resolve();
+  private queued = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.fallback = new FallbackMeter({ cap: Number(env.RELAY_FALLBACK_CAP_BYTES ?? FALLBACK_CAP_BYTES), throttleBytesPerS: Number(env.RELAY_THROTTLE_BYTES_PER_S ?? THROTTLE_BYTES_PER_S) });
     ctx.blockConcurrencyWhile(async () => {
+      this.fallback.load(await ctx.storage.get<FallbackUsage>(Key.Fallback));
+      const cap = await ctx.storage.get<number>(Key.Cap);
+      cap && this.fallback.withCap(cap);
       const block = (await ctx.storage.get<number>(Key.Block)) ?? 0;
       await ctx.storage.put(Key.Block, block + 1);
       this.next = ((block * STREAM_BLOCK) % MAX_STREAM_ID) + 1;
@@ -284,6 +298,11 @@ export class Session extends DurableObject<Env> {
     await this.ctx.storage.put(Key.Exp, Number(request.headers.get(EXP_HEADER)));
     await this.ctx.storage.put(Key.HostSub, request.headers.get(HOST_SUB_HEADER) ?? '');
     await this.ctx.storage.put(Key.Perm, request.headers.get(PERM_HEADER) === '1');
+    const cap = Number(request.headers.get(CAP_HEADER));
+    if (cap > 0) {
+      await this.ctx.storage.put(Key.Cap, cap);
+      this.fallback.withCap(cap);
+    }
     previous?.serializeAttachment({ host: true, replaced: true } satisfies Attachment);
     previous?.close(CloseCode.Replaced, 'replaced by a newer host connection');
     await this.markPresence(await this.occupied());
@@ -398,6 +417,9 @@ export class Session extends DurableObject<Env> {
         this.refuseBody(streamId, pending);
         return;
       }
+      const wait = this.fallback.add(value.length, Date.now());
+      wait > 0 && (await pause(wait));
+      this.saveUsage();
       for (let at = 0; at < value.length; at += BODY_CHUNK) {
         this.sendToHost(bytesFrame(streamId, FrameType.ReqBody, value.subarray(at, at + BODY_CHUNK)));
       }
@@ -438,7 +460,8 @@ export class Session extends DurableObject<Env> {
     if (editor && typeof message !== 'string') {
       return;
     }
-    this.sendToHost(typeof message === 'string' ? textFrame(streamId, message) : bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(message)));
+    const size = typeof message === 'string' ? message.length : message.byteLength;
+    this.deliver(size, () => this.sendToHost(typeof message === 'string' ? textFrame(streamId, message) : bytesFrame(streamId, FrameType.WsBinary, new Uint8Array(message))));
   }
 
   private fromHost(message: ArrayBuffer, sender: WebSocket) {
@@ -464,7 +487,30 @@ export class Session extends DurableObject<Env> {
       [FrameType.PeerAnswer]: () => this.offers.answer(jsonOf<PeerAnswerBody>(frame) ?? ({} as PeerAnswerBody)),
       [FrameType.PeerEnd]: () => void this.peerEnded(jsonOf<PeerEndBody>(frame))
     };
-    handlers[frame.type]?.();
+    const handle = handlers[frame.type];
+    if (handle && STREAMED.has(frame.type)) {
+      this.deliver(COUNTED.has(frame.type) ? frame.payload.length : 0, handle);
+    } else {
+      handle?.();
+    }
+  }
+
+  private deliver(bytes: number, run: () => void) {
+    const wait = bytes > 0 ? this.fallback.add(bytes, Date.now()) : 0;
+    this.saveUsage();
+    if (wait === 0 && this.queued === 0) {
+      run();
+      return;
+    }
+    this.queued++;
+    this.lane = this.lane.then(() => pause(wait)).then(run).catch(() => undefined).finally(() => void this.queued--);
+  }
+
+  private saveUsage() {
+    if (this.fallback.dirty()) {
+      this.fallback.saved();
+      void this.ctx.storage.put(Key.Fallback, this.fallback.state());
+    }
   }
 
   private tooManyRequests(userId: string): boolean {
@@ -667,6 +713,7 @@ export class Session extends DurableObject<Env> {
 
   private async close() {
     await this.ctx.storage.put(Key.Closed, true);
+    await this.ctx.storage.put(Key.Fallback, this.fallback.state());
     await this.ctx.storage.deleteAlarm();
     this.endAllPeers('closed');
     this.dropAsks();

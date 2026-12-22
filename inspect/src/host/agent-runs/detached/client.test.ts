@@ -59,7 +59,7 @@ const harness = (lingerMs = 60_000) => {
   return { dir, cwd, spawned, killed, dead, runs: detachedRuns(ports) };
 };
 
-const open = async (runs: ReturnType<typeof detachedRuns>, cwd: string, chat = 'c1', from = 0, policy = Policy.Ask) => {
+const open = async (runs: ReturnType<typeof detachedRuns>, cwd: string, chat = 'c1', from = 0, policy = Policy.Ask, flags: string[] = []) => {
   const events: AgentEvent[] = [];
   const written: Record<string, string> = {};
   const deps: AgentDeps = {
@@ -74,7 +74,7 @@ const open = async (runs: ReturnType<typeof detachedRuns>, cwd: string, chat = '
     emit: (event) => void events.push(event),
     files: { read: async (path) => readFileSync(path, 'utf8'), write: async (path, content) => void (written[path] = content) }
   };
-  const session = await runs.open({ command: process.execPath, args: [FAKE] }, deps);
+  const session = await runs.open({ command: process.execPath, args: [FAKE, ...flags] }, deps);
   sessions.push(session);
 
   return { session, events, written };
@@ -85,6 +85,33 @@ const texts = (events: AgentEvent[]) => events.flatMap((event) => (event.kind ==
 const done = (events: AgentEvent[]) => events.some((event) => event.kind === AgentEventKind.Done);
 
 describe('opening an agent through a supervisor', () => {
+  it('steers a running turn through the supervisor, as it would directly', async () => {
+    const { runs, cwd } = harness();
+    const { session, events } = await open(runs, cwd, 'c1', 0, Policy.Ask, ['steering']);
+
+    const turn = session.send('slow 400');
+    await eventually(() => texts(events).includes('start'));
+    const taken = await session.steer?.('add a footer');
+    await turn;
+
+    expect(taken).toBe(true);
+    expect(texts(events).join('')).toContain('steered: add a footer');
+  });
+
+  it('refuses a steer when no turn is running, so the host can prompt instead', async () => {
+    const { runs, cwd } = harness();
+    const { session } = await open(runs, cwd, 'c1', 0, Policy.Ask, ['steering']);
+
+    expect(await session.steer?.('add a footer')).toBe(false);
+  });
+
+  it('offers no steering when the agent does not take it', async () => {
+    const { runs, cwd } = harness();
+    const { session } = await open(runs, cwd);
+
+    expect(session.steer).toBeUndefined();
+  });
+
   it('starts a supervisor for the chat on first open and talks through it', async () => {
     const { runs, cwd, spawned } = harness();
 
@@ -154,7 +181,7 @@ describe('opening an agent through a supervisor', () => {
 
   it('hands file writes to the host while it is attached', async () => {
     const { runs, cwd } = harness();
-    const { session, written } = await open(runs, cwd, 'c1', 0, Policy.All);
+    const { session, written } = await open(runs, cwd, 'c1', 0, Policy.Auto);
 
     await session.send('write note.txt');
 

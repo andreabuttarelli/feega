@@ -1,0 +1,237 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { HostCommand } from '../args';
+import { Reply, type HostApi } from './api';
+import { HostMode, runHostCommand, type HostCommandDeps } from './command';
+import { isSid } from '../../../packages/share-protocol/src/sid';
+import { hostFiles } from './files';
+import { LinkEnd } from './link';
+
+let home: string;
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'feega-cmd-'));
+});
+
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+function rig(over: Partial<HostCommandDeps> = {}, api: Partial<HostApi> = {}) {
+  const said: string[] = [];
+  const calls: string[] = [];
+  const files = hostFiles(home);
+
+  const deps: HostCommandDeps = {
+    command: HostCommand.Run,
+    mode: HostMode.Account,
+    options: { roots: ['/work/web'], name: 'Studio Mac' },
+    files,
+    api: {
+      pair: async (bearer, body) => (calls.push(`pair:${bearer}:${body.name}`), { id: 'abcdefghij', code: 'ABCD-2345' }),
+      token: async () => ({ reply: Reply.Waiting }),
+      revoke: async (bearer, id) => (calls.push(`revoke:${bearer}:${id}`), true),
+      ...api
+    },
+    web: 'https://oh.feega.app',
+    relay: 'wss://relay.feega.link/host',
+    hostname: 'laptop',
+    version: '0.9.0',
+    platform: 'linux',
+    bearer: async () => 'bearer-1',
+    signIn: async () => (calls.push('sign-in'), 0),
+    say: (line) => said.push(line),
+    link: async (opening) => (calls.push(`link:${opening.config.id}:${opening.config.relay}`), LinkEnd.Stopped),
+    service: { install: async (job) => void calls.push(`install:${job.command.join(' ')}`), uninstall: async () => void calls.push('uninstall') },
+    ...over
+  };
+
+  return { deps, said, calls, files };
+}
+
+describe('npx feega host', () => {
+  it('pairs on first run: prints the code and the page that confirms it, keeps the key and host.json, then links', async () => {
+    const { deps, said, calls, files } = rig();
+
+    expect(await runHostCommand(deps)).toBe(0);
+
+    expect(said.join('\n')).toContain('ABCD-2345');
+    expect(said.join('\n')).toContain('https://oh.feega.app/app/hosts');
+    expect(said.join('\n')).toContain('Remote access stays off');
+    expect(calls).toEqual(['pair:bearer-1:Studio Mac', 'link:abcdefghij:wss://relay.feega.link/host']);
+    expect(await files.read()).toMatchObject({ id: 'abcdefghij', name: 'Studio Mac', roots: ['/work/web'], caps: { agents: true, terminal: false } });
+  });
+
+  it('hands the host key to the link, and remembers --allow-unsealed in host.json', async () => {
+    const seen: string[] = [];
+    const { deps, files } = rig({ options: { roots: [], allowUnsealed: true }, link: async (opening) => (seen.push(`${opening.publicKey.length > 10}`), LinkEnd.Stopped) });
+
+    await runHostCommand(deps);
+
+    expect(await files.read()).toMatchObject({ allowUnsealed: true });
+    expect(seen).toEqual(['true']);
+
+  });
+
+  it('serves only sealed clients unless told otherwise', async () => {
+    const strict = rig({ options: { roots: [] } });
+    await runHostCommand(strict.deps);
+
+    expect((await strict.files.read())?.allowUnsealed).toBeUndefined();
+  });
+
+  it('names the host after the computer when no name is given', async () => {
+    const { deps, calls } = rig({ options: { roots: [] } });
+
+    await runHostCommand(deps);
+
+    expect(calls[0]).toBe('pair:bearer-1:laptop');
+  });
+
+  it('signs in with a code first when the computer has no session', async () => {
+    let signedIn = false;
+    const { deps, calls } = rig({
+      bearer: async () => (signedIn ? 'bearer-2' : null),
+      signIn: async () => ((signedIn = true), 0)
+    });
+
+    expect(await runHostCommand(deps)).toBe(0);
+    expect(calls[0]).toBe('pair:bearer-2:Studio Mac');
+  });
+
+  it('stops when sign-in does not finish', async () => {
+    const { deps, calls, said } = rig({ bearer: async () => null, signIn: async () => 1 });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(calls).toEqual([]);
+    expect(said.join('\n')).toContain('sign in');
+  });
+
+  it('does not pair again on the next run, and takes a new relay address', async () => {
+    const first = rig();
+    await runHostCommand(first.deps);
+
+    const second = rig({ options: { roots: [], relay: 'wss://my.relay:8443/host' }, relay: 'wss://relay.feega.link/host' });
+    await runHostCommand(second.deps);
+
+    expect(second.calls).toEqual(['link:abcdefghij:wss://my.relay:8443/host']);
+  });
+
+  it('says why pairing was refused and exits 1', async () => {
+    const { deps, said } = rig({}, { pair: async () => ({ refused: 'not_allowed' }) });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(said.join('\n')).toContain('not_allowed');
+  });
+
+  it('exits 1 when the host was revoked', async () => {
+    const { deps } = rig({ link: async () => LinkEnd.Revoked });
+
+    expect(await runHostCommand(deps)).toBe(1);
+  });
+});
+
+describe('npx feega host install', () => {
+  it('asks for a first run before installing, because pairing needs a person', async () => {
+    const { deps, calls, said } = rig({ command: HostCommand.Install });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(calls).toEqual([]);
+    expect(said.join('\n')).toContain('npx feega host');
+  });
+
+  it('installs the service with the options the host was configured with', async () => {
+    await runHostCommand(rig().deps);
+    const { deps, calls } = rig({ command: HostCommand.Install, options: { roots: [] } });
+
+    expect(await runHostCommand(deps)).toBe(0);
+    expect(calls).toEqual(['install:npx feega host --root /work/web --relay wss://relay.feega.link/host --web https://oh.feega.app']);
+  });
+});
+
+describe('npx feega host revoke', () => {
+  it('revokes in the account, removes the service, and forgets the key', async () => {
+    const first = rig();
+    await runHostCommand(first.deps);
+    const { deps, calls, files } = rig({ command: HostCommand.Revoke });
+
+    expect(await runHostCommand(deps)).toBe(0);
+
+    expect(calls).toEqual(['revoke:bearer-1:abcdefghij', 'uninstall']);
+    expect(await files.read()).toBeNull();
+  });
+
+  it('keeps the key when the account could not revoke it', async () => {
+    await runHostCommand(rig().deps);
+    const { deps, files } = rig({ command: HostCommand.Revoke }, { revoke: async () => false });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(await files.read()).not.toBeNull();
+  });
+});
+
+describe('npx feega host status', () => {
+  it('says whether the host is waiting for its code, paired, or has remote access off', async () => {
+    await runHostCommand(rig().deps);
+    const waiting = rig({ command: HostCommand.Status });
+    const off = rig({ command: HostCommand.Status }, { token: async () => ({ reply: Reply.RemoteOff }) });
+
+    await runHostCommand(waiting.deps);
+    await runHostCommand(off.deps);
+
+    expect(waiting.said.join('\n')).toContain('waiting for the pairing code');
+    expect(off.said.join('\n')).toContain('remote access is off');
+  });
+
+  it('says there is no host on this computer', async () => {
+    const { deps, said } = rig({ command: HostCommand.Status });
+
+    expect(await runHostCommand(deps)).toBe(1);
+    expect(said.join('\n')).toContain('not a host');
+  });
+});
+
+describe('npx feega host on a relay you run', () => {
+  const operator = (over: Partial<HostCommandDeps> = {}) => rig({ mode: HostMode.Operator, options: { roots: ['/work/web'], relay: 'wss://my.relay:8443' }, bearer: async () => null, ...over });
+
+  it('needs no account: no sign-in, no pairing code, links under a new host id', async () => {
+    const { deps, calls, files, said } = operator();
+
+    expect(await runHostCommand(deps)).toBe(0);
+
+    const config = await files.read();
+    expect(isSid(config?.id)).toBe(true);
+    expect(config).toMatchObject({ relay: 'wss://my.relay:8443/host', web: 'https://my.relay:8443', roots: ['/work/web'], selfHosted: true });
+    expect(calls).toEqual([`link:${config?.id}:wss://my.relay:8443/host`]);
+    expect(said.join('\n')).not.toContain('pairing code');
+  });
+
+  it('keeps the same host id on the next run', async () => {
+    const first = operator();
+    await runHostCommand(first.deps);
+    const id = (await first.files.read())?.id;
+
+    const second = operator();
+    await runHostCommand(second.deps);
+
+    expect(second.calls).toEqual([`link:${id}:wss://my.relay:8443/host`]);
+  });
+
+  it('forgets its key and service on revoke, without asking any account', async () => {
+    await runHostCommand(operator().deps);
+    const { deps, calls, files } = operator({ command: HostCommand.Revoke });
+
+    expect(await runHostCommand(deps)).toBe(0);
+
+    expect(calls).toEqual(['uninstall']);
+    expect(await files.read()).toBeNull();
+  });
+
+  it('shows the host id and the relay as status', async () => {
+    await runHostCommand(operator().deps);
+    const { deps, said } = operator({ command: HostCommand.Status });
+
+    expect(await runHostCommand(deps)).toBe(0);
+    expect(said.join('\n')).toContain('my.relay:8443');
+  });
+});

@@ -23,6 +23,10 @@
   ],
   "crons": [
     {
+      "path": "/api/v1/push/receipts",
+      "schedule": "*/20 * * * *"
+    },
+    {
       "path": "/api/v1/billing/seats/reconcile",
       "schedule": "17 * * * *"
     },
@@ -37,6 +41,14 @@
     {
       "path": "/api/v1/cloud/sandbox/reap",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/v1/hosts/reap",
+      "schedule": "43 3 * * *"
+    },
+    {
+      "path": "/api/v1/telegram/notify",
+      "schedule": "* * * * *"
     }
   ],
   "git": {

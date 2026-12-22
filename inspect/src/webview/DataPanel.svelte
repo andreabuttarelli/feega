@@ -10,7 +10,9 @@
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Search from '@lucide/svelte/icons/search';
   import Type from '@lucide/svelte/icons/type';
+  import DataEmpty from './DataEmpty.svelte';
   import RowSheet from './RowSheet.svelte';
+  import { DataEmptyKind } from './data-agent-prompt';
   import { rowFields } from './row-fields';
   import { columnTypeOf, inputOf, problemWith } from '../host/data/column-types';
   import { ChartType, ColumnType, Shape, ViewMode, type Cell, type DataResult, type Row } from '../host/data/data-model';
@@ -25,9 +27,10 @@
     onmore: () => void;
     onsave: (changes: Change[]) => void;
     onshow: ((row: Row) => void) | null;
+    onagent: (prompt: string) => void;
   };
 
-  let { result, busy, outcomes, onrefresh, onmore, onsave, onshow }: Props = $props();
+  let { result, busy, outcomes, onrefresh, onmore, onsave, onshow, onagent }: Props = $props();
 
   const TICK_MS = 1000;
   const MINUTE_S = 60;
@@ -191,7 +194,7 @@
       {#if result.error}
         <div class="error" data-testid="data-error" role="alert"><strong>Could not load this view</strong><span>{result.error}</span></div>
       {:else if !result.rows.length}
-        <p class="empty" data-testid="data-empty">No rows.</p>
+        <div data-testid="data-empty"><DataEmpty kind={DataEmptyKind.NoRows} title={result.title} {onagent} /></div>
       {:else if result.shape === Shape.Number && big}
         <div class="number" data-testid="data-number"><span class="value">{big.value}</span><span class="cap">{big.caption}</span></div>
       {:else if result.shape === Shape.Chart}

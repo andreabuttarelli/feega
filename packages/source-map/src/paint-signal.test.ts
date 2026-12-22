@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { geometryOf, whenPainted } from './paint-signal.js';
+import { geometryOf, heightMeter, whenPainted } from './paint-signal.js';
 
 const fakePage = (images: { complete: boolean }[], fontsReady: Promise<unknown>) => {
   const frames: (() => void)[] = [];
@@ -81,5 +81,49 @@ describe('the geometry a page paints at', () => {
 
   it('reads light when the page cannot be asked for a scheme', () => {
     expect(geometryOf(win({ matchMedia: undefined })).scheme).toBe('light');
+  });
+});
+
+const DEVICE_HEIGHT = 900;
+const BELOW_HERO = 3642;
+
+const viewportPage = (contentBelowHero: number) => {
+  const win = { innerHeight: DEVICE_HEIGHT, document: { documentElement: { scrollHeight: 0 } } };
+  const layout = () => (win.document.documentElement.scrollHeight = win.innerHeight + contentBelowHero);
+  layout();
+
+  return { win, resize: (height: number) => ((win.innerHeight = height), layout()) };
+};
+
+describe('the measured page height', () => {
+  it('settles when the frame grows to it and the page follows the viewport', () => {
+    const page = viewportPage(BELOW_HERO);
+    const measure = heightMeter(page.win as never);
+    const reports = [measure()];
+    for (let round = 0; round < 4; round++) {
+      page.resize(reports.at(-1)!);
+      reports.push(measure());
+    }
+
+    expect(new Set(reports)).toEqual(new Set([DEVICE_HEIGHT + BELOW_HERO]));
+  });
+
+  it('still grows when content grows inside a viewport that did not change', () => {
+    const page = { innerHeight: DEVICE_HEIGHT, document: { documentElement: { scrollHeight: 2000 } } };
+    const measure = heightMeter(page as never);
+    measure();
+    page.document.documentElement.scrollHeight = 3000;
+
+    expect(measure()).toBe(3000);
+  });
+
+  it('grows to a page that fits once the frame is taller', () => {
+    const page = { innerHeight: DEVICE_HEIGHT, document: { documentElement: { scrollHeight: 2000 } } };
+    const measure = heightMeter(page as never);
+    measure();
+    page.innerHeight = 2000;
+    page.document.documentElement.scrollHeight = 2400;
+
+    expect(measure()).toBe(2400);
   });
 });

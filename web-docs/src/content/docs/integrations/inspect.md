@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Feega Inspect is a small editor extension, separate from the Feega canvas. No account, no cloud.
+Feega Inspect is a small editor extension, separate from the Feega canvas. Works without an account; sign in to unlock sync and sharing.
 
 1. Open the folder of your web app.
 2. Run **Feega: Open from current workspace** from the command palette. The extension starts the
@@ -137,6 +137,7 @@ proceed. Styles stay single-element: the Properties controls apply to one elemen
 | Enter / Shift+Enter | Select the child / the parent |
 | Tab / Shift+Tab | Select the next / the previous sibling |
 | F | Open the component of the selection in its own tab |
+| Alt+C | Compare the worktree you are in with another one (needs git worktrees) |
 | Esc | Close the component tab, otherwise select the parent, which also ends a multi-selection |
 
 ## Focus a component

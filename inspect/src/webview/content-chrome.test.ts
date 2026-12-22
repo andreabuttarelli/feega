@@ -4,6 +4,10 @@ import { EditorMode } from './editor-mode';
 
 const shown = (mode: EditorMode, role: Role, part: Part) => looksOf(mode, role).hidden.includes(part) === false;
 
+it('has a look for every mode, so no mode opens with a missing row', () => {
+  Object.values(EditorMode).forEach((mode) => expect(looksOf(mode, Role.Agency)).toBeDefined());
+});
+
 describe('looksOf', () => {
   it('Design shows everything to the agency', () => {
     expect(looksOf(EditorMode.Design, Role.Agency).hidden).toEqual([]);

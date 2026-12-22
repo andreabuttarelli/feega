@@ -30,13 +30,15 @@ export function mountRequestOf(url: URL): MountRequest | null {
   return { file, name, props: propsOf(url.searchParams.get('props')) };
 }
 
-export function mountHtml(query: string): string {
+export function mountHtml(query: string, headTags = '', live = false): string {
+  const nested = live ? '' : `<script>window[${NESTED_HOST}] = true;</script>\n`;
+
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
-<script>window[${NESTED_HOST}] = true;</script>
-<script>globalThis.__sveltekit_dev ??= { env: {}, base: '' };</script>
+${headTags}
+${nested}<script>globalThis.__sveltekit_dev ??= { env: {}, base: '' };</script>
 <script>window.addEventListener('error', (event) => window.parent.postMessage({ type: '${MOUNT_STATUS}', status: '${Status.Failed}', reason: String(event.message || 'The component could not load') }, '*'), true);</script>
 </head>
 <body>
@@ -77,12 +79,12 @@ startDomMount({ mountInto: ${mounter}(library, mod), mod: { default: mod }, ...$
 export const vueModule = (request: MountRequest, page: MountPage) => domModule(request, page, 'vue', 'vueMount');
 export const svelteModule = (request: MountRequest, page: MountPage) => domModule(request, page, 'svelte', 'svelteMount');
 
-export function astroModule({ file, name, props }: MountRequest, { domRuntimeUrl }: MountPage): string {
+export function astroModule({ file, name, props }: MountRequest, { domRuntimeUrl, styleUrls }: MountPage): string {
   const controlsUrl = `${PROPS_ROUTE}?${new URLSearchParams({ file, name })}`;
   const renderUrl = `${ASTRO_ROUTE}?${new URLSearchParams({ file })}`;
   const start = JSON.stringify({ name, file, props, controlsUrl });
 
-  return `import { startDomMount, astroMount } from ${JSON.stringify(domRuntimeUrl)};
+  return `${styleImports(styleUrls)}import { startDomMount, astroMount } from ${JSON.stringify(domRuntimeUrl)};
 startDomMount({ mountInto: astroMount(${JSON.stringify(renderUrl)}), mod: { default: true }, ...${start} });
 `;
 }

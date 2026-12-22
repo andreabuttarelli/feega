@@ -1,3 +1,10 @@
+import { FileKind, fileKindOf } from '../file-kind';
+import { fileChip } from './file-chip';
+import { CHAT_LINK, linkChip } from './chat-links';
+import { codeRef, linkRef, proseRefs, type FileRef } from './file-ref';
+
+export type FileLookup = (path: string) => string | null | undefined;
+
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const FENCE_OPEN = /^```/;
 const MEDIA = /!\[([^\]]*)\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g;
@@ -11,6 +18,8 @@ const QUOTE = /^> ?(.*)$/;
 const SEPARATOR_CELL = /^:?-+:?$/;
 const HEADING_SHIFT = 2;
 const MAX_HEADING = 6;
+const FILE_LINK = /(!?)\[([^\]]*)\]\(([^\s)]+)\)/g;
+const CODE_SPAN = /`([^`]+)`/g;
 const CODE_SLOT = /\u0000(\d+)\u0000/g;
 
 enum Align {
@@ -30,16 +39,57 @@ const media = (_: string, alt: string, url: string): string => {
   return `<img src="${url}" alt="${alt}" loading="lazy">`;
 };
 
-const inline = (text: string): string => {
-  const codes: string[] = [];
-  const spaced = escaped(text).replace(/`([^`]+)`/g, (_, code: string) => `\u0000${codes.push(`<code>${code}</code>`) - 1}\u0000`);
+let files: FileLookup | undefined;
 
-  return spaced
+const chipOf = (ref: FileRef | null): string | null => {
+  const resolved = ref && files?.(ref.path);
+
+  return ref && typeof resolved === 'string' ? fileChip(resolved, ref) : null;
+};
+
+const fileLinked = (text: string, slot: (html: string) => string): string =>
+  text.replace(FILE_LINK, (whole, bang: string, label: string, target: string) => {
+    const ref = linkRef(target);
+    if (!files || !ref || (bang && fileKindOf(ref.path) === FileKind.Other)) {
+      return whole;
+    }
+    const chip = chipOf(ref);
+
+    return chip ? slot(chip) : label;
+  });
+
+const prosed = (text: string, slot: (html: string) => string): string => {
+  let out = '';
+  let at = 0;
+  for (const { ref, start, end } of files ? proseRefs(text) : []) {
+    const chip = chipOf(ref);
+    if (!chip) {
+      continue;
+    }
+    out += text.slice(at, start) + slot(chip);
+    at = end;
+  }
+
+  return out + text.slice(at);
+};
+
+const inline = (text: string): string => {
+  const slots: string[] = [];
+  const slot = (html: string): string => `\u0000${slots.push(html) - 1}\u0000`;
+  const spaced = escaped(text).replace(CODE_SPAN, (_, code: string) => slot(chipOf(codeRef(code)) ?? `<code>${code}</code>`));
+  const boarded = spaced.replace(CHAT_LINK, (whole, label: string, kind: string, path: string) => {
+    const chip = linkChip(label, kind, path);
+
+    return chip ? slot(chip) : whole;
+  });
+  const withFiles = prosed(fileLinked(boarded, slot), slot);
+
+  return withFiles
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
     .replace(MEDIA, media)
     .replace(LINK, '<a href="$2" target="_blank" rel="noreferrer noopener">$1</a>')
-    .replace(CODE_SLOT, (_, at: string) => codes[Number(at)]);
+    .replace(CODE_SLOT, (_, at: string) => slots[Number(at)]);
 };
 
 const cellsOf = (line: string): string[] => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
@@ -149,4 +199,63 @@ const blocks = (lines: string[]): string => {
   return out.join('');
 };
 
-export const markdown = (text: string): string => blocks(text.split('\n'));
+export const markdown = (text: string, lookup?: FileLookup): string => {
+  files = lookup;
+  try {
+    return blocks(text.split('\n'));
+  } finally {
+    files = undefined;
+  }
+};
+
+const splitBlocks = (lines: string[]): { finished: string[][]; live: string[] } => {
+  const finished: string[][] = [];
+  let current: string[] = [];
+  let inFence = false;
+  for (const [at, line] of lines.entries()) {
+    inFence = FENCE_OPEN.test(line) ? !inFence : inFence;
+    const endsBlock = !inFence && !line.trim() && at < lines.length - 1;
+    if (!endsBlock) {
+      current.push(line);
+      continue;
+    }
+    if (current.length) {
+      finished.push(current);
+    }
+    current = [];
+  }
+
+  return { finished, live: current };
+};
+
+export type MarkdownParts = { stable: string[]; tail: string };
+
+export const markdownParts = (text: string, lookup?: FileLookup): MarkdownParts => {
+  files = lookup;
+  try {
+    const { finished, live } = splitBlocks(text.split('\n'));
+
+    return { stable: finished.map(blocks), tail: blocks(live) };
+  } finally {
+    files = undefined;
+  }
+};
+
+export type ArtifactRef ={ path: string; kind: FileKind };
+
+export function messageArtifacts(text: string, lookup: FileLookup): ArtifactRef[] {
+  const found = new Map<string, ArtifactRef>();
+  markdown(text, (path) => {
+    const resolved = lookup(path);
+    const kind = typeof resolved === 'string' ? fileKindOf(resolved) : FileKind.Other;
+    if (typeof resolved === 'string' && kind !== FileKind.Other && kind !== FileKind.Pdf) {
+      found.set(resolved, { path: resolved, kind });
+    }
+
+    return resolved;
+  });
+
+  return [...found.values()];
+}
+
+export const messageImages = (text: string, lookup: FileLookup): string[] => messageArtifacts(text, lookup).filter(({ kind }) => kind === FileKind.Image).map(({ path }) => path);

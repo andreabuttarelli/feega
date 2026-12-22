@@ -14,6 +14,7 @@ const BEARER_PREFIX = 'Bearer ';
 export enum Http {
   Ok = 200,
   Created = 201,
+  NoContent = 204,
   BadRequest = 400,
   Unauthorized = 401,
   PaymentRequired = 402,
@@ -21,6 +22,7 @@ export enum Http {
   NotFound = 404,
   Conflict = 409,
   Gone = 410,
+  TooManyRequests = 429,
   ServerError = 500,
   BadGateway = 502,
   Unavailable = 503

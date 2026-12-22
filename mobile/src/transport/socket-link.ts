@@ -1,0 +1,172 @@
+import { sealedSocket, type SealableSocket } from '../seal/sealed-socket';
+import type { HostLink } from './host';
+import { OwnerRefused, claimOwner } from './owner-claim';
+import { PairingLost, handshake } from './phone-auth';
+import type { SocketTarget } from './relay';
+
+type Wire = { kind: string; [key: string]: any };
+type Event = { data?: string };
+
+export const CONNECT_TIMEOUT_MS = 4000;
+export const HEARTBEAT_MS = 8000;
+const MISSED_BEATS = 3;
+const UNREACHABLE = 'Could not reach the computer.';
+const HOST_CHANGED = 'host-changed';
+const RELAY_MESSAGE_BYTES = 1024 * 1024;
+const SEALED_OVERHEAD_BYTES = 48;
+const SEALED_PREFIX_CHARS = 3;
+const BASE64_RATIO = 3 / 4;
+export const SEALED_PLAIN_LIMIT = Math.floor((RELAY_MESSAGE_BYTES - SEALED_PREFIX_CHARS) * BASE64_RATIO) - SEALED_OVERHEAD_BYTES;
+const STOPS_THE_SEARCH = new Set(['unknown-device', 'removed', 'bad-proof', 'bad-token', 'bad-key']);
+
+export async function openSocket(target: SocketTarget): Promise<HostLink> {
+  let failure: Error = new Error(UNREACHABLE);
+  for (const url of [target.url, ...(target.alternates ?? [])]) {
+    try {
+      return await openOne(target, url);
+    } catch (error) {
+      if ((error instanceof PairingLost && STOPS_THE_SEARCH.has(error.reason)) || error instanceof OwnerRefused) {
+        throw error;
+      }
+
+      failure = error as Error;
+    }
+  }
+
+  throw failure;
+}
+
+function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?: boolean }> {
+  return new Promise((resolve, reject) => {
+    const Socket = WebSocket as unknown as new (url: string, protocols?: string[] | null, options?: { headers?: Record<string, string> }) => WebSocket;
+    const socket = new Socket(url, null, target.headers ? { headers: target.headers } : undefined);
+    const handlers = new Set<(message: Wire) => void>();
+    const closers = new Set<() => void>();
+    let shut = false;
+    let opened = false;
+    let lastHeard = Date.now();
+    let beat: ReturnType<typeof setInterval> | null = null;
+
+    const sealed = target.seal ? sealedSocket(socket as unknown as SealableSocket, target.seal) : null;
+    const write = (message: Wire) => (sealed ?? socket).send(JSON.stringify(message));
+
+    const stop = () => {
+      beat && clearInterval(beat);
+      clearTimeout(timeout);
+    };
+
+    const onClose = () => {
+      if (shut) {
+        return;
+      }
+
+      shut = true;
+      stop();
+      opened ? closers.forEach((handle) => handle()) : reject(sealed?.refused?.() ? new PairingLost(HOST_CHANGED) : new Error(UNREACHABLE));
+    };
+
+    const drop = () => {
+      socket.close();
+      onClose();
+    };
+
+    const onMessage = (event: Event) => {
+      lastHeard = Date.now();
+      try {
+        const message = JSON.parse(String(event.data)) as Wire;
+        handlers.forEach((handle) => handle(message));
+      } catch {
+        return;
+      }
+    };
+
+    const listen = (handle: (message: Wire) => void) => (handlers.add(handle), () => void handlers.delete(handle));
+
+    const link = (): HostLink & { acks?: boolean } => ({
+      send: write,
+      listen,
+      close: drop,
+      acks: target.phone !== undefined || target.owner !== undefined,
+      ...(target.owner && target.seal && { limit: SEALED_PLAIN_LIMIT }),
+      closed: (handle) => {
+        if (shut) {
+          handle();
+          return () => undefined;
+        }
+
+        closers.add(handle);
+
+        return () => void closers.delete(handle);
+      }
+    });
+
+    const timeout = setTimeout(() => {
+      shut = true;
+      socket.close();
+      reject(new Error(UNREACHABLE));
+    }, CONNECT_TIMEOUT_MS);
+
+    const onOpen = async () => {
+      clearTimeout(timeout);
+      if (target.owner) {
+        try {
+          await claimOwner(target.owner.grant, { say: write, listen });
+          stop();
+          opened = true;
+          beat = setInterval(() => (Date.now() - lastHeard > HEARTBEAT_MS * MISSED_BEATS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+          resolve(link());
+        } catch (error) {
+          shut = true;
+          stop();
+          socket.close();
+          reject(error);
+        }
+
+        return;
+      }
+      if (!target.phone) {
+        stop();
+        opened = true;
+        resolve(link());
+
+        return;
+      }
+
+      try {
+        const authed = await handshake(target.phone.auth, { say: write, listen });
+        stop();
+        opened = true;
+        target.phone.done(authed, url);
+        beat = setInterval(() => (Date.now() - lastHeard > HEARTBEAT_MS * MISSED_BEATS ? drop() : write({ kind: 'phone-ping' })), HEARTBEAT_MS);
+        resolve(link());
+      } catch (error) {
+        shut = true;
+        stop();
+        socket.close();
+        reject(error);
+      }
+    };
+
+    socket.onerror = () => {
+      if (opened) {
+        return;
+      }
+
+      shut = true;
+      stop();
+      reject(new Error(UNREACHABLE));
+    };
+
+    if (sealed) {
+      sealed.addEventListener('message', onMessage);
+      sealed.addEventListener('close', onClose);
+      sealed.addEventListener('open', () => void onOpen());
+
+      return;
+    }
+
+    socket.onmessage = onMessage;
+    socket.onclose = onClose;
+    socket.onopen = () => void onOpen();
+  });
+}

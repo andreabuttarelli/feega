@@ -7,6 +7,7 @@
   import { APPS } from './onboarding-colleagues';
   import { Ending, Pace, Phase, flipOf, scriptOf, type Facts, type Plan } from './onboarding-script';
   import type { ProjectReport } from './project-report';
+  import { SIGNIN_BENEFITS, SKIP_LABEL } from './signin-providers';
 
   type Props = {
     account: { state: AccountState };
@@ -146,10 +147,11 @@
       <h1 id="onb-title" class="brand">{@html mark(30)}<span>feega</span></h1>
       <p class="sub">Your design team that works<br />right in your codebase</p>
       <button type="button" class="primary pill" data-primary data-testid="onboarding-sign-in" disabled={waiting} onclick={onsignin}>{waiting ? 'Waiting for the browser…' : 'Sign in →'}</button>
+      <p class="benefits">{SIGNIN_BENEFITS}</p>
       {#if waiting}<button type="button" class="ghost" data-testid="onboarding-cancel" onclick={oncancel}>cancel</button>{/if}
       {#if account.state === AccountState.Cancelled}<p class="hint">Sign-in cancelled or timed out.</p>{/if}
     </div>
-    <button type="button" class="skip-now" data-testid="onboarding-close" onclick={skip}>Skip for now</button>
+    <button type="button" class="skip-now" data-testid="onboarding-close" onclick={skip}>{SKIP_LABEL}</button>
   {:else}
     <button type="button" class="skip" data-testid="onboarding-close" onclick={skip}>Skip</button>
     <div class="center chat" data-testid="onboarding-chat">
@@ -243,6 +245,12 @@
     color: #fff;
   }
 
+  .sign-in .benefits {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--ui-text-3);
+  }
+
   .sign-in .ghost,
   .sign-in .hint {
     margin-top: 16px;
@@ -256,9 +264,9 @@
     padding: 4px 8px;
     border: 0;
     background: none;
-    color: var(--ui-text-3);
+    color: var(--ui-text-2);
     font: inherit;
-    font-size: 13px;
+    font-size: 15px;
     cursor: pointer;
   }
 

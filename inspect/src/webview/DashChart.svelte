@@ -1,0 +1,172 @@
+<script lang="ts">
+  import { ChartStyle } from '../host/data/dashboard-spec';
+  import { BOX, areaOf, barsOf, compact, frameOf, lineOf, peakOf, seriesColour, shownTicks, type Seriesed } from './dashboard-charts';
+
+  type Series = Seriesed & { dashed?: boolean };
+  type Props = { labels: string[]; series: Series[]; chart: ChartStyle; title: string };
+
+  let { labels, series, chart, title }: Props = $props();
+
+  let hovered = $state<number | null>(null);
+
+  const BARS = [ChartStyle.Bar, ChartStyle.Stacked, ChartStyle.Grouped];
+  const frame = $derived(frameOf(labels.length, peakOf(series, chart)));
+  const bars = $derived(BARS.includes(chart) ? barsOf(series, chart, frame) : []);
+  const tick = (name: string) => (name.length > 10 ? name.slice(5) : name);
+  const at = $derived(hovered === null ? null : hovered);
+</script>
+
+{#if labels.length}
+  <div class="chart">
+    {#if series.length > 1}
+      <ul class="legend" data-testid="chart-legend">
+        {#each series as one, s (one.name)}
+          <li><i class:dashed={one.dashed} style={`--c: ${seriesColour(s)}`}></i>{one.name}</li>
+        {/each}
+      </ul>
+    {/if}
+    <svg viewBox={`0 0 ${BOX.w} ${BOX.h}`} role="img" aria-label={title} onpointerleave={() => (hovered = null)}>
+      {#each frame.ticks as t (t.y)}
+        <line x1={BOX.left} x2={BOX.w - BOX.right} y1={t.y} y2={t.y} class="rule" />
+        <text x={BOX.left - 8} y={t.y + 4} class="axis" text-anchor="end">{t.text}</text>
+      {/each}
+      {#if chart === ChartStyle.Area}
+        {#each series as one, s (one.name)}
+          <path d={areaOf(one.values, frame)} style={`--c: ${seriesColour(s)}`} class="area" />
+        {/each}
+      {/if}
+      {#if chart === ChartStyle.Line || chart === ChartStyle.Area}
+        {#each series as one, s (one.name)}
+          <path d={lineOf(one.values, frame)} style={`--c: ${seriesColour(s)}`} class="stroke" class:dashed={one.dashed} />
+        {/each}
+      {:else}
+        {#each bars as bar (`${bar.series}-${bar.index}`)}
+          <rect x={bar.x} y={bar.y} width={Math.max(0, bar.w)} height={Math.max(0, bar.h)} rx="2" style={`--c: ${seriesColour(bar.series)}`} class="bar" class:hot={at === bar.index} />
+        {/each}
+      {/if}
+      {#each labels as _, i (i)}
+        <rect x={frame.xs[i] - frame.step / 2} y={BOX.top} width={frame.step} height={frame.floor - BOX.top} class="hit" onpointerenter={() => (hovered = i)} role="presentation" />
+      {/each}
+      {#each shownTicks(labels.length) as i (i)}
+        <text x={frame.xs[i]} y={BOX.h - 8} class="axis" text-anchor="middle">{tick(labels[i])}</text>
+      {/each}
+      {#if at !== null}
+        {@const x = Math.min(Math.max(frame.xs[at], 90), BOX.w - 90)}
+        <line x1={frame.xs[at]} x2={frame.xs[at]} y1={BOX.top} y2={frame.floor} class="cursor" />
+        <g class="tip" transform={`translate(${x},${BOX.top + 4})`} data-testid="chart-tip">
+          <rect x="-84" y="0" width="168" height={18 + series.length * 14} rx="6" />
+          <text x="-76" y="13" class="tip-head">{labels[at]}</text>
+          {#each series as one, s (one.name)}
+            <text x="-76" y={27 + s * 14}>{one.name}: {compact(one.values[at])}</text>
+          {/each}
+        </g>
+      {/if}
+    </svg>
+  </div>
+{:else}
+  <p class="none">No numbers to draw.</p>
+{/if}
+
+<style>
+  .chart {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--ui-text-2);
+  }
+
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--c);
+  }
+
+  .legend i.dashed {
+    background: none;
+    border: 1.5px dashed var(--c);
+  }
+
+  .rule {
+    stroke: var(--ui-divider);
+  }
+
+  .axis {
+    fill: var(--ui-text-3);
+    font-size: 10.5px;
+  }
+
+  .stroke {
+    fill: none;
+    stroke: var(--c);
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+
+  .stroke.dashed {
+    stroke-dasharray: 5 4;
+    opacity: 0.8;
+  }
+
+  .area {
+    fill: var(--c);
+    opacity: 0.16;
+  }
+
+  .bar {
+    fill: var(--c);
+    opacity: 0.85;
+  }
+
+  .bar.hot {
+    opacity: 1;
+  }
+
+  .hit {
+    fill: transparent;
+  }
+
+  .cursor {
+    stroke: var(--ui-text-3);
+    stroke-dasharray: 2 3;
+  }
+
+  .tip rect {
+    fill: var(--ui-text);
+  }
+
+  .tip text {
+    fill: var(--ui-panel);
+    font-size: 10.5px;
+  }
+
+  .tip .tip-head {
+    font-weight: 600;
+  }
+
+  .none {
+    margin: 0;
+    color: var(--ui-text-3);
+  }
+</style>

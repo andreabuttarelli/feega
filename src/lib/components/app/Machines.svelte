@@ -5,10 +5,11 @@
   import type { Machine } from '$lib/server/cloud/machines';
   import type { MachineDone, MachineFailed } from '$lib/server/cloud/machines-page';
   import Face from './Face.svelte';
+  import { isRelayLink } from '../../../../packages/share-protocol/src/operator';
 
   type Form = (MachineDone | MachineFailed) | null | undefined;
 
-  const KNOWN_ERRORS = ['not_found', 'not_allowed', 'invalid_name', 'cannot_remove_owner'];
+  const KNOWN_ERRORS = ['not_found', 'not_allowed', 'invalid_name', 'cannot_remove_owner', 'unknown_code', 'code_expired'];
   const Step = { Rename: 'rename', Remove: 'remove', Revoke: 'revoke' } as const;
 
   let { machines, form = null }: { machines: Machine[]; form?: Form } = $props();
@@ -22,6 +23,14 @@
 
   const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const metaOf = (machine: Machine) => [`${$_('app.machines.owner')}: ${machine.owner.name}`, platformLabel(machine.platform), machine.version].filter(Boolean).join(' · ');
+
+  let relayLink = $state('');
+
+  const openRelay = (event: SubmitEvent) => {
+    event.preventDefault();
+    const link = relayLink.trim();
+    isRelayLink(link) && location.assign(link);
+  };
 
   const submitting = () => {
     pending = true;
@@ -38,10 +47,28 @@
   {#if done}<p class="notice ok" data-testid="machines-done">{$_(`app.machines.done.${done}`)}</p>{/if}
   {#if failed}<p class="notice bad" data-testid="machines-error">{$_(`app.machines.error.${failed}`)}</p>{/if}
 
+  <form method="POST" action="?/pair" class="pair" data-testid="machines-pair" use:enhance={submitting}>
+    <strong>{$_('app.machines.addTitle')}</strong>
+    <span class="seen">{$_('app.machines.addHint')}</span>
+    <div class="pair-row">
+      <input class="name-input" name="code" placeholder="ABCD-2345" autocomplete="off" required aria-label={$_('app.machines.codeLabel')} disabled={pending} />
+      <label class="remote-choice"><input type="checkbox" name="remote" /> {$_('app.machines.allowRemote')}</label>
+      <button type="submit" class="fd-pill compact" disabled={pending}>{$_('app.machines.pair')}</button>
+    </div>
+  </form>
+
+  <form class="pair" data-testid="machines-relay" onsubmit={openRelay}>
+    <strong>{$_('app.machines.relayTitle')}</strong>
+    <span class="seen">{$_('app.machines.relayHint')}</span>
+    <div class="pair-row">
+      <input class="name-input" name="relayLink" bind:value={relayLink} placeholder="https://abcdefghij.relay.example.com/__feega/auth?token=…" autocomplete="off" required aria-label={$_('app.machines.relayLabel')} />
+      <button type="submit" class="fd-pill compact" disabled={!isRelayLink(relayLink.trim())}>{$_('app.machines.relayOpen')}</button>
+    </div>
+  </form>
+
   {#if !machines.length}
     <div class="empty" data-testid="machines-empty">
       <p>{$_('app.machines.empty')}</p>
-      <p class="add"><strong>{$_('app.machines.addTitle')}</strong> <span class="soon">{$_('app.machines.addSoon')}</span></p>
     </div>
   {:else}
     <ul>
@@ -63,12 +90,20 @@
             </div>
 
             <div class="state">
-              <span class="status" class:live={machine.online} data-testid="machine-status">{$_(machine.online ? 'app.machines.online' : 'app.machines.offline')}</span>
+              <span class="status" class:live={machine.online} data-testid="machine-status">{$_(!machine.paired ? 'app.machines.pending' : machine.online ? 'app.machines.online' : 'app.machines.offline')}</span>
+              {#if machine.paired}<span class="seen" data-testid="machine-remote">{$_(machine.remote ? 'app.machines.remoteOn' : 'app.machines.remoteOff')}</span>{/if}
               <span class="seen">{machine.lastSeenAt ? $_('app.machines.lastSeen', { values: { when: when(machine.lastSeenAt) } }) : $_('app.machines.neverSeen')}</span>
             </div>
 
             {#if machine.canManage}
               <div class="actions">
+                {#if machine.isOwner && machine.paired}
+                  <form method="POST" action="?/remote" use:enhance={submitting}>
+                    <input type="hidden" name="id" value={machine.id} />
+                    <input type="hidden" name="on" value={String(!machine.remote)} />
+                    <button type="submit" class="fd-pill compact" disabled={pending}>{$_(machine.remote ? 'app.machines.turnOffRemote' : 'app.machines.turnOnRemote')}</button>
+                  </form>
+                {/if}
                 {#if step !== keyOf(Step.Rename, machine.id)}
                   <button type="button" class="fd-pill compact" onclick={() => (step = keyOf(Step.Rename, machine.id))}>{$_('app.machines.rename')}</button>
                 {/if}
@@ -297,13 +332,30 @@
     margin: 0;
   }
 
-  .add {
-    margin-top: var(--sx-s4);
-    color: #fff;
+  .pair {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sx-s2);
+    margin: 0 0 var(--sx-s4);
+    padding: 18px 26px;
+    border: 1px solid var(--sx-line);
+    border-radius: var(--sx-radius-xl);
+    background: var(--fd-card);
   }
 
-  .soon {
-    color: var(--sx-ink-3);
+  .pair-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sx-s3);
+    flex-wrap: wrap;
+  }
+
+  .remote-choice {
+    display: flex;
+    align-items: center;
+    gap: var(--sx-s2);
+    font-size: 14px;
+    color: var(--sx-ink-2);
   }
 
   @media (max-width: 767px) {

@@ -1,42 +1,190 @@
 import { describe, expect, it, vi } from 'vitest';
-import { forwardMessages, type ProxyDeps } from './messages-proxy';
-import { MODEL_PRICES } from './model-prices';
+import { LIMITS, MAX_OUTPUT_TOKENS } from './abuse-policy';
+import { Reserve, type Hold, type Ledger } from './ledger';
+import { forwardCountTokens, forwardMessages, type ProxyDeps } from './messages-proxy';
+import { millicreditsFor } from './model-prices';
 
 const ORG = 'org-1';
+const USER = 'user-1';
 const UPSTREAM_KEY = 'sk-upstream-test';
-const SONNET = 'claude-sonnet-4-5';
-const sonnet = MODEL_PRICES.find((row) => row.match === 'sonnet')!;
+const SONNET = 'claude-sonnet-5-6';
+const MILLICREDITS_PER_CREDIT = 1000;
+const SSE = { 'content-type': 'text/event-stream' };
+const JSON_TYPE = { 'content-type': 'application/json' };
+const enc = new TextEncoder();
 
-const upstreamReply = (usage = { input_tokens: 1000, output_tokens: 500 }) =>
-  new Response(JSON.stringify({ id: 'msg_1', model: SONNET, content: [], usage }), { headers: { 'content-type': 'application/json' } });
+const upstreamReply = (usage: object = { input_tokens: 1000, output_tokens: 500 }) => new Response(JSON.stringify({ id: 'msg_1', model: SONNET, content: [], usage }), { headers: JSON_TYPE });
 
-function setup(balance: number, reply: () => Response = upstreamReply) {
-  const send = vi.fn(async () => reply());
-  const ledger = { balance: vi.fn(async () => balance), debit: vi.fn(async (_org: string, amount: number) => amount) };
-  const deps: ProxyDeps = { ledger, send: send as unknown as typeof fetch, upstream: { url: 'https://upstream.test', key: UPSTREAM_KEY }, newId: () => 'req-generated', buyUrl: 'https://oh.test/app/settings/billing' };
+const sse = (data: object) => `data: ${JSON.stringify(data)}\n\n`;
+
+class FakeLedger implements Ledger {
+  calls: string[] = [];
+  holds: Hold[] = [];
+  open = new Set<string>();
+  settled = new Map<string, number>();
+  settleFailures = 0;
+  outcome = Reserve.Ok;
+
+  balance = async () => 0;
+  closeStale = async () => ({ settled: 0, released: 0 });
+  grantCheckout = async () => true;
+
+  reserve = async (hold: Hold) => {
+    this.calls.push('reserve');
+    if (this.outcome === Reserve.Ok) {
+      this.holds.push(hold);
+      this.open.add(hold.requestId);
+    }
+
+    return this.outcome;
+  };
+
+  markForwarded = async () => void this.calls.push('forwarded');
+
+  settle = async (id: string, millicredits: number) => {
+    this.calls.push('settle');
+    if (this.settleFailures > 0) {
+      this.settleFailures--;
+      throw new Error('database down');
+    }
+    if (this.open.delete(id)) {
+      this.settled.set(id, millicredits);
+    }
+
+    return Math.floor(millicredits / MILLICREDITS_PER_CREDIT);
+  };
+
+  release = async (id: string) => {
+    this.calls.push('release');
+    this.open.delete(id);
+  };
+}
+
+function setup(reply: () => Response | Promise<Response> = upstreamReply) {
+  const ledger = new FakeLedger();
+  const send = vi.fn(async () => {
+    ledger.calls.push('send');
+
+    return reply();
+  });
+  const deps: ProxyDeps = {
+    ledger,
+    send: send as unknown as typeof fetch,
+    upstream: { url: 'https://upstream.test', key: UPSTREAM_KEY },
+    newId: (() => {
+      let n = 0;
+      return () => `req-${++n}`;
+    })(),
+    buyUrl: 'https://oh.test/app/settings/billing',
+    user: USER,
+    wait: async () => undefined
+  };
 
   return { deps, send, ledger };
 }
 
-const messages = (body: unknown = { model: SONNET, max_tokens: 64, messages: [{ role: 'user', content: 'hi' }] }, headers: Record<string, string> = {}) =>
-  new Request('https://oh.test/api/v1/ai/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer user-jwt', ...headers }, body: JSON.stringify(body) });
+const body = (extra: object = {}) => ({ model: SONNET, max_tokens: 64, messages: [{ role: 'user', content: 'hi' }], ...extra });
 
-describe('metered messages proxy', () => {
-  it('refuses with 402 at zero balance and never calls the upstream', async () => {
-    const { deps, send, ledger } = setup(0);
+const messages = (payload: unknown = body(), headers: Record<string, string> = {}) =>
+  new Request('https://oh.test/api/v1/ai/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer user-jwt', ...headers }, body: JSON.stringify(payload) });
+
+const drained = async (response: Response) => (await response.text(), response);
+
+describe('refusing before anything is spent', () => {
+  it('answers 402 with the way to buy when the credits are short, and never calls the upstream', async () => {
+    const { deps, send, ledger } = setup();
+    ledger.outcome = Reserve.Insufficient;
 
     const response = await forwardMessages(messages(), ORG, deps);
 
     expect(response.status).toBe(402);
     expect(await response.json()).toMatchObject({ type: 'error', error: { type: 'insufficient_credits', buy_url: 'https://oh.test/app/settings/billing' } });
     expect(send).not.toHaveBeenCalled();
-    expect(ledger.debit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [Reserve.OrgMinute, '60'],
+    [Reserve.UserMinute, '60'],
+    [Reserve.OrgDay, '3600'],
+    [Reserve.UserDay, '3600']
+  ])('answers 429 with a retry time when the %s limit is hit', async (outcome, retryAfter) => {
+    const { deps, send, ledger } = setup();
+    ledger.outcome = outcome;
+
+    const response = await forwardMessages(messages(), ORG, deps);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe(retryAfter);
+    expect(await response.json()).toMatchObject({ error: { type: 'rate_limit_error' } });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('refuses a model it does not sell', async () => {
+    const { deps, send, ledger } = setup();
+
+    const response = await forwardMessages(messages(body({ model: 'gpt-5' })), ORG, deps);
+
+    expect(response.status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+    expect(ledger.calls).toEqual([]);
+  });
+
+  it('refuses a max_tokens above the cap, or none at all', async () => {
+    const { deps, send } = setup();
+
+    const tooMany = await forwardMessages(messages(body({ max_tokens: MAX_OUTPUT_TOKENS + 1 })), ORG, deps);
+    const missing = await forwardMessages(messages({ model: SONNET, messages: [] }), ORG, deps);
+
+    expect([tooMany.status, missing.status]).toEqual([400, 400]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('accepts max_tokens exactly at the cap', async () => {
+    const { deps } = setup();
+
+    expect((await drained(await forwardMessages(messages(body({ max_tokens: MAX_OUTPUT_TOKENS })), ORG, deps))).status).toBe(200);
+  });
+
+  it('answers 503 when the upstream key is not set', async () => {
+    const { deps, send } = setup();
+
+    const response = await forwardMessages(messages(), ORG, { ...deps, upstream: { ...deps.upstream, key: '' } });
+
+    expect(response.status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('rejects a body that is not JSON', async () => {
+    const { deps } = setup();
+    const bad = new Request('https://oh.test/api/v1/ai/v1/messages', { method: 'POST', body: 'nope' });
+
+    expect((await forwardMessages(bad, ORG, deps)).status).toBe(400);
+  });
+});
+
+describe('reserve before, settle after', () => {
+  it('reserves, then forwards, then settles', async () => {
+    const { deps, ledger } = setup();
+
+    await drained(await forwardMessages(messages(), ORG, deps));
+
+    expect(ledger.calls).toEqual(['reserve', 'forwarded', 'send', 'settle']);
+  });
+
+  it('reserves at least what the longest answer it allows could cost', async () => {
+    const { deps, ledger } = setup();
+
+    await drained(await forwardMessages(messages(body({ max_tokens: 10_000 })), ORG, deps));
+
+    const worst = millicreditsFor(SONNET, { input: 0, output: 10_000, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 })! / MILLICREDITS_PER_CREDIT;
+    expect(ledger.holds[0].credits).toBeGreaterThanOrEqual(worst);
+    expect(ledger.holds[0]).toMatchObject({ orgId: ORG, userId: USER, model: SONNET, limits: LIMITS });
   });
 
   it('forwards with the Feega key and never the user token', async () => {
-    const { deps, send } = setup(1000);
+    const { deps, send } = setup();
 
-    await forwardMessages(messages(undefined, { 'anthropic-beta': 'prompt-caching-2024-07-31' }), ORG, deps);
+    await drained(await forwardMessages(messages(undefined, { 'anthropic-beta': 'prompt-caching-2024-07-31' }), ORG, deps));
 
     const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
     const headers = new Headers(init.headers);
@@ -47,56 +195,150 @@ describe('metered messages proxy', () => {
     expect(headers.get('anthropic-version')).toBeTruthy();
   });
 
-  it('debits the credits of the tokens the upstream reported', async () => {
-    const { deps, ledger } = setup(1000);
+  it('settles the cost of the tokens the upstream reported, each cache column at its own price', async () => {
+    const usage = { input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 2000, cache_creation_input_tokens: 300, cache_creation: { ephemeral_5m_input_tokens: 100, ephemeral_1h_input_tokens: 200 } };
+    const { deps, ledger } = setup(() => upstreamReply(usage));
 
-    const response = await forwardMessages(messages(), ORG, deps);
-    await response.text();
+    await drained(await forwardMessages(messages(), ORG, deps));
 
-    const expected = Math.ceil((1000 * sonnet.input + 500 * sonnet.output) / 1_000_000);
-    expect(ledger.debit).toHaveBeenCalledWith(ORG, expected, 'req-generated');
+    const expected = millicreditsFor(SONNET, { input: 1000, output: 500, cacheRead: 2000, cacheWrite5m: 100, cacheWrite1h: 200 });
+    expect([...ledger.settled.values()]).toEqual([expected]);
   });
 
-  it('keys the debit on the id the caller sent so a retry cannot double charge', async () => {
-    const { deps, ledger } = setup(1000);
+  it('makes a request id of its own, so a client key cannot make a request free', async () => {
+    const { deps, ledger } = setup();
 
-    await (await forwardMessages(messages(undefined, { 'idempotency-key': 'retry-7' }), ORG, deps)).text();
+    await drained(await forwardMessages(messages(undefined, { 'idempotency-key': 'free-1', 'x-request-id': 'free-2' }), ORG, deps));
+    await drained(await forwardMessages(messages(undefined, { 'idempotency-key': 'free-1', 'x-request-id': 'free-2' }), ORG, deps));
 
-    expect(ledger.debit).toHaveBeenCalledWith(ORG, expect.any(Number), 'retry-7');
+    expect(ledger.holds.map((hold) => hold.requestId)).toEqual(['req-1', 'req-2']);
+    expect(ledger.settled.size).toBe(2);
   });
 
-  it('refuses a model it has no price for before spending anything', async () => {
-    const { deps, send } = setup(1000);
+  it('releases the hold and charges nothing when the upstream fails', async () => {
+    const { deps, ledger } = setup(() => new Response('{"type":"error"}', { status: 529, headers: JSON_TYPE }));
 
-    const response = await forwardMessages(messages({ model: 'gpt-5', messages: [] }), ORG, deps);
-
-    expect(response.status).toBe(400);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('charges nothing when the upstream fails', async () => {
-    const { deps, ledger } = setup(1000, () => new Response('{"type":"error"}', { status: 529, headers: { 'content-type': 'application/json' } }));
-
-    const response = await forwardMessages(messages(), ORG, deps);
-    await response.text();
+    const response = await drained(await forwardMessages(messages(), ORG, deps));
 
     expect(response.status).toBe(529);
-    expect(ledger.debit).not.toHaveBeenCalled();
+    expect(ledger.calls).toEqual(['reserve', 'forwarded', 'send', 'release']);
+    expect(ledger.settled.size).toBe(0);
   });
 
-  it('answers 503 when the Feega upstream key is not set', async () => {
-    const { deps, send } = setup(1000);
+  it('releases the hold and answers 502 when the upstream cannot be reached', async () => {
+    const { deps, ledger } = setup(() => {
+      throw new Error('connect ECONNREFUSED');
+    });
 
-    const response = await forwardMessages(messages(), ORG, { ...deps, upstream: { ...deps.upstream, key: '' } });
+    const response = await forwardMessages(messages(), ORG, deps);
 
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(502);
+    expect(ledger.open.size).toBe(0);
+    expect(ledger.settled.size).toBe(0);
+  });
+});
+
+describe('a settle that fails after the model answered', () => {
+  it('is tried again and charged once', async () => {
+    const { deps, ledger } = setup();
+    ledger.settleFailures = 2;
+
+    await drained(await forwardMessages(messages(), ORG, deps));
+
+    expect(ledger.calls.filter((call) => call === 'settle')).toHaveLength(3);
+    expect(ledger.settled.size).toBe(1);
+  });
+
+  it('leaves the hold open for the hourly reconcile when it keeps failing, and says so', async () => {
+    const { deps, ledger } = setup();
+    ledger.settleFailures = 99;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const response = await drained(await forwardMessages(messages(), ORG, deps));
+
+    expect(response.status).toBe(200);
+    expect(ledger.open.size).toBe(1);
+    expect(ledger.calls).not.toContain('release');
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
+
+describe('a stream the client cut', () => {
+  const cutStream = () => {
+    const start = sse({ type: 'message_start', message: { model: SONNET, usage: { input_tokens: 1000, output_tokens: 1 } } });
+    const text = sse({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'y'.repeat(900) } });
+
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(enc.encode(start + text));
+        }
+      }),
+      { headers: SSE }
+    );
+  };
+
+  it('is charged the input and the output that had been streamed, and nothing is left open', async () => {
+    const { deps, ledger } = setup(cutStream);
+
+    const response = await forwardMessages(messages(body({ stream: true })), ORG, deps);
+    const reader = response.body!.getReader();
+    await reader.read();
+    await reader.cancel();
+
+    expect([...ledger.settled.values()]).toEqual([millicreditsFor(SONNET, { input: 1000, output: 300, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 })]);
+    expect(ledger.open.size).toBe(0);
+  });
+
+  it('is released when it was cut before the model said anything', async () => {
+    const { deps, ledger } = setup(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start() {
+              return undefined;
+            }
+          }),
+          { headers: SSE }
+        )
+    );
+
+    const response = await forwardMessages(messages(body({ stream: true })), ORG, deps);
+    await response.body!.getReader().cancel();
+
+    expect(ledger.calls).toContain('release');
+    expect(ledger.settled.size).toBe(0);
+  });
+});
+
+describe('count_tokens', () => {
+  const count = (payload: unknown = { model: SONNET, messages: [{ role: 'user', content: 'hi' }] }) =>
+    new Request('https://oh.test/api/v1/ai/v1/messages/count_tokens', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer user-jwt' }, body: JSON.stringify(payload) });
+
+  it('is passed on with the Feega key and costs nothing', async () => {
+    const { deps, send, ledger } = setup(() => Response.json({ input_tokens: 42 }));
+
+    const response = await forwardCountTokens(count(), deps);
+
+    expect(await response.json()).toEqual({ input_tokens: 42 });
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://upstream.test/v1/messages/count_tokens');
+    expect(new Headers(init.headers).get('x-api-key')).toBe(UPSTREAM_KEY);
+    expect(new Headers(init.headers).get('authorization')).toBeNull();
+    expect(ledger.calls).toEqual(['send']);
+  });
+
+  it('refuses a model it does not sell', async () => {
+    const { deps, send } = setup();
+
+    expect((await forwardCountTokens(count({ model: 'gpt-5', messages: [] }), deps)).status).toBe(400);
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('rejects a body that is not JSON', async () => {
-    const { deps } = setup(1000);
-    const bad = new Request('https://oh.test/api/v1/ai/v1/messages', { method: 'POST', body: 'nope' });
+  it('answers 503 when the upstream key is not set', async () => {
+    const { deps } = setup();
 
-    expect((await forwardMessages(bad, ORG, deps)).status).toBe(400);
+    expect((await forwardCountTokens(count(), { ...deps, upstream: { ...deps.upstream, key: '' } })).status).toBe(503);
   });
 });

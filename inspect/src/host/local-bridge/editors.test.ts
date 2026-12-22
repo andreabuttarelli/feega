@@ -1,10 +1,25 @@
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { editorFor, editorRegistry, missingText, type EditorEntry } from './editors';
 
 const entry = (over: Partial<EditorEntry> = {}): EditorEntry => ({ projectRoot: '/work/shop', port: 4001, token: 't', pid: 10, lastActiveAt: 1, ...over });
+
+describe('editorFor through a symlink', () => {
+  const real = realpathSync(mkdtempSync(join(tmpdir(), 'ed-')));
+  mkdirSync(join(real, 'shop', 'src'), { recursive: true });
+  const link = join(real, 'link');
+  symlinkSync(join(real, 'shop'), link);
+
+  it('finds the editor of a project registered by its real path from a symlinked folder', () => {
+    expect(editorFor([entry({ projectRoot: join(real, 'shop') })], { cwd: join(link, 'src') })).not.toBeNull();
+  });
+
+  it('finds the editor of a project registered by a symlinked path from the real folder', () => {
+    expect(editorFor([entry({ projectRoot: link })], { cwd: join(real, 'shop', 'src') })).not.toBeNull();
+  });
+});
 
 describe('editorFor', () => {
   it('takes the editor whose project contains the folder', () => {

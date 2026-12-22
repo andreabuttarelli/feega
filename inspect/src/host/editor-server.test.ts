@@ -1,3 +1,4 @@
+import { request } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { SOCKET_PATH } from '../messages';
@@ -129,5 +130,59 @@ describe('the editor socket', () => {
       expect(received).toEqual([{ kind: 'revert', id: 1 }]);
       socket.close();
     });
+  });
+});
+
+const statusWithHost = (url: string, host: string) =>
+  new Promise<number>((resolve, reject) => {
+    const { port } = new URL(url);
+    const req = request({ host: '127.0.0.1', port, path: '/', headers: { host } }, (res) => (res.resume(), resolve(res.statusCode ?? 0)));
+    req.on('error', reject);
+    req.end();
+  });
+
+describe('the editor page and the Host header', () => {
+  it('answers its own names and refuses a foreign one when it runs on this machine', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    const { port } = new URL(server.url);
+
+    expect(await statusWithHost(server.url, `localhost:${port}`)).not.toBe(403);
+    expect(await statusWithHost(server.url, `rebind.example:${port}`)).toBe(403);
+  });
+
+  it('leaves the host alone when the editor is tunneled', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Tunneled);
+
+    expect(await statusWithHost(server.url, 'vm.example')).not.toBe(403);
+  });
+});
+
+describe('the editor page and framing', () => {
+  const headersOf = async (url: string) => (await fetch(url)).headers;
+
+  it('cannot be framed when it runs on this machine', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Own);
+    const headers = await headersOf(server.url);
+
+    expect(headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(headers.get('x-frame-options')).toBe('DENY');
+  });
+
+  it('can be framed only by Feega when it is tunneled', async () => {
+    server = await editorServer('.', 0, SocketOrigin.Tunneled);
+    const headers = await headersOf(server.url);
+
+    expect(headers.get('content-security-policy')).toBe("frame-ancestors 'self' https://oh.feega.app");
+    expect(headers.get('x-frame-options')).toBeNull();
+  });
+});
+
+describe('the editor assets', () => {
+  it('answers 404 for a bundle file that is not built', async () => {
+    server = await editorServer('/nonexistent-webview-dir', 0, SocketOrigin.Own);
+
+    const reply = await fetch(`${server.url}panel.css`);
+
+    expect(reply.status).toBe(404);
   });
 });

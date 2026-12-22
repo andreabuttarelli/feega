@@ -26,4 +26,16 @@ describe('legal pages', () => {
       expect(html, topic).toContain(topic);
     }
   });
+
+  it('the privacy policy covers the editor telemetry: fields, what is never collected, purpose, basis, storage, opt-out', () => {
+    const { html } = LEGAL_DOCS.privacy;
+
+    for (const topic of ['install ID', 'lines added and removed', 'Never collected', 'source code', 'project names', 'git remotes', 'product improvement', 'Art. 6(1)(f)', 'Supabase', 'FEEGA_TELEMETRY=0', 'DO_NOT_TRACK=1', 'feegaInspect.telemetry']) {
+      expect(html, topic).toContain(topic);
+    }
+  });
+
+  it('the privacy policy says the editor sends anonymous usage statistics', () => {
+    expect(LEGAL_DOCS.privacy.html).toContain('anonymous usage statistics');
+  });
 });

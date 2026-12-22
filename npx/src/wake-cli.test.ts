@@ -31,11 +31,11 @@ describe('npx feega wake', () => {
     expect(said).toEqual([]);
   });
 
-  it('says one line when a proposal is ready', async () => {
-    const { done, said } = run(WakeResult.Worked);
+  it('says one line when an agent has a question', async () => {
+    const { done, said } = run(WakeResult.Asked);
 
     expect(await done).toBe(0);
-    expect(said).toEqual(['feega: a proposal is ready in /app']);
+    expect(said).toEqual(['feega: an agent has a question for you in /app']);
   });
 
   it('fails when the folder has no app', async () => {

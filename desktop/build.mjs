@@ -29,7 +29,7 @@ const libraryItems = {
   }
 };
 
-const node = { bundle: true, platform: 'node', format: 'cjs', target: 'node20', external: ['electron', 'electron-updater'], define: { __FEEGA_VERSION__: JSON.stringify('desktop') } };
+const node = { bundle: true, platform: 'node', format: 'cjs', target: 'node20', external: ['electron', 'electron-updater', '@babel/preset-*'], define: { __FEEGA_VERSION__: JSON.stringify('desktop') } };
 
 await build({ ...node, entryPoints: [here('src/main/main.ts')], outfile: here('dist/main.cjs') });
 await build({ ...node, entryPoints: [here('src/main/preload.ts')], outfile: here('dist/preload.cjs') });

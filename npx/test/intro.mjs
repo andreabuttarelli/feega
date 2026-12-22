@@ -64,6 +64,27 @@ const throughHitLayer = (target) =>
 
 export const pageFrame = (page) => throughHitLayer(page.frameLocator(PAGE_FRAME));
 
+const PATH_ATTEMPT_MS = 5000;
+const PATH_ATTEMPTS = 6;
+
+export async function openPath(page, path) {
+  const address = page.getByTestId('address');
+  const onCanvas = page.locator(`[data-testid=pages-canvas] [data-key="${path}::desktop"]`);
+
+  const seen = [];
+  const cardKeys = () => page.locator('[data-testid=pages-canvas] [data-key]').evaluateAll((cards) => cards.map((card) => card.getAttribute('data-key')));
+
+  for (let attempt = 0; attempt < PATH_ATTEMPTS; attempt += 1) {
+    await address.fill(path);
+    await address.press('Enter');
+    if (await onCanvas.first().waitFor({ timeout: PATH_ATTEMPT_MS }).then(() => true, () => false)) {
+      return;
+    }
+    seen.push(`${await address.inputValue()} [${(await cardKeys()).join(' ')}]`);
+  }
+  throw new Error(`the canvas never showed ${path}: ${seen.join(' ; ')}`);
+}
+
 export async function undo(page) {
   const saved = page.getByTestId('saved-undo');
   if ((await saved.count()) > 0) {

@@ -60,7 +60,7 @@ const HOW_IT_WORKS = [
   '- Run "Feega: Open from current workspace" in the command palette, or `npx feega` in the app folder. Feega starts your dev server and opens the app beside your code.',
   '- In development only, Feega tags each element with the file, line and column it came from, so a click on the page lands on a line of source.',
   '- Edit text, spacing, size, layout, colour, radius, shadows and typography in the right bar, at full, desktop, tablet or phone width.',
-  '- Every edit is a file change you can review in Changes and undo. Hand edits send nothing to a model, and the editor needs no account. Flows, personas and agent teams run on your own agent over MCP, with no credits.'
+  '- Every edit is a file change you can review in Changes and undo. Hand edits send nothing to a model, and the editor works without an account (sign in to unlock sync and sharing). Flows, personas and agent teams run on your own agent over MCP, with no credits.'
 ].join('\n');
 
 const WRITES = [

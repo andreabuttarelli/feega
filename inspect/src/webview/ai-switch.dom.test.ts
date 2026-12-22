@@ -89,18 +89,24 @@ describe('a switched chat on screen', () => {
 });
 
 describe('the chat header', () => {
-  it('shows avatar and name on the left and the provider logo with a chevron before the history icon', () => {
+  it('floats history left and the agent chip in the middle, without the provider', () => {
     open();
 
     const header = document.querySelector('header')!;
-    const trigger = header.querySelector('[data-testid="ai-agent"]')!;
-    expect(header.querySelector('[data-testid="overlay-provider"]')).toBeNull();
-    expect(header.querySelector('.sub')).toBeNull();
-    expect(header.querySelector('[data-testid="agent-avatar"]')).not.toBeNull();
+    expect(header.querySelector('[data-testid="ai-agent"]')).toBeNull();
+    expect(header.querySelector('[data-testid="ai-history"]')).not.toBeNull();
+    const chip = header.querySelector('[data-testid="ai-agent-chip"]')!;
+    expect(chip.querySelector('[data-testid="agent-avatar"]')).not.toBeNull();
+    expect(chip.querySelector('[data-testid="overlay-name"]')).not.toBeNull();
+    expect(chip.classList.contains('float')).toBe(true);
+  });
+
+  it('puts the provider logo with its dot and chevron in the input box', () => {
+    open();
+
+    const trigger = document.querySelector('.send [data-testid="ai-agent"]')!;
     expect(trigger.querySelector('svg.glyph')?.getAttribute('width')).toBe('16');
     expect(trigger.querySelector('svg.lucide-chevron-down')?.getAttribute('width')).toBe('10');
     expect(trigger.querySelector('[data-testid="ai-state"]')).not.toBeNull();
-    const order = [...header.querySelectorAll('[data-testid="ai-agent"], [data-testid="ai-history"]')].map((el) => el.getAttribute('data-testid'));
-    expect(order).toEqual(['ai-agent', 'ai-history']);
   });
 });

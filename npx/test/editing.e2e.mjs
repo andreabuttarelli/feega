@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { dismissIntro, openDesign, pageFrame, undo as pressUndo } from './intro.mjs';
+import { dismissIntro, openDesign, openPath, pageFrame, undo as pressUndo } from './intro.mjs';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const APP = resolve(process.env.FEEGA_E2E_APP);
@@ -36,6 +36,11 @@ const HANDLER_ATTRIBUTE = /onClick|onclick|@click/;
 const GO_PAGE_CODE = /(goto\(|location\.href = |\$router\.push\()'\/pricing'/;
 const OPEN_WAIT_MS = 5000;
 const OPEN_POLL_MS = 250;
+const until = async (page, condition) => {
+  for (let waited = 0; waited < SELECT_MS && !(await condition()); waited += OPEN_POLL_MS) {
+    await page.waitForTimeout(OPEN_POLL_MS);
+  }
+};
 const OUTLINE_TOLERANCE_PX = 2;
 const TITLE_ROW = /^\s*Plan your launch/;
 const LEAD_ROW = /^\s*Briefs, timelines/;
@@ -241,7 +246,7 @@ try {
     await page.locator('[data-field="breakpoint"]').waitFor({ timeout: 10_000 });
     await page.locator('[data-field="breakpoint"]').click();
     await page.locator('[data-breakpoint-item="md"]').click();
-    assert.equal(await page.getByTestId('breakpoint-badge').innerText(), 'editing: md ≥ 768px');
+    assert.match(await page.getByTestId('breakpoint-badge').innerText(), /^editing: (.+ · )?md ≥ 768px$/);
     const field = page.locator('[data-row="padding"] input[aria-label="padding-all"]');
     await field.fill('20');
     await field.press('Enter');
@@ -320,8 +325,9 @@ try {
     chooser.catch(() => undefined);
     await page.locator('[data-field="choose-image"]').click();
     await (await chooser).setFiles(picture);
-    await page.waitForTimeout(SETTLE_MS);
-    const copied = IMAGE_DIRS.map((dir) => join(APP, dir, 'e2e-photo.png')).find((path) => existsSync(path));
+    const copiedTo = () => IMAGE_DIRS.map((dir) => join(APP, dir, 'e2e-photo.png')).find((path) => existsSync(path));
+    await until(page, () => copiedTo() && diffText().includes(TAILWIND ? '[background-size:cover]' : 'background-size: cover'));
+    const copied = copiedTo();
     assert.ok(copied, 'the file landed in the public folder');
     assert.ok(diffText().includes(TAILWIND ? 'bg-[url(/images/e2e-photo.png)]' : 'url("/images/e2e-photo.png")'), `the url is written:\n${diffText()}`);
     assert.ok(diffText().includes(TAILWIND ? '[background-size:cover]' : 'background-size: cover'), 'size is written');
@@ -338,13 +344,15 @@ try {
     await section.locator('[data-row="text-fill-0"] .swatch-button').click();
     await page.locator('select[aria-label="Fill type"]').selectOption('linear');
     await page.keyboard.press('Escape');
-    await page.waitForTimeout(SETTLE_MS);
+    const clipWritten = (d) => (TAILWIND ? d.includes('bg-clip-text') && d.includes('text-transparent') : d.includes('background-clip: text') && d.includes('-webkit-background-clip: text') && d.includes('color: transparent'));
+    await until(page, () => clipWritten(diffText()));
     const diff = diffText();
-    assert.ok(TAILWIND ? diff.includes('bg-clip-text') && diff.includes('text-transparent') : diff.includes('background-clip: text') && diff.includes('-webkit-background-clip: text') && diff.includes('color: transparent'), `clip written:\n${diff}`);
+    assert.ok(clipWritten(diff), `clip written:\n${diff}`);
     const clip = await frame.locator('h1').first().evaluate((h) => getComputedStyle(h).webkitBackgroundClip);
     assert.equal(clip, 'text', 'the page shows the clipped text');
-    await section.locator('[data-row="text-fill-0"] button[aria-label="Remove fill"]').click();
     await page.waitForTimeout(SETTLE_MS);
+    await section.locator('[data-row="text-fill-0"] button[aria-label="Remove fill"]').click();
+    await until(page, () => !/background-clip|bg-clip/.test(diffText()));
     assert.ok(!/background-clip|bg-clip/.test(diffText()), `clip dropped:\n${diffText()}`);
     await undoAll();
     assert.deepEqual(changedFiles(), [], 'undo restores everything');
@@ -457,12 +465,13 @@ try {
     await frame.locator('main > p').first().click();
     await page.waitForTimeout(800);
     await page.keyboard.press('ControlOrMeta+g');
-    await page.waitForTimeout(SETTLE_MS);
+    const pickedRow = () => page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').first().innerText();
+    await until(page, async () => (await frame.locator('main > div > p').count()) === 1 && NEW_CONTAINER_ROW.test(await pickedRow()));
     assert.equal(await frame.locator('main > div > p').count(), 1, 'the paragraph is inside a new container');
-    const picked = await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').first().innerText();
+    const picked = await pickedRow();
     assert.ok(NEW_CONTAINER_ROW.test(picked), `the new container is selected, selection is ${picked}`);
     await page.keyboard.press('ControlOrMeta+Shift+g');
-    await page.waitForTimeout(SETTLE_MS);
+    await until(page, async () => (await frame.locator('main > div > p').count()) === 0);
     assert.equal(await frame.locator('main > div > p').count(), 0, 'the container is gone from the page');
     assert.equal(await paragraphs(), direct, 'the paragraph is back under main');
     if (TAILWIND) {
@@ -624,6 +633,13 @@ try {
   if (LOOP_DATA) {
     const chips = frame.locator('#site-links > a');
     const labels = () => chips.allInnerTexts();
+    const labelsSettle = async (expected) => {
+      const end = Date.now() + SELECT_MS;
+      while (Date.now() < end && JSON.stringify(await labels()) !== JSON.stringify(expected)) {
+        await page.waitForTimeout(OPEN_POLL_MS);
+      }
+      return labels();
+    };
     const hrefs = () => chips.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
     const reveal = () => chips.first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const selected = async (index) => {
@@ -698,13 +714,13 @@ try {
       await page.keyboard.type('Get the app');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(SETTLE_MS);
-      assert.deepEqual(await labels(), ['Get the app', ...SITE_LINKS.slice(1)], 'the page shows the new label');
+      assert.deepEqual(await labelsSettle(['Get the app', ...SITE_LINKS.slice(1)]), ['Get the app', ...SITE_LINKS.slice(1)], 'the page shows the new label');
       onlyLinksFile();
       assert.ok(/label: 'Get the app'/.test(diffText()), `the label literal is written:\n${diffText()}`);
       assert.ok(!/label: 'Download'/.test(readFileSync(join(APP, changedFiles()[0]), 'utf8')), 'only that entry changed');
       await undo();
       assert.deepEqual(changedFiles(), [], 'undo restores the data');
-      assert.deepEqual(await labels(), SITE_LINKS);
+      assert.deepEqual(await labelsSettle(SITE_LINKS), SITE_LINKS, 'the page shows the restored labels');
     });
 
     await check('loop data: editing the address of a chip writes its href and one undo restores it', async () => {
@@ -761,6 +777,7 @@ try {
     await page.locator('.icon-tile').first().waitFor({ timeout: 10_000 });
     assert.equal(await page.locator('.icon-tile').first().getAttribute('title'), 'arrow-right', 'the current icon is offered first');
     await page.locator('.icon-tile[title="heart"]').click();
+    await page.locator('.icon-tile').first().waitFor({ state: 'detached', timeout: 10_000 });
     await page.waitForTimeout(SETTLE_MS);
     assert.ok(/<Heart\b/.test(diffText()) && /\bHeart\b[^\n]*from/.test(diffText()), `the usage and import are rewritten:\n${diffText()}`);
     assert.ok(!/^\+.*ArrowRight/m.test(diffText()), 'the old name is gone');
@@ -771,9 +788,7 @@ try {
 
   if (NEXT) {
     await check('a use client page renders, hydrates and lists its layers', async () => {
-      const address = page.getByTestId('address');
-      await address.fill('/client');
-      await address.press('Enter');
+      await openPath(page, '/client');
       await frame.locator('#client-title').waitFor({ timeout: CLIENT_PAGE_MS });
       await page.getByRole('radiogroup', { name: 'Mode', exact: true }).getByRole('radio', { name: 'Move' }).click();
       await frame.locator('#count').click();
@@ -783,8 +798,7 @@ try {
       await page.waitForTimeout(800);
       const picked = await page.locator('[data-testid="layers"] [data-layer][aria-selected="true"]').count();
       assert.equal(picked, 1, 'the client page elements are selectable');
-      await address.fill('/');
-      await address.press('Enter');
+      await openPath(page, '/');
       await frame.locator('h1').first().waitFor({ timeout: CLIENT_PAGE_MS });
     });
   }

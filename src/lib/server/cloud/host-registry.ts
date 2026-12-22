@@ -13,6 +13,12 @@ export type HostRow = {
   shared: boolean;
   revoked_at: string | null;
   last_seen_at: string | null;
+  project_id?: string | null;
+  public_key?: string | null;
+  paired_at?: string | null;
+  remote_enabled?: boolean;
+  pairing_code?: string | null;
+  created_at?: string;
 };
 
 export type HostMemberRow = { host_id: string; org_id: string; user_id: string; role: VisitorRole; removed_at: string | null };

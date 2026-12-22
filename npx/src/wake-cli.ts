@@ -37,8 +37,8 @@ export async function runWake(wakeup: Wakeup): Promise<number> {
   if (wakeup.schedule !== Schedule.Now) {
     return schedule(wakeup.schedule, root, wakeup);
   }
-  if ((await wakeup.wake(root)) === WakeResult.Worked) {
-    wakeup.say(`feega: a proposal is ready in ${root}`);
+  if ((await wakeup.wake(root)) === WakeResult.Asked) {
+    wakeup.say(`feega: an agent has a question for you in ${root}`);
   }
 
   return 0;

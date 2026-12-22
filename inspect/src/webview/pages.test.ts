@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ExampleKind, LINKED_CAP, NOT_FOUND_PATH, addExample, foundPerProject, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage, type Found } from './pages';
+import { ExampleKind, LINKED_CAP, NOT_FOUND_PATH, addExample, foundPerProject, replacesProject, canvasTarget, Arrival, linkedRoutes, pageRows, seenRoutes, withChosen, withErrorPage, type Found } from './pages';
 
 const found = (route: string, dynamic = false) => ({ route, dynamic });
 const none: Found = { seen: [], linked: [], manual: {} };
@@ -206,5 +206,33 @@ describe('foundPerProject', () => {
     found.leave('landing', { seen: ['/'], linked: [] });
 
     expect(found.enter('app')).toEqual({ seen: ['/login'], linked: ['/dashboard'] });
+  });
+});
+
+describe('replacesProject', () => {
+  it('keeps the routes a page asked for before the first project arrived', () => {
+    expect(replacesProject('', '/work/app')).toBe(false);
+  });
+
+  it('drops the routes of a project that another one replaces', () => {
+    expect(replacesProject('/work/app', '/work/other')).toBe(true);
+  });
+
+  it('keeps them when the same project reports again', () => {
+    expect(replacesProject('/work/app', '/work/app')).toBe(false);
+  });
+});
+
+describe('canvasTarget', () => {
+  it('opens a listed page', () => {
+    expect(canvasTarget('/about', '/about', Arrival.Typed)).toBe('/about');
+  });
+
+  it('opens a typed address the project does not list', () => {
+    expect(canvasTarget(null, '/client', Arrival.Typed)).toBe('/client');
+  });
+
+  it('ignores an unlisted page the preview wandered to', () => {
+    expect(canvasTarget(null, '/login', Arrival.Followed)).toBeNull();
   });
 });

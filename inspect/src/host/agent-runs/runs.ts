@@ -1,3 +1,4 @@
+import { mergeThreeWay } from '../../../../packages/source-map/src/three-way';
 import { fileDiffOf } from '../change-diff';
 import type { RunStore, SavedRun } from './run-store';
 import { FileKind, RunStatus, type RunFile, type RunPullRequest, type RunView } from './run-view';
@@ -56,6 +57,16 @@ const firstLine = (text: string): string => text.split('\n')[0].trim().slice(0, 
 const same = (a: Buffer | null, b: Buffer | null) => (a ?? Buffer.alloc(0)).equals(b ?? Buffer.alloc(0));
 
 const binary = (bytes: Buffer | null) => bytes !== null && bytes.includes(NUL);
+
+async function carriedOnto(now: Buffer | null, { path, before, after }: Delta): Promise<Delta | null> {
+  if (now === null || before === null || after === null || [now, before, after].some(binary)) {
+    return null;
+  }
+
+  const merged = await mergeThreeWay(now.toString('utf8'), before.toString('utf8'), after.toString('utf8'));
+
+  return merged === null ? null : { path, before: now, after: Buffer.from(merged, 'utf8') };
+}
 
 const kindOf = ({ before, after }: Delta): FileKind => (before === null ? FileKind.Added : after === null ? FileKind.Deleted : FileKind.Modified);
 
@@ -219,7 +230,13 @@ export function agentRuns(deps: RunsDeps) {
         continue;
       }
 
-      same(now, change.before) ? clean.push(change) : conflicts.push(change.path);
+      if (same(now, change.before)) {
+        clean.push(change);
+        continue;
+      }
+
+      const carried = await carriedOnto(now, change);
+      carried ? clean.push(carried) : conflicts.push(change.path);
     }
 
     return { clean, conflicts };

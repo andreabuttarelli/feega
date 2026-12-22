@@ -1,0 +1,277 @@
+import { readFile } from 'node:fs/promises';
+import { extname, isAbsolute, relative, resolve } from 'node:path';
+import { z } from 'zod';
+import { blankComponent, parseComponent, serializeComponent, withVariants, withWidth, type Variant } from '../../../packages/boards/src/component';
+import { answer as boardAnswer, type Ask, type Reply } from '../../../packages/boards/src/files';
+import { IMAGE_MIME, extOfImage, linkContent } from '../../../packages/boards/src/kinds';
+import { sizeOfFrameSource } from '../../../packages/boards/src/frame';
+import { guideOf, labelOfFlavor, type FrameSupport } from '../../../packages/boards/src/frame-flavor';
+import { ItemKind } from '../../../packages/boards/src/model';
+import { VIEW_DEVICES, ViewStepKind, blankView, labelOfStep, parseView, serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
+import { heldNotes } from '../../../packages/boards/src/view-replay';
+import { CanvasTarget, canvasShotQuery } from '../../../inspect/src/agents/canvas-shot';
+import { Picture, type Tool } from './tools';
+
+type Answer = (path: string, ask: { project?: string }) => Promise<Record<string, unknown>>;
+
+const PROJECT = z.string().optional().describe('Project folder; defaults to the folder of the current editor');
+const BOARD = z.string().describe('Board id, the folder name under .feega/boards');
+const ITEM = z.string().describe('Item id, from feega_board_read');
+const DEFAULT_AUTHOR = 'Agent';
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
+
+export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y or nextTo, the ids of the items the new one sits beside (it lands to their right). A new item never covers an existing one. When you name an item in your answer, paste the link its add answer gives, [name](feega:element/<board>/<item>): the user clicks it to open the item, selected and in view. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written in the framework of the project, React (.tsx), Svelte (.svelte) or Vue (.vue): the frames field of feega_board_list says which one and how to write it, and a frame in another framework is refused with the reason. Content is the whole source file, one root element whose style states its pixel size (React `width: <w>, height: <h>`, Svelte and Vue `width: <w>px; height: <h>px`); the frame takes that size. Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or in React write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "width": 320, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON.';
+
+const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is the source of a .tsx, .svelte or .vue file in the framework of the project, with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
+
+const VARIANTS = z.array(z.object({ name: z.string(), props: z.record(z.unknown()) })).describe('Variants shown side by side, each with a name and the props it changes');
+
+const NEXT_TO = z.array(z.string()).optional().describe('Item ids to sit beside: the new item lands to their right, top aligned. Use it for "next to these" instead of x and y');
+
+const DEFAULT_DEVICE = 'phone';
+
+const STEP = z.object({
+  kind: z.nativeEnum(ViewStepKind).describe('click, submit, input (type into a field), open (a menu or disclosure) or hover'),
+  name: z.string().describe('The visible text, label or placeholder of the element to act on'),
+  value: z.string().optional().describe('For input: the text to type'),
+  nth: z.number().optional().describe('Which one when several elements share the name, from 0'),
+  label: z.string().optional().describe('How the step is shown to the user. Default: the kind and the name')
+});
+
+const SCROLL = z.union([z.number(), z.object({ text: z.string().describe('Scroll until the element with this text, for example the heading FAQ, is at the top') })]).describe('Pixels from the top, or to the element with a text');
+
+type StepInput = z.infer<typeof STEP>;
+
+const stepOf = ({ kind, name, value, nth, label }: StepInput): ViewStep => ({ kind, label: label ?? labelOfStep(kind, name), src: null, name, ...(nth !== undefined && { nth }), ...(value !== undefined && { value }) });
+
+const scrollOf = (scroll: number | { text: string }): ViewState['scroll'] => (typeof scroll === 'number' ? { top: Math.max(0, Math.round(scroll)), inner: [] } : { top: 0, inner: [], to: scroll.text });
+
+function boxOf(device: string): { w: number; h: number } {
+  const box = VIEW_DEVICES[device];
+  if (!box) {
+    throw new Error(`device must be one of ${Object.keys(VIEW_DEVICES).join(', ')}`);
+  }
+
+  return box;
+}
+
+const problemOf = (reply: Reply): never => {
+  throw new Error(reply.ok ? 'Unexpected reply' : reply.reason);
+};
+
+type Measured = { facts: unknown[] } | { notMeasured: string };
+
+const NOT_OPEN = 'Feega is not open in this project, so the frame was not measured';
+
+const guideOfSupport = (support: FrameSupport | undefined) => (support?.ok ? { framework: labelOfFlavor(support.flavor), file: `.${support.ext}`, write: guideOf(support.flavor) } : { unsupported: support?.reason });
+
+const okOr = (reply: Reply): Extract<Reply, { ok: true }> => (reply.ok ? reply : problemOf(reply));
+
+export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fetch): Record<string, Tool> {
+  async function rootOf(project?: string): Promise<string> {
+    const reply = await answer('/root', { project }).catch(() => ({}) as Record<string, unknown>);
+
+    return typeof reply.root === 'string' && reply.root !== '' ? reply.root : (project ?? cwd);
+  }
+
+  const ask = async (project: string | undefined, request: Ask) => okOr(await boardAnswer(await rootOf(project), request, send as never));
+
+  async function imageOf(project: string | undefined, file: string): Promise<{ content: string; ext: string }> {
+    const root = await rootOf(project);
+    const full = resolve(root, file);
+    const inside = relative(root, full);
+    const ext = extOfImage(extname(full));
+    if (inside.startsWith('..') || isAbsolute(inside) || !ext) {
+      throw new Error('file must be a png, jpg, webp, gif or svg inside the project');
+    }
+    const bytes = await readFile(full);
+    if (bytes.length > MAX_IMAGE_BYTES) {
+      throw new Error('The image is over 8 MB');
+    }
+
+    return { content: `data:${IMAGE_MIME[ext]};base64,${bytes.toString('base64')}`, ext };
+  }
+
+  const viewAnswer = (item: Parameters<typeof summary>[0]) => {
+    const state = parseView(item.content);
+
+    return { ...summary(item), content: undefined, view: state, notes: state ? heldNotes(state) : [] };
+  };
+
+  const linked = <T extends { id: string; name?: string }>(board: string, answered: T) => ({ ...answered, link: `[${answered.name ?? answered.id}](feega:element/${board}/${answered.id})` });
+
+  const answerOf = (item: Parameters<typeof summary>[0]) => (item.kind === ItemKind.View ? viewAnswer(item) : summary(item));
+
+  async function measured(project: string | undefined, board: string, id: string): Promise<Measured> {
+    try {
+      await answer(`/boards/show?${new URLSearchParams({ board, item: id })}`, { project });
+      const reply = await answer(`/canvas-shot?${canvasShotQuery({ target: CanvasTarget.Board, focus: `${board}/${id}`, facts: true })}`, { project });
+      const read = typeof reply.note === 'string' ? (JSON.parse(reply.note) as { ok: boolean; facts?: unknown[]; reason?: string }) : null;
+
+      return read?.ok ? { facts: read.facts ?? [] } : { notMeasured: read?.reason ?? NOT_OPEN };
+    } catch {
+      return { notMeasured: NOT_OPEN };
+    }
+  }
+
+  const withFacts = async <T extends { kind: string; id: string }>(project: string | undefined, board: string, saved: T): Promise<T | (T & Measured)> => (saved.kind === ItemKind.Frame ? { ...saved, ...(await measured(project, board, saved.id)) } : saved);
+
+  const summary = (item: { name?: string; id: string; kind: string; x: number; y: number; w: number; h: number; author: string | null; source: string; content: string }) => ({ id: item.id, name: item.name, kind: item.kind, x: item.x, y: item.y, w: item.w, h: item.h, author: item.author, file: item.source, content: item.kind === ItemKind.Image ? undefined : item.content });
+
+  return {
+    feega_board_list: {
+      description: `The boards of this project with their items. ${BOARD_INSTRUCTIONS}`,
+      input: { project: PROJECT },
+      run: async ({ project }: { project?: string }) => {
+        const listed = okOr(await boardAnswer(await rootOf(project), { op: 'list' }));
+
+        return { frames: guideOfSupport(listed.frames), boards: (listed.boards ?? []).map((board) => ({ id: board.id, title: board.title, items: board.items.map(answerOf) })) };
+      }
+    },
+    feega_board_read: {
+      description: 'One board with the content of every item. Images are listed by file name, not inlined.',
+      input: { board: BOARD, project: PROJECT },
+      run: async ({ board, project }: { board: string; project?: string }) => {
+        const found = (await ask(project, { op: 'list' })).boards?.find((one) => one.id === board);
+        if (!found) {
+          throw new Error('This board does not exist');
+        }
+
+        return { id: found.id, title: found.title, items: found.items.map(answerOf) };
+      }
+    },
+    feega_board_create: {
+      description: 'Create an empty board. The id comes from the title.',
+      input: { title: z.string().describe('Name of the board'), project: PROJECT },
+      run: async ({ title, project }: { title: string; project?: string }) => ({ board: { id: (await ask(project, { op: 'create', title })).board!.id, title } })
+    },
+    feega_board_item_add: {
+      description: 'Add an item to a board. A link fetches its title and picture. The user sees it appear in the open board.',
+      input: {
+        board: BOARD,
+        kind: KIND,
+        content: z.string().optional().describe('Text, markdown, the https address of a link, or the source of a frame in the framework of the project'),
+        file: z.string().optional().describe('For an image: a path inside the project'),
+        x: z.number().optional(),
+        y: z.number().optional(),
+        w: z.number().optional(),
+        h: z.number().optional(),
+        nextTo: NEXT_TO,
+        author: z.string().optional().describe(`Who adds it, shown to the team. Default ${DEFAULT_AUTHOR}`),
+        name: z.string().optional().describe('The name shown in the layers tree and above a frame. Give every frame one, for example the poster title'),
+        project: PROJECT
+      },
+      run: async ({ board, kind, content, file, x, y, w, h, nextTo, author, name, project }: { board: string; kind: ItemKind; content?: string; file?: string; x?: number; y?: number; w?: number; h?: number; nextTo?: string[]; author?: string; name?: string; project?: string }) => {
+        const image = kind === ItemKind.Image ? (file ? await imageOf(project, file) : problemOf({ ok: false, reason: 'An image needs file' })) : null;
+        if (!image && !content) {
+          throw new Error(`A ${kind} needs content`);
+        }
+        const body = image?.content ?? (kind === ItemKind.Link ? linkContent(content!.startsWith('http') ? content! : `https://${content}`) : content!);
+        const stated = kind === ItemKind.Frame ? sizeOfFrameSource(body) : null;
+        const added = (await ask(project, { op: 'add', board, item: { kind, content: body, x, y, nextTo, w: w ?? stated?.w, h: h ?? stated?.h, author: author ?? DEFAULT_AUTHOR, ext: image?.ext, name } })).item!;
+        kind === ItemKind.Link && (await ask(project, { op: 'unfurl', board, id: added.id }).catch(() => undefined));
+
+        return linked(board, await withFacts(project, board, summary((await ask(project, { op: 'list' })).boards!.find((one) => one.id === board)!.items.find((one) => one.id === added.id) ?? added)));
+      }
+    },
+    feega_board_component_add: {
+      description: 'Put one component of the app on a board, on its own with its variants side by side. Variant props stay in the board file; the app is not changed. The user sees it appear in the open board.',
+      input: { board: BOARD, file: z.string().describe('Source file of the component, relative to the project, for example src/components/Button.tsx'), export: z.string().describe('Name of the export; empty for the default export'), variants: VARIANTS.optional(), width: z.number().optional().describe('Width in pixels for components that stretch'), x: z.number().optional(), y: z.number().optional(), name: z.string().optional(), project: PROJECT },
+      run: async ({ board, file, export: exported, variants, width, x, y, name, project }: { board: string; file: string; export: string; variants?: Variant[]; width?: number; x?: number; y?: number; name?: string; project?: string }) => {
+        const spec = withWidth(variants?.length ? withVariants(blankComponent(file, exported), variants) : blankComponent(file, exported), width ?? null);
+        const added = (await ask(project, { op: 'add', board, item: { kind: ItemKind.Component, content: serializeComponent(spec), x, y, author: DEFAULT_AUTHOR, name } })).item!;
+
+        return summary(added);
+      }
+    },
+    feega_board_component_set: {
+      description: 'Replace the variants of a component on a board, or set its width. Give only what changes.',
+      input: { board: BOARD, id: ITEM, variants: VARIANTS.optional(), width: z.number().optional(), project: PROJECT },
+      run: async ({ board, id, variants, width, project }: { board: string; id: string; variants?: Variant[]; width?: number; project?: string }) => {
+        const item = (await ask(project, { op: 'list' })).boards?.find((one) => one.id === board)?.items.find((one) => one.id === id);
+        const spec = item?.kind === ItemKind.Component ? parseComponent(item.content) : null;
+        if (!spec) {
+          throw new Error('This item is not a component');
+        }
+        const next = withWidth(variants?.length ? withVariants(spec, variants) : spec, width === undefined ? (spec.width ?? null) : width);
+
+        return summary((await ask(project, { op: 'update', board, id, patch: { content: serializeComponent(next) } })).item!);
+      }
+    },
+    feega_board_item_update: {
+      description: 'Change the content or the position of an item. Give only what changes.',
+      input: { board: BOARD, id: ITEM, name: z.string().optional().describe('Rename the item'), content: z.string().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(), project: PROJECT },
+      run: async ({ board, id, project, ...patch }: { board: string; id: string; project?: string; content?: string; name?: string; x?: number; y?: number; w?: number; h?: number }) => {
+        const saved = summary((await ask(project, { op: 'update', board, id, patch })).item!);
+
+        return patch.content === undefined ? saved : withFacts(project, board, saved);
+      }
+    },
+    feega_board_view_add: {
+      description: 'Add an app view to a board: a page of the running app in a saved state (route, device, scroll, steps already done). The user sees the live app, replayed to that state. The answer lists steps that are held back: a step that submits a form or deletes, pays or cancels is never run by itself, the view stops before it until the user clicks Run it. A step whose element is not on the page when it replays is named on the view. Take a feega_board_screenshot to see the result.',
+      input: {
+        board: BOARD,
+        route: z.string().describe('The page path, for example /pricing'),
+        device: z.string().optional().describe(`${Object.keys(VIEW_DEVICES).join(', ')}. Default ${DEFAULT_DEVICE}`),
+        scroll: SCROLL.optional(),
+        steps: z.array(STEP).optional().describe('Done in order after the page loads, before the scroll'),
+        name: z.string().optional().describe('The name shown in the layers tree'),
+        x: z.number().optional(),
+        y: z.number().optional(),
+        nextTo: NEXT_TO,
+        author: z.string().optional(),
+        project: PROJECT
+      },
+      run: async ({ board, route, device = DEFAULT_DEVICE, scroll, steps = [], name, x, y, nextTo, author, project }: { board: string; route: string; device?: string; scroll?: number | { text: string }; steps?: StepInput[]; name?: string; x?: number; y?: number; nextTo?: string[]; author?: string; project?: string }) => {
+        const box = boxOf(device);
+        const state: ViewState = { ...blankView(route.startsWith('/') ? route : `/${route}`, device), scroll: scroll === undefined ? { top: 0, inner: [] } : scrollOf(scroll), steps: steps.map(stepOf) };
+        const added = (await ask(project, { op: 'add', board, item: { kind: ItemKind.View, content: serializeView(state), x, y, nextTo, ...box, author: author ?? DEFAULT_AUTHOR, name } })).item!;
+
+        return linked(board, viewAnswer((await ask(project, { op: 'list' })).boards!.find((one) => one.id === board)!.items.find((one) => one.id === added.id) ?? added));
+      }
+    },
+    feega_board_view_update: {
+      description: 'Change an app view: give only what changes. Steps and scroll replace the old ones. The answer lists the held-back steps like feega_board_view_add.',
+      input: {
+        board: BOARD,
+        id: ITEM,
+        route: z.string().optional(),
+        device: z.string().optional().describe(Object.keys(VIEW_DEVICES).join(', ')),
+        scroll: SCROLL.optional(),
+        steps: z.array(STEP).optional().describe('Replaces all the steps'),
+        name: z.string().optional(),
+        project: PROJECT
+      },
+      run: async ({ board, id, route, device, scroll, steps, name, project }: { board: string; id: string; route?: string; device?: string; scroll?: number | { text: string }; steps?: StepInput[]; name?: string; project?: string }) => {
+        const found = (await ask(project, { op: 'list' })).boards?.find((one) => one.id === board)?.items.find((one) => one.id === id);
+        const old = found?.kind === ItemKind.View ? parseView(found.content) : null;
+        if (!old) {
+          throw new Error('This is not an app view of that board');
+        }
+        const state: ViewState = { route: route ? (route.startsWith('/') ? route : `/${route}`) : old.route, device: device ?? old.device, scroll: scroll === undefined ? old.scroll : scrollOf(scroll), steps: steps ? steps.map(stepOf) : old.steps };
+        const box = device ? boxOf(device) : {};
+
+        return viewAnswer((await ask(project, { op: 'update', board, id, patch: { content: serializeView(state), name, ...box } })).item!);
+      }
+    },
+    feega_board_item_remove: {
+      description: 'Remove items from a board, with their files.',
+      input: { board: BOARD, ids: z.array(z.string()).describe('Item ids'), project: PROJECT },
+      run: async ({ board, ids, project }: { board: string; ids: string[]; project?: string }) => (await ask(project, { op: 'remove', board, ids }), { removed: ids })
+    },
+    feega_board_screenshot: {
+      description: 'A picture of a board, or of one item when you pass item, as the user sees it in the running Feega editor. The editor opens that board and brings the item into view. Needs Feega open in this project.',
+      input: { board: BOARD, item: z.string().optional().describe('Item id to focus'), project: PROJECT },
+      run: async ({ board, item, project }: { board: string; item?: string; project?: string }) => {
+        await answer(`/boards/show?${new URLSearchParams({ board, ...(item && { item }) })}`, { project });
+        const { png, note } = await answer(`/canvas-shot?${canvasShotQuery({ target: CanvasTarget.Board, focus: item ? `${board}/${item}` : board })}`, { project });
+        if (typeof png !== 'string') {
+          throw new Error(typeof note === 'string' ? note : CAPTURE_FAILED);
+        }
+
+        return new Picture(png, typeof note === 'string' && note !== '' ? note : undefined);
+      }
+    }
+  };
+}

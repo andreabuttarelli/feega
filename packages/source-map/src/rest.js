@@ -30,10 +30,23 @@ export function restable(win) {
     }
   };
 
+  let paused = [];
+
+  function pauseAnimations() {
+    paused = (win.document?.getAnimations?.() ?? []).filter((animation) => animation.playState === 'running');
+    paused.forEach((animation) => animation.pause());
+  }
+
+  function playAnimations() {
+    paused.forEach((animation) => animation.play());
+    paused = [];
+  }
+
   function wake() {
     const runs = [...held.values()];
     held.clear();
     runs.forEach((run) => native(run));
+    playAnimations();
   }
 
   return {
@@ -44,7 +57,35 @@ export function restable(win) {
       resting = on;
       if (!on) {
         wake();
+        return;
       }
+      pauseAnimations();
     }
   };
+}
+
+const embeddedRests = new WeakMap();
+const BRIDGE_MARK = Symbol.for('feega.source-map.bridge');
+
+function withoutBridge(win) {
+  try {
+    return !win[BRIDGE_MARK];
+  } catch {
+    return false;
+  }
+}
+
+export function restFrame(frame, on) {
+  const win = frame.contentWindow;
+  if (!win) {
+    return;
+  }
+  win.postMessage({ type: REST, on }, '*');
+  if (!withoutBridge(win)) {
+    return;
+  }
+  if (!embeddedRests.has(win)) {
+    embeddedRests.set(win, restable(win));
+  }
+  embeddedRests.get(win).rest(on);
 }

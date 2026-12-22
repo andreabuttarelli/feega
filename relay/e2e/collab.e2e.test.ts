@@ -130,6 +130,7 @@ describe('a host and two guests editing through the real relay and the real sess
     send(panel, { kind: ToHost.Edit, ask: hero, gate: Gate.Apply });
 
     await until(() => (read(HERO_CSS).includes('color: blue') ? true : undefined));
+    await until(() => (lastHistory(panel)?.changes[0]?.at === hero.at ? true : undefined));
     expect(lastHistory(panel)?.changes[0]).toMatchObject({ at: hero.at, by: 'Bo' });
   });
 

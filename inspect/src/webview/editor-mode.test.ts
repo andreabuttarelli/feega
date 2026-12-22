@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, modeAfterView, switchOf, tabsOfSwitch } from './editor-mode';
+import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch, tipOf } from './editor-mode';
 import { ViewKind } from './views';
 import { Tab } from './tabs';
 
@@ -12,7 +12,7 @@ describe('editor mode', () => {
     expect(editorModeOf(mode)).toBe(mode);
   });
 
-  it.each(['content', 'data'])('opens a %s mode saved before CMS in CMS', (saved) => {
+  it.each(['content'])('opens a %s mode saved before CMS in CMS', (saved) => {
     expect(editorModeOf(saved)).toBe(EditorMode.Cms);
   });
 
@@ -27,7 +27,7 @@ describe('the mode table', () => {
   });
 
   it('shows the modes in the order of the rail', () => {
-    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'Design system']);
+    expect(SWITCH_SHOWN.map((m) => SWITCH_LABEL[m])).toEqual(['Design', 'Flows', 'Design system', 'Data']);
   });
 
   it('gives every mode its own icon', () => {
@@ -40,9 +40,10 @@ describe('the mode table', () => {
     const panels = (mode: SwitchMode) => [MODES[mode].left, MODES[mode].right];
 
     expect(panels(SwitchMode.Design)).toEqual([LeftPanel.Editor, RightPanel.Style]);
-    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.None, RightPanel.None]);
+    expect(panels(SwitchMode.Flows)).toEqual([LeftPanel.Boards, RightPanel.Style]);
     expect(panels(SwitchMode.Cms)).toEqual([LeftPanel.Collections, RightPanel.Preview]);
     expect(panels(SwitchMode.DesignSystem)).toEqual([LeftPanel.None, RightPanel.None]);
+    expect(panels(SwitchMode.Data)).toEqual([LeftPanel.Tables, RightPanel.None]);
     expect(panels(SwitchMode.Changes)).toEqual([LeftPanel.Changes, RightPanel.Style]);
   });
 });
@@ -91,6 +92,7 @@ describe('what each mode renders', () => {
     expect(row(SwitchMode.Flows)).toEqual([Centre.Page, ViewRole.Main, true]);
     expect(row(SwitchMode.Cms)).toEqual([Centre.Cms, ViewRole.Preview, false]);
     expect(row(SwitchMode.DesignSystem)).toEqual([Centre.DesignSystem, ViewRole.Hidden, false]);
+    expect(row(SwitchMode.Data)).toEqual([Centre.Data, ViewRole.Hidden, false]);
   });
 });
 
@@ -100,16 +102,36 @@ describe('tabsOfSwitch', () => {
     expect(tabsOfSwitch(EditorMode.Changes)).toEqual([Tab.Properties]);
   });
 
-  it.each([EditorMode.Cms, EditorMode.Flows])('shows no tab in %s', (mode) => {
+  it.each([EditorMode.Cms, EditorMode.Data])('shows no tab in %s', (mode) => {
     expect(tabsOfSwitch(mode)).toEqual([]);
   });
 });
 
 describe('the top bar', () => {
-  it('is full on every mode and git-only on the design system page, never absent', () => {
+  it('is full on every mode and git-only on the design system and data pages, never absent', () => {
     const slim = Object.values(SwitchMode).filter((mode) => MODES[mode].topBar === TopBar.Git);
 
-    expect(slim).toEqual([SwitchMode.DesignSystem]);
+    expect(slim).toEqual([SwitchMode.DesignSystem, SwitchMode.Data]);
     expect(Object.values(SwitchMode).every((mode) => Object.values(TopBar).includes(MODES[mode].topBar))).toBe(true);
+  });
+});
+
+describe('picking a mode before the routes are listed', () => {
+  it('keeps Design on the page the preview shows when no route is listed', () => {
+    expect(landingOfPick(SwitchMode.Design, null, '/')).toBe('/');
+  });
+
+  it('focuses the page of Design when its route is already known', () => {
+    expect(landingOfPick(SwitchMode.Design, '/about', '/')).toBe('/about');
+  });
+
+  it('says in its tooltip that Flows holds the boards', () => {
+    expect(tipOf(SwitchMode.Flows)).toBe('Flows and boards');
+    expect(tipOf(SwitchMode.Data)).toBe('Data');
+  });
+
+  it('shows the Flows map with no page focused', () => {
+    expect(landingOfPick(SwitchMode.Flows, '/about', '/')).toBeNull();
+    expect(landingOfPick(SwitchMode.Data, null, '/')).toBeNull();
   });
 });

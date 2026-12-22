@@ -58,8 +58,11 @@ Feega reviews each page like a designer and says why something hurts, not only t
 | Filler words | copy like "innovative", "seamless", "cutting-edge" |
 | Image without a description | an `img` with no `alt` |
 | Tap target smaller than a finger | on a phone, a link or button under 44px |
+| Height tied to the screen height | an element that grows with the screen, like a hero with `min-height: 100vh`, `100svh` or `100dvh` |
 
-Design checks are warnings or notes, never errors. They run on the page itself, without an AI model. Pick one and choose **Ask your agent** to have it fixed, with the reason included.
+Feega measures the page at two screen heights and flags the element that grows with it. On the canvas each frame is as tall as the page, so that element fills the frame and hides the rest. This check is an error, and agents fix it first: size the element by its content, use `height` with a `max-height`, or a fixed `min-height`.
+
+The other design checks are warnings or notes. They run on the page itself, without an AI model. Pick one and choose **Ask your agent** to have it fixed, with the reason included.
 
 ## Ignore a problem
 

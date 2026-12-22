@@ -1,11 +1,14 @@
 <script lang="ts">
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
+  import { SourceState, type SourceStatus } from '../host/signals/sources';
   import { Period, ago, type AgentRow, type SummaryItem } from './agent-summary';
 
-  type Props = { rows: AgentRow[]; period: Period; now: number; onperiod: (period: Period) => void; onopen: (item: SummaryItem) => void };
+  type Props = { rows: AgentRow[]; sources?: SourceStatus[]; period: Period; now: number; onperiod: (period: Period) => void; onopen: (item: SummaryItem) => void };
 
-  let { rows, period, now, onperiod, onopen }: Props = $props();
+  let { rows, sources = [], period, now, onperiod, onopen }: Props = $props();
+
+  const unplugged = $derived(sources.filter((one) => one.state === SourceState.NotConnected));
 
   const PERIODS: { period: Period; label: string }[] = [
     { period: Period.Today, label: 'Today' },
@@ -40,6 +43,13 @@
   {:else}
     <p class="none">No agent activity yet.</p>
   {/each}
+  {#if unplugged.length > 0}
+    <ul class="sources" data-testid="signal-sources">
+      {#each unplugged as one (one.kind)}
+        <li data-testid="signal-source" data-kind={one.kind}><span class="source-name">{one.source}</span> not connected. {one.hint}</li>
+      {/each}
+    </ul>
+  {/if}
 </section>
 
 <style>
@@ -96,6 +106,22 @@
 
   .agent {
     padding: 6px 0;
+  }
+
+  .sources {
+    margin: 8px 0 0;
+    padding: 0;
+    color: var(--ui-text-3);
+    list-style: none;
+  }
+
+  .sources li {
+    padding: 2px 0;
+  }
+
+  .source-name {
+    color: var(--ui-text-2);
+    font-weight: 500;
   }
 
   .who {

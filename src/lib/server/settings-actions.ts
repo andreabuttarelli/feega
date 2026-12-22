@@ -15,6 +15,8 @@ import type { Db } from '$lib/server/db/client';
 import { appOrigin } from '$lib/server/app-url';
 import { editorCount } from '$lib/server/team/seat-billing';
 import { TRIAL_DAYS } from '$lib/server/subscription/entitlements';
+import { Channel } from '$lib/server/subscription/paid-source';
+import { sellingBlock } from '$lib/server/subscription/paid-source-db';
 
 const stripeApi = () => import('$lib/server/stripe');
 
@@ -84,6 +86,8 @@ export async function billingPortal(event: Ev) {
 
 const PURCHASES_NOT_READY = 'Purchases open soon.';
 
+const MANAGED_IN_STORE = 'Subscribed in the App Store or Google Play. Manage it there.';
+
 export async function subscribe(event: Ev) {
   const owner = await ownerScope(event);
   if (!owner) return fail(403, { billingError: 'Owner only' });
@@ -94,6 +98,7 @@ export async function subscribe(event: Ev) {
   const billing = await orgBillingById(supabase, orgId);
   if (!billing) return fail(404, { billingError: 'Organization not found' });
   if (billing.subscriptionId) return fail(409, { billingError: 'Already subscribed.' });
+  if (await sellingBlock(supabase as Db, orgId, Channel.Web)) return fail(409, { billingError: MANAGED_IN_STORE });
 
   const { subscriptionPriceId, ensureOrgCustomer, createSubscriptionCheckout, hadSubscription } = await stripeApi();
   let checkoutUrl: string;

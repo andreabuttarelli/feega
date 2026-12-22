@@ -26,7 +26,7 @@
     height: 52px;
     box-sizing: border-box;
     padding: 0 14px;
-    background: #121212;
+    background: var(--ui-panel);
     --name-lift: 3px;
   }
 </style>

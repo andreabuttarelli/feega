@@ -9,8 +9,9 @@
   import { labelMetrics, tagScale } from './canvas-labels';
   import { Freezing, LOAD_TIMEOUT_MS, MAX_LOADING, PAINT_FALLBACK_MS, POOL_CAP, SETTLE_MS, keyOfWindow, planPool, settler } from './canvas-pool';
   import { CardState, statusOf, type MountStatus } from './canvas-card';
-  import { shotOf } from './canvas-shot';
-  import { BRIDGE_READY, FREEZE, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, THAW } from '../messages';
+  import { originOfFrame, replayOnFrame, shotOf, stillBlank } from './canvas-shot';
+  import { LOCATE_IN_VIEW } from './swarm-replay';
+  import { BRIDGE_READY, FREEZE, NAVIGATE, NAVIGATED, PAGE_HEIGHT, PAINTED, PREFETCH, REST, THAW } from '../messages';
   import { Opening, openingOf, pathOf } from './frame-opening';
   import { PATIENCE_MS, Reveal, revealOf, type Geometry } from './canvas-geometry';
   import { BUDGET, nextBudget, type Sample } from './canvas-budget';
@@ -18,13 +19,14 @@
   import type { Hit } from './canvas-open';
   import type { Placed } from './canvas-live';
   import { SWARM_GLIDE_MS, cameraFor, trackView } from './swarm-camera';
-  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, stepView, wheelOf, zoomAround, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
+  import { CanvasKey, actualView, canvasKeyOf, easeInOut, easeOut, fitView, glideView, isTyping, panBy, percentOf, revealView, stepView, WORKABLE_ZOOM, wheelOf, zoomAround, ZoomControls, type CanvasView, type Insets, type Point, type Viewport } from './canvas-view';
   import { escapeHeldByLayer } from './escape-layer';
   import { onDestroy, onMount, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
 
   type Props = {
+    flash?: { key: string; id: string; rect: { x: number; y: number; w: number; h: number } } | null;
     frames: F[];
     bounds: Bounds;
     startBounds?: Bounds;
@@ -44,10 +46,14 @@
     stale?: { keys: string[] } | null;
     snug?: boolean;
     liveCap?: number;
+    rests?: ((key: string) => boolean) | null;
     maxLoading?: number;
     freezing?: Freezing;
     pinned?: string[];
     liveOnly?: string[] | null;
+    scrollInside?: ((dx: number, dy: number) => void) | null;
+    still?: CanvasView | null;
+    onarea?: (w: number, h: number) => void;
     adaptive?: boolean;
     sampler?: () => Sample;
     tickMs?: number;
@@ -60,6 +66,8 @@
     unrendered?: string[];
     refreshing?: string[];
     startView?: CanvasView | null;
+    insets?: Insets;
+    keeps?: ((view: CanvasView, viewport: Viewport) => boolean) | null;
     onview?: (view: CanvasView, viewport: Viewport, touched: boolean) => void;
     world?: Snippet;
     overlay?: Snippet;
@@ -67,18 +75,22 @@
     bar?: Snippet;
     zoomControls?: ZoomControls;
     panMode?: boolean;
+    onempty?: (event: PointerEvent) => void;
+    editing?: string | null;
     onhover?: (frame: F | null) => void;
     onaim?: (frame: F, event: PointerEvent) => void;
     onlabeldown?: (frame: F, event: PointerEvent) => void;
+    labelRoom?: ((frame: F) => number | null) | null;
     ondblopen?: (frame: F, event: MouseEvent) => void;
     onuser?: () => void;
     onpaint?: (key: string, frame: HTMLIFrameElement, geometry: Geometry) => void;
+    onshot?: (key: string, picture: string) => void;
     onheight?: (key: string, height: number) => void;
     onpress?: (frame: F, event: PointerEvent) => void;
     card: Snippet<[F, CardState, string]>;
   };
 
-  let { frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onhover, onaim, onlabeldown, ondblopen, onuser = () => undefined, onpaint = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
+  let { flash = null, frames, bounds, startBounds, label, testid, minLiveWidth = 0, frameLabel, titleRow, srcOf = () => null, slotOf = (frame) => frame.key, nameOf = () => undefined, holdBack = () => false, hitOf, onopen, onmenu, onclose, stale = null, snug = false, liveCap = LIVE_CAP, rests = null, maxLoading = MAX_LOADING, freezing = Freezing.AfterPaint, pinned = [], liveOnly = null, scrollInside = null, still = null, adaptive = false, sampler, tickMs = TICK_MS, frameBadge, frameLabels = 'always', onstatus, reload = {}, warm = null, snapshots, unrendered = [], refreshing = [], startView = null, insets = undefined, keeps = null, onview, world, overlay, hud, bar, zoomControls = ZoomControls.Shown, panMode = false, onempty, onarea = () => undefined, editing = null, onhover, onaim, onlabeldown, labelRoom = null, ondblopen, onuser = () => undefined, onpaint = () => undefined, onshot = () => undefined, onheight = () => undefined, onpress, card }: Props = $props();
 
   const MIDDLE_BUTTON = 1;
   const PRIMARY_BUTTON = 0;
@@ -88,6 +100,7 @@
   const RECAPTURE_DELAY_MS = 1200;
   const FREEZE_DELAY_MS = 1500;
   const NAVIGATE_WAIT_MS = 4000;
+  const CORNERS = ['tl', 'tr', 'bl', 'br'];
 
   let root = $state<HTMLElement | null>(null);
   let viewport = $state({ w: 0, h: 0 });
@@ -120,6 +133,8 @@
   let navigations = 0;
   let queue: Promise<void> = Promise.resolve();
 
+  const stateOf = (key: string) => (cannotRender(key) ? CardState.Failed : mounted.has(key) ? CardState.Loading : CardState.Waiting);
+
   const labels = $derived(labelMetrics(view.scale, 0));
   const imageOf = (key: string) => (snapshots ? snapshots[key]?.url : shots[key]);
   const trusted = (key: string) => imageOf(key) !== undefined && !refreshing.includes(key);
@@ -151,6 +166,25 @@
     glide = requestAnimationFrame(step);
   }
 
+  export async function locate(selector: string): Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null> {
+    for (const [key, el] of Object.entries(frameEls)) {
+      const rect = el ? (await replayOnFrame(el, LOCATE_IN_VIEW(selector))).rect : undefined;
+      if (rect) {
+        return { key, rect };
+      }
+    }
+
+    return null;
+  }
+
+  export const pictured = (key: string): boolean => imageOf(key) !== undefined;
+
+  export const topOf = (worldY: number): number => view.y + worldY * view.scale;
+
+  export function seed(key: string, picture: string) {
+    shots[key] ??= picture;
+  }
+
   export function zoomStep(direction: 1 | -1) {
     step(direction);
   }
@@ -170,9 +204,23 @@
     return moved;
   }
 
+  const unmeasured = () => viewport.w === 0 || viewport.h === 0;
+
   export function focusOn(target: Bounds) {
+    if (unmeasured()) {
+      return;
+    }
     touched = true;
-    glideTo(fitView(target, viewport));
+    glideTo(fitView(target, viewport, insets));
+  }
+
+  export function revealOn(target: Bounds) {
+    const goal = revealView(view, viewport, target, insets, WORKABLE_ZOOM);
+    if (goal === view) {
+      return;
+    }
+    touched = true;
+    glideTo(goal);
   }
 
   export function follow(point: Point, scale: number) {
@@ -201,29 +249,49 @@
   }
 
   export function fitStart() {
+    if (unmeasured()) {
+      return;
+    }
     before = null;
     touched = false;
-    view = fitView(startBounds ?? bounds, viewport);
+    view = fitView(startBounds ?? bounds, viewport, insets);
   }
 
   export function fitAll() {
+    if (unmeasured()) {
+      return;
+    }
     before = null;
     touched = false;
-    glideTo(fitView(bounds, viewport));
+    glideTo(fitView(bounds, viewport, insets));
   }
 
   onDestroy(() => cancelAnimationFrame(glide));
 
   function fit() {
-    view = fitView(bounds, viewport);
+    view = fitView(bounds, viewport, insets);
     touched = false;
   }
 
   $effect(() => {
-    if (!touched && (!fitted || snapshots) && viewport.w > 0) {
-      view = fitView(startBounds ?? bounds, viewport);
-      fitted = true;
+    onarea(viewport.w, viewport.h);
+  });
+
+  $effect(() => {
+    if (still) {
+      view = still;
+      return;
     }
+    if (unmeasured()) {
+      return;
+    }
+    if (touched && !fitted && keeps && !untrack(() => keeps(view, viewport))) {
+      touched = false;
+    }
+    if (!touched && (!fitted || snapshots)) {
+      view = fitView(startBounds ?? bounds, viewport, insets);
+    }
+    fitted = true;
   });
 
   function shoot(key: string): Promise<void> {
@@ -235,6 +303,7 @@
       const png = el ? await shotOf(el) : null;
       if (png) {
         shots[key] = png;
+        onshot(key, png);
       }
     });
 
@@ -332,12 +401,25 @@
 
   function post(key: string, message: Record<string, unknown>) {
     const win = frameEls[key]?.contentWindow;
-    if (win && frameEls[key]?.src) {
-      win.postMessage(message, new URL(frameEls[key]!.src).origin);
+    const origin = frameEls[key] && originOfFrame(frameEls[key]!);
+    if (win && origin && !stillBlank(win)) {
+      win.postMessage(message, origin);
     }
   }
 
   const tell = (key: string, type: string) => post(key, { type });
+
+  const moving = $derived(view !== settledView);
+  const restOf = (key: string) => rests !== null && (moving || rests(key));
+  const tellRest = (key: string) => post(key, { type: REST, on: restOf(key) });
+
+  $effect(() => {
+    if (rests === null) {
+      return;
+    }
+    const states = pool.map((key) => ({ key, on: restOf(key) }));
+    untrack(() => states.forEach(({ key, on }) => post(key, { type: REST, on })));
+  });
 
   function reloadFrame(key: string) {
     clearTimeout(navigating[key]?.timer);
@@ -421,6 +503,7 @@
     }
     if (event.data?.type === BRIDGE_READY) {
       bridged.add(key);
+      rests !== null && tellRest(key);
       readyWhileSteering(key, event.data.path);
       return;
     }
@@ -478,6 +561,7 @@
 
   const TIMER_SLACK_MS = 50;
   const PAGE_BACKING = '#fff';
+  let backdrops = $state<Record<string, string>>({});
 
   function onpageheight(event: MessageEvent) {
     if (event.data?.type !== PAGE_HEIGHT || !(event.data.documentHeight > 0)) {
@@ -558,9 +642,13 @@
 
   function onwheel(e: WheelEvent) {
     e.preventDefault();
+    const action = wheelOf(e);
+    if (scrollInside) {
+      action.kind === 'pan' && scrollInside(action.dx, action.dy);
+      return;
+    }
     touched = true;
     onuser();
-    const action = wheelOf(e);
     const point = pointOf(e);
     nudge(action.kind === 'zoom' ? (current) => zoomAround(current, action.factor, point) : (current) => panBy(current, action.dx, action.dy));
   }
@@ -627,6 +715,9 @@
   }
 
   function press(e: PointerEvent) {
+    if (still !== null) {
+      return;
+    }
     if (e.button === MIDDLE_BUTTON || ((held || panMode) && e.button === PRIMARY_BUTTON)) {
       e.preventDefault();
       e.stopPropagation();
@@ -634,7 +725,7 @@
       return;
     }
     if (e.button === PRIMARY_BUTTON && grabbable(e.target)) {
-      pendingDrag(e);
+      onempty ? onempty(e) : pendingDrag(e);
     }
   }
 
@@ -656,7 +747,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (isTyping(e.target as HTMLElement | null) || escapeHeldByLayer(e)) {
+    if (still !== null || isTyping(e.target as HTMLElement | null) || escapeHeldByLayer(e)) {
       return;
     }
     if (e.code === SPACE_CODE) {
@@ -679,6 +770,7 @@
     if (!status || !key) {
       return;
     }
+    status.kind === 'ready' && (backdrops[key] = status.backdrop ?? PAGE_BACKING);
     onstatus?.(key, status);
     if (status.kind === 'failed' && !failed.includes(key)) {
       failed = [...failed, key];
@@ -692,6 +784,7 @@
 <div
   class="canvas"
   class:pan-mode={panMode}
+  class:still={still !== null}
   role="application"
   aria-label={label}
   data-testid={testid}
@@ -708,15 +801,17 @@
     {#each frames as frame (slotOf(frame))}
       {@const hit = hitOf(frame)}
       <div class="frame" class:snug style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-testid="canvas-frame" data-key={frame.key} data-live={live.includes(frame.key)} data-rendered={!cannotRender(frame.key)} data-snap={Boolean(imageOf(frame.key))}>
-        {#if titleRow}<div class="frame-label row" data-testid="frame-title">{@render titleRow(frame)}</div>{:else}<span class="frame-label" class:onhover={frameLabels === 'hover'} class:grab={onlabeldown !== undefined} data-testid="frame-title" onpointerdown={(e) => onlabeldown?.(frame, e)}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>{/if}
+        {#if titleRow}<div class="frame-label row" class:free={labelRoom !== null} style:max-width={labelRoom?.(frame) != null ? `${labelRoom(frame)}px` : null} title={frameLabel(frame)} data-testid="frame-title">{@render titleRow(frame)}</div>{:else}<span class="frame-label" class:onhover={frameLabels === 'hover'} class:grab={onlabeldown !== undefined} data-testid="frame-title" onpointerdown={(e) => onlabeldown?.(frame, e)}>{frameLabel(frame)}{#if frameBadge?.(frame)}<em class="badge" data-testid="canvas-badge">{frameBadge(frame)}</em>{/if}</span>{/if}
         {#if imageOf(frame.key)}<img class="shot" class:refreshing={revalidating(frame)} src={imageOf(frame.key)} alt="" draggable="false" decoding="async" />{#if revalidating(frame)}<span class="refreshing-badge" data-testid="canvas-refreshing" role="status" aria-label="Updating picture"></span>{/if}{:else}
-          <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={cannotRender(frame.key) ? CardState.Failed : CardState.Loading}>{@render card(frame, cannotRender(frame.key) ? CardState.Failed : CardState.Loading, reasons[frame.key] ?? '')}</div>
+          <div class="card" data-covered={ready.has(frame.key) && !cannotRender(frame.key)} data-state={stateOf(frame.key)}>{@render card(frame, stateOf(frame.key), reasons[frame.key] ?? '')}</div>
         {/if}
         {#if snapshots?.[frame.key]?.capped}<div class="more" data-testid="canvas-continues">continues…</div>{/if}
         {#if mounted.has(frame.key) && srcOf(frame) !== null}
-          {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? PAGE_BACKING : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
+          {#key drawnOf(frame)}<iframe use:register={frame.key} src={srcAttrOf(frame)!} name={nameOf(frame)} title={frameLabel(frame)} tabindex="-1" data-ready={ready.has(frame.key)} class:shown={liveShown(frame)} class:editing={editing === frame.key} class:blend={imageOf(frame.key) !== undefined} style:background={liveShown(frame) ? (backdrops[frame.key] ?? PAGE_BACKING) : null} onload={() => onload(frame.key)} style={`width:${frame.width}px;height:${frame.height}px`}></iframe>{/key}
         {/if}
-        <button type="button" class="hit" class:passthrough={panMode && liveShown(frame)} disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
+        {#if flash?.key === frame.key}{#key flash.id}<div class="agent-flash" data-testid="agent-flash" style={`left:${flash.rect.x}px;top:${flash.rect.y}px;width:${flash.rect.w}px;height:${flash.rect.h}px`}></div>{/key}{/if}
+        {#if !snug && still === null}{#each CORNERS as corner (corner)}<i class={`corner ${corner}`} aria-hidden="true"><b></b></i>{/each}{/if}
+        <button type="button" class="hit" class:passthrough={(panMode && liveShown(frame)) || editing === frame.key} disabled={!hit.enabled} title={hit.title} aria-label={hit.label} data-testid="canvas-open" onmouseenter={() => onhover?.(frame)} onmouseleave={() => onhover?.(null)} onpointerdown={(e) => onpress?.(frame, e)} onpointermove={(e) => onaim?.(frame, e)} ondblclick={(e) => ondblopen?.(frame, e)} onclick={(e) => onopen(frame, e)} oncontextmenu={(e) => onmenu?.(frame, e)}></button>
       </div>
     {/each}
     {@render overlay?.()}
@@ -725,7 +820,7 @@
   {#if held || panning}<div class="panner" class:grabbing={panning} data-testid="canvas-panner"></div>{/if}
 
 
-  <div class="zoombar" data-testid="canvas-zoom" data-percent={percentOf(view.scale)}>
+  {#if still === null}<div class="zoombar" data-testid="canvas-zoom" data-percent={percentOf(view.scale)}>
     {#if zoomControls === ZoomControls.Shown}
       <button type="button" aria-label="Zoom out" title="Zoom out (-)" onclick={() => step(-1)}><Minus size={16} strokeWidth={1.5} /></button>
       <span class="percent" data-testid="canvas-percent">{percentOf(view.scale)}</span>
@@ -734,22 +829,65 @@
       {#if bar}<span class="sep" aria-hidden="true"></span>{/if}
     {/if}
     {@render bar?.()}
-  </div>
+  </div>{/if}
   {@render hud?.()}
   {#if debug && adaptive}<div class="debug" data-testid="canvas-debug">live {live.length}/{budget} · {Math.round(lastSample?.fps ?? 0)} fps · long {lastSample?.longTasks ?? 0} · heap {lastSample === null || lastSample.heapRatio === null ? 'n/a' : Math.round(lastSample.heapRatio * 100) + '%'}</div>{/if}
 </div>
 
 <style>
+  .agent-flash {
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+    border-radius: var(--ui-radius-sm);
+    box-shadow:
+      0 0 0 2px #ff5100,
+      0 0 0 6px rgb(255 81 0 / 0.22);
+    animation: agent-flash 1.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  @keyframes agent-flash {
+    0% {
+      opacity: 0;
+      transform: scale(1.04);
+    }
+    18% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
   .canvas {
     --skeleton: color-mix(in srgb, var(--ui-text) 7%, transparent);
     position: absolute;
     inset: var(--canvas-top, var(--top-row)) 0 var(--canvas-bottom, 0) 0;
     z-index: 20;
     overflow: hidden;
-    background-color: var(--canvas-bg, var(--ui-backdrop));
+    background-color: var(--canvas-bg, var(--ui-canvas-bg));
     background-image: radial-gradient(circle, var(--canvas-dot, color-mix(in srgb, var(--ui-text) 14%, transparent)) 1px, transparent 1px);
     background-size: 24px 24px;
     user-select: none;
+  }
+
+  .canvas.still {
+    background-color: var(--ui-backdrop);
+    background-image: none;
+  }
+
+  .canvas.still iframe {
+    background: #fff;
+  }
+
+  .canvas.still .frame {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .canvas.still .frame-label {
+    display: none;
   }
 
   .canvas.pan-mode,
@@ -757,11 +895,12 @@
     cursor: grab;
   }
 
-  .canvas.pan-mode .hit.passthrough {
+  .hit.passthrough {
     pointer-events: none;
   }
 
-  .canvas.pan-mode iframe.shown {
+  .canvas.pan-mode iframe.shown,
+  .frame iframe.editing {
     pointer-events: auto;
   }
 
@@ -779,7 +918,8 @@
     position: absolute;
     container-type: inline-size;
     contain: layout style;
-    border-radius: 10px;
+    --corner: 10px;
+    border-radius: var(--corner);
     background: var(--ui-panel);
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, transparent),
@@ -787,7 +927,7 @@
   }
 
   .frame.snug {
-    background-color: var(--ui-backdrop);
+    background-color: var(--ui-canvas-bg);
     background-image: conic-gradient(color-mix(in srgb, var(--ui-text) 6%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--ui-text) 6%, transparent) 0 75%, transparent 0);
     background-size: 16px 16px;
     container-type: size;
@@ -801,14 +941,73 @@
     overflow: hidden;
   }
 
-  .shot,
-  iframe,
   .card,
-  .more {
+  .more,
+  .snug .shot,
+  .snug iframe {
     border-radius: inherit;
   }
 
-  .card[data-state='loading']:not([data-covered='true']) {
+  .corner {
+    position: absolute;
+    width: var(--corner);
+    height: var(--corner);
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .corner b {
+    position: absolute;
+    width: calc(var(--corner) * 4);
+    height: calc(var(--corner) * 4);
+    border-radius: var(--corner);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--ui-text) 8%, var(--canvas-bg, var(--ui-canvas-bg))),
+      0 0 0 calc(var(--corner) * 4) color-mix(in srgb, #000 6%, var(--canvas-bg, var(--ui-canvas-bg)));
+  }
+
+  .corner.tl {
+    top: 0;
+    left: 0;
+  }
+
+  .corner.tr {
+    top: 0;
+    right: 0;
+  }
+
+  .corner.bl {
+    bottom: 0;
+    left: 0;
+  }
+
+  .corner.br {
+    bottom: 0;
+    right: 0;
+  }
+
+  .corner.tl b {
+    top: 0;
+    left: 0;
+  }
+
+  .corner.tr b {
+    top: 0;
+    right: 0;
+  }
+
+  .corner.bl b {
+    bottom: 0;
+    left: 0;
+  }
+
+  .corner.br b {
+    bottom: 0;
+    right: 0;
+  }
+
+  .card[data-state='loading']:not([data-covered='true']),
+  .card[data-state='waiting'] {
     background:
       linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--ui-text) 7%, transparent) 50%, transparent 70%) 0 0 / 200% 100%,
       linear-gradient(var(--skeleton), var(--skeleton)) 8% 7% / 18% 3% no-repeat,
@@ -817,6 +1016,11 @@
       linear-gradient(var(--skeleton), var(--skeleton)) 8% 48% / 84% 24% no-repeat,
       linear-gradient(var(--skeleton), var(--skeleton)) 8% 78% / 40% 4% no-repeat,
       linear-gradient(var(--skeleton), var(--skeleton)) 8% 86% / 54% 4% no-repeat;
+  }
+
+  .card[data-state='loading']:not([data-covered='true']) {
+    outline: calc(1px / var(--zoom, 1)) dashed color-mix(in srgb, var(--ui-accent) 55%, transparent);
+    outline-offset: calc(-1px / var(--zoom, 1));
     animation: shimmer 1.4s linear infinite;
   }
 
@@ -882,6 +1086,12 @@
     width: 100%;
     gap: 0.5em;
     overflow: hidden;
+  }
+
+  .frame-label.row.free {
+    width: max-content;
+    min-width: 100%;
+    max-width: none;
   }
 
   .frame-label.grab {

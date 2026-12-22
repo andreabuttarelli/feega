@@ -1,6 +1,7 @@
 import { createServer, loadConfigFromFile } from 'vite';
 import { feegaSource, feegaRouterBase } from './vite.js';
 import { dieWithParent } from './die-with-parent.mjs';
+import { dropProjectPlugin } from './own-plugin.mjs';
 
 dieWithParent();
 
@@ -16,12 +17,11 @@ const loaded = await loadConfigFromFile(SERVE, undefined, process.cwd()).catch((
   process.exit(CONFIG_FAILED);
 });
 
-const server = await createServer({
-  configFile: loaded?.path ?? false,
-  ...(BASE ? { base: BASE } : {}),
-  plugins: [feegaSource(), ...(BASE ? [feegaRouterBase({ base: BASE, root: process.cwd() })] : [])],
-  server: { headers: FEEGA_SERVER_HEADERS, port: Number(port), host, strictPort: true }
-});
+const source = feegaSource();
+const ownPlugins = [source, dropProjectPlugin(source), ...(BASE ? [feegaRouterBase({ base: BASE, root: process.cwd() })] : [])];
+const serverOptions = { headers: FEEGA_SERVER_HEADERS, port: Number(port), host, strictPort: true };
+
+const server = await createServer({ configFile: loaded?.path ?? false, ...(BASE ? { base: BASE } : {}), plugins: ownPlugins, server: serverOptions });
 
 await server.listen();
 server.printUrls();

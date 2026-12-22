@@ -9,6 +9,34 @@ sidebar:
 
 It works in the VS Code extension and in `npx feega`.
 
+## Agents ask first
+
+Anything an agent starts without you typing it is a proposal, never work. That covers the problems found when the project opens, the team's first steps after onboarding, [wakeups](/editing/proactive-agents/) and [routines](/editing/routines/) that fire on a schedule, a signal, a webhook or a GitHub event.
+
+Feega only looks, with what it already has: the page checks, the cached facts, no model run. Then the agent leaves one short message in its own chat, and on Telegram if you linked it:
+
+> Found 3 things on /pricing: CTA contrast low, mobile header overflows, two different blues. Fix them? About 40k tokens.
+
+It is a normal chat message, with no card or permission prompt. Answer in plain words: `yes`, `sì`, `go`, `only the first`, `no`, `later`. A clear yes, no or later is read by Feega and costs nothing; anything else goes to the agent as a normal turn, with its own proposal attached, so it does what you named. After a yes the work stays within the stated budget and the agent warns you before it would go past it. After a no, or no answer, nothing runs.
+
+The estimate comes from your own history: the token counts of the agent's past routine runs and the usage of its chats. With no history it starts from a conservative number, and it says when the estimate is a large share of what is left of your daily token limit in `.feega/governance.json`.
+
+The same findings are not asked again. Feega waits 7 days after asking, a day after a later and 30 days after a no, and keeps one open question per agent. Things you type yourself run directly, as always.
+
+## See what works in the background
+
+A small green dot with a number appears in the chat header and at the top of the agent rail while anything works in the background. It is hidden when nothing does. It counts the subagents the current agent started (Claude Code's Task and Agent calls), runs in a worktree, delegated agents, running routines, and team agents working in a chat you are not looking at.
+
+Click it for the list. Each row shows the task, its kind, the chat it belongs to, how long it has run and the latest step. Click a row to open its chat, or the routines for a routine. **Stop** appears for worktree runs, delegated agents and team agents; subagents and routines cannot be stopped one by one.
+
+## Keep working while a subagent runs
+
+A Claude Code subagent (its Task or Agent call) runs inside the agent's turn, so the agent is busy until the subagent finishes. To keep the agent free, ask it to hand long or independent work to a delegated agent. Feega gives agents the `feega_delegate` tool and tells them to prefer it.
+
+A delegated agent is another chat of the same agent, started in the background in its own worktree. The call returns at once, so the main agent answers you, or ends its turn, while the delegated one works. It shows in the background count as a delegated agent, and its chat is in the list.
+
+When it finishes, its summary arrives in the chat that started it as a message with an **Open run** chip. If that agent is idle, the message becomes a new turn and it carries on with the result. If it is busy, the message waits for the end of its turn. The delegated agent's changes stay in its worktree for you to review, as for any worktree run. A delegated agent cannot delegate again, and at most three run at once.
+
 ## Supported agents
 
 Feega talks to agents over the [Agent Client Protocol](https://agentclientprotocol.com). The agent picker lists the ones it finds on your machine; the others appear dimmed under **Not installed** inside the picker, with the command to install them.
@@ -39,6 +67,12 @@ Claude Code, Codex and Pi need a small open-source adapter. Feega downloads it o
 
 The download happens in the **connect Feega to your agents** onboarding step, which shows "Feega downloads the Claude Code connector from npm" with its progress, or the first time you open a chat with that agent, which shows **Connecting…**. It needs Node.js with `npm` and a network connection once. If either is missing, the chat shows the reason with a **Retry** button. When Feega updates an adapter version, the old one is deleted.
 
+### Which Claude Code and Codex it runs
+
+For Claude Code and Codex, Feega runs **your own installed command line tool**, found on your `PATH`, whenever it is at least as new as the copy Feega would install (Claude Code 2.1.354, Codex 0.177.4) and a short start-up check passes: Feega starts the agent, initializes it and reads its model list, without sending a prompt. Your login, settings, MCP servers, skills and saved sessions are the ones your terminal uses, and the models offered are the ones your tool offers, so updating the tool updates the models.
+
+Only when you have none, or yours is too old or fails the check, Feega installs its own copy of the tool next to the adapter, in the same storage folder. That copy is a few hundred megabytes. When your own tool is used, Feega skips that download. Feega never changes your install and never runs an update for you.
+
 ## Talk to the website
 
 Select an element in the preview, then write. The element is attached to your message as a chip with its file, line and selector, and how widely it is shared. Remove the chip with the **×** to send the message without it.
@@ -64,12 +98,20 @@ Images go straight from the editor to your own agent, the same way as screenshot
 
 - Replies stream in as the agent writes them, with its plan and tool calls.
 - Before a tool that changes something, the agent asks: **Allow** or **Reject**. A file write shows its diff first.
-- The picker at the bottom left of the message box sets how much it may do without asking. It lists the modes the agent itself offers (for Claude Code: Default, Accept edits, Plan and so on), and Feega's own choice: **Ask every time**, **Allow edits, ask for commands** or **Allow all**. Each project remembers its choice, and the `feegaInspect.aiPermissions` setting sets the default. **Allow all** is tinted as a warning.
+- The picker at the bottom left of the message box sets how much it may do without asking. It lists the modes the agent itself offers (for Claude Code: Default, Accept edits, Plan and so on), and Feega's own choice: **Ask every time**, **Allow edits, ask for commands** or **Auto**. Each project remembers its choice, and the `feegaInspect.aiPermissions` setting sets the default, **Auto** unless you change it. A choice you made is kept. Feega's own tools (pointing, screenshots, reading the selection) never ask, and read-only commands such as `git status` count as reads. An answered permission leaves the chat. Feega starts the agent in its mode that asks, so these rules always apply. If the agent was set to its own auto mode, Feega switches it back and picks **Auto** for the project: no prompts in normal work, and hard blocks, your rules and untrusted content still apply. Pick the agent's own auto or bypass mode in the picker to turn the rules off; the chat then says so. A project that saved **Allow all** now shows **Auto**.
 - Next to it, the **Model** and **Effort** pickers show the choices the agent advertises, with its own names (for Codex, "Reasoning effort"). Agents that list their models separately, such as Gemini CLI, still get the **Model** picker; their effort picker appears only if they offer one. They are hidden when the agent offers none. Each chat remembers its choice and restores it when you reopen the chat; a new chat starts with what you last picked for that agent.
+- Click an agent in the rail and its chat opens docked beside the rail; the canvas makes room. Click another agent and its chat takes the dock, and the first one goes back to its face in the rail, still working. Drag the dock's right edge to resize it; Feega remembers the width.
+- Drag the chat's header away from the edge to detach it as a floating window, and drag it back to the left or right edge to dock it again. A floating window opens clear of the Properties bar, and smaller when the editor is small.
+- When a docked chat would leave the canvas too narrow, Feega closes Layers and opens it again once the chat is gone. Below 900 px of editor width the chat opens over the canvas instead.
+- In the rail, a face with a bar under it is a chat you minimised, a moving dot marks working, and a dot marks an agent that needs your answer, whether or not its chat is on screen. Closing or minimising a chat never stops the agent. Feega keeps at most six chats live and lets go of the oldest minimised ones; they reopen from the rail.
+- **Full screen** (or double-click the header) lists every chat of the project on the left, the ones waiting for you first, and opens the chat next to the page preview. Click a chat to open it. The preview shows the worktree of the open chat, and closing it is remembered. The menu next to the agent's name holds **Agent settings** and **Memory**.
+
 - **Pin to side** docks the chat as a column next to the rail; drag its edge to resize it. Click another agent while pinned to open a second column, up to three. Clicking an agent that is already open focuses its column. Columns share the window with the page preview, so on a narrow window they get narrower and then the oldest one closes. Closing a column ends its session.
 - Drag the right edge of the chat to resize it, pinned or floating. Feega remembers each width.
+- When the agent lists a newer model of the family a chat is on, a quiet line next to the pickers says so, for example "Opus 5.6 is available · Switch"; **×** hides it for that model. **Switch** changes every open chat of that agent that is on the older model. An idle chat changes at once. A chat in the middle of a reply shows "Switching when this reply ends" and changes between turns, never while a subagent runs and never by cancelling anything. Messages you send meanwhile keep their order and go to the new model, and the thread then says "Now on Opus 5.6". Draft, mode, permissions and effort stay as they were (an effort the new model lacks becomes the nearest one). If the change fails, the chat stays on its model, the messages are delivered there, and the line gives the reason with **Retry**. Feega never changes a model you picked on its own.
 - The footer under the message box shows where the agent works, "main checkout" or "worktree 1e91", with the branch. Click a worktree to open it. On the right are the model and, when the agent reports it, a ring with the share of its context window used. Click the ring for the Context panel.
-- **Stop** cancels the current turn.
+- **Stop** cancels the current turn. Messages you queued stay queued and go out once it has stopped.
+- The message box stays open while the agent works. A message sent mid-turn reaches the agent at its next step, not at the end of the turn. An agent that takes input mid-turn, such as Claude Code and Codex, gets it into the running turn at once. For any other agent, Feega cancels the turn at its next message or tool call, then resumes it with your messages, in order, as one prompt. It never cancels in the middle of a file write or while a subagent runs. Until then the message shows as a dashed **Sending at next step…** bubble under the thread; pencil edits it and **×** removes it. Once delivered it sits in the thread where the agent received it. An agent that cannot be cancelled gets a **Queued** bubble and the messages go out when the turn ends.
 - Files the agent writes land in the **Changes** tab as one change each, marked with the agent's name. [Undo them](/editing/undo-and-changes/) like any other change.
 
 Agent replies render Markdown: tables, headings, lists, links, quotes, inline code and code blocks with a copy button. Raw HTML is shown as text, never run.
@@ -79,6 +121,28 @@ Agent replies render Markdown: tables, headings, lists, links, quotes, inline co
 By default the chat shows the conversation: your messages, the agent's replies, messages between agents, permission prompts and errors. While the agent works, one line under the last message says what it is doing, such as "Editing +page.svelte…", and files it changed appear as one "Changed 2 files" chip that opens the diff. Messages from other agents collapse to one line; click it to read them.
 
 Change it with **Chat detail** in the agent settings (the gear in the chat header) or with `feegaInspect.chatDetail`: **Conversation**, **Steps** (adds one collapsed row per tool call, without output) or **Full** (everything the agent does, with its output).
+
+## File links
+
+A file the agent mentions shows as a blue file chip: a link to a file, a path in backticks, or a path in plain text such as `src/lib/Button.svelte:42`, in a paragraph, a list or a table. The chip shows the path and the line range. Click it to open the file in your editor at that line. Feega draws a chip only for a file that exists. A project file opens in the editor. An absolute path outside the project, such as a screenshot in `/tmp`, shows as a chip too, and clicking it reveals the file in Finder. Paths with `..`, or through a symlink that leaves the project, stay plain text and never open.
+
+## Images, video and pages in the chat
+
+When the agent names an image, a video, an HTML page or a Markdown file by its path, Feega shows it in the chat under the message, and also lists the path as a chip.
+
+| File | In the chat | Click |
+| --- | --- | --- |
+| Image (`png`, `jpg`, `webp`, `gif`, `svg`) | Thumbnail. Several images form a grid. | Lightbox with previous and next, **Reveal in Finder**, **Open**, and `Esc` to close |
+| Video (`mp4`, `webm`, `mov`) | Player | Plays in place |
+| HTML (`html`) | Preview card, scaled to fit | Opens at full size |
+| Markdown (`md`) | Card with the title and the first lines | Opens in a reader |
+| Anything else | File chip | Opens in the editor, or reveals in Finder |
+
+Images a tool returns, such as a screenshot tool, show the same way.
+
+Feega serves only the files the agent referenced in its messages, and only if the file exists, is under its size limit (images 8 MB, video 24 MB, HTML and Markdown 2 MB) and its content matches its extension. HTML previews run in a sandbox with scripts, forms and same-origin access turned off, so a page cannot reach Feega or your project. Feega also tells each agent to write the absolute path of what it creates, and to save it in the project (`.feega/` or another project folder) instead of `/tmp`.
+
+Each card has an **Add to board** button. For an image or a Markdown note it lists your boards and **New board**, and adds the file there as an image or a doc. Other kinds keep the button disabled.
 
 ## Notifications
 
@@ -91,6 +155,22 @@ You are not looking when the panel is hidden or the window is in the background.
 - **Desktop app:** a system notification. The dock icon shows a badge while a permission request waits, and clears it when you answer. Clicking the notification focuses the window, switches to the tab and opens the chat.
 
 Turn them off in the Feega menu under Settings, or with [`feegaInspect.notifications`](/more/settings/). `feegaInspect.notifyFinished` and `feegaInspect.notifyPermission` switch each kind off on its own.
+
+## Import a conversation
+
+Click **+** in the message box, then **Import conversation…**. The list shows recent sessions for the open project only:
+
+- **Claude Code**, from `~/.claude/projects/`.
+- **Codex**, from `~/.codex/sessions/`, matched by the folder recorded in the session.
+
+Each row has the agent, the title or first message, the date and the message count. Feega reads these files only when the list opens, never changes them and uploads nothing.
+
+Click a row to continue it:
+
+- **Resume.** If the agent can fork the session (Claude Code and Codex both can), Feega continues in a copy of it. The agent keeps its full context, the past messages appear in the thread, and new messages go only to the copy. The original session is never written. If the fork fails, the chat falls back to the summary.
+- **Summary.** If you pick another agent under **Continue with**, the agent is not installed, or it cannot fork the session, Feega starts a new chat. The first message carries a condensed summary: what you asked, the files changed, the errors and the decisions, with the latest messages in full. The original conversation sits collapsed at the top of the thread.
+
+**Paste conversation** takes text copied from claude.ai or ChatGPT. **Import file** takes an exported `.json` or `.md` transcript. Both always use the summary.
 
 ## Chats
 
@@ -137,7 +217,7 @@ The language is detected from your voice, so you can speak Italian, English or a
 
 On a Mac, Feega uses Apple speech recognition and the words come from it as you speak. macOS 26 uses its newer speech engine when your language is installed, older systems use the built-in recognizer. The small helper that listens ships inside the desktop app and the VS Code extension, so there is nothing to download and Xcode command line tools are not needed. With `npx feega` the helper is compiled on first use. Feega sets up Whisper on a Mac only when Apple speech is not available for your language.
 
-On Windows and Linux, setup runs once, in the background as soon as Feega opens, so Talk is usually ready before you click it (set `FEEGA_NO_AUTO_SETUP=1` to turn this off). Problems are only explained when you click Talk. The button shows "Setting up" with a percentage while Feega:
+Nothing is downloaded until you click Talk. A card then lists what will be downloaded, from where and how big it is. Click Download to agree or Cancel to leave it. On Windows and Linux (and on a Mac without Apple speech) the button then shows "Setting up" with a percentage while Feega:
 
 1. installs the speech engine, [whisper.cpp](https://github.com/ggml-org/whisper.cpp) as a prebuilt npm package, into `~/.feega/whisper/npm`. On Windows and Linux the same install adds the microphone package. It needs Node's `npm`, no Homebrew and no admin rights. If that fails, Feega uses a `whisper-cli` already on your PATH, or installs `whisper-cpp` with Homebrew. Without Homebrew it shows the command to run.
 2. downloads the multilingual `ggml-small.bin` model (about 470 MB) into `~/.feega/whisper/` and checks its size and hash. A larger model already in that folder, or the file named by `FEEGA_WHISPER_MODEL`, is used instead.

@@ -24,11 +24,18 @@ describe('bottomItemsOf', () => {
   });
 
   it('leads the page view bar with Talk and Ask agent, then the mode, then the tools', () => {
-    expect(PAGE_VIEW_ITEMS).toEqual([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo, BottomItem.Motion, BottomItem.Warnings, BottomItem.Logs]);
+    expect(PAGE_VIEW_ITEMS).toEqual([BottomItem.Talk, BottomItem.AskAgent, BottomItem.DesignSwitch, BottomItem.Compare, BottomItem.Undo, BottomItem.Redo, BottomItem.Motion, BottomItem.Warnings, BottomItem.Logs]);
   });
 
   it('keeps every tool in Design', () => {
     expect(bottomItemsOf(EditorMode.Design)).toEqual(expect.arrayContaining([BottomItem.Logs, BottomItem.Motion, BottomItem.Warnings, BottomItem.DesignSwitch, BottomItem.Undo, BottomItem.Redo]));
+  });
+
+  it('puts Compare with the tools in Design, Flows and the page view, never in the CMS', () => {
+    expect(bottomItemsOf(EditorMode.Design)).toContain(BottomItem.Compare);
+    expect(bottomItemsOf(EditorMode.Flows)).toContain(BottomItem.Compare);
+    expect(PAGE_VIEW_ITEMS).toContain(BottomItem.Compare);
+    expect(bottomItemsOf(EditorMode.Cms)).not.toContain(BottomItem.Compare);
   });
 
   it('has no session controls: they live in the top bar menu', () => {

@@ -11,6 +11,7 @@ vi.mock('$lib/server/cli-auth', () => ({
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
 import { Audience, TokenCheck, verifyToken } from '$lib/server/cloud/token';
 import { POST as attach } from './[id]/attach/+server';
+import { readOwnerGrant } from '$lib/server/cloud/owner-grant';
 import { POST as ticket } from './[id]/ticket/+server';
 
 const ORG = 'org-1';
@@ -64,6 +65,58 @@ beforeEach(() => {
   mocks.env.RELAY_SIGNING_SECRET = SECRET;
 });
 
+describe('POST /api/v1/hosts/:id/attach, the owner device grant', () => {
+  const OWNER_SECRET = 'owner-only-secret';
+  const grantOf = async (response: Response) => ((await response.json()) as { ownerGrant: string | null }).ownerGrant;
+
+  beforeEach(() => {
+    mocks.env.OWNER_GRANT_SECRET = OWNER_SECRET;
+  });
+
+  it('gives the owner of a computer a grant that names the host and the owner', async () => {
+    as(OWNER, seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' }));
+
+    const grant = await grantOf(await call(attach));
+
+    expect(await readOwnerGrant(OWNER_SECRET, grant!, Date.now())).toMatchObject({ hostId: HID, userId: OWNER });
+  });
+
+  it('gives nobody else a grant: not a developer teammate, a viewer, nor an org admin', async () => {
+    const db = seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' });
+    db.tables.orgs_members.push({ org_id: ORG, user_id: 'boss', role: 'admin' });
+    db.tables.profiles.push({ id: 'boss', name: 'Boss', email: 'boss@x.test' });
+
+    for (const user of ['ada', 'vera', 'boss']) {
+      as(user, db);
+      const response = await call(attach);
+
+      expect(response.status).toBe(200);
+      expect(await grantOf(response)).toBeNull();
+    }
+  });
+
+  it('gives no grant for a computer with no host key, because the channel could not be sealed', async () => {
+    as(OWNER, seed());
+
+    expect(await grantOf(await call(attach))).toBeNull();
+  });
+
+  it('gives no grant while the server has no grant key', async () => {
+    delete mocks.env.OWNER_GRANT_SECRET;
+    as(OWNER, seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' }));
+
+    expect(await grantOf(await call(attach))).toBeNull();
+  });
+
+  it('never puts the grant in the address the relay receives', async () => {
+    as(OWNER, seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' }));
+
+    const body = (await (await call(attach)).json()) as { url: string; ownerGrant: string };
+
+    expect(body.url).not.toContain(body.ownerGrant);
+  });
+});
+
 describe('POST /api/v1/hosts/:id/attach', () => {
   it('answers 401 without credentials', async () => {
     expect((await call(attach)).status).toBe(401);
@@ -78,6 +131,38 @@ describe('POST /api/v1/hosts/:id/attach', () => {
 
     expect(response.status).toBe(200);
     expect(claims).toMatchObject({ sid: HID, role: 'editor', sub: 'ada', org: ORG, name: 'Ada', aud: Audience.Auth });
+  });
+
+  it('tells the client which key the host proves itself with, so it can seal what it sends', async () => {
+    as('ada', seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' }));
+
+    const body = (await (await call(attach)).json()) as Record<string, unknown>;
+
+    expect(body.hostKey).toBe('PUBLIC-KEY-OF-THE-HOST');
+  });
+
+  it('puts the host key in the fragment of the sign-in address, which the relay never receives', async () => {
+    as('ada', seed({ public_key: 'PUBLIC-KEY-OF-THE-HOST' }));
+
+    const body = (await (await call(attach)).json()) as { url: string };
+
+    expect(new URL(body.url).hash).toBe('#hk=PUBLIC-KEY-OF-THE-HOST');
+    expect(new URL(body.url).searchParams.get('hk')).toBeNull();
+  });
+
+  it('says nothing about a key for a host that has none', async () => {
+    as('ada', seed());
+
+    expect(((await (await call(attach)).json()) as Record<string, unknown>).hostKey).toBeNull();
+  });
+
+  it('makes the client session last 10 minutes', async () => {
+    as('ada', seed());
+
+    const claims = await claimsOf(await call(attach), 'url');
+
+    expect(claims.sx! - Math.floor(Date.now() / 1000)).toBeGreaterThan(9 * 60);
+    expect(claims.sx! - Math.floor(Date.now() / 1000)).toBeLessThanOrEqual(10 * 60);
   });
 
   it('hands an org viewer a viewer ticket', async () => {

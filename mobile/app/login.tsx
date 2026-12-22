@@ -1,0 +1,95 @@
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
+import { useApp } from '../src/app-state';
+import { finish } from '../src/auth/finish';
+import { isCallback, Runtime } from '../src/auth/redirect';
+import { redirectHere, runtimeHere } from '../src/auth/redirect-here';
+import { supabase } from '../src/auth/supabase';
+import { color, face, radius, space } from '../src/theme';
+import { Wordmark } from '../src/ui/Brand';
+import { Column } from '../src/layout';
+import { inColumn } from '../src/ui/Centered';
+import { Button, ButtonLook } from '../src/ui/Button';
+import { GithubLogo, GoogleLogo } from '../src/ui/Logos';
+import { PixelCover } from '../src/ui/PixelCover';
+
+WebBrowser.maybeCompleteAuthSession();
+
+type Provider = 'github' | 'google';
+
+const COVER_HEIGHT = 150;
+const COVER_SEED = 5;
+
+function Login() {
+  const [email, setEmail] = useState('');
+  const [note, setNote] = useState('');
+  const incoming = Linking.useURL();
+  const { tryDemo } = useApp();
+
+  useEffect(() => {
+    if (incoming && isCallback(incoming, redirectHere())) {
+      finish(incoming).then((problem) => problem && setNote(problem));
+    }
+  }, [incoming]);
+
+  const magic = async () => {
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirectHere() } });
+    setNote(error ? error.message : 'Check your email and open the link on this phone.');
+  };
+
+  const oauth = async (provider: Provider) => {
+    const { data, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: redirectHere(), skipBrowserRedirect: runtimeHere() !== Runtime.Web } });
+    if (error || !data.url) {
+      setNote(error?.message ?? 'Could not start sign-in.');
+      return;
+    }
+
+    if (runtimeHere() === Runtime.Web) {
+      return;
+    }
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectHere());
+    if (result.type !== 'success') {
+      return;
+    }
+
+    const problem = await finish(result.url);
+    problem && setNote(problem);
+  };
+
+  return (
+    <View style={styles.screen}>
+      <Wordmark />
+      <PixelCover seed={COVER_SEED} height={COVER_HEIGHT} />
+      <Text style={styles.title}>Connect your computer</Text>
+      <View style={styles.group}>
+        <Button label="Connect your computer" look={ButtonLook.Primary} onPress={() => router.push('/connect')} />
+      </View>
+      <Text style={styles.sub}>Or sign in, to reach it from anywhere.</Text>
+      <View style={styles.group}>
+        <Button label="Continue with GitHub" look={ButtonLook.Quiet} icon={<GithubLogo fill={color.primaryInk} />} onPress={() => void oauth('github')} />
+        <Button label="Continue with Google" look={ButtonLook.Quiet} icon={<GoogleLogo />} onPress={() => void oauth('google')} />
+      </View>
+      <View style={styles.group}>
+        <TextInput style={styles.input} value={email} onChangeText={setEmail} placeholder="you@email.com" placeholderTextColor={color.text3} autoCapitalize="none" keyboardType="email-address" autoCorrect={false} />
+        <Button label="Email me a link" look={ButtonLook.Quiet} disabled={!email.includes('@')} onPress={() => void magic()} />
+      </View>
+      <Button label="Try the demo" look={ButtonLook.Link} onPress={tryDemo} />
+      {note ? <Text style={styles.note}>{note}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: color.panel, paddingHorizontal: space.s5, paddingTop: 64, gap: space.s4 },
+  title: { color: color.text, fontFamily: face.strong, fontSize: 28, letterSpacing: -0.8 },
+  sub: { color: color.text2, fontFamily: face.body, fontSize: 14 },
+  group: { gap: space.s2 },
+  input: { height: 44, borderRadius: radius.lg, backgroundColor: color.card, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: 15 },
+  note: { color: color.text2, fontFamily: face.body, fontSize: 14 }
+});
+
+export default inColumn(Login, Column.Form);

@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { AgentEventKind, type AgentEvent, type AgentFiles, type AgentSession, type OpenAgent } from '../../ai/agent-session';
-import type { Policy } from '../../ai/permission-policy';
+import type { Stance } from '../../ai/permission-policy';
 import { directFiles } from './direct-files';
 import type { RunFiles } from './run-files';
 import { appendRecord, eventsOf, lastOf, readRecords } from './run-log';
@@ -11,6 +11,8 @@ import { FileCall, Frame, Op, lines, send, type Command, type SupervisorSpec } f
 
 const SOCKET_MODE = 0o600;
 const DIR_MODE = 0o700;
+
+export const LINGER_AFTER_END_MS = 60 * 1000;
 
 export enum Exit {
   Lingered = 'lingered',
@@ -35,7 +37,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
 
   let meta: RunMeta = { chat: spec.chat, pid: process.pid, cwd: spec.cwd, startedAt: now(), phase: RunPhase.Starting, endedAt: null, sessionId: null };
   let last = lastOf(files.log);
-  let policy: Policy = spec.policy;
+  let policy: Stance = spec.policy;
   let host: Host | null = null;
   let session: AgentSession | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -132,7 +134,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
     settle(exit);
   }
 
-  const opened = open(spec.launch, { chat: spec.chat, from: 0, cwd: spec.cwd, resume: spec.resume, preferred: spec.preferred, mcp: spec.mcp, directories: spec.directories, files: relayed, policy: () => policy, emit: logged }).then(
+  const opened = open(spec.launch, { chat: spec.chat, from: 0, cwd: spec.cwd, resume: spec.resume, fork: spec.fork, preferred: spec.preferred, mcp: spec.mcp, directories: spec.directories, files: relayed, policy: () => policy, emit: logged }).then(
     (agent) => {
       session = agent;
       saveMeta({ phase: RunPhase.Idle, sessionId: agent.id });
@@ -160,7 +162,7 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
     eventsOf(readRecords(files.log, command.from)).forEach(({ n, event }) => send(socket, { frame: Frame.Record, n, event }));
     host = { socket, relay: command.relay };
     unrest();
-    send(socket, { frame: Frame.Hello, pid: process.pid, id: ready.id, resumed: ready.resumed, images: ready.images, working: meta.phase === RunPhase.Working, last });
+    send(socket, { frame: Frame.Hello, pid: process.pid, id: ready.id, resumed: ready.resumed, images: ready.images, steers: ready.steer !== undefined, working: meta.phase === RunPhase.Working, last });
   };
 
   const reply = (socket: Socket, rid: number, work: Promise<unknown>) =>
@@ -179,6 +181,10 @@ export const runSupervisor = async ({ files, spec, open, now, lingerMs }: Superv
       return reply(socket, command.rid, session!.send(command.prompt, command.images));
     },
     [Op.Cancel]: (socket, command) => reply(socket, command.rid, session!.cancel()),
+    [Op.Steer]: (socket, command) => void session!.steer?.(command.prompt, command.images).then(
+      (injected) => send(socket, { frame: Frame.Reply, rid: command.rid, injected }),
+      (error: unknown) => send(socket, { frame: Frame.Reply, rid: command.rid, error: messageOf(error) })
+    ),
     [Op.Answer]: (_socket, command) => {
       appendRecord(files.log, { n: ++last, answered: command.id });
       session!.answer(command.id, command.optionId);

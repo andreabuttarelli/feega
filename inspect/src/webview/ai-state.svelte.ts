@@ -3,36 +3,44 @@ import type { AcpAgent } from '../host/ai/acp-agents';
 import { AgentEventKind, type ConfigView, type ModeView, type Picture } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import type { AgentTools } from '../host/ai/agent-tools-types';
+import type { MemoryView } from '../memory/memory-view';
 import type { ProposedSkill } from '../host/ai/skills/skill-proposals';
 import { answered, heard, said, type Item } from '../host/ai/transcript';
+import type { QueuedView } from '../host/ai/message-queue';
+import { NO_UPGRADE, type Upgrade } from '../host/ai/model-upgrade';
 import type { ContextUsage } from './context-usage';
 import type { RunView } from '../host/agent-runs/run-view';
+import type { SubagentView } from '../host/ai/subagents';
 import type { Entered } from '../host/agent-runs/entry';
 import { IDLE, type TreeSwitch } from '../host/tree-switch';
 
-export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null; runs: RunView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null }>({ usage: null, agents: [], credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Ask, skills: [], tools: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null, runs: [], entered: null, switching: IDLE, run: false, runContext: null });
+export const ai = $state<{ usage: ContextUsage | null; agents: AcpAgent[]; credits: AiCredits | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; policy: Policy; skills: ProposedSkill[]; tools: Record<string, AgentTools>; memory: Record<string, MemoryView>; chats: ChatRow[]; chat: string | null; images: boolean; listed: boolean; picked: { name: string; data: string }[]; pictures: Record<string, Picture>; draft: string | null; runs: RunView[]; subagents: SubagentView[]; entered: Entered | null; switching: TreeSwitch; run: boolean; runContext: string | null; queue: QueuedView[]; upgrade: Upgrade }>({ usage: null, agents: [], credits: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], policy: Policy.Auto, skills: [], tools: {}, memory: {}, chats: [], chat: null, images: false, listed: false, picked: [], pictures: {}, draft: null, runs: [], subagents: [], entered: null, switching: IDLE, run: false, runContext: null, queue: [], upgrade: NO_UPGRADE });
 
-export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null };
+export type ChatState = { usage: ContextUsage | null; chat: string | null; state: AiState; agent: string | null; items: Item[]; modes: ModeView[]; mode: string | null; configs: ConfigView[]; images: boolean; draft: string | null; queue: QueuedView[]; upgrade: Upgrade };
 
 export function chatState(): ChatState {
-  const store = $state<ChatState>({ usage: null, chat: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], images: false, draft: null });
+  const store = $state<ChatState>({ usage: null, chat: null, state: AiState.Idle, agent: null, items: [], modes: [], mode: null, configs: [], images: false, draft: null, queue: [], upgrade: NO_UPGRADE });
 
   return store;
 }
 
 const columns: ChatState[] = [];
-let claiming: ChatState | null = null;
+const requests = new Map<string, ChatState>();
+let requested = 0;
 
-export function claimNext(store: ChatState) {
+export function claim(store: ChatState): string {
   if (!columns.includes(store)) {
     columns.push(store);
   }
-  claiming = store;
+  const request = `request-${++requested}`;
+  requests.set(request, store);
+
+  return request;
 }
 
 export function forget(store: ChatState) {
   columns.splice(0, columns.length, ...columns.filter((one) => one !== store));
-  claiming = claiming === store ? null : claiming;
+  [...requests].filter(([, one]) => one === store).forEach(([request]) => requests.delete(request));
 }
 
 type Snapshot = Extract<ViewMessage, { kind: ToView.AiChat }>;
@@ -47,6 +55,8 @@ function snapshotInto(store: ChatState, message: Snapshot) {
   store.configs = message.configs;
   store.images = message.images ?? false;
   store.usage = message.usage ?? null;
+  store.queue = message.queue ?? [];
+  store.upgrade = message.upgrade ?? NO_UPGRADE;
 }
 
 function eventInto(store: ChatState, message: Extract<ViewMessage, { kind: ToView.AiEvent }>) {
@@ -75,9 +85,14 @@ export function aiHeard(message: ViewMessage) {
     ai.chats = message.chats;
     ai.listed = true;
   } else if (message.kind === ToView.AiChat) {
-    const claimed = claiming;
-    claiming = null;
-    snapshotInto(claimed ?? ai, message);
+    const asked = message.request ? requests.get(message.request) : undefined;
+    if (message.request && !asked) {
+      return;
+    }
+    message.request && requests.delete(message.request);
+    const shown = asked ? [asked] : columns.filter((store) => store.chat === message.chat);
+    shown.forEach((store) => snapshotInto(store, message));
+    shown.length === 0 && snapshotInto(ai, message);
   } else if (message.kind === ToView.AiState) {
     owners().filter((store) => mine(store, message.chat)).forEach((store) => {
       store.configs = message.agent && store.agent && message.agent !== store.agent ? [] : store.configs;
@@ -85,18 +100,30 @@ export function aiHeard(message: ViewMessage) {
       store.agent = message.agent ?? null;
       store.images = message.images ?? store.images;
     });
+  } else if (message.kind === ToView.AiQueue) {
+    owners().filter((store) => mine(store, message.chat)).forEach((store) => {
+      store.queue = message.queue;
+    });
+  } else if (message.kind === ToView.AiUpgrade) {
+    owners().filter((store) => mine(store, message.chat)).forEach((store) => {
+      store.upgrade = message.upgrade;
+    });
   } else if (message.kind === ToView.AiImageData) {
     ai.pictures = { ...ai.pictures, [message.hash]: { mimeType: message.mimeType, data: message.data } };
   } else if (message.kind === ToView.AiImagePicked) {
     ai.picked = [...ai.picked, { name: message.name, data: message.data }];
   } else if (message.kind === ToView.AgentRuns) {
     ai.runs = message.runs;
+  } else if (message.kind === ToView.Subagents) {
+    ai.subagents = message.subagents;
   } else if (message.kind === ToView.AgentEntered) {
     ai.entered = message.entered;
   } else if (message.kind === ToView.TreeSwitch) {
     ai.switching = message.state;
   } else if (message.kind === ToView.AgentTools) {
     ai.tools = { ...ai.tools, [message.tools.agent]: message.tools };
+  } else if (message.kind === ToView.Memory) {
+    ai.memory = { ...ai.memory, [message.memory.slug]: message.memory };
   } else if (message.kind === ToView.SkillProposals) {
     ai.skills = message.skills;
   } else if (message.kind === ToView.AiPolicy) {
@@ -110,11 +137,11 @@ export const aiSaid = (text: string, context: string | null, store: ChatState = 
 
 export const aiAnswered = (id: string, answer: string, store: ChatState = ai) => (store.items = answered(store.items, id, answer));
 
-export const aiDraft = (text: string) => (ai.draft = text);
+export const aiDraft = (text: string, store: ChatState = ai) => (store.draft = text);
 
-export function aiRun(text: string, pictures: { name: string; data: string }[] = [], context: string | null = null) {
+export function aiRun(text: string, pictures: { name: string; data: string }[] = [], context: string | null = null, store: ChatState = ai) {
   ai.run = true;
   ai.runContext = context;
-  ai.draft = text;
+  store.draft = text;
   ai.picked = [...ai.picked, ...pictures];
 }

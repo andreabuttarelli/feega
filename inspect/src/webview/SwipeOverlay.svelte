@@ -9,10 +9,11 @@
     children: Snippet;
     summary: Snippet;
     flowsPanel?: Snippet;
+    routinesPanel?: Snippet;
     widgets?: OverviewWidget[];
   };
 
-  let { onclose, children, summary, flowsPanel, widgets = [] }: Props = $props();
+  let { onclose, children, summary, flowsPanel, routinesPanel, widgets = [] }: Props = $props();
 
   function key(event: KeyboardEvent) {
     if (event.key === 'Escape') {
@@ -39,6 +40,9 @@
       <div class="panel">{@render flowsPanel()}</div>
     {/if}
     <div class="panel">{@render summary()}</div>
+    {#if routinesPanel}
+      <div class="panel">{@render routinesPanel()}</div>
+    {/if}
     {#each widgets as widget (widget.id)}
       <section
         class="panel widget"
@@ -148,7 +152,7 @@
     display: grid;
     flex: 1;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: minmax(180px, auto);
+    grid-auto-rows: auto;
     grid-auto-flow: dense;
     gap: 18px;
     min-height: 0;
@@ -162,16 +166,16 @@
     grid-row: span 2;
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    justify-content: flex-start;
     width: 100%;
     max-width: 720px;
     min-width: 0;
-    min-height: 0;
     margin: 0 auto;
-    --deck-stack-height: 480px;
+    --deck-preview-max-h: max(180px, calc(min(840px, 100vh - 64px) - 440px));
   }
 
   .panel {
+    min-height: 180px;
     overflow: hidden;
     border: 0;
     border-radius: 16px;
@@ -185,7 +189,6 @@
     gap: 10px;
     padding: 16px;
     min-width: 0;
-    min-height: 0;
   }
 
   .widget-head {

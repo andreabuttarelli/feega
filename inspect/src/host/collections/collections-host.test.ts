@@ -55,6 +55,13 @@ describe('collectionsHost', () => {
     expect((await host().list())[0].entries).toEqual([]);
   });
 
+  it('refuses a Windows-style climb out of the collection', async () => {
+    const h = host();
+
+    expect(await h.answer({ op: EntryOp.Write, path: 'src/content/blog/..\\..\\..\\x.md', text: 'y' })).toMatchObject({ ok: false });
+    expect(await h.answer({ op: EntryOp.Read, path: 'C:\\secret\\x.md' })).toMatchObject({ ok: false });
+  });
+
   it('refuses a path outside every collection', async () => {
     await put('secret.md', 'x');
     const h = host();

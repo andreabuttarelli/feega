@@ -21,15 +21,21 @@ export type ShotWorld = { frames: ShotFrame[]; cards: ShotCard[]; arrows: ShotAr
 
 export type ShotPlan = { tiles: ShotTile[]; arrows: ShotArrow[]; x: number; y: number; width: number; height: number };
 
+export type TileTarget = Exclude<CanvasTarget, CanvasTarget.Board>;
+
+export type TileAsk = CanvasShotAsk & { target: TileTarget };
+
+export const isTileAsk = (ask: CanvasShotAsk): ask is TileAsk => ask.target !== CanvasTarget.Board;
+
 export type ShotDeps = { world: () => ShotWorld | null; draw: (plan: ShotPlan) => Promise<string | null> };
 
 const MARGIN = 48;
-const CLOSED: Record<CanvasTarget, string> = {
+const CLOSED: Record<TileTarget, string> = {
   [CanvasTarget.Flows]: 'The Flows map is not open. Open Flows in Feega first.',
   [CanvasTarget.Page]: 'No page is open in the editor canvas. Open a page in Feega first.'
 };
 
-const OPEN_ON_OTHER: Record<CanvasTarget, (world: ShotWorld) => boolean> = {
+const OPEN_ON_OTHER: Record<TileTarget, (world: ShotWorld) => boolean> = {
   [CanvasTarget.Flows]: (world) => world.focusedRoute === null,
   [CanvasTarget.Page]: (world) => world.focusedRoute !== null
 };
@@ -54,7 +60,7 @@ function planOf(tiles: ShotTile[], arrows: ShotArrow[]): ShotPlan {
   return { tiles, arrows: arrows.filter((arrow) => arrow.between.every((key) => shown.has(key))), x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export function shotPlanOf(world: ShotWorld, ask: CanvasShotAsk): ShotPlan | string {
+export function shotPlanOf(world: ShotWorld, ask: TileAsk): ShotPlan | string {
   if (!OPEN_ON_OTHER[ask.target](world)) {
     return CLOSED[ask.target];
   }
@@ -67,7 +73,7 @@ export function shotPlanOf(world: ShotWorld, ask: CanvasShotAsk): ShotPlan | str
   return planOf(tiles, world.arrows);
 }
 
-export async function canvasShotOf({ world, draw }: ShotDeps, ask: CanvasShotAsk): Promise<CanvasShotReply> {
+export async function canvasShotOf({ world, draw }: ShotDeps, ask: TileAsk): Promise<CanvasShotReply> {
   const now = world();
   const plan = now ? shotPlanOf(now, ask) : CLOSED[ask.target];
   if (typeof plan === 'string') {

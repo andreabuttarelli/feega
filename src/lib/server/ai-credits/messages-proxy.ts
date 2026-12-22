@@ -1,33 +1,41 @@
-import type { Ledger } from './ledger';
-import { creditsFor, priceOf } from './model-prices';
+import { CHARS_PER_INPUT_TOKEN, LIMITS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } from './abuse-policy';
+import { Reserve, type Ledger } from './ledger';
+import { creditsOfMillicredits, isSold, millicreditsFor, type TokenUsage } from './model-prices';
 import { metered, type Metered } from './usage-meter';
 
 export type ProxyDeps = {
-  ledger: Pick<Ledger, 'balance' | 'debit'>;
+  ledger: Omit<Ledger, 'balance' | 'closeStale' | 'grantCheckout'>;
   send: typeof fetch;
   upstream: { url: string; key: string };
   newId: () => string;
   buyUrl: string;
+  user: string | null;
+  wait: (ms: number) => Promise<unknown>;
 };
 
 enum Failure {
   InvalidRequest = 'invalid_request_error',
   InsufficientCredits = 'insufficient_credits',
+  RateLimit = 'rate_limit_error',
   Unavailable = 'api_error'
 }
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_PAYMENT_REQUIRED = 402;
+const HTTP_TOO_MANY = 429;
+const HTTP_BAD_GATEWAY = 502;
 const HTTP_UNAVAILABLE = 503;
 const DEFAULT_API_VERSION = '2023-06-01';
 const MESSAGES_PATH = '/v1/messages';
+const COUNT_PATH = '/v1/messages/count_tokens';
 const FORWARDED = ['anthropic-version', 'anthropic-beta', 'content-type'];
-const KEY_HEADERS = ['idempotency-key', 'x-request-id'];
+const SETTLE_BACKOFF_MS = [0, 200, 1000];
+const RETRY_AFTER_SECONDS: Partial<Record<Reserve, number>> = { [Reserve.OrgMinute]: 60, [Reserve.UserMinute]: 60, [Reserve.OrgDay]: 3600, [Reserve.UserDay]: 3600 };
 
-const failure = (status: number, type: Failure, message: string, extra: Record<string, unknown> = {}): Response =>
-  Response.json({ type: 'error', error: { type, message, ...extra } }, { status });
+type Body = { model?: string; max_tokens?: number };
 
-const requestIdOf = (request: Request, newId: () => string): string => KEY_HEADERS.map((name) => request.headers.get(name)).find(Boolean) ?? newId();
+const failure = (status: number, type: Failure, message: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}): Response =>
+  Response.json({ type: 'error', error: { type, message, ...extra } }, { status, headers });
 
 const headersFor = (request: Request, key: string): Headers => {
   const headers = new Headers();
@@ -45,29 +53,7 @@ const headersFor = (request: Request, key: string): Headers => {
   return headers;
 };
 
-export async function forwardMessages(request: Request, orgId: string, deps: ProxyDeps): Promise<Response> {
-  const raw = await request.text();
-  const body = bodyOf(raw);
-  if (!body?.model) {
-    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, 'Send a JSON body with a model.');
-  }
-  if (!priceOf(body.model)) {
-    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, `Feega credits do not cover the model ${body.model}.`);
-  }
-  if (!deps.upstream.key) {
-    return failure(HTTP_UNAVAILABLE, Failure.Unavailable, 'Feega models are not available right now.');
-  }
-  if ((await deps.ledger.balance(orgId)) <= 0) {
-    return failure(HTTP_PAYMENT_REQUIRED, Failure.InsufficientCredits, `Out of Feega credits. Buy more at ${deps.buyUrl}`, { buy_url: deps.buyUrl });
-  }
-
-  const requestId = requestIdOf(request, deps.newId);
-  const reply = await deps.send(`${deps.upstream.url}${MESSAGES_PATH}`, { method: 'POST', headers: headersFor(request, deps.upstream.key), body: raw });
-
-  return metered(reply, (seen) => charge(deps.ledger, orgId, requestId, seen));
-}
-
-const bodyOf = (raw: string): { model?: string } | null => {
+const bodyOf = (raw: string): Body | null => {
   try {
     return JSON.parse(raw);
   } catch {
@@ -75,15 +61,111 @@ const bodyOf = (raw: string): { model?: string } | null => {
   }
 };
 
-async function charge(ledger: ProxyDeps['ledger'], orgId: string, requestId: string, seen: Metered): Promise<void> {
-  const credits = creditsFor(seen.model, seen.usage);
-  if (!credits) {
-    return;
+const unavailable = () => failure(HTTP_UNAVAILABLE, Failure.Unavailable, 'Feega models are not available right now.');
+
+const unsold = (model: string) => failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, `Feega credits do not cover the model ${model}.`);
+
+const worstCaseCredits = (model: string, raw: string, maxTokens: number): number => {
+  const input = Math.min(MAX_INPUT_TOKENS, Math.ceil(raw.length / CHARS_PER_INPUT_TOKEN));
+  const usage: TokenUsage = { input, output: maxTokens, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
+
+  return Math.max(1, creditsOfMillicredits(millicreditsFor(model, usage) ?? 0));
+};
+
+const refusal = (outcome: Reserve, deps: ProxyDeps): Response => {
+  const retryAfter = RETRY_AFTER_SECONDS[outcome];
+  if (retryAfter) {
+    return failure(HTTP_TOO_MANY, Failure.RateLimit, 'Too many Feega requests. Try again shortly.', {}, { 'retry-after': String(retryAfter) });
   }
 
-  try {
-    await ledger.debit(orgId, credits, requestId);
-  } catch (error) {
-    console.error('[ai-credits] debit failed', orgId, requestId, error);
+  return failure(HTTP_PAYMENT_REQUIRED, Failure.InsufficientCredits, `Out of Feega credits. Buy more at ${deps.buyUrl}`, { buy_url: deps.buyUrl });
+};
+
+export async function forwardMessages(request: Request, orgId: string, deps: ProxyDeps): Promise<Response> {
+  const raw = await request.text();
+  const body = bodyOf(raw);
+  if (!body?.model) {
+    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, 'Send a JSON body with a model.');
   }
+  if (!isSold(body.model)) {
+    return unsold(body.model);
+  }
+  const maxTokens = body.max_tokens;
+  if (!Number.isInteger(maxTokens) || (maxTokens as number) < 1 || (maxTokens as number) > MAX_OUTPUT_TOKENS) {
+    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, `Send max_tokens between 1 and ${MAX_OUTPUT_TOKENS}.`);
+  }
+  if (!deps.upstream.key) {
+    return unavailable();
+  }
+
+  const requestId = deps.newId();
+  const outcome = await deps.ledger.reserve({ orgId, userId: deps.user, requestId, model: body.model, credits: worstCaseCredits(body.model, raw, maxTokens as number), limits: LIMITS });
+  if (outcome !== Reserve.Ok) {
+    return refusal(outcome, deps);
+  }
+
+  const marked = deps.ledger.markForwarded(requestId).catch((error) => console.error('[ai-credits] mark forwarded failed', requestId, error));
+  const reply = await send(deps, `${deps.upstream.url}${MESSAGES_PATH}`, request, raw).catch(() => null);
+  await marked;
+  if (!reply) {
+    await release(deps, requestId);
+
+    return failure(HTTP_BAD_GATEWAY, Failure.Unavailable, 'Could not reach the model provider.');
+  }
+  if (!reply.ok) {
+    await release(deps, requestId);
+
+    return reply;
+  }
+
+  const price = (seen: Metered) => millicreditsFor(seen.model, seen.usage) ?? millicreditsFor(body.model!, seen.usage) ?? 0;
+
+  return metered(reply, {
+    done: (seen) => settle(deps, requestId, price(seen)),
+    cut: (seen) => (seen ? settle(deps, requestId, price(seen)) : release(deps, requestId))
+  });
+}
+
+export async function forwardCountTokens(request: Request, deps: ProxyDeps): Promise<Response> {
+  const raw = await request.text();
+  const body = bodyOf(raw);
+  if (!body?.model) {
+    return failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, 'Send a JSON body with a model.');
+  }
+  if (!isSold(body.model)) {
+    return unsold(body.model);
+  }
+  if (!deps.upstream.key) {
+    return unavailable();
+  }
+
+  const reply = await send(deps, `${deps.upstream.url}${COUNT_PATH}`, request, raw).catch(() => null);
+
+  return reply ?? failure(HTTP_BAD_GATEWAY, Failure.Unavailable, 'Could not reach the model provider.');
+}
+
+const send = (deps: ProxyDeps, url: string, request: Request, raw: string): Promise<Response> => deps.send(url, { method: 'POST', headers: headersFor(request, deps.upstream.key), body: raw });
+
+async function release(deps: ProxyDeps, requestId: string): Promise<void> {
+  try {
+    await deps.ledger.release(requestId);
+  } catch (error) {
+    console.error('[ai-credits] release failed', requestId, error);
+  }
+}
+
+async function settle(deps: ProxyDeps, requestId: string, millicredits: number): Promise<void> {
+  let last: unknown;
+  for (const delay of SETTLE_BACKOFF_MS) {
+    await deps.wait(delay);
+    try {
+      await deps.ledger.settle(requestId, millicredits);
+
+      return;
+    } catch (error) {
+      last = error;
+    }
+  }
+
+  console.error('[ai-credits] settle failed, left for the hourly reconcile', requestId, last);
 }

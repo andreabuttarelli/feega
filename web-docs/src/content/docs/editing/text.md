@@ -9,9 +9,11 @@ sidebar:
 
 Double-click a selected text element and type. The change is written to the markup in your source.
 
-Feega writes text that lives in markup. Text that comes from data, a prop or a constant is refused with a message that points at the line, so you can change it where it is defined.
+Feega writes text that lives in markup. Text that comes from data or a computed expression is refused with a message that points at the line, so you can change it where it is defined.
 
 Text passed to a component as children, such as `<CardTitle>Total Revenue</CardTitle>` rendered by a shadcn-style `CardTitle`, is written where you typed it: in the page that uses the component, not in the component file. If the same text is written in more than one place, Feega lists the places and asks you to edit one of them.
+
+Text a component receives as a prop, such as `<h2>{title}</h2>` rendered from `<Head title="an IDE focused" />`, is written where the prop is passed: the string at the usage, or the constant or object field it points to in that file. Svelte, React, Vue and Astro are covered.
 
 ### Text behind a function
 
@@ -32,7 +34,7 @@ When the text is a message lookup, such as `t('home.title')`, `$_('home.title')`
 
 A message with placeholders such as `{name}` is edited from the Translation field in the right bar, and the placeholders have to stay. Next to computed text, only the translated part changes.
 
-Text that comes from a variable, a prop or a loop is refused with the expression and the line, for example "This text comes from `{subtitle}`: edit it in src/Hero.svelte:5".
+Text that comes from a computed expression or data is refused with the expression and the line, for example "This text comes from `{subtitle}`: edit it in src/Hero.svelte:5".
 
 ## Typography
 

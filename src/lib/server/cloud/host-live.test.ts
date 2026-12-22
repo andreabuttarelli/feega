@@ -7,7 +7,7 @@ vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
 import { AdminOp, type AdminCommand } from '../../../../packages/share-protocol/src/admin';
 import { fakeDb } from './testing/fake-db';
 import { Audience, TokenCheck, verifyToken } from './token';
-import { dropMember, lowerMember, revokeHost } from './host-live';
+import { dropMember, lowerMember, revokeHost, revokeStaleHosts } from './host-live';
 
 const ORG = 'org-1';
 const SECRET = 'relay-secret';
@@ -96,5 +96,27 @@ describe('revokeHost', () => {
     await revokeHost(db, { id: 'abcdefghij', org_id: ORG });
 
     expect(db.tables.hosts[0].revoked_at).toBeTruthy();
+  });
+});
+
+describe('revokeStaleHosts', () => {
+  const NOW = new Date('2026-12-20T12:00:00Z');
+  const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
+
+  it('revokes hosts unseen for 30 days and closes their relay room', async () => {
+    const db = fakeDb({
+      hosts: [
+        { id: 'abcdefghij', org_id: ORG, owner_user_id: 'o', last_seen_at: ago(31), created_at: ago(90), revoked_at: null },
+        { id: 'bcdefghijk', org_id: ORG, owner_user_id: 'o', last_seen_at: ago(29), created_at: ago(90), revoked_at: null },
+        { id: 'cdefghijkl', org_id: ORG, owner_user_id: 'o', last_seen_at: null, created_at: ago(40), revoked_at: null },
+        { id: 'defghijklm', org_id: ORG, owner_user_id: 'o', last_seen_at: ago(60), created_at: ago(90), revoked_at: ago(5) }
+      ]
+    });
+
+    const revoked = await revokeStaleHosts(db, NOW);
+
+    expect(revoked.sort()).toEqual(['abcdefghij', 'cdefghijkl']);
+    expect(db.tables.hosts.map((host) => host.revoked_at !== null)).toEqual([true, false, true, true]);
+    expect(sent.map((call) => call.command.op)).toEqual([AdminOp.Revoke, AdminOp.Revoke]);
   });
 });

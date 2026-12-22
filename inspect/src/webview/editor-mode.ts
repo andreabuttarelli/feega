@@ -5,13 +5,14 @@ export enum EditorMode {
   Design = 'design',
   Flows = 'flows',
   DesignSystem = 'design-system',
+  Data = 'data',
   Cms = 'cms',
   Changes = 'changes'
 }
 
 export const DEFAULT_EDITOR_MODE = EditorMode.Flows;
 
-const SAVED_AS: Record<string, EditorMode> = { content: EditorMode.Cms, data: EditorMode.Cms };
+const SAVED_AS: Record<string, EditorMode> = { content: EditorMode.Cms };
 
 export const editorModeOf = (saved: string | undefined): EditorMode => (saved !== undefined && Object.hasOwn(SAVED_AS, saved) ? SAVED_AS[saved] : Object.values(EditorMode).find((m) => m === saved) ?? DEFAULT_EDITOR_MODE);
 
@@ -19,6 +20,7 @@ export enum SwitchMode {
   Design = 'design',
   Flows = 'flows',
   DesignSystem = 'design-system',
+  Data = 'data',
   Cms = 'cms',
   Changes = 'changes'
 }
@@ -27,6 +29,7 @@ export enum RailIcon {
   Design = 'design',
   Flows = 'flows',
   DesignSystem = 'design-system',
+  Data = 'data',
   Cms = 'cms',
   Changes = 'changes'
 }
@@ -34,6 +37,8 @@ export enum RailIcon {
 export enum LeftPanel {
   Editor = 'editor',
   Collections = 'collections',
+  Tables = 'tables',
+  Boards = 'boards',
   Changes = 'changes',
   None = 'none'
 }
@@ -47,6 +52,7 @@ export enum RightPanel {
 export enum Centre {
   Page = 'page',
   Cms = 'cms',
+  Data = 'data',
   DesignSystem = 'design-system'
 }
 
@@ -70,12 +76,15 @@ export enum TopBar {
   Git = 'git'
 }
 
-type ModeSpec = { topBar: TopBar; where: WhereField[]; label: string; icon: RailIcon; lands: ViewKind; left: LeftPanel; centre: Centre; view: ViewRole; right: RightPanel; rightAside: boolean; tabs: Tab[]; shortcut?: string; released: boolean };
+type ModeSpec = { topBar: TopBar; where: WhereField[]; label: string; icon: RailIcon; lands: ViewKind; left: LeftPanel; centre: Centre; view: ViewRole; right: RightPanel; rightAside: boolean; tabs: Tab[]; shortcut?: string; tip?: string; released: boolean };
+
+export const tipOf = (mode: SwitchMode): string => MODES[mode].tip ?? MODES[mode].label;
 
 export const MODES: Record<SwitchMode, ModeSpec> = {
   [SwitchMode.Design]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Design', icon: RailIcon.Design, lands: ViewKind.PagesCanvas, left: LeftPanel.Editor, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], released: true },
-  [SwitchMode.Flows]: { topBar: TopBar.Full, where: [WhereField.Frame, WhereField.Device], label: 'Flows', icon: RailIcon.Flows, lands: ViewKind.PagesCanvas, left: LeftPanel.None, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.None, rightAside: true, tabs: [], shortcut: 'G', released: true },
+  [SwitchMode.Flows]: { topBar: TopBar.Full, where: [WhereField.Frame, WhereField.Device], label: 'Flows', icon: RailIcon.Flows, lands: ViewKind.PagesCanvas, left: LeftPanel.Boards, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], shortcut: 'G', tip: 'Flows and boards', released: true },
   [SwitchMode.DesignSystem]: { topBar: TopBar.Git, where: [], label: 'Design system', icon: RailIcon.DesignSystem, lands: ViewKind.Editor, left: LeftPanel.None, centre: Centre.DesignSystem, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], released: true },
+  [SwitchMode.Data]: { topBar: TopBar.Git, where: [WhereField.Collection], label: 'Data', icon: RailIcon.Data, lands: ViewKind.Editor, left: LeftPanel.Tables, centre: Centre.Data, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], released: true },
   [SwitchMode.Cms]: { topBar: TopBar.Full, where: [WhereField.Collection, WhereField.Entry], label: 'CMS', icon: RailIcon.Cms, lands: ViewKind.Editor, left: LeftPanel.Collections, centre: Centre.Cms, view: ViewRole.Preview, right: RightPanel.Preview, rightAside: false, tabs: [], released: false },
   [SwitchMode.Changes]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Changes', icon: RailIcon.Changes, lands: ViewKind.Editor, left: LeftPanel.Changes, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], released: false }
 };
@@ -84,11 +93,11 @@ export const SWITCH_LABEL: Record<SwitchMode, string> = Object.fromEntries(Objec
 
 export const SWITCH_SHOWN: SwitchMode[] = Object.values(SwitchMode).filter((mode) => MODES[mode].released);
 
-const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.DesignSystem]: SwitchMode.DesignSystem, [EditorMode.Flows]: SwitchMode.Flows, [EditorMode.Cms]: SwitchMode.Cms, [EditorMode.Changes]: SwitchMode.Changes };
+const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.DesignSystem]: SwitchMode.DesignSystem, [EditorMode.Flows]: SwitchMode.Flows, [EditorMode.Data]: SwitchMode.Data, [EditorMode.Cms]: SwitchMode.Cms, [EditorMode.Changes]: SwitchMode.Changes };
 
 export const switchOf = (mode: EditorMode): SwitchMode => SWITCH_OF[mode];
 
-export const EDITOR_OF: Record<SwitchMode, EditorMode> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.DesignSystem]: EditorMode.DesignSystem, [SwitchMode.Flows]: EditorMode.Flows, [SwitchMode.Cms]: EditorMode.Cms, [SwitchMode.Changes]: EditorMode.Changes };
+export const EDITOR_OF: Record<SwitchMode, EditorMode> = { [SwitchMode.Design]: EditorMode.Design, [SwitchMode.DesignSystem]: EditorMode.DesignSystem, [SwitchMode.Flows]: EditorMode.Flows, [SwitchMode.Data]: EditorMode.Data, [SwitchMode.Cms]: EditorMode.Cms, [SwitchMode.Changes]: EditorMode.Changes };
 
 const MODE_AFTER_VIEW: Record<ViewKind, (mode: EditorMode, paged: boolean) => EditorMode> = {
   [ViewKind.Editor]: (mode) => (mode === EditorMode.Flows ? EditorMode.Design : mode),
@@ -96,6 +105,8 @@ const MODE_AFTER_VIEW: Record<ViewKind, (mode: EditorMode, paged: boolean) => Ed
   [ViewKind.ComponentsCanvas]: () => EditorMode.Design,
   [ViewKind.Focus]: () => EditorMode.Design
 };
+
+export const landingOfPick = (next: SwitchMode, paged: string | null, current: string): string | null => (next === SwitchMode.Design ? (paged ?? current) : null);
 
 export const modeAfterView = (view: ViewKind, mode: EditorMode, paged = false): EditorMode => MODE_AFTER_VIEW[view](mode, paged);
 

@@ -23,7 +23,7 @@ describe('panel content security policy', () => {
   });
 
   it('plays media from the local preview and from remote https origins', () => {
-    expect(directive('media-src')).toBe("media-src 'self' http://localhost:* http://127.0.0.1:* https:");
+    expect(directive('media-src')).toBe("media-src 'self' data: http://localhost:* http://127.0.0.1:* https:");
   });
 
   it('frames the pro previews and local apps, nothing else', () => {

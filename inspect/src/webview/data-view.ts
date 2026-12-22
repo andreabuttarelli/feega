@@ -84,16 +84,19 @@ export function bigNumber(result: DataResult): { value: string; caption: string 
 
 export type Point = { x: number; y: number; name: string; value: number };
 
-export function chartPoints(result: DataResult): { points: Point[]; ticks: { y: number; text: string }[]; floor: number; step: number } {
-  const { x = '', y = '' } = result.show;
-  const values = result.rows.map((row) => Number(row[y] ?? 0));
+export type Plot = { points: Point[]; ticks: { y: number; text: string }[]; floor: number; step: number };
+
+export const chartPoints = (result: DataResult): Plot => plotOf(result.rows, result.show.x ?? '', result.show.y ?? '');
+
+export function plotOf(rows: Row[], x: string, y: string): Plot {
+  const values = rows.map((row) => Number(row[y] ?? 0));
   const top = Math.max(1, ...values);
   const high = Math.ceil(top / Y_TICKS) * Y_TICKS;
   const span = CHART.w - CHART.left - CHART.right;
   const step = span / Math.max(1, values.length);
   const floor = CHART.h - CHART.bottom;
   const inner = floor - CHART.top;
-  const points = values.map((value, i) => ({ x: CHART.left + step * (i + 0.5), y: CHART.top + (1 - value / high) * inner, name: text(result.rows[i][x]), value }));
+  const points = values.map((value, i) => ({ x: CHART.left + step * (i + 0.5), y: CHART.top + (1 - value / high) * inner, name: text(rows[i][x]), value }));
   const ticks = Array.from({ length: Y_TICKS + 1 }, (_, i) => ({ y: CHART.top + (i / Y_TICKS) * inner, text: text(Math.round(high * (1 - i / Y_TICKS))) }));
 
   return { points, ticks, floor, step };

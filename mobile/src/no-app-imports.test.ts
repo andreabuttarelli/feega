@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const MOBILE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SOURCE_DIRS = ['src', 'app'];
+const RELATIVE_IMPORT = /from\s+['"](\.[^'"]*)['"]/g;
+
+function sourcesIn(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      return sourcesIn(full);
+    }
+
+    return /\.tsx?$/.test(entry.name) ? [full] : [];
+  });
+}
+
+describe('mobile boundary', () => {
+  it('imports nothing from outside mobile/', () => {
+    const escapes = SOURCE_DIRS.flatMap((dir) => sourcesIn(join(MOBILE_ROOT, dir))).flatMap((file) => {
+      const text = readFileSync(file, 'utf8');
+      const targets = [...text.matchAll(RELATIVE_IMPORT)].map((match) => resolve(dirname(file), match[1]));
+
+      return targets.filter((target) => !target.startsWith(MOBILE_ROOT)).map((target) => `${file} -> ${target}`);
+    });
+
+    expect(escapes).toEqual([]);
+  });
+});

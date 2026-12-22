@@ -20,21 +20,21 @@ export enum PeerKind {
 
 export type ConnectAction = { label: string; toolkit: string };
 
-export type PeerFrom = { slug: string; name: string; provider: string };
+export type PeerFrom = { slug: string; name: string; provider: string; chat?: string };
 
 export type Item =
-  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[] }
-  | { kind: ItemKind.Agent; text: string }
+  | { kind: ItemKind.User; text: string; context: string | null; images?: ImageRef[]; origin?: MessageOrigin; task?: TaskCard; connect?: ConnectAction[]; imported?: true }
+  | { kind: ItemKind.Agent; text: string; imported?: true }
   | { kind: ItemKind.Thought; text: string }
-  | { kind: ItemKind.Tool; tool: ToolView }
+  | { kind: ItemKind.Tool; tool: ToolView; imported?: true }
   | { kind: ItemKind.Plan; entries: PlanEntryView[] }
-  | { kind: ItemKind.Permission; id: string; tool: ToolView; options: OptionView[]; answer?: string }
+  | { kind: ItemKind.Permission; id: string; tool: ToolView; options: OptionView[]; reason?: string; answer?: string }
   | { kind: ItemKind.Error; text: string }
   | { kind: ItemKind.Note; text: string }
   | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string };
 
-const CANCELLED = 'cancelled';
-const STOPPED = 'Stopped';
+export const CANCELLED = 'cancelled';
+export const STOPPED = 'Stopped';
 
 const grown = (items: Item[], kind: ItemKind.Agent | ItemKind.Thought, text: string): Item[] => {
   const last = items.at(-1);
@@ -58,11 +58,13 @@ export const heard = (items: Item[], event: AgentEvent): Item[] => {
     case AgentEventKind.Plan:
       return replaced(items, (i) => i.kind === ItemKind.Plan, { kind: ItemKind.Plan, entries: event.entries });
     case AgentEventKind.Permission:
-      return [...items.filter((i) => !(i.kind === ItemKind.Tool && i.tool.id === event.tool.id)), { kind: ItemKind.Permission, id: event.id, tool: event.tool, options: event.options }];
+      return [...items.filter((i) => !(i.kind === ItemKind.Tool && i.tool.id === event.tool.id)), { kind: ItemKind.Permission, id: event.id, tool: event.tool, options: event.options, ...(event.reason && { reason: event.reason }) }];
     case AgentEventKind.Modes:
     case AgentEventKind.Config:
     case AgentEventKind.Usage:
       return items;
+    case AgentEventKind.Notice:
+      return [...items, { kind: ItemKind.Note, text: event.text }];
     case AgentEventKind.Failed: {
       const last = items.at(-1);
       if (last?.kind === ItemKind.Error && last.text === event.reason) {
@@ -76,4 +78,4 @@ export const heard = (items: Item[], event: AgentEvent): Item[] => {
   }
 };
 
-export const answered = (items: Item[], id: string, answer: string): Item[] => items.map((item) => (item.kind === ItemKind.Permission && item.id === id ? { ...item, answer } : item));
+export const answered = (items: Item[], id: string, _answer: string): Item[] => items.filter((item) => !(item.kind === ItemKind.Permission && item.id === id));

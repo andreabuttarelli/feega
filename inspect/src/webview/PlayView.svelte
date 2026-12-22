@@ -11,15 +11,23 @@
   import DeviceBar from './DeviceBar.svelte';
   import PageAddress from './PageAddress.svelte';
   import { portal } from './portal';
-  import { SIZES, Size, snapped } from './sizes';
+  import { Immersion, stageOf } from './device-stage';
+  import { Size, snapped } from './sizes';
   import { KEY } from '../messages';
+  import { pageView } from './flow-devices.svelte';
+  import AddToBoard from './AddToBoard.svelte';
+  import { captureView } from './board-capture';
+  import { stepOf } from './board-view';
+  import { originOfFrame } from './canvas-shot';
+  import { BRIDGE_READY, RECORD, STEP } from '../messages';
+  import type { ViewStep } from '../../../packages/boards/src/view';
 
   type Props = { src: string; title: string; size: Size; width: number; onexit: () => void };
 
   let { src, title, size, width: framed, onexit }: Props = $props();
 
   let device = $state(size);
-  let custom = $state<number | null>(SIZES[size].width === null && size !== Size.Full ? framed : null);
+  let custom = $state<number | null>(size === Size.Custom ? (pageView.custom ?? framed) : null);
   let address = $state(pathOf(src));
 
   $effect(() => {
@@ -36,6 +44,27 @@
     playNav.canBack = history.canBack();
     playNav.canForward = history.canForward();
   };
+
+  let startRoute = $state(pathOf(src));
+  let steps = $state<ViewStep[]>([]);
+  let root = $state<HTMLElement>();
+  const frameOf = () => root?.querySelector<HTMLIFrameElement>('[data-testid=play-frame]') ?? null;
+
+  function record() {
+    const frame = frameOf();
+    const origin = frame && originOfFrame(frame);
+    origin && frame.contentWindow?.postMessage({ type: RECORD, on: true }, origin);
+  }
+
+  function heard(event: MessageEvent) {
+    if (event.source !== frameOf()?.contentWindow) {
+      return;
+    }
+    event.data?.type === BRIDGE_READY && record();
+    event.data?.type === STEP && steps.push(stepOf(event.data.step));
+  }
+
+  const restart = (path: string) => ((startRoute = pathOf(path)), (steps = []));
 
   const MOVES: Record<PlayMove, (path: string) => string | null> = {
     [PlayMove.Back]: () => history.back(),
@@ -63,12 +92,12 @@
       return;
     }
     current = withPath(src, target);
+    restart(current);
     command.move === PlayMove.Reload && reloads++;
     publish();
   });
 
   let stage = $state({ w: 0, h: 0 });
-  let root = $state<HTMLElement>();
   let full = $state(false);
   let idle = $state(false);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -96,19 +125,21 @@
 
   const synced = () => !document.fullscreenElement && full && root && leaveFull();
   onDestroy(() => (clearTimeout(idleTimer), full && desktopShell?.immersive?.(false), document.fullscreenElement === root && void document.exitFullscreen().catch(() => undefined)));
-  const fixed = $derived(full ? null : device === Size.Custom ? custom : SIZES[device].width);
-  const width = $derived(fixed ?? stage.w);
-  const scale = $derived(fixed !== null && stage.w > 0 ? Math.min(1, stage.w / fixed) : 1);
-  const fit = $derived({ width: Math.round(width), height: Math.round(stage.h), scale });
+  const box = $derived(stageOf(device, custom, stage, full ? Immersion.On : Immersion.Off));
+  const width = $derived(box.width);
+  const scale = $derived(box.scale);
+  const fit = $derived(box.fit);
 
   function pickWidth(next: number) {
     custom = snapped(next);
     device = Size.Custom;
+    pageView.custom = custom;
+    pageView.device = device;
   }
 </script>
 
 <svelte:document onfullscreenchange={synced} />
-<svelte:window onmessage={(e) => full && e.data?.type === KEY && e.data.code === 'Escape' && leaveFull()} />
+<svelte:window onmessage={(e) => (heard(e), full && e.data?.type === KEY && e.data.code === 'Escape' && leaveFull())} />
 
 <div class="play" use:portal class:full bind:this={root} data-testid="play-view" data-full={full} onpointermove={() => full && wake()}>
   {#if !full}
@@ -119,7 +150,8 @@
       <form class="address" onsubmit={(e) => (e.preventDefault(), sendPlay(PlayMove.Go, address))}>
         <PageAddress bar={null} bind:address path={playNav.route} onopen={(path) => sendPlay(PlayMove.Go, path)} onadd={() => undefined} />
       </form>
-      <DeviceBar size={device} {fit} onsize={(next) => (device = next)} onwidth={pickWidth} />
+      <DeviceBar size={device} {fit} onsize={(next) => ((device = next), (pageView.device = next))} onwidth={pickWidth} />
+      <AddToBoard capture={() => captureView({ route: startRoute, device, custom, steps: [...steps], frame: frameOf() })} testid="play-add-to-board" />
       <button type="button" class="exit" data-testid="play-full" title="Full screen" onclick={enterFull}><Maximize size={14} strokeWidth={1.5} />Full screen</button>
       <button type="button" class="exit" data-testid="play-exit" title="Back to editing (Esc)" onclick={onexit}><X size={14} strokeWidth={1.5} />Back to edit</button>
     </header>

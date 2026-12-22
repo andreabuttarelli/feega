@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { installBridge } from './bridge.js';
 
 const SOURCE = 'components/Card.tsx:3:5';
@@ -44,6 +44,17 @@ describe('text edited in place', () => {
 
     expect(replies).toContainEqual({ type: 'feega:text:done', source: SOURCE, text: 'Typo', was: 'Title' });
     expect(h1.hasAttribute('contenteditable')).toBe(false);
+  });
+
+  it('the escape that ends an edit does not leave the view as well', () => {
+    const { win, send, h1 } = bridged();
+    const toParent = vi.spyOn(win, 'postMessage').mockImplementation(() => undefined);
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    h1.textContent = 'Typo';
+    key(win as unknown as Window, h1, 'Escape');
+
+    expect(toParent.mock.calls.filter(([data]) => (data as { type: string }).type === 'feega:key')).toEqual([]);
   });
 
   it('a double click on something without a source tells the panel no edit began', () => {
@@ -141,6 +152,24 @@ describe('text edited as a block', () => {
     expect(win.getSelection()!.toString()).toBe('Title');
   });
 
+  it('clears the selection when the edit ends by blur', () => {
+    const { win, send, h1 } = bridged();
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    h1.dispatchEvent(new win.FocusEvent('blur'));
+
+    expect(win.getSelection()!.toString()).toBe('');
+  });
+
+  it('clears the selection when the edit ends by enter', () => {
+    const { win, send, h1 } = bridged();
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'h1' });
+    key(win as unknown as Window, h1, 'Enter');
+
+    expect(win.getSelection()!.toString()).toBe('');
+  });
+
   it('keeps slash and backspace plain when the edit is not a block edit', () => {
     const { win, send, replies, h1 } = bridged();
     send({ type: 'feega:mode', mode: 'design' });
@@ -197,11 +226,27 @@ describe('enter in a block edit', () => {
 
 describe('preview settled after hot reload', () => {
   it('reports the styles the written class does not produce', () => {
+    vi.useFakeTimers();
     const { send, replies } = bridged();
     send({ type: 'feega:preview', source: SOURCE, style: { fontSize: '40px' } });
     send({ type: 'feega:preview:settle', source: SOURCE });
 
+    vi.advanceTimersByTime(5000);
+    vi.useRealTimers();
+
     expect(replies).toContainEqual({ type: 'feega:preview:settled', source: SOURCE, unapplied: ['font-size'] });
+  });
+
+  it('waits for a stylesheet that arrives after the save', () => {
+    vi.useFakeTimers();
+    const { win, send, replies } = bridged();
+    send({ type: 'feega:preview', source: SOURCE, style: { color: 'rgb(255, 0, 0)' } });
+    send({ type: 'feega:preview:settle', source: SOURCE });
+    win.document.head.insertAdjacentHTML('beforeend', '<style>h1 { color: rgb(255, 0, 0); }</style>');
+    vi.advanceTimersByTime(5000);
+    vi.useRealTimers();
+
+    expect(replies).toContainEqual({ type: 'feega:preview:settled', source: SOURCE, unapplied: [] });
   });
 });
 
@@ -225,7 +270,7 @@ describe('scrolling from the inspector', () => {
     send({ type: 'feega:scroll', dx: 0, dy: 120 });
 
     expect(scrolled).toEqual([120]);
-    expect(replies).toContainEqual({ type: 'feega:scrolled' });
+    expect(replies).toContainEqual({ type: 'feega:scrolled', y: 0 });
   });
 
   it('lands at once even when the page smooths its own scrolling', () => {
@@ -296,5 +341,76 @@ describe('a theme sent to the page', () => {
 
     send({ type: 'feega:theme', themes: [DARK], active: null });
     expect(win.document.documentElement.classList.contains('dark')).toBe(false);
+  });
+});
+
+describe('a double click on a container', () => {
+  const PAGE = `<body data-feega-src="app/Page.tsx:1:1"><main data-feega-src="app/Page.tsx:2:1"><h1 data-feega-src="app/Page.tsx:3:1">Pricing</h1><div data-feega-src="app/Page.tsx:4:1"><p data-feega-src="app/Page.tsx:5:1">Card</p></div></main></body>`;
+
+  function page() {
+    const win = new JSDOM(PAGE).window;
+    installBridge(win as unknown as Window);
+    const replies: Record<string, unknown>[] = [];
+    const parent = { postMessage: (data: Record<string, unknown>) => replies.push(data) };
+    const send = (data: Record<string, unknown>) => win.dispatchEvent(new win.MessageEvent('message', { data, source: parent as unknown as Window }));
+    const rect = (selector: string, r: { x: number; y: number; width: number; height: number }) => {
+      win.document.querySelector(selector)!.getBoundingClientRect = () => ({ ...r, left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height, toJSON() {} }) as DOMRect;
+    };
+    rect('h1', { x: 0, y: 0, width: 200, height: 40 });
+    rect('p', { x: 0, y: 200, width: 100, height: 20 });
+    rect('main', { x: 0, y: 0, width: 400, height: 400 });
+    send({ type: 'feega:mode', mode: 'design' });
+    return { win, send, replies, main: win.document.querySelector('main')!, h1: win.document.querySelector('h1')! };
+  }
+
+  it('a container is never made editable', () => {
+    const { send, replies, main } = page();
+    send({ type: 'feega:text:edit', selector: 'main' });
+
+    expect(main.hasAttribute('contenteditable')).toBe(false);
+    expect(replies).toContainEqual({ type: 'feega:text:cancel' });
+  });
+
+  it('goes to the text nearest the pointer within a small distance', () => {
+    const { send, h1, main } = page();
+    send({ type: 'feega:text:edit', selector: 'main', x: 100, y: 55 });
+
+    expect(h1.getAttribute('contenteditable')).toBe('plaintext-only');
+    expect(main.hasAttribute('contenteditable')).toBe(false);
+  });
+
+  it('far from any text it only cancels', () => {
+    const { send, replies, h1 } = page();
+    send({ type: 'feega:text:edit', selector: 'main', x: 350, y: 380 });
+
+    expect(h1.hasAttribute('contenteditable')).toBe(false);
+    expect(replies).toContainEqual({ type: 'feega:text:cancel' });
+  });
+
+  it('text with inline marks stays editable', () => {
+    const win = new JSDOM(`<body><h1 data-feega-src="a.tsx:1:1">Build <em>fast</em> <a href="#">now</a></h1></body>`).window;
+    installBridge(win as unknown as Window);
+    win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'feega:mode', mode: 'design' }, source: win as unknown as Window }));
+    win.dispatchEvent(new win.MessageEvent('message', { data: { type: 'feega:text:edit', selector: 'h1' }, source: win as unknown as Window }));
+
+    expect(win.document.querySelector('h1')!.getAttribute('contenteditable')).toBe('plaintext-only');
+  });
+});
+
+describe('a refused text on one of several instances of a source', () => {
+  it('goes back in the instance that was typed in, not the first one', () => {
+    const win = new JSDOM(`<body><button data-feega-src="Switch.svelte:15:3">EUR</button><button data-feega-src="Switch.svelte:15:3">USD</button></body>`).window;
+    installBridge(win as unknown as Window);
+    const parent = { postMessage: () => undefined };
+    const send = (data: Record<string, unknown>) => win.dispatchEvent(new win.MessageEvent('message', { data, source: parent as unknown as Window }));
+    const [first, second] = [...win.document.querySelectorAll('button')];
+    send({ type: 'feega:mode', mode: 'design' });
+    send({ type: 'feega:text:edit', selector: 'button', index: 1 });
+    second.textContent = 'x';
+    key(win as unknown as Window, second, 'Escape');
+    send({ type: 'feega:text:restore', source: 'Switch.svelte:15:3' });
+
+    expect(first.textContent).toBe('EUR');
+    expect(second.textContent).toBe('USD');
   });
 });

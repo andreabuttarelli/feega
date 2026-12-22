@@ -229,7 +229,7 @@ describe('devProxy with an app behind a login', () => {
     const page = new URL(opened.url);
     const before = { cookie: 'theme=dark' };
     const shown = await fetch(page, { headers: before }).then((response) => response.text());
-    const poll = new URL(JSON.parse(shown.match(/const poll = (".*?");/)?.[1] ?? '""'), page);
+    const poll = new URL(pollPath(shown), page);
     const unchanged = await fetch(poll, { headers: before });
     const changed = await fetch(poll, { headers: { cookie: 'theme=dark; sid=ok' } });
 
@@ -251,7 +251,7 @@ describe('devProxy with an app behind a login', () => {
     const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
     const page = new URL(JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null').url);
     const shown = await fetch(page, { headers: { cookie: pile } }).then((response) => response.text());
-    const poll = new URL(JSON.parse(shown.match(/const poll = (".*?");/)?.[1] ?? '""'), page);
+    const poll = new URL(pollPath(shown), page);
     await fetch(poll, { headers: { cookie: `${pile}; sid=ok` } });
 
     expect(await fetch(`${preview}/`).then((response) => response.text())).toContain('sid=ok');
@@ -266,7 +266,7 @@ describe('devProxy with an app behind a login', () => {
     const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
     const page = new URL(JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null').url);
     const shown = await fetch(page, { headers: { cookie: 'theme=dark' } }).then((response) => response.text());
-    const poll = new URL(JSON.parse(shown.match(/const poll = (".*?");/)?.[1] ?? '""'), page);
+    const poll = new URL(pollPath(shown), page);
     await fetch(poll, { headers: { cookie: 'theme=dark; verifier=1' } });
     await fetch(poll, { headers: { cookie: 'theme=dark; verifier=1; sid=ok' } });
 
@@ -282,7 +282,7 @@ describe('devProxy with an app behind a login', () => {
     const leave = await fetch(`${preview}/auth`, { ...noFollow, headers: document });
     const page = new URL(JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null').url);
     const shown = await fetch(page, { headers: { cookie: 'theme=dark; signed_in=1' } }).then((response) => response.text());
-    const poll = new URL(JSON.parse(shown.match(/const poll = (".*?");/)?.[1] ?? '""'), page);
+    const poll = new URL(pollPath(shown), page);
     const signedOut = await fetch(poll, { headers: { cookie: 'theme=dark' } });
     const signedIn = await fetch(poll, { headers: { cookie: 'theme=dark; sid=ok' } });
 
@@ -300,7 +300,7 @@ describe('devProxy with an app behind a login', () => {
     const page = new URL(JSON.parse((await leave.text()).match(/postMessage\((\{.*?\})/)?.[1] ?? 'null').url);
     const first = await fetch(page, { headers: { cookie: 'theme=dark' } }).then((response) => response.text());
     const second = await fetch(page, { headers: { cookie: 'other=profile' } }).then((response) => response.text());
-    const pollOf = (html: string) => new URL(html.match(/const poll = (".*?");/)?.[1] ? JSON.parse(html.match(/const poll = (".*?");/)![1]) : '', page);
+    const pollOf = (html: string) => new URL(pollPath(html), page);
     const firstPoll = await fetch(pollOf(first), { headers: { cookie: 'theme=dark' } });
     const secondPoll = await fetch(pollOf(second), { headers: { cookie: 'other=profile' } });
 
@@ -330,6 +330,10 @@ describe('devProxy with an app behind a login', () => {
 
 function cookiesIn(header: string) {
   return header.split('; ').map((pair) => ({ name: pair.split('=')[0], value: pair.slice(pair.indexOf('=') + 1), path: '/' }));
+}
+
+function pollPath(html: string): string {
+  return html.match(/data-poll="(.*?)"/)?.[1] ?? '';
 }
 
 function startOf(url: string): string {

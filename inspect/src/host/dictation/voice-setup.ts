@@ -1,10 +1,12 @@
 import { join } from 'node:path';
-import { DictationState, ToView, type ViewMessage } from '../../messages';
+import { DictationState, ToView, type ViewMessage, type VoiceDownload } from '../../messages';
 import { findCli, findModel, modelDirOf, type WhisperPort } from './whisper';
 
 export type VoiceModel = { url: string; file: string; bytes: number; sha256: string };
 
 export type Fetched = { bytes: number; sha256: string };
+
+export type EngineSource = { what: string; bytes: number };
 
 export type SetupPort = {
   platform: NodeJS.Platform;
@@ -17,7 +19,8 @@ export type SetupPort = {
   download: (url: string, to: string, onBytes: (received: number) => void) => Promise<Fetched>;
   place: (from: string, to: string) => Promise<unknown>;
   post: (message: ViewMessage) => void;
-  autoSetup: boolean;
+  engineSource: EngineSource;
+  offer: (downloads: VoiceDownload[]) => void;
   lock: { take: () => Promise<boolean>; release: () => Promise<void> };
 };
 
@@ -124,6 +127,16 @@ export function voiceSetup(port: SetupPort) {
     return true;
   }
 
+  async function missing(): Promise<VoiceDownload[]> {
+    const [engine, model] = await Promise.all([engineReady(), findModel(port.whisper)]);
+    const fallback = port.platform === 'darwin' ? ` (or Homebrew ${FORMULA} if npm fails)` : '';
+
+    return [
+      ...(engine ? [] : [{ what: 'Voice engine', source: `${port.engineSource.what}${fallback}`, bytes: port.engineSource.bytes }]),
+      ...(model ? [] : [{ what: 'Whisper model', source: new URL(port.model.url).host, bytes: port.model.bytes }])
+    ];
+  }
+
   async function run() {
     if (!(await engineReady()) && !(await installEngine())) {
       return;
@@ -161,23 +174,23 @@ export function voiceSetup(port: SetupPort) {
   return {
     readiness: async () => (running ? DictationState.SettingUp : stateNow()),
 
-    async auto(): Promise<void> {
-      if (!port.autoSetup || (await stateNow()) !== DictationState.NeedsSetup) {
-        return;
-      }
-      await launch(SetupMode.Quiet);
-    },
-
     async ready(): Promise<boolean> {
       const state = await stateNow();
       if (state === DictationState.Ready) {
         return true;
       }
-      if (state === DictationState.NeedsSetup) {
-        await launch(SetupMode.Loud);
+      if (state !== DictationState.NeedsSetup) {
+        return false;
       }
+      if (running) {
+        await launch(SetupMode.Loud);
+        return false;
+      }
+      port.offer(await missing());
 
       return false;
-    }
+    },
+
+    accept: () => launch(SetupMode.Loud)
   };
 }

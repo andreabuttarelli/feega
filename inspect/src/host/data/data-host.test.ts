@@ -27,7 +27,7 @@ function rig(root: string, rows: Record<string, unknown>[] = [{ id: 1, published
   const queries: { sql: string; mode: ViewMode; params: unknown[] }[] = [];
   const pg: PgPort = { run: async (_u, sql, params, mode) => (queries.push({ sql, mode, params }), { rows, count: 1 }) };
   const http: HttpPort = async () => ({ status: 200, text: '[{"n":1}]' });
-  const host = dataHost({ root: () => root, fence: () => root, appUrl: () => 'http://localhost:5199', post: (m) => void posted.push(m), pg, http, writes: async () => decision });
+  const host = dataHost({ root: () => root, fence: () => root, appUrl: () => 'http://localhost:5199', post: (m) => void posted.push(m), pg, http, writes: async () => decision, collections: async () => [] });
   const send = (m: HostMessage, asking?: Audience) => host.handle(m as never, asking);
 
   return { host, send, posted, queries };

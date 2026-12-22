@@ -6,6 +6,8 @@ const CASES: [string, AgentErrorClass][] = [
   ['command not found: codex', AgentErrorClass.NotInstalled],
   ['Claude Code is not installed. Install it', AgentErrorClass.NotInstalled],
   ['Please run /login', AgentErrorClass.NotLoggedIn],
+  ['API Error: 402 {"error":{"type":"insufficient_credits","message":"Out of Feega credits. Buy more at https://oh.feega.app/app/settings/billing"}}', AgentErrorClass.OutOfCredits],
+  ['Out of Feega credits', AgentErrorClass.OutOfCredits],
   ['Claude Code is not signed in. Run `claude`', AgentErrorClass.NotLoggedIn],
   ['Not authenticated. Run codex login', AgentErrorClass.NotLoggedIn],
   ['Request failed with status 401 Unauthorized', AgentErrorClass.NotLoggedIn],
@@ -67,6 +69,10 @@ describe('agentErrorText', () => {
 
   it('names the exit code of a crashed agent that said nothing', () => {
     expect(agentErrorText(AgentErrorClass.Crashed, 'the agent exited (1)', agent)).toBe('Claude Code exited with code 1.');
+  });
+
+  it('tells the user to buy credits, never to sign in again, when Feega is out of credits', () => {
+    expect(agentErrorText(AgentErrorClass.OutOfCredits, 'Out of Feega credits', agent)).toBe('Out of Feega credits. Buy more to continue. Your message is kept.');
   });
 
   it('keeps the original reason for every other class', () => {

@@ -1,5 +1,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { env } from '$env/dynamic/private';
+import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
 import { openOrg } from '$lib/server/cli-auth';
 import { orgCreditBalance } from '$lib/server/credits';
 import { appOrigin } from '$lib/server/app-url';
@@ -14,5 +16,5 @@ export const GET: RequestHandler = async ({ request, url }) => {
 
   const balance = await orgCreditBalance(call.supabase, call.orgId);
 
-  return json({ balance, packs: TOP_UPS, currency: PLAN_CURRENCY, buyUrl: `${appOrigin(url)}${BILLING_PATH}` });
+  return json({ balance, packs: TOP_UPS, currency: PLAN_CURRENCY, buyUrl: `${appOrigin(url)}${BILLING_PATH}`, enabled: aiOffered(env) });
 };

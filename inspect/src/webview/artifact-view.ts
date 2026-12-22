@@ -1,0 +1,62 @@
+import { FileKind } from '../file-kind';
+import type { ArtifactBytes } from './file-refs.svelte';
+
+export enum Inline {
+  Thumb = 'thumb',
+  Player = 'player',
+  Frame = 'frame',
+  Reader = 'reader'
+}
+
+export enum Full {
+  Lightbox = 'lightbox',
+  Frame = 'frame',
+  Reader = 'reader',
+  Nothing = 'nothing'
+}
+
+export type ArtifactView = { inline: Inline; full: Full };
+
+export const ARTIFACT_VIEWS: Partial<Record<FileKind, ArtifactView>> = {
+  [FileKind.Image]: { inline: Inline.Thumb, full: Full.Lightbox },
+  [FileKind.Video]: { inline: Inline.Player, full: Full.Nothing },
+  [FileKind.Html]: { inline: Inline.Frame, full: Full.Frame },
+  [FileKind.Markdown]: { inline: Inline.Reader, full: Full.Reader }
+};
+
+export type ArtifactCard = { key: string; kind: FileKind; name: string; path: string | null; bytes: ArtifactBytes | null | undefined };
+
+export const FRAME_WIDTH_PX = 1280;
+export const FRAME_ASPECT = '16 / 10';
+const PREVIEW_LINES = 6;
+const HEADING = /^#{1,6}\s+(.*)$/;
+const BASE64_DATA = 'data:';
+
+export const nameOf = (path: string): string => path.split('/').at(-1) ?? path;
+
+export const dataUrl = ({ mimeType, data }: ArtifactBytes): string => `${BASE64_DATA}${mimeType};base64,${data}`;
+
+export function textOf({ data }: ArtifactBytes): string {
+  const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+
+  return new TextDecoder().decode(bytes);
+}
+
+export function titleOf(text: string, fallback: string): string {
+  const heading = text.split('\n').map((line) => line.match(HEADING)?.[1]).find(Boolean);
+
+  return heading ?? fallback;
+}
+
+export function previewOf(text: string): string {
+  const lines = text.split('\n');
+  const body = lines.filter((line, at) => line.trim() && !(at === lines.findIndex((each) => HEADING.test(each)) && HEADING.test(line)));
+
+  return body.slice(0, PREVIEW_LINES).join('\n');
+}
+
+export const hasView = (kind: FileKind): boolean => kind in ARTIFACT_VIEWS;
+
+export const lightboxOf = (cards: ArtifactCard[]): ArtifactCard[] => cards.filter((card) => ARTIFACT_VIEWS[card.kind]?.full === Full.Lightbox && card.bytes);
+
+export const stepped = (at: number, by: number, count: number): number => (at + by + count) % count;

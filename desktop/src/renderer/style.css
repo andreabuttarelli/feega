@@ -1,5 +1,5 @@
 :root {
-  --app: #121212;
+  --app: #0e0e0e;
   --card: var(--sx-grey-1);
   --card-hover: #272727;
   --surface: var(--app);
@@ -42,7 +42,7 @@ html {
 }
 
 html[data-platform='darwin'] {
-  --surface: rgb(18 18 18 / 0.55);
+  --surface: rgb(14 14 14 / 0.55);
   --card: rgb(31 31 31 / 0.6);
   --card-hover: rgb(40 40 40 / 0.7);
 }
@@ -75,6 +75,10 @@ svg {
 }
 
 #bar {
+  --bar-ink: rgb(255 255 255 / 0.55);
+  --bar-ink-active: rgb(255 255 255 / 0.72);
+  --bar-ink-hover: rgb(255 255 255 / 0.85);
+  --bar-ring: rgb(255 255 255 / 0.06);
   display: flex;
   align-items: center;
   min-width: 0;
@@ -101,23 +105,23 @@ html[data-platform='linux'] #bar {
   -webkit-app-region: drag;
 }
 
-.home,
-.market,
-.add {
+#bar .home,
+#bar .market,
+#bar .add {
   display: grid;
   flex: none;
   place-items: center;
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  color: var(--sx-ink-3);
+  color: var(--bar-ink);
 }
 
-.home:hover,
-.market:hover,
-.add:hover {
+#bar .home:hover,
+#bar .market:hover,
+#bar .add:hover {
   background: var(--sx-hover);
-  color: #fff;
+  color: var(--bar-ink-hover);
 }
 
 .home svg {
@@ -125,15 +129,15 @@ html[data-platform='linux'] #bar {
   height: 14px;
 }
 
-.home.on {
-  color: #fff;
+#bar .home.on {
+  color: var(--bar-ink-active);
 }
 
 .market {
   width: 24px;
   height: 24px;
   margin-right: 4px;
-  box-shadow: inset 0 0 0 1px var(--sx-pill);
+  box-shadow: inset 0 0 0 1px var(--bar-ring);
 }
 
 .market svg {
@@ -154,6 +158,15 @@ html[data-platform='linux'] #bar {
 #bar .tab {
   height: 24px;
   padding: 0 10px;
+  color: var(--bar-ink);
+}
+
+#bar .tab.on {
+  color: var(--bar-ink-active);
+}
+
+#bar .tab:hover {
+  color: var(--bar-ink-hover);
 }
 
 #bar .tab.on:has(.x) {

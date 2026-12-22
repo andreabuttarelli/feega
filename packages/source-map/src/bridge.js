@@ -4,7 +4,7 @@ import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
-import { PAGE_HEIGHT, PAINTED, geometryOf, whenPainted } from './paint-signal.js';
+import { PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
 import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
 import { applyTheme, keepTheme, themeNow, watchScheme } from './theme-switch.js';
@@ -22,7 +22,8 @@ import { HOLD_RELEASE, holdOpen, releaseHold } from './hold.js';
 import { LOGGED_IN, LOGIN, fillLogin } from './login-form.js';
 import { OPEN_PATH, PATH_OPENED, REPLAY, REPLAYED, openPath, replayStep } from './replay.js';
 import { FREEZE, THAW, freezePage, thawPage } from './freeze.js';
-import { REST, restable } from './rest.js';
+import { REST, restFrame, restable } from './rest.js';
+import { diffTree } from './tree-patch.js';
 import { LinkKind, classifyLink } from './link-guard.js';
 import { NAVIGATE, NAVIGATED, PREFETCH, navigateTo, prefetchPath, steered } from './client-route.js';
 import { CAPTURE, CAPTURED, captureFull, captureTab, loadRenderer } from './capture.js';
@@ -46,9 +47,13 @@ export const PREVIEW_SETTLED = 'feega:preview:settled';
 export const LOCATION = 'feega:location';
 export const SCROLL = 'feega:scroll';
 export const SCROLLED = 'feega:scrolled';
+export const SCROLL_SYNC = 'feega:scroll-sync';
+export const SCROLL_TO = 'feega:scroll-to';
+export const SCROLL_AT = 'feega:scroll-at';
 export const REVEAL = 'feega:reveal';
 export const TREE = 'feega:tree';
 export const TREE_RESULT = 'feega:tree:result';
+export const TREE_PATCH = 'feega:tree:patch';
 export const HIDE = 'feega:hide';
 export const FOCUS = 'feega:focus';
 export const FOCUS_CANVAS = 'feega:focus-canvas';
@@ -84,14 +89,20 @@ export const Mode = { Navigate: 'navigate', Design: 'design' };
 const INSTALLED = Symbol.for('feega.source-map.bridge');
 const EDITABLE = 'plaintext-only';
 const TREE_REFRESH_MS = 150;
+const TREE_MAX_WAIT_MS = 2000;
+const TREE_BUILD_SHARE = 8;
+const TREE_PATCH_MAX_OPS = 200;
 const TREE_ATTRIBUTES = ['class', 'id', 'style', 'aria-label', 'alt', SOURCE_ATTR];
 const THEME_REBUILD_MS = 100;
+const SETTLE_RETRY_MS = 250;
+const SETTLE_RETRIES = 12;
 const CHECKED_REFRESH_MS = 500;
 
 export function installBridge(win, { nested = false, emit = null, twin = null, render = null } = {}) {
   if (win[INSTALLED]) {
     return;
   }
+  const pageHeight = heightMeter(win);
   if (!nested && watchPageMount(win)) {
     return;
   }
@@ -106,7 +117,10 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   let treeTimer = null;
   let forcedTimer = null;
   let themeTimer = null;
-  let treeSent = '';
+  let treeSent = null;
+  let treeSeq = 0;
+  let treeWait = TREE_REFRESH_MS;
+  let resting = false;
   const toParent = (message) => (emit ? emit(message) : win.parent?.postMessage(message, '*'));
   let reply = toParent;
   const scroll = nested ? { restored: false, leave: () => undefined } : keepScroll(win);
@@ -120,7 +134,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   const siteErrors = nested ? null : watchErrors(win, () => refreshChecked());
   const recorder = nested ? { start: () => undefined, stop: () => undefined } : recorderOf(win, (message) => toParent(message));
   const motion = nested ? {} : motionBridge(win, (message) => (stampSources(doc), toParent(message)));
-  const resting = restable(win);
+  const heldFrames = restable(win);
   const tracker = trackRects(win, (slot, rect) => reply({ type: TRACKED, slot, rect }));
 
   function checkedNow(answer) {
@@ -141,29 +155,43 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   function arrived(id, result) {
     if (result.ok) {
       toParent({ type: READY, path: result.path, restored: false, lang: doc.documentElement.lang });
-      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: doc.documentElement.scrollHeight });
+      toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight() });
     }
     toParent({ type: NAVIGATED, id, ...result });
   }
 
-  function sendTree() {
-    stampSources(doc);
-    const tree = treeOf(doc, { bare: nested });
-    treeSent = JSON.stringify(tree);
-    reply({ type: TREE_RESULT, tree });
+  function sendTree(tree = treeOf(doc, { bare: nested })) {
+    treeSent = tree;
+    treeSeq += 1;
+    reply({ type: TREE_RESULT, tree, seq: treeSeq });
+  }
+
+  function sendTreeChange(tree) {
+    const ops = treeSent ? diffTree(treeSent, tree) : null;
+    if (!ops || ops.length > TREE_PATCH_MAX_OPS) {
+      sendTree(tree);
+      return;
+    }
+    if (ops.length === 0) {
+      return;
+    }
+    treeSent = tree;
+    treeSeq += 1;
+    reply({ type: TREE_PATCH, ops, seq: treeSeq });
   }
 
   function refreshTree() {
-    if (!treeWanted || treeTimer) {
+    if (!treeWanted || treeTimer || resting) {
       return;
     }
     treeTimer = win.setTimeout(() => {
       treeTimer = null;
+      const started = win.performance.now();
       stampSources(doc);
-      if (JSON.stringify(treeOf(doc, { bare: nested })) !== treeSent) {
-        sendTree();
-      }
-    }, TREE_REFRESH_MS);
+      const tree = treeOf(doc, { bare: nested });
+      sendTreeChange(tree);
+      treeWait = Math.min(TREE_MAX_WAIT_MS, Math.max(TREE_REFRESH_MS, (win.performance.now() - started) * TREE_BUILD_SHARE));
+    }, treeWait);
   }
 
   function refreshForced() {
@@ -186,12 +214,21 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     }, THEME_REBUILD_MS);
   }
 
+  function settleWhenStyled(request, retries) {
+    const unapplied = settlePreview(doc, request.source, request.state);
+    if (!unapplied.length || !retries) {
+      reply({ type: PREVIEW_SETTLED, source: request.source, unapplied });
+      return;
+    }
+    win.setTimeout(() => settleWhenStyled(request, retries - 1), SETTLE_RETRY_MS);
+  }
+
   const handlers = {
     ...motion,
     [PREVIEW]: (request) => previewEdit(doc, request),
     [PREVIEW_CLEAR]: (request) => clearPreview(doc, request.source, request.state),
     [PREVIEW_CLEAR_ALL]: () => clearPreviews(doc),
-    [PREVIEW_SETTLE]: (request) => reply({ type: PREVIEW_SETTLED, source: request.source, unapplied: settlePreview(doc, request.source, request.state) }),
+    [PREVIEW_SETTLE]: (request) => settleWhenStyled(request, SETTLE_RETRIES),
     [FORCE]: (request) => forceState(doc, request.source, request.state),
     [THEME]: (request) => applyTheme(doc, request),
     [TOKEN]: (request) => previewToken(doc, request.name, request.value),
@@ -222,7 +259,12 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [HEAD]: () => reply({ type: HEAD_RESULT, head: headOf(doc) }),
     [FREEZE]: () => freezePage(doc),
     [THAW]: () => thawPage(doc),
-    [REST]: (request) => resting.rest(request.on === true),
+    [REST]: (request) => {
+      resting = request.on === true;
+      heldFrames.rest(resting);
+      doc.querySelectorAll('iframe').forEach((embedded) => restFrame(embedded, resting));
+      resting || (refreshTree(), refreshLinks());
+    },
     [NAVIGATE]: (request) => {
       const was = mode;
       mode = Mode.Navigate;
@@ -273,17 +315,20 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     },
     [RECORD]: (request) => (request.on ? recorder.start({ quiet: true }) : recorder.stop()),
     [TRACK]: (request) => tracker.follow(request.slot, request.source, request.index),
-    [TREE]: () => {
-      treeWanted = true;
+    [TREE]: (request) => {
+      treeWanted = treeWanted || request.once !== true;
+      stampSources(doc);
       sendTree();
     },
     [SCROLL]: (request) => {
       win.scrollBy({ left: request.dx, top: request.dy, behavior: 'instant' });
-      reply({ type: SCROLLED });
+      reply({ type: SCROLLED, y: win.scrollY });
     },
+    [SCROLL_SYNC]: () => followScroll(win),
+    [SCROLL_TO]: (request) => scrollToRatio(win, request),
     [REVEAL]: (request) => revealSource(win, request),
     [TEXT_EDIT]: (request) => mode === Mode.Design && editText(win, targetOf(doc, request), request, reply, unsaved),
-    [TEXT_RESTORE]: (request) => restoreText(doc, unsaved, request.source),
+    [TEXT_RESTORE]: (request) => restoreText(unsaved, request.source),
     [PAGE_STATE]: (request) => applyPageState(win, request.state),
     [SET_COOKIE]: (request) => {
       writeCookie(doc, request.name, request.value);
@@ -321,7 +366,9 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     handle(event.data);
   });
 
-  new win.MutationObserver(() => (keepPreviews(doc), refreshTree(), refreshForced(), refreshTheme(), refreshLinks(), tab.changed())).observe(doc.documentElement, { childList: true, subtree: true });
+  doc.addEventListener('load', (event) => resting && event.target.tagName === 'IFRAME' && restFrame(event.target, true), true);
+
+  new win.MutationObserver(() => (keepPreviews(doc), refreshTree(), refreshForced(), refreshTheme(), resting || refreshLinks(), tab.changed())).observe(doc.documentElement, { childList: true, subtree: true });
   new win.MutationObserver(() => (refreshTree(), tab.changed())).observe(doc.documentElement, { subtree: true, attributes: true, attributeFilter: TREE_ATTRIBUTES, characterData: true });
 
   doc.addEventListener('click', (e) => keepOnPage(e, mode, win.location.href, toParent), true);
@@ -335,14 +382,14 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     let reported = 0;
     let polls = 0;
     const timer = win.setInterval(() => {
-      const documentHeight = doc.documentElement.scrollHeight;
+      const documentHeight = pageHeight();
       documentHeight !== reported && toParent({ type: PAGE_HEIGHT, documentHeight });
       reported = documentHeight;
       ++polls >= HEIGHT_POLL_COUNT && win.clearInterval(timer);
     }, HEIGHT_POLL_MS);
   }
   if (!nested) {
-    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: doc.documentElement.scrollHeight }));
+    whenPainted(win, () => toParent({ type: PAINTED, geometry: geometryOf(win), documentHeight: pageHeight() }));
   }
 }
 
@@ -387,6 +434,34 @@ async function captured(win, request, render) {
   return { png: await captureTab(win, request, draw) };
 }
 
+const scrollFollowed = new WeakSet();
+const scrollApplied = new WeakMap();
+const SCROLL_EPSILON_PX = 2;
+
+const scrollRange = (win) => Math.max(0, win.document.documentElement.scrollHeight - win.innerHeight);
+
+function followScroll(win) {
+  if (scrollFollowed.has(win)) {
+    return;
+  }
+
+  scrollFollowed.add(win);
+  win.addEventListener('scroll', () => {
+    if (Math.abs(win.scrollY - (scrollApplied.get(win) ?? -1)) < SCROLL_EPSILON_PX) {
+      return;
+    }
+
+    const range = scrollRange(win);
+    win.parent?.postMessage({ type: SCROLL_AT, ratio: range > 0 ? win.scrollY / range : 0 }, '*');
+  }, { passive: true });
+}
+
+function scrollToRatio(win, request) {
+  const top = typeof request.y === 'number' ? Math.min(request.y, scrollRange(win)) : Math.round(request.ratio * scrollRange(win));
+  scrollApplied.set(win, top);
+  win.scrollTo({ top, behavior: 'instant' });
+}
+
 function reportRoutes(win) {
   const report = () => steered(win) || win.parent?.postMessage({ type: LOCATION, path: win.location.pathname + win.location.search }, '*');
   for (const name of ['pushState', 'replaceState']) {
@@ -399,12 +474,11 @@ function reportRoutes(win) {
   win.addEventListener('popstate', report);
 }
 
-function restoreText(doc, unsaved, source) {
-  const html = unsaved.get(source);
-  const element = doc.querySelector(`[${SOURCE_ATTR}="${source}"]`);
+function restoreText(unsaved, source) {
+  const kept = unsaved.get(source);
   unsaved.delete(source);
-  if (element && html !== undefined) {
-    element.innerHTML = html;
+  if (kept) {
+    kept.element.innerHTML = kept.html;
   }
 }
 
@@ -413,8 +487,42 @@ const BLOCK_KEYS = {
   Backspace: { type: TEXT_REMOVE }
 };
 
+const INLINE_MARKS = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'i', 'ins', 'kbd', 'mark', 'q', 's', 'samp', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var', 'wbr']);
+const NEAREST_TEXT_PX = 24;
+
+function writesText(element) {
+  return element.textContent.trim() !== '' && [...element.querySelectorAll('*')].every((child) => INLINE_MARKS.has(child.tagName.toLowerCase()));
+}
+
+function distanceTo(element, { x, y }) {
+  const r = element.getBoundingClientRect();
+  const dx = Math.max(r.x - x, 0, x - (r.x + r.width));
+  const dy = Math.max(r.y - y, 0, y - (r.y + r.height));
+  return Math.hypot(dx, dy);
+}
+
+function nearestText(container, request) {
+  if (typeof request.x !== 'number' || typeof request.y !== 'number') {
+    return null;
+  }
+  const near = [...container.querySelectorAll(`[${SOURCE_ATTR}]`)]
+    .filter((candidate) => writesText(candidate) && distanceTo(candidate, request) <= NEAREST_TEXT_PX)
+    .sort((a, b) => distanceTo(a, request) - distanceTo(b, request));
+
+  return near[0] ?? null;
+}
+
+function textHostOf(target, request) {
+  const closest = target?.closest(`[${SOURCE_ATTR}]`);
+  if (!closest || writesText(closest)) {
+    return closest;
+  }
+
+  return nearestText(closest, request);
+}
+
 function editText(win, target, request, reply, unsaved) {
-  const element = target?.closest(`[${SOURCE_ATTR}]`);
+  const element = textHostOf(target, request);
   if (!element) {
     reply({ type: TEXT_CANCEL });
     return;
@@ -430,11 +538,12 @@ function editText(win, target, request, reply, unsaved) {
     element.removeEventListener('keydown', onKey);
     element.removeEventListener('blur', onBlur);
     element.removeAttribute('contenteditable');
+    win.getSelection()?.removeAllRanges();
   };
 
   const finish = (extra = {}) => {
     release();
-    unsaved.set(element.getAttribute(SOURCE_ATTR), wasHtml);
+    unsaved.set(element.getAttribute(SOURCE_ATTR), { element, html: wasHtml });
     reply({ type: TEXT_DONE, source: element.getAttribute(SOURCE_ATTR), text: element.textContent, was, ...extra });
   };
 
@@ -458,6 +567,7 @@ function editText(win, target, request, reply, unsaved) {
     }
     if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
       e.preventDefault();
+      e.stopPropagation();
       finish();
     }
   };

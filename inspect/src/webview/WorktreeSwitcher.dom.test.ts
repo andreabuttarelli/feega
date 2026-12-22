@@ -1,0 +1,48 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import WorktreeSwitcher from './WorktreeSwitcher.svelte';
+import { trees } from './worktree-panel.svelte';
+import type { TreeRow, TreesView } from '../messages';
+
+const row = (branch: string, over: Partial<TreeRow> = {}): TreeRow => ({ path: `/t/${branch}`, branch, current: false, primary: false, running: false, pr: null, run: null, chats: [], ...over });
+
+let mounted: ReturnType<typeof mount> | null = null;
+
+afterEach(() => {
+  mounted && unmount(mounted);
+  mounted = null;
+  document.body.innerHTML = '';
+});
+
+describe('WorktreeSwitcher', () => {
+  it('Escape closes the switcher and does not reach the canvas behind it', () => {
+    const onclose = vi.fn();
+    const canvas = vi.fn();
+    window.addEventListener('keydown', canvas);
+    mounted = mount(WorktreeSwitcher, { target: document.body, props: { onclose } });
+    flushSync();
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    window.removeEventListener('keydown', canvas);
+
+    expect(onclose).toHaveBeenCalledTimes(1);
+    expect(canvas).not.toHaveBeenCalled();
+  });
+
+  it('offers compare on every branch but the one you are on, and hands the row over', () => {
+    trees.view = { state: 'ready', base: 'main', trees: [row('main', { primary: true, current: true }), row('a')], closed: [], gh: false } as unknown as TreesView;
+    const onclose = vi.fn();
+    const oncompare = vi.fn();
+    mounted = mount(WorktreeSwitcher, { target: document.body, props: { onclose, oncompare } });
+    flushSync();
+
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-testid=switcher-compare]');
+    expect([...buttons].map((each) => each.dataset.branch)).toEqual(['a']);
+
+    buttons[0].click();
+
+    expect(oncompare).toHaveBeenCalledWith(expect.objectContaining({ branch: 'a' }));
+    expect(onclose).toHaveBeenCalled();
+    trees.view = null;
+  });
+});

@@ -3,15 +3,16 @@ import { basename, dirname, join } from 'node:path';
 import { runnerOf, type Run } from '../git-runner';
 import { MCP_FILES } from '../ai/mcp/mcp-paths';
 import { PROPOSED_DIR, SKILL_DIRS } from '../ai/skills/skill-paths';
+import { HOME_DIR, isPeekPath, peekIdOf } from './peek-path';
 import { WORKTREE_KINDS, WorktreeKind, type Checkout, type Delta, type Leftover, type Worktrees } from './worktrees';
 
-const HOME_DIR = '.feega-worktrees';
 const FALLBACK_IDENTITY = { GIT_AUTHOR_NAME: 'Feega', GIT_AUTHOR_EMAIL: 'noreply@feega.app', GIT_COMMITTER_NAME: 'Feega', GIT_COMMITTER_EMAIL: 'noreply@feega.app' };
 const COMMIT_FALLBACK = 'Agent changes';
 const HEAD_ROW = 'worktree ';
 const BRANCH_ROW = 'branch ';
 const DEPENDENCIES = 'node_modules';
 const OWN_CACHES = new Set(['.vite']);
+const DEPENDENCY_PATHS = `:(exclude,glob)**/${DEPENDENCIES}/**`;
 
 enum Source {
   Found = 'found',
@@ -37,7 +38,9 @@ export async function linkedShared(home: string, where: string): Promise<string[
   return found;
 }
 
-export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env, kind: WorktreeKind = WorktreeKind.Agent): Worktrees {
+export type Peeks = { peek: (branch: string) => Promise<string>; unpeek: (path: string) => Promise<void> };
+
+export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env, kind: WorktreeKind = WorktreeKind.Agent): Worktrees & Peeks {
   const { run, must, text } = runnerOf('git', base);
   const branchRoot = WORKTREE_KINDS[kind].branchRoot;
   const branchRef = `refs/heads/${branchRoot}`;
@@ -118,10 +121,36 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return { id, home, dir, branch, base: rev };
   }
 
+  async function peek(branch: string): Promise<string> {
+    const home = await homeOf(peekIdOf(branch));
+    if (await exists(home)) {
+      return home;
+    }
+
+    await must(root, ['worktree', 'add', '-q', '--detach', home, branch]);
+    const origin = await top();
+    await linkSiblings(origin, dirname(home));
+    await linkShared(origin, home);
+    for (const path of await dependencyDirs()) {
+      await linkDependencies(origin, home, path);
+    }
+
+    return home;
+  }
+
+  async function unpeek(path: string) {
+    if (!isPeekPath(path)) {
+      throw new Error(`${path} is not a temporary compare worktree.`);
+    }
+
+    await run(root, ['worktree', 'remove', '--force', path]);
+    await run(root, ['worktree', 'prune']);
+  }
+
   async function delta({ home, dir, base: rev }: Checkout, summary?: string): Promise<Delta[]> {
     const env = await identity(home);
     const linked = (await sharedLinks(home)).map((path) => `:(exclude)${path}`);
-    await must(home, ['add', '-A', '--', '.', ...linked]);
+    await must(home, ['add', '-A', '--', '.', ...linked, DEPENDENCY_PATHS]);
     if ((await run(home, ['diff', '--cached', '--quiet'])).code !== 0) {
       await must(home, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', summary?.trim() || COMMIT_FALLBACK], env);
     }
@@ -156,5 +185,5 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return found;
   }
 
-  return { add, delta, remove, leftovers };
+  return { add, delta, remove, leftovers, peek, unpeek };
 }

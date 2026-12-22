@@ -42,7 +42,15 @@ const unwrapGlobal = (css: string) => {
   return out;
 };
 
-const SOURCE_CSS = unwrapGlobal(/<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'AiPanel.svelte'), 'utf8'))![1]);
+const TOKENS = Object.fromEntries([...readFileSync(resolve(__dirname, 'theme.css'), 'utf8').matchAll(/(--(?:chat|ui-text)-[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
+
+const resolveTokens = (css: string): string => {
+  const resolved = css.replace(/var\((--(?:chat|ui-text)-[\w-]+)\)/g, (_, name) => TOKENS[name]);
+
+  return resolved === css ? css : resolveTokens(resolved);
+};
+
+const SOURCE_CSS = resolveTokens(unwrapGlobal(/<style>([\s\S]*)<\/style>/.exec(readFileSync(resolve(__dirname, 'AiPanel.svelte'), 'utf8'))![1]));
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -113,12 +121,12 @@ describe('an agent message', () => {
     const heading = message.querySelector('h4') as HTMLElement;
     const code = message.querySelector('code') as HTMLElement;
 
-    expect(body.fontSize).toBe('15px');
-    expect(body.lineHeight).toBe('1.6');
-    expect(getComputedStyle(paragraph).marginBottom).toBe('12px');
-    expect(getComputedStyle(item).marginBottom).toBe('8px');
-    expect(getComputedStyle(heading).fontSize).toBe('17px');
-    expect(getComputedStyle(code).fontSize).toBe('14px');
+    expect(body.fontSize).toBe('13.5px');
+    expect(body.lineHeight).toBe('1.5');
+    expect(getComputedStyle(paragraph).marginBottom).toBe('10px');
+    expect(getComputedStyle(item).marginBottom).toBe('6px');
+    expect(getComputedStyle(heading).fontSize).toBe('15px');
+    expect(getComputedStyle(code).fontSize).toBe('12.5px');
   });
 
   it('keeps the user message at the same body size', () => {
@@ -130,9 +138,9 @@ describe('an agent message', () => {
     flushSync();
     const user = document.querySelector('.user') as HTMLElement;
 
-    expect(getComputedStyle(user).fontSize).toBe('15px');
-    expect(getComputedStyle(user).lineHeight).toBe('1.6');
-    expect(getComputedStyle(document.querySelector('textarea')!).fontSize).toBe('15px');
+    expect(getComputedStyle(user).fontSize).toBe('13.5px');
+    expect(getComputedStyle(user).lineHeight).toBe('1.5');
+    expect(getComputedStyle(document.querySelector('textarea')!).fontSize).toBe('13.5px');
   });
 
   it('escapes raw html instead of running it', () => {

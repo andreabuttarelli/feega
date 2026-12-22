@@ -1,6 +1,7 @@
 import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
+import { pageShot, pageShotAskOf } from './page-shot';
 import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
@@ -29,6 +30,7 @@ import type { SignInProvider } from '../../../inspect/src/messages';
 import { finishOnboarding } from './onboarding-done';
 import { fileOnboardingStore } from '../../../inspect/src/host/onboarding';
 import { installMenu } from './menu';
+import { applyLayerBorders, startDiagnostics } from './diagnostics';
 import { pidFile } from './pid-file';
 import { frameworkOf } from './project-info';
 import { editorSettings, editorSettingsPath } from './editor-settings';
@@ -70,6 +72,8 @@ const WEBSITE = 'https://feega.app';
 const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
 
 app.setName(APP_NAME);
+applyLayerBorders(process.env);
+const toggleTrace = startDiagnostics();
 
 const ownsInstance = app.requestSingleInstanceLock();
 if (!ownsInstance) {
@@ -220,6 +224,11 @@ app.whenReady().then(() => {
       note.on('click', () => (focusWindow(), tabs.activate(tab)));
       note.show();
     }
+  });
+  ipcMain.handle(Channel.CapturePage, (_event, raw: unknown) => {
+    const ask = pageShotAskOf(raw);
+
+    return ask ? pageShot(ask) : null;
   });
   ipcMain.handle(Channel.Report, (event, summary: ReportSummary) => {
     const tab = tabs.tabOf(event.sender);
@@ -422,7 +431,7 @@ app.whenReady().then(() => {
   ipcMain.handle(Channel.PickView, (_event, id: string, view: string) => tabs.pickView(id, view));
   ipcMain.handle(Channel.DropView, (_event, id: string, view: string) => tabs.dropView(id, view));
   ipcMain.handle(Channel.Activate, (_event, id: string | null) => tabs.activate(id));
-  const menu = () => installMenu({ showSettings: () => window.webContents.send(Channel.ShowSettings), showWake: () => void TRAY_ACTS[Act.Settings]({}), checkUpdates: () => void updates.check(CheckMode.Manual), cloud: settings.get().preferences.cloud, setCloud });
+  const menu = () => installMenu({ showSettings: () => window.webContents.send(Channel.ShowSettings), showWake: () => void TRAY_ACTS[Act.Settings]({}), checkUpdates: () => void updates.check(CheckMode.Manual), toggleTrace: () => void toggleTrace(), cloud: settings.get().preferences.cloud, setCloud });
   const setCloud = (on: boolean) => {
     settings.prefer({ cloud: on });
     menu();

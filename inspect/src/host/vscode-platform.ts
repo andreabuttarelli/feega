@@ -3,7 +3,7 @@ import { publishLocal } from './local-bridge/publish';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import * as vscode from 'vscode';
-import type { HostMessage, Source } from '../messages';
+import { FileShow, type HostMessage, type Source } from '../messages';
 import { SettingKey, settingsWith } from '../settings';
 import { Column, openTarget, revealColumn } from './open-source';
 import { accountToken, extensionAccount } from './account';
@@ -103,7 +103,8 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     try {
       const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(target.path));
       const position = new vscode.Position(target.line, target.col);
-      await vscode.window.showTextDocument(doc, { viewColumn: COLUMNS[target.column], preserveFocus: false, selection: new vscode.Range(position, position) });
+      const end = new vscode.Position(target.endLine, target.endLine === target.line ? target.col : Number.MAX_SAFE_INTEGER);
+      await vscode.window.showTextDocument(doc, { viewColumn: COLUMNS[target.column], preserveFocus: false, selection: new vscode.Range(position, end) });
     } catch {
       void vscode.window.showErrorMessage(`Feega: cannot open ${target.path}`);
     }
@@ -124,6 +125,10 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
       return;
     }
   }
+
+  const SHOW_COMMAND: Record<FileShow, string> = { [FileShow.Reveal]: 'revealFileInOS', [FileShow.Open]: 'vscode.open' };
+
+  const showFile = (path: string, how: FileShow) => vscode.commands.executeCommand(SHOW_COMMAND[how], vscode.Uri.file(path));
 
   async function showDiff(path: string, before: string) {
     const key = `${befores.size}${path}`;
@@ -186,6 +191,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     openSource,
     copyText: async (text) => vscode.env.clipboard.writeText(text),
     revealSource,
+    showFile,
     showDiff,
     confirm: approveInModal,
     remoteWrite: (path) => approveInModal(`A remote agent wants to change ${path} on this computer.`, 'Allow'),
@@ -200,6 +206,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     git: (at) => nodeGit(at),
     sessionRepo: (at) => gitRepo(at),
     agentWorktrees: (at) => gitWorktrees(at),
+    peeks: (at) => gitWorktrees(at),
     editWorktrees: (at) => gitWorktrees(at, process.env, WorktreeKind.Edit),
     editTrees: (at) => gitEditTrees(at),
     openProject: host.openFolder,

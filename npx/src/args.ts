@@ -1,4 +1,6 @@
 import { resolve } from 'node:path';
+import { Mint } from '../../packages/share-protocol/src/operator';
+import { isSid } from '../../packages/share-protocol/src/sid';
 import { urlOf } from '../../inspect/src/host/attach-url';
 import { LinkMode } from '../../inspect/src/host/review-link';
 import { NPX_COMMAND } from './global-command';
@@ -25,6 +27,8 @@ export enum Run {
   Check = 'check',
   Import = 'import',
   Score = 'score',
+  Host = 'host',
+  Relay = 'relay',
   Wake = 'wake',
   WakeSettings = 'wake-settings',
   Error = 'error'
@@ -36,6 +40,19 @@ export enum Schedule {
   Now = 'now',
   Install = 'install',
   Uninstall = 'uninstall'
+}
+
+export enum HostCommand {
+  Run = 'run',
+  Install = 'install',
+  Uninstall = 'uninstall',
+  Revoke = 'revoke',
+  Status = 'status'
+}
+
+export enum RelayCommand {
+  Key = 'key',
+  Token = 'token'
 }
 
 export enum Output {
@@ -62,6 +79,9 @@ export type Args =
   | { run: Run.Check; url: string; routes: string[]; out: string }
   | { run: Run.Import; url: string; dir: string; check: Check }
   | { run: Run.Score; url: string; output: Output; out: string }
+  | { run: Run.Relay; command: RelayCommand.Key }
+  | { run: Run.Relay; command: RelayCommand.Token; kind: Mint; sid?: string; role?: 'editor' | 'viewer'; name?: string; ttlS?: number; relay?: string; hostKey?: string }
+  | { run: Run.Host; command: HostCommand; roots: string[]; web?: string; relay?: string; name?: string; allowUnsealed?: true }
   | { run: Run.Wake; dir: string; schedule: Schedule }
   | { run: Run.WakeSettings; dir: string; edit: Change | null }
   | { run: Run.PrComment; file: string; repo?: string; pr?: number }
@@ -149,7 +169,7 @@ const WAKE_USAGE = `
 
 Usage: npx feega wake [dir] [--install | --uninstall]
        npx feega wake [dir] [--status] [--pause 1h|tomorrow|resume] [--resume] [--off | --on]
-                            [--budget N] [--tokens N] [--auto-open | --no-auto-open] [--skip <signal>] [--unskip <signal>]
+                            [--budget N] [--tokens N] [--auto-open | --no-auto-open] [--data | --no-data] [--skip <signal>] [--unskip <signal>]
 
 Checks the project for something that needs work, quietly. When nothing
 changed since the last check it exits at once: no dev server, no agent.
@@ -169,8 +189,45 @@ shows them, with why waiting requests were held. By default wakeups are on,
 limited to 3 runs a day and 200000 tokens a run. --pause stops runs for an
 hour or until tomorrow, --budget sets the runs a day, --tokens the tokens a run (both are yours to
 change; 3 and 200000 are only where they start), --auto-open opens Feega
-when a proposal is ready instead of only notifying, --skip never runs a
+when a proposal is ready instead of only notifying, --data turns on the
+data agent (off by default), --skip never runs a
 kind of signal (new-commits, idle-session, broken-flow, ...).`;
+
+const RELAY_USAGE = `
+
+Usage: npx feega relay key
+       npx feega relay token --host [--sid <host id>]
+       npx feega relay token --client --sid <host id> --relay <wss://address> [--role editor|viewer] [--name <name>] [--ttl <seconds>]
+
+For a relay you run yourself, with no Feega account. The relay trusts
+tokens signed with one key, FEEGA_RELAY_SIGNING_KEY.
+
+  key            make that key, keep it in ~/.feega/relay-key and print it
+  token --host   a host token for a host id (a new id when none is given)
+  token --client a link that signs one person in to that host's page`;
+
+const HOST_USAGE = `
+
+Usage: npx feega host [--root <dir>]... [--name <name>] [--relay <wss://address>]
+       npx feega host install | uninstall | status | revoke
+
+Runs this computer as an always-on Feega host: your team opens it from
+oh.feega.app in any browser, while the dev server and the agents run here.
+Needs only Node. The first run signs you in, prints a pairing code and waits
+until you confirm it on the Hosts page. Remote access stays off until you
+tick it there. The key that proves this computer lives in ~/.feega, readable
+only by you.
+
+  --root <dir>   a project folder to serve (repeat for several)
+  --name <name>  the name on the Hosts page (default: this computer)
+  --relay <addr> a relay you run yourself, e.g. wss://my.relay:8443/host
+  --allow-unsealed  also serve clients that do not encrypt the editing
+                 conversation end to end (by default only sealed clients get in)
+  install        start the host at login and keep it running (macOS
+                 LaunchAgent, Linux systemd user service)
+  uninstall      remove that service
+  status         show this host and whether it is paired
+  revoke         revoke this host in your account and delete its key`;
 
 const PR_COMMENT_USAGE = `
 
@@ -213,7 +270,7 @@ copy and AI-slop tells, and saves a screenshot of each size in [dir]
 (default: feega-score). --json prints the full result for a coding agent.
 Needs Node and a browser: it installs Playwright for itself on first use.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + HOST_USAGE + RELAY_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
 const DEVICE_ID_COMMAND = 'device-id';
@@ -225,6 +282,15 @@ const CHECK_COMMAND = 'check';
 const IMPORT_COMMAND = 'import';
 const SCORE_COMMAND = 'score';
 const WAKE_COMMAND = 'wake';
+const HOST_COMMAND = 'host';
+const SEAL_FLAG = '--allow-unsealed';
+const RELAY_COMMAND = 'relay';
+const TOKEN_KINDS: Record<string, Mint> = { '--host': Mint.Host, '--client': Mint.Client };
+const RELAY_VALUE_FLAGS = ['--sid', '--relay', '--role', '--name', '--ttl', '--host-key'];
+const CLIENT_ROLES = ['editor', 'viewer'];
+const HOST_COMMANDS: Record<string, HostCommand> = { install: HostCommand.Install, uninstall: HostCommand.Uninstall, revoke: HostCommand.Revoke, status: HostCommand.Status };
+const HOST_VALUE_FLAGS = ['--root', '--name', '--relay', '--web'];
+const WEBSOCKET_ADDRESS = /^wss?:\/\/\S+$/;
 const SCHEDULE_FLAGS: Record<string, Schedule> = { '--install': Schedule.Install, '--uninstall': Schedule.Uninstall };
 const JSON_FLAG = '--json';
 const OUT_FLAG = '--out';
@@ -364,7 +430,79 @@ const PAUSES: Record<string, true> = { '1h': true, tomorrow: true, resume: true 
 
 const KINDS = new Set<string>(Object.values(SignalKind));
 
-const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '--off': { enabled: false }, '--on': { enabled: true }, '--auto-open': { autoOpen: true }, '--no-auto-open': { autoOpen: false } };
+const PLAIN_FLAGS: Record<string, Change> = { '--resume': { pause: 'resume' }, '--off': { enabled: false }, '--on': { enabled: true }, '--auto-open': { autoOpen: true }, '--no-auto-open': { autoOpen: false }, '--data': { data: true }, '--no-data': { data: false } };
+
+function hostRun(rest: string[], cwd: string): Args {
+  const [first, ...flags] = rest;
+  const command = first && !first.startsWith('-') ? HOST_COMMANDS[first] : HostCommand.Run;
+  if (!command) {
+    return { run: Run.Error, reason: `unknown host command ${first}` };
+  }
+
+  const listed = command === HostCommand.Run && first && first.startsWith('-') ? rest : flags;
+  const options = listed.filter((flag) => flag !== SEAL_FLAG);
+  const found: { roots: string[]; web?: string; relay?: string; name?: string } = { roots: [] };
+  for (let i = 0; i < options.length; i += 2) {
+    const flag = options[i];
+    const value = options[i + 1];
+    if (!HOST_VALUE_FLAGS.includes(flag) || !value) {
+      return { run: Run.Error, reason: `unknown or invalid option ${flag}` };
+    }
+    if (flag === '--root') {
+      found.roots.push(resolve(cwd, value));
+    } else if (flag === '--name') {
+      found.name = value;
+    } else if (flag === '--web') {
+      found.web = value;
+    } else if (!WEBSOCKET_ADDRESS.test(value)) {
+      return { run: Run.Error, reason: '--relay must be a ws:// or wss:// address' };
+    } else {
+      found.relay = value;
+    }
+  }
+
+  return { run: Run.Host, command, roots: found.roots, web: found.web, relay: found.relay, name: found.name, allowUnsealed: listed.includes(SEAL_FLAG) ? true : undefined };
+}
+
+function relayRun(rest: string[]): Args {
+  const [word, ...flags] = rest;
+  if (word === RelayCommand.Key && flags.length === 0) {
+    return { run: Run.Relay, command: RelayCommand.Key };
+  }
+  if (word !== RelayCommand.Token) {
+    return { run: Run.Error, reason: 'relay needs key or token' };
+  }
+
+  const kinds = flags.filter((flag) => flag in TOKEN_KINDS);
+  const rest2 = flags.filter((flag) => !(flag in TOKEN_KINDS));
+  if (kinds.length !== 1) {
+    return { run: Run.Error, reason: 'relay token needs --host or --client' };
+  }
+
+  const found: Record<string, string> = {};
+  for (let i = 0; i < rest2.length; i += 2) {
+    if (!RELAY_VALUE_FLAGS.includes(rest2[i]) || !rest2[i + 1]) {
+      return { run: Run.Error, reason: `unknown or invalid option ${rest2[i]}` };
+    }
+    found[rest2[i].slice(2)] = rest2[i + 1];
+  }
+
+  const ttlS = found.ttl === undefined ? undefined : Number(found.ttl);
+  if (found.sid !== undefined && !isSid(found.sid)) {
+    return { run: Run.Error, reason: '--sid is the 10 character id of a host' };
+  }
+  if (found.role !== undefined && !CLIENT_ROLES.includes(found.role)) {
+    return { run: Run.Error, reason: '--role is editor or viewer' };
+  }
+  if (ttlS !== undefined && !(Number.isInteger(ttlS) && ttlS > 0)) {
+    return { run: Run.Error, reason: '--ttl is a number of seconds' };
+  }
+  if (found.relay !== undefined && !WEBSOCKET_ADDRESS.test(found.relay)) {
+    return { run: Run.Error, reason: '--relay must be a ws:// or wss:// address' };
+  }
+
+  return { run: Run.Relay, command: RelayCommand.Token, kind: TOKEN_KINDS[kinds[0]], sid: found.sid, role: found.role as 'editor' | 'viewer' | undefined, name: found.name, ttlS, relay: found.relay, hostKey: found['host-key'] };
+}
 
 function wakeRun(rest: string[], cwd: string): Args {
   let schedule = Schedule.Now;
@@ -433,6 +571,14 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === CHECK_COMMAND) {
     return checkRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === HOST_COMMAND) {
+    return hostRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === RELAY_COMMAND) {
+    return relayRun(rest.slice(1));
   }
 
   if (rest[0] === WAKE_COMMAND) {

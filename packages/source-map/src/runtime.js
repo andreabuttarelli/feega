@@ -258,8 +258,9 @@ function render(doc, updatedKey, updatedCss) {
 
 export function previewEdit(doc, { source, inner, text, src, style, state }) {
   if (typeof text === 'string' || typeof src === 'string') {
-    for (const element of sourcedIn(doc, source)) {
-      if (typeof text === 'string') {
+    const elements = sourcedIn(doc, source);
+    for (const element of elements) {
+      if (typeof text === 'string' && elements.length === 1) {
         element.textContent = text;
       }
       if (typeof src === 'string') {

@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { OnboardingStep } from '../messages';
 import { SettingKey, type Settings } from '../settings';
@@ -9,6 +8,7 @@ import { APP_URL } from './sign-in';
 import type { DeviceDims } from './device-dims';
 import { projectFieldsOf, type ProjectMeta } from './project-meta';
 import type { RunContext } from './run-context';
+import { feegaHome } from './feega-home';
 
 export const USAGE_URL = `${APP_URL}/api/v1/telemetry`;
 
@@ -222,7 +222,7 @@ export const globalStateInstallStore = (state: { get: (key: string) => unknown; 
   set: (id) => state.update(GLOBAL_KEY, id)
 });
 
-export const fileInstallStore = (path: string = join(homedir(), INSTALL_FILE)): InstallStore => ({
+export const fileInstallStore = (path: string = join(feegaHome(), INSTALL_FILE)): InstallStore => ({
   get: () => {
     try {
       return JSON.parse(readFileSync(path, 'utf8')).id;
@@ -244,7 +244,7 @@ export const globalStateFirstEdit = (state: { get: (key: string) => unknown; upd
   mark: () => state.update(FIRST_EDIT_KEY, true)
 });
 
-export const fileFirstEdit = (path: string = join(homedir(), FIRST_EDIT_FILE)): FirstEditFlag => ({
+export const fileFirstEdit = (path: string = join(feegaHome(), FIRST_EDIT_FILE)): FirstEditFlag => ({
   seen: () => existsSync(path),
   mark: () => {
     mkdirSync(dirname(path), { recursive: true });

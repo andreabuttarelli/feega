@@ -1,3 +1,4 @@
+import { coalesced } from './chunk-coalescer';
 import { childEnvOf } from '../child-env';
 import { tellingLine } from './telling-line';
 import { spawn } from 'node:child_process';
@@ -5,8 +6,15 @@ import { isAbsolute } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { client, methods, ndJsonStream, PROTOCOL_VERSION, type RequestPermissionRequest, type SessionNotification, type ToolCall, type ToolCallContent, type ToolCallUpdate } from '@agentclientprotocol/sdk';
 import type { SessionConfigOption } from '@agentclientprotocol/sdk';
-import { autoAnswer } from './permission-policy';
-import { AgentEventKind, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type ToolView } from './agent-session';
+import { CAUTIOUS, Mode, type Caution } from '../governance/policy-table';
+import { Touch, blockedPath, NO_BLOCKS } from '../governance/hard-blocks';
+import { ActionClass, classOf } from '../governance/action-class';
+import { ruleReviewer } from '../governance/auto-reviewer';
+import { isPolicyFile } from '../governance/decide';
+import { taintOf, tainting, type TaintSource } from '../governance/taint';
+import { answerOf, rulesOf } from './permission-policy';
+import { ASKING_MODE, AgentEventKind, RULES_OFF_MODES, ConfigCategory, ToolStatus, type AgentDeps, type AgentSession, type ConfigView, type McpServerSpec, type DiffView, type Launch, type ModeView, type OptionView, type Picture, type ToolView } from './agent-session';
+import { pictureRef } from './picture-ref';
 import { promptBlocks } from './prompt-blocks';
 import { jsonLines } from './json-lines';
 
@@ -14,6 +22,12 @@ const CLIENT_NAME = 'feega';
 const CANCELLED = { outcome: { outcome: 'cancelled' as const } };
 const AUTH_REQUIRED = -32000;
 const RESUMED_MODEL_WARNING = /This session was recorded with model \S+ but is resuming with \S+\./;
+const TAINT_GATED_WORDS: Partial<Record<ActionClass, string>> = { [ActionClass.Send]: 'sending', [ActionClass.Memory]: 'writing memory' };
+const RULES_WORDS = 'changing the rules';
+
+const gatedOf = ({ taintAsks, policyFileAsks }: Caution): string => [...taintAsks.map((each) => TAINT_GATED_WORDS[each]), ...(policyFileAsks ? [RULES_WORDS] : [])].join(', ').replace(/, ([^,]*)$/, ' and $1');
+
+const POLICY_REFUSED = 'Blocked: a run that read untrusted content cannot change the rules agents follow.';
 const ALLOWS = new Set(['allow_once', 'allow_always']);
 
 const STATUSES: Record<string, ToolStatus> = {
@@ -23,8 +37,39 @@ const STATUSES: Record<string, ToolStatus> = {
   failed: ToolStatus.Failed
 };
 
+const picturesOf = (content: ToolCallContent[] | null | undefined): Picture[] =>
+  (content ?? []).flatMap((part) => (part.type === 'content' && part.content.type === 'image' ? [{ mimeType: part.content.mimeType, data: part.content.data }] : []));
+
 const diffsOf = (content: ToolCallContent[] | null | undefined): DiffView[] =>
   (content ?? []).flatMap((part) => (part.type === 'diff' ? [{ path: part.path, before: part.oldText ?? null, after: part.newText }] : []));
+
+const commandOf = (input: unknown): string | undefined => {
+  const given = (input as { command?: unknown } | null | undefined)?.command;
+
+  return typeof given === 'string' ? given : undefined;
+};
+
+const SUBAGENT_TOOLS = new Set(['Task', 'Agent']);
+
+type ClaudeMeta = { toolName?: unknown; parentToolUseId?: unknown };
+
+const claudeMetaOf = (update: ToolCall | ToolCallUpdate): ClaudeMeta | undefined => (update._meta as { claudeCode?: ClaudeMeta } | null | undefined)?.claudeCode;
+
+const subagentOf = (update: ToolCall | ToolCallUpdate): string | undefined => {
+  const input = update.rawInput as { description?: unknown; subagent_type?: unknown } | null | undefined;
+  const named = SUBAGENT_TOOLS.has(String(claudeMetaOf(update)?.toolName)) || typeof input?.subagent_type === 'string';
+  if (!named) {
+    return undefined;
+  }
+
+  return typeof input?.description === 'string' ? input.description : (update.title ?? undefined);
+};
+
+const parentOf = (update: ToolCall | ToolCallUpdate): string | undefined => {
+  const parent = claudeMetaOf(update)?.parentToolUseId;
+
+  return typeof parent === 'string' ? parent : undefined;
+};
 
 const CATEGORIES = new Set<string>(Object.values(ConfigCategory));
 
@@ -38,6 +83,12 @@ const configsOf = (options: SessionConfigOption[] | null | undefined): ConfigVie
 
 const SESSION_MODEL_ID = 'model';
 const SET_MODEL_METHOD = 'session/set_model';
+const FORK_METHOD = 'session/fork';
+const STEER_METHOD = '_session/steering';
+const STEER_INJECTED = 'injected';
+const STEER_ONLY_WHILE_RUNNING = { steering: { idleBehavior: 'promptRequired' } };
+
+type ForkReply = { sessionId: string; modes?: { currentModeId: string; availableModes: { id: string; name: string; description?: string | null }[] }; configOptions?: SessionConfigOption[]; models?: SessionModels };
 
 type SessionModels = { currentModelId: string; availableModels: { modelId: string; name: string; description?: string | null }[] };
 
@@ -68,11 +119,14 @@ const CONNECTION_CLOSED = /connection closed/i;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<AgentSession> => {
+export const openAcpAgent = async (launch: Launch, given: AgentDeps): Promise<AgentSession> => {
+  const emitter = coalesced(given.emit);
+  const deps: AgentDeps = { ...given, emit: emitter };
   const child = spawn(launch.command, launch.args, { cwd: deps.cwd, env: { ...childEnvOf(process.env), ...launch.env }, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' && !isAbsolute(launch.command) });
   const tools = new Map<string, ToolView>();
   const asking = new Map<string, (optionId: string | null) => void>();
   let asked = 0;
+  let taint: TaintSource[] = [];
   let sessionId = '';
   let available: ModeView[] = [];
   let configs: ConfigView[] = [];
@@ -129,15 +183,21 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
 
   const toolOf = (update: ToolCall | ToolCallUpdate): ToolView => {
     const known = tools.get(update.toolCallId);
+    const pictures = update.content ? picturesOf(update.content) : [];
     const next: ToolView = {
       id: update.toolCallId,
       title: update.title ?? known?.title ?? '',
       kind: update.kind ?? known?.kind ?? 'other',
       status: update.status ? STATUSES[update.status] : (known?.status ?? ToolStatus.Pending),
-      diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? [])
+      diffs: update.content ? diffsOf(update.content) : (known?.diffs ?? []),
+      command: commandOf(update.rawInput) ?? known?.command,
+      paths: update.locations ? update.locations.map((at) => at.path) : known?.paths,
+      subagent: subagentOf(update) ?? known?.subagent,
+      parent: parentOf(update) ?? known?.parent,
+      images: pictures.length ? pictures.map(pictureRef) : known?.images
     };
     tools.set(next.id, next);
-    return next;
+    return pictures.length ? { ...next, pictures } : next;
   };
 
   const updated = ({ update }: SessionNotification) => {
@@ -152,7 +212,11 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     } else if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
       deps.emit({ kind: AgentEventKind.Thought, text: update.content.text });
     } else if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
-      deps.emit({ kind: AgentEventKind.Tool, tool: toolOf(update) });
+      const tool = toolOf(update);
+      deps.emit({ kind: AgentEventKind.Tool, tool });
+      if (tool.status === ToolStatus.Running || tool.status === ToolStatus.Done) {
+        tainted(tool);
+      }
     } else if (update.sessionUpdate === 'current_mode_update') {
       modeChanged(update.currentModeId);
     } else if (update.sessionUpdate === 'config_option_update') {
@@ -164,26 +228,56 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
-  const permitted = (request: RequestPermissionRequest): Promise<typeof CANCELLED | { outcome: { outcome: 'selected'; optionId: string } }> => {
+  const reviewOf = async (tool: ToolView) => {
+    const actionClass = classOf(tool);
+
+    return actionClass === ActionClass.Read ? undefined : await (deps.reviewer ?? ruleReviewer)({ ...tool, actionClass });
+  };
+
+  const permitted = async (request: RequestPermissionRequest): Promise<typeof CANCELLED | { outcome: { outcome: 'selected'; optionId: string } }> => {
     const id = String(++asked);
     const options: OptionView[] = request.options.map((o) => ({ id: o.optionId, name: o.name, allows: ALLOWS.has(o.kind) }));
     const tool = toolOf(request.toolCall as ToolCallUpdate);
-    const auto = autoAnswer(deps.policy(), tool.kind, options);
-    if (auto !== null) {
+    const first = answerOf(deps.policy(), tool, options, taint);
+    const review = rulesOf(deps.policy()).review && first.mode === Mode.Allow ? await reviewOf(tool) : undefined;
+    const { mode, optionId, reason } = review ? answerOf(deps.policy(), tool, options, taint, review) : first;
+    reason && deps.emit({ kind: AgentEventKind.Notice, text: reason });
+    if (mode !== Mode.Ask) {
       deps.emit({ kind: AgentEventKind.Tool, tool });
-      return Promise.resolve({ outcome: { outcome: 'selected' as const, optionId: auto } });
+      return Promise.resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected' as const, optionId } });
     }
     return new Promise((resolve) => {
       asking.set(id, (optionId) => resolve(optionId === null ? CANCELLED : { outcome: { outcome: 'selected', optionId } }));
-      deps.emit({ kind: AgentEventKind.Permission, id, tool, options });
+      deps.emit({ kind: AgentEventKind.Permission, id, tool, options, ...(reason && { reason }) });
     });
+  };
+
+  const tainted = (tool: ToolView) => {
+    const source = taintOf(tool);
+    if (source === null || taint.includes(source)) {
+      return;
+    }
+    taint = tainting(taint, source);
+    deps.emit({ kind: AgentEventKind.Notice, text: `This run read ${source}. Feega now asks before ${gatedOf(rulesOf(deps.policy()).caution ?? CAUTIOUS)}.` });
+  };
+
+  const guarded = (path: string, touch: Touch) => {
+    const reason = blockedPath(path, rulesOf(deps.policy()).blocks ?? NO_BLOCKS, touch) ?? (touch === Touch.Write && taint.length && rulesOf(deps.policy()).caution?.policyFileAsks !== false && isPolicyFile(path) ? POLICY_REFUSED : null);
+    if (reason !== null) {
+      deps.emit({ kind: AgentEventKind.Notice, text: reason });
+      throw new Error(reason);
+    }
   };
 
   const app = client({ name: CLIENT_NAME })
     .onNotification(methods.client.session.update, (cx) => updated(cx.params))
     .onRequest(methods.client.session.requestPermission, (cx) => permitted(cx.params))
-    .onRequest(methods.client.fs.readTextFile, async (cx) => ({ content: await deps.files.read(cx.params.path, cx.params.line ?? undefined, cx.params.limit ?? undefined) }))
+    .onRequest(methods.client.fs.readTextFile, async (cx) => {
+      guarded(cx.params.path, Touch.Read);
+      return { content: await deps.files.read(cx.params.path, cx.params.line ?? undefined, cx.params.limit ?? undefined) };
+    })
     .onRequest(methods.client.fs.writeTextFile, async (cx) => {
+      guarded(cx.params.path, Touch.Write);
       await deps.files.write(cx.params.path, cx.params.content);
       return {};
     });
@@ -200,8 +294,11 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
 
   const takesImages = hello.agentCapabilities?.promptCapabilities?.image === true;
 
+  const takesSteering = (hello as { _meta?: { steering?: { supported?: boolean } } })._meta?.steering?.supported === true;
+
   const takesMcp = (hello.agentCapabilities as { mcpCapabilities?: { http?: boolean; sse?: boolean } } | undefined)?.mcpCapabilities ?? {};
 
+  const takesFork = (hello.agentCapabilities as { sessionCapabilities?: { fork?: object } } | undefined)?.sessionCapabilities?.fork !== undefined;
   const takesDirectories = (hello.agentCapabilities as { sessionCapabilities?: { additionalDirectories?: object } } | undefined)?.sessionCapabilities?.additionalDirectories !== undefined;
 
   const directoriesOf = () => (takesDirectories && deps.directories.length ? { additionalDirectories: deps.directories } : {});
@@ -238,12 +335,32 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
-  const resumed = deps.resume !== null && hello.agentCapabilities?.loadSession === true ? await alive(loaded(deps.resume)) : null;
+  const forked = async (id: string) => {
+    replaying = true;
+    try {
+      const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<ForkReply>;
+      const response = await rawRequest.call(connection.agent, FORK_METHOD, { sessionId: id, cwd: deps.cwd, mcpServers: mcpOf(deps.mcp, takesMcp), ...directoriesOf() });
+
+      return { sessionId: response.sessionId, modes: response.modes, configOptions: response.configOptions, models: response.models };
+    } catch {
+      return null;
+    } finally {
+      replaying = false;
+    }
+  };
+
+  const copied = deps.fork && takesFork ? await alive(forked(deps.fork)) : null;
+  const resumed = copied ?? (deps.resume !== null && hello.agentCapabilities?.loadSession === true ? await alive(loaded(deps.resume)) : null);
   const created = resumed ?? (await alive(fresh()));
   sessionId = created.sessionId;
   if (created.modes?.availableModes.length) {
     available = created.modes.availableModes.map((m) => ({ id: m.id, name: m.name, description: m.description ?? '' }));
     modeChanged(created.modes.currentModeId);
+    if (RULES_OFF_MODES.has(created.modes.currentModeId) && available.some((m) => m.id === ASKING_MODE)) {
+      await alive(connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: ASKING_MODE }));
+      modeChanged(ASKING_MODE);
+      deps.leftRulesOff?.();
+    }
   }
   models = modelsOf((created as { models?: SessionModels }).models);
   configChanged(created.configOptions);
@@ -291,11 +408,19 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
     }
   };
 
+  const steer = async (prompt: string, images: Picture[] = []): Promise<boolean> => {
+    const rawRequest = connection.agent.request as unknown as (method: string, params: object) => Promise<{ outcome?: string }>;
+    const params = { sessionId, prompt: promptBlocks(prompt, images, takesImages), _meta: STEER_ONLY_WHILE_RUNNING };
+
+    return rawRequest.call(connection.agent, STEER_METHOD, params).then((reply) => reply.outcome === STEER_INJECTED, () => false);
+  };
+
   const session: AgentSession = {
     id: sessionId,
     resumed: resumed !== null,
     images: takesImages,
     working: false,
+    flush: emitter.flush,
     seen: () => 0,
     send: async (prompt, images = []) => {
       try {
@@ -309,6 +434,7 @@ export const openAcpAgent = async (launch: Launch, deps: AgentDeps): Promise<Age
       [...asking.keys()].forEach((id) => answer(id, null));
       await connection.agent.notify(methods.agent.session.cancel, { sessionId });
     },
+    ...(takesSteering && { steer }),
     answer,
     setMode: async (id) => {
       await connection.agent.request(methods.agent.session.setMode, { sessionId, modeId: id });

@@ -78,3 +78,70 @@ describe('the chat markdown', () => {
     expect(html).not.toContain('<video');
   });
 });
+
+describe('file chips in the chat markdown', () => {
+  const inProject = (path: string): string | null => {
+    if (path.startsWith('/Users/a/app/')) {
+      return path.replace('/Users/a/app/', '');
+    }
+
+    return path.startsWith('/') || path.includes('missing') ? null : path;
+  };
+
+  it('turns a file link inside the project into a chip with its line range', () => {
+    const html = markdown('see [page](file:///Users/a/app/src/routes/+page.svelte#L155-L178)', inProject);
+
+    expect(html).toContain('class="file-chip"');
+    expect(html).toContain('data-file="src/routes/+page.svelte"');
+    expect(html).toContain('data-line="155"');
+    expect(html).toContain('data-end="178"');
+    expect(html).toContain(':155-178');
+    expect(html).not.toContain('href');
+  });
+
+  it('shortens a long path to its name with the folder dimmed', () => {
+    const html = markdown('[x](src/lib/components/deep/ThemeToggle.svelte)', inProject);
+
+    expect(html).toContain('<span class="dir">deep/</span>ThemeToggle.svelte');
+  });
+
+  it('keeps a short path whole', () => {
+    expect(markdown('[x](src/a.ts:3)', inProject)).toContain('<span class="name">src/a.ts</span>');
+  });
+
+  it('leaves a link outside the project as plain text', () => {
+    expect(markdown('[passwd](file:///etc/passwd)', inProject)).toBe('<p>passwd</p>');
+  });
+
+  it('chips a path in backticks and keeps other code as code', () => {
+    expect(markdown('`src/lib/x.ts:42`', inProject)).toContain('data-line="42"');
+    expect(markdown('`npm i`', inProject)).toBe('<p><code>npm i</code></p>');
+    expect(markdown('`src/missing/x.ts`', inProject)).toBe('<p><code>src/missing/x.ts</code></p>');
+  });
+
+  it('chips a path in prose only when the file exists', () => {
+    expect(markdown('edit src/a/b.ts now', inProject)).toContain('data-file="src/a/b.ts"');
+    expect(markdown('edit src/missing/b.ts now', inProject)).toBe('<p>edit src/missing/b.ts now</p>');
+  });
+
+  it('keeps the punctuation after a prose path outside the chip', () => {
+    expect(markdown('edit src/a/b.ts.', inProject)).toMatch(/<\/button>\.<\/p>$/);
+  });
+
+  it('shows plain text until the host has answered', () => {
+    expect(markdown('edit src/a/b.ts now', () => undefined)).toBe('<p>edit src/a/b.ts now</p>');
+    expect(markdown('[x](src/a.ts)', () => undefined)).toBe('<p>x</p>');
+  });
+
+  it('never chips without a lookup, and keeps web links', () => {
+    expect(markdown('edit src/a/b.ts')).toBe('<p>edit src/a/b.ts</p>');
+    expect(markdown('[a](https://feega.app/src/a.ts)', inProject)).toContain('<a href="https://feega.app/src/a.ts"');
+  });
+
+  it('asks the lookup for every path it could chip, and not for urls', () => {
+    const asked: string[] = [];
+    markdown('src/a/b.ts and `src/c/d.ts:3` and [x](file:///Users/a/app/e.ts#L2) and https://x.io/a/b.ts', (path) => (asked.push(path), undefined));
+
+    expect(asked.sort()).toEqual(['/Users/a/app/e.ts', 'src/a/b.ts', 'src/c/d.ts']);
+  });
+});

@@ -19,8 +19,12 @@ export type Machine = {
   lastSeenAt: string | null;
   platform: string | null;
   version: string | null;
+  projectId: string | null;
   people: MachinePerson[];
   canManage: boolean;
+  isOwner: boolean;
+  paired: boolean;
+  remote: boolean;
 };
 
 export type Viewer = { orgId: string; userId: string; orgRole: OrgRole | null };
@@ -39,6 +43,20 @@ export function machineName(raw: unknown): string | null {
 
 export async function renameHost(db: SupabaseClient, host: Pick<HostRow, 'id'>, name: string): Promise<void> {
   const { error } = await db.from('hosts').update({ name }).eq('id', host.id);
+  if (error) {
+    throw failure(error);
+  }
+}
+
+export async function setHostShared(db: SupabaseClient, host: Pick<HostRow, 'id'>, shared: boolean): Promise<void> {
+  const { error } = await db.from('hosts').update({ shared }).eq('id', host.id);
+  if (error) {
+    throw failure(error);
+  }
+}
+
+export async function setHostRemote(db: SupabaseClient, host: Pick<HostRow, 'id'>, remote: boolean): Promise<void> {
+  const { error } = await db.from('hosts').update({ remote_enabled: remote }).eq('id', host.id);
   if (error) {
     throw failure(error);
   }
@@ -68,7 +86,11 @@ export async function listMachines(db: SupabaseClient, viewer: Viewer, now: Date
     lastSeenAt: host.last_seen_at,
     platform: host.platform ?? null,
     version: host.version ?? null,
+    projectId: host.project_id ?? null,
     people: members.filter((member) => member.host_id === host.id).map((member) => ({ ...person(member.user_id), role: member.role })),
-    canManage: mayManageHost(host, viewer.userId, viewer.orgRole)
+    canManage: mayManageHost(host, viewer.userId, viewer.orgRole),
+    isOwner: host.owner_user_id === viewer.userId,
+    paired: host.paired_at !== null,
+    remote: host.remote_enabled !== false
   }));
 }

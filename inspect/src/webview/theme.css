@@ -3,7 +3,9 @@
   --ui-accent-ink: #ffffff;
   --ui-orange: #ff9f0a;
   --ui-red: #ff453a;
-  --ui-panel: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --ui-bg: var(--vscode-editor-background, #1e1e1e);
+  --ui-panel-base: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --ui-panel: var(--ui-panel-base);
   --ui-text: var(--vscode-foreground);
   --ui-text-2: color-mix(in srgb, var(--ui-text) 60%, transparent);
   --ui-text-3: color-mix(in srgb, var(--ui-text) 40%, transparent);
@@ -12,7 +14,6 @@
   --ui-ink-3: var(--ui-text-3);
   --ui-divider: var(--vscode-panel-border, color-mix(in srgb, var(--ui-text) 12%, transparent));
   --ui-line-strong: color-mix(in srgb, var(--ui-text) 24%, transparent);
-  --ui-input: color-mix(in srgb, var(--ui-text) 9%, var(--ui-panel));
   --ui-field-border: color-mix(in srgb, var(--ui-text) 14%, transparent);
   --ui-field-border-hover: color-mix(in srgb, var(--ui-text) 28%, transparent);
   --ui-input-hover: color-mix(in srgb, var(--ui-text) 14%, transparent);
@@ -31,23 +32,63 @@
   --ui-header-h: 40px;
   --ui-text-xs: 11px;
   --ui-text-sm: 12px;
+  --ui-z-popover: 60;
   --ui-text-md: 13px;
+  --chat-text: 13.5px;
+  --chat-text-lg: 15px;
+  --chat-text-code: 12.5px;
+  --chat-text-aux: var(--ui-text-sm);
+  --chat-line: 1.5;
+  --chat-gap: 10px;
+  --chat-gap-item: 6px;
   --ui-dur-fast: 120ms;
   --ui-radius-lg: 10px;
-  --ui-backdrop: color-mix(in srgb, var(--ui-text) 6%, var(--vscode-editor-background, #1e1e1e));
-  --ui-canvas-bg: color-mix(in srgb, #9a8a6a 9%, var(--vscode-editor-background, #fff));
   --ui-canvas-dot: color-mix(in srgb, var(--ui-text) 11%, transparent);
+  --ui-scroll-size: 6px;
+  --ui-scroll-thumb: color-mix(in srgb, var(--ui-text) 20%, transparent);
+  --ui-scroll-thumb-hover: color-mix(in srgb, var(--ui-text) 34%, transparent);
   --ui-thumb: #ffffff;
   --ui-thumb-ink: #111111;
-  --ui-float: color-mix(in srgb, var(--ui-panel) 92%, transparent);
   --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='rgb(51 51 51 / 0.6)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+body {
+  --ui-input: color-mix(in srgb, var(--ui-text) 9%, var(--ui-panel));
+  --ui-backdrop: color-mix(in srgb, var(--ui-text) 6%, var(--ui-bg));
+  --ui-canvas-bg: var(--ui-backdrop);
+  --ui-menu: color-mix(in srgb, var(--ui-text) 4%, var(--ui-panel));
+  --ui-float: color-mix(in srgb, var(--ui-panel) 92%, transparent);
 }
 
 body.vscode-dark,
 body.vscode-high-contrast {
-  --ui-thumb: #5a5a5e;
+  --ui-bg: color-mix(in srgb, var(--vscode-editor-background, #1e1e1e) 60%, #000000);
+  --ui-panel: color-mix(in srgb, var(--ui-panel-base) 60%, #000000);
+  --ui-input: color-mix(in srgb, color-mix(in srgb, var(--ui-text) 9%, var(--ui-panel-base)) 60%, #000000);
+  --ui-thumb: color-mix(in srgb, var(--ui-text) 35%, var(--ui-input));
   --ui-thumb-ink: #ffffff;
   --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='rgb(204 204 204 / 0.6)' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+*::-webkit-scrollbar {
+  width: var(--ui-scroll-size);
+  height: var(--ui-scroll-size);
+  background: transparent;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--ui-scroll-thumb);
+  border-radius: var(--ui-radius-full);
+}
+
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
+  background: var(--ui-scroll-thumb-hover);
 }
 
 html,
@@ -56,7 +97,7 @@ body {
   padding: 0;
   height: 100%;
   overflow: hidden;
-  background: var(--vscode-editor-background, #1e1e1e);
+  background: var(--ui-bg);
   color: var(--ui-text);
   font-family: var(--vscode-font-family, system-ui, sans-serif);
   font-size: var(--ui-text-md);
@@ -113,11 +154,11 @@ input[type='color'] {
 }
 
 .dropdown-menu {
-  z-index: 60;
+  z-index: var(--ui-z-popover);
   min-width: 160px;
   padding: 4px;
   border-radius: var(--ui-radius-md);
-  background: var(--ui-panel);
+  background: var(--ui-menu);
   box-shadow: 0 0 0 1px var(--ui-divider), 0 12px 32px rgb(0 0 0 / 0.28);
   color: var(--ui-text);
   font-size: var(--ui-text-sm);

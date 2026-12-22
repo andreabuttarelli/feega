@@ -10,6 +10,7 @@ const createOneTimeCreditCheckout = vi.fn();
 const billingGrantsReady = vi.fn();
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }));
+vi.mock('$lib/server/subscription/paid-source-db', () => ({ sellingBlock: async () => null }));
 vi.mock('$lib/server/org-billing', () => ({
 	orgBillingById: (...args: unknown[]) => orgBillingById(...args),
 	mayBill: async () => true

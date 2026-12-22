@@ -46,6 +46,18 @@ describe('admit', () => {
     expect(admit(facts({ orgRole: OrgRoleName.ContentEditor, member }))).toEqual({ admission: Admission.Admitted, role: 'viewer' });
   });
 
+  it('keeps everyone out, the owner included, until the pairing code is confirmed', () => {
+    const host = { owner_user_id: OWNER, shared: true, revoked_at: null, paired_at: null, remote_enabled: false };
+
+    expect(admit(facts({ host, userId: OWNER, orgRole: OrgRoleName.Owner }))).toEqual({ admission: Admission.NotPaired });
+  });
+
+  it('keeps everyone out while remote access is off', () => {
+    const host = { owner_user_id: OWNER, shared: true, revoked_at: null, paired_at: '2026-12-20T10:00:00Z', remote_enabled: false };
+
+    expect(admit(facts({ host, userId: OWNER, orgRole: OrgRoleName.Owner }))).toEqual({ admission: Admission.RemoteOff });
+  });
+
   it('lets an admin lower a developer to viewer on this host', () => {
     expect(admit(facts({ member: { role: 'viewer', removed_at: null } }))).toEqual({ admission: Admission.Admitted, role: 'viewer' });
   });

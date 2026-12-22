@@ -1,6 +1,7 @@
 export enum CanvasNotice {
   NoSource = 'no-source',
   SkillHint = 'skill-hint',
+  TelemetryNotice = 'telemetry-notice',
   MissingFont = 'font-notice',
   RemoteWrite = 'remote-write',
   Status = 'status'

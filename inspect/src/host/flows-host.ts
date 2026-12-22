@@ -1,6 +1,7 @@
 import { ToView, type ViewMessage } from '../messages';
 import { loadFlows, loadLayout, loadNotes, loadSwarm, saveFlow, saveLayout, saveNotes } from './flow-files';
 import { runnerOf } from './git-runner';
+import { boardViewsCache, type ViewEntry } from './board-views-cache';
 import { flowsCache, rendererOf, type CachedSnap } from './flows-cache';
 import type { FlowLayout } from './flow-layout-file';
 import { saveForAgent } from './flow-agent';
@@ -30,6 +31,12 @@ export function flowsHost({ root, post, replay, cacheDir, bridgeDir }: FlowsHost
     show,
     async showCache() {
       await post({ kind: ToView.FlowsCache, entries: (await (await cache())?.load()) ?? [] });
+    },
+    async showViews(board: string) {
+      await post({ kind: ToView.BoardViews, board, entries: cacheDir ? await boardViewsCache({ dir: cacheDir, root: root() }).load(board) : [] });
+    },
+    async saveView(entry: ViewEntry) {
+      cacheDir && (await boardViewsCache({ dir: cacheDir, root: root() }).save(entry));
     },
     async saveCache(entries: CachedSnap[]) {
       await (await cache())?.save(entries);

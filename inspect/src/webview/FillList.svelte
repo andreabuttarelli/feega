@@ -5,7 +5,7 @@
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
-  import { FillKind, layerCss, newFill, type Fill, type Stop } from './fills';
+  import { FillKind, keepBlankImages, layerCss, newFill, type Fill, type Stop } from './fills';
   import { ImageSource, imageSaved, imageSource, readAsBase64 } from './image-file.svelte';
   import { toHost } from './host';
   import { ToHost } from '../messages';
@@ -45,6 +45,7 @@
     onrefuse?: (reason: string) => void;
     scope?: FillScope;
     inline?: boolean;
+    owner?: string;
     header: Snippet<[Section, Snippet?, boolean?, string?]>;
     row: Snippet<[string, Snippet, string?]>;
     onchange: (css: Record<string, string>) => void;
@@ -52,11 +53,15 @@
     palette: Palette;
   };
 
-  let { parse, css, guard, onrefuse, scope = FillScope.Background, inline = false, header, row, onchange, onpreview, palette }: Props = $props();
+  let { parse, css, guard, onrefuse, scope = FillScope.Background, inline = false, owner = '', header, row, onchange, onpreview, palette }: Props = $props();
 
   let fills = $state<Fill[]>([]);
+  let readFor = owner;
   $effect(() => {
-    fills = parse();
+    const read = parse();
+    const sameOwner = readFor === owner;
+    readFor = owner;
+    fills = sameOwner ? keepBlankImages(untrack(() => fills), read) : read;
   });
 
   let choosing = $state<number | null>(null);

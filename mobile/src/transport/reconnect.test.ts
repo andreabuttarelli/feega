@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { ConnectionKind } from './connect';
+import { PairingLost } from './phone-auth';
+import { Keeper, LinkState, Recovery, recoveryOf, retryDelay, stateAfter } from './reconnect';
+
+describe('recoveryOf', () => {
+  it('retries remote and Cloud links by itself', () => {
+    expect(recoveryOf(ConnectionKind.Remote)).toBe(Recovery.Retry);
+    expect(recoveryOf(ConnectionKind.Cloud)).toBe(Recovery.Retry);
+  });
+
+  it('retries a paired computer on the local network by itself: its key is still good', () => {
+    expect(recoveryOf(ConnectionKind.Lan)).toBe(Recovery.Retry);
+  });
+
+  it('asks for a new scan only for a pasted relay link', () => {
+    expect(recoveryOf(ConnectionKind.Link)).toBe(Recovery.Repair);
+  });
+});
+
+describe('retryDelay', () => {
+  it('doubles from one second and stops at thirty', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 20].map(retryDelay)).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+  });
+});
+
+describe('stateAfter', () => {
+  it('says reconnecting at first, then that the computer cannot be reached, while it keeps trying', () => {
+    expect([0, 1, 2].map(stateAfter)).toEqual([LinkState.Reconnecting, LinkState.Reconnecting, LinkState.Reconnecting]);
+    expect([3, 4, 50].map(stateAfter)).toEqual([LinkState.Unreachable, LinkState.Unreachable, LinkState.Unreachable]);
+  });
+});
+
+const keeperOf = (attempts: (n: number) => Promise<void>) => {
+  const states: [LinkState, string][] = [];
+  const waits: number[] = [];
+  let stopped = false;
+  let calls = 0;
+  const keeper = new Keeper({
+    attempt: () => attempts(++calls),
+    sleep: async (ms) => void waits.push(ms),
+    onState: (state, note) => void states.push([state, note]),
+    stopped: () => stopped
+  });
+
+  return { keeper, states, waits, stop: () => (stopped = true), calls: () => calls };
+};
+
+describe('the keeper of a paired computer', () => {
+  it('connects at once, with no waiting', async () => {
+    const k = keeperOf(async () => undefined);
+    await k.keeper.run();
+
+    expect(k.states).toEqual([[LinkState.Connected, '']]);
+    expect(k.waits).toEqual([]);
+  });
+
+  it('says reconnecting, then that the computer cannot be reached, while it keeps trying until it is back', async () => {
+    const k = keeperOf(async (n) => (n < 7 ? Promise.reject(new Error('no route')) : undefined));
+    await k.keeper.run();
+
+    expect(k.states.map(([state]) => state)).toEqual([LinkState.Reconnecting, LinkState.Reconnecting, LinkState.Reconnecting, LinkState.Unreachable, LinkState.Unreachable, LinkState.Unreachable, LinkState.Connected]);
+    expect(k.waits).toEqual([1000, 2000, 4000, 8000, 16000, 30000]);
+  });
+
+  it('stops and says why in one line when the computer no longer knows this phone', async () => {
+    const k = keeperOf(async () => Promise.reject(new PairingLost('removed')));
+    await k.keeper.run();
+
+    expect(k.states).toEqual([[LinkState.Repair, 'This computer removed this phone. Scan its code again.']]);
+    expect(k.calls()).toBe(1);
+  });
+
+  it('stops when the computer was removed from the phone', async () => {
+    const k = keeperOf(async () => Promise.reject(new Error('no route')));
+    k.stop();
+    await k.keeper.run();
+
+    expect(k.calls()).toBe(0);
+  });
+});

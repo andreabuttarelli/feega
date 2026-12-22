@@ -1,0 +1,97 @@
+import { PROOF_HEADER } from '../../../packages/share-protocol/src/host-proof';
+import { OwnerReply, type OwnerAnswer, type OwnerAsk } from '../../../inspect/src/host/share/owner-device';
+
+export enum Reply {
+  Token = 'token',
+  Waiting = 'waiting',
+  RemoteOff = 'remote_off',
+  Revoked = 'revoked',
+  Refused = 'refused',
+  Unreachable = 'unreachable'
+}
+
+export type PairBody = { name: string; publicKey: string; platform: string; version: string };
+
+export type PairReply = { id: string; code: string } | { refused: string };
+
+export type TokenBody = { version: string; platform: string };
+
+export type TokenReply = { reply: Reply.Token; token: string; origin: string } | { reply: Exclude<Reply, Reply.Token> };
+
+export type HostApi = {
+  pair: (bearer: string, body: PairBody) => Promise<PairReply>;
+  token: (id: string, proof: string, body: TokenBody) => Promise<TokenReply>;
+  revoke: (bearer: string, id: string) => Promise<boolean>;
+  owner: (id: string, proof: string, ask: OwnerAsk) => Promise<OwnerAnswer>;
+};
+
+enum Http {
+  Ok = 200,
+  Accepted = 202,
+  Unauthorized = 401,
+  Forbidden = 403,
+  Gone = 410,
+  ServerError = 500
+}
+
+const JSON_HEADERS = { 'content-type': 'application/json' };
+const STATUS_REPLY: Record<number, Exclude<Reply, Reply.Token | Reply.Unreachable>> = {
+  [Http.Accepted]: Reply.Waiting,
+  [Http.Forbidden]: Reply.RemoteOff,
+  [Http.Gone]: Reply.Revoked,
+  [Http.Unauthorized]: Reply.Refused
+};
+
+const jsonOf = async (response: Response): Promise<Record<string, unknown>> => {
+  const body = await response.json().catch(() => null);
+
+  return body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+};
+
+export function hostApi(web: string, send: typeof fetch): HostApi {
+  const base = web.replace(/\/+$/, '');
+
+  return {
+    pair: async (bearer, body) => {
+      const response = await send(`${base}/api/v1/me/hosts/pair`, { method: 'POST', headers: { ...JSON_HEADERS, authorization: `Bearer ${bearer}` }, body: JSON.stringify(body) });
+      const parsed = await jsonOf(response);
+
+      return response.ok && typeof parsed.id === 'string' && typeof parsed.code === 'string' ? { id: parsed.id, code: parsed.code } : { refused: String(parsed.error ?? response.status) };
+    },
+    token: async (id, proof, body) => {
+      try {
+        const response = await send(`${base}/api/v1/hosts/${id}/token`, { method: 'POST', headers: { ...JSON_HEADERS, [PROOF_HEADER]: proof }, body: JSON.stringify(body) });
+        const parsed = await jsonOf(response);
+        if (response.status === Http.Ok && typeof parsed.token === 'string' && typeof parsed.origin === 'string') {
+          return { reply: Reply.Token, token: parsed.token, origin: parsed.origin };
+        }
+
+        return { reply: STATUS_REPLY[response.status] ?? Reply.Unreachable };
+      } catch {
+        return { reply: Reply.Unreachable };
+      }
+    },
+    revoke: async (bearer, id) => {
+      const response = await send(`${base}/api/v1/me/hosts/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${bearer}` } });
+
+      return response.ok;
+    },
+    owner: async (id, proof, ask) => {
+      try {
+        const response = await send(`${base}/api/v1/hosts/${id}/owner`, { method: 'POST', headers: { ...JSON_HEADERS, [PROOF_HEADER]: proof }, body: JSON.stringify(ask) });
+        if (response.status >= Http.ServerError) {
+          return { reply: OwnerReply.Unreachable };
+        }
+
+        const parsed = await jsonOf(response);
+        if (response.status !== Http.Ok || typeof parsed.userId !== 'string') {
+          return { reply: OwnerReply.Refused };
+        }
+
+        return { reply: OwnerReply.Owner, userId: parsed.userId, ...(typeof parsed.grantId === 'string' && { grantId: parsed.grantId }) };
+      } catch {
+        return { reply: OwnerReply.Unreachable };
+      }
+    }
+  };
+}

@@ -1,7 +1,8 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { LinkMode } from '../../inspect/src/host/review-link';
-import { Browser, Output, Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf } from './args';
+import { Browser, HostCommand, Output, RelayCommand, Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf } from './args';
+import { Mint } from '../../packages/share-protocol/src/operator';
 import { Entry } from './project-choice';
 import { Check } from '../../cli/lib/figma-sites/import-site';
 
@@ -210,6 +211,8 @@ describe('npx feega wake', () => {
     expect(argsOf(['wake', '--tokens', '50000'], at)).toMatchObject({ edit: { tokens: 50000 } });
     expect(argsOf(['wake', '--auto-open'], at)).toMatchObject({ edit: { autoOpen: true } });
     expect(argsOf(['wake', '--no-auto-open'], at)).toMatchObject({ edit: { autoOpen: false } });
+    expect(argsOf(['wake', '--data'], at)).toMatchObject({ edit: { data: true } });
+    expect(argsOf(['wake', '--no-data'], at)).toMatchObject({ edit: { data: false } });
     expect(argsOf(['wake', '--off'], at)).toMatchObject({ edit: { enabled: false } });
     expect(argsOf(['wake', '--on'], at)).toMatchObject({ edit: { enabled: true } });
     expect(argsOf(['wake', '--skip', 'new-commits'], at)).toMatchObject({ edit: { skip: 'new-commits' } });
@@ -221,5 +224,67 @@ describe('npx feega wake', () => {
     expect(argsOf(['wake', '--budget', 'many'], '/w')).toMatchObject({ run: Run.Error });
     expect(argsOf(['wake', '--tokens', '0'], '/w')).toMatchObject({ run: Run.Error });
     expect(argsOf(['wake', '--skip', 'nonsense'], '/w')).toMatchObject({ run: Run.Error });
+  });
+});
+
+describe('npx feega host', () => {
+  it('runs the host by default, with the roots and name it was given', () => {
+    expect(argsOf(['host'], resolve('/work'))).toEqual({ run: Run.Host, command: HostCommand.Run, roots: [], web: undefined, relay: undefined, name: undefined });
+    expect(argsOf(['host', '--root', 'web', '--root', '/abs/api', '--name', 'Studio Mac'], resolve('/work'))).toMatchObject({ roots: [resolve('/work', 'web'), resolve('/abs/api')], name: 'Studio Mac' });
+  });
+
+  it.each([
+    ['install', HostCommand.Install],
+    ['uninstall', HostCommand.Uninstall],
+    ['revoke', HostCommand.Revoke],
+    ['status', HostCommand.Status]
+  ])('%s is a host command', (word, command) => {
+    expect(argsOf(['host', word], '/w')).toMatchObject({ run: Run.Host, command });
+  });
+
+  it('refuses unsealed clients unless --allow-unsealed is given, which takes no value', () => {
+    expect(argsOf(['host', '--allow-unsealed', '--root', 'web'], resolve('/work'))).toMatchObject({ run: Run.Host, allowUnsealed: true, roots: [resolve('/work', 'web')] });
+    expect(argsOf(['host', '--root', 'web'], resolve('/work'))).toMatchObject({ allowUnsealed: undefined });
+  });
+
+  it('takes a relay and a web address from options', () => {
+    expect(argsOf(['host', '--relay', 'wss://my.relay:8443/host', '--web', 'https://feega.example'], '/w')).toMatchObject({ relay: 'wss://my.relay:8443/host', web: 'https://feega.example' });
+  });
+
+  it('refuses an unknown command, an unknown option and a relay that is not a websocket address', () => {
+    expect(argsOf(['host', 'fly'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['host', '--nope'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['host', '--relay', 'http://x'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['host', '--root'], '/w')).toMatchObject({ run: Run.Error });
+  });
+
+  it('is in the usage', () => {
+    expect(usageOf()).toContain('npx feega host');
+  });
+});
+
+describe('npx feega relay', () => {
+  it('makes the signing key', () => {
+    expect(argsOf(['relay', 'key'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Key });
+  });
+
+  it('mints a host token for a host id', () => {
+    expect(argsOf(['relay', 'token', '--host', '--sid', 'abcdefghij'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Host, sid: 'abcdefghij', role: undefined, name: undefined, ttlS: undefined, relay: undefined, hostKey: undefined });
+  });
+
+  it('mints a client link with a role, a name, a lifetime and the relay', () => {
+    expect(argsOf(['relay', 'token', '--client', '--sid', 'abcdefghij', '--relay', 'wss://my.relay:8443', '--role', 'viewer', '--name', 'Ada', '--ttl', '3600'], '/w')).toEqual({ run: Run.Relay, command: RelayCommand.Token, kind: Mint.Client, sid: 'abcdefghij', role: 'viewer', name: 'Ada', ttlS: 3600, relay: 'wss://my.relay:8443', hostKey: undefined });
+  });
+
+  it('refuses a token without a kind, a bad host id, a bad role, a bad lifetime and an unknown word', () => {
+    expect(argsOf(['relay', 'token'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['relay', 'token', '--host', '--sid', 'NOPE'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['relay', 'token', '--client', '--role', 'owner'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['relay', 'token', '--host', '--ttl', '0'], '/w')).toMatchObject({ run: Run.Error });
+    expect(argsOf(['relay', 'serve'], '/w')).toMatchObject({ run: Run.Error });
+  });
+
+  it('is in the usage text', () => {
+    expect(usageOf()).toContain('feega relay token');
   });
 });

@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runnerOf } from '../git-runner';
 import { scan } from './scan';
-import { SignalKind } from './signal';
+import { FlowState, SignalKind } from './signal';
 import { loadSignals } from './signal-store';
+import { recordReading } from './readings';
 import { projectFacts } from './signal-facts';
 
 const git = (root: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root });
@@ -52,5 +53,15 @@ describe('scan', () => {
     setRoutes(['/', '/checkout']);
 
     expect((await run()).map((r) => r.signal.route)).toEqual(['/checkout']);
+  });
+
+  it('requests for a broken flow that a replay recorded', async () => {
+    const { root, run } = repo();
+    await run();
+    await recordReading(root, 'flows', [{ slug: 'signup', route: '/signup', state: FlowState.Broken }], 1);
+
+    const found = await run();
+
+    expect(found.map((r) => [r.signal.kind, r.signal.route])).toEqual([[SignalKind.BrokenFlow, '/signup']]);
   });
 });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const reconcilePaidCheckouts = vi.fn();
+const { reconcilePaidCheckouts, closeStaleHolds } = vi.hoisted(() => ({ reconcilePaidCheckouts: vi.fn(), closeStaleHolds: vi.fn() }));
 
 const query = (rows: unknown[]) => {
   const chain: Record<string, unknown> = {};
@@ -16,6 +16,7 @@ vi.mock('$lib/server/team/seat-billing', () => ({ RECONCILE_BATCH: 40, SeatSync:
 vi.mock('$lib/server/team/seat-mail', () => ({ tellOwnerOfSeat: vi.fn() }));
 vi.mock('$lib/server/subscription/signals', () => ({ processSignals: async () => ({ sent: 0 }) }));
 vi.mock('$lib/server/subscription/signals-db', () => ({ signalEffects: () => ({}), signalStore: () => ({}) }));
+vi.mock('$lib/server/ai-credits/stale-holds', () => ({ closeStaleHolds: () => closeStaleHolds() }));
 vi.mock('$lib/server/ai-credits/paid-checkouts', () => ({ reconcilePaidCheckouts: () => reconcilePaidCheckouts() }));
 
 import { GET } from './+server';
@@ -26,7 +27,10 @@ const run = () => {
   return (GET as (event: unknown) => Promise<Response>)({ request: new Request(url), url });
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  closeStaleHolds.mockResolvedValue({ settled: 0, released: 0 });
+});
 
 describe('the hourly reconcile', () => {
   it('also grants the credit packs Stripe reports as paid', async () => {
@@ -45,5 +49,22 @@ describe('the hourly reconcile', () => {
 
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ credits: { error: 'stripe down' } });
+  });
+
+  it('closes the holds of requests that never settled, and says how many', async () => {
+    reconcilePaidCheckouts.mockResolvedValue({ checked: 0, granted: 0 });
+    closeStaleHolds.mockResolvedValue({ settled: 2, released: 1 });
+
+    const response = await run();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ holds: { settled: 2, released: 1 } });
+  });
+
+  it('shows red when the holds cannot be closed', async () => {
+    reconcilePaidCheckouts.mockResolvedValue({ checked: 0, granted: 0 });
+    closeStaleHolds.mockResolvedValue({ error: 'database down' });
+
+    expect((await run()).status).toBe(502);
   });
 });

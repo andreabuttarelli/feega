@@ -1,10 +1,12 @@
 import type { StepKind, StepRect, Viewport } from '../host/flow-record';
 import type { PathStep } from './branch-path';
 import type { PropControl, Variant } from './prop-controls';
+import { stillBlank } from './canvas-shot';
+import { TreeFollower } from './tree-patch';
 import { frameIsExternal, routeFromFrame } from './external-pages';
 import type { ElementState } from '@feega/live-edit/element-state';
 import type { Apply } from '@feega/live-edit/themes';
-import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_EXTERNAL, EXTERNAL_LINK, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
+import { HEAD, HEAD_RESULT, BRIDGE_READY, CAPTURE, CAPTURED, INSPECT, INSPECT_RESULT, KEY, LINKS, OPEN_EXTERNAL, EXTERNAL_LINK, OPEN_PATH, RECORD, STEP, STEP_QUIET, LOCAL_ORIGIN, LOCATION, MODE, PREVIEW, PREVIEW_CLEAR, PREVIEW_CLEAR_ALL, PREVIEW_SETTLE, PREVIEW_SETTLED, SCROLL, SCROLLED, REVEAL, FOCUS, FOCUS_CANVAS, FOCUS_ZOOM, FOCUS_ZOOMED, FOCUSED, MOUNT_PROPS, MOUNT_STATUS, HIDE, PALETTE, PALETTE_RESULT, type Palette, TREE, TREE_PATCH, TREE_RESULT, type LayerNode, TEXT_CANCEL, TEXT_DONE, TEXT_EDIT, SET_COOKIE, PAGE_STATE, TEXT_REMOVE, TEXT_RESTORE, TEXT_SLASH, TRACK, TRACKED, LEAVE, FORCE, THEME, TOKEN, TOKEN_SETTLE, MOTION_READ, MOTION_STATE, MOTION_SEEK, MOTION_PLAY, MOTION_REPLAY, MOTION_CATCH, MOTION_EASE, MOTION_HOVER, type MotionState, type Slot, type Mode, type Move, type Pick, type Source } from '../messages';
 
 export enum FocusMode {
   Mount = 'mount',
@@ -49,7 +51,7 @@ export type PageEvents = {
   links: (paths: string[]) => void;
   step?: (step: StepEvent) => void;
   stepQuiet?: (url: string, viewport: Viewport) => void;
-  scrolled: () => void;
+  scrolled: (y: number) => void;
   tree: (tree: LayerNode[]) => void;
   head?: (head: Record<string, string>) => void;
   palette: (palette: Palette) => void;
@@ -90,11 +92,23 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   let inFocus = false;
   let lang = '';
   let heardFrom: string | null = null;
+  const originsOf = new WeakMap<object, string>();
+  const followers = new WeakMap<object, { page: TreeFollower; focus: TreeFollower }>();
+  const followerOf = (source: MessageEventSource | null, focus: boolean) => {
+    const key = (source ?? window) as object;
+    followers.set(key, followers.get(key) ?? { page: new TreeFollower(), focus: new TreeFollower() });
+    const pair = followers.get(key)!;
+
+    return focus ? pair.focus : pair.page;
+  };
   const remembered = new Map<string, Record<string, unknown>>();
 
   window.addEventListener('message', (event) => {
     if (!LOCAL_ORIGIN.test(event.origin) && event.origin !== location.origin) {
       return;
+    }
+    if (event.source) {
+      originsOf.set(event.source, event.origin);
     }
     if (event.data?.type === BRIDGE_READY && siblings().some((other) => other.contentWindow === event.source)) {
       remembered.forEach((message) => (event.source as Window).postMessage(message, event.origin));
@@ -162,11 +176,17 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
       return;
     }
     if (data?.type === TREE_RESULT) {
+      followerOf(event.source, Boolean(data.focus)).full(data.tree, data.seq ?? 0);
       on.tree(data.tree);
       return;
     }
+    if (data?.type === TREE_PATCH) {
+      const tree = followerOf(event.source, Boolean(data.focus)).patch(data.ops, data.seq);
+      tree ? on.tree(tree) : send({ type: TREE });
+      return;
+    }
     if (data?.type === SCROLLED) {
-      on.scrolled();
+      on.scrolled(typeof data.y === 'number' ? data.y : 0);
       return;
     }
     if (data?.type === LOCATION) {
@@ -223,8 +243,9 @@ export function pageBridge(frame: () => HTMLIFrameElement | null, on: PageEvents
   });
 
   function deliver(target: HTMLIFrameElement | null, message: Record<string, unknown>) {
-    const origin = heardFrom ?? (target?.src ? new URL(target.src).origin : null);
-    if (target?.contentWindow && origin) {
+    const heard = target?.contentWindow ? originsOf.get(target.contentWindow) : undefined;
+    const origin = (target === frame() ? heardFrom : null) ?? heard ?? (target?.src ? new URL(target.src).origin : null);
+    if (target?.contentWindow && origin && !stillBlank(target.contentWindow)) {
       target.contentWindow.postMessage(message, origin);
     }
   }

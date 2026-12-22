@@ -1,9 +1,13 @@
+import type { NotifyOutcome, Outgoing } from './notify/notify-host';
+import type { PushEvent } from '../../../packages/share-protocol/src/push';
+import type { PhoneOutcome } from './push/phone-push';
 import type { GitRun } from './git-panel';
 import type { SessionRepo } from './git-session/repo';
+import type { Peeks } from './agent-runs/git-worktrees';
 import type { Worktrees } from './agent-runs/worktrees';
 import type { PublishedBridge } from './local-bridge/publish';
 import type { BridgeState } from './local-bridge/server';
-import type { AgentId, Browser, HostMessage, Source, ViewMessage } from '../messages';
+import type { AgentId, Browser, FileShow, HostMessage, Source, ViewMessage } from '../messages';
 import type { Catalog } from '../../../packages/library/src/catalog';
 import type { ProFetch } from './pro-insert';
 import type { AccountStore } from './account';
@@ -36,6 +40,8 @@ export enum Stored {
   SkillHint = 'feegaInspect.skillHint',
   SkillHintShown = 'feegaInspect.skillHintShown',
   SkillInstalledSent = 'feegaInspect.skillInstalledSent',
+  TelemetryNoticeTerminal = 'feegaInspect.telemetryNoticeTerminal',
+  TelemetryNoticeEditor = 'feegaInspect.telemetryNoticeEditor',
   AiPolicy = 'feegaInspect.aiPolicy',
   AiChats = 'feegaInspect.aiChats',
   SignInChoice = 'feegaInspect.signInChoice',
@@ -43,7 +49,9 @@ export enum Stored {
   EditDestination = 'feegaInspect.editDestination',
   EditSession = 'feegaInspect.editSession',
   ReportNudge = 'feegaInspect.reportNudge',
-  AgentImports = 'feegaInspect.agentImports'
+  AgentImports = 'feegaInspect.agentImports',
+  ViewActions = 'feegaInspect.viewActions',
+  ViewFunctions = 'feegaInspect.viewFunctions'
 }
 
 import type { EditTrees } from './edit-destination/trees';
@@ -76,6 +84,7 @@ export type Platform = Transport & {
   openSource: (root: string, at: Source) => Promise<unknown>;
   copyText?: (text: string) => Promise<unknown>;
   revealSource?: (root: string, at: Source) => Promise<unknown>;
+  showFile?: (path: string, how: FileShow) => unknown;
   showDiff: (path: string, before: string) => Promise<unknown>;
   confirm: (question: string, yes: string) => Promise<boolean>;
   remoteWrite?: (path: string) => Promise<boolean>;
@@ -87,6 +96,7 @@ export type Platform = Transport & {
   git?: (root: string) => GitRun;
   sessionRepo?: (root: string) => SessionRepo;
   agentWorktrees?: (root: string) => Worktrees;
+  peeks?: (root: string) => Peeks;
   editWorktrees?: (root: string) => Worktrees;
   editTrees?: (root: string) => EditTrees;
   openProject?: (dir: string) => Promise<unknown>;
@@ -102,6 +112,8 @@ export type Platform = Transport & {
   cloud?: CommentsCloud;
   projects?: ProjectsApi;
   teams?: TeamsApi;
+  notifyUser?: (message: Outgoing) => Promise<NotifyOutcome>;
+  notifyPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;
   share?: SharePort;
   onboarding: OnboardingStore;
   profile?: ProfileStore;

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.fn();
 
+const privateEnv = vi.hoisted(() => ({}) as Record<string, string>);
+
+vi.mock('$env/dynamic/private', () => ({ env: privateEnv }));
 vi.mock('$lib/server/cli-auth', () => ({ openOrg: vi.fn() }));
 vi.mock('$lib/server/app-url', () => ({ appOrigin: () => 'https://feega.test' }));
 
@@ -17,6 +20,7 @@ const call = () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.keys(privateEnv).forEach((key) => delete privateEnv[key]);
   vi.mocked(openOrg).mockResolvedValue({ call: { supabase: { rpc }, user: { id: 'user-1' }, orgId: 'org-1', apiKey: undefined } } as never);
 });
 
@@ -27,7 +31,14 @@ describe('GET /api/v1/me/credits', () => {
     const response = await call();
 
     expect(rpc).toHaveBeenCalledWith('org_credit_balance', { _org_id: 'org-1' });
-    expect(await response.json()).toEqual({ balance: 420, packs: TOP_UPS, currency: 'eur', buyUrl: 'https://feega.test/app/settings/billing' });
+    expect(await response.json()).toEqual({ balance: 420, packs: TOP_UPS, currency: 'eur', buyUrl: 'https://feega.test/app/settings/billing', enabled: false });
+  });
+
+  it('says Feega models are on when the switch and the key are set', async () => {
+    Object.assign(privateEnv, { FEEGA_AI_ENABLED: '1', FEEGA_AI_UPSTREAM_KEY: 'sk-test' });
+    rpc.mockResolvedValue({ data: 1, error: null });
+
+    expect(await (await call()).json()).toMatchObject({ enabled: true });
   });
 
   it('turns away a caller without a valid token', async () => {

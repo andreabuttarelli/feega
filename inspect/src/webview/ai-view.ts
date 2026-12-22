@@ -2,8 +2,9 @@ import { AgentId, AiState, type AiCredits, type ChatRow } from '../messages';
 import type { AcpAgent } from '../host/ai/acp-agents';
 import { ACP_LOGOS, AGENT_LOGOS, type AgentLogo } from './agent-logos';
 import { POLICY_ROWS, type Policy } from '../host/ai/permission-policy';
-import { ConfigCategory, type ConfigView, type ModeView } from '../host/ai/agent-session';
+import { ConfigCategory, RULES_OFF_MODES, type ConfigView, type ModeView } from '../host/ai/agent-session';
 import { ItemKind, type Item } from '../host/ai/transcript';
+import { BOARD_CONTEXT_HEAD } from './board-context';
 
 export enum Dot {
   Grey = 'grey',
@@ -24,7 +25,18 @@ const STATUS: Record<AiState, Status> = {
 
 export const statusOf = (state: AiState): Status => STATUS[state];
 
-export const placeholderOf = (label: string | null): string => `Ask ${label ?? 'an agent'} about this element…`;
+const SELECTED_ITEM = /^- \S+ \(\w+\) "([^"]*)"/gm;
+
+function subjectOf(context: string | null): string {
+  if (!context?.startsWith(BOARD_CONTEXT_HEAD)) {
+    return 'this element';
+  }
+  const names = [...context.matchAll(SELECTED_ITEM)].map((one) => one[1]);
+
+  return names.length === 1 ? names[0] : 'this board';
+}
+
+export const placeholderOf = (label: string | null, context: string | null = null): string => `Ask ${label ?? 'an agent'} about ${subjectOf(context)}…`;
 
 const AGENT_PREFERENCE: string[] = ['claude', 'codex', 'opencode', 'gemini', 'antigravity', 'cursor', 'copilot', 'kimi'];
 
@@ -44,36 +56,55 @@ export const defaultAgent = (agents: AcpAgent[], chats: ChatRow[]): string | nul
 export enum SendBlock {
   NoAgent = 'no-agent',
   Choose = 'choose',
-  Connecting = 'connecting'
+  Connecting = 'connecting',
+  OutOfCredits = 'out-of-credits'
 }
 
 export const BLOCK_MESSAGES: Record<SendBlock, string> = {
   [SendBlock.NoAgent]: 'No coding agent found on this computer. Install one (Claude Code, Codex…) to chat',
   [SendBlock.Choose]: 'Choose an agent to send this message.',
-  [SendBlock.Connecting]: 'Connecting to the agent. Your message is kept.'
+  [SendBlock.Connecting]: 'Connecting to the agent. Your message is kept.',
+  [SendBlock.OutOfCredits]: 'Out of Feega credits. Buy more to send this. Your message is kept.'
 };
 
-type SendContext = { agent: string | null; detected: number; state: AiState };
+type SendContext = { agent: string | null; detected: number; state: AiState; credits?: AiCredits | null };
 
-export const sendBlock = ({ agent, detected, state }: SendContext): SendBlock | null => {
+export const sendBlock = ({ agent, detected, state, credits }: SendContext): SendBlock | null => {
   if (agent === null) {
     return detected > 0 ? SendBlock.Choose : SendBlock.NoAgent;
+  }
+  if (agent === FEEGA_AGENT && credits && credits.balance <= 0) {
+    return SendBlock.OutOfCredits;
   }
   return state === AiState.Ready || state === AiState.Busy || state === AiState.Starting ? null : SendBlock.Connecting;
 };
 
 const LOGO_IDS: Record<string, AgentId> = { claude: AgentId.ClaudeCode, codex: AgentId.Codex, cursor: AgentId.Cursor, copilot: AgentId.Copilot, gemini: AgentId.Gemini };
 
-export const LOW_CREDITS = 50;
+export const FEEGA_AGENT = 'feega';
 
-export type CreditsLine = { text: string; buy: boolean };
+export const LOW_CREDITS = 100;
+
+export enum CreditsLevel {
+  Unknown = 'unknown',
+  Plenty = 'plenty',
+  Low = 'low',
+  Out = 'out'
+}
+
+export type CreditsLine = { text: string; buy: boolean; level: CreditsLevel };
 
 export function creditsLineOf(credits: AiCredits | null): CreditsLine {
   if (!credits) {
-    return { text: 'Sign in to use Feega credits', buy: false };
+    return { text: 'Sign in to use Feega credits', buy: false, level: CreditsLevel.Unknown };
   }
 
-  return { text: `${credits.balance.toLocaleString('en-US')} credits`, buy: credits.balance <= LOW_CREDITS };
+  const text = `${credits.balance.toLocaleString('en-US')} credits`;
+  if (credits.balance <= 0) {
+    return { text, buy: true, level: CreditsLevel.Out };
+  }
+
+  return credits.balance <= LOW_CREDITS ? { text, buy: true, level: CreditsLevel.Low } : { text, buy: false, level: CreditsLevel.Plenty };
 }
 
 export type AgentMark = { logo: AgentLogo | null; initial: string };
@@ -87,6 +118,10 @@ export const isThinking = (busy: boolean, items: Item[]): boolean => {
   const last = items.at(-1);
   return busy && (last === undefined || last.kind === ItemKind.User || last.kind === ItemKind.Peer || last.kind === ItemKind.Thought || last.kind === ItemKind.Tool);
 };
+
+export const RULES_OFF_NOTICE = 'Rules off: this agent runs in its own auto mode.';
+
+export const rulesOff = (mode: string | null): boolean => mode !== null && RULES_OFF_MODES.has(mode);
 
 export const isDanger = (policy: Policy): boolean => POLICY_ROWS.find((row) => row.id === policy)?.danger ?? false;
 

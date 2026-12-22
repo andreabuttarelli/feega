@@ -11,7 +11,7 @@ export const FAMILIES: Family[] = [
     actions: {
       context: { tool: 'feega_context', hint: 'the composer block: selected elements with source, selector, component, and the view (page, width, breakpoint, theme, state); answers with nothing selected' },
       selection: { tool: 'feega_selection', hint: 'the selected element: source file, line, selector, component, view; same text as Copy for agent' },
-      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
+      where: { tool: 'feega_where', hint: 'live mode (design, design-system, flows, data, cms, personas, changes) and what it has open; call it mid-task to check the user has not moved' }
     }
   },
   {
@@ -53,6 +53,30 @@ export const FAMILIES: Family[] = [
       proposal_create: { tool: 'feega_proposal_create', hint: 'offer a finished variant in the Feega Proposals inbox, nothing applies until the user accepts; needs variant, agent, line (what changed and why)' },
       proposal_list: { tool: 'feega_proposal_list', hint: 'proposals and their state' },
       signals_pending: { tool: 'feega_signals_pending', hint: 'signals no agent picked up yet (new commit, route missing from Flows, idle session, stale DESIGN.md) with fingerprint' }
+    }
+  },
+  {
+    name: 'feega_view',
+    summary: 'Views: dashboards of numbers, charts, tables, lists and notes that the user sees in the Data mode of Feega, drawn from the collections and the json or csv files of the project. They are files in .feega/views, so no editor is needed, and they show live. Never put code or a secret in a view. A bad spec is rejected with the reason.',
+    actions: {
+      list: { tool: 'feega_view_list', hint: 'the views of the project, with the number of blocks and any problem' },
+      get: { tool: 'feega_view_get', hint: 'the spec of one view; needs id' },
+      create: { tool: 'feega_view_create', hint: 'make a view; needs id and view with title and blocks of kind metric, chart, table, list or markdown' },
+      update: { tool: 'feega_view_update', hint: 'replace the spec of a view; needs id and the full view' },
+      delete: { tool: 'feega_view_delete', hint: 'delete a view; needs id' }
+    }
+  },
+  {
+    name: 'feega_nav',
+    summary: 'The navigation of the Feega editor, one file .feega/nav.json: pin views, tables and pages to the sidebar rail, order the views of the Data mode, order and group the pages. Changes show live and the user can undo them by hand. A bad change is rejected with the reason.',
+    actions: {
+      get: { tool: 'feega_nav_get', hint: 'the manifest, with the entries ignored and why; read before you change it' },
+      pin: { tool: 'feega_nav_pin', hint: 'pin a view, table or page to the rail; needs kind, id, label and icon from a fixed set' },
+      unpin: { tool: 'feega_nav_unpin', hint: 'remove a pin; needs kind and id' },
+      move_pin: { tool: 'feega_nav_move_pin', hint: 'move a pin to a place in the rail; needs kind, id, position' },
+      reorder_views: { tool: 'feega_nav_reorder_views', hint: 'order of the Data mode views; needs ids' },
+      reorder_pages: { tool: 'feega_nav_reorder_pages', hint: 'order of the pages; needs routes' },
+      group_pages: { tool: 'feega_nav_group_pages', hint: 'group pages under titles; needs groups of title and routes' }
     }
   },
   {
@@ -99,6 +123,31 @@ export const FAMILIES: Family[] = [
       merge: { tool: 'feega_edit_merge', hint: 'merge the worktree into its base and remove it; a conflict changes nothing' },
       open_pr: { tool: 'feega_edit_open_pr', hint: 'push the worktree branch and open a pull request; needs the GitHub CLI' },
       discard_worktree: { tool: 'feega_edit_discard_worktree', hint: 'delete the worktree and its branch with every edit in it' }
+    }
+  },
+  {
+    name: 'feega_boards',
+    summary: 'Boards: free canvases of text, images, links, docs and graphic frames (posters and cards in the framework of the project: React, Svelte or Vue) and components with their variants next to the app, saved as files in .feega/boards. They show live in Flows. Reading and writing need no editor; screenshot needs Feega open in this project.',
+    actions: {
+      list: { tool: 'feega_board_list', hint: 'every board with its items: id, kind, position, size, author, content' },
+      read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },
+      create: { tool: 'feega_board_create', hint: 'an empty board; needs title' },
+      add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the source in the framework of the project, see feega_board_list, sized by its width and height), or file for an image; optional x, y, w, h, author, nextTo (ids of items to sit beside: lands to their right). A saved frame answers with measured facts (small, cut or low contrast text): fix them and save again' },
+      add_view: { tool: 'feega_board_view_add', hint: 'an app view: the running app in a state; needs board and route; optional device (phone, tablet, laptop, desktop), scroll (pixels, or {text} to scroll to the element with that text), steps ({kind, name} clicked or typed in order), name, nextTo (ids to sit beside). The answer lists steps held back because they submit a form or delete' },
+      update_view: { tool: 'feega_board_view_update', hint: 'change route, device, scroll, steps or name of an app view; needs board and id' },
+      component_add: { tool: 'feega_board_component_add', hint: 'one component of the app on its own with variants side by side; needs board, file (the source file) and export; optional variants [{name, props}], width. Variant props stay in the board file' },
+      component_set: { tool: 'feega_board_component_set', hint: 'replace the variants of a component item or set its width; needs board and id' },
+      update: { tool: 'feega_board_item_update', hint: 'change content or position of an item; needs board and id. Saving frame content answers with measured facts' },
+      remove: { tool: 'feega_board_item_remove', hint: 'remove items and their files; needs board and ids' },
+      screenshot: { tool: 'feega_board_screenshot', hint: 'a picture of the board, or of one item with item, as the user sees it' }
+    }
+  },
+  {
+    name: 'feega_props',
+    summary: 'The props of a component, set the way the Props section of the editor does. Needs Feega open in this project.',
+    actions: {
+      controls: { tool: 'feega_prop_controls', hint: 'the settable props of a component with kind, options, range, unit, item and field shapes and defaults; needs component' },
+      set: { tool: 'feega_set_props', hint: 'set or reset props on one instance, validated per control, nothing written when a value is invalid; needs component and usage (file:line:col), then set and or remove' }
     }
   },
   {
@@ -152,6 +201,24 @@ export const FAMILIES: Family[] = [
       agents: { tool: 'feega_team', hint: 'slug, name, role and provider of each agent; message one with feega_message_agent' },
       editors: { tool: 'feega_editors', hint: 'Feega editors running on this machine, with project and last use' },
       message: { tool: 'feega_message_agent', hint: 'message another agent by slug from agents; with wait true returns its reply, otherwise the reply arrives later in your thread; only inside a Feega agent chat; no messaging yourself or back along the chain' }
+    }
+  },
+  {
+    name: 'feega_memory',
+    summary: 'Your memory across chats: notes in markdown files of the project, .feega/agents/<you>/MEMORY.md and the shared .feega/MEMORY.md. Both are shown to you at the start of a chat. Only inside a Feega agent chat. Notes the user wrote or edited are never changed. After you read the web, an email or an issue, the user approves each note first.',
+    actions: {
+      remember: { tool: 'feega_memory_remember', hint: 'save one short note, at most 300 characters; needs text, optional scope agent (default) or shared' },
+      update: { tool: 'feega_memory_update', hint: 'rewrite a note you saved; needs match (some of its words, exactly one note) and text' },
+      forget: { tool: 'feega_memory_forget', hint: 'remove a note you saved; needs match' },
+      list: { tool: 'feega_memory_list', hint: 'the notes of a scope as they are in the file now' },
+      search: { tool: 'feega_memory_search', hint: 'search past chats of the project, archived ones included; each hit has the transcript file and line to read; needs query' }
+    }
+  },
+  {
+    name: 'feega_telegram',
+    summary: 'Message the user on Telegram on your own initiative. Only inside a Feega agent chat. After you read the web, an email or an issue, the user approves each message first.',
+    actions: {
+      send: { tool: 'feega_telegram_send', hint: 'plain text, at most 1000 characters, 10 an hour per agent and project; shows your name and the project with a button to this chat; needs text; says when Telegram is not connected' }
     }
   }
 ];

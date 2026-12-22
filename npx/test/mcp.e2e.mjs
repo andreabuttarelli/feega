@@ -58,7 +58,7 @@ let second;
 let browser;
 try {
   const tools = (await client.listTools()).tools.map((tool) => tool.name);
-  for (const name of ['feega_team', 'feega_selection', 'feega_changes']) {
+  for (const name of ['feega_team', 'feega_context', 'feega_changes']) {
     assert.ok(tools.includes(name), `${name} is listed`);
   }
 

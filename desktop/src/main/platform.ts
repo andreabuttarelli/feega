@@ -15,7 +15,7 @@ export type PlatformRow = {
 };
 
 export const TAB_BAR_HEIGHT = 36;
-export const SOLID_BACKGROUND = '#121212';
+export const SOLID_BACKGROUND = '#0e0e0e';
 
 const TRAFFIC_LIGHTS = { x: 12, y: 11 };
 const TRANSPARENT = '#00000000';

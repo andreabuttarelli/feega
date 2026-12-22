@@ -1,5 +1,6 @@
 import { reviveProps, runMount } from './mount-runtime.js';
 import { gridOf } from './variant-grid.js';
+import { CELL_ATTR, INDEX_ATTR, ROW_CSS } from './variant-row.js';
 
 const GAP_PX = 24;
 const CAPTION_PX = 11;
@@ -11,10 +12,29 @@ function element(doc, tag, css, text = '') {
   return node;
 }
 
+function rowCells(doc, container, current) {
+  const row = element(doc, 'div', ROW_CSS.row);
+  container.append(row);
+
+  return current.variants.map((variant, at) => {
+    const cell = element(doc, 'div', ROW_CSS.cell(current.row.width));
+    const host = element(doc, 'div', '');
+    cell.setAttribute(CELL_ATTR, variant.label);
+    cell.setAttribute(INDEX_ATTR, String(at));
+    cell.append(host, element(doc, 'span', ROW_CSS.name, variant.label));
+    row.append(cell);
+
+    return { host, props: reviveProps({ ...current.props, ...variant.props }) };
+  });
+}
+
 function cellsOf(doc, container, current) {
   container.replaceChildren();
   if (!current.variants) {
     return [{ host: container, props: reviveProps(current.props) }];
+  }
+  if (current.row) {
+    return rowCells(doc, container, current);
   }
   const { columnName, columns, rows } = gridOf(current.variants);
   const grid = element(doc, 'div', `display:grid;grid-template-columns:max-content repeat(${columns.length},1fr);gap:${GAP_PX}px;align-items:center;justify-items:start;width:max-content`);

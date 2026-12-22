@@ -42,16 +42,28 @@ type MemberRow = { session_id: string };
 
 const LIVE = 'live';
 
-function failure(error: { message: string }): Error {
-  return new Error(`projects list: ${error.message}`);
-}
+const ID_CHUNK = 100;
 
-function rowsOf<T>(result: { data: unknown; error: { message: string } | null }): T[] {
-  if (result.error) {
-    throw failure(result.error);
+type Result = { data: unknown; error: { message: string } | null };
+
+async function rowsOf<T>(table: string, result: PromiseLike<Result>): Promise<T[]> {
+  const settled = await result;
+  if (settled.error) {
+    throw new Error(`projects list: ${table}: ${settled.error.message}`);
   }
 
-  return (result.data ?? []) as T[];
+  return (settled.data ?? []) as T[];
+}
+
+async function rowsIn<T>(table: string, ids: string[], ask: (chunk: string[]) => PromiseLike<Result>): Promise<T[]> {
+  const chunks: string[][] = [];
+  for (let from = 0; from < ids.length; from += ID_CHUNK) {
+    chunks.push(ids.slice(from, from + ID_CHUNK));
+  }
+
+  const pages = await Promise.all(chunks.map((chunk) => rowsOf<T>(table, ask(chunk))));
+
+  return pages.flat();
 }
 
 function group<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
@@ -74,17 +86,18 @@ function orderOf(a: ProjectEntry, b: ProjectEntry): number {
 }
 
 export async function projectsOf(orgId: string, db: SupabaseClient, now: Date = new Date()): Promise<ProjectEntry[]> {
-  const projects = rowsOf<ProjectRow>(await db.from('team_projects').select('*').eq('org_id', orgId));
+  const projects = await rowsOf<ProjectRow>('team_projects', db.from('team_projects').select('*').eq('org_id', orgId));
   if (!projects.length) {
     return [];
   }
 
   const ids = projects.map((project) => project.id);
-  const presence = rowsOf<PresenceRow>(await db.from('project_presence').select('*').eq('org_id', orgId).in('project_id', ids));
-  const sessions = rowsOf<SessionRow>(await db.from('share_sessions').select('id, team_project_id').eq('org_id', orgId).eq('status', LIVE).gte('expires_at', now.toISOString()).in('team_project_id', ids));
-  const members = sessions.length ? rowsOf<MemberRow>(await db.from('share_members').select('session_id').in('session_id', sessions.map((session) => session.id)).is('removed_at', null)) : [];
-
-  const sandboxes = rowsOf<SandboxRow>(await db.from('cloud_sandboxes').select('project_id, state').eq('org_id', orgId).in('project_id', ids));
+  const [presence, sessions, sandboxes] = await Promise.all([
+    rowsIn<PresenceRow>('project_presence', ids, (chunk) => db.from('project_presence').select('*').eq('org_id', orgId).in('project_id', chunk)),
+    rowsIn<SessionRow>('share_sessions', ids, (chunk) => db.from('share_sessions').select('id, team_project_id').eq('org_id', orgId).eq('status', LIVE).gte('expires_at', now.toISOString()).in('team_project_id', chunk)),
+    rowsIn<SandboxRow>('cloud_sandboxes', ids, (chunk) => db.from('cloud_sandboxes').select('project_id, state').eq('org_id', orgId).in('project_id', chunk))
+  ]);
+  const members = await rowsIn<MemberRow>('share_members', sessions.map((session) => session.id), (chunk) => db.from('share_members').select('session_id').in('session_id', chunk).is('removed_at', null));
   const known = [...new Set([...presence.map((row) => row.user_id), ...projects.flatMap((project) => (project.last_edited_by ? [project.last_edited_by] : []))])];
   const people = await peopleOf(db, known);
   const activeByProject = group(presence.filter((row) => isFresh(row.last_seen_at, now)), (row) => row.project_id);

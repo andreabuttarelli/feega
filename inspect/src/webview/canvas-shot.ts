@@ -16,7 +16,7 @@ const NO_ANSWER = 'the page did not answer the capture';
 
 type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
 
-type Answer = { origin?: string; branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; geometry?: Geometry; ok?: boolean; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
+type Answer = { inner?: { selector: string; top: number; left: number }[]; origin?: string; branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; geometry?: Geometry; ok?: boolean; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
 
 export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[]; paths?: string[] };
 
@@ -27,10 +27,20 @@ let counter = 0;
 const originsHeard = new WeakMap<object, string>();
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('message', (event) => event.source && originsHeard.set(event.source, event.origin));
+  window.addEventListener('message', (event) => event.source && event.origin && originsHeard.set(event.source, event.origin));
 }
 
 export const originOfFrame = (frame: HTMLIFrameElement): string | null => (frame.contentWindow ? originsHeard.get(frame.contentWindow) : undefined) ?? (frame.src ? new URL(frame.src).origin : null);
+
+const BLANK_PROTOCOL = 'about:';
+
+export function stillBlank(win: Window): boolean {
+  try {
+    return win.location.protocol === BLANK_PROTOCOL;
+  } catch {
+    return false;
+  }
+}
 
 function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = CAPTURE, answered = CAPTURED): Promise<Answer | null> {
   const win = frame.contentWindow;
@@ -38,6 +48,7 @@ function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = 
     return Promise.resolve(null);
   }
   const id = ++counter;
+  const origin = originOfFrame(frame) ?? new URL(frame.src).origin;
 
   return new Promise((resolve) => {
     const finish = (answer: Answer | null) => (clearTimeout(timer), window.removeEventListener('message', heard), resolve(answer));
@@ -50,7 +61,7 @@ function ask(frame: HTMLIFrameElement, extra: object, timeoutMs: number, type = 
     const timer = setTimeout(() => finish({ error: NO_ANSWER }), timeoutMs);
 
     window.addEventListener('message', heard);
-    win.postMessage({ type, id, ...extra }, originOfFrame(frame) ?? new URL(frame.src).origin);
+    stillBlank(win) || win.postMessage({ type, id, ...extra }, origin);
   });
 }
 
@@ -84,5 +95,5 @@ export async function replayOnFrame(frame: HTMLIFrameElement, step: object, time
     return { ok: false, error: NO_WINDOW };
   }
 
-  return { ok: answer.ok !== false, ...(answer.url ? { url: answer.origin ? routeFromFrame(answer.origin, answer.url) : answer.url } : {}), ...(answer.rect ? { rect: answer.rect } : {}), ...(answer.hit ? { hit: answer.hit } : {}), ...(answer.toggle ? { toggle: answer.toggle } : {}), ...(answer.scrollY === undefined ? {} : { scrollY: answer.scrollY }), ...(answer.elements ? { elements: answer.elements, title: answer.title ?? '', text: answer.text ?? '' } : {}) };
+  return { ok: answer.ok !== false, ...(answer.error ? { error: answer.error } : {}), ...(answer.url ? { url: answer.origin ? routeFromFrame(answer.origin, answer.url) : answer.url } : {}), ...(answer.rect ? { rect: answer.rect } : {}), ...(answer.hit ? { hit: answer.hit } : {}), ...(answer.toggle ? { toggle: answer.toggle } : {}), ...(answer.scrollY === undefined ? {} : { scrollY: answer.scrollY }), ...(answer.inner ? { inner: answer.inner } : {}), ...(answer.elements ? { elements: answer.elements, title: answer.title ?? '', text: answer.text ?? '' } : {}) };
 }

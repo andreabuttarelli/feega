@@ -3,23 +3,54 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { Dot, LOW_CREDITS, SendBlock, agoOf, creditsLineOf, defaultAgent, isDanger, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsLevel, Dot, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
   const buyUrl = 'https://oh.test/app/settings/billing';
+  const credits = (balance: number) => ({ balance, buyUrl, enabled: true });
 
   it('asks for a sign-in while the balance is unknown', () => {
-    expect(creditsLineOf(null)).toEqual({ text: 'Sign in to use Feega credits', buy: false });
+    expect(creditsLineOf(null)).toEqual({ text: 'Sign in to use Feega credits', buy: false, level: CreditsLevel.Unknown });
   });
 
   it('shows the balance and no buy link while there is plenty', () => {
-    expect(creditsLineOf({ balance: 1234, buyUrl })).toEqual({ text: '1,234 credits', buy: false });
+    expect(creditsLineOf(credits(1234))).toEqual({ text: '1,234 credits', buy: false, level: CreditsLevel.Plenty });
   });
 
-  it('offers to buy credits once the balance is at the low mark or below', () => {
-    expect(creditsLineOf({ balance: LOW_CREDITS, buyUrl })).toEqual({ text: `${LOW_CREDITS} credits`, buy: true });
-    expect(creditsLineOf({ balance: 0, buyUrl })).toEqual({ text: '0 credits', buy: true });
+  it('warns and offers to buy once the balance is at the low mark or below', () => {
+    expect(creditsLineOf(credits(LOW_CREDITS))).toEqual({ text: `${LOW_CREDITS} credits`, buy: true, level: CreditsLevel.Low });
+    expect(creditsLineOf(credits(1))).toMatchObject({ buy: true, level: CreditsLevel.Low });
+  });
+
+  it('says out at zero', () => {
+    expect(creditsLineOf(credits(0))).toEqual({ text: '0 credits', buy: true, level: CreditsLevel.Out });
+  });
+
+  it('warns while there is still room for a few dozen small edits', () => {
+    expect(LOW_CREDITS).toBeGreaterThanOrEqual(100);
+  });
+});
+
+describe('sending with Feega credits', () => {
+  const base = { agent: AcpId.Feega as string, detected: 1, state: AiState.Ready };
+  const credits = (balance: number) => ({ balance, buyUrl: 'https://oh.test/buy', enabled: true });
+
+  it('is blocked at zero, with the message kept for after the purchase', () => {
+    expect(sendBlock({ ...base, credits: credits(0) })).toBe(SendBlock.OutOfCredits);
+    expect(BLOCK_MESSAGES[SendBlock.OutOfCredits]).toMatch(/message is kept/i);
+  });
+
+  it('is open with a low but positive balance', () => {
+    expect(sendBlock({ ...base, credits: credits(3) })).toBeNull();
+  });
+
+  it('is open while the balance is not known yet, so a slow answer never blocks typing', () => {
+    expect(sendBlock({ ...base, credits: null })).toBeNull();
+  });
+
+  it('never blocks another provider for a Feega balance', () => {
+    expect(sendBlock({ ...base, agent: AcpId.Claude, credits: credits(0) })).toBeNull();
   });
 });
 
@@ -37,6 +68,22 @@ describe('the composer placeholder', () => {
 
   it('stays an invitation to type when there is no agent', () => {
     expect(placeholderOf(null)).toBe('Ask an agent about this element…');
+  });
+
+  it('says board when the context is a board with nothing selected', () => {
+    expect(placeholderOf('Claude Code', 'Board: Pricing (pricing)\nselected: none (2 items on the board)')).toBe('Ask Claude Code about this board…');
+  });
+
+  it('names the one selected item on a board', () => {
+    const context = 'Board: Pricing (pricing)\nselected:\n- a (doc) "Launch notes" at 1,2 size 3x4';
+
+    expect(placeholderOf('Claude Code', context)).toBe('Ask Claude Code about Launch notes…');
+  });
+
+  it('says board when several items are selected', () => {
+    const context = 'Board: Pricing (pricing)\nselected:\n- a (doc) "A" at 1,2 size 3x4\n- b (doc) "B" at 1,2 size 3x4';
+
+    expect(placeholderOf('Claude Code', context)).toBe('Ask Claude Code about this board…');
   });
 });
 
@@ -71,9 +118,21 @@ describe('the thinking indicator', () => {
   });
 });
 
+describe('the rules-off notice', () => {
+  it.each([
+    ['auto', true],
+    ['bypassPermissions', true],
+    ['default', false],
+    ['plan', false],
+    [null, false]
+  ])('mode %s -> %s', (mode, off) => {
+    expect(rulesOff(mode)).toBe(off);
+  });
+});
+
 describe('the permission danger', () => {
-  it('warns only for Allow all', () => {
-    expect(isDanger(Policy.All)).toBe(true);
+  it('does not warn for Auto, whose hard blocks and rules still apply', () => {
+    expect(isDanger(Policy.Auto)).toBe(false);
     expect(isDanger(Policy.Edits)).toBe(false);
   });
 });

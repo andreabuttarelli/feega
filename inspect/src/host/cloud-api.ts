@@ -3,6 +3,7 @@ import type { ShareVisibility } from './share-port';
 import { githubMenuOf, githubSettingsUrl, type PullState } from './github-account';
 import type { FigmaApi, FigmaStatus, ImportedTokens } from './figma-import';
 import type { AppToolsApi, AppsApi, AppsListing } from './apps-host';
+import { PhoneOutcome, type PushEvent } from '../../../packages/share-protocol/src/push';
 import { inviteApi } from './invite/invite-api';
 import { Surface } from '@feega/site-text/service';
 import type { TeamApi, TeamDraft } from './content/team-mode';
@@ -174,9 +175,9 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     teamUrl: teamPageUrl(base),
     gatewayUrl: `${base}${GATEWAY_PATH}`,
     credits: async (): Promise<AiCredits> => {
-      const { balance, buyUrl } = await call<AiCredits>(Verb.Get, '/me/credits');
+      const { balance, buyUrl, enabled } = await call<AiCredits>(Verb.Get, '/me/credits');
 
-      return { balance, buyUrl };
+      return { balance, buyUrl, enabled: enabled === true };
     },
     invite: inviteApi((verb, path, body) => call(verbOf(verb), path, body), base),
     siteEdit,
@@ -187,6 +188,15 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       await call<unknown>(Verb.Post, `/orgs/${orgId}/team`, { op: 'invite', email, role });
 
       return { email, ok: true };
+    },
+    pushPhone: async (events: PushEvent[]): Promise<PhoneOutcome> => {
+      try {
+        const { outcome } = await call<{ outcome?: string }>(Verb.Post, '/me/push', { events });
+
+        return Object.values(PhoneOutcome).find((known) => known === outcome) ?? PhoneOutcome.Unavailable;
+      } catch (error) {
+        return error instanceof CloudError && error.failure === CloudFailure.NotSignedIn ? PhoneOutcome.Muted : PhoneOutcome.Unavailable;
+      }
     },
     teams: async () => (await call<{ orgs: Team[] }>(Verb.Get, '/orgs')).orgs,
     chooseTeam: (orgId: string) => call<unknown>(Verb.Put, '/orgs/active', { org_id: orgId }),
@@ -205,6 +215,10 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     setMember: (id: string, userId: string, role: VisitorRole) => call<unknown>(Verb.Post, `/sessions/${id}/members/${userId}`, { role }),
     projectSeen: (facts: ProjectFacts) => call<{ id: string }>(Verb.Post, '/projects/seen', facts),
     projectPresence: (id: string, body: PresenceBody) => call<{ ok: boolean }>(Verb.Post, `/projects/${id}/presence`, body),
+    pageShares: {
+      publish: (input: { title: string; html: string }) => call<{ id: string; url: string }>(Verb.Post, '/page-shares', input),
+      revoke: async (id: string) => void (await call<unknown>(Verb.Delete, `/page-shares/${id}`))
+    },
     libraryPro: async (id: string, framework: string) => (await call<{ files: ProFile[] }>(Verb.Get, `/library/pro/${id}?framework=${framework}`)).files
   };
 }

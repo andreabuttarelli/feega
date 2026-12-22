@@ -81,3 +81,29 @@ describe('proposals inbox', () => {
     expect(await inbox.ready()).toEqual([]);
   });
 });
+
+describe('data proposals in the inbox', () => {
+  const dataProposal = { id: 'd1', agent: 'data', project: 'site', route: '/', line: 'content/team.json has no view yet', variant: '', signal: { kind: 'data-health', fingerprint: 'no-view:team' }, state: ProposalState.Ready, at: '2026-12-20T10:00:00.000Z', data: { finding: 'no-view', view: 'team', files: [{ path: '.feega/views/team.json', content: '{}\n' }] } };
+
+  it('lists a data proposal that has no variant', async () => {
+    const { root, inbox } = await project();
+    await saveProposal(root, dataProposal);
+
+    expect((await inbox.ready()).map((p) => p.id)).toContain('d1');
+  });
+
+  it('accept writes its files, and discard writes nothing', async () => {
+    const { root, inbox } = await project();
+    await saveProposal(root, dataProposal);
+    await saveProposal(root, { ...dataProposal, id: 'd2', data: { ...dataProposal.data, view: 'other', files: [{ path: '.feega/views/other.json', content: '{}\n' }] } });
+
+    await inbox.discard('d2');
+    const out = await inbox.accept('d1');
+
+    expect(out).toEqual({ ok: true });
+    expect(readFileSync(join(root, '.feega/views/team.json'), 'utf8')).toBe('{}\n');
+    expect(() => readFileSync(join(root, '.feega/views/other.json'))).toThrow();
+    expect((await listProposals(root)).filter((p) => p.agent === 'data').map((p) => p.state).sort()).toEqual([ProposalState.Accepted, ProposalState.Discarded]);
+  });
+});
+

@@ -14,6 +14,7 @@
     <h2>{countTitle(found.length)}</h2>
     <p class="count">1/1</p>
     <p class="question">We found agents from {appsLine(found)}. Import them?</p>
+    <p class="later" data-testid="agent-import-ask-hint">Decide later: review them any time from the more button in the rail.</p>
     <div class="cards">
       <button type="button" class="choice" data-testid="agent-import-ask-all" onclick={() => onadd(refs)}>Add all</button>
       <button type="button" class="choice" data-testid="agent-import-ask-ignore" onclick={() => onignore(refs)}>Ignore all</button>
@@ -61,6 +62,12 @@
     color: var(--vscode-descriptionForeground, #9a9a9a);
   }
 
+  .later {
+    margin: 4px 0 0;
+    color: var(--vscode-descriptionForeground, #9a9a9a);
+    font-size: 12px;
+  }
+
   .cards {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
@@ -75,7 +82,7 @@
     padding: 6px 10px;
     border: 0;
     border-radius: 8px;
-    background: var(--vscode-input-background, #2a2a2a);
+    background: var(--ui-input);
     color: inherit;
     font: inherit;
     font-size: 13px;
@@ -84,6 +91,6 @@
   }
 
   .choice:hover {
-    background: var(--vscode-list-hoverBackground, #333);
+    background: var(--ui-input-hover);
   }
 </style>

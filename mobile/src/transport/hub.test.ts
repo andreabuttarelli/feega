@@ -1,0 +1,319 @@
+import { describe, expect, it } from 'vitest';
+import { Hub, inProject, projectNames, type Source } from './hub';
+import { CardKind, EventKind, ProposalState, Route, Verdict, type Item, type Proposal, type Thread, type ThreadEvent, type Transport } from './types';
+
+const thread = (id: string, project: string, updatedAt: number): Thread => ({ id, agent: 'claude', title: id, last: '', updatedAt, running: false, project });
+
+const proposal = (id: string, project: string): Proposal => ({ id, kind: CardKind.Proposal, chat: null, files: 0, added: null, removed: null, agent: 'designer', title: id, route: '/', summary: '', paths: [], pr: null, note: null, state: ProposalState.Ready, beforeUrl: '', afterUrl: '', project });
+
+const fake = (threads: Thread[], proposals: Proposal[]) => {
+  const calls: string[] = [];
+  const listeners = new Map<string, (event: ThreadEvent) => void>();
+  const transport: Transport = {
+    route: Route.Host,
+    listThreads: async () => threads,
+    history: async (id) => (calls.push(`history:${id}`), [{ kind: 'agent', text: id } as unknown as Item]),
+    watch: (id, onEvent) => (listeners.set(id, onEvent), () => void listeners.delete(id)),
+    send: async (id, text) => void calls.push(`send:${id}:${text}`),
+    start: async (text) => (calls.push(`start:${text}`), 'new'),
+    proposals: async () => proposals,
+    decide: async (id, verdict) => void calls.push(`decide:${id}:${verdict}`),
+    file: async (id, path) => (calls.push(`file:${id}:${path}`), { ok: false, path, reason: '' }),
+    image: async (id, ref) => (calls.push(`image:${id}:${ref.hash}`), { uri: 'data:' }),
+    showOnComputer: async () => undefined,
+    pictures: async (id) => (calls.push(`pictures:${id}`), { before: { reason: '' }, after: { reason: '' } }),
+    answer: async (id, permission, option) => void calls.push(`answer:${id}:${permission}:${option}`),
+    stop: async (id) => void calls.push(`stop:${id}`),
+    unqueue: async (id, queued) => void calls.push(`unqueue:${id}:${queued}`),
+    retry: async (id) => void calls.push(`retry:${id}`),
+    rename: async (id, title) => void calls.push(`rename:${id}:${title}`),
+    remove: async (id) => void calls.push(`remove:${id}`),
+    editQueued: async (id, queued, text) => void calls.push(`edit:${id}:${queued}:${text}`),
+    subagents: () => () => undefined,
+    runs: () => () => undefined,
+    applyRun: async () => undefined,
+    discardRun: async () => undefined,
+    files: async () => [],
+    boards: async () => [],
+    sessions: async () => [],
+    importSession: async () => ({ chat: 'imported' }),
+    detail: () => () => undefined,
+    setDetail: async (level) => void calls.push(`detail:${level}`),
+    roster: async () => ({ team: [], providers: [] }),
+    setAgentState: async (slug, state) => void calls.push(`state:${slug}:${state}`),
+    policy: () => () => undefined,
+    setPolicy: async (policy) => void calls.push(`policy:${policy}`),
+    setup: () => () => undefined,
+    setConfig: async (id, config, value) => void calls.push(`config:${id}:${config}:${value}`),
+    setMode: async (id, mode) => void calls.push(`mode:${id}:${mode}`),
+    upgrade: async (id) => void calls.push(`upgrade:${id}`)
+  };
+
+  return { transport, calls, listeners };
+};
+
+const failing: Transport = {
+  route: Route.Host,
+  listThreads: async () => Promise.reject(new Error('offline')),
+  history: async () => [],
+  watch: () => () => undefined,
+  send: async () => undefined,
+  start: async () => 'x',
+  proposals: async () => Promise.reject(new Error('offline')),
+  answer: async () => undefined,
+  stop: async () => undefined,
+  unqueue: async () => undefined,
+  retry: async () => undefined,
+  rename: async () => undefined,
+  remove: async () => undefined,
+  editQueued: async () => undefined,
+  subagents: () => () => undefined,
+  runs: () => () => undefined,
+  applyRun: async () => undefined,
+  discardRun: async () => undefined,
+  files: async () => [],
+  boards: async () => [],
+  sessions: async () => [],
+  importSession: async () => ({ chat: 'x' }),
+  detail: () => () => undefined,
+  setDetail: async () => undefined,
+  decide: async () => undefined,
+  file: async (_id: string, path: string) => ({ ok: false as const, path, reason: '' }),
+  image: async () => ({ uri: 'data:' }),
+  showOnComputer: async () => undefined,
+  pictures: async () => ({ before: { reason: '' }, after: { reason: '' } }),
+  roster: async () => ({ team: [], providers: [] }),
+  setAgentState: async () => undefined,
+  policy: () => () => undefined,
+  setPolicy: async () => undefined,
+  setup: () => () => undefined,
+  setConfig: async () => undefined,
+  setMode: async () => undefined,
+  upgrade: async () => undefined
+};
+
+describe('Hub', () => {
+  const a = fake([thread('c1', 'site', 10), thread('c2', 'shop', 30)], [proposal('p1', 'site')]);
+  const b = fake([thread('c1', 'blog', 20)], [proposal('p1', 'blog'), proposal('p2', 'blog')]);
+  const sources: Source[] = [
+    { id: 'mac', label: 'Studio Mac', transport: a.transport },
+    { id: 'cloud', label: 'Cloud 1', transport: b.transport }
+  ];
+
+  it('sends a retry to the host that owns the chat', async () => {
+    const one = fake([], []);
+    const two = fake([], []);
+    await new Hub([{ id: 'mac', label: 'Mac', transport: one.transport }, { id: 'cloud', label: 'Cloud', transport: two.transport }]).retry('cloud|c1');
+
+    expect(two.calls).toEqual(['retry:c1']);
+    expect(one.calls).toEqual([]);
+  });
+
+  it('renames and deletes on the host that owns the chat, never on another', async () => {
+    const one = fake([], []);
+    const two = fake([], []);
+    const hub = new Hub([{ id: 'mac', label: 'Mac', transport: one.transport }, { id: 'cloud', label: 'Cloud', transport: two.transport }]);
+    await hub.rename('cloud|c1', 'Pricing');
+    await hub.remove('cloud|c2');
+
+    expect(two.calls).toEqual(['rename:c1:Pricing', 'remove:c2']);
+    expect(one.calls).toEqual([]);
+  });
+
+  it('names a delegated run by the host that owns it', async () => {
+    const run = { kind: 'peer', from: { slug: 'd', name: 'Designer', provider: 'claude', chat: 'run1' }, peer: 'reply', text: 'ok' } as unknown as Item;
+    const owner = fake([], []);
+    owner.transport.history = async () => [run];
+    const [item] = await new Hub([{ id: 'mac', label: 'Mac', transport: owner.transport }]).history('mac|c1');
+
+    expect(item).toMatchObject({ from: { chat: 'mac|run1' } });
+  });
+
+  it('merges the threads of every host, newest first, with ids that cannot collide', async () => {
+    const threads = await new Hub(sources).listThreads();
+
+    expect(threads.map((t) => t.id)).toEqual(['mac|c2', 'cloud|c1', 'mac|c1']);
+    expect(threads.map((t) => t.project)).toEqual(['shop', 'blog', 'site']);
+  });
+
+  it('tags a thread with its host when the host names no project', async () => {
+    const lonely = fake([thread('c1', '', 1)], []);
+    const [only] = await new Hub([{ id: 'mac', label: 'Studio Mac', transport: lonely.transport }]).listThreads();
+
+    expect(only.project).toBe('Studio Mac');
+  });
+
+  it('merges proposals of every host and keeps their project', async () => {
+    const all = await new Hub(sources).proposals();
+
+    expect(all.map((p) => [p.id, p.project])).toEqual([
+      ['mac|p1', 'site'],
+      ['cloud|p1', 'blog'],
+      ['cloud|p2', 'blog']
+    ]);
+  });
+
+  it('keeps going when one host is offline', async () => {
+    const hub = new Hub([...sources, { id: 'gone', label: 'Old', transport: failing }]);
+
+    expect((await hub.listThreads()).length).toBe(3);
+    expect((await hub.proposals()).length).toBe(3);
+  });
+
+  it('sends a message, opens a chat and decides on the host that owns it', async () => {
+    const hub = new Hub(sources);
+    await hub.send('cloud|c1', 'hi');
+    await hub.history('mac|c2');
+    await hub.decide('cloud|p2', Verdict.Accept);
+    await hub.pictures('cloud|p2');
+
+    expect(b.calls).toEqual(['send:c1:hi', 'decide:p2:accept', 'pictures:p2']);
+    expect(a.calls).toEqual(['history:c2']);
+  });
+
+  it('answers, stops and unqueues on the host that owns the chat', async () => {
+    const hub = new Hub(sources);
+    await hub.answer('cloud|c1', 'q1', 'yes');
+    await hub.stop('cloud|c1');
+    await hub.unqueue('mac|c2', 'm1');
+
+    expect(b.calls).toEqual(expect.arrayContaining(['answer:c1:q1:yes', 'stop:c1']));
+    expect(a.calls).toContain('unqueue:c2:m1');
+  });
+
+  it('routes the events of one chat to its watcher', () => {
+    const seen: ThreadEvent[] = [];
+    new Hub(sources).watch('cloud|c1', (event) => seen.push(event));
+    b.listeners.get('c1')!({ kind: EventKind.Finished });
+
+    expect(seen).toEqual([{ kind: EventKind.Finished }]);
+  });
+
+  it('refuses an id from a host it does not know', async () => {
+    await expect(new Hub(sources).send('ghost|c1', 'hi')).rejects.toThrow(/ghost/);
+  });
+});
+
+describe('inProject', () => {
+  const items = [thread('a', 'site', 1), thread('b', 'shop', 2), thread('c', 'site', 3)];
+
+  it('All keeps everything', () => {
+    expect(inProject(items, null)).toHaveLength(3);
+  });
+
+  it('a project keeps its own', () => {
+    expect(inProject(items, 'site').map((t) => t.id)).toEqual(['a', 'c']);
+  });
+});
+
+describe('a computer that never answers', () => {
+  const silent: Transport = { ...failing, listThreads: () => new Promise(() => undefined), proposals: () => new Promise(() => undefined) };
+
+  it('does not stall the others past the timeout', async () => {
+    const live = fake([thread('c1', 'site', 1)], [proposal('p1', 'site')]);
+    const hub = new Hub(
+      [
+        { id: 'hung', label: 'Hung', transport: silent },
+        { id: 'mac', label: 'Mac', transport: live.transport }
+      ],
+      20
+    );
+
+    expect((await hub.listThreads()).map((t) => t.id)).toEqual(['mac|c1']);
+    expect((await hub.proposals()).map((p) => p.id)).toEqual(['mac|p1']);
+  });
+});
+
+describe('a computer linked to a project', () => {
+  it('tags its threads and proposals with that project, whatever the computer reports', async () => {
+    const linked = fake([thread('c1', 'whatever', 10)], [proposal('p1', '')]);
+    const hub = new Hub([{ id: 'mac', label: 'Studio Mac', project: 'feega-site', transport: linked.transport }]);
+
+    expect((await hub.listThreads()).map((t) => t.project)).toEqual(['feega-site']);
+    expect((await hub.proposals()).map((p) => p.project)).toEqual(['feega-site']);
+  });
+
+  it('keeps matching by the reported name when no project is linked', async () => {
+    const unlinked = fake([thread('c1', 'shop', 10)], []);
+    const hub = new Hub([{ id: 'mac', label: 'Studio Mac', project: null, transport: unlinked.transport }]);
+
+    expect((await hub.listThreads()).map((t) => t.project)).toEqual(['shop']);
+  });
+});
+
+describe('projectNames', () => {
+  it('lists each project once, in order of first appearance', () => {
+    expect(projectNames([thread('a', 'site', 1), thread('b', 'shop', 2), thread('c', 'site', 3)], [proposal('p', 'blog')])).toEqual(['site', 'shop', 'blog']);
+  });
+});
+
+describe('Hub and the composer', () => {
+  it('edits a waiting message on the host that owns the chat', async () => {
+    const a = fake([], []);
+    await new Hub([{ id: 'a', label: 'A', transport: a.transport }]).editQueued('a|c1', 'q', 'new text');
+
+    expect(a.calls).toContain('edit:c1:q:new text');
+  });
+
+  it('names a delegated chat by its host', async () => {
+    const a = fake([{ ...thread('t', 'p', 1), parent: 'root' }], []);
+    const [row] = await new Hub([{ id: 'a', label: 'A', transport: a.transport }]).listThreads();
+
+    expect(row.parent).toBe('a|root');
+  });
+});
+
+describe('agents, models and approvals across computers', () => {
+  it('sends the model and mode of a chat to the computer that owns it', async () => {
+    const a = fake([], []);
+    const b = fake([], []);
+    const hub = new Hub([
+      { id: 'one', label: 'One', transport: a.transport },
+      { id: 'two', label: 'Two', transport: b.transport }
+    ]);
+    await hub.setConfig('two|c9', 'model', 'haiku');
+    await hub.setMode('one|c1', 'plan');
+    await hub.upgrade('two|c9');
+
+    expect(a.calls).toEqual(['mode:c1:plan']);
+    expect(b.calls).toEqual(['config:c9:model:haiku', 'upgrade:c9']);
+  });
+
+  it('keeps the team and the approvals policy on the first computer', async () => {
+    const a = fake([], []);
+    const b = fake([], []);
+    const hub = new Hub([
+      { id: 'one', label: 'One', transport: a.transport },
+      { id: 'two', label: 'Two', transport: b.transport }
+    ]);
+    await hub.setPolicy('edits');
+    await hub.setAgentState('designer', 'off' as never);
+
+    expect(a.calls).toEqual(['policy:edits', 'state:designer:off']);
+    expect(b.calls).toEqual([]);
+  });
+});
+
+describe('an unreachable computer', () => {
+  it('never takes the team, the policy or a new chat from one that works', async () => {
+    const gone = fake([], []);
+    const live = fake([], []);
+    const hub = new Hub([
+      { id: 'old', label: 'Mac', reachable: false, transport: gone.transport },
+      { id: 'new', label: 'Mac', transport: live.transport }
+    ]);
+    await hub.setPolicy('edits');
+    const chat = await hub.start('hi');
+
+    expect(gone.calls).toEqual([]);
+    expect(live.calls).toEqual(['policy:edits', 'start:hi']);
+    expect(chat).toBe('new|new');
+  });
+
+  it('still answers for the first computer when none works', async () => {
+    const gone = fake([], []);
+    await new Hub([{ id: 'old', label: 'Mac', reachable: false, transport: gone.transport }]).setPolicy('edits');
+
+    expect(gone.calls).toEqual(['policy:edits']);
+  });
+});

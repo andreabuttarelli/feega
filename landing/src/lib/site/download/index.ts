@@ -3,7 +3,7 @@ import { thanksPath } from './path';
 
 export const DOWNLOAD_PAGE = {
   heading: 'download feega',
-  lead: 'design in your codebase. on macOS, Windows and Linux. free, no account.',
+  lead: 'design in your codebase. on macOS, Windows and Linux. free, account optional.',
   version: `version ${FEEGA_VERSION}`,
   editorsHeading: 'install in your editor',
   terminal: {
@@ -37,5 +37,5 @@ export const DOWNLOAD_PAGE = {
     heading: 'requirements',
     items: [VSCODE_REQUIREMENT, 'React, Next.js, SvelteKit, Vue, Nuxt, React Router, Astro or Vite', 'Tailwind or plain CSS', 'macOS, Windows or Linux']
   },
-  privacy: 'runs locally. no account. sends nothing.'
+  privacy: 'runs locally. account optional. anonymous usage stats, easy to turn off.'
 } as const;

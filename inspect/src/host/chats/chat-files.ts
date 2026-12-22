@@ -1,0 +1,161 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { ChatMeta } from '../ai/ai-chat';
+import { ItemKind, type Item } from '../ai/transcript';
+import { writeAtomic } from '../settings-safe/atomic-write';
+
+const DIR = '.feega/chats';
+const INDEX_FILE = 'index.json';
+const SELF_IGNORE = '*\n';
+const SAFE_ID = /^[A-Za-z0-9_-]+$/;
+const SNIPPET_SIDE = 60;
+const ELLIPSIS = '…';
+
+export type ChatRow = ChatMeta & { archived: boolean };
+
+export type Hit = { id: string; title: string; archived: boolean; file: string; line: number; snippet: string };
+
+const textsOf = (item: Item): string[] => {
+  switch (item.kind) {
+    case ItemKind.User:
+    case ItemKind.Agent:
+    case ItemKind.Error:
+    case ItemKind.Note:
+    case ItemKind.Peer:
+      return [item.text];
+    case ItemKind.Tool:
+      return [item.tool.title, ...item.tool.diffs.map((diff) => diff.path)];
+    case ItemKind.Plan:
+      return item.entries.map((entry) => entry.content);
+    case ItemKind.Permission:
+      return [item.tool.title];
+    case ItemKind.Thought:
+      return [];
+  }
+};
+
+function snippetOf(text: string, at: number, length: number): string {
+  const from = Math.max(0, at - SNIPPET_SIDE);
+  const to = Math.min(text.length, at + length + SNIPPET_SIDE);
+
+  return `${from > 0 ? ELLIPSIS : ''}${text.slice(from, to).replace(/\s+/g, ' ')}${to < text.length ? ELLIPSIS : ''}`;
+}
+
+function firstMatch(item: Item, wanted: string): string | null {
+  for (const text of textsOf(item)) {
+    const at = text.toLowerCase().indexOf(wanted);
+    if (at >= 0) {
+      return snippetOf(text, at, wanted.length);
+    }
+  }
+
+  return null;
+}
+
+export function chatFiles(root: string) {
+  let line: Promise<unknown> = Promise.resolve();
+
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = line.then(work);
+    line = run.catch(() => undefined);
+
+    return run;
+  };
+
+  const safe = (id: string): string => {
+    if (!SAFE_ID.test(id)) {
+      throw new Error(`Invalid chat id: ${id}`);
+    }
+
+    return id;
+  };
+
+  const pathOf = (id: string): string => `${DIR}/${safe(id)}.jsonl`;
+
+  const index = async (): Promise<Record<string, ChatRow>> => {
+    try {
+      return JSON.parse(await readFile(join(root, DIR, INDEX_FILE), 'utf8')) as Record<string, ChatRow>;
+    } catch {
+      return {};
+    }
+  };
+
+  async function read(id: string): Promise<Item[]> {
+    const text = await readFile(join(root, pathOf(id)), 'utf8').catch(() => '');
+
+    return text.split('\n').flatMap((each) => (each ? [JSON.parse(each) as Item] : []));
+  }
+
+  async function writeTranscript(id: string, items: Item[]): Promise<void> {
+    await writeAtomic(join(root, DIR, '.gitignore'), SELF_IGNORE);
+    await writeAtomic(join(root, pathOf(id)), items.map((item) => `${JSON.stringify(item)}\n`).join(''));
+  }
+
+  const remember = async (metas: ChatMeta[], archived: boolean | null): Promise<void> => {
+    const rows = await index();
+    for (const meta of metas) {
+      rows[meta.id] = { ...meta, archived: archived ?? rows[meta.id]?.archived ?? false };
+    }
+    await writeAtomic(join(root, DIR, INDEX_FILE), `${JSON.stringify(rows, null, 2)}\n`);
+  };
+
+  const save = (meta: ChatMeta, items: Item[]): Promise<void> =>
+    serial(async () => {
+      safe(meta.id);
+      await writeTranscript(meta.id, items);
+      await remember([meta], null);
+    });
+
+  const shelve = (metas: ChatMeta[], items: Record<string, Item[]> = {}): Promise<void> =>
+    serial(async () => {
+      for (const meta of metas) {
+        safe(meta.id);
+        if (items[meta.id]) {
+          await writeTranscript(meta.id, items[meta.id]);
+        }
+      }
+      await remember(metas, true);
+    });
+
+  async function search(query: string, limit: number): Promise<Hit[]> {
+    const wanted = query.trim().toLowerCase();
+    if (!wanted) {
+      return [];
+    }
+
+    const rows = Object.values(await index()).sort((a, b) => b.updatedAt - a.updatedAt);
+    const hits: Hit[] = [];
+    for (const row of rows) {
+      const items = await read(row.id);
+      for (const [at, item] of items.entries()) {
+        const snippet = firstMatch(item, wanted);
+        if (snippet === null) {
+          continue;
+        }
+        hits.push({ id: row.id, title: row.title, archived: row.archived, file: pathOf(row.id), line: at + 1, snippet });
+        break;
+      }
+      if (hits.length >= limit) {
+        return hits;
+      }
+    }
+
+    return hits;
+  }
+
+  return { save, shelve, read, index, search, pathOf };
+}
+
+export type ChatFiles = ReturnType<typeof chatFiles>;
+
+export function chatFilesOf(root: () => string): ChatFiles {
+  const at = new Map<string, ChatFiles>();
+  const here = (): ChatFiles => {
+    const found = at.get(root()) ?? chatFiles(root());
+    at.set(root(), found);
+
+    return found;
+  };
+
+  return { save: (meta, items) => here().save(meta, items), shelve: (metas, items) => here().shelve(metas, items), read: (id) => here().read(id), index: () => here().index(), search: (query, limit) => here().search(query, limit), pathOf: (id) => here().pathOf(id) };
+}

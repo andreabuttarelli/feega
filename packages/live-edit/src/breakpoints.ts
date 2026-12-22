@@ -214,9 +214,15 @@ function boundOf(set: Breakpoints, token: string): Range | null {
   return below === undefined ? null : { low: null, high: below };
 }
 
+const isRange = (range: Range | null): range is Range => range !== null;
+
+function narrowedAll(bounds: (Range | null)[]): Range | null {
+  const found = bounds.filter(isRange);
+  return found.length < bounds.length ? null : found.reduce((all, b) => narrowed(all, b), BASE_RANGE);
+}
+
 export function rangeOfVariant(set: Breakpoints, variant: string): Range | null {
-  const bounds = variant ? variant.split(RANGE_JOIN).map((token) => boundOf(set, token)) : [];
-  return bounds.some((b) => b === null) ? null : bounds.reduce((all, b) => narrowed(all, b!), BASE_RANGE);
+  return narrowedAll(variant ? variant.split(RANGE_JOIN).map((token) => boundOf(set, token)) : []);
 }
 
 export function rangeOfMedia(query: string): Range | null {
@@ -229,7 +235,7 @@ export function rangeOfMedia(query: string): Range | null {
     }
     return found[1] === 'min' ? { low: px, high: null } : { low: null, high: px + 1 };
   });
-  return !parts.length || bounds.some((b) => b === null) ? null : bounds.reduce((all, b) => narrowed(all, b!), BASE_RANGE);
+  return parts.length ? narrowedAll(bounds) : null;
 }
 
 export const inRange = ({ low, high }: Range, width: number) => (low === null || width >= low) && (high === null || width < high);
@@ -245,6 +251,6 @@ export function classRanges(set: Breakpoints, classes: string, owns: (utility: s
     .split(/\s+/)
     .filter((token) => token && owns(utilityOf(token)))
     .map((token) => rangeOfVariant(set, variantOf(token)))
-    .filter((range) => range !== null && !isBase(range));
+    .filter((range): range is Range => range !== null && !isBase(range));
   return ranges.filter((range, i) => ranges.findIndex((r) => sameRange(r, range)) === i);
 }

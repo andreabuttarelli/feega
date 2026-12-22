@@ -217,7 +217,7 @@
     overflow-y: auto;
     padding: 12px;
     border-radius: var(--ui-radius-lg);
-    background: var(--ui-panel);
+    background: var(--ui-menu);
     box-shadow: 0 0 0 1px var(--ui-divider), 0 12px 32px rgb(0 0 0 / 0.28);
     color: var(--ui-text);
     font-size: var(--ui-text-sm);

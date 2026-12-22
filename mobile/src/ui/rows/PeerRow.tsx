@@ -1,0 +1,48 @@
+import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { DETAIL_RULES } from '../../state/detail';
+import { ItemKind, PeerKind } from '../../transport/types';
+import { color, font, space } from '../../theme';
+import { Avatar } from '../Avatar';
+import { useRow, type RowProps } from './env';
+
+const VERB: Record<PeerKind, string> = { [PeerKind.Message]: 'sent a message', [PeerKind.Reply]: 'replied' };
+
+const AVATAR_PX = 22;
+
+export function PeerRow({ item }: RowProps<ItemKind.Peer>) {
+  const { detail, openChat } = useRow();
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const open = toggled ?? DETAIL_RULES[detail].peerOpen;
+  const Caret = open ? ChevronDown : ChevronRight;
+
+  return (
+    <View style={styles.peer}>
+      <View style={styles.line}>
+        <Pressable style={styles.who} onPress={() => setToggled(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+          <Avatar name={item.from.slug} size={AVATAR_PX} />
+          <Text style={styles.label}>{item.from.name} {VERB[item.peer]}</Text>
+          <Caret size={13} color={color.text3} />
+        </Pressable>
+        {item.from.chat !== null && (
+          <Pressable style={styles.run} onPress={() => openChat(item.from.chat as string)} accessibilityRole="button" accessibilityLabel="Open run">
+            <ArrowUpRight size={14} color={color.accent} />
+            <Text style={styles.runText}>Open</Text>
+          </Pressable>
+        )}
+      </View>
+      {open && <Text style={styles.text}>“{item.text}”</Text>}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  peer: { alignItems: 'center', gap: space.s1 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s2 },
+  label: { color: color.text2, fontSize: font.sm },
+  text: { maxWidth: '90%', color: color.text2, fontSize: font.md, lineHeight: 20, textAlign: 'center' },
+  run: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: space.s3 },
+  runText: { color: color.accent, fontSize: font.md, fontWeight: '600' }
+});

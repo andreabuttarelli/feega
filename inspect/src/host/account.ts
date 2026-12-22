@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { CLOUD_BASE } from './cloud-api';
+import { feegaHome } from './feega-home';
 
 export type Account = { access_token: string; refresh_token: string; expires_at: number; user: { id: string; email: string } };
 
@@ -61,7 +61,7 @@ const generationStamp = (sessionPath: string): Stamp => {
 
 const secondsNow = () => Math.floor(Date.now() / MS_PER_SECOND);
 
-export const cliSessionPath = (home: string = homedir()) => join(home, CLI_SESSION);
+export const cliSessionPath = (home: string = feegaHome()) => join(home, CLI_SESSION);
 
 function claimsOf(token: unknown): { sub?: string; email?: string } | null {
   const payload = typeof token === 'string' ? token.split('.')[1] : undefined;

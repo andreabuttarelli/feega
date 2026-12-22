@@ -194,3 +194,167 @@ describe('startMount', () => {
     expect(JSON.stringify(rendered[1])).toContain('"size":"sm"');
   });
 });
+
+describe('a row of variants asked for in the address', () => {
+  const VARIANTS = encodeURIComponent(JSON.stringify([{ name: 'Primary', props: { tone: 'primary' } }, { name: 'Ghost', props: { tone: 'ghost' } }]));
+  const url = (more = '') => `http://localhost/m?variants=${VARIANTS}&row=1${more}`;
+
+  it('draws one instance for each variant with its own props over the shared ones', () => {
+    const { start, rendered } = setup({ url: url() });
+    start();
+    const text = JSON.stringify(rendered[0]);
+
+    expect(text).toContain('"tone":"primary"');
+    expect(text).toContain('"tone":"ghost"');
+    expect(text).toContain('"size":"sm"');
+  });
+
+  it('puts the name of each variant under it', () => {
+    const { start, rendered } = setup({ url: url() });
+    start();
+    const text = JSON.stringify(rendered[0]);
+
+    expect(text).toContain('"children":["Primary"]');
+    expect(text).toContain('"children":["Ghost"]');
+  });
+
+  it('sets the width of each variant when the address asks for one', () => {
+    const { start, rendered } = setup({ url: url('&width=320') });
+    start();
+
+    expect(JSON.stringify(rendered[0])).toContain('"width":320');
+  });
+
+  it('keeps the plain page when the address has no variants', () => {
+    const { start, rendered } = setup();
+    start();
+
+    expect(JSON.stringify(rendered[0])).not.toContain('data-feega-variant');
+  });
+
+  it('says which revision of the variants it shows, so the editor can tell a stale page', async () => {
+    const { start, win, posted, wait } = setup({ url: url('&rev=abc'), draw: (el) => (el.innerHTML = '<b>hi</b>') });
+    start();
+    await wait(450);
+    win.dispatchEvent(new (win as unknown as { MessageEvent: typeof MessageEvent }).MessageEvent('message', { data: { type: 'feega:mount:props', variants: [{ label: 'A', props: {} }], row: { width: 0, rev: 'def' } } }));
+    await wait(450);
+
+    expect(posted.filter((message) => message.status === 'ready').map((message) => message.rev)).toEqual(['abc', 'def']);
+  });
+
+  it('reports where each variant is, so the editor can tell which one was clicked', async () => {
+    const { start, win, posted, wait } = setup({
+      url: url(),
+      draw: (el) => {
+        el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"></div><div data-feega-variant="Ghost" data-feega-index="1"></div>';
+        [...el.children].forEach((cell, at) => (cell.getBoundingClientRect = () => ({ left: at * 100, top: 0, width: 90, height: 40 }) as DOMRect));
+      }
+    });
+    win.document.getElementById('root')!.getBoundingClientRect = () => ({ left: 0, top: 0, width: 190, height: 40 }) as DOMRect;
+    start();
+    await wait(450);
+
+    expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', rev: '', cells: [{ index: 0, label: 'Primary', x: 0, y: 0, width: 90, height: 40 }, { index: 1, label: 'Ghost', x: 100, y: 0, width: 90, height: 40 }] }));
+  });
+
+  it('reports each variant where it sits in the page, not where it sits in the root', async () => {
+    const { start, win, posted, wait } = setup({
+      url: url(),
+      draw: (el) => {
+        el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"><span></span><i></i></div>';
+        const cell = el.children[0] as HTMLElement;
+        cell.getBoundingClientRect = () => ({ left: 56, top: 70, width: 90, height: 60 }) as DOMRect;
+        (cell.children[0] as HTMLElement).getBoundingClientRect = () => ({ left: 56, top: 70, width: 90, height: 40 }) as DOMRect;
+      }
+    });
+    win.document.getElementById('root')!.getBoundingClientRect = () => ({ left: 40, top: 50, width: 120, height: 80 }) as DOMRect;
+    start();
+    await wait(450);
+
+    expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', cells: [{ index: 0, label: 'Primary', x: 56, y: 70, width: 90, height: 40 }], size: { width: 106, height: 80 } }));
+  });
+
+  it('reports the variants again when the frame is resized, because the page recentres them', async () => {
+    const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"></div>') });
+    start();
+    await wait(450);
+    const before = posted.filter((message) => message.status === 'ready').length;
+    win.dispatchEvent(new (win as unknown as { Event: typeof Event }).Event('resize'));
+    await wait(450);
+
+    expect(posted.filter((message) => message.status === 'ready').length).toBe(before + 1);
+  });
+
+  it('reports the row again when a variant grows after it was drawn, so its name stays inside the item', async () => {
+    const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"></div>') });
+    const watchers: Array<() => void> = [];
+    Object.assign(win, { ResizeObserver: class { constructor(notify: () => void) { watchers.push(notify); } observe() {} } });
+    start();
+    await wait(450);
+    const before = posted.filter((message) => message.status === 'ready').length;
+    watchers.forEach((notify) => notify());
+    await wait(450);
+
+    expect(posted.filter((message) => message.status === 'ready').length).toBe(before + 1);
+  });
+
+  it('reports the background of the page so the editor can draw the component on it', async () => {
+    const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<b></b>') });
+    win.document.body.style.backgroundColor = 'rgb(11, 11, 16)';
+    start();
+    await wait(450);
+
+    expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', backdrop: 'rgb(11, 11, 16)' }));
+  });
+
+  it('measures the whole row even when the page is narrower than the variants', async () => {
+    const { start, win, posted, wait } = setup({
+      url: url(),
+      draw: (el) => {
+        el.innerHTML = '<div data-feega-variant="Primary" data-feega-index="0"></div><div data-feega-variant="Ghost" data-feega-index="1"></div>';
+        [...el.children].forEach((cell, at) => (cell.getBoundingClientRect = () => ({ left: at * 100, top: 0, width: 90, height: 40 }) as DOMRect));
+      }
+    });
+    win.document.getElementById('root')!.getBoundingClientRect = () => ({ left: 0, top: 0, width: 120, height: 40 }) as DOMRect;
+    start();
+    await wait(450);
+
+    expect(posted).toContainEqual(expect.objectContaining({ status: 'ready', size: { width: 190, height: 40 } }));
+  });
+
+  it('draws the row again when the editor sends new variants, without a reload', () => {
+    const { start, win, rendered } = setup({ url: url() });
+    start();
+    win.dispatchEvent(new (win as unknown as { MessageEvent: typeof MessageEvent }).MessageEvent('message', { data: { type: 'feega:mount:props', props: { size: 'sm' }, variants: [{ label: 'Solo', props: { tone: 'x' } }], row: { width: 280 } } }));
+    const text = JSON.stringify(rendered[1]);
+
+    expect(text).toContain('"children":["Solo"]');
+    expect(text).toContain('"width":280');
+    expect(text).not.toContain('Ghost');
+  });
+
+  it('reports the new size once a live redraw has settled, so the item can follow it', async () => {
+    const { start, win, posted, wait } = setup({ url: url(), draw: (el) => (el.innerHTML = '<b>hi</b>') });
+    let width = 100;
+    win.document.getElementById('root')!.getBoundingClientRect = () => ({ left: 0, top: 0, width, height: 40 }) as DOMRect;
+    start();
+    await wait(450);
+    width = 260;
+    win.dispatchEvent(new (win as unknown as { MessageEvent: typeof MessageEvent }).MessageEvent('message', { data: { type: 'feega:mount:props', variants: [{ label: 'A', props: {} }], row: { width: 0 } } }));
+    await wait(450);
+
+    expect(posted.filter((message) => message.status === 'ready').map((message) => (message.size as { width: number }).width)).toEqual([100, 260]);
+  });
+});
+
+describe('measuring a frame on request', () => {
+  it('answers a measure request with the facts of what is on screen', async () => {
+    const { start, win, posted, wait } = setup({ draw: (el) => (el.innerHTML = '<div style="width:1080px"><p style="font-size:12px">tiny</p></div>') });
+    start();
+    await wait(450);
+    win.dispatchEvent(new (win as unknown as { MessageEvent: typeof MessageEvent }).MessageEvent('message', { data: { type: 'feega:mount:measure', width: 1080, height: 1350 } }));
+
+    expect(posted).toContainEqual({ type: 'feega:mount:facts', facts: [{ kind: 'small-text', text: 'tiny', fontPx: 12, minPx: 24 }] });
+  });
+});
+

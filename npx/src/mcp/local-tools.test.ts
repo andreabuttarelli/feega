@@ -51,6 +51,24 @@ async function connect(server: ReturnType<typeof mcpServer>) {
 const textOf = (result: unknown) => ((result as { content: { text: string }[] }).content[0].text);
 
 describe('local tools', () => {
+  it('a call the editor never answers ends with a clear error and keeps the editor', async () => {
+    const dropped: number[] = [];
+    const registry: EditorRegistry = { list: () => [shop], save: () => undefined, drop: (e) => void dropped.push(e.port) };
+    const silent = ((_url: string, init: RequestInit) => new Promise((_done, fail) => init.signal?.addEventListener('abort', () => fail(init.signal!.reason)))) as unknown as typeof fetch;
+    const tools = localTools({ registry, send: silent, cwd: '/work/shop', git: pushedGit, cloud: BASE, editorMs: 20 });
+
+    await expect(tools.feega_screenshot.run({ canvas: 'flows' })).rejects.toThrow(/did not answer within/);
+    expect(dropped).toEqual([]);
+  });
+
+  it('an error the editor reports reaches the agent', async () => {
+    const registry: EditorRegistry = { list: () => [shop], save: () => undefined, drop: () => undefined };
+    const failing = (async () => ({ ok: false, status: 500, json: async () => ({ error: 'the board is not drawn' }) })) as unknown as typeof fetch;
+    const tools = localTools({ registry, send: failing, cwd: '/work/shop', git: pushedGit, cloud: BASE });
+
+    await expect(tools.feega_screenshot.run({ canvas: 'flows' })).rejects.toThrow('the board is not drawn');
+  });
+
   it('feega_screenshot of a canvas asks for that canvas framed on the focus', async () => {
     const { tools, asked } = rig([shop], { 4001: { png: 'iVBORw0K', note: null } });
 

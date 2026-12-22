@@ -2,6 +2,7 @@ import { createRawSnippet, flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ModeRail from './ModeRail.svelte';
 import { SWITCH_SHOWN, SwitchMode } from './editor-mode';
+import { NavIcon, NavTargetKind, type NavPin } from '../host/nav/nav-spec';
 
 let mounted: ReturnType<typeof mount> | null = null;
 
@@ -32,7 +33,8 @@ describe('the mode rail', () => {
     expect(buttons().map((b) => b.getAttribute('data-mode'))).toEqual([
       SwitchMode.Design,
       SwitchMode.Flows,
-      SwitchMode.DesignSystem
+      SwitchMode.DesignSystem,
+      SwitchMode.Data
     ]);
   });
 
@@ -55,6 +57,18 @@ describe('the mode rail', () => {
     (document.querySelector('[data-testid="design-system-mode"]') as HTMLButtonElement).click();
 
     expect(onmode).toHaveBeenCalledWith(SwitchMode.DesignSystem);
+  });
+
+  it('opens Data from its database icon', () => {
+    const onmode = vi.fn();
+    rail(SwitchMode.Design, onmode);
+
+    const button = document.querySelector('[data-testid="data-mode"]') as HTMLButtonElement;
+    button.click();
+
+    expect(button.getAttribute('aria-label')).toBe('Data');
+    expect(button.querySelector('svg.lucide-database')).not.toBeNull();
+    expect(onmode).toHaveBeenCalledWith(SwitchMode.Data);
   });
 
   it('shows a tooltip with the name and shortcut on hover', async () => {
@@ -83,5 +97,50 @@ describe('the mode rail', () => {
 
     expect(buttons()).toEqual([]);
     expect(document.querySelector('[data-testid="rail-bottom"]')).not.toBeNull();
+  });
+});
+
+describe('pinned entries', () => {
+  const launch: NavPin = { target: { kind: NavTargetKind.View, id: 'launch' }, label: 'Launch', icon: NavIcon.Chart };
+  const posts: NavPin = { target: { kind: NavTargetKind.Table, id: 'posts' }, label: 'Posts', icon: NavIcon.Table };
+
+  const withPins = (props: Record<string, unknown>) => {
+    mounted = mount(ModeRail, { target: document.body, props: { mode: SwitchMode.Design, onmode: () => undefined, pins: [launch, posts], ...props } });
+    flushSync();
+  };
+
+  it('shows one button per pin and opens its target on click', () => {
+    const onpin = vi.fn();
+    withPins({ onpin });
+
+    (document.querySelector('[data-testid="pin-view-launch"]') as HTMLButtonElement).click();
+
+    expect(document.querySelectorAll('[data-testid="rail-pins"] button')).toHaveLength(2);
+    expect(onpin).toHaveBeenCalledWith(launch.target);
+  });
+
+  it('shows nothing when there are no pins', () => {
+    withPins({ pins: [] });
+
+    expect(document.querySelector('[data-testid="rail-pins"]')).toBeNull();
+  });
+
+  it('unpins on right click', () => {
+    const onunpin = vi.fn();
+    withPins({ onunpin });
+
+    document.querySelector('[data-testid="pin-table-posts"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+
+    expect(onunpin).toHaveBeenCalledWith(posts.target);
+  });
+
+  it('reports a drag of one pin onto another', () => {
+    const onpinmove = vi.fn();
+    withPins({ onpinmove });
+
+    document.querySelector('[data-testid="pin-table-posts"]')!.dispatchEvent(new Event('dragstart', { bubbles: true }));
+    document.querySelector('[data-testid="pin-view-launch"]')!.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }));
+
+    expect(onpinmove).toHaveBeenCalledWith(posts.target, launch.target);
   });
 });

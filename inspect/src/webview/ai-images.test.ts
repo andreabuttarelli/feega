@@ -53,6 +53,12 @@ describe('the thumbnails of past messages', () => {
     expect(unseenImages([user('a')], {}, new Set(['a']))).toEqual([]);
   });
 
+  it('asks for the images a tool returned', () => {
+    const tool: Item = { kind: ItemKind.Tool, tool: { id: 't', title: 'Shot', kind: 'other', status: 'done' as never, diffs: [], images: [ref('t1')] } };
+
+    expect(unseenImages([tool], {}, new Set())).toEqual([ref('t1')]);
+  });
+
   it('asks once for an image shared by two messages', () => {
     expect(unseenImages([user('a'), user('a')], {}, new Set())).toEqual([ref('a')]);
   });

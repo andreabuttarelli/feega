@@ -33,11 +33,11 @@ const braced: Omit<Syntax, 'bindings'> = {
   interpolates: false
 };
 
-const quoted = (prop: string, js: string): string | null => {
+const quoted = (prop: string, js: string): string => {
   if (!js.includes('"')) {
     return `:${prop}="${js}"`;
   }
-  return js.includes("'") ? null : `:${prop}='${js}'`;
+  return js.includes("'") ? `:${prop}="${js.replace(/"/g, '&quot;')}"` : `:${prop}='${js}'`;
 };
 
 const VUE: Syntax = {
@@ -105,7 +105,9 @@ export function valueIn(syntax: Syntax, attribute: Attribute): Json | typeof DYN
     return true;
   }
   if (bound) {
-    return literalOf(attribute.value)?.value ?? DYNAMIC;
+    const source = VUE_BIND.test(attribute.name) ? decoded(attribute.value) : attribute.value;
+
+    return literalOf(source)?.value ?? DYNAMIC;
   }
   return syntax.interpolates && /[{}]/.test(attribute.value) ? DYNAMIC : decoded(attribute.value);
 }

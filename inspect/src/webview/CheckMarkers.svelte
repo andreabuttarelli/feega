@@ -7,9 +7,9 @@
   import { RULES, bridgeRules, type Issue } from './site-issues';
   import { fixPrompt } from './site-fix';
 
-  type Props = { frames: CanvasFrame[]; fileOf: (route: string) => string | null; onask: (prompt: string) => void; checks?: SiteChecks };
+  type Props = { frames: CanvasFrame[]; fileOf: (route: string) => string | null; onask: (prompt: string) => void; checks?: SiteChecks; offsets?: Record<string, number> };
 
-  let { frames, fileOf, onask, checks = siteChecks }: Props = $props();
+  let { frames, fileOf, onask, checks = siteChecks, offsets = {} }: Props = $props();
 
   const RECHECK_MS = 600;
   const FRAMES = '[data-testid=pages-canvas] [data-key]';
@@ -49,9 +49,11 @@
 
   $effect(() => () => recheck.forEach((timer) => clearTimeout(timer)));
 
-  const visible = (frame: CanvasFrame, pins: Pin[]) => pins.filter((pin) => pin.box.y < frame.height);
+  const topOf = (frame: CanvasFrame, pin: Pin) => pin.box.y - (offsets[frame.key] ?? 0);
 
-  const heightOf = (frame: CanvasFrame, pin: Pin) => Math.min(pin.box.h, frame.height - pin.box.y);
+  const visible = (frame: CanvasFrame, pins: Pin[]) => pins.filter((pin) => topOf(frame, pin) < frame.height && topOf(frame, pin) + pin.box.h > 0);
+
+  const heightOf = (frame: CanvasFrame, pin: Pin) => Math.min(pin.box.h, frame.height - topOf(frame, pin));
 
   const idOf = (frame: CanvasFrame, pin: Pin) => `${frame.key}#${pin.n}`;
 
@@ -75,7 +77,7 @@
       <div class="frame" style={`left:${frame.x}px;top:${frame.y}px;width:${frame.width}px;height:${frame.height}px`} data-key={frame.key}>
         {#each visible(frame, marks.pins) as pin (pin.n)}
           {@const id = idOf(frame, pin)}
-          <span class="box" data-tone={toneOf(pin.issue.severity)} data-testid="check-outline" style={`left:${pin.box.x}px;top:${pin.box.y}px;width:${Math.min(pin.box.w, frame.width - pin.box.x)}px;height:${heightOf(frame, pin)}px`}>
+          <span class="box" data-tone={toneOf(pin.issue.severity)} data-testid="check-outline" style={`left:${pin.box.x}px;top:${topOf(frame, pin)}px;width:${Math.min(pin.box.w, frame.width - pin.box.x)}px;height:${heightOf(frame, pin)}px`}>
             <span class="tip" role="presentation" onmouseenter={() => (hot = id)} onmouseleave={() => (hot = null)}>
               <button type="button" class="dot" data-testid="check-dot" aria-label={`Problem ${pin.n}: ${pin.issue.message}`} onpointerdown={(e) => e.stopPropagation()} onclick={() => toggle(id)}>{pin.n}</button>
               {#if open(id)}
@@ -199,7 +201,7 @@
     width: calc(260px / var(--zoom));
     padding: calc(10px / var(--zoom));
     border-radius: calc(10px / var(--zoom));
-    background: var(--ui-bg-2, #1c1c1f);
+    background: var(--ui-menu);
     color: var(--ui-text);
     box-shadow:
       0 0 0 calc(1px / var(--zoom)) color-mix(in srgb, var(--ui-text) 12%, transparent),

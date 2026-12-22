@@ -1,0 +1,543 @@
+import { Outcome, runsOfWire, settledOf, type Run, type Settled } from '../state/runs';
+import { sendMessage } from './send-message';
+import { cardOfProposal, cardOfRun, messagesFor, reviewableRuns } from './deck';
+import { fileViewOf } from './file-reply';
+import type { Outbox } from './outbox';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+
+type Wire = { kind: string; [key: string]: any };
+
+export interface HostLink {
+  send(message: Wire): void;
+  listen(handle: (message: Wire) => void): Unsubscribe;
+  closed(handle: () => void): Unsubscribe;
+  acks?: boolean;
+  limit?: number;
+  close?: () => void;
+}
+
+const LINK_LOST = 'The connection to the computer was lost.';
+const TOO_BIG = 'That is too big to send over the internet (the limit is 1 MB). Make it shorter or leave the attachment out.';
+const REFUSED = 'message-refused';
+const REFUSED_FALLBACK = 'Your computer would not take that.';
+const REFUSED_AS: Record<string, string> = {
+  'ai-send': 'Your computer would not take that message. A file or a picture is not allowed, or the text is too long.',
+  'ai-queue-edit': 'Your computer would not take that edit.',
+  'ai-rename': 'Your computer would not take that name.',
+  'ai-delete': 'Your computer would not delete that chat.',
+  'files-find': 'Your computer would not run that file search.',
+  boards: 'Your computer would not list the boards.',
+  'import-list': 'Your computer would not list the conversations.',
+  'import-session': 'Your computer would not import that conversation.',
+  'proposal-pictures': 'Your computer would not send the pictures of that proposal.',
+  'phone-file': 'Your computer would not show that file. It is private, or this chat did not name it.',
+  'phone-show': 'Your computer would not open that file.'
+};
+
+const RUNS_WAIT_MS = 4000;
+const RUN_WAIT_MS = 30_000;
+const PRIVATE = 'private';
+const PRIVATE_REASON = 'That file is private. Feega does not show keys or settings files.';
+
+class PrivateFile extends Error {
+  constructor() {
+    super(PRIVATE_REASON);
+  }
+}
+const ACCEPT_WAIT_MS = 30_000;
+const PICTURES_WAIT_MS = 60_000;
+const NOT_IN_DECK = 'That card is not in the deck.';
+const NO_ANSWER = 'The computer did not answer.';
+const NO_PICTURE = 'No picture came back.';
+const PNG_URI = 'data:image/png;base64,';
+const PICTURE_WAIT_MS = 20_000;
+const PICTURE_GONE = 'This picture is not on your computer any more.';
+const PICTURE_TOO_BIG_TO_SHOW = 'This picture is too big to show here. Open it on your computer.';
+
+const TOOL_STATE: Record<string, ToolState> = {
+  pending: ToolState.Running,
+  running: ToolState.Running,
+  done: ToolState.Done,
+  failed: ToolState.Failed
+};
+
+const diffsOf = (diffs: Wire[] | undefined): Diff[] => (diffs ?? []).map((diff) => ({ path: diff.path, before: diff.before ?? null, after: diff.after }));
+
+const stepOf = (tool: Wire): ToolStep => ({
+  id: tool.id,
+  title: tool.title,
+  state: TOOL_STATE[tool.status] ?? ToolState.Running,
+  kind: tool.kind ?? 'other',
+  diffs: diffsOf(tool.diffs),
+  command: tool.command ?? null,
+  parent: tool.parent ?? null
+});
+
+const planOf = (entries: Wire[]): PlanEntry[] => entries.map((entry) => ({ content: entry.content, status: entry.status }));
+
+const PEER_KIND: Record<string, PeerKind> = { message: PeerKind.Message, reply: PeerKind.Reply };
+
+const fromOf = (from: Wire): PeerFrom => ({ slug: from.slug, name: from.name, provider: from.provider, chat: from.chat ?? null });
+
+const optionsOf = (options: Wire[]): PermissionOption[] => options.map((option) => ({ id: option.id, name: option.name, allows: option.allows }));
+
+const queueOf = (queue: Wire[]): Queued[] => queue.map((row) => ({ id: row.id, text: row.text, atNextStep: row.atNextStep }));
+
+const imagesOf = (item: Wire): { images?: SentImage[] } => (Array.isArray(item.images) && item.images.length > 0 ? { images: item.images.map((ref: Wire) => ({ hash: ref.hash, mimeType: ref.mimeType })) } : {});
+
+const importedOf = (item: Wire): { imported?: true } => (item.imported === true ? { imported: true } : {});
+
+const ITEM: Record<string, (item: Wire) => Item | null> = {
+  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null, ...imagesOf(item), ...importedOf(item) }),
+  agent: (item) => ({ kind: ItemKind.Agent, text: item.text, ...importedOf(item) }),
+  tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool), ...importedOf(item) }),
+  permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs) }),
+  thought: (item) => ({ kind: ItemKind.Thought, text: item.text }),
+  plan: (item) => ({ kind: ItemKind.Plan, entries: planOf(item.entries) }),
+  peer: (item) => ({ kind: ItemKind.Peer, from: fromOf(item.from), peer: PEER_KIND[item.peer] ?? PeerKind.Message, text: item.text }),
+  error: (item) => ({ kind: ItemKind.Error, text: item.text }),
+  note: (item) => ({ kind: ItemKind.Note, text: item.text })
+};
+
+const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
+  text: (event) => ({ kind: EventKind.Delta, text: event.text }),
+  thought: (event) => ({ kind: EventKind.Thinking, text: event.text }),
+  plan: (event) => ({ kind: EventKind.Planned, entries: planOf(event.entries) }),
+  tool: (event) => ({ kind: EventKind.Tool, tool: stepOf(event.tool) }),
+  permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options), diffs: diffsOf(event.tool.diffs) }),
+  notice: (event) => ({ kind: EventKind.Notice, text: event.text }),
+  done: () => ({ kind: EventKind.Finished }),
+  failed: (event) => ({ kind: EventKind.Failed, text: event.reason })
+};
+
+const REQUEST_PREFIX = 'phone-';
+let requested = 0;
+
+const subagentsOf = (rows: Wire[]): Subagent[] => rows.map((row) => ({ id: row.id, chat: row.chat, name: row.name, startedAt: row.startedAt, status: row.status }));
+
+const boardsOf = (rows: Wire[]): BoardRef[] =>
+  rows.map((board) => ({ id: board.id, title: board.title, items: (board.items ?? []).map((item: Wire) => ({ id: item.id, kind: item.kind, name: item.name, content: typeof item.content === 'string' ? item.content.slice(0, ITEM_CONTENT_KEPT) : '', x: item.x, y: item.y, w: item.w, h: item.h })) }));
+
+const sessionsOf = (rows: Wire[]): Session[] => rows.map((row) => ({ source: row.source as SessionSource, id: row.id, title: row.title, at: row.at, count: row.count, agent: row.agent }));
+
+const ITEM_CONTENT_KEPT = 200;
+const BOARD_LIST = { op: 'list' };
+
+const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
+
+const projectOf = (cwd: string | undefined): string => cwd?.split('/').filter(Boolean).at(-1) ?? '';
+
+const valuesOf = (values: Wire[] | undefined): Option[] => (values ?? []).map((value) => ({ id: value.id, name: value.name, description: value.description ?? '' }));
+
+const configsOf = (configs: Wire[] | undefined): Config[] => (configs ?? []).map((config) => ({ id: config.id, name: config.name, category: config.category, current: config.current, values: valuesOf(config.values) }));
+
+const upgradeOf = (upgrade: Wire | undefined): Upgrade => (upgrade ? { phase: upgrade.phase, to: upgrade.to, reason: upgrade.reason } : { phase: UpgradePhase.None });
+
+const teamOf = (agent: Wire): TeamAgent => ({ slug: agent.slug, name: agent.name, role: agent.role, provider: agent.provider, face: agent.face, color: agent.color, state: agent.state });
+
+const providerOf = (agent: Wire): Provider => ({ id: agent.id, label: agent.label, installed: agent.installed, install: agent.install });
+
+const SETUP: Record<string, (message: Wire) => Partial<ChatSetup> | null> = {
+  'ai-chat': (message) => ({ ...(typeof message.images === 'boolean' && { images: message.images }), provider: message.agent, configs: configsOf(message.configs), modes: valuesOf(message.modes), mode: message.mode ?? null, upgrade: upgradeOf(message.upgrade) }),
+  'ai-state': (message) => (typeof message.images === 'boolean' ? { images: message.images } : null),
+  'ai-upgrade': (message) => ({ upgrade: upgradeOf(message.upgrade) }),
+  'ai-event': (message) => {
+    if (message.event.kind === 'config') {
+      return { configs: configsOf(message.event.options) };
+    }
+
+    return message.event.kind === 'modes' ? { modes: valuesOf(message.event.available), mode: message.event.current } : null;
+  }
+};
+
+const BUSY = 'busy';
+const CHAT_DETAIL_KEY = 'feegaInspect.chatDetail';
+const DEFAULT_AGENT = 'claude';
+
+const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
+  'ai-event': (message) => {
+    const event = EVENT[message.event.kind]?.(message.event);
+
+    return event ? [event] : [];
+  },
+  'ai-state': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }],
+  'ai-queue': (message) => [{ kind: EventKind.Queue, queue: queueOf(message.queue) }],
+  'ai-chat': (message) => [{ kind: EventKind.Working, working: message.state === BUSY }, { kind: EventKind.Queue, queue: queueOf(message.queue ?? []) }]
+};
+
+export class HostTransport implements Transport {
+  private fileCount = 0;
+  private lost = false;
+  private pending = new Map<(why?: string) => void, string[]>();
+  private refusals = new Set<(of: string) => void>();
+
+  constructor(
+    private link: HostLink,
+    readonly route: Route = Route.Host,
+    private outbox: Outbox | null = null
+  ) {
+    link.closed(() => {
+      this.lost = true;
+      [...this.pending.keys()].forEach((fail) => fail());
+    });
+
+    link.listen((message) => message.kind === REFUSED && this.refused(String(message.of), message.cid, message.why));
+
+    if (link.acks && outbox) {
+      link.listen((message) => message.kind === 'phone-ack' && outbox.ack(String(message.cid)));
+      outbox.waiting().forEach((entry) => link.send({ ...entry.message, cid: entry.cid }));
+    }
+  }
+
+  closed(handle: () => void): Unsubscribe {
+    return this.link.closed(handle);
+  }
+
+  private refused(of: string, cid: unknown, why?: unknown): void {
+    typeof cid === 'string' && this.outbox?.ack(cid);
+    [...this.pending].filter(([, kinds]) => kinds.includes(of)).forEach(([fail]) => fail(why === PRIVATE ? PRIVATE : undefined));
+    this.refusals.forEach((tell) => tell(of));
+  }
+
+  leave(): void {
+    this.link.send({ kind: 'phone-unpair' });
+  }
+
+  private ask<T>(request: Wire | Wire[], answer: (message: Wire) => T | undefined): Promise<T> {
+    return new Promise((resolve, reject) => {
+      if (this.lost) {
+        reject(new Error(LINK_LOST));
+        return;
+      }
+
+      const sent = [request].flat();
+      const fail = (why?: string) => (stop(), this.pending.delete(fail), reject(why === PRIVATE ? new PrivateFile() : new Error(this.lost ? LINK_LOST : REFUSED_AS[sent[0].kind] ?? REFUSED_FALLBACK)));
+      const stop = this.link.listen((message) => {
+        const value = answer(message);
+        if (value === undefined) {
+          return;
+        }
+
+        stop();
+        this.pending.delete(fail);
+        resolve(value);
+      });
+      this.pending.set(fail, sent.map((each) => each.kind));
+      sent.forEach((each) => this.link.send(each));
+    });
+  }
+
+  listThreads(): Promise<Thread[]> {
+    return this.ask({ kind: 'ai-list' }, (message) =>
+      message.kind !== 'ai-chats'
+        ? undefined
+        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '' }))
+    );
+  }
+
+  history(threadId: string): Promise<Item[]> {
+    const request = nextRequest();
+
+    return this.ask({ kind: 'ai-open', chat: threadId, request }, (message) =>
+      message.kind !== 'ai-chat' || message.request !== request ? undefined : message.items.flatMap((item: Wire) => ITEM[item.kind]?.(item) ?? [])
+    );
+  }
+
+  watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
+    const refusal = (of: string) => onEvent({ kind: EventKind.Refused, of, text: REFUSED_AS[of] ?? REFUSED_FALLBACK });
+    this.refusals.add(refusal);
+    const stop = this.link.listen((message) => {
+      if (message.chat !== threadId) {
+        return;
+      }
+
+      STATE_EVENTS[message.kind]?.(message).forEach(onEvent);
+    });
+
+    return () => (stop(), this.refusals.delete(refusal));
+  }
+
+  close(): void {
+    this.link.close?.();
+  }
+
+  async send(threadId: string, text: string, attach?: Attach): Promise<void> {
+    const message = sendMessage(threadId, text, attach);
+    if (this.link.limit !== undefined && new TextEncoder().encode(JSON.stringify(message)).length > this.link.limit) {
+      throw new Error(TOO_BIG);
+    }
+
+    if (!this.link.acks || !this.outbox) {
+      this.link.send(message);
+
+      return;
+    }
+
+    const entry = this.outbox.add(message);
+    this.lost || this.link.send({ ...entry.message, cid: entry.cid });
+  }
+
+  async image(_threadId: string, ref: ImageRef): Promise<{ uri: string }> {
+    const reply = await Promise.race([
+      this.ask({ kind: 'ai-image-get', image: ref }, (message) => (message.kind === 'ai-image-data' && message.hash === ref.hash ? message : undefined)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(PICTURE_GONE)), PICTURE_WAIT_MS))
+    ]);
+
+    if (reply.tooBig) {
+      throw new Error(PICTURE_TOO_BIG_TO_SHOW);
+    }
+
+    return { uri: `data:${reply.mimeType};base64,${reply.data}` };
+  }
+
+  async answer(threadId: string, permissionId: string, optionId: string | null): Promise<void> {
+    this.link.send({ kind: 'ai-answer', id: permissionId, optionId, chat: threadId });
+  }
+
+  async stop(threadId: string): Promise<void> {
+    this.link.send({ kind: 'ai-cancel', chat: threadId });
+  }
+
+  async unqueue(threadId: string, queuedId: string): Promise<void> {
+    this.link.send({ kind: 'ai-queue-remove', id: queuedId, chat: threadId });
+  }
+
+  async editQueued(threadId: string, queuedId: string, text: string): Promise<void> {
+    this.link.send({ kind: 'ai-queue-edit', id: queuedId, text, chat: threadId });
+  }
+
+  subagents(onChange: (rows: Subagent[]) => void): Unsubscribe {
+    return this.link.listen((message) => message.kind === 'subagents' && onChange(subagentsOf(message.subagents ?? [])));
+  }
+
+  files(query: string): Promise<string[]> {
+    const request = nextRequest();
+
+    return this.ask({ kind: 'files-find', query, request }, (message) => (message.kind === 'files-found' && message.request === request ? message.files : undefined));
+  }
+
+  boards(): Promise<BoardRef[]> {
+    const id = ++requested;
+
+    return this.ask({ kind: 'boards', id, ask: BOARD_LIST }, (message) => (message.kind === 'boards-reply' && message.id === id ? (message.ok ? boardsOf(message.boards ?? []) : []) : undefined));
+  }
+
+  sessions(): Promise<Session[]> {
+    return this.ask({ kind: 'import-list' }, (message) => (message.kind === 'import-sessions' ? sessionsOf(message.rows) : undefined));
+  }
+
+  importSession(session: Session, picked: string | null = null): Promise<Imported> {
+    const request = nextRequest();
+
+    return this.ask({ kind: 'import-session', source: session.source, id: session.id, picked, request }, (message): Imported | undefined => {
+      if (message.kind === 'import-result' && message.error) {
+        return { error: message.error };
+      }
+
+      return message.kind === 'ai-chat' && message.request === request && message.chat ? { chat: message.chat } : undefined;
+    });
+  }
+
+  async rename(threadId: string, title: string): Promise<void> {
+    this.link.send({ kind: 'ai-rename', chat: threadId, title });
+  }
+
+  async remove(threadId: string): Promise<void> {
+    this.link.send({ kind: 'ai-delete', chat: threadId });
+  }
+
+  async retry(threadId: string): Promise<void> {
+    this.link.send({ kind: 'ai-retry', chat: threadId });
+  }
+
+  detail(onChange: (level: string) => void): Unsubscribe {
+    const stop = this.link.listen((message) => message.kind === 'settings' && onChange(String(message.values?.[CHAT_DETAIL_KEY])));
+    this.link.send({ kind: 'settings-ask' });
+
+    return stop;
+  }
+
+  async setDetail(level: string): Promise<void> {
+    this.link.send({ kind: 'setting', key: CHAT_DETAIL_KEY, value: level });
+  }
+
+  async start(text: string, target: StartTarget = { provider: DEFAULT_AGENT }, attach?: Attach): Promise<string> {
+    const named = target.slug ? { slug: target.slug } : {};
+
+    const request = nextRequest();
+    const chat = await this.ask({ kind: 'ai-start', agent: target.provider, request, ...named }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? message.chat : undefined));
+    await this.send(chat, text, attach);
+
+    return chat;
+  }
+
+  roster(): Promise<Roster> {
+    let team: TeamAgent[] | null = null;
+    let providers: Provider[] | null = null;
+
+    return this.ask([{ kind: 'agent-defs-list' }, { kind: 'ai-list' }], (message) => {
+      message.kind === 'agent-defs' && (team = message.agents.map(teamOf));
+      message.kind === 'ai-agents' && (providers = message.agents.map(providerOf));
+
+      return team && providers ? { team, providers } : undefined;
+    });
+  }
+
+  async setAgentState(slug: string, state: AgentState): Promise<void> {
+    this.link.send({ kind: 'agent-state-set', slug, state });
+  }
+
+  policy(onChange: (policy: string) => void): Unsubscribe {
+    const stop = this.link.listen((message) => message.kind === 'ai-policy' && onChange(String(message.policy)));
+    this.link.send({ kind: 'ai-list' });
+
+    return stop;
+  }
+
+  async setPolicy(policy: string): Promise<void> {
+    this.link.send({ kind: 'ai-policy', policy });
+  }
+
+  setup(threadId: string, onChange: (setup: Partial<ChatSetup>) => void): Unsubscribe {
+    return this.link.listen((message) => {
+      const found = message.chat === threadId ? SETUP[message.kind]?.(message) : null;
+      found && onChange(found);
+    });
+  }
+
+  async setConfig(threadId: string, config: string, value: string): Promise<void> {
+    this.link.send({ kind: 'ai-config', id: config, value, chat: threadId });
+  }
+
+  async setMode(threadId: string, mode: string): Promise<void> {
+    this.link.send({ kind: 'ai-mode', id: mode, chat: threadId });
+  }
+
+  async upgrade(threadId: string): Promise<void> {
+    this.link.send({ kind: 'ai-upgrade-switch', chat: threadId });
+  }
+
+  private waitFor<T>(answer: (message: Wire) => T | undefined, ms: number, onTimeout: () => T | Promise<T> | never): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const stop = this.link.listen((message) => {
+        const value = answer(message);
+        if (value === undefined) {
+          return;
+        }
+
+        done();
+        resolve(value);
+      });
+      const timer = setTimeout(() => (done(), Promise.resolve().then(onTimeout).then(resolve, reject)), ms);
+      const done = () => (stop(), clearTimeout(timer));
+    });
+  }
+
+  private cards = new Map<string, Proposal>();
+
+  async proposals(): Promise<Proposal[]> {
+    const listed = this.ask({ kind: 'proposals-list' }, (message) => (message.kind === 'proposals' ? message : undefined));
+    const runs = this.ask({ kind: 'ai-list' }, (message) => (message.kind === 'agent-runs' ? (message.runs as Wire[]) : undefined));
+    const [rows, running] = await Promise.all([listed, Promise.race([runs, new Promise<Wire[]>((resolve) => setTimeout(() => resolve([]), RUNS_WAIT_MS))])]);
+    const shape: Wire = rows.overview?.shape ?? {};
+    const cards = [...rows.proposals.map((row: Wire) => cardOfProposal(row, shape[row.id])), ...reviewableRuns(running).map(cardOfRun)];
+    this.cards = new Map(cards.map((card) => [card.id, card]));
+
+    return cards;
+  }
+
+  async decide(proposalId: string, verdict: Verdict, say?: string): Promise<void> {
+    const known = this.cards.get(proposalId);
+    if (!known && (verdict === Verdict.Tweak || verdict === Verdict.Another)) {
+      throw new Error(NOT_IN_DECK);
+    }
+
+    const card = known ?? cardOfProposal({ id: proposalId, agent: '', project: '', route: '', line: '', state: 'ready' }, undefined);
+    if (card.kind === CardKind.Run && verdict === Verdict.Accept) {
+      return this.applyRun(card.id);
+    }
+
+    if (card.kind === CardKind.Run && verdict === Verdict.Discard) {
+      return this.discardRun(card.id);
+    }
+
+    const accepting = verdict === Verdict.Accept && card.kind === CardKind.Proposal;
+    const settled: Promise<Wire> | null = accepting ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
+    messagesFor(card, verdict, say).forEach((message) => this.link.send(message));
+
+    const answer = await settled;
+    if (answer?.refused) {
+      throw new Error(answer.refused);
+    }
+  }
+
+  file(threadId: string, path: string, line?: number): Promise<FileView> {
+    const rid = `f${(this.fileCount += 1)}`;
+
+    return this.ask({ kind: 'phone-file', chat: threadId, path, line, rid }, (message) => (message.kind === 'phone-file-data' && message.rid === rid ? fileViewOf(message) : undefined)).catch((error: Error) => {
+      if (error instanceof PrivateFile) {
+        return { ok: false, path, reason: PRIVATE_REASON, private: true };
+      }
+
+      throw error;
+    });
+  }
+
+  runs(onChange: (rows: Run[]) => void): Unsubscribe {
+    const stop = this.link.listen((message) => message.kind === 'agent-runs' && onChange(runsOfWire(message.runs ?? [])));
+    this.link.send({ kind: 'ai-list' });
+
+    return stop;
+  }
+
+  private waitForRun(id: string, done: (settled: Settled) => string | null | undefined): Promise<void> {
+    return this.waitFor<string | null>(
+      (message) => {
+        if (message.kind !== 'agent-runs') {
+          return undefined;
+        }
+
+        return done(settledOf(runsOfWire(message.runs ?? []), id));
+      },
+      RUN_WAIT_MS,
+      () => NO_ANSWER
+    ).then((reason) => {
+      if (reason) {
+        throw new Error(reason);
+      }
+    });
+  }
+
+  applyRun(runId: string): Promise<void> {
+    const settled = this.waitForRun(runId, (now) => (now.outcome === Outcome.Waiting ? undefined : now.outcome === Outcome.Refused ? now.reason : null));
+    this.link.send({ kind: 'agent-run-approve', id: runId });
+
+    return settled;
+  }
+
+  discardRun(runId: string): Promise<void> {
+    const settled = this.waitForRun(runId, (now) => (now.outcome === Outcome.Applied ? null : undefined));
+    this.link.send({ kind: 'agent-run-reject', id: runId });
+
+    return settled;
+  }
+
+  async showOnComputer(threadId: string, path: string, line?: number): Promise<void> {
+    this.link.send({ kind: 'phone-show', chat: threadId, path, line });
+  }
+
+  pictures(proposalId: string): Promise<Pictures> {
+    const found: Partial<Record<'before' | 'after', Picture>> = {};
+    const answer = (message: Wire): Pictures | undefined => {
+      if (message.kind !== 'proposal-picture' || message.id !== proposalId) {
+        return undefined;
+      }
+
+      found[message.side as 'before' | 'after'] = message.png ? { uri: `${PNG_URI}${message.png}` } : { reason: message.reason ?? NO_PICTURE };
+
+      return found.before && found.after ? { before: found.before, after: found.after } : undefined;
+    };
+
+    return this.ask({ kind: 'proposal-pictures', id: proposalId }, answer);
+  }
+}

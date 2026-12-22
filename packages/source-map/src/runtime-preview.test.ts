@@ -240,3 +240,27 @@ describe('typing preview', () => {
     expect(doc.querySelector('img')!.getAttribute('src')).toBe('/hero.svg');
   });
 });
+
+describe('a text preview on a source that repeats', () => {
+  const chips = `<nav>
+    <a data-feega-src="${SOURCE}">Download</a>
+    <a data-feega-src="${SOURCE}">Documentation</a>
+  </nav>`;
+  const chipsOf = () => new JSDOM(`<head></head><body>${chips}</body>`).window;
+
+  it('leaves every repeat alone, since the text belongs to one entry', () => {
+    const win = chipsOf();
+
+    previewEdit(win.document, { source: SOURCE, text: 'Get the app' });
+
+    expect([...win.document.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Download', 'Documentation']);
+  });
+
+  it('still previews the text of an element that appears once', () => {
+    const win = domOf();
+
+    previewEdit(win.document, { source: SOURCE, text: 'New title' });
+
+    expect(win.document.querySelector('h1')!.textContent).toBe('New title');
+  });
+});

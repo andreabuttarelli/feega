@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_AGENTS, rolePrompt } from './agent-def';
+import { AgentState } from './agent-state';
 import { Refusal, TEAM_LIMITS, vet, type Run } from './team';
 
 const polisher = DEFAULT_AGENTS.find((agent) => agent.slug === 'designer')!;
 const run = (messages = 0): Run => ({ messages, stopped: false });
 
 describe('the team in the role prompt', () => {
+  it('leaves an Off agent out and keeps a Hidden one', () => {
+    const team = DEFAULT_AGENTS.map((agent) => (agent.slug === 'growth' ? { ...agent, state: AgentState.Off } : agent.slug === 'developer' ? { ...agent, state: AgentState.Hidden } : agent));
+    const prompt = rolePrompt(polisher, team);
+
+    expect(prompt).not.toContain('Growth (growth');
+    expect(prompt).toContain('Developer (developer');
+  });
+
   it('lists every other agent with name, slug, role and provider', () => {
     const prompt = rolePrompt(polisher, DEFAULT_AGENTS);
 

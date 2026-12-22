@@ -1,10 +1,11 @@
-import { BRIDGE_READY, LOCATION } from '../messages';
+import { BRIDGE_READY, LOCATION, REST } from '../messages';
 import { pageUrlOf } from './app-address';
 import { Context, urlIn } from './flow-context';
 
 const SETTLE_MS = 1200;
 const TIMEOUT_MS = 15000;
 const QUERY = /[?#].*$/;
+const BLANK = 'about:blank';
 
 type Timing = { settleMs?: number; timeoutMs?: number };
 
@@ -21,12 +22,13 @@ export function signedOutLanding(base: string, { settleMs = SETTLE_MS, timeoutMs
     new Promise<string | null>((resolve) => {
       let path: string | null = null;
       let settle: ReturnType<typeof setTimeout> | undefined;
-      const finish = (answer: string | null) => (clearTimeout(settle), clearTimeout(giveUp), window.removeEventListener('message', heard), resolve(answer));
+      const finish = (answer: string | null) => (clearTimeout(settle), clearTimeout(giveUp), window.removeEventListener('message', heard), (frame.src = BLANK), resolve(answer));
       const giveUp = setTimeout(() => finish(null), timeoutMs);
       const heard = (event: MessageEvent) => {
         if (event.source !== frame.contentWindow || !HEARD.has(event.data?.type) || event.data.focus) {
           return;
         }
+        frame.contentWindow?.postMessage({ type: REST, on: true }, new URL(frame.src).origin);
         path = String(event.data.path ?? '/').replace(QUERY, '');
         clearTimeout(settle);
         settle = setTimeout(() => finish(path), settleMs);

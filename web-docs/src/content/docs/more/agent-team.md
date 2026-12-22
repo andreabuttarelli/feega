@@ -7,6 +7,8 @@ sidebar:
 
 Each agent in the rail is one markdown file in `.feega/agents/<slug>.md`, with a name, a role and a provider. Agents form a team: each one knows the others, and can send them a message and get an answer, without you relaying it.
 
+The default team (Designer, Developer, Growth, SEO & GEO) exists in memory until you save, edit or remove an agent. Only then Feega writes the files into your project.
+
 It runs on the coding agent and login you already use. Feega adds no model and no billing.
 
 ## The default team
@@ -22,7 +24,7 @@ Every project starts with four agents, on the coding agent you have installed:
 
 New projects get them, and so do projects with no agents or only the single agent Feega added before. Agents you create or edit are never touched. If you remove them all, they do not come back.
 
-When the project opens, the Designer starts on the worst problems Feega finds, within the daily limit of automatic fixes. Each problem goes to the agent for its kind: design problems to the Designer, errors and phone layout to the Developer, links to SEO & GEO.
+When the project opens, the agents only look. Feega checks the pages and, when it finds problems, the agent for each kind leaves one short message in its chat: design problems for the Designer, errors and phone layout for the Developer, links for SEO & GEO. Nothing is edited and no model runs until you answer yes. See [Agents ask first](/more/chat-with-your-agent/#agents-ask-first).
 
 ## What an agent knows
 
@@ -67,6 +69,20 @@ A refused message comes back to the sender as an error, so it can answer with wh
 **Stop** in any chat of the chain stops all of it: every working agent is cancelled and no further message is delivered. A new message from you starts a fresh count.
 
 Agent messages only work in chats opened from Feega. An agent started from a terminal has the tools but no chat to send from, and says so.
+
+## Agent states: Active, Hidden, Off
+
+Click the three dots under the agents in the rail. The menu lists every agent on one line: the ones in the sidebar first, then hidden, then off. Click a name to open its chat, even when it is hidden. The eye shows or hides an agent in the sidebar, and the switch turns it on or off. A closed eye is Hidden, an off switch is Off.
+
+| State | In the rail | Other agents can message it | Routines, triggers, webhooks, proactive work |
+|---|---|---|---|
+| Active | yes | yes | run |
+| Hidden | no | yes | run |
+| Off | no | no, they get "not available" | never start |
+
+The state is one line in the agent file (`state: hidden` or `state: off`), so your team shares it through git. No line means Active. Turning an agent Off lets its current turn finish, then stops anything new. Feega tells you first if it has queued messages or running delegated work. Its chat history stays, and you can turn it on again from the menu. You can still run an Off agent's routine by hand. If a hidden agent needs your answer, the three dots show an orange dot.
+
+Agents found in Claude Code and other apps appear in an **Import from** row at the bottom of the same menu. It opens the list: click an agent to read its description, model, tools and full instructions, then import it or ignore it. Ignored agents can be found again under **Ignored** there. Feega never imports by itself.
 
 ## Import agents you already have
 

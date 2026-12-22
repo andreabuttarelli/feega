@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { ProposalRequest } from './gate';
 import type { Baseline } from './signal';
 
@@ -22,12 +22,16 @@ export async function loadSignals(root: string): Promise<SignalState> {
   }
 }
 
+export async function ignoreSignals(root: string): Promise<void> {
+  await mkdir(join(root, SIGNALS_DIR), { recursive: true });
+  await writeFile(join(root, SIGNALS_DIR, '.gitignore'), SELF_IGNORE);
+}
+
 export async function saveSignals(root: string, state: SignalState): Promise<void> {
   const text = `${JSON.stringify(state, null, 2)}\n`;
   if ((await readFile(join(root, SIGNALS_FILE), 'utf8').catch(() => null)) === text) {
     return;
   }
-  await mkdir(dirname(join(root, SIGNALS_FILE)), { recursive: true });
-  await writeFile(join(root, SIGNALS_DIR, '.gitignore'), SELF_IGNORE);
+  await ignoreSignals(root);
   await writeFile(join(root, SIGNALS_FILE), text);
 }

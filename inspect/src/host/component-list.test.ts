@@ -1,8 +1,16 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { componentsOf, folderOf, listComponents, scanComponents } from './component-list';
+
+const reads = vi.hoisted(() => ({ paths: [] as string[] }));
+
+vi.mock('node:fs/promises', async (original) => {
+  const actual = await original<typeof import('node:fs/promises')>();
+
+  return { ...actual, readFile: ((path: string, ...rest: never[]) => (reads.paths.push(String(path)), actual.readFile(path, ...rest))) as typeof actual.readFile };
+});
 
 const file = (path: string, text = '') => ({ path, text });
 const JSX_BODY = 'export function Card() { return <div />; }';
@@ -129,5 +137,21 @@ describe('scanComponents', () => {
 
     expect(scan.rows.map((r) => [r.name, r.uses, r.examples])).toEqual([['Card', 1, []]]);
     expect((await scan.examplesOf(scan.rows[0])).map((e) => e.props)).toEqual([{ title: 'x' }]);
+  });
+
+  it('reads what a page imports once, however many of its components are asked for', async () => {
+    const root = project({
+      'src/lib/Card.svelte': '<div />',
+      'src/lib/Hero.svelte': '<div />',
+      'src/lib/data.ts': 'export const item = { id: 1 };',
+      'src/routes/+page.svelte': '<script>import { item } from "$lib/data";</script>\n<Card {item} />\n<Hero {item} />'
+    });
+    const scan = await scanComponents(root, async () => ['src/routes/+page.svelte']);
+    reads.paths.length = 0;
+
+    const found = await Promise.all(scan.rows.map((row) => scan.examplesOf(row)));
+
+    expect(found.map((examples) => examples[0].props)).toEqual([{ item: { id: 1 } }, { item: { id: 1 } }]);
+    expect(reads.paths.filter((path) => path.endsWith('data.ts'))).toHaveLength(1);
   });
 });

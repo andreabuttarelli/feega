@@ -15,11 +15,13 @@ In VS Code, settings are under `feegaInspect.*`. With `npx feega`, they live in 
 | `feegaInspect.defaultSize` | `full` | `full`, `desktop`, `tablet`, `phone` | Device size the preview opens at. |
 | `feegaInspect.keepServerAlive` | `10` | `0`, `10`, `30`, `60` | Minutes the dev server Feega started stays warm after the panel closes. `0` stops it on close. Closing the window always stops it. |
 | `feegaInspect.editDestination` | `current-branch` | `current-branch`, `worktree` | Where your own edits go. Default for new projects; each project remembers its choice from the top bar. See [Where your edits go](/editing/feega-sessions/#where-your-edits-go). |
+| `feega.agents.autoUpdate` | `true` | boolean | Fetch newer official Claude Code components in the background, once a day, so new models appear without a Feega update. Feega keeps the current and the previous copy, never touches your own install and sends nothing about you or your project. |
 | `feega.agents.keepRunning` | `always` | `always`, `whileOpen` | Whether a running agent outlives the editor. `always`: it carries on after you close the window, reload the extension or quit the app. `whileOpen`: closing the editor stops it. See [Agents keep running](/more/ask-your-agent/#agents-keep-running). |
 | `feegaInspect.chatDetail` | `conversation` | `conversation`, `steps`, `full` | How much of the agent's work the chat shows. See [Chat detail](/more/chat-with-your-agent/#chat-detail). |
 | `feegaInspect.notifications` | `true` | boolean | Notify you when an AI agent needs you while Feega is out of view. See [Notifications](/more/chat-with-your-agent/#notifications). |
 | `feegaInspect.notifyFinished` | `true` | boolean | Notify when an agent finishes. Needs `feegaInspect.notifications`. |
 | `feegaInspect.notifyPermission` | `true` | boolean | Notify when an agent needs permission. Needs `feegaInspect.notifications`. |
+| `feegaInspect.notifyPhone` | `true` | boolean | Push to the Feega mobile app when an agent needs an answer, finishes, or a proposal is ready. Names the agent and the chat title, never code or prompts. Only for a paired host (`npx feega host`) with the app signed in. Off when `DO_NOT_TRACK=1`. |
 | `feegaInspect.routeGenerators` | `true` | boolean | Run route generators (`entries`, `getStaticPaths`) through the dev server to find example pages of dynamic routes in Pages. SvelteKit and Astro. This runs your project code. See [Pages](/editing/layers/#pages). |
 | `feegaInspect.telemetry` | `true` | boolean | Anonymous usage counts. See [Privacy](/more/privacy/). |
 

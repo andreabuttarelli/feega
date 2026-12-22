@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PageLink, PageRoute } from '../host/page-route';
 import { LinkKind } from '../host/route-links';
-import { ARROW_HEAD, DOT_GAP, countLabelsOf, navLabelsOf, ENTRY_INSET, ROW_ENTRY_RISE, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, headPath, isErrorPage, sourcesOf, spinePath } from './flows';
+import { ARROW_HEAD, DOT_GAP, countLabelsOf, navLabelsOf, ENTRY_INSET, ROW_ENTRY_RISE, SPINE_GAP, SPINE_RADIUS, TREE_START, arrowsOf, edgesOf, headPath, isErrorPage, isInternalRoute, sourcesOf, spinePath } from './flows';
 import type { Arrow } from './flows';
 import type { CanvasFrame } from './canvas-layout';
 import { Size } from './sizes';
@@ -175,6 +175,16 @@ describe('arrowsOf from the element of the link', () => {
 
     expect(arrow.target).toBe('/a');
     expect(arrow.nav).toEqual(nav);
+  });
+});
+
+describe('isInternalRoute', () => {
+  it.each(['/feega-not-found', '/blog/feega-not-found', '/__feega-not-found'])('%s is Feega\'s own probe, not a page', (route) => {
+    expect(isInternalRoute(route)).toBe(true);
+  });
+
+  it.each(['/', '/pricing', '/404', '/not-found'])('%s stays in the picker', (route) => {
+    expect(isInternalRoute(route)).toBe(false);
   });
 });
 

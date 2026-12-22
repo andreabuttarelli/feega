@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join, resolve, sep } from 'node:path';
 import type { ViteDevServer } from 'vite';
 import { renderAstro } from './astro-render.ts';
+import { rootHeadOf } from './head-links.ts';
 import { layoutStylesOf } from './layout-styles.ts';
 import { adapterOf, seededProps } from './mount-adapters.ts';
 import { ASTRO_ROUTE, MODULE_ROUTE, MOUNT_ROUTE, PROPS_ROUTE, PROVIDERS_QUERY, mountHtml, mountRequestOf } from './mount-page.ts';
@@ -76,7 +77,7 @@ export function mountRoutes(server: ViteDevServer, { root, runtimeDir }: Routes)
       reply(res, BAD_REQUEST, 'text/plain', 'bad request');
       return;
     }
-    reply(res, 200, 'text/html', await server.transformIndexHtml(MOUNT_ROUTE, mountHtml(url.search.slice(1))));
+    reply(res, 200, 'text/html', await server.transformIndexHtml(MOUNT_ROUTE, mountHtml(url.search.slice(1), rootHeadOf(root()), url.searchParams.has('live'))));
   }
 
   async function astro(req: IncomingMessage, res: ServerResponse) {

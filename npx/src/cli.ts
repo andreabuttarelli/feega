@@ -3,16 +3,19 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
+import { feegaHome } from '../../inspect/src/host/feega-home';
 import { appsAt, chosenApp, type AppChoice } from '../../inspect/src/host/app-root';
 import { readyLine } from './ready-line';
 import { blockerAt, missingAt } from '../../inspect/src/host/diagnosis';
 import { diskFolder, diskTree } from '../../inspect/src/host/disk-tree';
 import { friendlyReason } from '../../inspect/src/host/first-run';
 import { nodePlatform } from '../../inspect/src/host/node-platform';
+import type { Platform } from '../../inspect/src/host/platform';
 import { terminalTip } from '../../inspect/src/host/skill-hint';
+import { NoticeSurface, TERMINAL_NOTICE, noticeOnce } from '../../inspect/src/host/telemetry-notice';
 import { killOrphans } from '../../inspect/src/host/orphans';
 import { inspectSession, memoOf } from '../../inspect/src/host/session';
-import { Run, Schedule, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
+import { Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf, type Args, type Browser } from './args';
 import { LATEST_TIMEOUT_MS, RELAUNCHED_ENV, launchLatest } from './relaunch';
 import { npmLatest } from '../../inspect/src/host/whats-new';
 import { editorServer } from '../../inspect/src/host/editor-server';
@@ -45,7 +48,7 @@ import { shareHost } from '../../inspect/src/host/share/share-host';
 import { cloudShare } from '../../inspect/src/host/share/share-port-factory';
 import { policyOf } from '../../inspect/src/host/share/p2p/candidates';
 import { loadRuntime } from '../../inspect/src/host/share/p2p/datachannel-runtime';
-import { accountStoreOf, cloudApiOf, relayUrlOf } from './cloud';
+import { accountStoreOf, callerTokenOf, cloudApiOf, relayUrlOf } from './cloud';
 import { deviceDimsOf, nodeMachine } from '../../inspect/src/host/device-dims';
 import { nodeDeviceId } from '../../inspect/src/host/device-id';
 import { Device, terminalEditor, UsageKind, type UsageDims, fileInstallStore, installOf, nodeUsageEnabled, usageSession } from '../../inspect/src/host/usage';
@@ -57,6 +60,20 @@ import { MIN_NODE_MAJOR, nodeSupported } from './node-version';
 import { commandOf, fileInstallStore as fileCommandStore, offerGlobal, onPath } from './global-command';
 import { askLine, installGlobal, interactive, openUrl, runChild } from './terminal';
 import { runSignIn } from './sign-in-cli';
+import { hostApi } from './host/api';
+import { HostAction, proofHeader } from '../../packages/share-protocol/src/host-proof';
+import { HostMode, runHostCommand } from './host/command';
+import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
+import { relayHostUrl } from '../../packages/share-protocol/src/operator';
+import { hostFiles } from './host/files';
+import { keepLinked, LinkEnd } from './host/link';
+import { relayConnector } from './host/relay-link';
+import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
+import { hostNotifier } from './host/host-notifier';
+import { hostPusher } from './host/host-pusher';
+import { installService, uninstallService } from './host/service';
+import { CLOUD_BASE } from '../../inspect/src/host/cloud-api';
+import { hostname } from 'node:os';
 import { resolveNoApp, type Opened } from './no-app';
 import { Terminal, askApp as askAppIn, askScript as askScriptIn } from './prompts';
 import { NO_PROJECT_TIP, NoProject, dashboardLine, homeLine, isHome, noProjectRoute } from './no-project-route';
@@ -214,6 +231,94 @@ async function sessionAt(cwd: string): Promise<Record<string, unknown> | null> {
   return reply?.ok ? ((await reply.json()) as Record<string, unknown>) : null;
 }
 
+const HEARTBEAT_MS = 60_000;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function hostEditor(root: string, notifyUser: Platform['notifyUser'], notifyPhone: Platform['notifyPhone']) {
+  const hostMode = hostModeOf(process.env);
+  const hostEnv = claimHostEnv(process.env);
+  const wiring = editorWiring(hostMode);
+  const editor = await editorServer(join(__dirname, 'webview'), 0, wiring.origin, null);
+  const transport = wiring.transport(editor.transport);
+  const account = accountStoreOf(hostEnv);
+  const accountApi = cloudApiOf(hostEnv, account);
+  const ports = cloudShare({ api: shareApiOf(null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
+  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
+  const platform = { ...host, notifyUser, notifyPhone, chooseApp: async (apps: string[]) => apps[0] ?? null, chooseScript: async (scripts: string[]) => scripts[0] ?? null, projectChoice: ProjectChoice.Switcher };
+  await killOrphans(memoOf(platform));
+  const editing = inspectSession(platform, root, null);
+  const started = await editing.start();
+  const appUrl = 'refused' in started ? undefined : started.url;
+  if (!appUrl) {
+    say(`feega host: the dev server did not start (${friendlyReason(started)}). The editor still opens.`);
+  }
+
+  return { editorUrl: editor.url, appUrl, routines: editing.routines, close: async () => (await editing.stop(), await editor.close()) };
+}
+
+async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number> {
+  const web = args.web ?? process.env.FEEGA_WEB_URL ?? CLOUD_BASE;
+  const store = fileAccountStore();
+  const abort = new AbortController();
+  process.once('SIGINT', () => abort.abort());
+  process.once('SIGTERM', () => abort.abort());
+  const files = hostFiles(feegaHome());
+  const key = await operatorKeyOf(process.env, keyStore(feegaHome()));
+  const operated = key !== null && (args.relay !== undefined || (await files.read())?.selfHosted === true);
+  const apiOf = (address: string, base: string) => (operated && key ? operatorApi({ key, relay: relayHostUrl(address) }) : hostApi(base, fetch));
+
+  return runHostCommand({
+    command: args.command,
+    mode: operated ? HostMode.Operator : HostMode.Account,
+    options: { roots: args.roots, name: args.name, relay: args.relay, web: args.web, allowUnsealed: args.allowUnsealed },
+    files,
+    api: apiOf(args.relay ?? relayUrlOf(process.env), web),
+    web,
+    relay: relayUrlOf(process.env),
+    hostname: hostname(),
+    version: FEEGA_VERSION,
+    platform: process.platform,
+    bearer: () => callerTokenOf(process.env, store),
+    signIn: () => runSignIn({ say, openBrowser: openUrl, store, signal: abort.signal, mode: SignInMode.Device, appUrl: web }),
+    say,
+    service: { install: (job) => installService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job), uninstall: (job) => uninstallService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job) },
+    link: async ({ config, privateKey, publicKey }) => {
+      const root = await rootOf(config.roots[0] ?? process.cwd());
+      if (!root) {
+        say(`feega host: no web app found in ${config.roots[0] ?? process.cwd()}. Pass --root <dir>.`);
+
+        return LinkEnd.Refused;
+      }
+
+      const editor = await hostEditor(root, hostNotifier({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }), hostPusher({ id: config.id, privateKey, web: config.web, send: fetch, now: Date.now }));
+      say(`feega host: serving ${root}`);
+      const feeding = new AbortController();
+      abort.signal.addEventListener('abort', () => feeding.abort());
+      if (!operated) {
+        void runRoutineFeed({ id: config.id, privateKey, root, api: routineFeedApi(config.web, fetch), fire: editor.routines.event, now: Date.now }, feeding.signal, pause);
+      }
+      const end = await keepLinked({
+        id: config.id,
+        privateKey,
+        version: FEEGA_VERSION,
+        platform: process.platform,
+        heartbeatMs: HEARTBEAT_MS,
+        signal: abort.signal,
+        api: apiOf(config.relay, config.web),
+        say,
+        now: Date.now,
+        sleep: pause,
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask) })
+      });
+      feeding.abort();
+      await editor.close();
+
+      return end;
+    }
+  });
+}
+
 const relaunchReadyFile = join(tmpdir(), `feega-relaunch-${process.pid}`);
 
 const updated = (): Promise<number | null> =>
@@ -289,6 +394,15 @@ async function main(): Promise<number> {
     say(`feega: ${args.reason}\n\n${usageOf(command)}`);
     return 1;
   }
+  if (args.run === Run.Host) {
+    return hostMain(args);
+  }
+  if (args.run === Run.Relay) {
+    const files = hostFiles(feegaHome());
+    const localHostKey = async (sid: string) => ((await files.read())?.id === sid ? (await files.key()).publicKey : null);
+
+    return runRelayCommand({ args, env: process.env, store: keyStore(feegaHome()), say, localHostKey });
+  }
   if (args.run === Run.SignIn) {
     await offerCommand();
     const abort = new AbortController();
@@ -336,6 +450,9 @@ async function main(): Promise<number> {
       say(`feega: preview of ${started.upstream} on ${started.url}`);
     }
     say(readyLine(editor.url));
+    if (await noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env })) {
+      say(TERMINAL_NOTICE);
+    }
     const tip = await terminalTip({ platform, roots: [root, args.dir], interactive: Boolean(process.stdout.isTTY) && !process.env.CI });
     if (tip) {
       say(tip);

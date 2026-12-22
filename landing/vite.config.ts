@@ -8,10 +8,10 @@ import { defineConfig } from 'vitest/config';
 
 const CHANGELOG_MODULE = 'virtual:changelog-entries';
 const CHANGELOG_DIR = resolve(import.meta.dirname, '../src/lib/content/changelog');
-const LIBRARY_DIR = resolve(import.meta.dirname, '../packages/library');
-const PLUGIN_REGISTRY_DIR = resolve(import.meta.dirname, '../packages/plugin-registry');
+const PACKAGES_DIR = resolve(import.meta.dirname, '../packages');
 const INSPECT_WEBVIEW_DIR = resolve(import.meta.dirname, '../inspect/src');
-const PRICING_DIR = resolve(import.meta.dirname, '../packages/pricing');
+const WEBVIEW_HOST = resolve(import.meta.dirname, '../inspect/src/webview/host.ts');
+const LANDING_HOST = resolve(import.meta.dirname, 'src/lib/site/home-v3/real/host.ts');
 const ENTRY_FILE = /^2.*\.ts$/;
 const TEST_FILE = /\.test\.ts$/;
 const OG_IMAGE_FILE = resolve(import.meta.dirname, 'static/og.png');
@@ -52,6 +52,22 @@ function changelogEntries(): Plugin {
   };
 }
 
+function landingHost(): Plugin {
+  return {
+    name: 'landing-host',
+    enforce: 'pre',
+    async resolveId(id, importer, options) {
+      if (!importer || !id.endsWith('/host') || !importer.startsWith(INSPECT_WEBVIEW_DIR)) {
+        return null;
+      }
+
+      const resolved = await this.resolve(id, importer, { ...options, skipSelf: true });
+
+      return resolved?.id.replace(/\?.*$/, '') === WEBVIEW_HOST ? LANDING_HOST : null;
+    }
+  };
+}
+
 const LATEST_EXTENSION_URL = 'https://open-vsx.org/api/AndreaButtarelli/feega/latest';
 const FALLBACK_VERSION = '0.2.4';
 
@@ -68,7 +84,16 @@ async function latestVersion(): Promise<string> {
 export default defineConfig(async () => ({
   define: { __FEEGA_VERSION__: JSON.stringify(await latestVersion()), __OG_IMAGE_VERSION__: JSON.stringify(ogImageVersion()) },
   esbuild: { tsconfigRaw: '{}' },
-  plugins: [sveltekit(), changelogEntries()],
-  server: { fs: { allow: [CHANGELOG_DIR, LIBRARY_DIR, PLUGIN_REGISTRY_DIR, PRICING_DIR, INSPECT_WEBVIEW_DIR] } },
+  plugins: [landingHost(), sveltekit(), changelogEntries()],
+  resolve: {
+    alias: [
+      { find: /^@feega\/live-edit\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'live-edit/src')}/$1.ts` },
+      { find: /^@feega\/properties-panel\/(.+\.svelte)$/, replacement: `${resolve(PACKAGES_DIR, 'properties-panel/src')}/$1` },
+      { find: /^@feega\/properties-panel\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'properties-panel/src')}/$1.ts` },
+      { find: /^@feega\/site-text\/(.+)$/, replacement: `${resolve(PACKAGES_DIR, 'site-text/src')}/$1.ts` }
+    ],
+    dedupe: ['svelte', '@lucide/svelte', 'bits-ui', 'simple-icons']
+  },
+  server: { fs: { allow: [CHANGELOG_DIR, PACKAGES_DIR, INSPECT_WEBVIEW_DIR] } },
   test: { exclude: ['e2e/**', 'node_modules/**'], css: { include: [/packages\/library\/.+\.css/] } }
 }));
