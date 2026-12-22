@@ -94,6 +94,7 @@ export async function pageShot({ url, width, height, scale }: PageShotAsk): Prom
   const window = new BrowserWindow({ show: false, width, height, useContentSize: true, frame: false, transparent: true, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   try {
     await window.loadURL(url);
+  process.env.FEEGA_SNAP_DEBUG && console.error('done', 'await window.loadURL(url);');
     const contents = window.webContents;
     contents.debugger.attach(CDP_VERSION);
     await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
@@ -122,24 +123,75 @@ export function pageSnapAskOf(raw: unknown): PageSnapAsk | null {
   return { url, width: ask!.width!, height: ask!.height!, scale: ask!.scale!, maxHeight: ask!.maxHeight!, messages };
 }
 
-export async function pageSnap({ url, width, height, scale, maxHeight, messages }: PageSnapAsk): Promise<PageSnap | null> {
-  const window = new BrowserWindow({ show: false, width, height, useContentSize: true, frame: false, transparent: true, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
-  try {
-    await window.loadURL(url);
-    const contents = window.webContents;
-    contents.debugger.attach(CDP_VERSION);
-    await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    await networkIdle(contents);
-    await contents.executeJavaScript(SETTLED_LOADED);
-    messages.length > 0 && (await contents.executeJavaScript(dressed(messages)));
-    const whole = await contents.executeJavaScript('document.documentElement.scrollHeight');
-    const shown = Math.min(Math.max(whole, height), maxHeight);
-    const shot = await contents.debugger.sendCommand('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height: shown, scale }, captureBeyondViewport: SNAP_BEYOND_VIEWPORT });
+const SNAP_DEADLINE_MS = 45_000;
+const BLANK = 'about:blank';
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-    return typeof shot?.data === 'string' ? { png: shot.data, height: shown, capped: whole > shown } : null;
-  } catch {
-    return null;
-  } finally {
-    window.destroy();
-  }
+export const readsOnly = (method: string): boolean => READ_METHODS.has(method.toUpperCase());
+
+export const within = <T>(ms: number, work: Promise<T>): Promise<T | null> => {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<null>((done) => (timer = setTimeout(() => done(null), ms)));
+
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+};
+
+export const oneAtATime = () => {
+  let last: Promise<unknown> = Promise.resolve();
+
+  return <T>(work: () => Promise<T>): Promise<T> => {
+    const turn = last.then(work, work);
+    last = turn.catch(() => null);
+
+    return turn;
+  };
+};
+
+const lane = oneAtATime();
+
+function onlyReading(contents: WebContents) {
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.setAudioMuted(true);
+  contents.debugger.on('message', (_event, method, params: { requestId?: string; request?: { method: string } }) => {
+    if (method === 'Page.javascriptDialogOpening') {
+      void contents.debugger.sendCommand('Page.handleJavaScriptDialog', { accept: false }).catch(() => null);
+    }
+    if (method === 'Fetch.requestPaused') {
+      const verb = readsOnly(params.request?.method ?? 'GET') ? 'Fetch.continueRequest' : 'Fetch.failRequest';
+      void contents.debugger.sendCommand(verb, { requestId: params.requestId, ...(verb === 'Fetch.failRequest' ? { errorReason: 'BlockedByClient' } : {}) }).catch(() => null);
+    }
+  });
+}
+
+async function shoot(window: BrowserWindow, { url, width, height, scale, maxHeight, messages }: PageSnapAsk): Promise<PageSnap | null> {
+  const contents = window.webContents;
+  await window.loadURL(BLANK);
+  contents.debugger.attach(CDP_VERSION);
+  onlyReading(contents);
+  await contents.debugger.sendCommand('Page.enable');
+  process.env.FEEGA_SNAP_DEBUG && console.error('done', "await contents.debugger.sendCommand('Pag");
+  process.env.NOFETCH || (await contents.debugger.sendCommand('Fetch.enable', { patterns: [{ urlPattern: '*' }] }));
+  await window.loadURL(url);
+  await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await networkIdle(contents);
+  process.env.FEEGA_SNAP_DEBUG && console.error('done', 'await networkIdle(contents);');
+  await contents.executeJavaScript(SETTLED_LOADED);
+  process.env.FEEGA_SNAP_DEBUG && console.error('done', 'await contents.executeJavaScript(SETTLED');
+  messages.length > 0 && (await contents.executeJavaScript(dressed(messages)));
+  const whole = await contents.executeJavaScript('document.documentElement.scrollHeight');
+  const shown = Math.min(Math.max(whole, height), maxHeight);
+  const shot = await contents.debugger.sendCommand('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height: shown, scale }, captureBeyondViewport: SNAP_BEYOND_VIEWPORT });
+
+  return typeof shot?.data === 'string' ? { png: shot.data, height: shown, capped: whole > shown } : null;
+}
+
+export function pageSnap(ask: PageSnapAsk): Promise<PageSnap | null> {
+  return lane(async () => {
+    const window = new BrowserWindow({ show: false, width: ask.width, height: ask.height, useContentSize: true, frame: false, transparent: true, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+    try {
+      return await within(SNAP_DEADLINE_MS, shoot(window, ask).catch((error) => (process.env.FEEGA_SNAP_DEBUG && console.error('snap failed', error), null)));
+    } finally {
+      window.destroy();
+    }
+  });
 }

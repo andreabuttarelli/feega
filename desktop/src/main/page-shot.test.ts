@@ -47,3 +47,43 @@ describe('page snap ask', () => {
     expect(pageSnapAskOf({ ...snap, width: 0 })).toBeNull();
   });
 });
+
+const { readsOnly, oneAtATime, within } = await import('./page-shot');
+
+describe('what a hidden picture window may do', () => {
+  it('lets a page read and refuses what writes', () => {
+    expect(['GET', 'HEAD', 'OPTIONS'].every(readsOnly)).toBe(true);
+    expect(['POST', 'PUT', 'PATCH', 'DELETE'].some(readsOnly)).toBe(false);
+  });
+
+  it('takes one picture at a time', async () => {
+    let running = 0;
+    let most = 0;
+    const work = async () => {
+      running++;
+      most = Math.max(most, running);
+      await new Promise((done) => setTimeout(done, 5));
+      running--;
+    };
+    const lane = oneAtATime();
+
+    await Promise.all([lane(work), lane(work), lane(work)]);
+
+    expect(most).toBe(1);
+  });
+
+  it('keeps going after a picture failed', async () => {
+    const lane = oneAtATime();
+
+    await lane(async () => Promise.reject(new Error('x'))).catch(() => null);
+
+    expect(await lane(async () => 'next')).toBe('next');
+  });
+
+  it('gives up on a page that never finishes', async () => {
+    const stuck = new Promise<string>(() => undefined);
+
+    expect(await within(20, stuck)).toBeNull();
+    expect(await within(20, Promise.resolve('done'))).toBe('done');
+  });
+});

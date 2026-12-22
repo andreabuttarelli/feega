@@ -40,6 +40,10 @@ const paint=()=>{sc.fillStyle='#0000ff';sc.fillRect(0,0,300,100);requestAnimatio
 const v=document.getElementById('video');v.srcObject=s.captureStream(30);v.play();
 const g=document.getElementById('gl').getContext('webgl');g.clearColor(1,0,1,1);g.clear(g.COLOR_BUFFER_BIT);
 setTimeout(()=>{const d=document.createElement('div');d.style.cssText='height:200px;background:#00ffff';document.getElementById('late').appendChild(d)},300);
+alert('hello');confirm('sure');
+fetch('/write',{method:'POST',body:'x'});navigator.sendBeacon('/write','x');
+window.open('/popup');
+const dl=document.createElement('a');dl.href='/file.bin';dl.download='f.bin';document.body.appendChild(dl);dl.click();
 </script>`;
 
 const ENTRY = `
@@ -49,11 +53,16 @@ const { writeFileSync } = require('node:fs');
 const { pageSnap } = require(${JSON.stringify(join(WORK, 'page-shot.cjs'))});
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.whenReady().then(async () => {
-  const server = http.createServer((_req, res) => (res.setHeader('content-type', 'text/html'), res.end(${JSON.stringify(FIXTURE)})));
+  let writes = 0;
+  const windowsSeen = [];
+  const server = http.createServer((req, res) => (req.method !== 'GET' && writes++, req.url === '/popup' && windowsSeen.push(1), res.setHeader('content-type', 'text/html'), res.end(${JSON.stringify(FIXTURE)})));
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const url = 'http://127.0.0.1:' + server.address().port + '/';
+  let peakMb = 0;
+  const sampler = setInterval(() => (peakMb = Math.max(peakMb, ...app.getAppMetrics().filter((m) => m.type === 'Tab').map((m) => Math.round(m.memory.workingSetSize / 1024)))), 200);
   const snap = await pageSnap({ url, width: 1440, height: 900, scale: ${SCALE}, maxHeight: 15000, messages: [] });
-  writeFileSync(${JSON.stringify(join(WORK, 'out.json'))}, JSON.stringify(snap ? { height: snap.height, capped: snap.capped } : null));
+  clearInterval(sampler);
+  writeFileSync(${JSON.stringify(join(WORK, 'out.json'))}, JSON.stringify(snap ? { height: snap.height, capped: snap.capped, writes, popups: windowsSeen.length, windowsLeft: require('electron').BrowserWindow.getAllWindows().length, peakTabMb: peakMb } : null));
   snap && writeFileSync(${JSON.stringify(join(WORK, 'out.png'))}, Buffer.from(snap.png, 'base64'));
   app.exit(0);
 });
@@ -80,7 +89,8 @@ try {
   }
   const { data, info } = await sharp(join(WORK, 'out.png')).raw().toBuffer({ resolveWithObject: true });
   console.log(`picture ${info.width}x${info.height}, page ${meta.height}px, capped ${meta.capped}`);
-  let failed = 0;
+  console.log(`writes ${meta.writes}, popups ${meta.popups}, windows left ${meta.windowsLeft}, peak tab memory ${meta.peakTabMb} MB`);
+  let failed = meta.writes + meta.popups + meta.windowsLeft;
   for (const place of PLACES) {
     const x = Math.round(720 * SCALE);
     const y = Math.round(place.y * SCALE);
