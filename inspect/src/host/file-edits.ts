@@ -1,5 +1,6 @@
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
+import { sourceCache } from './source-cache';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
 import { cssModuleRule } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
@@ -383,13 +384,33 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok && wiring.unloaded ? { ...out, note: FONT_NOT_LOADED } : out;
   }
 
+  const sourceFiles = sourceCache();
+  const scanResults = new Map<string, { version: number; value: unknown }>();
+
   async function projectSources(signal?: AbortSignal): Promise<{ path: string; text: string }[]> {
     const scan = await scanProject(root, Infinity);
     const paths = [...new Set([...scan.sheets, ...scan.sources].map((full) => relative(root, full)).concat(FONT_CONFIGS))];
     const live = readNow();
-    const read: ReadFile = async (path) => (signal?.aborted ? null : live(path));
+    const shared = activeVariant() === null;
+    const read: ReadFile = async (path) => (signal?.aborted ? null : shared ? sourceFiles.read(join(root, path)) : live(path));
     const files = await Promise.all(paths.map(async (path) => ({ path, text: await read(path) })));
     return files.filter((f): f is { path: string; text: string } => f.text !== null);
+  }
+
+  function resultOf<T>(key: string, sources: { path: string; text: string }[], scan: (sources: { path: string; text: string }[]) => T): T {
+    const version = sourceFiles.version();
+    const held = scanResults.get(key);
+    if (held?.version === version && activeVariant() === null) {
+      return held.value as T;
+    }
+    const value = scan(sources);
+    scanResults.set(key, { version, value });
+
+    return value;
+  }
+
+  async function scanned<T>(key: string, scan: (sources: { path: string; text: string }[]) => T): Promise<T> {
+    return resultOf(key, await projectSources(), scan);
   }
 
   async function designPassed(exceptions: Exception[], signal: AbortSignal): Promise<DesignPass | null> {
@@ -398,7 +419,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return null;
     }
 
-    return { items: scanDesign(sources), colour: scanUnlinked(sources, []), text: scanUnlinkedText(sources, []), buttons: scanButtons(sources, exceptions), types: scanTypography(sources) };
+    return resultOf(`pass${JSON.stringify(exceptions)}`, sources, () => ({ items: scanDesign(sources), colour: scanUnlinked(sources, []), text: scanUnlinkedText(sources, []), buttons: scanButtons(sources, exceptions), types: scanTypography(sources) }));
   }
 
   async function designApplied(edit: DesignEdit): Promise<Written> {
@@ -988,19 +1009,19 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     move: (from: string, to: string, place: Place, hand: HandoffAsk = {}) => inTurn(() => moved(from, to, place, hand)),
     edit: (ask: EditAsk) => inTurn(() => edited(ask)),
     editMany: (asks: EditAsk[], google: boolean) => inTurn(() => editedMany(asks, google)),
-    designScan: (): Promise<Item[]> => inTurn(async () => scanDesign(await projectSources())),
+    designScan: (): Promise<Item[]> => inTurn(() => scanned('design', scanDesign)),
     designPass: (exceptions: Exception[], signal: AbortSignal) => inTurn(() => designPassed(exceptions, signal)),
     motionScan: () => inTurn(motionScanned),
     motion: (edit: MotionEdit) => inTurn(() => motionWritten(edit)),
     motionAdd: (at: string) => inTurn(() => motionAdded(at)),
     designApply: (edit: DesignEdit) => inTurn(() => designApplied(edit)),
-    colourDrift: (exceptions: Exception[]) => inTurn(async () => scanUnlinked(await projectSources(), exceptions)),
+    colourDrift: (exceptions: Exception[]) => inTurn(() => scanned(`colour${JSON.stringify(exceptions)}`, (sources) => scanUnlinked(sources, exceptions))),
     driftLink: (occurrences: Occurrence[]) => inTurn(() => driftLinked(occurrences)),
     driftExceptions: (op: ExceptionOp, list: Exception[]) => inTurn(() => exceptionsEdited(op, list)),
     problemsIgnored: (op: IgnoreOp, list: Ignored[]) => inTurn(() => ignoredEdited(op, list)),
-    textDrift: (exceptions: Exception[]) => inTurn(async () => scanUnlinkedText(await projectSources(), exceptions)),
-    buttonScan: (exceptions: Exception[]) => inTurn(async () => scanButtons(await projectSources(), exceptions)),
-    typeScan: () => inTurn(async () => scanTypography(await projectSources())),
+    textDrift: (exceptions: Exception[]) => inTurn(() => scanned(`text${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedText(sources, exceptions))),
+    buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
+    typeScan: () => inTurn(() => scanned('type', scanTypography)),
     tokensImport: (rows: ImportRow[]) => inTurn(() => tokensImported(rows)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),

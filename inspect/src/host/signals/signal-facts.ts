@@ -11,7 +11,7 @@ export type FactsMemo = { key: string | null; scanned: Scanned | null };
 
 export const factsMemo = (): FactsMemo => ({ key: null, scanned: null });
 
-export type FactsDeps = { root: string; routes: () => Promise<string[]>; git: Runner; now: () => number; memo?: FactsMemo };
+export type FactsDeps = { root: string; routes: () => Promise<string[]>; git: Runner; now: () => number; memo?: FactsMemo; version?: () => number };
 
 const DESIGN_DOC = 'DESIGN.md';
 const STYLE_GLOBS = ['*.css', '*.scss'];
@@ -40,8 +40,9 @@ async function scannedOf({ root, routes }: FactsDeps): Promise<Scanned> {
   return { routes: await routes(), flowRoutes: flows.flatMap((f) => [f.flow.start, ...f.flow.steps.map((s) => s.url)]).map(pathOf) };
 }
 
-async function memoized(deps: FactsDeps, key: string | null): Promise<Scanned> {
-  const { memo } = deps;
+async function memoized(deps: FactsDeps): Promise<Scanned> {
+  const { memo, version } = deps;
+  const key = version ? String(version()) : null;
   if (!memo || key === null) {
     return scannedOf(deps);
   }
@@ -60,7 +61,7 @@ export async function projectFacts(deps: FactsDeps, baseline: Baseline | null): 
   const head = await git.run(root, ['rev-parse', 'HEAD']);
   const changed = await git.run(root, ['status', '--porcelain']);
   const styles = await git.run(root, ['ls-files', ...STYLE_GLOBS]);
-  const scanned = await memoized(deps, head.code === 0 && changed.code === 0 ? `${head.out}\n${changed.out}` : null);
+  const scanned = await memoized(deps);
   const docAt = await mtimeOf(join(root, DESIGN_DOC));
   const codeAt = await newest(root, linesOf(styles.out));
   const readings = await loadReadings(root);

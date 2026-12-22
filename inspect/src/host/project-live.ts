@@ -25,6 +25,7 @@ export function projectLive({ appRoot, routes, components, post, touched, deboun
   let headWatching: { dispose: () => void } | null = null;
   let routesSeen: string | null = null;
   let componentsSeen: string | null = null;
+  let version = 0;
 
   async function rescan(scope: Rescan) {
     const at = appRoot();
@@ -51,6 +52,7 @@ export function projectLive({ appRoot, routes, components, post, touched, deboun
   }
 
   async function changed({ structure, content }: Batch) {
+    version += 1;
     if (structure.length || content.length) {
       await rescan(structure.length ? Rescan.All : Rescan.Routes).catch(() => undefined);
     }
@@ -69,6 +71,7 @@ export function projectLive({ appRoot, routes, components, post, touched, deboun
   }
 
   return {
+    version: () => version,
     reported: (files: string[]) => changed({ structure: files, content: [] }),
     routesSent: (list: PageRoute[]) => (routesSeen = signatureOf(list)),
     componentsSent: (list: ComponentRow[]) => (componentsSeen = signatureOf(list)),

@@ -1227,6 +1227,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   };
   const routinesNow = routineHost({ root: () => root, wake: () => wakePorts({ root, launcher: platform.launcher, env: process.env }), ask: (offer) => asks.propose(offer), changed: () => void routinesShown() });
   const signalsMemo = factsMemo();
+  let projectVersion = () => 0;
   let signalsScanning = false;
   const signalsScanned = () => {
     if (signalsScanning) {
@@ -1235,7 +1236,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     signalsScanning = true;
     void analyticsRead()
       .catch(() => undefined)
-      .then(() => scan(root, (baseline) => projectFacts({ root, routes: async () => (await routesNow()).map((r) => r.route), git: runnerOf('git'), now: Date.now, memo: signalsMemo }, baseline), routinesNow.signals))
+      .then(() => scan(root, (baseline) => projectFacts({ root, routes: async () => (await routesNow()).map((r) => r.route), git: runnerOf('git'), now: Date.now, memo: signalsMemo, version: () => projectVersion() }, baseline), routinesNow.signals))
       .catch(() => undefined)
       .finally(() => (signalsScanning = false));
   };
@@ -1399,6 +1400,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const componentsNow = () => listComponents(appRootNow(), usersOfFile);
   let componentScans = 0;
   const live = projectLive({ appRoot: appRootNow, routes: routesNow, components: componentsNow, post, touched: (files) => void runtime.touched(files).catch(() => undefined) });
+  projectVersion = live.version;
 
   async function routesShown(): Promise<void> {
     const at = root;
