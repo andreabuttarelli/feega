@@ -12,7 +12,7 @@ const add = (map, key, element) => (map.has(key) ? map.get(key).push(element) : 
 
 const holdsSource = (node) => node.nodeType === ELEMENT_NODE && (node.hasAttribute(SOURCE_ATTR) || node.querySelector(`[${SOURCE_ATTR}]`) !== null);
 
-const movesSource = ({ type, attributeName, addedNodes, removedNodes }) => (type === 'attributes' ? attributeName === SOURCE_ATTR : [...addedNodes, ...removedNodes].some(holdsSource));
+export const movesSource = ({ type, attributeName, addedNodes, removedNodes }) => (type === 'attributes' ? attributeName === SOURCE_ATTR : [...addedNodes, ...removedNodes].some(holdsSource));
 
 export function trackRects(win, send) {
   const doc = win.document;

@@ -407,12 +407,11 @@ const shownParent = (element) => {
 const fileOf = (element) => parseSource(element.getAttribute(SOURCE_ATTR))?.file ?? '';
 const componentName = (file) => file.split('/').pop().replace(/\.[^.]+$/, '');
 
-export function nameOf(element) {
+export function nameOf(element, parent = taggedParent(element)) {
   const icon = element.getAttribute(ICON_ATTR);
   if (icon) {
     return icon;
   }
-  const parent = taggedParent(element);
   if (parent && fileOf(parent) !== fileOf(element)) {
     return componentName(fileOf(element));
   }
@@ -456,35 +455,56 @@ function sibling(element, step) {
 const MAX_TREE_DEPTH = 24;
 const MAX_TREE_NODES = 1500;
 
-function instanceIndexes(doc) {
+export function familyOf(doc) {
+  const tagged = [...doc.querySelectorAll(`[${SOURCE_ATTR}]`)];
+  const family = { tagged, parents: new Map(), children: new Map(), instances: new Map() };
   const seen = new Map();
-  const index = new Map();
-  for (const element of doc.querySelectorAll(`[${SOURCE_ATTR}]`)) {
+  for (const element of tagged) {
+    const parent = taggedParent(element);
+    family.parents.set(element, parent);
+    parent && (family.children.get(parent) ?? family.children.set(parent, []).get(parent)).push(element);
     const attr = element.getAttribute(SOURCE_ATTR);
-    index.set(element, seen.get(attr) ?? 0);
+    family.instances.set(element, seen.get(attr) ?? 0);
     seen.set(attr, (seen.get(attr) ?? 0) + 1);
   }
-  return index;
+
+  return family;
 }
 
 const SEEN_TEXT_MAX = 600;
 
 const hasPixels = (px) => (Math.round(px) > 0 ? 1 : 0);
 
+const TEXT_NODES = 4;
+
+function textStart(element) {
+  if (element.childElementCount === 0) {
+    return (element.textContent ?? '').trim().slice(0, SEEN_TEXT_MAX);
+  }
+  const texts = element.ownerDocument.createTreeWalker(element, TEXT_NODES);
+  let read = '';
+  while (texts.nextNode()) {
+    read += texts.currentNode.data;
+    if (read.length >= SEEN_TEXT_MAX && read.trim().length >= SEEN_TEXT_MAX) {
+      break;
+    }
+  }
+
+  return read.trim().slice(0, SEEN_TEXT_MAX);
+}
+
 function seenOf(element, style) {
   const { width, height } = element.getBoundingClientRect();
   const src = element.getAttribute('src');
 
-  return { display: style.display, visibility: style.visibility, width: hasPixels(width), height: hasPixels(height), ariaHidden: element.closest('[aria-hidden="true"]') !== null, text: (element.textContent ?? '').trim().slice(0, SEEN_TEXT_MAX), ...(src && { src }) };
+  return { display: style.display, visibility: style.visibility, width: hasPixels(width), height: hasPixels(height), ariaHidden: element.closest('[aria-hidden="true"]') !== null, text: textStart(element), ...(src && { src }) };
 }
 
-function nodeOf(element, depth, budget) {
-  budget.left--;
-  const parent = taggedParent(element);
-  const children = depth < MAX_TREE_DEPTH && budget.left > 0 ? foldedOf(taggedChildren(element), depth + 1, budget) : [];
+export function factsOf(element, parent) {
   const style = element.ownerDocument.defaultView.getComputedStyle(element);
+
   return {
-    name: nameOf(element),
+    name: nameOf(element, parent),
     tag: element.tagName.toLowerCase(),
     display: style.display,
     seen: seenOf(element, style),
@@ -492,29 +512,35 @@ function nodeOf(element, depth, budget) {
     position: style.position || 'static',
     source: parseSource(element.getAttribute(SOURCE_ATTR)),
     ...(element.hasAttribute(GUESS_ATTR) ? { guessed: true } : {}),
-    component: Boolean(parent) && fileOf(parent) !== fileOf(element),
-    count: 1,
-    instance: budget.instances.get(element) ?? 0,
-    children
+    component: Boolean(parent) && fileOf(parent) !== fileOf(element)
   };
 }
 
-const isComponentRoot = (element) => {
-  const parent = taggedParent(element);
+function nodeOf(element, depth, budget) {
+  budget.left--;
+  const { family, factOf } = budget;
+  const children = depth < MAX_TREE_DEPTH && budget.left > 0 ? foldedOf(family.children.get(element) ?? [], depth + 1, budget) : [];
+
+  return { ...factOf(element, family.parents.get(element)), count: 1, instance: family.instances.get(element) ?? 0, children };
+}
+
+const isComponentRoot = (element, family) => {
+  const parent = family.parents.get(element) ?? null;
+
   return Boolean(parent) && fileOf(parent) !== fileOf(element);
 };
 
 const sourceOf = (element) => parseSource(element.getAttribute(SOURCE_ATTR));
 const precedes = (a, b) => a.line < b.line || (a.line === b.line && a.col < b.col);
 
-const sameInstance = (last, next) =>
-  isComponentRoot(last) && isComponentRoot(next) && fileOf(last) === fileOf(next) && precedes(sourceOf(last), sourceOf(next));
+const sameInstance = (last, next, family) =>
+  isComponentRoot(last, family) && isComponentRoot(next, family) && fileOf(last) === fileOf(next) && precedes(sourceOf(last), sourceOf(next));
 
-function instanceRuns(elements) {
+function instanceRuns(elements, family) {
   const runs = [];
   for (const element of elements) {
     const run = runs.at(-1);
-    if (run && sameInstance(run.at(-1), element)) {
+    if (run && sameInstance(run.at(-1), element, family)) {
       run.push(element);
       continue;
     }
@@ -531,7 +557,7 @@ function instanceNode(roots, depth, budget) {
 
 function foldedOf(elements, depth, budget) {
   const nodes = [];
-  for (const run of instanceRuns(elements)) {
+  for (const run of instanceRuns(elements, budget.family)) {
     if (run.length > 1) {
       if (budget.left <= 0) {
         break;
@@ -561,9 +587,10 @@ function pageNode(element, source, children) {
   return { name: tag, tag, display: style.display, direction: 'row', position: style.position || 'static', source: parseSource(source), component: false, count: 1, children };
 }
 
-export function treeOf(doc, { bare = false } = {}) {
-  const roots = [...doc.querySelectorAll(`[${SOURCE_ATTR}]`)].filter((e) => !isPageElement(e) && !isGhost(e) && !shownParent(e));
-  const budget = { left: MAX_TREE_NODES, instances: instanceIndexes(doc) };
+export function treeOf(doc, { bare = false, family = familyOf(doc), factOf = factsOf } = {}) {
+  const shownUnder = (e) => family.parents.get(e) && !isGhost(family.parents.get(e));
+  const roots = family.tagged.filter((e) => !shownUnder(e) && !isGhost(e) && !isPageElement(e));
+  const budget = { left: MAX_TREE_NODES, family, factOf };
   const inHead = (e) => Boolean(doc.head?.contains(e));
   const head = foldedOf(roots.filter(inHead), 1, budget);
   const body = foldedOf(roots.filter((e) => !inHead(e)), 0, budget);

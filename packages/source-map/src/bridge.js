@@ -1,10 +1,11 @@
 import { waitQuiet } from './quiet.js';
 import { stampSources } from './framework-meta.js';
-import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, palettePieces, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview, styleSeen } from './runtime.js';
+import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, palettePieces, relativeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview, styleSeen } from './runtime.js';
 import { FOCUSED, focusTab } from './focus.js';
 import { inPieces } from './in-pieces.js';
 import { missingPieces } from './missing-fonts.js';
 import { trackRects } from './track.js';
+import { treeMemo } from './tree-memo.js';
 import { PAGE_HEIGHT, PAINTED, geometryOf, heightMeter, whenPainted } from './paint-signal.js';
 import { motionBridge } from './motion.js';
 import { keepScroll } from './reload-restore.js';
@@ -181,7 +182,9 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     toParent({ type: NAVIGATED, id, ...result });
   }
 
-  function sendTree(tree = treeOf(doc, { bare: nested })) {
+  const pageTree = treeMemo(win, { bare: nested });
+
+  function sendTree(tree) {
     treeSent = tree;
     treeSeq += 1;
     reply({ type: TREE_RESULT, tree, seq: treeSeq });
@@ -209,8 +212,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
       treeTimer = null;
       const started = win.performance.now();
       stampSources(doc);
-      const tree = treeOf(doc, { bare: nested });
-      sendTreeChange(tree);
+      sendTreeChange(pageTree.build());
       treeWait = Math.min(TREE_MAX_WAIT_MS, Math.max(TREE_REFRESH_MS, (win.performance.now() - started) * TREE_BUILD_SHARE));
     }, treeWait);
   }
@@ -366,7 +368,8 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     [TREE]: (request) => {
       treeWanted = treeWanted || request.once !== true;
       stampSources(doc);
-      sendTree();
+      pageTree.forgetAll();
+      sendTree(pageTree.build());
     },
     [SCROLL]: (request) => {
       win.scrollBy({ left: request.dx, top: request.dy, behavior: 'instant' });
