@@ -26,13 +26,13 @@ export enum Decision {
   Later = 'later'
 }
 
-type KindRule = { tier: Tier; risk: Risk; groupable: boolean; yesUndoable: boolean };
+type KindRule = { tier: Tier; risk: Risk; groupable: boolean; yesUndoable: boolean; noUndoable: boolean };
 
 export const KIND_RULES: Record<CardKind, KindRule> = {
-  [CardKind.Problem]: { tier: Tier.Broken, risk: Risk.Safe, groupable: true, yesUndoable: true },
-  [CardKind.Outside]: { tier: Tier.Waiting, risk: Risk.LeavesComputer, groupable: false, yesUndoable: false },
-  [CardKind.AgentWork]: { tier: Tier.Waiting, risk: Risk.Safe, groupable: true, yesUndoable: true },
-  [CardKind.ContentChange]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: true },
-  [CardKind.Offer]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: false },
-  [CardKind.PageChange]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: true }
+  [CardKind.Problem]: { tier: Tier.Broken, risk: Risk.Safe, groupable: true, yesUndoable: false, noUndoable: true },
+  [CardKind.Outside]: { tier: Tier.Waiting, risk: Risk.LeavesComputer, groupable: false, yesUndoable: false, noUndoable: true },
+  [CardKind.AgentWork]: { tier: Tier.Waiting, risk: Risk.Safe, groupable: true, yesUndoable: false, noUndoable: false },
+  [CardKind.ContentChange]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: true, noUndoable: true },
+  [CardKind.Offer]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: false, noUndoable: false },
+  [CardKind.PageChange]: { tier: Tier.Idea, risk: Risk.Safe, groupable: true, yesUndoable: true, noUndoable: true }
 };

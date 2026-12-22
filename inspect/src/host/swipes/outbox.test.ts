@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { App, MessageState, agentView, gmailDelivery, outbox, type Deliver } from './outbox';
 
-const draft = { app: App.Gmail, to: 'maya@northwind.studio', subject: 'Re: teams', body: 'Yes, it works for six.', agent: 'Designer' };
+const draft = { app: App.Gmail, title: 'Answer Maya about teams', to: 'maya@northwind.studio', subject: 'Re: teams', body: 'Yes, it works for six.', agent: 'Designer' };
 
 function setup(deliver: Deliver = async () => ({ ok: true })) {
   const root = mkdtempSync(join(tmpdir(), 'outbox-'));
@@ -29,6 +29,12 @@ describe('the outbox', () => {
 
     await expect(box.prepare({ ...draft, to: 'nobody' })).rejects.toThrow();
     await expect(box.prepare({ ...draft, body: ' ' })).rejects.toThrow();
+  });
+
+  it('refuses a title with a path or a tool name and asks for plain words', async () => {
+    const { box } = setup();
+
+    await expect(box.prepare({ ...draft, title: 'GMAIL_SEND_EMAIL for maya' })).rejects.toThrow('plain words');
   });
 
   it('the agent can prepare and read but has no way to send', async () => {
@@ -156,6 +162,12 @@ describe('Gmail delivery', () => {
     const out = await gmailDelivery(runTool)({ ...draft, id: 'm', at: 1, state: MessageState.Sending });
 
     expect(out).toEqual({ ok: true });
-    expect(runTool).toHaveBeenCalledWith('GMAIL_SEND_EMAIL', { recipient_email: draft.to, subject: draft.subject, body: draft.body });
+    expect(runTool).toHaveBeenCalledWith('GMAIL_SEND_EMAIL', { recipient_email: draft.to, subject: draft.subject, body: draft.body, is_html: false, include_signature: false });
+  });
+
+  it('reads an unsuccessful answer as not sent, with its error', async () => {
+    const out = await gmailDelivery(async () => ({ successful: false, error: 'No Gmail connection' }))({ ...draft, id: 'm', at: 1, state: MessageState.Sending });
+
+    expect(out).toEqual({ ok: false, reason: 'No Gmail connection' });
   });
 });

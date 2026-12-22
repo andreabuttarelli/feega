@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { plainName } from '../plain-name';
+import { refusalOf } from './plain-title';
 
 export const OUTBOX_DIR = join('.feega', 'outbox');
 
@@ -20,7 +21,7 @@ export enum MessageState {
   Discarded = 'discarded'
 }
 
-export type Draft = { app: App; to: string; subject: string; body: string; agent: string };
+export type Draft = { app: App; title: string; to: string; subject: string; body: string; agent: string };
 
 export type OutgoingMessage = Draft & { id: string; at: number; state: MessageState; reason?: string };
 
@@ -40,10 +41,17 @@ const EDITABLE = new Set([MessageState.Prepared, MessageState.Failed]);
 
 type Deps = { root: () => string; deliver: Deliver; now: () => number; newId: () => string };
 
+const NOT_SENT = 'The app did not send it';
+
+const isRefusal = (answer: unknown): answer is { successful: false; error?: string } => typeof answer === 'object' && answer !== null && (answer as { successful?: unknown }).successful === false;
+
 export const gmailDelivery =
   (runTool: (tool: string, args: Record<string, unknown>) => Promise<unknown>): Deliver =>
   async (message) => {
-    await runTool(GMAIL_SEND_TOOL, { recipient_email: message.to, subject: message.subject, body: message.body });
+    const answer = await runTool(GMAIL_SEND_TOOL, { recipient_email: message.to, subject: message.subject, body: message.body, is_html: false, include_signature: false });
+    if (isRefusal(answer)) {
+      return { ok: false, reason: answer.error ?? NOT_SENT };
+    }
 
     return { ok: true };
   };
@@ -79,6 +87,10 @@ export function outbox({ root, deliver, now, newId }: Deps) {
   }
 
   async function prepare(draft: Draft): Promise<OutgoingMessage> {
+    const unclear = refusalOf(draft.title);
+    if (unclear) {
+      throw new Error(unclear);
+    }
     if (!ADDRESS.test(draft.to)) {
       throw new Error(`"${draft.to}" is not an email address`);
     }

@@ -243,6 +243,13 @@ export const FAMILIES: Family[] = [
     }
   },
   {
+    name: 'feega_outbox',
+    summary: 'Write an email for the user to approve in Swipe. Nothing is sent: it waits as a card and goes out only when the user says yes. Only inside a Feega agent chat.',
+    actions: {
+      prepare: { tool: 'feega_outbox_prepare', hint: 'needs title (plain words for the card, no tool names, paths or ids), to, subject and body; refused with the reason when the title is not plain or the address is wrong' }
+    }
+  },
+  {
     name: 'feega_telegram',
     summary: 'Message the user on Telegram on your own initiative. Only inside a Feega agent chat. After you read the web, an email or an issue, the user approves each message first.',
     actions: {

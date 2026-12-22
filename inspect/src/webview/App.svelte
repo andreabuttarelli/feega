@@ -243,6 +243,7 @@ import { canvasSurface } from './canvas-surface';
   import { tabCount } from './tab-badge';
   import SwarmTests from './SwarmTests.svelte';
   import AgentRail from './AgentRail.svelte';
+  import SwipesPlace from './SwipesPlace.svelte';
   import WorktreePanel from './WorktreePanel.svelte';
   import BranchesButton from './BranchesButton.svelte';
   import { activity as treeActivity, currentBranch, trees as treesState, treesHeard, worktrees } from './worktree-panel.svelte';
@@ -3564,6 +3565,14 @@ import { canvasSurface } from './canvas-surface';
     wins.fresh(def);
   }
 
+  function swipeChat(card: { agent: string }) {
+    const def = roster.defs.find((each) => each.name === card.agent || each.slug === card.agent);
+    if (def) {
+      chatWith(def);
+      swipe.open = false;
+    }
+  }
+
   function allChats() {
     const def = chatDef();
     if (!def) {
@@ -5861,6 +5870,7 @@ import { canvasSurface } from './canvas-surface';
 {#if swipe.open}
   <SwipeOverlay onclose={() => (swipe.open = false)}>
     {#snippet children()}
+      <SwipesPlace onchange={swipeChat} />
       <ReviewDeck cards={deckCards} base={url ?? ''} variantUrl={(id) => pageVariantView?.rows.find((one) => one.id === id)?.url ?? null} focus={deckFocus} ondecide={reviewed} />
     {/snippet}
     {#snippet flowsPanel()}

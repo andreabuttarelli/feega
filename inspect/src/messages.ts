@@ -37,6 +37,7 @@ import type { ExternalSync } from './host/external-pages';
 import type { StartCause } from './host/start-cause';
 import type { VariantsView } from './host/page-variants';
 import type { Proposal as ProposalRecord } from './host/proposals/proposal';
+import type { CardKind, DeckCard, Settled } from '../../packages/swipe-model/src';
 import type { ProposalOverview } from './host/proposals/overview';
 import type { PictureSide } from './host/proposals/pictures';
 import type { RoutineRow } from './host/routines/rows';
@@ -600,6 +601,11 @@ export enum ToHost {
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
   ProposalPictures = 'proposal-pictures',
+  SwipesList = 'swipes-list',
+  SwipesRun = 'swipes-run',
+  SwipesRevert = 'swipes-revert',
+  SwipesChange = 'swipes-change',
+  SwipesHush = 'swipes-hush',
   PhoneFile = 'phone-file',
   PhoneShow = 'phone-show',
   RoutinesList = 'routines-list',
@@ -1095,6 +1101,9 @@ export enum ToView {
   PageVariants = 'page-variants',
   Proposals = 'proposals',
   ProposalPicture = 'proposal-picture',
+  Swipes = 'swipes',
+  SwipesOutcome = 'swipes-outcome',
+  SwipesChange = 'swipes-change-view',
   PhoneFileData = 'phone-file-data',
   Routines = 'routines',
   Git = 'git',
@@ -1397,6 +1406,11 @@ export type HostMessage =
   | { kind: ToHost.ProposalAccept; id: string }
   | { kind: ToHost.ProposalDiscard; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
+  | { kind: ToHost.SwipesList }
+  | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
+  | { kind: ToHost.SwipesRevert; card: DeckCard; decision: Settled; rid: string }
+  | { kind: ToHost.SwipesChange; card: DeckCard }
+  | { kind: ToHost.SwipesHush; agent?: string; cardKind?: CardKind }
   | { kind: ToHost.PhoneFile; chat: string; path: string; line?: number; rid: string }
   | { kind: ToHost.PhoneShow; chat: string; path: string; line?: number }
   | { kind: ToHost.RoutinesList }
@@ -1626,6 +1640,9 @@ export type ViewMessage =
   | { kind: ToView.PageVariants; view: VariantsView; refused?: string }
   | { kind: ToView.Proposals; proposals: ProposalRecord[]; refused?: string; overview?: ProposalOverview }
   | { kind: ToView.ProposalPicture; id: string; side: PictureSide; png?: string; reason?: string }
+  | { kind: ToView.Swipes; cards: DeckCard[] }
+  | { kind: ToView.SwipesOutcome; rid: string; ok: boolean; reason?: string }
+  | { kind: ToView.SwipesChange; card: DeckCard }
   | ({ kind: ToView.PhoneFileData } & PhoneFileReply)
   | { kind: ToView.Routines; routines: RoutineRow[]; problems?: RoutineProblem[]; note?: string }
   | { kind: ToView.Impact; id: number; impact: Impact }
