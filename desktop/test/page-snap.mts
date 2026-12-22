@@ -25,6 +25,8 @@ header{position:fixed;top:0;left:0;right:0;height:60px;background:#ff0000;z-inde
 #end{background:#ffee00}
 canvas,video{display:block;width:100%;height:200px}
 </style><header></header>
+<script src="https://us.i.posthog.com/static/array.js"></script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-1"></script>
 <div style="height:60px"></div>
 <canvas id=canvas class=block width=300 height=100></canvas>
 <video id=video class=block muted autoplay playsinline></video>

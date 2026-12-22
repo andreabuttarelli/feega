@@ -1,3 +1,4 @@
+import { countsVisits } from './analytics-hosts';
 import { BrowserWindow, type WebContents } from 'electron';
 
 export type PageShotAsk = { url: string; width: number; height: number; scale: number };
@@ -152,12 +153,12 @@ const lane = oneAtATime();
 function onlyReading(contents: WebContents) {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.setAudioMuted(true);
-  contents.debugger.on('message', (_event, method, params: { requestId?: string; request?: { method: string } }) => {
+  contents.debugger.on('message', (_event, method, params: { requestId?: string; request?: { method: string; url?: string } }) => {
     if (method === 'Page.javascriptDialogOpening') {
       void contents.debugger.sendCommand('Page.handleJavaScriptDialog', { accept: false }).catch(() => null);
     }
     if (method === 'Fetch.requestPaused') {
-      const verb = readsOnly(params.request?.method ?? 'GET') ? 'Fetch.continueRequest' : 'Fetch.failRequest';
+      const verb = readsOnly(params.request?.method ?? 'GET') && !countsVisits(params.request?.url ?? '') ? 'Fetch.continueRequest' : 'Fetch.failRequest';
       void contents.debugger.sendCommand(verb, { requestId: params.requestId, ...(verb === 'Fetch.failRequest' ? { errorReason: 'BlockedByClient' } : {}) }).catch(() => null);
     }
   });
