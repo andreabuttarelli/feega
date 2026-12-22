@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ClosedReason, GitState, RunPhase, TreeChatState } from '../../messages';
 import { RunStatus, type RunView } from '../agent-runs/run-view';
 import { nodeGit } from '../node-git';
-import { Depth, treesView } from './trees-view';
+import { Depth, openPrs, treesView } from './trees-view';
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@t.dev', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@t.dev', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: ENV, encoding: 'utf8' }).trim();
@@ -39,7 +39,7 @@ describe('treesView', () => {
     const prs = JSON.stringify([{ headRefName: 'open-work', number: 7, url: 'https://github.com/o/r/pull/7' }]);
     const view = await treesView({
       git: nodeGit(root, ENV),
-      gh: async () => ({ code: 0, out: prs, err: '' }),
+      prs: await openPrs(async () => ({ code: 0, out: prs, err: '' })),
       here: root,
       chats: () => [
         { id: 'c1', title: 'Fix hero', at: 5, running: true, cwd: agent },
@@ -67,7 +67,7 @@ describe('treesView', () => {
     const git = nodeGit(root, ENV);
     const view = await treesView({
       git: async (args) => (calls.push(args.join(' ')), git(args)),
-      gh: async () => (calls.push('gh'), { code: 0, out: '[]', err: '' }),
+      prs: null,
       here: root,
       chats: () => [],
       runs: () => [],
@@ -75,7 +75,7 @@ describe('treesView', () => {
     });
 
     expect(view.trees.map((tree) => tree.path)).toContain(agent);
-    expect(calls).not.toContain('gh');
+    expect(calls).not.toContain('for-each-ref --format=%(refname:short) refs/heads');
     expect(calls.some((call) => call.startsWith('branch --merged'))).toBe(false);
     expect(calls.filter((call) => call.startsWith('worktree list'))).toHaveLength(1);
   });
@@ -85,14 +85,14 @@ describe('treesView', () => {
     const shelf = join(realpathSync(mkdtempSync(join(tmpdir(), 'feega-peek-'))), '.feega-worktrees');
     mkdirSync(shelf);
     sh(root, 'worktree', 'add', '--detach', join(shelf, 'peek-abc'), 'open-work');
-    const view = await treesView({ git: nodeGit(root, ENV), gh: null, here: root, chats: () => [], runs: () => [] });
+    const view = await treesView({ git: nodeGit(root, ENV), prs: null, here: root, chats: () => [], runs: () => [] });
 
     expect(view.trees.some((tree) => tree.path?.includes('peek-abc'))).toBe(false);
   });
 
   it('skips pull requests when gh is missing', async () => {
     const { root } = repo();
-    const view = await treesView({ git: nodeGit(root, ENV), gh: null, here: root, chats: () => [], runs: () => [] });
+    const view = await treesView({ git: nodeGit(root, ENV), prs: null, here: root, chats: () => [], runs: () => [] });
 
     expect(view.gh).toBe(false);
     expect(view.trees.every((tree) => tree.pr === null)).toBe(true);
@@ -100,7 +100,7 @@ describe('treesView', () => {
 
   it('closes a chat whose worktree was removed', async () => {
     const { root } = repo();
-    const view = await treesView({ git: nodeGit(root, ENV), gh: null, here: root, chats: () => [{ id: 'c9', title: 'Old', at: 1, running: false, cwd: join(root, '..', 'gone-wt', 'old') }], runs: () => [] });
+    const view = await treesView({ git: nodeGit(root, ENV), prs: null, here: root, chats: () => [{ id: 'c9', title: 'Old', at: 1, running: false, cwd: join(root, '..', 'gone-wt', 'old') }], runs: () => [] });
 
     expect(view.closed).toContainEqual({ name: 'old', reason: ClosedReason.Removed });
   });
