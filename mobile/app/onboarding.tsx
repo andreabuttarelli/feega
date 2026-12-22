@@ -9,7 +9,7 @@ import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { PixelCover } from '../src/ui/PixelCover';
-import { Row } from '../src/ui/Row';
+import { ItemRow } from '../src/ui/rows/registry';
 import { SwipeCard } from '../src/ui/SwipeCard';
 
 enum Visual {
@@ -38,7 +38,7 @@ function Chat({ items }: { items: Item[] }) {
   return (
     <View style={styles.sheet}>
       {shown.map((item, index) => (
-        <Row key={index} item={item} />
+        <ItemRow key={index} item={item} rowKey={String(index)} />
       ))}
     </View>
   );

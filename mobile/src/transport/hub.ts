@@ -1,4 +1,4 @@
-import { Route, type Item, type Proposal, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+import { ItemKind, Route, type Item, type Proposal, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; transport: Transport };
 
@@ -77,10 +77,27 @@ export class Hub implements Transport {
     return source.transport.unqueue(local, queuedId);
   }
 
-  history(threadId: string): Promise<Item[]> {
+  retry(threadId: string): Promise<void> {
     const { source, local } = this.owner(threadId);
 
-    return source.transport.history(local);
+    return source.transport.retry(local);
+  }
+
+  detail(onChange: (level: string) => void): Unsubscribe {
+    const stops = this.sources.map((source) => source.transport.detail(onChange));
+
+    return () => stops.forEach((stop) => stop());
+  }
+
+  async setDetail(level: string): Promise<void> {
+    await Promise.all(this.sources.map((source) => source.transport.setDetail(level)));
+  }
+
+  async history(threadId: string): Promise<Item[]> {
+    const { source, local } = this.owner(threadId);
+    const items = await source.transport.history(local);
+
+    return items.map((item) => (item.kind === ItemKind.Peer && item.from.chat !== null ? { ...item, from: { ...item.from, chat: join(source.id, item.from.chat) } } : item));
   }
 
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {

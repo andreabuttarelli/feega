@@ -8,9 +8,9 @@ const ROUND_SIZE = 24;
 const LINE_HEIGHT = 22.5;
 const MAX_LINES = 6;
 
-type Props = { onSend: (text: string) => void; onStop?: () => void; working?: boolean; placeholder?: string };
+type Props = { tools?: React.ReactNode; onSend: (text: string) => void; onStop?: () => void; working?: boolean; placeholder?: string };
 
-export function Composer({ onSend, onStop, working = false, placeholder = 'Message the agent' }: Props) {
+export function Composer({ tools, onSend, onStop, working = false, placeholder = 'Message the agent' }: Props) {
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(false);
   const [height, setHeight] = useState(LINE_HEIGHT);
@@ -53,6 +53,7 @@ export function Composer({ onSend, onStop, working = false, placeholder = 'Messa
             <Pressable style={styles.round} accessibilityLabel="Add context">
               <Plus size={14} color={color.text} />
             </Pressable>
+            {tools}
           </View>
           <View style={styles.tools}>
             {working && (

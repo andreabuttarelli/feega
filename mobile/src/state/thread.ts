@@ -1,12 +1,24 @@
-import { EventKind, ItemKind, type Item, type ThreadEvent } from '../transport/types';
+import { EventKind, ItemKind, type Item, type PlanEntry, type ThreadEvent } from '../transport/types';
 
-const grown = (items: Item[], text: string): Item[] => {
+const grown = (items: Item[], kind: ItemKind.Agent | ItemKind.Thought, text: string): Item[] => {
   const last = items.at(-1);
-  if (last?.kind === ItemKind.Agent) {
-    return [...items.slice(0, -1), { kind: ItemKind.Agent, text: last.text + text }];
+  if (last?.kind === kind) {
+    return [...items.slice(0, -1), { kind, text: last.text + text }];
   }
 
-  return [...items, { kind: ItemKind.Agent, text }];
+  return [...items, { kind, text }];
+};
+
+const withPlan = (items: Item[], entries: PlanEntry[]): Item[] => {
+  const next: Item = { kind: ItemKind.Plan, entries };
+
+  return items.some((item) => item.kind === ItemKind.Plan) ? items.map((item) => (item.kind === ItemKind.Plan ? next : item)) : [...items, next];
+};
+
+const withoutLastError = (items: Item[]): Item[] => {
+  const at = items.findLastIndex((item) => item.kind === ItemKind.Error);
+
+  return at === -1 ? items : items.filter((_, index) => index !== at);
 };
 
 const withTool = (items: Item[], item: Extract<Item, { kind: ItemKind.Tool }>): Item[] => {
@@ -31,7 +43,13 @@ export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
     case EventKind.Said:
       return [...items, { kind: ItemKind.User, text: event.text }];
     case EventKind.Delta:
-      return grown(items, event.text);
+      return grown(items, ItemKind.Agent, event.text);
+    case EventKind.Thinking:
+      return grown(items, ItemKind.Thought, event.text);
+    case EventKind.Planned:
+      return withPlan(items, event.entries);
+    case EventKind.Retried:
+      return withoutLastError(items);
     case EventKind.Tool:
       return withTool(items, { kind: ItemKind.Tool, tool: event.tool });
     case EventKind.Preview:

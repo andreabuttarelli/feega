@@ -20,7 +20,10 @@ const fake = (threads: Thread[], proposals: Proposal[]) => {
     decide: async (id, verdict) => void calls.push(`decide:${id}:${verdict}`),
     answer: async (id, permission, option) => void calls.push(`answer:${id}:${permission}:${option}`),
     stop: async (id) => void calls.push(`stop:${id}`),
-    unqueue: async (id, queued) => void calls.push(`unqueue:${id}:${queued}`)
+    unqueue: async (id, queued) => void calls.push(`unqueue:${id}:${queued}`),
+    retry: async (id) => void calls.push(`retry:${id}`),
+    detail: () => () => undefined,
+    setDetail: async (level) => void calls.push(`detail:${level}`)
   };
 
   return { transport, calls, listeners };
@@ -37,6 +40,9 @@ const failing: Transport = {
   answer: async () => undefined,
   stop: async () => undefined,
   unqueue: async () => undefined,
+  retry: async () => undefined,
+  detail: () => () => undefined,
+  setDetail: async () => undefined,
   decide: async () => undefined
 };
 
@@ -47,6 +53,24 @@ describe('Hub', () => {
     { id: 'mac', label: 'Studio Mac', transport: a.transport },
     { id: 'cloud', label: 'Cloud 1', transport: b.transport }
   ];
+
+  it('sends a retry to the host that owns the chat', async () => {
+    const one = fake([], []);
+    const two = fake([], []);
+    await new Hub([{ id: 'mac', label: 'Mac', transport: one.transport }, { id: 'cloud', label: 'Cloud', transport: two.transport }]).retry('cloud|c1');
+
+    expect(two.calls).toEqual(['retry:c1']);
+    expect(one.calls).toEqual([]);
+  });
+
+  it('names a delegated run by the host that owns it', async () => {
+    const run = { kind: 'peer', from: { slug: 'd', name: 'Designer', provider: 'claude', chat: 'run1' }, peer: 'reply', text: 'ok' } as unknown as Item;
+    const owner = fake([], []);
+    owner.transport.history = async () => [run];
+    const [item] = await new Hub([{ id: 'mac', label: 'Mac', transport: owner.transport }]).history('mac|c1');
+
+    expect(item).toMatchObject({ from: { chat: 'mac|run1' } });
+  });
 
   it('merges the threads of every host, newest first, with ids that cannot collide', async () => {
     const threads = await new Hub(sources).listThreads();

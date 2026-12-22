@@ -104,7 +104,8 @@ describe('HostTransport', () => {
     expect(await pending).toEqual([
       { kind: ItemKind.User, text: 'hi' },
       { kind: ItemKind.Agent, text: 'hello' },
-      { kind: ItemKind.Tool, tool: { id: 't', title: 'Read a.ts', state: ToolState.Done } }
+      { kind: ItemKind.Thought, text: 'hmm' },
+      { kind: ItemKind.Tool, tool: { id: 't', title: 'Read a.ts', state: ToolState.Done, kind: 'read', diffs: [], command: null, parent: null } }
     ]);
   });
 
@@ -122,7 +123,7 @@ describe('HostTransport', () => {
 
     expect(seen).toEqual([
       { kind: EventKind.Delta, text: 'abc' },
-      { kind: EventKind.Tool, tool: { id: 't', title: 'Edit', state: ToolState.Running } },
+      { kind: EventKind.Tool, tool: { id: 't', title: 'Edit', state: ToolState.Running, kind: 'edit', diffs: [], command: null, parent: null } },
       { kind: EventKind.Finished }
     ]);
   });
@@ -346,5 +347,69 @@ describe('removing a computer from the phone', () => {
     new HostTransport(link).leave();
 
     expect(sent).toEqual([{ kind: 'phone-unpair' }]);
+  });
+});
+
+describe('everything the desktop thread shows', () => {
+  const open = async (items: unknown[]) => {
+    const { link, sent, hear } = fakeLink();
+    const pending = new HostTransport(link).history('c1');
+    hear({ kind: 'ai-chat', chat: 'c1', request: sent[0].request, state: 'idle', items });
+
+    return pending;
+  };
+
+  it('reads thoughts, plans and messages between agents', async () => {
+    const items = await open([
+      { kind: 'thought', text: 'Check the grid.' },
+      { kind: 'plan', entries: [{ content: 'Edit grid', status: 'pending' }] },
+      { kind: 'peer', from: { slug: 'designer', name: 'Designer', provider: 'claude', chat: 'run1' }, peer: 'reply', text: 'Done.' }
+    ]);
+
+    expect(items.map((item) => item.kind)).toEqual([ItemKind.Thought, ItemKind.Plan, ItemKind.Peer]);
+    expect(items[2]).toMatchObject({ from: { name: 'Designer', chat: 'run1' }, peer: 'reply' });
+  });
+
+  it('keeps the diffs, command and parent of a tool step', async () => {
+    const [item] = await open([{ kind: 'tool', tool: { id: 't', title: 'Edit a.ts', kind: 'edit', status: 'done', diffs: [{ path: 'a.ts', before: 'x', after: 'y' }], command: 'ls', parent: 'p' } }]);
+
+    expect(item).toMatchObject({ tool: { kind: 'edit', diffs: [{ path: 'a.ts', before: 'x', after: 'y' }], command: 'ls', parent: 'p' } });
+  });
+
+  it('turns thought and plan events into thread events', () => {
+    const { link, hear } = fakeLink();
+    const seen: ThreadEvent[] = [];
+    new HostTransport(link).watch('c1', (event) => seen.push(event));
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'thought', text: 'hm' } });
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'plan', entries: [{ content: 'a', status: 'pending' }] } });
+
+    expect(seen).toEqual([
+      { kind: EventKind.Thinking, text: 'hm' },
+      { kind: EventKind.Planned, entries: [{ content: 'a', status: 'pending' }] }
+    ]);
+  });
+
+  it('retries the chat through ai-retry', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).retry('c1');
+
+    expect(sent).toEqual([{ kind: 'ai-retry', chat: 'c1' }]);
+  });
+
+  it('asks for the chat detail setting and follows it', () => {
+    const { link, sent, hear } = fakeLink();
+    const levels: string[] = [];
+    new HostTransport(link).detail((level) => levels.push(level));
+    hear({ kind: 'settings', values: { 'feegaInspect.chatDetail': 'full' } });
+
+    expect(sent).toEqual([{ kind: 'settings-ask' }]);
+    expect(levels).toEqual(['full']);
+  });
+
+  it('saves the chat detail as a setting', async () => {
+    const { link, sent } = fakeLink();
+    await new HostTransport(link).setDetail('steps');
+
+    expect(sent).toEqual([{ kind: 'setting', key: 'feegaInspect.chatDetail', value: 'steps' }]);
   });
 });

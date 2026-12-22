@@ -41,6 +41,16 @@ export class EmptyTransport implements Transport {
     throw new Error(NOT_CONNECTED);
   }
 
+  async retry(): Promise<void> {
+    throw new Error(NOT_CONNECTED);
+  }
+
+  detail(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async setDetail(): Promise<void> {}
+
   async decide(_id: string, _verdict: Verdict): Promise<void> {
     throw new Error(NOT_CONNECTED);
   }

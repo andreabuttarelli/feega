@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EventKind, ItemKind, ToolState, type Item } from '../transport/types';
 import { applyEvent, withFirst } from './thread';
 
-const tool = (state: ToolState) => ({ id: 't1', title: 'Edit hero.tsx', state });
+const tool = (state: ToolState) => ({ id: 't1', title: 'Edit hero.tsx', state, kind: 'edit', diffs: [], command: null, parent: null });
 
 describe('applyEvent', () => {
   it('appends the user message', () => {
@@ -81,5 +81,26 @@ describe('withFirst', () => {
 
   it('leaves history alone for a chat opened from the list', () => {
     expect(withFirst([agent], null)).toEqual([agent]);
+  });
+});
+
+describe('thoughts and plans', () => {
+  it('grows one thought across deltas', () => {
+    let items: Item[] = [];
+    items = applyEvent(items, { kind: EventKind.Thinking, text: 'Let me ' });
+    items = applyEvent(items, { kind: EventKind.Thinking, text: 'look' });
+    expect(items).toEqual([{ kind: ItemKind.Thought, text: 'Let me look' }]);
+  });
+
+  it('keeps one plan and updates it in place', () => {
+    let items: Item[] = [{ kind: ItemKind.User, text: 'go' }];
+    items = applyEvent(items, { kind: EventKind.Planned, entries: [{ content: 'a', status: 'pending' }] });
+    items = applyEvent(items, { kind: EventKind.Planned, entries: [{ content: 'a', status: 'completed' }] });
+    expect(items.filter((item) => item.kind === ItemKind.Plan)).toEqual([{ kind: ItemKind.Plan, entries: [{ content: 'a', status: 'completed' }] }]);
+  });
+
+  it('drops the last error when the turn is retried', () => {
+    const items: Item[] = [{ kind: ItemKind.User, text: 'go' }, { kind: ItemKind.Error, text: 'boom' }];
+    expect(applyEvent(items, { kind: EventKind.Retried })).toEqual([{ kind: ItemKind.User, text: 'go' }]);
   });
 });

@@ -1,5 +1,5 @@
 import type { Outbox } from './outbox';
-import { EventKind, type Diff, ItemKind, ProposalState, Route, ToolState, Verdict, type Item, type PermissionOption, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type Diff, ItemKind, PeerKind, ProposalState, Route, ToolState, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -28,11 +28,25 @@ const PROPOSAL_STATE: Record<string, ProposalState> = {
   failed: ProposalState.Discarded
 };
 
-const stepOf = (tool: Wire): ToolStep => ({ id: tool.id, title: tool.title, state: TOOL_STATE[tool.status] ?? ToolState.Running });
+const diffsOf = (diffs: Wire[] | undefined): Diff[] => (diffs ?? []).map((diff) => ({ path: diff.path, before: diff.before ?? null, after: diff.after }));
+
+const stepOf = (tool: Wire): ToolStep => ({
+  id: tool.id,
+  title: tool.title,
+  state: TOOL_STATE[tool.status] ?? ToolState.Running,
+  kind: tool.kind ?? 'other',
+  diffs: diffsOf(tool.diffs),
+  command: tool.command ?? null,
+  parent: tool.parent ?? null
+});
+
+const planOf = (entries: Wire[]): PlanEntry[] => entries.map((entry) => ({ content: entry.content, status: entry.status }));
+
+const PEER_KIND: Record<string, PeerKind> = { message: PeerKind.Message, reply: PeerKind.Reply };
+
+const fromOf = (from: Wire): PeerFrom => ({ slug: from.slug, name: from.name, provider: from.provider, chat: from.chat ?? null });
 
 const optionsOf = (options: Wire[]): PermissionOption[] => options.map((option) => ({ id: option.id, name: option.name, allows: option.allows }));
-
-const diffsOf = (diffs: Wire[] | undefined): Diff[] => (diffs ?? []).map((diff) => ({ path: diff.path, before: diff.before ?? null, after: diff.after }));
 
 const queueOf = (queue: Wire[]): Queued[] => queue.map((row) => ({ id: row.id, text: row.text, atNextStep: row.atNextStep }));
 
@@ -41,12 +55,17 @@ const ITEM: Record<string, (item: Wire) => Item | null> = {
   agent: (item) => ({ kind: ItemKind.Agent, text: item.text }),
   tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool) }),
   permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs) }),
+  thought: (item) => ({ kind: ItemKind.Thought, text: item.text }),
+  plan: (item) => ({ kind: ItemKind.Plan, entries: planOf(item.entries) }),
+  peer: (item) => ({ kind: ItemKind.Peer, from: fromOf(item.from), peer: PEER_KIND[item.peer] ?? PeerKind.Message, text: item.text }),
   error: (item) => ({ kind: ItemKind.Error, text: item.text }),
   note: (item) => ({ kind: ItemKind.Note, text: item.text })
 };
 
 const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
   text: (event) => ({ kind: EventKind.Delta, text: event.text }),
+  thought: (event) => ({ kind: EventKind.Thinking, text: event.text }),
+  plan: (event) => ({ kind: EventKind.Planned, entries: planOf(event.entries) }),
   tool: (event) => ({ kind: EventKind.Tool, tool: stepOf(event.tool) }),
   permission: (event) => ({ kind: EventKind.Permission, id: event.id, title: event.tool.title, options: optionsOf(event.options), diffs: diffsOf(event.tool.diffs) }),
   notice: (event) => ({ kind: EventKind.Notice, text: event.text }),
@@ -62,6 +81,7 @@ const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
 const projectOf = (cwd: string | undefined): string => cwd?.split('/').filter(Boolean).at(-1) ?? '';
 
 const BUSY = 'busy';
+const CHAT_DETAIL_KEY = 'feegaInspect.chatDetail';
 const DEFAULT_AGENT = 'claude';
 
 const STATE_EVENTS: Record<string, (message: Wire) => ThreadEvent[]> = {
@@ -189,6 +209,21 @@ export class HostTransport implements Transport {
 
   async unqueue(threadId: string, queuedId: string): Promise<void> {
     this.link.send({ kind: 'ai-queue-remove', id: queuedId, chat: threadId });
+  }
+
+  async retry(threadId: string): Promise<void> {
+    this.link.send({ kind: 'ai-retry', chat: threadId });
+  }
+
+  detail(onChange: (level: string) => void): Unsubscribe {
+    const stop = this.link.listen((message) => message.kind === 'settings' && onChange(String(message.values?.[CHAT_DETAIL_KEY])));
+    this.link.send({ kind: 'settings-ask' });
+
+    return stop;
+  }
+
+  async setDetail(level: string): Promise<void> {
+    this.link.send({ kind: 'setting', key: CHAT_DETAIL_KEY, value: level });
   }
 
   start(text: string): Promise<string> {

@@ -1,20 +1,47 @@
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Copy } from 'lucide-react-native';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { BlockKind, InlineKind, parseMarkdown, type Block, type Inline } from '../markdown';
+import { chipOf, fileOf, type Chip, type FileAt } from '../state/links';
+import { sameBlock } from '../state/stream';
+import { Sheet } from './Sheet';
 import { color, font, MONO, radius, space } from '../theme';
 
-function Inlines({ inlines }: { inlines: Inline[] }) {
+type Open = (what: Chip | FileAt) => void;
+
+const isChip = (what: Chip | FileAt): what is Chip => 'kind' in what;
+
+const rangeOf = (at: FileAt): string => (at.line === null ? '' : `:${at.line}${at.endLine === null ? '' : `-${at.endLine}`}`);
+
+const nameOf = (path: string): string => path.split('/').at(-1) ?? path;
+
+function Inlines({ inlines, open }: { inlines: Inline[]; open: Open }) {
   return (
     <>
       {inlines.map((part, index) => {
         switch (part.kind) {
-          case InlineKind.Code:
-            return <Text key={index} style={styles.code}>{part.text}</Text>;
+          case InlineKind.Code: {
+            const file = fileOf(part.text);
+
+            return file ? (
+              <Text key={index} style={styles.chip} accessibilityRole="button" onPress={() => open(file)}>{` ${nameOf(file.path)}${rangeOf(file)} `}</Text>
+            ) : (
+              <Text key={index} style={styles.code}>{part.text}</Text>
+            );
+          }
           case InlineKind.Bold:
             return <Text key={index} style={styles.bold}>{part.text}</Text>;
           case InlineKind.Italic:
             return <Text key={index} style={styles.italic}>{part.text}</Text>;
-          case InlineKind.Link:
-            return <Text key={index} style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL(part.url)}>{part.text}</Text>;
+          case InlineKind.Link: {
+            const chip = chipOf(part.text, part.url);
+
+            return chip ? (
+              <Text key={index} style={styles.chip} accessibilityRole="button" onPress={() => open(chip)}>{` ${part.text} `}</Text>
+            ) : (
+              <Text key={index} style={styles.link} accessibilityRole="link" onPress={() => Linking.openURL(part.url)}>{part.text}</Text>
+            );
+          }
           default:
             return <Text key={index}>{part.text}</Text>;
         }
@@ -23,28 +50,37 @@ function Inlines({ inlines }: { inlines: Inline[] }) {
   );
 }
 
-function BlockView({ block }: { block: Block }) {
+function Blocks({ block, open }: { block: Block; open: Open }) {
   switch (block.kind) {
     case BlockKind.Heading:
-      return <Text style={styles.heading}><Inlines inlines={block.inlines} /></Text>;
+      return <Text style={styles.heading}><Inlines inlines={block.inlines} open={open} /></Text>;
     case BlockKind.Paragraph:
-      return <Text style={styles.body}><Inlines inlines={block.inlines} /></Text>;
+      return <Text style={styles.body}><Inlines inlines={block.inlines} open={open} /></Text>;
     case BlockKind.List:
       return (
         <View style={styles.list}>
           {block.items.map((item, index) => (
             <View key={index} style={styles.item}>
               <Text style={styles.body}>{block.ordered ? `${index + 1}.` : '•'}</Text>
-              <Text style={[styles.body, styles.itemText]}><Inlines inlines={item} /></Text>
+              <Text style={[styles.body, styles.itemText]}><Inlines inlines={item} open={open} /></Text>
             </View>
           ))}
         </View>
       );
     case BlockKind.Code:
       return (
-        <ScrollView horizontal style={styles.block} showsHorizontalScrollIndicator={false}>
-          <Text style={styles.blockText}>{block.text}</Text>
-        </ScrollView>
+        <View style={styles.codeWrap}>
+          <View style={styles.codeHead}>
+            <Text style={styles.codeLang}>{block.language || 'code'}</Text>
+            <Pressable style={styles.copy} onPress={() => Share.share({ message: block.text })} accessibilityRole="button" accessibilityLabel="Copy code">
+              <Copy size={14} color={color.text2} />
+              <Text style={styles.copyText}>Copy</Text>
+            </Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.block}>
+            <Text style={styles.blockText} selectable>{block.text}</Text>
+          </ScrollView>
+        </View>
       );
     case BlockKind.Table:
       return (
@@ -53,7 +89,7 @@ function BlockView({ block }: { block: Block }) {
             {[block.head, ...block.rows].map((row, rowIndex) => (
               <View key={rowIndex} style={[styles.tr, rowIndex === 0 && styles.th]}>
                 {row.map((cell, cellIndex) => (
-                  <Text key={cellIndex} style={[styles.td, rowIndex === 0 && styles.bold]}><Inlines inlines={cell} /></Text>
+                  <Text key={cellIndex} style={[styles.td, rowIndex === 0 && styles.bold]}><Inlines inlines={cell} open={open} /></Text>
                 ))}
               </View>
             ))}
@@ -63,12 +99,32 @@ function BlockView({ block }: { block: Block }) {
   }
 }
 
+const BlockView = memo(Blocks, (a, b) => sameBlock(a.block, b.block));
+
 export function Markdown({ source }: { source: string }) {
+  const blocks = useMemo(() => parseMarkdown(source), [source]);
+  const [shown, setShown] = useState<Chip | FileAt | null>(null);
+  const open = useCallback<Open>((what) => setShown(what), []);
+
   return (
     <View style={styles.root}>
-      {parseMarkdown(source).map((block, index) => (
-        <BlockView key={index} block={block} />
+      {blocks.map((block, index) => (
+        <BlockView key={index} block={block} open={open} />
       ))}
+      {shown && (
+        <Sheet title={isChip(shown) ? shown.label : nameOf(shown.path)} onClose={() => setShown(null)}>
+          {isChip(shown) ? (
+            <Text style={styles.sheetText}>This {shown.kind} opens in the editor on your computer. The phone cannot show it yet.</Text>
+          ) : (
+            <>
+              <Text style={styles.sheetPath} selectable>{shown.path}{rangeOf(shown)}</Text>
+              <Pressable style={styles.sheetButton} onPress={() => Share.share({ message: shown.path })} accessibilityRole="button">
+                <Text style={styles.sheetButtonText}>Share path</Text>
+              </Pressable>
+            </>
+          )}
+        </Sheet>
+      )}
     </View>
   );
 }
@@ -84,7 +140,17 @@ const styles = StyleSheet.create({
   list: { gap: 4 },
   item: { flexDirection: 'row', gap: space.s2 },
   itemText: { flex: 1 },
-  block: { padding: space.s3, borderRadius: radius.md, backgroundColor: color.input },
+  codeWrap: { overflow: 'hidden', borderRadius: radius.md, backgroundColor: color.input },
+  codeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.s3, borderBottomWidth: 1, borderBottomColor: color.divider },
+  codeLang: { color: color.text3, fontFamily: MONO, fontSize: font.xs },
+  copy: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s3 },
+  copyText: { color: color.text2, fontSize: font.sm },
+  block: { padding: space.s3 },
+  chip: { fontFamily: MONO, fontSize: font.md, color: color.accent, backgroundColor: color.accentSoft },
+  sheetText: { color: color.text2, fontSize: font.body, lineHeight: 22 },
+  sheetPath: { color: color.text, fontFamily: MONO, fontSize: font.md },
+  sheetButton: { height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.tile },
+  sheetButtonText: { color: color.text, fontSize: font.body, fontWeight: '600' },
   blockText: { color: color.text, fontFamily: MONO, fontSize: font.md, lineHeight: 19 },
   table: { borderWidth: 1, borderColor: color.divider, borderRadius: radius.md },
   tr: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: color.divider },

@@ -134,6 +134,16 @@ export class OfflineTransport implements Transport {
     throw new Error(UNREACHABLE);
   }
 
+  async retry(): Promise<void> {
+    throw new Error(UNREACHABLE);
+  }
+
+  detail(): Unsubscribe {
+    return () => undefined;
+  }
+
+  async setDetail(): Promise<void> {}
+
   async decide(_id: string, _verdict: Verdict): Promise<void> {
     throw new Error(UNREACHABLE);
   }

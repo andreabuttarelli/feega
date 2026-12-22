@@ -11,7 +11,10 @@ export enum ItemKind {
   Proposal = 'proposal',
   Permission = 'permission',
   Error = 'error',
-  Note = 'note'
+  Note = 'note',
+  Thought = 'thought',
+  Plan = 'plan',
+  Peer = 'peer'
 }
 
 export enum ToolState {
@@ -40,6 +43,9 @@ export enum EventKind {
   Preview = 'preview',
   Proposal = 'proposal',
   Permission = 'permission',
+  Thinking = 'thinking',
+  Retried = 'retried',
+  Planned = 'planned',
   Answered = 'answered',
   Failed = 'failed',
   Notice = 'notice',
@@ -48,13 +54,22 @@ export enum EventKind {
   Finished = 'finished'
 }
 
-export type ToolStep = { id: string; title: string; state: ToolState };
+export type PlanEntry = { content: string; status: string };
+
+export enum PeerKind {
+  Message = 'message',
+  Reply = 'reply'
+}
+
+export type PeerFrom = { slug: string; name: string; provider: string; chat: string | null };
 
 export type Preview = { id: string; title: string; route: string; url: string };
 
 export type PermissionOption = { id: string; name: string; allows: boolean };
 
 export type Diff = { path: string; before: string | null; after: string };
+
+export type ToolStep = { id: string; title: string; state: ToolState; kind: string; diffs: Diff[]; command: string | null; parent: string | null };
 
 export type Queued = { id: string; text: string; atNextStep: boolean };
 
@@ -81,7 +96,10 @@ export type Item =
   | { kind: ItemKind.Proposal; proposal: Proposal }
   | { kind: ItemKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
   | { kind: ItemKind.Error; text: string }
-  | { kind: ItemKind.Note; text: string };
+  | { kind: ItemKind.Note; text: string }
+  | { kind: ItemKind.Thought; text: string }
+  | { kind: ItemKind.Plan; entries: PlanEntry[] }
+  | { kind: ItemKind.Peer; from: PeerFrom; peer: PeerKind; text: string };
 
 export type ThreadEvent =
   | { kind: EventKind.Said; text: string }
@@ -90,6 +108,9 @@ export type ThreadEvent =
   | { kind: EventKind.Preview; preview: Preview }
   | { kind: EventKind.Proposal; proposal: Proposal }
   | { kind: EventKind.Permission; id: string; title: string; options: PermissionOption[]; diffs: Diff[] }
+  | { kind: EventKind.Thinking; text: string }
+  | { kind: EventKind.Retried }
+  | { kind: EventKind.Planned; entries: PlanEntry[] }
   | { kind: EventKind.Answered; id: string }
   | { kind: EventKind.Failed; text: string }
   | { kind: EventKind.Notice; text: string }
@@ -113,4 +134,7 @@ export interface Transport {
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
   stop(threadId: string): Promise<void>;
   unqueue(threadId: string, queuedId: string): Promise<void>;
+  retry(threadId: string): Promise<void>;
+  detail(onChange: (level: string) => void): Unsubscribe;
+  setDetail(level: string): Promise<void>;
 }

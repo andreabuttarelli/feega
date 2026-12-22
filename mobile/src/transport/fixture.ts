@@ -2,6 +2,7 @@ import { Look, pageUrl } from './fixture-pages';
 import {
   EventKind,
   ItemKind,
+  PeerKind,
   ProposalState,
   Route,
   ToolState,
@@ -20,6 +21,8 @@ const REPLY_STEP_MS = 450;
 const NOW = Date.now();
 
 const THREADS: Thread[] = [
+  { id: 'everything', agent: 'Claude Code', title: 'Tidy the pricing grid', last: 'The build failed: out of memory.', updatedAt: NOW - MINUTE_MS / 2, running: false, project: 'feega-site' },
+  { id: 'designer-run', agent: 'Designer', title: 'Check the pricing grid', last: 'Looks level at 375 and 1280.', updatedAt: NOW - MINUTE_MS, running: false, project: 'feega-site' },
   { id: 'pricing', agent: 'Claude Code', title: 'Cut the pricing clicks', last: 'One slider replaces three steps. Take a look.', updatedAt: NOW - 3 * MINUTE_MS, running: false, project: 'feega-site' },
   { id: 'hero', agent: 'Codex', title: 'Rewrite the hero', last: 'Editing Hero.tsx', updatedAt: NOW - MINUTE_MS, running: true, project: 'feega-site' },
   { id: 'checkout', agent: 'Claude Code', title: 'Checkout in one step', last: 'Two proposals are waiting for you.', updatedAt: NOW - 42 * MINUTE_MS, running: false, project: 'shop' },
@@ -73,13 +76,38 @@ const PROPOSALS: Proposal[] = [
   }
 ];
 
+const GRID_BEFORE = '.grid {\n  display: flex;\n  gap: 8px;\n}';
+const GRID_AFTER = '.grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 16px;\n}';
+
+const EVERYTHING: Item[] = [
+  { kind: ItemKind.User, text: 'Tidy the pricing grid and ask the Designer to check it.' },
+  { kind: ItemKind.Thought, text: 'The cards use flex with a fixed gap. A three column grid keeps them level at every width.' },
+  { kind: ItemKind.Plan, entries: [{ content: 'Read the pricing styles', status: 'completed' }, { content: 'Switch the cards to a grid', status: 'in_progress' }, { content: 'Ask the Designer to review', status: 'pending' }] },
+  { kind: ItemKind.Tool, tool: { id: 'e1', title: 'Read src/styles/pricing.css', state: ToolState.Done, kind: 'read', diffs: [], command: null, parent: null } },
+  { kind: ItemKind.Tool, tool: { id: 'e2', title: 'Edit src/styles/pricing.css', state: ToolState.Done, kind: 'edit', diffs: [{ path: 'src/styles/pricing.css', before: GRID_BEFORE, after: GRID_AFTER }], command: null, parent: null } },
+  { kind: ItemKind.Tool, tool: { id: 'e3', title: 'Run npm run build', state: ToolState.Done, kind: 'execute', diffs: [], command: 'npm run build', parent: null } },
+  { kind: ItemKind.Tool, tool: { id: 'e4', title: 'Search for .grid', state: ToolState.Done, kind: 'search', diffs: [], command: null, parent: 'e3' } },
+  { kind: ItemKind.Peer, from: { slug: 'designer', name: 'Designer', provider: 'claude', chat: 'designer-run' }, peer: PeerKind.Message, text: 'Can you check the pricing grid at phone width?' },
+  { kind: ItemKind.Peer, from: { slug: 'designer', name: 'Designer', provider: 'claude', chat: 'designer-run' }, peer: PeerKind.Reply, text: 'Looks level at 375 and 1280. The gap could be 12 on phones.' },
+  {
+    kind: ItemKind.Agent,
+    text: 'The grid is in `src/styles/pricing.css:1-5`. I also touched [Pricing board](feega:board/pricing) and [Plans table](feega:table/plans).\n\n```css\n.grid {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n}\n```\n\nThe Designer says it is level at 375 and 1280.'
+  },
+  { kind: ItemKind.Error, text: 'The build failed: out of memory.' }
+];
+
 const HISTORY: Record<string, Item[]> = {
+  everything: EVERYTHING,
+  'designer-run': [
+    { kind: ItemKind.User, text: 'Can you check the pricing grid at phone width?' },
+    { kind: ItemKind.Agent, text: 'Looks level at 375 and 1280. The gap could be 12 on phones.' }
+  ],
   pricing: [
     { kind: ItemKind.User, text: 'People drop off on pricing. Can you make it simpler?' },
     { kind: ItemKind.Agent, text: 'The page asks for a plan, a period and a seat count in three separate steps. I will merge them.' },
-    { kind: ItemKind.Tool, tool: { id: 't1', title: 'Read src/routes/pricing.tsx', state: ToolState.Done } },
-    { kind: ItemKind.Tool, tool: { id: 't2', title: 'Edit PriceSlider.tsx', state: ToolState.Done } },
-    { kind: ItemKind.Tool, tool: { id: 't3', title: 'Edit pricing.tsx', state: ToolState.Done } },
+    { kind: ItemKind.Tool, tool: { id: 't1', title: 'Read src/routes/pricing.tsx', state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } },
+    { kind: ItemKind.Tool, tool: { id: 't2', title: 'Edit PriceSlider.tsx', state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } },
+    { kind: ItemKind.Tool, tool: { id: 't3', title: 'Edit pricing.tsx', state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } },
     { kind: ItemKind.Agent, text: 'One slider replaces three steps. Take a look.' },
     { kind: ItemKind.Preview, preview: PRICING_PREVIEW },
     { kind: ItemKind.Proposal, proposal: PROPOSALS[0] }
@@ -87,7 +115,7 @@ const HISTORY: Record<string, Item[]> = {
   hero: [
     { kind: ItemKind.User, text: 'The hero says nothing. Rewrite it.' },
     { kind: ItemKind.Agent, text: 'On it. I am changing the headline and the call to action.' },
-    { kind: ItemKind.Tool, tool: { id: 't4', title: 'Edit Hero.tsx', state: ToolState.Running } }
+    { kind: ItemKind.Tool, tool: { id: 't4', title: 'Edit Hero.tsx', state: ToolState.Running, kind: 'other', diffs: [], command: null, parent: null } }
   ],
   checkout: [
     { kind: ItemKind.User, text: 'Checkout feels long.' },
@@ -96,15 +124,15 @@ const HISTORY: Record<string, Item[]> = {
   ],
   a11y: [
     { kind: ItemKind.User, text: 'Check contrast on the shop.' },
-    { kind: ItemKind.Tool, tool: { id: 't5', title: 'Audit 14 routes', state: ToolState.Done } },
+    { kind: ItemKind.Tool, tool: { id: 't5', title: 'Audit 14 routes', state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } },
     { kind: ItemKind.Agent, text: 'Fixed 9 low contrast labels.' }
   ]
 };
 
 const REPLY_STEPS: ThreadEvent[] = [
   { kind: EventKind.Delta, text: 'On it. ' },
-  { kind: EventKind.Tool, tool: { id: 'live', title: 'Edit components', state: ToolState.Running } },
-  { kind: EventKind.Tool, tool: { id: 'live', title: 'Edit components', state: ToolState.Done } },
+  { kind: EventKind.Tool, tool: { id: 'live', title: 'Edit components', state: ToolState.Running, kind: 'other', diffs: [], command: null, parent: null } },
+  { kind: EventKind.Tool, tool: { id: 'live', title: 'Edit components', state: ToolState.Done, kind: 'other', diffs: [], command: null, parent: null } },
   { kind: EventKind.Delta, text: 'Done, here is the page.' },
   { kind: EventKind.Preview, preview: PRICING_PREVIEW },
   { kind: EventKind.Finished }
@@ -114,6 +142,8 @@ export class FixtureTransport implements Transport {
   readonly route = Route.Cloud;
   private readonly listeners = new Map<string, Set<(event: ThreadEvent) => void>>();
   private proposalStates = new Map<string, ProposalState>();
+  private detailers = new Set<(level: string) => void>();
+  private level = 'conversation';
 
   async listThreads(): Promise<Thread[]> {
     return THREADS;
@@ -148,6 +178,28 @@ export class FixtureTransport implements Transport {
 
   async proposals(): Promise<Proposal[]> {
     return PROPOSALS.map((proposal) => ({ ...proposal, state: this.proposalStates.get(proposal.id) ?? proposal.state }));
+  }
+
+  async retry(threadId: string): Promise<void> {
+    this.emit(threadId, { kind: EventKind.Retried });
+    ['Trying ', 'again. ', 'The build passes now.'].forEach((text, index) => {
+      setTimeout(() => this.emit(threadId, { kind: EventKind.Delta, text }), (index + 1) * REPLY_STEP_MS);
+    });
+    setTimeout(() => this.emit(threadId, { kind: EventKind.Finished }), 4 * REPLY_STEP_MS);
+  }
+
+  detail(onChange: (level: string) => void): Unsubscribe {
+    this.detailers.add(onChange);
+    onChange(this.level);
+
+    return () => {
+      this.detailers.delete(onChange);
+    };
+  }
+
+  async setDetail(level: string): Promise<void> {
+    this.level = level;
+    this.detailers.forEach((listen) => listen(level));
   }
 
   async answer(): Promise<void> {}

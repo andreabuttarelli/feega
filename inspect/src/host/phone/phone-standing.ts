@@ -4,12 +4,12 @@ export enum PhoneSet {
 }
 
 const SAYS: Record<PhoneSet, string[]> = {
-  [PhoneSet.Chats]: ['ai-list', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'proposals-list', 'proposal-accept', 'proposal-discard', 'agent-run-approve', 'agent-run-reject'],
+  [PhoneSet.Chats]: ['ai-list', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'proposals-list', 'proposal-accept', 'proposal-discard', 'agent-run-approve', 'agent-run-reject', 'ai-retry', 'setting', 'settings-ask'],
   [PhoneSet.Editor]: []
 };
 
 const HEARS: Record<PhoneSet, string[]> = {
-  [PhoneSet.Chats]: ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'ai-agents', 'proposals', 'agent-runs'],
+  [PhoneSet.Chats]: ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'ai-agents', 'proposals', 'agent-runs', 'settings'],
   [PhoneSet.Editor]: []
 };
 
