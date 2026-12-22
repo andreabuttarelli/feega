@@ -55,11 +55,10 @@ describe('page view', () => {
     expect(focusedKey('/pricing', '/pricing::xl', { '/pricing': [Size.Xl] })).toBe('/pricing::xl');
   });
 
-  it('keeps every active device of the page live, the focused one first', () => {
-    expect(liveKeys('/pricing', null)).toEqual(['/pricing::desktop', '/pricing::phone']);
-    expect(liveKeys('/pricing', '/pricing::phone')).toEqual(['/pricing::phone', '/pricing::desktop']);
-    expect(liveKeys('/pricing', null, { '/pricing': [Size.Tablet] })).toEqual(['/pricing::desktop', '/pricing::phone', '/pricing::tablet']);
-    expect(liveKeys('/pricing', null, { '/pricing': [Size.Tablet, Size.Xl] })).toEqual(['/pricing::desktop', '/pricing::phone', '/pricing::tablet', '/pricing::xl']);
+  it('keeps only the focused device live, the others rest as pictures', () => {
+    expect(liveKeys('/pricing', null)).toEqual(['/pricing::desktop']);
+    expect(liveKeys('/pricing', '/pricing::phone')).toEqual(['/pricing::phone']);
+    expect(liveKeys('/pricing', null, { '/pricing': [Size.Tablet] })).toEqual(['/pricing::desktop']);
   });
 
   it('loads enabled extra frames after Desktop and Phone', () => {
@@ -70,9 +69,9 @@ describe('page view', () => {
     expect(loadKeys('/other', { '/pricing': [Size.Tablet, Size.Xl] })).toEqual(['/other::desktop', '/other::phone']);
   });
 
-  it('keeps a focused extra frame first among the live ones when enabled', () => {
-    expect(liveKeys('/pricing', '/pricing::xl', { '/pricing': [Size.Tablet, Size.Xl] })).toEqual(['/pricing::xl', '/pricing::desktop', '/pricing::phone', '/pricing::tablet']);
-    expect(liveKeys('/pricing', '/pricing::tablet', { '/pricing': [Size.Tablet] })).toEqual(['/pricing::tablet', '/pricing::desktop', '/pricing::phone']);
+  it('keeps a focused extra frame as the only live one', () => {
+    expect(liveKeys('/pricing', '/pricing::xl', { '/pricing': [Size.Tablet, Size.Xl] })).toEqual(['/pricing::xl']);
+    expect(liveKeys('/pricing', '/pricing::tablet', { '/pricing': [Size.Tablet] })).toEqual(['/pricing::tablet']);
   });
 
   it('prefetches the pages next to the open one in the list, the following one first', () => {

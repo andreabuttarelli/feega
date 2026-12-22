@@ -44,7 +44,7 @@ export const pageDevices = (route: string, extraDevices: ExtraDevices = {}): Dev
 
 export const focusedKey = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string => (selected !== null && pageKeys(route, extraDevices).includes(selected) ? selected : frameKey(route, Size.Desktop));
 
-export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string[] => [...new Set([focusedKey(route, selected, extraDevices), ...loadKeys(route, extraDevices)])];
+export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string[] => [focusedKey(route, selected, extraDevices)];
 
 export function nextPages(routes: string[], route: string): string[] {
   const at = routes.indexOf(route);
