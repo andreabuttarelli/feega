@@ -554,7 +554,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const worktreesAt = (project: string): Worktrees => {
     const at = () => platform.agentWorktrees!(project);
 
-    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
+    return { add: (id, base) => at().add(id, base), delta: (checkout, summary) => at().delta(checkout, summary), ignored: (checkout) => at().ignored(checkout), remove: (checkout) => guarded(Reason.Worktree, () => at().remove(checkout)), leftovers: () => at().leftovers() };
   };
   const tipAt = async (project: string): Promise<string | null> => (project === root ? ((await book?.tip()) ?? null) : ((await execGit(['rev-parse', 'HEAD'], project).catch(() => '')).trim() || null));
   const parked = keptServers<Running>();

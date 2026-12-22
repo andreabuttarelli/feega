@@ -50,6 +50,7 @@ const QUEUED_REPLY = '(queued for the next turn)';
 const NO_NESTING = 'A delegated run cannot delegate again. Do the work yourself.';
 const INTERRUPT_NOTE = 'You were interrupted so the messages below could reach you. Continue your previous task, taking them into account.';
 const RESUME_TEXT = 'Continue.';
+const STOP_GRACE_MS = 3000;
 
 export const MAX_LIVE = 4;
 
@@ -65,6 +66,7 @@ export type ChatRuns = {
   began: (chat: string) => void;
   ended: (chat: string, ending: { summary: string; plan: string[] }) => Promise<void>;
   reject: (run: string) => Promise<void>;
+  stopped?: (chat: string) => Promise<void>;
   restored?: () => Promise<void>;
   working?: (chat: string) => boolean;
 };
@@ -1261,6 +1263,15 @@ export function aiChat(deps: AiChatDeps) {
       run.stopped = true;
     }
     await Promise.all(chain.map((c) => c.live?.cancel()));
+    await Promise.all(chain.filter((c) => c.record.parent).map(endAgent));
+  }
+
+  async function endAgent(chat: Chat) {
+    await Promise.race([untilIdle(chat), new Promise((wake) => setTimeout(wake, STOP_GRACE_MS))]);
+    await halt(chat);
+    chat.busy = false;
+    state(chat);
+    await deps.runs?.stopped?.(chat.record.id);
   }
 
   async function nameOf(chat: string): Promise<string | null> {

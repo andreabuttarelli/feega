@@ -161,6 +161,13 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return Promise.all(paths.map(async (path) => ({ path, before: await blob(home, rev, `${where}${path}`), after: await blob(home, 'HEAD', `${where}${path}`) })));
   }
 
+  async function ignored({ home }: Checkout): Promise<string[]> {
+    const links = await sharedLinks(home);
+    const listed = nul(await must(home, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'])).map((path) => path.replace(/\/$/, ''));
+
+    return listed.filter((path) => basename(path) !== DEPENDENCIES && !links.some((link) => link === path || link.startsWith(`${path}/`)));
+  }
+
   async function remove({ home, branch }: Leftover) {
     if (await exists(home)) {
       await must(root, ['worktree', 'remove', '--force', home]);
@@ -185,5 +192,5 @@ export function gitWorktrees(root: string, base: NodeJS.ProcessEnv = process.env
     return found;
   }
 
-  return { add, delta, remove, leftovers, peek, unpeek };
+  return { add, delta, ignored, remove, leftovers, peek, unpeek };
 }

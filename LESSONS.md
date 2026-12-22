@@ -2354,3 +2354,9 @@ compare la pagina col testid dell'editor.
 **Signal:** docked chat at 1000 px, the right panel gone, the toggle pushed off the window or hidden on boards. **Cause:** the panel yielded without a manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
 
 **Cause:** the panel yielded with no manual override, the top bar centre could not shrink, and boards hid the toggle. **Move:** a hand toggle while it yields holds the panel open until the window grows (`rightToggled`).
+
+### Stop on a delegated agent left eight processes and its worktree for eleven minutes
+
+**Signal:** after Stop on a delegated agent, `ps` still shows its supervisor, `claude-agent-acp`, `claude` and the MCP servers (Spline, rea, feega) for about 660 s, and its empty worktree stays in the list. **Cause:** the row's Stop sends `ai-cancel`, which only cancels the turn; the process then waits for the same idle rule as any finished chat (`IDLE_AGENT_MS` 10 min, then the supervisor lingers 60 s). **Move:** `cancel` on a chat with a parent ends its agent (`endAgent`) and tells its run (`runs.stopped`): a worktree with no change and no ignored file is removed, any other stays for review, and one that cannot be inspected stays. A chat whose worktree was removed answers again in the project folder, with its conversation. Tests: `ai-chat-stop.test.ts` (through the supervisor), `runs.test.ts`, `run-router.test.ts`.
+
+**Also measured:** the idle rule already ends a finished normal chat, delegated chat and worktree run after 660 s, and the fifth chat closes the oldest idle one (`MAX_LIVE`). A project that git-ignores `.feega` makes `delta` fail (`git add` refuses the excluded link), so its runs show Failed and are never removed.

@@ -21,6 +21,7 @@ function setup(options: { base?: boolean; outcome?: Applied; host?: RunHost } = 
   sh(root, 'init', '-q', '-b', 'main');
   writeFileSync(join(root, 'src/card.css'), '.card {\n  border-radius: 4px;\n  color: red;\n}\n');
   writeFileSync(join(root, 'src/page.html'), '<h1>Hi</h1>\n');
+  writeFileSync(join(root, '.gitignore'), '.env\n');
   sh(root, 'add', '-A');
   sh(root, 'commit', '-q', '-m', 'first');
   const head = sh(root, 'rev-parse', 'HEAD');
@@ -183,6 +184,60 @@ describe('agent runs', () => {
     expect(existsSync(checkout.home)).toBe(false);
     expect(t.branches()).toBe('');
     expect(t.applied).toEqual([]);
+  });
+
+  it('removes the worktree of a stopped run that changed nothing', async () => {
+    const t = setup();
+    const checkout = (await t.runs.begin('Claude Code', 'x'))!;
+    t.runs.attach('run1', 'chat-1');
+
+    await t.runs.stopped('chat-1');
+
+    expect(t.view('run1')).toBeUndefined();
+    expect(existsSync(checkout.home)).toBe(false);
+    expect(t.branches()).toBe('');
+  });
+
+  it('keeps the worktree of a stopped run that changed a file, for review', async () => {
+    const t = setup();
+    const checkout = (await t.runs.begin('Claude Code', 'x'))!;
+    t.runs.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, 'src/card.css'), 'changed\n');
+
+    await t.runs.stopped('chat-1');
+
+    expect(existsSync(checkout.home)).toBe(true);
+    expect(t.view('run1')?.files.map((file) => file.path)).toEqual(['src/card.css']);
+    expect(t.view('run1')?.status).toBe(RunStatus.Review);
+  });
+
+  it('keeps the worktree of a stopped run that only left an ignored file', async () => {
+    const t = setup();
+    const checkout = (await t.runs.begin('Claude Code', 'x'))!;
+    t.runs.attach('run1', 'chat-1');
+    writeFileSync(join(checkout.dir, '.env'), 'SECRET=1\n');
+
+    await t.runs.stopped('chat-1');
+
+    expect(existsSync(join(checkout.dir, '.env'))).toBe(true);
+    expect(t.view('run1')).toBeDefined();
+  });
+
+  it('keeps the worktree of a stopped run it cannot inspect', async () => {
+    const t = setup();
+    const checkout = (await t.runs.begin('Claude Code', 'x'))!;
+    t.runs.attach('run1', 'chat-1');
+    rmSync(checkout.home, { recursive: true, force: true });
+
+    await t.runs.stopped('chat-1');
+
+    expect(t.view('run1')).toBeDefined();
+  });
+
+  it('does nothing for a chat that has no run', async () => {
+    const t = setup();
+
+    await expect(t.runs.stopped('nobody')).resolves.toBeUndefined();
   });
 
   it('keeps the review open and says why when the edit pipeline refuses', async () => {
