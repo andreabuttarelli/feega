@@ -1,3 +1,5 @@
+<script lang="ts"></script>
+
 <span class="working-dot" data-testid="working-dot" role="img" aria-label="Working"></span>
 
 <style>

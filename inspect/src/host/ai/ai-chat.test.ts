@@ -77,7 +77,8 @@ function setup({ feegaOnCredits, signedIn = false, credits = null, gateway = nul
       await gate;
       present.add(id);
     },
-    launch: () => ADAPTER_LAUNCH
+    launch: () => ADAPTER_LAUNCH,
+    runtime: () => ({ kind: 'private' })
   };
   const closedSessions: string[] = [];
   const open: OpenAgent = async (launch, deps) => {
