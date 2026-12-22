@@ -71,6 +71,7 @@ const agentState: Said = (message) => (isSlug(message.slug) && isOneOf(AgentStat
 const SAYS: Record<PhoneSet, Record<string, Said>> = {
   [PhoneSet.Chats]: {
     'ai-list': passing,
+    'ai-start': textFields(['agent'], ['slug', 'request']),
     'ai-open': textFields(['chat'], ['request']),
     'ai-send': send,
     'ai-cancel': textFields([], ['chat']),

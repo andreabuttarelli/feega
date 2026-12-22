@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PairingLost, handshake, proofText, type PhoneAuth } from './phone-auth';
+import { PairingLost, handshake, isExpiredCode, proofText, type PhoneAuth } from './phone-auth';
 
 const wire = () => {
   const said: any[] = [];
@@ -28,7 +28,7 @@ describe('proving the device key', () => {
     w.hear({ kind: 'phone-refused', reason: 'unknown-device' });
 
     await expect(done).rejects.toBeInstanceOf(PairingLost);
-    await expect(done).rejects.toThrow(/removed this phone|scan/i);
+    await expect(done).rejects.toThrow(/removed this phone/i);
   });
 
   it('says it was removed when removed while connected', async () => {
@@ -60,5 +60,19 @@ describe('the first pairing', () => {
     w.hear({ kind: 'phone-refused', reason: 'bad-token' });
 
     await expect(done).rejects.toThrow(/code/i);
+  });
+
+  it('tells where to find a new code when the old one expired', async () => {
+    const w = wire();
+    const done = handshake({ kind: 'enroll', token: 'tok', name: 'x', publicKey: 'PUB' }, w.io);
+    w.hear({ kind: 'phone-refused', reason: 'bad-token' });
+
+    const error = await done.catch((caught) => caught);
+
+    expect(error.message).toMatch(/expired/i);
+    expect(error.message).toMatch(/Phone/);
+    expect(error.message).not.toMatch(/switch it off/i);
+    expect(isExpiredCode(error)).toBe(true);
+    expect(isExpiredCode(new Error('x'))).toBe(false);
   });
 });

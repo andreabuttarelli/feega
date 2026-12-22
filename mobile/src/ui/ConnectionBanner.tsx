@@ -30,7 +30,7 @@ export function ConnectionBanner({ style }: { style?: ViewStyle }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { backgroundColor: color.statusBg, paddingHorizontal: space.s4, paddingVertical: space.s2, gap: space.s1, position: 'absolute', left: 0, right: 0, zIndex: 10 },
+  bar: { backgroundColor: color.panel, borderBottomWidth: 1, borderBottomColor: color.statusBg, paddingHorizontal: space.s4, paddingVertical: space.s2, gap: space.s1, position: 'absolute', left: 0, right: 0, zIndex: 10 },
   text: { color: color.statusInk, fontFamily: face.body, fontSize: 13, lineHeight: 18 },
   action: { color: color.text, fontFamily: face.strong, fontSize: 13 }
 });

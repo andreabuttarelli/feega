@@ -258,10 +258,14 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'setting', key: CHAT_DETAIL_KEY, value: level });
   }
 
-  start(text: string, target: StartTarget = { provider: DEFAULT_AGENT }): Promise<string> {
+  async start(text: string, target: StartTarget = { provider: DEFAULT_AGENT }): Promise<string> {
     const named = target.slug ? { slug: target.slug } : {};
 
-    return this.ask({ kind: 'ai-send', text, context: null, images: [], run: target.provider, ...named }, (message) => (message.kind === 'ai-chat' && message.chat ? message.chat : undefined));
+    const request = nextRequest();
+    const chat = await this.ask({ kind: 'ai-start', agent: target.provider, request, ...named }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? message.chat : undefined));
+    await this.send(chat, text);
+
+    return chat;
   }
 
   roster(): Promise<Roster> {

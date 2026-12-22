@@ -9,6 +9,7 @@ import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
 import { inColumn } from '../src/ui/Centered';
 import { ConnectionKind } from '../src/transport/connect';
+import { isExpiredCode } from '../src/transport/phone-auth';
 import { parsePairing, type PairingOffer } from '../src/transport/host-pair';
 import { HostKind, listHosts, type Host } from '../src/transport/relay';
 
@@ -34,6 +35,8 @@ function Connect() {
   const [pasted, setPasted] = useState('');
   const [mine, setMine] = useState('');
   const [more, setMore] = useState(paste === '1');
+  const [advanced, setAdvanced] = useState(false);
+  const [expired, setExpired] = useState(false);
   const [permission, askPermission] = useCameraPermissions();
   const pairing = useRef(false);
 
@@ -43,6 +46,7 @@ function Connect() {
   }, [api]);
 
   const attach = async (connection: Parameters<typeof use>[0] | PairingOffer) => {
+    setExpired(false);
     setNote('name' in connection ? `Connecting to ${connection.name}…` : 'Connecting…');
     try {
       await ('kind' in connection ? use(connection) : pairWith(connection));
@@ -50,6 +54,7 @@ function Connect() {
     } catch (error) {
       pairing.current = false;
       setNote((error as Error).message);
+      setExpired(isExpiredCode(error));
       setMode(Mode.Pick);
     }
   };
@@ -99,11 +104,12 @@ function Connect() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.title}>Connect</Text>
-      <Text style={styles.sub}>Pick a machine running Feega.</Text>
+      <Text style={styles.sub}>Pick a computer running Feega.</Text>
 
       {note ? <Text style={styles.status}>{note}</Text> : null}
+      {expired ? <Button label="Try again" onPress={() => (setExpired(false), setNote(''), setMode(Mode.Scan))} /> : null}
 
-      <Text style={styles.label}>Your machines</Text>
+      <Text style={styles.label}>Your computers</Text>
       <View style={styles.group}>
         {ordered.length ? (
           ordered.map((host, index) => {
@@ -124,8 +130,8 @@ function Connect() {
           })
         ) : (
           <View style={styles.emptyRow}>
-            <Text style={styles.name}>No machines yet</Text>
-            <Text style={styles.emptyMeta}>Open Feega on your Mac and sign in with this account. It shows up here.</Text>
+            <Text style={styles.name}>No computers yet</Text>
+            <Text style={styles.emptyMeta}>Open Feega on your computer and sign in with this account. It shows up here.</Text>
           </View>
         )}
       </View>
@@ -142,15 +148,23 @@ function Connect() {
           <View style={[styles.divided, styles.ways]}>
             <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="Paste a pairing link" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
             <Button label="Connect with the link" look={ButtonLook.Quiet} disabled={!pasted.trim()} onPress={pastedLink} />
-            <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="Paste the link from feega relay token" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
-            <Button label="Connect to my relay" look={ButtonLook.Quiet} disabled={!mine.trim()} onPress={myRelay} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Advanced" onPress={() => setAdvanced(!advanced)} style={styles.advanced}>
+              <Text style={[styles.meta, styles.grow]}>Advanced</Text>
+              <ChevronRight size={ICON_SIZE} color={color.text3} style={advanced ? styles.open : undefined} />
+            </Pressable>
+            {advanced ? (
+              <>
+                <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="Paste the link from feega relay token" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
+                <Button label="Connect to my relay" look={ButtonLook.Quiet} disabled={!mine.trim()} onPress={myRelay} />
+              </>
+            ) : null}
           </View>
         ) : null}
       </View>
 
       <Pressable accessibilityRole="button" accessibilityLabel="Try the demo" onPress={() => (tryDemo(), router.replace('/'))} style={styles.demo}>
         <Text style={styles.demoText}>
-          No machine? <Text style={styles.demoLink}>Try the demo</Text>
+          No computer? <Text style={styles.demoLink}>Try the demo</Text>
         </Text>
       </Pressable>
     </ScrollView>
@@ -181,6 +195,7 @@ const styles = StyleSheet.create({
   emptyMeta: { color: color.text2, fontFamily: face.body, fontSize: font.md, lineHeight: 18 },
   scanHint: { color: color.text2, fontFamily: face.body, fontSize: font.sm, lineHeight: 17, textAlign: 'center', marginTop: space.s2, marginBottom: space.s6 },
   hint: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20 },
+  advanced: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.s2 },
   ways: { padding: 14, gap: space.s2 },
   input: { height: 44, borderRadius: radius.lg, backgroundColor: color.tile, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: font.body },
   demo: { marginTop: 'auto', alignItems: 'center', paddingTop: space.s4 },

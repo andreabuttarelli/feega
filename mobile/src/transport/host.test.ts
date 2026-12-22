@@ -242,12 +242,15 @@ describe('starting a chat from the phone', () => {
   it('sends the first message to Claude and returns the new chat id', async () => {
     const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).start('make it blue');
+    const asked = sent[0];
 
-    expect(sent).toEqual([{ kind: 'ai-send', text: 'make it blue', context: null, images: [], run: 'claude' }]);
-    hear({ kind: 'ai-chat', chat: null, items: [] });
-    hear({ kind: 'ai-chat', chat: 'new-1', items: [] });
+    expect(asked).toMatchObject({ kind: 'ai-start', agent: 'claude' });
+    expect(asked.request).toBeTruthy();
+    hear({ kind: 'ai-chat', chat: 'other', items: [] });
+    hear({ kind: 'ai-chat', request: asked.request, chat: 'new-1', items: [] });
 
     expect(await pending).toBe('new-1');
+    expect(sent[1]).toEqual({ kind: 'ai-send', text: 'make it blue', context: null, images: [], chat: 'new-1' });
   });
 });
 
@@ -452,8 +455,8 @@ describe('starting a chat with an agent of the team or a provider', () => {
     const { link, sent, hear } = fakeLink();
     const pending = new HostTransport(link).start('check the grid', { provider: 'codex', slug: 'designer' });
 
-    expect(sent).toEqual([{ kind: 'ai-send', text: 'check the grid', context: null, images: [], run: 'codex', slug: 'designer' }]);
-    hear({ kind: 'ai-chat', chat: 'new-2', items: [] });
+    expect(sent[0]).toMatchObject({ kind: 'ai-start', agent: 'codex', slug: 'designer' });
+    hear({ kind: 'ai-chat', request: sent[0].request, chat: 'new-2', items: [] });
 
     expect(await pending).toBe('new-2');
   });
@@ -462,7 +465,8 @@ describe('starting a chat with an agent of the team or a provider', () => {
     const { link, sent } = fakeLink();
     void new HostTransport(link).start('hi', { provider: 'gemini' });
 
-    expect(sent).toEqual([{ kind: 'ai-send', text: 'hi', context: null, images: [], run: 'gemini' }]);
+    expect(sent[0]).toMatchObject({ kind: 'ai-start', agent: 'gemini' });
+    expect(sent[0]).not.toHaveProperty('slug');
   });
 });
 
