@@ -132,3 +132,11 @@ describe('hostOf', () => {
     expect(hostOf(url)).toBe(host);
   });
 });
+
+describe('parseStatus and the temporary files of an atomic write', () => {
+  it('does not list a file left behind by a killed write', () => {
+    const out = ['# branch.head main', '? src/.Card.svelte.123.4.feega-tmp', '? src/new.txt', ''].join('\0');
+
+    expect(parseStatus(out).paths).toEqual(['src/new.txt']);
+  });
+});
