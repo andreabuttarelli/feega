@@ -1,7 +1,7 @@
 import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron';
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
-import { pageShot, pageShotAskOf } from './page-shot';
+import { pageShot, pageShotAskOf, pageSnap, pageSnapAskOf } from './page-shot';
 import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
@@ -234,6 +234,11 @@ app.whenReady().then(() => {
     const ask = pageShotAskOf(raw);
 
     return ask ? pageShot(ask) : null;
+  });
+  ipcMain.handle(Channel.CapturePageSnap, (_event, raw: unknown) => {
+    const ask = pageSnapAskOf(raw);
+
+    return ask ? pageSnap(ask) : null;
   });
   ipcMain.handle(Channel.Report, (event, summary: ReportSummary) => {
     const tab = tabs.tabOf(event.sender);

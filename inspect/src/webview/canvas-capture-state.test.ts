@@ -125,3 +125,55 @@ describe('capturer for a state', () => {
     expect(frame.name).toBe('');
   });
 });
+
+describe('capturer with the browser own picture', () => {
+  const real = { png: 'REAL', height: 5000, capped: false };
+
+  it('takes the picture from the browser for a plain page', async () => {
+    vi.useFakeTimers();
+    const frame = stage();
+    const native = vi.fn(async () => real);
+
+    const done = capturer(BASE, () => [], native)(job());
+    await pause();
+    const snap = await done;
+
+    expect(native).toHaveBeenCalledWith({ url: frame.src, width: 1440, height: 900, scale: 0.5, maxHeight: 15000, messages: [] });
+    expect(snap).toMatchObject({ url: 'data:image/png;base64,REAL', height: 5000, capped: false, hits: 1 });
+  });
+
+  it('sends the appearance along', async () => {
+    vi.useFakeTimers();
+    stage();
+    const native = vi.fn(async () => real);
+
+    const done = capturer(BASE, () => [{ type: 'dark' }], native)(job());
+    await pause();
+    await done;
+
+    expect(native).toHaveBeenCalledWith(expect.objectContaining({ messages: [{ type: 'dark' }] }));
+  });
+
+  it('keeps the drawn picture for a forced state', async () => {
+    vi.useFakeTimers();
+    stage();
+    const native = vi.fn(async () => real);
+
+    const done = capturer(BASE, () => [], native)(job({ state: { way: StateWay.Force, kind: 'loading' } }));
+    await pause();
+    const snap = await done;
+
+    expect(native).not.toHaveBeenCalled();
+    expect(snap?.url).toBe('data:p');
+  });
+
+  it('keeps the drawn picture when the browser gives none', async () => {
+    vi.useFakeTimers();
+    stage();
+
+    const done = capturer(BASE, () => [], async () => null)(job());
+    await pause();
+
+    expect((await done)?.url).toBe('data:p');
+  });
+});

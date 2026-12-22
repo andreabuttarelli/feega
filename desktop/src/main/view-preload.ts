@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('feegaDesktop', {
   clear: (chat: string) => void ipcRenderer.invoke(Channel.AlertClear, chat),
   report: (summary: ReportSummary) => void ipcRenderer.invoke(Channel.Report, summary),
   capturePage: (ask: { url: string; width: number; height: number; scale: number }): Promise<string | null> => ipcRenderer.invoke(Channel.CapturePage, ask),
+  snapPage: (ask: { url: string; width: number; height: number; scale: number; maxHeight: number; messages: object[] }): Promise<{ png: string; height: number; capped: boolean } | null> => ipcRenderer.invoke(Channel.CapturePageSnap, ask),
   openSettings: () => void ipcRenderer.send(Channel.OpenSettings),
   views: (state: { tabs: { id: string; title: string; closable: boolean }[]; active: string }) => void ipcRenderer.send(Channel.Views, state),
   immersive: (on: boolean) => void ipcRenderer.send(Channel.Immersive, on),

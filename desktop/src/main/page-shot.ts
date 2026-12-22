@@ -18,6 +18,28 @@ const SETTLED = `(async () => {
   await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 })()`;
 
+const MAX_SNAP_EDGE_PX = 15_000;
+const SNAP_BEYOND_VIEWPORT = true;
+
+export type PageSnapAsk = { url: string; width: number; height: number; scale: number; maxHeight: number; messages: object[] };
+export type PageSnap = { png: string; height: number; capped: boolean };
+
+const loopbackUrl = (raw: unknown): string | null => {
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  try {
+    const url = new URL(raw);
+
+    return url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname) ? url.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+const DRESS_SETTLE_MS = 300;
+const dressed = (messages: object[]) => `(async () => { ${JSON.stringify(messages)}.forEach((m) => window.postMessage(m, '*')); await new Promise((done) => setTimeout(done, ${DRESS_SETTLE_MS})); })()`;
+
 const whole = (value: unknown, max: number): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= max;
 
 export function pageShotAskOf(raw: unknown): PageShotAsk | null {
@@ -46,6 +68,40 @@ export async function pageShot({ url, width, height, scale }: PageShotAsk): Prom
     const shot = await contents.debugger.sendCommand('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 }, captureBeyondViewport: false });
 
     return typeof shot?.data === 'string' ? shot.data : null;
+  } catch {
+    return null;
+  } finally {
+    window.destroy();
+  }
+}
+
+export function pageSnapAskOf(raw: unknown): PageSnapAsk | null {
+  const ask = raw as Partial<PageSnapAsk> | null;
+  const url = loopbackUrl(ask?.url);
+  const fraction = typeof ask?.scale === 'number' && ask.scale > 0 && ask.scale <= 1;
+  if (!url || !fraction || !whole(ask?.width, MAX_EDGE_PX) || !whole(ask?.height, MAX_EDGE_PX) || !whole(ask?.maxHeight, MAX_SNAP_EDGE_PX)) {
+    return null;
+  }
+
+  const messages = Array.isArray(ask?.messages) ? ask.messages.filter((m) => typeof m === 'object' && m !== null) : [];
+
+  return { url, width: ask!.width!, height: ask!.height!, scale: ask!.scale!, maxHeight: ask!.maxHeight!, messages };
+}
+
+export async function pageSnap({ url, width, height, scale, maxHeight, messages }: PageSnapAsk): Promise<PageSnap | null> {
+  const window = new BrowserWindow({ show: false, width, height, useContentSize: true, frame: false, transparent: true, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  try {
+    await window.loadURL(url);
+    const contents = window.webContents;
+    contents.debugger.attach(CDP_VERSION);
+    await contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await contents.executeJavaScript(SETTLED);
+    messages.length > 0 && (await contents.executeJavaScript(dressed(messages)));
+    const whole = await contents.executeJavaScript('document.documentElement.scrollHeight');
+    const shown = Math.min(Math.max(whole, height), maxHeight);
+    const shot = await contents.debugger.sendCommand('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height: shown, scale }, captureBeyondViewport: SNAP_BEYOND_VIEWPORT });
+
+    return typeof shot?.data === 'string' ? { png: shot.data, height: shown, capped: whole > shown } : null;
   } catch {
     return null;
   } finally {
