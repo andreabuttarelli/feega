@@ -4,7 +4,7 @@
   import { BarAction, savedViewOf } from '$lib/cloud/client/saved-view';
   import type { SavedSummary } from '$lib/cloud/saved-summary';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
-  import { Action, Phase, backoffMs, bootOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
+  import { Action, Phase, backoffMs, bootOf, branchOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
@@ -42,7 +42,7 @@
   }
   const waitMs = $derived(Math.max(0, retryAt - now));
   const boot = $derived(bootOf(view, waitMs));
-  const creditsNotice = $derived(creditsNoticeOf({ state: status.state, creditsOutUntilMs: status.creditsOutUntilMs ?? null, nowMs: now }));
+  const creditsNotice = $derived(creditsNoticeOf({ state: status.state, creditsOutUntilMs: status.creditsOutUntilMs ?? null, nowMs: now, savedBranch: branchOf(status.saved?.linkUrl) }));
   const toast = $derived(view.phase === Phase.Warning ? view : null);
   const EDITOR_LOADER = 'opening the editor';
 

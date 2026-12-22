@@ -92,9 +92,22 @@ export enum CreditsLevel {
   Out = 'out'
 }
 
-export type CreditsLine = { text: string; buy: boolean; level: CreditsLevel };
+export type CreditsLine = { text: string; buy: boolean; level: CreditsLevel; notice?: string };
 
-export function creditsLineOf(credits: AiCredits | null): CreditsLine {
+const clockOf = (untilMs: number, nowMs: number): string => {
+  const day = (ms: number) => new Date(ms).toDateString();
+  const hour = new Date(untilMs).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+  return day(untilMs) === day(nowMs) ? hour : `tomorrow at ${hour}`;
+};
+
+const machinesNoticeOf = (credits: AiCredits, nowMs: number): { notice?: string } => {
+  const until = credits.machinesStopAt ? Date.parse(credits.machinesStopAt) : Number.NaN;
+
+  return Number.isNaN(until) ? {} : { notice: `Your credits are out. Your machines stay on until ${clockOf(until, nowMs)}, then sleep once your work is safe.` };
+};
+
+export function creditsLineOf(credits: AiCredits | null, nowMs: number = Date.now()): CreditsLine {
   if (!credits) {
     return { text: 'Sign in to use Feega credits', buy: false, level: CreditsLevel.Unknown };
   }
@@ -102,7 +115,7 @@ export function creditsLineOf(credits: AiCredits | null): CreditsLine {
   const month = credits.monthly ? `, ${credits.monthly.toLocaleString('en-US')} this month` : '';
   const text = `${credits.balance.toLocaleString('en-US')} credits${month}`;
   if (credits.balance <= 0) {
-    return { text, buy: true, level: CreditsLevel.Out };
+    return { text, buy: true, level: CreditsLevel.Out, ...machinesNoticeOf(credits, nowMs) };
   }
 
   return credits.balance <= LOW_CREDITS ? { text, buy: true, level: CreditsLevel.Low } : { text, buy: false, level: CreditsLevel.Plenty };

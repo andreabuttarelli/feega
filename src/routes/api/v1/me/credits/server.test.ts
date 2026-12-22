@@ -29,6 +29,31 @@ beforeEach(() => {
 
 const buckets = (monthly: number, extra: number, endsAt: string | null = null) => ({ data: [{ monthly, extra, monthly_ends_at: endsAt }], error: null });
 
+describe('GET /api/v1/me/credits, when machines wait for the credits', () => {
+  const withMachines = (rows: unknown[]) => {
+    const chain: Record<string, unknown> = {};
+    for (const name of ['select', 'eq', 'is', 'not']) {
+      chain[name] = () => chain;
+    }
+    chain.then = (resolve: (value: unknown) => void) => resolve({ data: rows, error: null });
+    vi.mocked(openOrg).mockResolvedValue({ call: { supabase: { rpc, from: () => chain }, user: { id: 'user-1' }, orgId: 'org-1', apiKey: undefined } } as never);
+  };
+
+  it('says until when they stay on, so the editor can tell the person', async () => {
+    rpc.mockResolvedValue(buckets(0, 0));
+    withMachines([{ credits_out_at: '2026-12-23T14:30:00.000Z' }]);
+
+    expect((await (await call()).json()).machinesStopAt).toBe('2026-12-23T15:30:00.000Z');
+  });
+
+  it('says nothing about it when none waits', async () => {
+    rpc.mockResolvedValue(buckets(0, 100));
+    withMachines([]);
+
+    expect('machinesStopAt' in (await (await call()).json())).toBe(false);
+  });
+});
+
 describe('GET /api/v1/me/credits', () => {
   it('returns the balance of the caller org with the packs and the buy page', async () => {
     rpc.mockResolvedValue(buckets(0, 420));

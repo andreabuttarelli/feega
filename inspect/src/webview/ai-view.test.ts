@@ -37,6 +37,20 @@ describe('the Feega credits line', () => {
   });
 });
 
+describe('what the editor says about machines when the credits run out', () => {
+  const credits = { balance: 0, buyUrl: 'https://oh.test/app/settings/billing', enabled: true };
+
+  it('says until when they stay on, in the person\'s own time', () => {
+    const line = creditsLineOf({ ...credits, machinesStopAt: '2026-12-23T15:30:00.000Z' }, Date.parse('2026-12-23T15:00:00.000Z'));
+
+    expect(line.notice).toMatch(/^Your credits are out\. Your machines stay on until (tomorrow at )?\d{2}:\d{2}, then sleep once your work is safe\.$/);
+  });
+
+  it('says nothing about machines when none waits', () => {
+    expect(creditsLineOf(credits).notice).toBeUndefined();
+  });
+});
+
 describe('what the editor offers when the credits run out', () => {
   const base = { balance: 0, buyUrl: 'https://oh.test/app/settings/billing#top-up', planUrl: 'https://oh.test/app/settings/billing#ai-credits-plan', enabled: true };
 
