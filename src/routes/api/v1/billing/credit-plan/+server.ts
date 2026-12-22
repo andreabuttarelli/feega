@@ -4,6 +4,7 @@ import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { storePlanActive } from '$lib/server/ai-credits/store-plan';
 import { AddOnKind } from '$lib/credit-plans';
 import { mayBill } from '$lib/server/org-billing';
+import { MACHINE_HOUR_CREDITS, SMALL_EDIT_CREDITS_ABOUT } from '$lib/machine-rates';
 import type { RequestHandler } from './$types';
 
 const HTTP_BAD_REQUEST = 400;
@@ -34,5 +35,5 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const [web, store, canBuy] = await Promise.all([addOnStore(db).ofOrg(orgId, AddOnKind.AiCredits), storePlanActive(db, orgId), mayBill(db, orgId, user.id)]);
   const managedOn = web ? ManagedOn.Web : store ? ManagedOn.Store : null;
 
-  return json({ data: { orgId, canBuy, managedOn } });
+  return json({ data: { orgId, canBuy, managedOn, costs: { machineHourCredits: MACHINE_HOUR_CREDITS, smallEditCredits: SMALL_EDIT_CREDITS_ABOUT } } });
 };

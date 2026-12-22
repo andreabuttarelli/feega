@@ -5,7 +5,11 @@ export enum ManagedOn {
   Store = 'store'
 }
 
-export type CreditPlan = { orgId: string; canBuy: boolean; managedOn: ManagedOn | null };
+export type CreditCosts = { machineHourCredits: number; smallEditCredits: number };
+
+export type CreditPlan = { orgId: string; canBuy: boolean; managedOn: ManagedOn | null; costs?: CreditCosts };
+
+export const costLine = (costs: CreditCosts): string => `A running machine uses ${costs.machineHourCredits} credits an hour. A small edit uses about ${costs.smallEditCredits}.`;
 
 export async function fetchCreditPlan(api: Api, orgId: string): Promise<CreditPlan | null> {
   try {

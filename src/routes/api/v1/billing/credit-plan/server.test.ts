@@ -27,7 +27,7 @@ beforeEach(() => {
 
 describe('GET /api/v1/billing/credit-plan', () => {
   it('lets a team with no plan buy', async () => {
-    expect(await call()).toEqual({ orgId: 'org-1', canBuy: true, managedOn: null });
+    expect(await call()).toEqual({ orgId: 'org-1', canBuy: true, managedOn: null, costs: { machineHourCredits: 20, smallEditCredits: 2.5 } });
   });
 
   it('says a web plan is managed on the web', async () => {

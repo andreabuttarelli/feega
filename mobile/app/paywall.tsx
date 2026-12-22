@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { LEGAL } from '../src/legal';
 import { useBilling } from '../src/purchases/billing';
+import { costLine } from '../src/purchases/credit-plan';
 import { PaywallView } from '../src/purchases/paywall';
 import { color, face, radius, space } from '../src/theme';
 import { Column } from '../src/layout';
@@ -31,7 +32,7 @@ const NOTES: Partial<Record<PaywallView, string>> = {
 const labelOf = (item: PurchasesPackage) => CREDITS_OF_PACKAGE[item.identifier] ?? { name: item.product.title, credits: '' };
 
 function Paywall() {
-  const { view, packages, busy, note, buy, restore } = useBilling();
+  const { view, plan, packages, busy, note, buy, restore } = useBilling();
   const [chosen, setChosen] = useState<string | null>(null);
   const selling = view === PaywallView.Sell;
   const selected = packages.find((item) => item.identifier === chosen) ?? packages[1] ?? packages[0];
@@ -58,6 +59,7 @@ function Paywall() {
             );
           })}
           <Button label={busy ? 'One moment' : 'Subscribe'} look={ButtonLook.Primary} disabled={busy || !selected} onPress={() => selected && void buy(selected)} />
+          {plan?.costs ? <Text style={styles.fine}>{costLine(plan.costs)}</Text> : null}
           <Text style={styles.fine}>Payment is charged to your Apple account. The plan renews every month until you cancel it in your Apple subscriptions. Credits do not carry over to the next month.</Text>
         </View>
       ) : null}
