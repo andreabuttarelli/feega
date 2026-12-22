@@ -58,6 +58,7 @@ function setup(installed: string[] = ['/bin/opencode'], confirmed = true, flags:
     account: memoryAccountStore(),
     onboarding: memoryOnboardingStore(),
     chatImagesDir: imagesDir,
+    awakeHolder: { hold: () => () => undefined },
     ai: { env: () => env, open, adapters, home: mkdtempSync(join(tmpdir(), 'session-ai-home-')) }
   } as unknown as Platform;
   const session = inspectSession(platform, dir);
