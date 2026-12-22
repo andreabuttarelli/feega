@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -55,6 +55,20 @@ try {
     await sleep(POLL_MS);
   }
   console.log(JSON.stringify({ boxesShownMs: firstSeconds.shown, filledMs: firstSeconds.filled || 'never', picturesMs }));
+if (process.env.EDIT) {
+    const imageOf = () => page!.evaluate(() => [...document.querySelectorAll('[data-testid=pages-canvas] [data-testid=canvas-frame] img')].map((img) => (img as HTMLImageElement).src.length).join(','));
+    const before = await imageOf();
+    appendFileSync(process.env.EDIT, '\n<!-- edit -->\n');
+    let changedMs: number | string = 'never';
+    const started = Date.now();
+    while (Date.now() - started < 40_000 && changedMs === 'never') {
+      (await imageOf()) !== before && (changedMs = Date.now() - started);
+      await sleep(POLL_MS);
+    }
+    await sleep(2000);
+    console.log(JSON.stringify({ afterEditPictureChangedMs: changedMs }));
+    process.env.SHOT && (await page!.screenshot({ path: process.env.SHOT }));
+  }
 } finally {
   await app.close().catch(() => undefined);
   rmSync(WORK, { recursive: true, force: true });
