@@ -66,6 +66,13 @@ export function signalStore(db: Db): SignalStore {
   };
 }
 
+async function subscriptionEndsAt(db: Db, orgId: string): Promise<Date | null> {
+  const { data } = await client(db).from('billing_subscriptions').select('period_end').eq('org_id', orgId).maybeSingle();
+  const end = (data as { period_end: string | null } | null)?.period_end;
+
+  return end ? new Date(end) : null;
+}
+
 async function paidEditors(db: Db, orgId: string): Promise<number> {
   const { data } = await client(db).from('orgs').select('seats_paid').eq('id', orgId).maybeSingle();
 
@@ -90,7 +97,7 @@ export function signalEffects(db: Db, url: URL, grant: MonthlyGrant | null = nul
       captureForOrg(row.org_id, ProductEvent.RevenueRecognized, { amount: row.amount, currency: row.currency ?? '', plan: null, invoice_id: row.ref });
 
       if (grant) {
-        await grantProCredits(grant, { orgId: row.org_id, invoiceId: row.ref, editors: await paidEditors(db, row.org_id), nowMs: Date.now() });
+        await grantProCredits(grant, { orgId: row.org_id, invoiceId: row.ref, editors: await paidEditors(db, row.org_id), nowMs: Date.now(), subscriptionEndsAt: await subscriptionEndsAt(db, row.org_id) });
       }
     }
   };

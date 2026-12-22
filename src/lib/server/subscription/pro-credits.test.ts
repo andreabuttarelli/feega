@@ -6,15 +6,25 @@ const DAY = 86_400_000;
 
 describe('the credits Pro includes', () => {
   it('gives 300 credits for each editor, keyed by the invoice', () => {
-    const grant = proGrantOf({ invoiceId: 'in_1', editors: 4, nowMs: NOW })!;
+    const grant = proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 4, nowMs: NOW, subscriptionEndsAt: new Date(NOW + 20 * DAY) })!;
 
     expect(PRO_CREDITS_PER_EDITOR).toBe(300);
-    expect(grant).toMatchObject({ credits: 1200, key: 'pro:in_1' });
-    expect(grant.periodEnd.getTime() - NOW).toBeGreaterThanOrEqual(28 * DAY);
+    expect(grant).toMatchObject({ credits: 1200, key: 'pro:in_1', periodKey: `pro:o:${new Date(NOW + 20 * DAY).getTime()}` });
+    expect(grant.periodEnd.getTime()).toBe(NOW + 20 * DAY);
   });
 
   it('gives nothing to a team without editors', () => {
-    expect(proGrantOf({ invoiceId: 'in_1', editors: 0, nowMs: NOW })).toBeNull();
+    expect(proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 0, nowMs: NOW, subscriptionEndsAt: null })).toBeNull();
+  });
+
+  it('falls back to the calendar month of the invoice when the subscription end is unknown', () => {
+    expect(proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 1, nowMs: NOW, subscriptionEndsAt: null })!.periodKey).toBe('pro:o:2026-12');
+  });
+
+  it('caps the credits at a month when the subscription runs for a year', () => {
+    const grant = proGrantOf({ orgId: 'o', invoiceId: 'in_1', editors: 1, nowMs: NOW, subscriptionEndsAt: new Date(NOW + 300 * DAY) })!;
+
+    expect(grant.periodEnd.getTime() - NOW).toBeLessThanOrEqual(31 * DAY);
   });
 
   it('grants through the monthly ledger so a doubled invoice grants once', async () => {
@@ -26,7 +36,7 @@ describe('the credits Pro includes', () => {
       return fresh;
     };
 
-    expect(await grantProCredits(grant, { orgId: 'o', invoiceId: 'in_1', editors: 2, nowMs: NOW })).toBe(true);
-    expect(await grantProCredits(grant, { orgId: 'o', invoiceId: 'in_1', editors: 2, nowMs: NOW })).toBe(false);
+    expect(await grantProCredits(grant, { orgId: 'o', invoiceId: 'in_1', editors: 2, nowMs: NOW, subscriptionEndsAt: null })).toBe(true);
+    expect(await grantProCredits(grant, { orgId: 'o', invoiceId: 'in_1', editors: 2, nowMs: NOW, subscriptionEndsAt: null })).toBe(false);
   });
 });

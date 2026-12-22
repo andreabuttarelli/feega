@@ -2491,3 +2491,6 @@ compare la pagina col testid dell'editor.
 
 ## A Svelte component declares an enum and the whole page fails to compile
 **Signal:** the page shows the Vite error overlay "TypeScript language features like enums are not natively supported"; unit tests stay green because they never compile the component. **Cause:** `enum` written inside a `.svelte` script (CmsSite `Problem`, ConfirmNotice `Phase`). **Move:** an enum lives in a `.ts` file next to the component and is imported. Open the view once in a browser before merging UI.
+
+## Credits granted per invoice add up inside one billing period
+**Signal:** a team adds a seat mid-month and the monthly bucket shows 1,500 instead of 900; an upgrade from 2,000 to 5,000 shows more than 5,000. **Cause:** `grant_monthly_credits` keyed each grant by invoice, and grants only expire, never replace each other. **Move:** key by billing period (`period_key`): each invoice grants owed minus what the period already holds, never below zero. Test through the real SQL with PGlite (`period-credits-sql.test.ts`).

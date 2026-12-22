@@ -3,10 +3,10 @@ import { openLedgerDb } from '$lib/server/ai-credits/ledger-db.fixture';
 import { grantProCredits, PRO_CREDITS_PER_EDITOR } from './pro-credits';
 
 const ORG = 'unused-by-the-fixture';
-const NOW_MS = Date.parse('2026-12-01T00:00:00.000Z');
+const SUBSCRIPTION_ENDS = new Date(Date.now() + 20 * 86_400_000);
 
 async function grantsOn(ledger: Awaited<ReturnType<typeof openLedgerDb>>, invoiceId: string, editors: number) {
-  return grantProCredits((_orgId, credits, key, periodEnd) => ledger.grantMonth(credits, key, `${periodEnd.getTime() - Date.now()} milliseconds`), { orgId: ORG, invoiceId, editors, nowMs: NOW_MS });
+  return grantProCredits((_orgId, credits, key, periodEnd, periodKey) => ledger.grantPeriod(credits, key, periodKey ?? '', `${periodEnd.getTime() - Date.now()} milliseconds`), { orgId: ORG, invoiceId, editors, nowMs: Date.now(), subscriptionEndsAt: SUBSCRIPTION_ENDS });
 }
 
 describe('Pro credits through the real ledger functions', () => {
@@ -25,6 +25,15 @@ describe('Pro credits through the real ledger functions', () => {
     expect(await grantsOn(ledger, 'in_1', 2)).toBe(false);
 
     expect(await ledger.buckets()).toMatchObject({ monthly: 2 * PRO_CREDITS_PER_EDITOR });
+  });
+
+  it('grants only the seat added mid-month, on its own invoice', async () => {
+    const ledger = await openLedgerDb();
+    await grantsOn(ledger, 'in_1', 2);
+
+    expect(await grantsOn(ledger, 'in_2', 3)).toBe(true);
+
+    expect(await ledger.buckets()).toMatchObject({ monthly: 3 * PRO_CREDITS_PER_EDITOR });
   });
 
   it('leaves a pack alone', async () => {
