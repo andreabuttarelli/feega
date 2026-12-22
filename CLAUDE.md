@@ -173,6 +173,15 @@ npm run test:all    # every test, by hand
 npm run check:touched  # tests and types of what you changed, before a merge to dev
 ```
 
+## When a test is worth writing (a rule, not a habit)
+
+Almost no unit tests. A test is written only for:
+
+- core logic: the parser, the source writer, a protocol, money, permissions, data loss, a security boundary, a per-framework adapter
+- a real fault: the test that reproduces it, written before the fix
+
+Never for copy, labels, class names, colours, markup, icons, layout constants, snapshots or "renders without crashing". Never for a table compared with itself, a getter, or a trivial helper whose break shows at once. Never a mock that tests a mock. Two tests of one rule at two levels: keep the higher one, which uses the real pieces. Flaky and timing-dependent: replace with a steadier test or delete.
+
 Deploys do not run migrations: `node scripts/schema-drift-check.mjs` compares the schema and the
 code (read-only). Run it after every migration and before changes that touch the database.
 
