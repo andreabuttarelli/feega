@@ -1,6 +1,6 @@
 export type TraceEvent = { ph: string; name: string; pid: number; tid: number; ts: number; dur?: number; tdur?: number; args?: Record<string, any> };
 
-export const TRACE_CATEGORIES = ['-*', 'devtools.timeline', 'blink.user_timing', 'toplevel', 'cc', 'benchmark', 'viz', 'gpu'];
+export const TRACE_CATEGORIES = ['-*', 'devtools.timeline', 'blink.user_timing', 'toplevel', 'viz', 'gpu'];
 export const FRAME_BUDGET_MS = 8.3;
 export const MAIN_BUDGET_MS = 4;
 export const START = 'gesture-start';
@@ -10,7 +10,8 @@ export const STEP = 'camera-step';
 const TASK = 'ThreadControllerImpl::RunTask';
 const POOL_TASK = 'ThreadPool_RunTask';
 const VSYNC = 'ExternalBeginFrameSourceMac::OnDisplayLinkCallback';
-const SWAP = 'Display::DrawAndSwap';
+const SWAP = 'SkiaOutputSurfaceImplOnGpu::SwapBuffers';
+const NOTHING_NEW = 'Draw skipped.';
 const WORST = 3;
 const FREEZE_MS = 50;
 const STILL_STEPS = 2;
@@ -40,7 +41,7 @@ function placesOf(events: TraceEvent[]) {
 }
 
 function framesOf(during: TraceEvent[]) {
-  const swaps = during.filter((e) => e.name === SWAP).map((e) => e.ts).sort((a, b) => a - b);
+  const swaps = during.filter((e) => e.name === SWAP || e.name === NOTHING_NEW).map((e) => e.ts + (e.dur ?? 0)).sort((a, b) => a - b);
   const steps = during.filter((e) => e.name === STEP).map((e) => e.ts).sort((a, b) => a - b);
   const vsyncs = during.filter((e) => e.name === VSYNC).map((e) => e.ts).sort((a, b) => a - b);
   const before = (list: number[], at: number) => {

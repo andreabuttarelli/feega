@@ -5,6 +5,7 @@ import { NOT_FOUND_ROUTE } from './page-states';
 import { pageUrlOf } from './app-address';
 import { StateWay, type Snap, type SnapJob } from './canvas-snaps';
 import { Context, urlIn } from './flow-context';
+import { calm } from './calm';
 
 export const THUMB_WIDTH = 720;
 export const MAX_SNAP_HEIGHT = 15000;
@@ -73,6 +74,7 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
     dress();
     await pause(DRESS_SETTLE_MS);
   }
+  await calm.rest();
   const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
   const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths });
   if ('reason' in shot) {
@@ -118,6 +120,7 @@ export function capturer(base: string, appearance: Appearance = () => []) {
 }
 
 export async function liveSnap(frame: HTMLIFrameElement, job: SnapJob): Promise<Snap | null> {
+  await calm.rest();
   const shot = await fullShotOf(frame, { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT, sources: job.sources, paths: job.paths });
 
   return 'reason' in shot ? null : shot.snap;

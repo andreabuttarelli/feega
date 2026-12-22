@@ -409,7 +409,7 @@ import { canvasSurface } from './canvas-surface';
   import { BadgeVisibility, Origin as ProblemOrigin, SOURCES, onPage, buttonProblems, checkProblems, driftIgnoredProblems, driftProblems, ignoredEntry, splitIgnored, selectorsOf, copyProblems, designProblems, flagsOf, personaProblems, problemPins, problemsAt, worstFirst, type Problem, type ProblemPin, type Resolved } from './problem-pins';
   import { designFixPrompt } from './design-fix';
   import { ProblemAction } from './problem-actions';
-  import { MANY, everyMatch, narrowTo, resolveKey, type Candidate } from './selector-match';
+  import { everyMatch, narrowTo, resolveKey, selectorReads } from './selector-match';
   import { copyFindings, copyFixPrompt, type CopyFinding } from './copy-checks';
   import { keepSame, sameContent } from './keep-same';
   import { AuditScope, AuditState, type DesignFinding, type DesignScore } from '../host/design-audit/design-audit';
@@ -2555,19 +2555,7 @@ import { canvasSurface } from './canvas-surface';
     problem.issue && askAgentToFix(fixPrompt(hubProblems ?? { route: shownRoute, path: shownRoute, issues: [problem.issue], count: 1, worst: problem.issue.severity, checked: true, changed: false }, hubPage?.file ?? null, problem.issue));
   }
 
-  async function matchesOf(selector: string): Promise<Candidate[]> {
-    const found: Candidate[] = [];
-    for (let index = 0; index <= MANY; index++) {
-      await calm.rest();
-      const hit = await bridge.find(selector, index);
-      if (!hit) {
-        break;
-      }
-      found.push({ source: sourceText(hit.source), text: hit.inner ?? hit.rendered ?? '', colour: hit.styles.color ?? '' });
-    }
-
-    return found;
-  }
+  const matchesOf = selectorReads({ find: (selector, index) => bridge.find(selector, index), rest: calm.rest });
 
   async function sourcesOf(selectors: string[]): Promise<Record<string, string>> {
     const found = await Promise.all(selectors.map(async (selector) => [selector, (await matchesOf(selector))[0]?.source] as const));

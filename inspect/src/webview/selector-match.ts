@@ -1,3 +1,6 @@
+import { sourceText } from './page-bridge';
+import type { Pick } from '../messages';
+
 export type Candidate = { source: string; text: string; colour: string };
 
 export const MANY = 8;
@@ -12,6 +15,22 @@ const hexOf = (rgb: string): string | null => {
   const found = rgb.match(RGB);
 
   return found ? found.slice(1, 4).map((part) => Number(part).toString(16).padStart(2, '0')).join('') : null;
+};
+
+type Reads = { find: (selector: string, index: number) => Promise<Pick | null>; rest: () => Promise<void> };
+
+export const selectorReads = ({ find, rest }: Reads) => async (selector: string): Promise<Candidate[]> => {
+  const found: Candidate[] = [];
+  for (let index = 0; index <= MANY; index++) {
+    await rest();
+    const hit = await find(selector, index);
+    if (!hit) {
+      break;
+    }
+    found.push({ source: sourceText(hit.source), text: hit.inner ?? hit.rendered ?? '', colour: hit.styles.color ?? '' });
+  }
+
+  return found;
 };
 
 const unique = (candidates: Candidate[]): string[] => [...new Set(candidates.map((one) => one.source))];

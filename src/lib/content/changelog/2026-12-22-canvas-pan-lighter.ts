@@ -2,8 +2,8 @@ import type { ChangelogEntry } from './index';
 
 const entry: ChangelogEntry = {
   date: '2026-12-22',
-  title: 'Lighter canvas panning',
-  items: ['Panning a board while its pages still load costs less work per frame']
+  title: 'A smoother canvas',
+  items: ['Page checks and pictures wait while you pan or zoom, so the canvas stops less']
 };
 
 export default entry;

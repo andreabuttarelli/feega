@@ -328,6 +328,7 @@
       return queue;
     }
     queue = queue.then(async () => {
+      await calm.rest();
       const el = frameEls[key];
       const now = shotNow(key);
       const png = el ? await shotOf(el, now?.scale) : null;
