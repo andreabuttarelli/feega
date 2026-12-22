@@ -123,7 +123,7 @@ All values are fixed lists or short identifiers, never free text.
 | `launched_by` | What started Feega: an orchestrator (`orca`, `conductor`), an agent (`claude_code`, `cursor`, `codex`, `gemini`), a terminal or editor (`warp`, `zed`, `jetbrains`, `vscode`) or `terminal`. Read from the presence of the tool's environment variables, never their values. Setting `FEEGA_SOURCE` to one of these names overrides the detection. |
 | `lines_added`, `lines_removed`, `files_count`, `diff_count`, `message_count`, `tool_count`, `prop_count` | Numbers only. |
 
-Where it goes: the Feega server, which stores the events in a Supabase database. The [privacy policy](https://www.feega.app/privacy) covers the legal basis and your rights.
+Where it goes: the Feega server, which stores the events in a Supabase database. Statistics older than 24 months are deleted automatically. The [privacy policy](https://www.feega.app/privacy) covers the legal basis and your rights.
 
 Events are batched, sent every few minutes and when the session ends. A failed send is retried with
 the next batch and never slows the editor.

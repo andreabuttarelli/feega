@@ -39,6 +39,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/v1/telemetry/retention",
+      "schedule": "23 3 * * *"
+    },
+    {
       "path": "/api/v1/hosts/reap",
       "schedule": "43 3 * * *"
     },
