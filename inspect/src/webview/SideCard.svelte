@@ -1,13 +1,43 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
   import type { Snippet } from 'svelte';
+  import { placeInParent, type ParentSpot } from './float-card';
+
+  const CARD_WIDTH_PX = 320;
+  const CARD_TOP_PX = 48;
 
   type Props = { title: string; testid: string; onclose: () => void; children: Snippet };
 
   let { title, testid, onclose, children }: Props = $props();
+
+  let spot = $state<ParentSpot | null>(null);
+
+  function inWindow(node: HTMLElement) {
+    const parent = node.offsetParent ?? node.parentElement;
+    const place = () => {
+      if (!parent) {
+        return;
+      }
+      const { x, y, width, height } = parent.getBoundingClientRect();
+      spot = placeInParent({ parent: { x, y, width, height }, card: { width: CARD_WIDTH_PX, height: node.scrollHeight }, view: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }, top: CARD_TOP_PX });
+    };
+    const observer = new ResizeObserver(place);
+    if (parent) {
+      observer.observe(parent);
+    }
+    window.addEventListener('resize', place);
+    place();
+
+    return {
+      destroy() {
+        observer.disconnect();
+        window.removeEventListener('resize', place);
+      }
+    };
+  }
 </script>
 
-<aside class="card" data-testid={testid} aria-label={title}>
+<aside class="card" data-testid={testid} aria-label={title} use:inWindow style:left={spot ? `${spot.left}px` : null} style:top={spot ? `${spot.top}px` : null} style:max-width={spot ? `${spot.maxWidth}px` : null} style:max-height={spot ? `${spot.maxHeight}px` : null}>
   <header>
     <h2>{title}</h2>
     <button type="button" aria-label="Close" title="Close (Esc)" data-testid="side-card-close" onclick={onclose}><X size={14} /></button>
@@ -20,9 +50,10 @@
     position: absolute;
     z-index: 32;
     top: 48px;
-    left: max(0px, min(calc(100% - 50px), calc(100vw - 368px)));
+    right: 8px;
+    box-sizing: border-box;
     width: 320px;
-    max-width: calc(100vw - 56px);
+    max-width: calc(100vw - 16px);
     max-height: calc(100vh - 64px);
     transform-origin: top left;
     animation: pop 120ms ease-out both;

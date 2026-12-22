@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_GAP_PX, CARD_MARGIN_PX, CardSide, anchorOf, isVisible, placeCard } from './float-card';
+import { CARD_GAP_PX, CARD_MARGIN_PX, CardSide, anchorOf, isVisible, placeCard, placeInParent } from './float-card';
 
 const VIEW = { x: 0, y: 0, width: 1000, height: 800 };
 const CARD = { width: 230, height: 200 };
@@ -114,5 +114,37 @@ describe('isVisible', () => {
     expect(isVisible(dot(100, -40), VIEW)).toBe(false);
     expect(isVisible(dot(100, 900), VIEW)).toBe(false);
     expect(isVisible(dot(1100, 100), VIEW)).toBe(false);
+  });
+});
+
+describe('placeInParent', () => {
+  const parentAt = (x: number, width: number) => ({ x, y: 0, width, height: 800 });
+  const BOX = { width: 320, height: 300 };
+
+  it('stays inside the window when the chat is far from the left edge', () => {
+    const parent = parentAt(260, 740);
+    const spot = placeInParent({ parent, card: BOX, view: VIEW, top: 48 });
+
+    expect(parent.x + spot.left + BOX.width).toBeLessThanOrEqual(VIEW.width - CARD_MARGIN_PX);
+    expect(parent.x + spot.left).toBeGreaterThanOrEqual(CARD_MARGIN_PX);
+  });
+
+  it('stays inside the window when the chat overflows the right edge', () => {
+    const parent = parentAt(900, 420);
+    const spot = placeInParent({ parent, card: BOX, view: VIEW, top: 48 });
+
+    expect(parent.x + spot.left + BOX.width).toBeLessThanOrEqual(VIEW.width - CARD_MARGIN_PX);
+  });
+
+  it('shrinks in a window narrower than the card', () => {
+    const spot = placeInParent({ parent: parentAt(0, 300), card: BOX, view: { ...VIEW, width: 280 }, top: 48 });
+
+    expect(spot.maxWidth).toBe(280 - 2 * CARD_MARGIN_PX);
+  });
+
+  it('scrolls inside a window shorter than the card', () => {
+    const spot = placeInParent({ parent: parentAt(0, 500), card: BOX, view: { ...VIEW, height: 200 }, top: 48 });
+
+    expect(spot.top + spot.maxHeight).toBeLessThanOrEqual(200 - CARD_MARGIN_PX);
   });
 });
