@@ -712,7 +712,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     view: () => (viewNow ? viewBlock(viewNow) : null),
     where: (dir) => [`project: ${dir}`, running ? `dev server: ${running.url}` : null].filter(Boolean).join('\n'),
     adapters: platform.ai?.adapters ?? adapters({ dir: platform.adapterDir ?? join(tmpdir(), ADAPTER_DIR), node: { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }, npm: runNpm, smoke: smokeTest, published: npmVersions, bundledCli: npmBundledCli, updates: () => platform.settings()[SettingKey.AutoUpdateAgents] !== false }),
-    post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting }))), platform.send(message)),
+    post: (message) => (message.kind === ToView.AiEvent && aiStats?.heard(message.event), message.kind === ToView.AiChats && awakeBy(TurnSource.Chats, message.chats.map(({ id, running, waiting }) => ({ id, running, waiting: waiting === true }))), platform.send(message)),
     store: { load: () => platform.stored<ChatRecord[]>(Stored.AiChats) ?? [], save: (records) => void platform.store(Stored.AiChats, records) },
     attachments: (dir, chat, files) => placeFiles({ root: dir, chat, files }),
     images: imageStore({ dir: platform.chatImagesDir ?? join(tmpdir(), CHAT_IMAGES_DIR), maxBytes: CHAT_IMAGES_MAX_BYTES }),
@@ -796,10 +796,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return refused;
   };
 
-  const post = (said: ViewMessage) => {
+  const post = async (said: ViewMessage): Promise<void> => {
     const message = named(said);
     lastServer = message.kind === ToView.Server ? message : lastServer;
-    return platform.send(message);
+    await platform.send(message);
   };
   const showServer = () => (running || !lastServer ? undefined : post(lastServer));
   const awake = systemKeeper({
@@ -830,7 +830,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const recordingPath = () => join(dictationPort.dir, `take-${Date.now()}.${recordingExtOf(dictationPort.platform)}`);
   const captureOf = machineSpawn(dictationPort, whisperPort, liveTakes, speechLocale);
   const voiceSetupNow = machineSetup(whisperPort, dictationPort, post, binding, appleWorks);
-  void binding.ready().then((installed) => installed && binding.transcribe(new Int16Array(WARM_UP_SAMPLES)));
+  void binding.ready().then((installed) => (installed ? binding.transcribe(new Int16Array(WARM_UP_SAMPLES)) : undefined));
   const voice = dictation({ readiness: voiceSetupNow.readiness, recordingPath, spawn: captureOf, transcribe, stream, post });
   const talk = talkHost({ root: () => root, audioFile: `audio.${recordingExtOf(dictationPort.platform)}`, clock: () => new Date(), spawn: captureOf, transcribe, stream, files: { ensure: (dir) => mkdir(dir, { recursive: true }), write: (path, text) => writeFile(path, text), remove: (path) => rm(path, { recursive: true, force: true }) }, post });
   const personasNow = personasHost({ root: () => root, post });
@@ -2245,7 +2245,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await browserSession.attach();
     await postSettings();
     const at = root;
-    void routesNow().then((routes) => root === at && runtime.run(routes)).catch(() => undefined);
+    void routesNow().then((routes) => (root === at ? runtime.run(routes) : undefined)).catch(() => undefined);
   }
 
   function rebind(history: History) {
@@ -3025,9 +3025,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AiQueueRemove]: (m) => ai.removeQueued(m.id, m.chat),
     [ToHost.DictateProbe]: () => void voice.probe(),
     [ToHost.VoiceAccept]: () => void voiceSetupNow.accept(),
-    [ToHost.DictateStart]: () => void voiceSetupNow.ready().then((ready) => ready && voice.start()),
+    [ToHost.DictateStart]: () => void voiceSetupNow.ready().then((ready) => (ready ? voice.start() : undefined)),
     [ToHost.DictateStop]: voice.stop,
-    [ToHost.TalkStart]: () => void voiceSetupNow.ready().then((ready) => ready && talk.start()),
+    [ToHost.TalkStart]: () => void voiceSetupNow.ready().then((ready) => (ready ? talk.start() : undefined)),
     [ToHost.TalkStop]: (m) => talk.stop(m.events),
     [ToHost.TalkCancel]: talk.cancel,
     [ToHost.AiAnswer]: (m) => (aiStats?.answered(m.id, m.optionId), ai.answer(m.id, m.optionId, m.chat)),
