@@ -10,7 +10,7 @@
   import type { AddOnView } from '$lib/server/ai-credits/addon-subscription';
   import { formatAmount, formatDay } from './billing-format';
 
-  type CreditsView = { balance: number; monthly: number; extra: number; monthlyEndsAt: string | null; currency: CreditCurrency; packs: readonly TopUp[]; plans: readonly CreditPlan[]; soon: readonly number[]; plansOpen: boolean; plan: AddOnView | null };
+  type CreditsView = { balance: number; monthly: number; extra: number; monthlyEndsAt: string | null; currency: CreditCurrency; packs: readonly TopUp[]; plans: readonly CreditPlan[]; plansOpen: boolean; plan: AddOnView | null };
 
   let { credits, canManage, editors, seatsPaid, cloudPrice, onSeePlans, onManage, loading = false }: { credits: CreditsView; canManage: boolean; editors: number; seatsPaid: number; cloudPrice: string; onSeePlans: () => void; onManage: () => void; loading?: boolean } = $props();
 

@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CreditCurrency, PLAN_CREDITS_PER_UNIT, TOP_UP_CREDITS_PER_UNIT, topUpFor, topUpsIn } from './credit-ladder';
-import { ADD_ON_PLANS, AddOnKind, Availability, LOOKUP_PREFIX, PlanChange, changeBetween, planForLookupKey, plansOf, sellable } from './credit-plans';
+import { ADD_ON_PLANS, AddOnKind, LOOKUP_PREFIX, PlanChange, changeBetween, planForLookupKey, plansOf } from './credit-plans';
 
 describe('the monthly plan table', () => {
-  it('sells AI credits at 20, 50 and 100 and Cloud compute at 25, 50 and 100', () => {
+  it('sells AI credits at 20, 50 and 100 and nothing else', () => {
     expect(plansOf(AddOnKind.AiCredits).map((plan) => plan.price)).toEqual([20, 50, 100]);
-    expect(plansOf(AddOnKind.Compute).map((plan) => plan.price)).toEqual([25, 50, 100]);
+    expect(ADD_ON_PLANS).toHaveLength(3);
   });
 
   it('gives plans 100 credits per euro and 90 per dollar, and top ups 60 and 54, so a plan always costs less per credit', () => {
@@ -24,16 +24,6 @@ describe('the monthly plan table', () => {
     expect(topUpFor(540)?.currency).toBe(CreditCurrency.Usd);
     expect(topUpFor(600)?.currency).toBe(CreditCurrency.Eur);
     expect(topUpFor(1000)).toBeUndefined();
-  });
-
-  it('puts compute on the table with no hours and no way to buy it', () => {
-    for (const plan of plansOf(AddOnKind.Compute)) {
-      expect(plan.availability).toBe(Availability.ComingSoon);
-      expect(plan).not.toHaveProperty('hours');
-      expect(plan).not.toHaveProperty('credits');
-      expect(sellable(plan)).toBe(false);
-    }
-    expect(plansOf(AddOnKind.AiCredits).every(sellable)).toBe(true);
   });
 
   it('has one lookup key per plan and currency, found again from the key', () => {

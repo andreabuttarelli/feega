@@ -1,11 +1,10 @@
-import { AddOnKind, PlanChange, changeBetween, sellable, type AddOnPlan, type CreditPlan } from '$lib/credit-plans';
+import { AddOnKind, PlanChange, changeBetween, type AddOnPlan, type CreditPlan } from '$lib/credit-plans';
 import type { Currency } from '../../../../packages/pricing/src/currency';
 import { AddOnState, addOnView, type AddOnStore, type AddOnView } from './addon-subscription';
 import { grantOf, type PlanInvoice } from './plan-invoices';
 import type { PlanLedger } from './plan-ledger';
 
 export enum PlanRefusal {
-  NotSellable = 'not_sellable',
   AlreadySubscribed = 'already_subscribed',
   NoSubscription = 'no_subscription',
   UnknownPlan = 'unknown_plan',
@@ -52,16 +51,8 @@ async function currentOf(deps: PlanDeps, orgId: string): Promise<AddOnView> {
   return view;
 }
 
-function sellableOrRefuse(plan: AddOnPlan): CreditPlan {
-  if (!sellable(plan)) {
-    throw new PlanRefused(PlanRefusal.NotSellable);
-  }
-
-  return plan;
-}
-
 export async function startPlan(deps: PlanDeps, request: Omit<CheckoutRequest, 'plan'> & { plan: AddOnPlan }): Promise<string> {
-  const plan = sellableOrRefuse(request.plan);
+  const plan = request.plan;
   if (await deps.store.ofOrg(request.orgId, KIND)) {
     throw new PlanRefused(PlanRefusal.AlreadySubscribed);
   }
@@ -108,7 +99,7 @@ const MOVES: Record<PlanChange, (deps: PlanDeps, view: AddOnView, plan: CreditPl
 };
 
 export async function changePlan(deps: PlanDeps, orgId: string, wanted: AddOnPlan): Promise<PlanChanged> {
-  const plan = sellableOrRefuse(wanted);
+  const plan = wanted;
   const view = await currentOf(deps, orgId);
   if (view.state === AddOnState.PastDue) {
     throw new PlanRefused(PlanRefusal.PaymentFailed);

@@ -10,7 +10,6 @@ export const TAX_CODE = 'txcd_10103001';
 export const ELIGIBLE_TAX_CODES = ['txcd_10000000', 'txcd_10010001', 'txcd_10101000', 'txcd_10102000', 'txcd_10102001', 'txcd_10103000', 'txcd_10103001', 'txcd_10103100', 'txcd_10103101', 'txcd_10105001', 'txcd_10105002', 'txcd_10105003', 'txcd_10105004'];
 const TAX_EXCLUSIVE = 'exclusive';
 const LIVE_FLAG = '--live';
-const COMING_SOON_FLAG = '--include-coming-soon';
 const LIVE_KEY = /^(sk|rk)_live_/;
 
 export const BANDS = [
@@ -27,27 +26,21 @@ export const CURRENCIES = ['eur', 'usd'];
 
 export const AI_SERVICE_TAX_CODE = 'txcd_10105002';
 export const CREDITS_PRODUCT_ID = 'feega_ai_credits';
-export const COMPUTE_PRODUCT_ID = 'feega_compute';
 const CREDITS_PER_UNIT = { eur: 100, usd: 90 };
 const CREDIT_PRICES = [20, 50, 100];
-const COMPUTE_PRICES = [25, 50, 100];
 
-const addOnEntry = (kind, product, price, currency) => ({
-  kind,
+const addOnEntry = (product, price, currency) => ({
   product,
   currency,
   price,
   cents: price * CENTS_PER_UNIT,
-  lookupKey: `feega_${kind}_${price}_${currency}`,
-  metadata: kind === 'credits' ? { app: APP_TAG, kind: 'ai_credits', monthly_credits: String(price * CREDITS_PER_UNIT[currency]) } : { app: APP_TAG, kind: 'compute' }
+  lookupKey: `feega_credits_${price}_${currency}`,
+  metadata: { app: APP_TAG, kind: 'ai_credits', monthly_credits: String(price * CREDITS_PER_UNIT[currency]) }
 });
 
-export const ADD_ON_CATALOG = CURRENCIES.flatMap((currency) => [
-  ...CREDIT_PRICES.map((price) => addOnEntry('credits', CREDITS_PRODUCT_ID, price, currency)),
-  ...COMPUTE_PRICES.map((price) => addOnEntry('compute', COMPUTE_PRODUCT_ID, price, currency))
-]);
+export const ADD_ON_CATALOG = CURRENCIES.flatMap((currency) => CREDIT_PRICES.map((price) => addOnEntry(CREDITS_PRODUCT_ID, price, currency)));
 
-const PRODUCT_NAMES = { [CREDITS_PRODUCT_ID]: 'Feega AI credits', [COMPUTE_PRODUCT_ID]: 'Feega Cloud compute' };
+const PRODUCT_NAMES = { [CREDITS_PRODUCT_ID]: 'Feega AI credits' };
 
 export const INTERVALS = {
   monthly: { stripe: 'month', centsOf: (perMonth) => perMonth * CENTS_PER_UNIT },
@@ -155,8 +148,8 @@ async function ensureAddOnPrice(stripe, entry) {
   return { id: price.id, created: true };
 }
 
-export async function ensureAddOnPrices(stripe, { comingSoon }) {
-  const wanted = ADD_ON_CATALOG.filter((entry) => comingSoon || entry.kind === 'credits');
+export async function ensureAddOnPrices(stripe) {
+  const wanted = ADD_ON_CATALOG;
   const results = [];
   for (const product of new Set(wanted.map((entry) => entry.product))) {
     await ensureAddOnProduct(stripe, product);
@@ -189,7 +182,7 @@ async function main() {
 
   const { default: Stripe } = await import('stripe');
   const stripe = new Stripe(key);
-  const results = [...(await ensurePrices(stripe)), ...(await ensureAddOnPrices(stripe, { comingSoon: process.argv.includes(COMING_SOON_FLAG) }))];
+  const results = [...(await ensurePrices(stripe)), ...(await ensureAddOnPrices(stripe))];
 
   console.log(`mode: ${LIVE_KEY.test(key) ? 'LIVE' : 'test'}`);
   for (const result of results) {

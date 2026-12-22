@@ -3,7 +3,7 @@ import { Currency } from '../packages/pricing/src/currency';
 import { CloudInterval } from '../packages/pricing/src/prices';
 import { EDITOR_BANDS, unitCents } from '../packages/pricing/src/bands';
 import { CATALOG, ELIGIBLE_TAX_CODES, TAX_CODE, ensurePrices, lookupKeyOf, refusal, ADD_ON_CATALOG, AI_SERVICE_TAX_CODE, ensureAddOnPrices } from './stripe-setup-prices.mjs';
-import { ADD_ON_PLANS, AddOnKind, Availability } from '../src/lib/credit-plans';
+import { ADD_ON_PLANS } from '../src/lib/credit-plans';
 
 function fakeStripe(existingKeys: string[] = [], existingProduct?: Record<string, unknown>) {
   const created: Record<string, unknown>[] = [];
@@ -171,31 +171,19 @@ describe('the add-on prices the setup script creates', () => {
   it('create monthly, tax exclusive prices on their own product, with monthly_credits and never credits', async () => {
     const stripe = fakeStripe();
 
-    await ensureAddOnPrices(stripe, { comingSoon: false });
+    await ensureAddOnPrices(stripe);
 
     const created = stripe.created as { recurring: { interval: string }; tax_behavior: string; product: string; metadata: Record<string, string>; lookup_key: string }[];
-    expect(created).toHaveLength(Object.values(Currency).length * ADD_ON_PLANS.filter((plan) => plan.kind === AddOnKind.AiCredits).length);
+    expect(created).toHaveLength(Object.values(Currency).length * ADD_ON_PLANS.length);
     expect(created.every((params) => params.recurring.interval === 'month' && params.tax_behavior === 'exclusive' && params.product === 'feega_ai_credits')).toBe(true);
     expect(created.every((params) => 'monthly_credits' in params.metadata && !('credits' in params.metadata))).toBe(true);
     expect(stripe.createdProducts[0]).toMatchObject({ id: 'feega_ai_credits', tax_code: AI_SERVICE_TAX_CODE });
   });
 
-  it('leave compute out unless asked, and then give it no credits and no hours', async () => {
-    const without = fakeStripe();
-    await ensureAddOnPrices(without, { comingSoon: false });
-    expect(without.created.some((params) => String(params.lookup_key).startsWith('feega_compute_'))).toBe(false);
-
-    const withSoon = fakeStripe();
-    await ensureAddOnPrices(withSoon, { comingSoon: true });
-    const compute = withSoon.created.filter((params) => String(params.lookup_key).startsWith('feega_compute_')) as { metadata: Record<string, string> }[];
-    expect(compute).toHaveLength(Object.values(Currency).length * ADD_ON_PLANS.filter((plan) => plan.availability === Availability.ComingSoon).length);
-    expect(compute.every((params) => !('credits' in params.metadata) && !('monthly_credits' in params.metadata) && !('hours' in params.metadata))).toBe(true);
-  });
-
   it('do not create a price that already exists', async () => {
     const stripe = fakeStripe(ADD_ON_PLANS.flatMap((plan) => [plan.lookupKeys.eur, plan.lookupKeys.usd]));
 
-    await ensureAddOnPrices(stripe, { comingSoon: true });
+    await ensureAddOnPrices(stripe);
 
     expect(stripe.created).toEqual([]);
   });

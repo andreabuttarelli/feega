@@ -21,7 +21,7 @@ const html = (data: Data, outcome = CheckoutOutcome.None) => render(BillingPage,
 describe('billing page, Feega credits', () => {
   const plans = plansOf(AddOnKind.AiCredits);
   const packs = topUpsIn(CreditCurrency.Eur);
-  const credits = { balance: 1234, monthly: 0, extra: 1234, monthlyEndsAt: null, currency: CreditCurrency.Eur, packs, plans, soon: [25, 50, 100], plansOpen: true, plan: null };
+  const credits = { balance: 1234, monthly: 0, extra: 1234, monthlyEndsAt: null, currency: CreditCurrency.Eur, packs, plans, plansOpen: true, plan: null };
   const plan = { id: 'sub_1', customerId: 'cus_1', itemId: 'si_1', plan: plans[1], pendingPlan: null, currency: Currency.Eur, state: AddOnState.Active, renewsAt: '2027-01-23T12:00:00.000Z', endsAt: null, scheduleId: null, paymentFailedAt: null };
   const subscribed = { ...credits, balance: 4384, monthly: 3150, extra: 1234, monthlyEndsAt: '2027-01-23T12:00:00.000Z', plan };
 

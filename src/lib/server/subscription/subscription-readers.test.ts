@@ -86,7 +86,6 @@ describe('a team with Pro and a credits subscription', () => {
     const row = await addOnStore(db as never).ofOrg(ORG, AddOnKind.AiCredits);
 
     expect(row?.id).toBe('sub_credits');
-    expect(await addOnStore(db as never).ofOrg(ORG, AddOnKind.Compute)).toBeNull();
   });
 
   it('bills Pro seats, not the credits subscription', async () => {

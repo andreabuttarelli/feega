@@ -131,14 +131,6 @@ describe('subscribing', () => {
     expect(store.asked).toEqual([AddOnKind.AiCredits]);
   });
 
-  it('refuses a plan that is coming soon', async () => {
-    const compute = plansOf(AddOnKind.Compute)[0];
-    const { deps, stripe } = depsOf(null);
-
-    expect(await refusal(startPlan(deps, { ...START, plan: compute }))).toBe(PlanRefusal.NotSellable);
-    expect(stripe.checkout).not.toHaveBeenCalled();
-  });
-
   it('refuses a second credits subscription and points to changing the plan', async () => {
     const { deps, stripe } = depsOf(row());
 
@@ -202,10 +194,7 @@ describe('changing the plan', () => {
     expect(stripe.upgrade).not.toHaveBeenCalled();
   });
 
-  it('refuses a change to a plan that is coming soon, or when there is no subscription', async () => {
-    const compute = plansOf(AddOnKind.Compute)[0];
-
-    expect(await refusal(changePlan(depsOf(row()).deps, ORG, compute))).toBe(PlanRefusal.NotSellable);
+  it('refuses a change when there is no subscription', async () => {
     expect(await refusal(changePlan(depsOf(null).deps, ORG, LARGE))).toBe(PlanRefusal.NoSubscription);
   });
 });

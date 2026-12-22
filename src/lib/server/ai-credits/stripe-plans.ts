@@ -1,5 +1,5 @@
 import type Stripe from 'stripe';
-import { ADD_ON_PLANS, AddOnKind, sellable, type CreditPlan } from '$lib/credit-plans';
+import { ADD_ON_PLANS, AddOnKind, type CreditPlan } from '$lib/credit-plans';
 import { Currency } from '../../../../packages/pricing/src/currency';
 import type { AddOnView } from './addon-subscription';
 import { creditCurrencyOf } from '$lib/credit-ladder';
@@ -21,12 +21,10 @@ export class NoPrice extends Error {
 
 export type PlanOfPrice = (priceId: string) => CreditPlan | undefined;
 
-const SELLABLE_PLANS = ADD_ON_PLANS.filter(sellable);
-
 export async function loadPlanIndex(stripe: Pick<Stripe, 'prices'>): Promise<PlanOfPrice> {
-  const keys = SELLABLE_PLANS.flatMap((plan) => [plan.lookupKeys.eur, plan.lookupKeys.usd]);
+  const keys = ADD_ON_PLANS.flatMap((plan) => [plan.lookupKeys.eur, plan.lookupKeys.usd]);
   const { data } = await stripe.prices.list({ lookup_keys: keys, limit: keys.length });
-  const planOfKey = new Map(SELLABLE_PLANS.flatMap((plan) => [[plan.lookupKeys.eur, plan] as const, [plan.lookupKeys.usd, plan] as const]));
+  const planOfKey = new Map(ADD_ON_PLANS.flatMap((plan) => [[plan.lookupKeys.eur, plan] as const, [plan.lookupKeys.usd, plan] as const]));
   const byPrice = new Map(data.flatMap((price) => (price.lookup_key && planOfKey.has(price.lookup_key) ? [[price.id, planOfKey.get(price.lookup_key)!] as const] : [])));
 
   return (priceId) => byPrice.get(priceId);

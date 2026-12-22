@@ -46,7 +46,6 @@ async function creditsOrNull(db: Db, orgId: string, requested: string) {
       currency,
       packs: topUpsIn(currency),
       plans: plansOf(AddOnKind.AiCredits),
-      soon: plansOf(AddOnKind.Compute).map((plan) => plan.price),
       plansOpen: offered(),
       plan
     };
