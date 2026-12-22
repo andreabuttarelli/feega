@@ -48,6 +48,10 @@ A component item shows one component of your app on its own, with its variants i
 
 Components use the same mount route as frames: React, Vue and Svelte. A component that needs a router, a theme or data renders as it does in the Components panel.
 
+## Arranging items
+
+Select two or more items and the bar under the add toolbar aligns them (left, centre, right, top, middle, bottom) or distributes them evenly (three or more). Bring to front and send to back work on one item or many: `Cmd` or `Ctrl` with `]` and `[`. The arrow keys move the selection by 1 pixel, `Shift` with an arrow by 10. Locked items stay put. Each step is one undo.
+
 ## The layers tree
 
 The left bar lists the board, its items, and every element inside each frame, with the same names, icons and nesting as Layers in the page editor. The tree is there as soon as the board opens: frames are read from their files, so nothing needs to be selected or expanded first. A frame that cannot be read (a syntax error, say) shows "Can't read" on its own row, and the others are not affected. Expansion is remembered per board while the app is open.

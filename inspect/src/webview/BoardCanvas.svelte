@@ -1,5 +1,15 @@
 <script lang="ts">
+  import AlignCenterHorizontal from '@lucide/svelte/icons/align-center-horizontal';
+  import AlignCenterVertical from '@lucide/svelte/icons/align-center-vertical';
+  import AlignEndHorizontal from '@lucide/svelte/icons/align-end-horizontal';
+  import AlignEndVertical from '@lucide/svelte/icons/align-end-vertical';
+  import AlignHorizontalDistributeCenter from '@lucide/svelte/icons/align-horizontal-distribute-center';
+  import AlignStartHorizontal from '@lucide/svelte/icons/align-start-horizontal';
+  import AlignStartVertical from '@lucide/svelte/icons/align-start-vertical';
+  import AlignVerticalDistributeCenter from '@lucide/svelte/icons/align-vertical-distribute-center';
   import AppWindow from '@lucide/svelte/icons/app-window';
+  import BringToFront from '@lucide/svelte/icons/bring-to-front';
+  import SendToBack from '@lucide/svelte/icons/send-to-back';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import Download from '@lucide/svelte/icons/download';
   import FileText from '@lucide/svelte/icons/file-text';
@@ -26,10 +36,11 @@
   import type { Bounds } from './canvas-layout';
   import { GRIPS, Grip, dragged, type Resize } from './board-drag';
   import { inside, rectOf } from './board-edit';
+  import { Align, Axis, Layer, align, distribute, isNudgeKey, layered, nudged } from './board-arrange';
   import { VIEWS } from './board-kinds';
   import { KeyAction, keyActionOf, pastedItem } from './board-keys';
   import { NEW_TEXT } from './board-focus';
-  import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, renameItem, revealItem, undo } from './boards-state.svelte';
+  import { addAppView, addItem, type Fresh, addLink, boards, checkpoint, duplicate, openUrl, place, redo, removeItems, renameItem, reorder, revealItem, undo } from './boards-state.svelte';
   import { isTyping } from './canvas-view';
   import type { ComponentRow } from '../host/component-list';
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
@@ -413,10 +424,29 @@
     [KeyAction.Undo]: () => undo(board.id),
     [KeyAction.Redo]: () => redo(board.id),
     [KeyAction.All]: () => (boards.selected = board.items.map((one) => one.id)),
-    [KeyAction.Clear]: () => (boards.inside ? leave() : (boards.selected = []))
+    [KeyAction.Clear]: () => (boards.inside ? leave() : (boards.selected = [])),
+    [KeyAction.Front]: () => stack(Layer.Front),
+    [KeyAction.Back]: () => stack(Layer.Back)
   };
 
-  const NEEDS_SELECTION = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Clear]);
+  const NEEDS_SELECTION = new Set([KeyAction.Delete, KeyAction.Duplicate, KeyAction.Clear, KeyAction.Front, KeyAction.Back]);
+
+  const movable = (): Item[] => board.items.filter((one) => selected.has(one.id) && !boards.locked.includes(one.id));
+  const boxOf = ({ id, x, y, w, h }: Item) => ({ id, x, y, w, h });
+
+  function arrange(boxes: ({ id: string } & Box)[]) {
+    boxes.length && place(board.id, boxes.map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w, h })), true);
+  }
+
+  const alignTo = (to: Align) => arrange(align(movable().map(boxOf), to));
+  const spreadOut = (axis: Axis) => arrange(distribute(movable().map(boxOf), axis));
+  const stack = (to: Layer) => reorder(board.id, layered(board.items.map((one) => one.id), boards.selected, to));
+
+  function nudge(e: KeyboardEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    arrange(movable().map((one) => nudged(boxOf(one), e.key, e.shiftKey)));
+  }
 
   $effect(() => {
     if (boards.inside !== null && !(boards.selected.length === 1 && boards.selected[0] === boards.inside)) {
@@ -426,6 +456,10 @@
 
   function keys(e: KeyboardEvent) {
     if (isTyping(e.target as HTMLElement | null)) {
+      return;
+    }
+    if (isNudgeKey(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey && boards.selected.length > 0 && boards.inside === null) {
+      nudge(e);
       return;
     }
     const action = keyActionOf(e);
@@ -600,6 +634,23 @@
   {#snippet hud()}
     {#if board.items.length === 0}
       <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Paste, drop or add text, images, links, docs and components.</span></div>
+    {/if}
+    {#if boards.selected.length > 0}
+      <div class="adder arrange" role="toolbar" aria-label="Arrange" data-testid="board-arrange">
+        {#if boards.selected.length > 1}
+          <button type="button" title="Align left" aria-label="Align left" data-testid="board-align-left" onclick={() => alignTo(Align.Left)}><AlignStartVertical size={15} /></button>
+          <button type="button" title="Align horizontal centres" aria-label="Align horizontal centres" data-testid="board-align-centre" onclick={() => alignTo(Align.Centre)}><AlignCenterVertical size={15} /></button>
+          <button type="button" title="Align right" aria-label="Align right" data-testid="board-align-right" onclick={() => alignTo(Align.Right)}><AlignEndVertical size={15} /></button>
+          <button type="button" title="Align top" aria-label="Align top" data-testid="board-align-top" onclick={() => alignTo(Align.Top)}><AlignStartHorizontal size={15} /></button>
+          <button type="button" title="Align vertical centres" aria-label="Align vertical centres" data-testid="board-align-middle" onclick={() => alignTo(Align.Middle)}><AlignCenterHorizontal size={15} /></button>
+          <button type="button" title="Align bottom" aria-label="Align bottom" data-testid="board-align-bottom" onclick={() => alignTo(Align.Bottom)}><AlignEndHorizontal size={15} /></button>
+          <button type="button" title="Distribute horizontally" aria-label="Distribute horizontally" data-testid="board-distribute-h" disabled={boards.selected.length < 3} onclick={() => spreadOut(Axis.Horizontal)}><AlignHorizontalDistributeCenter size={15} /></button>
+          <button type="button" title="Distribute vertically" aria-label="Distribute vertically" data-testid="board-distribute-v" disabled={boards.selected.length < 3} onclick={() => spreadOut(Axis.Vertical)}><AlignVerticalDistributeCenter size={15} /></button>
+          <span class="sep"></span>
+        {/if}
+        <button type="button" title="Bring to front (⌘])" aria-label="Bring to front" data-testid="board-front" onclick={() => stack(Layer.Front)}><BringToFront size={15} /></button>
+        <button type="button" title="Send to back (⌘[)" aria-label="Send to back" data-testid="board-back" onclick={() => stack(Layer.Back)}><SendToBack size={15} /></button>
+      </div>
     {/if}
     <div class="adder" role="toolbar" aria-label="Add to board" data-testid="board-adder">
       <button type="button" title="Add text" aria-label="Add text" data-testid="board-add-text" onclick={() => addEditing({ kind: ItemKind.Text, content: NEW_TEXT, at: landing() })}><TypeIcon size={15} /></button>
@@ -915,7 +966,16 @@
     cursor: pointer;
   }
 
-  .adder button:hover {
+  .adder.arrange {
+    top: 56px;
+  }
+
+  .adder button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  .adder button:hover:not(:disabled) {
     background: var(--ui-input);
     color: var(--ui-text);
   }
