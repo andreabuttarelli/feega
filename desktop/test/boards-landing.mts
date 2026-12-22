@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { _electron, type Frame, type Page } from 'playwright';
+import { isEditorUrl } from './editor-url.ts';
 
 const DESKTOP = process.env.DESKTOP ?? fileURLToPath(new URL('..', import.meta.url));
 const electronPath: string = createRequire(import.meta.url)('electron');
@@ -43,7 +44,7 @@ async function launch() {
   await app.firstWindow();
   let page: Page | undefined;
   for (let i = 0; i < 120 && !page; i++) {
-    page = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
+    page = app.context().pages().find((one) => isEditorUrl(one.url()));
     page ?? (await new Promise((resolve) => setTimeout(resolve, 500)));
   }
   if (!page) {
@@ -64,7 +65,7 @@ async function launch() {
 const stateOf = (frame: Frame) => frame.evaluate(() => [document.body.innerText, Math.round(window.scrollY), !!document.querySelector('.drawer')] as const);
 
 async function verify(page: Page, tag: string) {
-  const frames = page.frames().filter((frame) => frame.url().startsWith('http://127.0.0.1') && frame !== page.mainFrame());
+  const frames = page.frames().filter((frame) => isEditorUrl(frame.url()) && frame !== page.mainFrame());
   const states = await Promise.all(frames.map((frame) => frame.evaluate(() => [innerWidth, Math.round(scrollY), !!document.querySelector('details.sx-menu[open]'), document.body.innerText.includes('Pricing') || document.body.innerText.toLowerCase().includes('pricing')] as const).catch(() => null)));
   console.log(tag, JSON.stringify(states));
   check(states.some((one) => one && one[0] >= 1000 && one[1] === 0), `${tag}: desktop home at top`);

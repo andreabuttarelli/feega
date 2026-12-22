@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { _electron, type Page } from 'playwright';
+import { isEditorUrl } from './editor-url.ts';
 
 const DESKTOP = process.env.DESKTOP ?? fileURLToPath(new URL('..', import.meta.url));
 const CLI = join(DESKTOP, '..', 'npx/dist/cli.cjs');
@@ -36,7 +37,7 @@ console.log('pid', app.process().pid);
 
 async function editor(): Promise<Page> {
   for (let i = 0; i < 80; i++) {
-    const found = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
+    const found = app.context().pages().find((one) => isEditorUrl(one.url()));
     if (found) {
       return found;
     }

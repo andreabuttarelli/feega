@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { _electron, chromium, type Page } from 'playwright';
+import { isEditorUrl } from './editor-url.ts';
 
 const DESKTOP = process.env.DESKTOP ?? fileURLToPath(new URL('..', import.meta.url));
 const CLI = join(DESKTOP, '..', 'npx/dist/cli.cjs');
@@ -75,7 +76,7 @@ try {
   await app.firstWindow();
   let desktop: Page | undefined;
   for (let i = 0; i < 120 && !desktop; i++) {
-    desktop = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
+    desktop = app.context().pages().find((one) => isEditorUrl(one.url()));
     desktop ?? (await new Promise((resolve) => setTimeout(resolve, 500)));
   }
   const A = desktop!;

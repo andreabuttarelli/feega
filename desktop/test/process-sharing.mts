@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { _electron, type Page } from 'playwright';
+import { isEditorUrl } from './editor-url.ts';
 
 const DESKTOP = process.env.DESKTOP ?? fileURLToPath(new URL('..', import.meta.url));
 const electronPath: string = createRequire(DESKTOP + '/package.json')('electron');
@@ -22,7 +23,7 @@ try {
   await app.firstWindow();
   let page: Page | undefined;
   for (let i = 0; i < 240 && !page; i++) {
-    page = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1') || one.url().startsWith('http://localhost'));
+    page = app.context().pages().find((one) => isEditorUrl(one.url()));
     page ?? (await sleep(250));
   }
   await page!.locator('[data-testid=design-mode]').click();
@@ -32,7 +33,7 @@ try {
   const procs = await app.evaluate(({ webContents }) => webContents.getAllWebContents().flatMap((wc) => wc.mainFrame.framesInSubtree.map((f) => ({ wc: wc.id, url: f.url.slice(0, 60), pid: f.osProcessId }))));
   console.log('frames by process', JSON.stringify(procs));
 
-  const child = page!.frames().find((frame) => frame !== page!.mainFrame() && frame.url().startsWith('http://127.0.0.1'));
+  const child = page!.frames().find((frame) => frame !== page!.mainFrame() && isEditorUrl(frame.url()));
   console.log('app frame', child?.url());
   await page!.evaluate(() => {
     const w = window as unknown as { __lag: number[] };

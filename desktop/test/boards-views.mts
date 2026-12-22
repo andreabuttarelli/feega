@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { _electron, type Frame, type Page } from 'playwright';
+import { isEditorUrl } from './editor-url.ts';
 
 const DESKTOP = process.env.DESKTOP ?? fileURLToPath(new URL('..', import.meta.url));
 const electronPath: string = createRequire(import.meta.url)('electron');
@@ -52,7 +53,7 @@ async function launch(wait = Wait.Settled, dir = userData) {
   await app.firstWindow();
   let page: Page | undefined;
   for (let i = 0; i < 120 && !page; i++) {
-    page = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
+    page = app.context().pages().find((one) => isEditorUrl(one.url()));
     page ?? (await new Promise((resolve) => setTimeout(resolve, 500)));
   }
   if (!page) {

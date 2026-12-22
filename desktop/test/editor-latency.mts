@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { _electron, type CDPSession, type ElectronApplication, type Page } from 'playwright';
+import { isEditorUrl } from './editor-url.ts';
 
 const DESKTOP = process.env.DESKTOP ?? fileURLToPath(new URL('..', import.meta.url));
 const electronPath: string = createRequire(DESKTOP + '/package.json')('electron');
@@ -82,7 +83,7 @@ async function launch(): Promise<{ app: ElectronApplication; page: Page; started
   await app.firstWindow();
   let page: Page | undefined;
   for (let i = 0; i < 240 && !page; i++) {
-    page = app.context().pages().find((one) => one.url().match(/^http:\/\/(127\.0\.0\.1|localhost)/) !== null);
+    page = app.context().pages().find((one) => isEditorUrl(one.url()));
     page ?? (await sleep(250));
   }
   return { app, page: page!, started };

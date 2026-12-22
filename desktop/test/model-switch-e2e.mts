@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { _electron, type Page } from 'playwright';
+import { isEditorUrl } from './editor-url.ts';
 
 const DESKTOP = process.env.DESKTOP ?? fileURLToPath(new URL('..', import.meta.url));
 const electronPath: string = createRequire(import.meta.url)('electron');
@@ -40,7 +41,7 @@ console.log('pid', pid, 'tmp', short);
 
 const editor = async (): Promise<Page> => {
   for (let i = 0; i < 120; i++) {
-    const found = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
+    const found = app.context().pages().find((one) => isEditorUrl(one.url()));
     if (found) {
       return found;
     }
@@ -155,7 +156,7 @@ try {
 } catch (error) {
   console.log('ERROR', error);
   await app.windows()[0]?.screenshot({ path: join(SHOTS, 'debug10.png') }).catch(() => undefined);
-  const pg = app.context().pages().find((one) => one.url().startsWith('http://127.0.0.1'));
+  const pg = app.context().pages().find((one) => isEditorUrl(one.url()));
   console.log('PANEL', ((await pg?.locator('[data-testid=ai-panel]').innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ').slice(0, 800));
   await pg?.screenshot({ path: join(SHOTS, 'debug10.png') }).catch(() => undefined);
   failures.push(String(error));
