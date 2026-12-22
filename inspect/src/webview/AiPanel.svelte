@@ -4,6 +4,8 @@
   import { tick, untrack, type Snippet } from 'svelte';
   import { Popover, Tooltip } from 'bits-ui';
   import { scrollbarWidth, wheelToChat } from './chat-wheel';
+  import { LineTone, toneOf } from './error-line';
+  import Info from '@lucide/svelte/icons/info';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Camera from '@lucide/svelte/icons/camera';
   import Check from '@lucide/svelte/icons/check';
@@ -623,9 +625,10 @@
 <div class="ai" data-testid="ai-panel" use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
   <header>
+    <div class="head-start">
     <RailTip label="History" side="bottom"><button type="button" class="agent-trigger float history" class:on={chatsOpen} aria-label="History" aria-pressed={chatsOpen} data-testid="ai-history" onclick={() => (chatsOpen = !chatsOpen)}><History size={14} /></button></RailTip>
     {@render leading?.()}
-    <span class="spacer"></span>
+    </div>
     {#snippet chipBodyView()}
       {#if current}<AgentAvatar seed={seed ?? current.id} provider={current.id} label={current.label} size={20} badge={Badge.Hidden} alive {busy} />{/if}
       <span class="agent-title" data-testid="overlay-name">{title ?? (current ? current.label : 'Choose an agent')}</span>
@@ -644,16 +647,17 @@
     {:else}
       <div class="agent-chip float static" data-testid="ai-agent-chip">{@render chipBodyView()}</div>
     {/if}
-    <span class="spacer"></span>
+    <div class="head-end">
     {@render actions?.()}
+    </div>
   </header>
   {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}
 
   {#if panelOpen && panel}
-    <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
+    <SideCard title={`Settings${title ? ` · ${title}` : ''}`} testid="settings-card" anchor="[data-testid=ai-agent-chip]" onclose={() => onpanelclose()}>{@render panel()}</SideCard>
   {/if}
   {#if chatsOpen}
-    <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
+    <SideCard title={`History${title ? ` · ${title}` : ''}`} testid="history-card" anchor="[data-testid=ai-history]" onclose={() => (chatsOpen = false)}>{@render historyView()}</SideCard>
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
@@ -732,8 +736,8 @@
           <div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{option.name}</button>{/each}</div>
         </div>
       {:else if item.kind === ItemKind.Error}
-        <p class="error">{item.text}</p>
-        {#if item === store.items.at(-1) && store.state === AiState.Ready}<button type="button" class="connect" data-testid="ai-retry" onclick={retry}>Retry</button>{/if}
+        <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{item.text}</span></p>
+        {#if item === store.items.at(-1) && store.state === AiState.Ready}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>Retry</button>{/if}
       {:else}
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{item.text}</p>{/if}
       {/if}
@@ -1121,13 +1125,31 @@
     top: 0;
     left: 0;
     right: 0;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr);
     align-items: center;
     gap: 6px;
     box-sizing: border-box;
     height: var(--rail-top, 40px);
     padding: 0 12px;
     pointer-events: none;
+  }
+
+  .head-start,
+  .head-end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    pointer-events: none;
+  }
+
+  .head-end {
+    justify-content: flex-end;
+  }
+
+  .head-start > :global(*),
+  .head-end > :global(*) {
+    pointer-events: auto;
   }
 
   header::before {
@@ -1175,7 +1197,8 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    max-width: 55%;
+    min-width: 0;
+    max-width: 100%;
     height: 28px;
     padding: 0 10px 0 4px;
     border: 0;
@@ -1568,8 +1591,31 @@
     white-space: pre-wrap;
   }
 
-  .error {
+  .error.failure {
     color: #ff453a;
+  }
+
+  .error.info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-text);
+  }
+
+  .retry {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border: 1px solid var(--ui-divider);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    cursor: pointer;
+  }
+
+  .retry:hover {
+    background: var(--ui-hover);
   }
 
   .reply {

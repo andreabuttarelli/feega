@@ -48,19 +48,3 @@ export function placeCard(input: Input): CardSpot {
 
   return { left: horizontal(input, width), top, maxWidth, maxHeight, side };
 }
-
-type ParentInput = { parent: Box; card: CardSize; view: Box; top: number };
-export type ParentSpot = { left: number; top: number; maxWidth: number; maxHeight: number };
-
-export function placeInParent({ parent, card, view, top }: ParentInput): ParentSpot {
-  const maxWidth = Math.max(0, view.width - 2 * CARD_MARGIN_PX);
-  const width = Math.min(card.width, maxWidth);
-  const minLeft = view.x + CARD_MARGIN_PX;
-  const maxLeft = Math.max(minLeft, view.x + view.width - CARD_MARGIN_PX - width);
-  const left = clamp(parent.x + parent.width - CARD_MARGIN_PX - width, minLeft, maxLeft);
-  const minTop = view.y + CARD_MARGIN_PX;
-  const wantedTop = clamp(parent.y + top, minTop, Math.max(minTop, view.y + view.height - CARD_MARGIN_PX));
-  const maxHeight = Math.max(0, view.y + view.height - CARD_MARGIN_PX - wantedTop);
-
-  return { left: left - parent.x, top: wantedTop - parent.y, maxWidth, maxHeight };
-}
