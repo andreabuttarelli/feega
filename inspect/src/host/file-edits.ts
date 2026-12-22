@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
 import { cssModuleRule } from '@feega/live-edit/css-module';
@@ -8,6 +8,7 @@ import { containedFull, inside, liveAtOf, reader, tokenOf } from '@feega/live-ed
 import { ClassFamily, LiveProp } from '@feega/live-edit/live-fields';
 import { callSiteText } from '@feega/live-edit/call-site-text';
 import { propText } from '@feega/live-edit/prop-text';
+import { WriteFailed, writeAll, type Put } from './atomic-write-all';
 import { DESIGN_CONFIG, ExceptionOp, configText, withExceptions } from './design-config';
 import { IgnoreOp, type Ignored } from '../messages';
 import { IGNORED_CONFIG, ignoredText, withIgnored } from './ignored-config';
@@ -244,17 +245,23 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       }
       step.push({ full, before: change.before, after: change.after, encoding: change.encoding, variant: change.encoding ? undefined : variant });
     }
+    const redo = [...undone];
     if (mode === Commit.Write) {
       await Promise.all(step.filter((s) => !s.variant).map((s) => mkdir(dirname(s.full), { recursive: true })));
-      await Promise.all(step.map((s) => staged(s.full, s.before, s.after, s.encoding, s.variant)));
-      const removes = kind === Kind.Discard;
-      await Promise.all(step.map((s) => (s.variant || removes || deleted.includes(relative(root, s.full)) ? put(s.full, s.after, s.encoding, s.variant) : writeFile(s.full, s.after, s.encoding))));
     }
     steps.push(step);
     undone.length = 0;
     const change = { ...meta, id: ++nextId, files: moving.map((c) => c.path), time: Date.now() };
     log.unshift(change);
     paths.set(step, change);
+    const refused = mode === Commit.Write ? await committed(step, kind === Kind.Discard, deleted) : null;
+    if (refused) {
+      steps.pop();
+      undone.push(...redo);
+      log.shift();
+      paths.delete(step);
+      return { ok: false, reason: refused };
+    }
     await checkpointed(kind, step, change);
     return { ok: true, path: changes[0]?.path ?? '', written: token, note, touched: moving };
   }
@@ -645,8 +652,25 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return text === '' ? removeOverride(root, variant, file) : writeOverride(root, variant, file, text);
     }
 
-    return text === '' ? rm(full, { force: true }) : writeFile(full, text, encoding);
+    return writeAll([{ full, text: text === '' ? null : text, encoding }]);
   };
+
+  const putOf = (s: Step[number], text: string, removing: boolean): Put => ({ full: s.full, text: removing && text === '' ? null : text, encoding: s.encoding });
+
+  async function committed(step: Step, removes: boolean, deleted: string[]): Promise<string | null> {
+    const real = step.filter((s) => !s.variant);
+    try {
+      await Promise.all(step.map((s) => staged(s.full, s.before, s.after, s.encoding, s.variant)));
+      await writeAll(real.map((s) => putOf(s, s.after, removes || deleted.includes(relative(root, s.full)))));
+      await Promise.all(step.filter((s) => s.variant).map((s) => put(s.full, s.after, s.encoding, s.variant)));
+
+      return null;
+    } catch (error) {
+      await writeAll(real.map((s) => putOf(s, s.before, true))).catch(() => undefined);
+
+      return error instanceof WriteFailed ? `Nothing was changed. ${relative(root, error.file)}: ${error.reason}.` : (error as Error).message;
+    }
+  }
 
   const readStep = async (s: Step[number]) => {
     const real = () => readFile(s.full, s.encoding ?? 'utf8').catch(() => '');
@@ -673,8 +697,16 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     from.pop();
     const touched = step.filter((s) => !(keepSettings && isSettings(relative(root, s.full))));
-    await Promise.all(touched.map((s) => staged(s.full, s[expect], s[write], s.encoding, s.variant)));
-    await Promise.all(touched.map((s) => put(s.full, s[write], s.encoding, s.variant)));
+    try {
+      await Promise.all(touched.map((s) => staged(s.full, s[expect], s[write], s.encoding, s.variant)));
+      await writeAll(touched.filter((s) => !s.variant).map((s) => putOf(s, s[write], true)));
+      await Promise.all(touched.filter((s) => s.variant).map((s) => put(s.full, s[write], s.encoding, s.variant)));
+    } catch (error) {
+      await writeAll(touched.filter((s) => !s.variant).map((s) => putOf(s, s[expect], true))).catch(() => undefined);
+      from.push(step);
+
+      return { ok: false, reason: error instanceof WriteFailed ? `Nothing was changed. ${relative(root, error.file)}: ${error.reason}.` : (error as Error).message };
+    }
     to.push(step);
     await checkpointed(kind, step, paths.get(step)!, expect, write);
     return { ok: true, path: step[0]?.full ?? '', written: '' };

@@ -2462,3 +2462,7 @@ compare la pagina col testid dell'editor.
 ## A recursive remove takes its folder name from outside
 
 **Signal:** `removeOverlay(root, "../..")` removed the project root. **Cause:** the id was joined into a path without checking it is one folder name. **Move:** any `rm -r` on `join(base, name)` first requires `basename(name) === name` and not empty, `.` or `..`. Held by `variant-overlay.test.ts`.
+
+## An edit that touches several files stops halfway
+
+**Signal:** after a full disk, a permission error or a crash, some files carry the edit, one may be cut short, and undo does not know. **Cause:** `writtenAll` wrote each file in place with `writeFile`, in parallel, and recorded the undo step afterwards. **Move:** `atomic-write-all.ts` stages every file in a temp beside the target (following symlinks, keeping mode and bytes), renames them, and on any failure puts every file back and names the one that refused. `writtenAll` records the step before the write and takes it back on failure. A read-only file is refused before anything is touched. Cost: about 0.3 ms more per single-file write (measured 0.14 to 0.49 ms). Held by `atomic-write-all.test.ts` and `file-edits-atomic.test.ts`.
