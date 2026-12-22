@@ -7,9 +7,9 @@ import { stampedTree, type Reader, type Stamped } from './frame-tree';
 import { compilerOf, readSvelteTree, readVueTree, type SvelteCompiler, type VueCompiler } from './frame-tree-sfc';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { unfurl, type Fetch } from './unfurl';
-import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, isSafeId, nextSlot, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
+import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, clearSpot, isSafeId, nextSlot, nextToBox, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
 
-export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string };
+export type NewItem = { kind: ItemKind; content: string; id?: string; x?: number; y?: number; w?: number; h?: number; author?: string | null; ext?: string; name?: string; nextTo?: string[] };
 
 export type Patch = Partial<Box> & { content?: string; author?: string | null; name?: string; base?: string };
 
@@ -208,8 +208,14 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
     return fail('Image must be a png, jpg, webp, gif or svg data url under 8 MB');
   }
   const size = { w: input.w ?? spec.size.w, h: input.h ?? spec.size.h };
-  const slot = nextSlot(layout.items);
-  const placed: Placement = { id, kind: input.kind, x: input.x ?? slot.x, y: input.y ?? slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? frame?.ext ?? spec.ext}`, ...namedBy(input.name) };
+  const neighbours = layout.items.filter((one) => input.nextTo?.includes(one.id));
+  if (input.nextTo && neighbours.length === 0) {
+    return fail('nextTo names no item of this board');
+  }
+  const free = neighbours.length ? nextToBox(neighbours, layout.items, size) : nextSlot(layout.items);
+  const asked = { x: input.x ?? free.x, y: input.y ?? free.y };
+  const slot = clearSpot(layout.items, asked, size);
+  const placed: Placement = { id, kind: input.kind, x: slot.x, y: slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? frame?.ext ?? spec.ext}`, ...namedBy(input.name) };
   await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? input.content);
   await saveLayout(root, board, { ...layout, items: [...layout.items, placed] });
 

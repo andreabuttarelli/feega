@@ -319,6 +319,36 @@ describe('frames in the framework of the project', () => {
   });
 });
 
+describe('where new items land', () => {
+  it('never lands on top of an item, even at a spot the agent asked for', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a', id: 'a', x: 0, y: 0, w: 200, h: 100 } });
+
+    const { item } = await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# p', id: 'p', x: 50, y: 20, w: 300, h: 200 } });
+
+    expect(item!.x).toBe(240);
+    expect(item!.y).toBe(20);
+  });
+
+  it('lands next to the items it is asked to sit beside', async () => {
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'a', id: 'a', x: 0, y: 0, w: 200, h: 100 } });
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Text, content: 'b', id: 'b', x: 0, y: 300, w: 200, h: 100 } });
+
+    const { item } = await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# p', id: 'p', nextTo: ['a', 'b'], w: 300, h: 200 } });
+
+    expect([item!.x, item!.y]).toEqual([240, 0]);
+  });
+
+  it('refuses to sit beside an item that does not exist', async () => {
+    const board = await created();
+
+    const reply = await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Doc, content: '# p', id: 'p', nextTo: ['ghost'] } });
+
+    expect(reply.ok).toBe(false);
+  });
+});
+
 describe('two processes on one board', () => {
   const apart = async () => {
     vi.resetModules();

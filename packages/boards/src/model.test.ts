@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ItemKind, nextSlot, parseLayout, serializeLayout, slug, type Layout } from './model';
+import { ItemKind, clearSpot, nextSlot, nextToBox, parseLayout, serializeLayout, slug, type Layout } from './model';
 
 const text = { id: 'text-1', kind: ItemKind.Text, x: 0, y: 0, w: 200, h: 100, author: null, source: 'text-1.txt' };
 const doc = { id: 'doc-1', kind: ItemKind.Doc, x: 240, y: 0, w: 300, h: 400, author: 'Claude Code', source: 'doc-1.md' };
@@ -36,5 +36,19 @@ describe('nextSlot', () => {
   it('starts at the origin and then stacks under the content', () => {
     expect(nextSlot([])).toEqual({ x: 0, y: 0 });
     expect(nextSlot([text, doc])).toEqual({ x: 0, y: 440 });
+  });
+});
+
+describe('clearSpot', () => {
+  it('keeps a free spot and moves a covered one past what covers it', () => {
+    expect(clearSpot([text, doc], { x: 600, y: 0 }, { w: 100, h: 100 })).toEqual({ x: 600, y: 0 });
+    expect(clearSpot([text, doc], { x: 100, y: 50 }, { w: 100, h: 100 })).toEqual({ x: 580, y: 50 });
+  });
+});
+
+describe('nextToBox', () => {
+  it('lands to the right of the neighbours, top aligned, clear of everything', () => {
+    expect(nextToBox([text, doc], [text, doc], { w: 100, h: 100 })).toEqual({ x: 580, y: 0 });
+    expect(nextToBox([text], [text, doc], { w: 100, h: 100 })).toEqual({ x: 580, y: 0 });
   });
 });

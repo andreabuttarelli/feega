@@ -104,3 +104,20 @@ export function hull(items: Box[]): Box | null {
 
   return { x, y, w: Math.max(...items.map((one) => one.x + one.w)) - x, h: Math.max(...items.map((one) => one.y + one.h)) - y };
 }
+
+const covers = (one: Box, spot: { x: number; y: number }, size: { w: number; h: number }): boolean => one.x < spot.x + size.w && spot.x < one.x + one.w && one.y < spot.y + size.h && spot.y < one.y + one.h;
+
+export function clearSpot(items: Box[], slot: { x: number; y: number }, size: { w: number; h: number }): { x: number; y: number } {
+  let spot = slot;
+  for (let hit = items.find((one) => covers(one, spot, size)); hit; hit = items.find((one) => covers(one, spot, size))) {
+    spot = { x: hit.x + hit.w + GAP, y: spot.y };
+  }
+
+  return spot;
+}
+
+export function nextToBox(neighbours: Box[], all: Box[], size: { w: number; h: number }): { x: number; y: number } {
+  const around = hull(neighbours)!;
+
+  return clearSpot(all, { x: around.x + around.w + GAP, y: around.y }, size);
+}
