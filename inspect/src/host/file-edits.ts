@@ -156,7 +156,7 @@ export enum Commit {
 
 const PROBE_CSS: Css = { 'outline-offset': '7.25px' };
 
-type Step = { full: string; before: string; after: string; encoding?: 'base64'; variant?: string }[];
+export type Step = { full: string; before: string; after: string; encoding?: 'base64'; variant?: string }[];
 
 export type Change = { id: number; at: string; prop: string; value: string; scope: string; files: string[]; time: number; was?: string; selector?: string; page?: string; viewport?: number };
 
@@ -179,6 +179,8 @@ const MOTION_SCOPE = 'motion';
 const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the animation';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 
+export type Begun = { step: Step; what: Omit<Change, 'id' | 'files' | 'time'> };
+
 export type Snapshot = { root?: string; steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
 
 const FIGMA_LABEL = 'Figma';
@@ -189,7 +191,7 @@ export type Checkpoints = Pick<Sessions, 'record' | 'discardPlan'>;
 
 const AGENT_PROP = 'agent';
 
-const labelOf = (change: Change) => (change.prop === AGENT_PROP && change.scope ? change.scope : [change.prop, change.value, change.at && `at ${change.at}`].filter(Boolean).join(' '));
+const labelOf = (change: Pick<Change, 'prop' | 'scope' | 'value' | 'at'>) => (change.prop === AGENT_PROP && change.scope ? change.scope : [change.prop, change.value, change.at && `at ${change.at}`].filter(Boolean).join(' '));
 
 export type AgentDelta = { path: string; before: Buffer | null; after: Buffer | null };
 
@@ -203,7 +205,7 @@ const textOf = (bytes: Buffer | null): { text: string; encoding?: 'base64' } => 
   return Buffer.from(text, 'utf8').equals(bytes) ? { text } : { text: bytes.toString('base64'), encoding: 'base64' };
 };
 
-export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints) {
+export function fileEdits(root: string, choice: () => StylingChoice = () => StylingChoice.Auto, saved?: Snapshot, settle: Settle = async () => undefined, activeVariant: ActiveVariant = () => null, checkpoints?: Checkpoints, begin: (begun: Begun) => Promise<void> = async () => undefined) {
   const readNow = (): ReadFile => {
     const id = activeVariant();
     const real = reader(root);
@@ -247,6 +249,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
     const redo = [...undone];
     if (mode === Commit.Write) {
+      await begin({ step, what: meta });
       await Promise.all(step.filter((s) => !s.variant).map((s) => mkdir(dirname(s.full), { recursive: true })));
     }
     steps.push(step);
@@ -686,6 +689,33 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     }
   }
 
+  const halfway = ({ full, before, after, encoding, variant }: Step[number], text: string) => (variant !== undefined && after.startsWith(text)) || (!encoding && text === stagedOf(full)?.(before, after));
+
+  async function resumed({ step, what }: Begun): Promise<Written | null> {
+    const now = await Promise.all(step.map(readStep));
+    if (now.every((text, i) => text === step[i].before)) {
+      return null;
+    }
+    const changed = step.filter((file, i) => ![file.before, file.after].includes(now[i]) && !halfway(file, now[i])).map((file) => relative(root, file.full));
+    if (changed.length) {
+      return { ok: false, reason: `Feega stopped during "${labelOf(what)}" and ${changed.join(', ')} changed since. Check it, and do the edit again if it is missing.` };
+    }
+    try {
+      await Promise.all(step.map((file, i) => (now[i] === file.after ? undefined : put(file.full, file.after, file.encoding, file.variant))));
+    } catch (error) {
+      return { ok: false, reason: `Feega stopped during "${labelOf(what)}" and could not finish it: ${error instanceof WriteFailed ? `${relative(root, error.file)}: ${error.reason}` : (error as Error).message}. Check ${step.map((file) => relative(root, file.full)).join(', ')}.` };
+    }
+    const known = steps.some((one) => one.length === step.length && one.every((file, i) => file.full === step[i].full && file.before === step[i].before && file.after === step[i].after));
+    if (!known) {
+      const change = { ...what, id: ++nextId, files: step.map((file) => relative(root, file.full)), time: Date.now() };
+      steps.push(step);
+      log.unshift(change);
+      paths.set(step, change);
+    }
+
+    return { ok: true, path: relative(root, step[0].full), written: '' };
+  }
+
   async function replay(from: Step[], to: Step[], expect: 'before' | 'after', write: 'before' | 'after', empty: string, kind: Kind): Promise<Written> {
     const step = from.at(-1);
     if (!step) {
@@ -950,6 +980,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     agentApply: (deltas: AgentDelta[], agent: string, summary: string) => inTurn(() => agentApplied(deltas, agent, summary)),
     saveVariable: (ask: EditAsk, name: string) => inTurn(() => variableSaved(ask, name)),
     structure: (ask: StructureAsk) => inTurn(() => restructured(ask)),
+    resume: (begun: Begun) => inTurn(() => resumed(begun)),
     detach: (ask: DetachAsk) => inTurn(() => detached(ask.at, ask.usage, ask.which)),
     library: (at: string, place: AddPlace, item: InsertItem, tokens: string) => inTurn(() => libraryWritten(at, place, item, tokens)),
     page: (route: string, changes: FileChange[]) => inTurn(() => pageWritten(route, changes)),

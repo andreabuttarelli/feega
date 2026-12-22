@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { rejectsRequest } from './local-guard';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { SOCKET_PATH, type HostMessage, type ViewMessage } from '../messages';
+import { EDIT_ANSWERED, editIdOf, type Receipt } from '../edit-receipts';
 import type { Transport } from './platform';
 import { FeegaServer, feegaHeaders } from './feega-server';
 import { panelHtml, type PanelTheme } from './panel-html';
@@ -93,7 +94,14 @@ export async function editorServer(webview: string, port: number, origin = Socke
       early.push(message);
       return;
     }
-    handlers.forEach((handle) => void answer(handle, message, watch.failed));
+    void Promise.all(handlers.map((handle) => answer(handle, message, watch.failed))).then(() => receipt(editIdOf(message)));
+  };
+
+  const receipt = (editId: string | null) => {
+    if (editId !== null) {
+      const text = JSON.stringify({ kind: EDIT_ANSWERED, editId } satisfies Receipt);
+      sockets.forEach((socket) => socket.send(text));
+    }
   };
 
   const gate = editGate();
