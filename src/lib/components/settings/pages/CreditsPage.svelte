@@ -9,6 +9,7 @@
   import { Access, RECOMMENDED_PLAN_PRICE, Square, columnsOf, perThousand, squaresOf } from '$lib/credits-view';
   import type { AddOnView } from '$lib/server/ai-credits/addon-subscription';
   import { formatAmount, formatDay, formatTime } from './billing-format';
+  import { SeatsCase, seatsCaseOf } from '$lib/seats-line';
   import { Zone, clockOf } from '$lib/credits-clock';
   import { PRO_CREDITS_PER_EDITOR } from '$lib/pro-credits';
   const ACCESS_TEXT: Record<Exclude<Access, Access.Full>, string> = {
@@ -36,6 +37,9 @@
   const currency = $derived(credits.currency);
   const money = (amount: number) => formatAmount(Math.round(amount * 100) / 100, currency);
   const day = (iso: string | null) => formatDay(iso) ?? '';
+  const seats = $derived(seatsCaseOf({ paid: seatsPaid, editors }));
+  const SEATS_KEY: Record<SeatsCase, string> = { [SeatsCase.Free]: 'cpCloudFree', [SeatsCase.AllUsed]: 'cpSeatsAll', [SeatsCase.SomeFree]: 'cpSeatsSome', [SeatsCase.Short]: 'cpSeatsShort' };
+  const seatsText = $derived($_(`app.settings.billing.${SEATS_KEY[seats.kind]}`, { values: { ...seats, price: cloudPrice, credits: PRO_CREDITS_PER_EDITOR } }));
   const plan = $derived(credits.plan);
   const current = $derived(plan?.plan ?? null);
   const planCredits = $derived(current ? creditsOf(current, currency) : 0);
@@ -240,7 +244,7 @@
     <h2>{$_('app.settings.billing.cpTeam')}</h2>
     <div class="line">
       <span>{$_('app.settings.billing.cpCloud')}</span>
-      <span class="q m">{seatsPaid > 0 ? $_('app.settings.billing.cpCloudPaid', { values: { paid: seatsPaid, editors } }) : $_('app.settings.billing.cpCloudFree', { values: { price: cloudPrice, credits: PRO_CREDITS_PER_EDITOR } })}</span>
+      <span class="q m">{seatsText}</span>
       <button type="button" class="lk" onclick={onSeePlans} data-testid="billing-see-plans">{$_('app.settings.billing.cpSeePlans')}</button>
     </div>
     <div class="line">
@@ -572,10 +576,14 @@
     margin-top: auto;
     border: 0;
     border-radius: 8px;
-    background: var(--s2);
+    background: var(--ui-input, var(--s2));
     color: inherit;
     font: inherit;
     cursor: pointer;
+  }
+
+  .b:hover:not(:disabled) {
+    background: var(--ui-input-hover, var(--s2));
   }
 
   .b.o {
@@ -691,6 +699,10 @@
 
     .big {
       font-size: 84px;
+    }
+
+    .after {
+      margin-left: 0;
     }
 
     section {
