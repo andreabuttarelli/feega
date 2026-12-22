@@ -1,6 +1,6 @@
 import { waitQuiet } from './quiet.js';
 import { stampSources } from './framework-meta.js';
-import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview } from './runtime.js';
+import { SOURCE_ATTR, GHOST_ATTR, rectOf, deepestAt, clearPreview, clearPreviews, hidePreview, paletteOf, relativeOf, treeOf, inspectElement, keepPreviews, previewEdit, previewToken, settleToken, settlePreview, styleSeen } from './runtime.js';
 import { FOCUSED, focusTab } from './focus.js';
 import { missingFontsOf } from './missing-fonts.js';
 import { trackRects } from './track.js';
@@ -96,6 +96,7 @@ const TREE_ATTRIBUTES = ['class', 'id', 'style', 'aria-label', 'alt', SOURCE_ATT
 const THEME_REBUILD_MS = 100;
 const SETTLE_RETRY_MS = 250;
 const SETTLE_RETRIES = 12;
+const LATE_STYLE_LOOKS = 48;
 const CHECKED_REFRESH_MS = 500;
 
 export function installBridge(win, { nested = false, emit = null, twin = null, render = null } = {}) {
@@ -117,6 +118,7 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
   let treeTimer = null;
   let forcedTimer = null;
   let themeTimer = null;
+  let lateTimer = null;
   let treeSent = null;
   let treeSeq = 0;
   let treeWait = TREE_REFRESH_MS;
@@ -218,9 +220,28 @@ export function installBridge(win, { nested = false, emit = null, twin = null, r
     const unapplied = settlePreview(doc, request.source, request.state);
     if (!unapplied.length || !retries) {
       reply({ type: PREVIEW_SETTLED, source: request.source, unapplied });
+      watchLateStyle(request);
       return;
     }
     win.setTimeout(() => settleWhenStyled(request, retries - 1), SETTLE_RETRY_MS);
+  }
+
+  function watchLateStyle(request) {
+    let told = styleSeen(doc, request.source);
+    let last = told;
+
+    const look = (left) => {
+      const now = styleSeen(doc, request.source);
+      if (now !== told && now === last) {
+        told = now;
+        reply({ type: PREVIEW_SETTLED, source: request.source, unapplied: settlePreview(doc, request.source, request.state) });
+      }
+      last = now;
+      lateTimer = left > 0 ? win.setTimeout(() => look(left - 1), SETTLE_RETRY_MS) : null;
+    };
+
+    win.clearTimeout(lateTimer);
+    lateTimer = win.setTimeout(() => look(LATE_STYLE_LOOKS), SETTLE_RETRY_MS);
   }
 
   const handlers = {

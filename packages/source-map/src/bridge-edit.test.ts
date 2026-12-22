@@ -1,5 +1,5 @@
 import { JSDOM } from 'jsdom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installBridge } from './bridge.js';
 
 const SOURCE = 'components/Card.tsx:3:5';
@@ -247,6 +247,68 @@ describe('preview settled after hot reload', () => {
     vi.useRealTimers();
 
     expect(replies).toContainEqual({ type: 'feega:preview:settled', source: SOURCE, unapplied: [] });
+  });
+});
+
+describe('an undo, with no preview to compare with', () => {
+  const settled = (replies: unknown[]) => replies.filter((one) => (one as { type: string }).type === 'feega:preview:settled').length;
+  const undone = () => {
+    vi.useFakeTimers();
+    const one = bridged();
+    one.win.document.head.insertAdjacentHTML('beforeend', '<style id="app">h1 { color: rgb(255, 0, 0); }</style>');
+    one.send({ type: 'feega:preview:settle', source: SOURCE });
+    const paint = (css: string) => (one.win.document.getElementById('app')!.textContent = css);
+
+    return { ...one, paint };
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('answers at once, then again when the old style arrives late', () => {
+    const { replies, paint } = undone();
+    expect(settled(replies)).toBe(1);
+
+    vi.advanceTimersByTime(4000);
+    expect(settled(replies)).toBe(1);
+
+    paint('h1 { color: rgb(0, 0, 255); }');
+    vi.advanceTimersByTime(1000);
+    expect(settled(replies)).toBe(2);
+  });
+
+  it('waits for the last value of a reload that goes through no style at all', () => {
+    const { replies, paint } = undone();
+
+    paint('');
+    vi.advanceTimersByTime(200);
+    paint('h1 { color: rgb(0, 0, 255); }');
+    vi.advanceTimersByTime(1000);
+
+    expect(settled(replies)).toBe(2);
+  });
+
+  it('stays quiet for an element that never stops moving', () => {
+    const { replies, paint } = undone();
+
+    for (let i = 0; i < 100; i++) {
+      paint(`h1 { color: rgb(0, 0, ${i}); }`);
+      vi.advanceTimersByTime(100);
+    }
+
+    expect(settled(replies)).toBe(1);
+  });
+
+  it('follows only the last element asked about', () => {
+    const { replies, send, paint } = undone();
+    send({ type: 'feega:preview:settle', source: SOURCE });
+    const before = settled(replies);
+
+    paint('h1 { color: rgb(0, 0, 255); }');
+    vi.advanceTimersByTime(1000);
+
+    expect(settled(replies)).toBe(before + 1);
   });
 });
 

@@ -795,6 +795,16 @@ function designStyles(element) {
   return styles;
 }
 
+export function styleSeen(doc, source) {
+  const [element] = sourcedIn(doc, source);
+  if (!element) {
+    return '';
+  }
+  const computed = doc.defaultView.getComputedStyle(element);
+
+  return DESIGN_PROPERTIES.map((name) => computed.getPropertyValue(name)).join('|');
+}
+
 function truncate(text, max) {
   return text.length <= max ? text : `${text.slice(0, max)}…`;
 }
