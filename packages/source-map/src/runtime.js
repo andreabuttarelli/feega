@@ -7,8 +7,9 @@ export const SOURCE_ATTR = 'data-feega-src';
 export const ICON_ATTR = 'data-feega-icon';
 export const FORCE_ATTR = 'data-feega-force';
 export const GUESS_ATTR = 'data-feega-guess';
-export const GLUED_ATTR = 'data-feega-glued';
-const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR, GUESS_ATTR, GLUED_ATTR]);
+export const ANCHOR_ATTR = 'data-feega-anchor';
+export const MARK_ATTR = 'data-feega-mark';
+const BOOKKEEPING_ATTRS = new Set([SOURCE_ATTR, ICON_ATTR, FORCE_ATTR, GUESS_ATTR, ANCHOR_ATTR]);
 
 const DEFAULT_MAX_HTML = 2000;
 const TEXT_NODE = 3;

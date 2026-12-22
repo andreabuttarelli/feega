@@ -1,9 +1,8 @@
-import { GLUED_ATTR, SOURCE_ATTR, pageElementOf, rectOf } from './runtime.js';
+import { SOURCE_ATTR, pageElementOf, rectOf } from './runtime.js';
 import { nextFrame } from './rest.js';
 
 const FRAME_MS = 16;
 const ELEMENT_NODE = 1;
-const UNGLUE_MS = 50;
 
 const sameRect = (a, b) => a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
@@ -15,7 +14,7 @@ const holdsSource = (node) => node.nodeType === ELEMENT_NODE && (node.hasAttribu
 
 export const movesSource = ({ type, attributeName, addedNodes, removedNodes }) => (type === 'attributes' ? attributeName === SOURCE_ATTR : [...addedNodes, ...removedNodes].some(holdsSource));
 
-export function trackRects(win, send) {
+export function trackRects(win, send, changed = () => undefined) {
   const doc = win.document;
   const followed = new Map();
   const last = new Map();
@@ -24,7 +23,6 @@ export function trackRects(win, send) {
   let watched = new Set();
   let known = null;
   let held = false;
-  let gluedSheet = null;
 
   function readPage() {
     const page = { exact: new Map(), line: new Map() };
@@ -52,7 +50,7 @@ export function trackRects(win, send) {
     if (!win.ResizeObserver) {
       return;
     }
-    sizes ??= new win.ResizeObserver(schedule);
+    sizes ??= new win.ResizeObserver(moved);
     for (const element of watched) {
       if (!elements.has(element)) {
         sizes.unobserve(element);
@@ -104,41 +102,25 @@ export function trackRects(win, send) {
 
   const changes = new win.MutationObserver((records) => {
     forget(records);
-    schedule();
+    moved();
   });
   changes.observe(doc.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
 
-  function paintGlue(outline) {
-    if (!gluedSheet) {
-      gluedSheet = new win.CSSStyleSheet();
-      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, gluedSheet];
-    }
-    gluedSheet.replaceSync(`[${GLUED_ATTR}]{outline:${outline}!important;outline-offset:0!important}`);
-  }
-
-  function glue() {
-    forget(changes.takeRecords());
-    const outlined = [...followed.values()].filter((target) => target.outline);
-    const elements = outlined.map(elementOf).filter((element) => element !== null);
-    if (elements.length === 0) {
-      return;
-    }
-    paintGlue(outlined[0].outline);
-    elements.forEach((element) => element.setAttribute(GLUED_ATTR, ''));
-  }
-
-  function unglue() {
-    win.setTimeout(() => held || doc.querySelectorAll(`[${GLUED_ATTR}]`).forEach((element) => element.removeAttribute(GLUED_ATTR)), UNGLUE_MS);
+  function moved() {
+    changed();
+    schedule();
   }
 
   win.addEventListener('scroll', schedule, { capture: true, passive: true });
-  win.addEventListener('resize', schedule);
-  win.addEventListener('load', schedule, { capture: true });
+  win.addEventListener('resize', moved);
+  win.addEventListener('load', moved, { capture: true });
 
   return {
-    follow(slot, source, index = 0, outline = null) {
+    find: elementOf,
+
+    follow(slot, source, index = 0) {
       if (source) {
-        followed.set(slot, { source, index, outline });
+        followed.set(slot, { source, index });
       } else {
         followed.delete(slot);
       }
@@ -148,13 +130,12 @@ export function trackRects(win, send) {
 
     hold() {
       held = true;
-      glue();
     },
 
     release() {
       held = false;
       measure();
-      unglue();
+      changed();
     }
   };
 }

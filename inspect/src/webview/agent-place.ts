@@ -2,7 +2,9 @@ import type { AgentDef } from '../agents/agent-def';
 import type { Spot } from './agent-spots.svelte';
 import type { Point } from './swarm-engine';
 
-export type AgentCursorView = { id: string; name: string; seed: string; provider: string; color: string; label: string; at: number; point: Point };
+export type OnElement = { selector: string; lane: number };
+
+export type AgentCursorView = { id: string; name: string; seed: string; provider: string; color: string; label: string; at: number; point: Point; on?: OnElement };
 
 export type Who = { seed: string; name: string; provider: string };
 
@@ -17,7 +19,7 @@ export function whoIs(agent: string, defs: AgentDef[]): Who {
   return def ? { seed: def.slug, name: def.name, provider: def.provider } : { seed: agent, name: agent, provider: DEFAULT_PROVIDER };
 }
 
-export async function placeSpots(spots: Spot[], where: (spot: Spot) => Promise<Point | null>, who: (agent: string) => Who, colorOf: (seed: string) => string): Promise<AgentCursorView[]> {
+export async function placeSpots(spots: Spot[], where: (spot: Spot) => Promise<(Point & { selector?: string }) | null>, who: (agent: string) => Who, colorOf: (seed: string) => string): Promise<AgentCursorView[]> {
   const found = await Promise.all(spots.map(async (spot) => ({ spot, point: await where(spot) })));
   const placed: AgentCursorView[] = [];
 
@@ -30,7 +32,7 @@ export async function placeSpots(spots: Spot[], where: (spot: Spot) => Promise<P
       y += LANE_PX;
     }
     const { seed, name, provider } = who(spot.agent);
-    placed.push({ id: spot.agent.toLowerCase(), name, seed, provider, color: colorOf(seed), label: spot.label ?? '', at: spot.at, point: { x: point.x, y } });
+    placed.push({ id: spot.agent.toLowerCase(), name, seed, provider, color: colorOf(seed), label: spot.label ?? '', at: spot.at, point: { x: point.x, y }, on: point.selector ? { selector: point.selector, lane: y - point.y } : undefined });
   }
 
   return placed;

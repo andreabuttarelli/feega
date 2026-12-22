@@ -1776,6 +1776,7 @@ export const TEXT_SLASH = 'feega:text:slash';
 export const TEXT_REMOVE = 'feega:text:remove';
 export const TRACK = 'feega:track';
 export const TRACKED = 'feega:tracked';
+export const MARK = 'feega:mark';
 export const LEAVE = 'feega:leave';
 export const FORCE = 'feega:force';
 export const FREEZE = 'feega:freeze';

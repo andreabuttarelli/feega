@@ -46,7 +46,6 @@
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
   import { changedPictures, pageKeysOf } from './canvas-stale';
   import { groupBounds, isTyping, viewChanged, ZoomControls, type CanvasView, type Point, type Viewport } from './canvas-view';
-  import Breadcrumb from './Breadcrumb.svelte';
   import { BRIDGE_READY, KEY, Mode, REST, SCROLL, SCROLLED, type HostMessage, type Pick } from '../messages';
   import { restsNow } from './frame-rest';
   import { DoubleClick, afterDoubleClick } from './double-click-edit';
@@ -106,8 +105,13 @@
   import type { VariantsView } from '../host/page-variants';
   import type { Proposal } from '../host/proposals/proposal';
   import SpacingBars from './SpacingBars.svelte';
+  import PickBox from './PickBox.svelte';
+  import PickTags from './PickTags.svelte';
+  import type { CanvasFlash } from './AgentFlash.svelte';
+  import { PickLook, markAt, type DrawingPage } from './in-page';
+  import { tagScale } from './canvas-labels';
 
-  type Props = { flash?: { key: string; id: string; rect: { x: number; y: number; w: number; h: number } } | null; warm?: string | null; focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; cacheStale?: string[]; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; analyzing?: boolean; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; editing?: boolean; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
+  type Props = { flash?: CanvasFlash | null; warm?: string | null; focus?: string | null; synced?: boolean; account?: TestAccount | null; details?: boolean; warnings?: boolean; tool?: Mode; onselect?: (context: string | null) => void; onmenu?: (pick: Pick, at: Point) => void; onpick?: (pick: Pick | null, card: string | null) => void; onspacing?: (pick: Pick, cssProp: string, value: string) => void; onspacingpreview?: (pick: Pick, cssProp: string, value: string) => void; swarmLink?: ReturnType<typeof agentLink> | null; swarm?: Scenario | null; pageVariants?: VariantsView | null; proposals?: Proposal[]; onvariant?: (id: string | null, route: string) => void; onnewvariant?: (name: string, route: string) => void; restored?: FlowsViewState; onstate?: (state: FlowsViewState) => void; cacheStamp?: number; cacheStale?: string[]; onsnaps?: (entries: CachedSnap[]) => void; landOn?: FlowsFocus | null; threads?: Thread[]; activePin?: string | null; commentsOn?: boolean; onsnapcomment?: (draft: CommentDraft) => void; onpin?: (id: string) => void; flows?: LoadedFlow[]; analyzing?: boolean; notes?: Note[]; results?: Results; marks?: Record<string, FlowMark>; replaying?: string | null; onask?: (prompt: string) => void; onexample?: (route: string, path: string) => void; onlinks?: (paths: string[]) => void; hintDismissed?: boolean; ondismisshint?: () => void; onrecord?: () => void; onreplay?: (slug: string) => void; onretake?: (slug, step: number) => unknown; onbranch?: (slug: string, step: number) => void; onsignin?: () => void; signinIcon?: string; onnotes?: (notes: Note[]) => void; layout?: FlowLayout; layoutResets?: number; onlayout?: (layout: FlowLayout) => void; rows: PageRow[]; base: string; current?: Pick | null; layerHover?: Pick | null;   onedit?: (at: Point) => void; editing?: boolean; ondrop?: (pick: Pick, drop: Drop) => void; onframe?: (key: string) => void; onopen: (target: CanvasOpen) => void; onadd: (pattern: string, path: string) => void; oncomment: (page: PageTarget) => void; onclose: () => void; changed: FilesChange | null; askAgent?: ((spoken?: string) => void) | null; appearance?: Appearance; appearanceKey?: string; voice?: ((message: HostMessage) => void) | null };
 
   let { flash = null, warm = null, focus = null, synced = false, account = null, details = true, warnings = true, tool = Mode.Design, onselect = () => undefined, onmenu = () => undefined, onpick = () => undefined, onspacing = () => undefined, onspacingpreview = () => undefined, swarmLink = null, swarm = null, pageVariants = null, proposals = [], onvariant = () => undefined, onnewvariant = () => undefined, restored = emptyFlowsView(), onstate = () => undefined, cacheStamp = 0, cacheStale = [], onsnaps = () => undefined, landOn = null, flows = [], analyzing = false, results = {}, marks = {}, replaying = null, onask = () => undefined, onexample = () => undefined, onlinks = () => undefined, hintDismissed = false, ondismisshint = () => undefined, onrecord = () => undefined, onreplay = () => undefined, onretake = () => undefined, onbranch = () => undefined, onsignin = () => undefined, signinIcon, layout: layoutIn = emptyFlowLayout(), layoutResets = 0, onlayout = () => undefined, rows: rowsIn, base, current = null, layerHover = null, onedit = () => undefined, editing = false, ondrop = () => undefined, onframe = () => undefined, onopen, onadd, onclose, changed, askAgent = null, appearance = () => [], appearanceKey = '', voice = null }: Props = $props();
   let pinned = $state<string[]>([]);
@@ -658,7 +662,7 @@
   let agentCursors = $state.raw<AgentCursorView[]>([]);
 
   const agentFrames = (route: string | undefined) => {
-    const desk = layout.frames.filter((f) => f.size === Size.Desktop && !f.variant);
+    const desk = single ? layout.frames : layout.frames.filter((f) => f.size === Size.Desktop && !f.variant);
 
     return route ? desk.filter((f) => f.route === route) : [...desk.filter((f) => f.route === currentRoute), ...desk.filter((f) => f.route !== currentRoute)];
   };
@@ -677,7 +681,7 @@
       const iframe = selector ? swarmIframe(box.route, box.size) : null;
       const rect = iframe ? (await replayOnFrame(iframe, LOCATE_SELECTOR(selector!))).rect : undefined;
       if (rect) {
-        return { x: box.x + rect.x + rect.w / 2, y: box.y + rect.y + rect.h / 2 };
+        return { x: box.x + rect.x + rect.w / 2, y: box.y + rect.y + rect.h / 2, selector: selector! };
       }
     }
     const side = frames[0];
@@ -1163,9 +1167,7 @@
       return () => window.removeEventListener('message', heard);
     }
   });
-  const OUTLINE_PX = 2;
-  const gluedOutline = () => (single ? `${OUTLINE_PX / view.scale}px solid ${getComputedStyle(document.documentElement).getPropertyValue('--ui-accent')}` : undefined);
-  const picks = flowPicks({ at: bridge.at, find: bridge.find, follow: (card, slot, source, index) => bridge.follow(card, slot, source, index, gluedOutline()) });
+  const picks = flowPicks({ at: bridge.at, find: bridge.find, follow: bridge.follow });
   bridge.onmoved(picks.moved);
   onDestroy(bridge.close);
 
@@ -1341,7 +1343,7 @@
   let reorder: Reorder | null = null;
   let dragStart: Point = { x: 0, y: 0 };
   let heldClick = false;
-  let drop = $state<{ card: string; drop: Drop } | null>(null);
+  let drop = $state<{ card: string; drop: Drop; onto: Pick } | null>(null);
 
   const insidePick = (at: Point, rect: Pick['rect']) => at.x >= rect.x && at.x <= rect.x + rect.width && at.y >= rect.y && at.y <= rect.y + rect.height;
 
@@ -1373,8 +1375,9 @@
     }
     reorder.active = true;
     const target = await bridge.at(reorder.frame.key, at);
-    const found = reorder && isElement(target) ? dropOf(reorder.pick, target, at) : null;
-    drop = found && reorder ? { card: reorder.frame.key, drop: found } : null;
+    const onto = isElement(target) ? target : null;
+    const found = reorder && onto ? dropOf(reorder.pick, onto, at) : null;
+    drop = found && onto && reorder ? { card: reorder.frame.key, drop: found, onto } : null;
   }
 
   function dropElement() {
@@ -1391,6 +1394,8 @@
     setTimeout(() => (heldClick = false));
     done && pick && ondrop(pick, done.drop);
   }
+
+  const linePlace = (line: Drop['line'], onto: Pick['rect']) => `left:${line.x - onto.x}px;top:${line.y - onto.y}px;width:${line.w}px;height:${line.h}px`;
 
   const dropCard = $derived(drop ? (cardFrames.find((f) => f.key === drop!.card) ?? null) : null);
   const dropBox = $derived(drop && dropCard ? worldRect(dropCard, { x: drop.drop.line.x, y: drop.drop.line.y, width: drop.drop.line.w, height: drop.drop.line.h }) : null);
@@ -1477,6 +1482,29 @@
     card?.win.postMessage({ type: SCROLL, dx: -dx, dy: -dy }, card.origin);
   };
   const liveCards = () => [...document.querySelectorAll<HTMLIFrameElement>('[data-testid=pages-canvas] [data-key] iframe')].flatMap((el) => (el.contentWindow && el.src ? [{ key: el.closest('[data-key]')!.getAttribute('data-key')!, win: el.contentWindow, origin: new URL(el.src).origin }] : []));
+  let drawers = $state<Record<string, number>>({});
+  const page = $derived(singleKey !== null && drawers[singleKey] ? drawingPage(singleKey, drawers[singleKey], modeFrames[0].width < pageView.area.w) : null);
+
+  function drawingPage(key: string, epoch: number, framed: boolean): DrawingPage {
+    const post = (message: Record<string, unknown>) => {
+      const card = liveCards().find((one) => one.key === key);
+      card?.win.postMessage(message, card.origin);
+    };
+
+    return { post, epoch, framed };
+  }
+
+  let gliding = $state(false);
+
+  function glided(on: boolean) {
+    gliding = on;
+    if (on) {
+      aimSeq++;
+      aimPending = null;
+      aimed = null;
+    }
+  }
+
   const tellRest = (card: { key: string; win: Window; origin: string }) => card.win.postMessage({ type: REST, on: restsNow(card.key, awake) }, card.origin);
 
   $effect(() => {
@@ -1501,8 +1529,12 @@
       return;
     }
     const card = liveCards().find((one) => one.win === event.source);
-    if (card) {
-      tellRest(card);
+    if (!card) {
+      return;
+    }
+    tellRest(card);
+    if (event.data.marks === true) {
+      drawers = { ...drawers, [card.key]: (drawers[card.key] ?? 0) + 1 };
     }
   }
 
@@ -1559,6 +1591,8 @@
 
 <CanvasShell
   {flash}
+  {page}
+  onglide={glided}
   zoomControls={ZoomControls.Hidden}
   bind:this={shell}
   frames={layout.frames}
@@ -1627,11 +1661,11 @@
     {#each layout.frames.filter(cards.needsSignIn) as f (f.key)}
       <CardNotice kind={NoticeKind.SignIn} box={f} text={f.variant ? f.variant.label : 'After login'} {onsignin} />
     {/each}
-    {#if warnings}<CheckMarkers frames={pageFrames} {fileOf} {onask} offsets={scrolledBy} />{/if}
-    <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed />
+    {#if warnings}<CheckMarkers frames={pageFrames} {fileOf} {onask} offsets={scrolledBy} {page} {gliding} />{/if}
+    <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed {page} />
     <SwarmLayer cursors={swarmNow.cursors} notes={swarmNow.notes} trails={liveOn ? live.trails : []} boxOf={swarmFrame} onfocus={focusPersona} />
     {#each pickBoxes as one (one.id)}
-      <div class="pick outline picked" data-testid="pick-outline" style={`left:${one.box.x}px;top:${one.box.y}px;width:${one.box.width}px;height:${one.box.height}px`}><div class="tags" class:inside={underFrameLabel(one.box)}><span class="label"><Breadcrumb pick={one.pick} onselect={() => undefined} compact /></span>{#if askAgent && pickBoxes.length === 1}<div class="ask-slot"></div>{/if}</div></div>
+      <PickBox look={PickLook.Picked} box={one.box} {page} id={`pick:${one.id}`} at={markAt(one.pick)} testid="pick-outline"><PickTags pick={one.pick} inside={underFrameLabel(one.box)} ask={askAgent !== null && pickBoxes.length === 1} room={page && pickedCard ? pickedCard.x + pickedCard.width - one.box.x : null} scale={tagScale(view.scale)} /></PickBox>
     {/each}
     {#if tool === Mode.Design && pickBoxes.length === 1 && !pickBoxes[0].pick.ownText && pickBoxes[0].box.width * view.scale >= 80 && pickBoxes[0].box.height * view.scale >= 80}
       <SpacingBars
@@ -1639,13 +1673,15 @@
         styles={pickBoxes[0].pick.styles}
         elements={pickBoxes[0].pick.elements}
         scale={view.scale}
+        {page}
+        at={markAt(pickBoxes[0].pick)}
         onpreview={(cssProp, value) => onspacingpreview(pickBoxes[0].pick, cssProp, value)}
         oncommit={(cssProp, value) => onspacing(pickBoxes[0].pick, cssProp, value)}
       />
     {/if}
-    {#if dropBox}<div class="pick drop" class:box={drop?.drop.kind === DropKind.Inside} data-testid="drop-line" style={`left:${dropBox.x}px;top:${dropBox.y}px;width:${dropBox.width}px;height:${dropBox.height}px`}></div>{/if}
-    {#if tool === Mode.Design && layerBox}<div class="pick aimed outline hover" style={`left:${layerBox.x}px;top:${layerBox.y}px;width:${layerBox.width}px;height:${layerBox.height}px`}></div>{/if}
-    {#if tool === Mode.Design && aimedBox}<div class="pick aimed" data-testid="hover-outline" style={`left:${aimedBox.x}px;top:${aimedBox.y}px;width:${aimedBox.width}px;height:${aimedBox.height}px`}></div>{/if}
+    {#if drop && dropBox}<PickBox look={drop.drop.kind === DropKind.Inside ? PickLook.Inside : PickLook.Line} box={dropBox} {page} id="drop" at={markAt(drop.onto)} place={linePlace(drop.drop.line, drop.onto.rect)} testid="drop-line" />{/if}
+    {#if tool === Mode.Design && layerHover && layerBox}<PickBox look={PickLook.Aimed} box={layerBox} {page} id="layer" at={markAt(layerHover)} />{/if}
+    {#if tool === Mode.Design && aimed && aimedBox}<PickBox look={PickLook.Aimed} box={aimedBox} {page} id="aimed" at={markAt(aimed.pick)} testid="hover-outline" />{/if}
     {#if focus !== null}
       {#each extraSlots as slot (slot.size)}
         <div class="extra-placeholder" data-testid="extra-placeholder" style={`left:${slot.x}px;top:${slot.y}px;width:${slot.width}px;height:${slot.height}px`}>
@@ -1908,68 +1944,15 @@
     font-weight: 500;
   }
 
-  :global(.canvas.scrolling) .pick,
+  :global(.canvas.scrolling .pick),
   :global(.canvas.scrolling .spacing-layer),
   :global(.canvas.scrolling .markers) {
     opacity: 0;
   }
 
-  .pick {
-    position: absolute;
-    outline: calc(2px / var(--zoom)) solid var(--ui-accent);
-    pointer-events: none;
-  }
-
-  .pick.drop {
-    min-width: calc(2px / var(--zoom));
-    min-height: calc(2px / var(--zoom));
-    outline: none;
-    background: var(--ui-accent);
-  }
-
-  .pick.drop.box {
-    background: color-mix(in srgb, var(--ui-accent) 12%, transparent);
-    outline: calc(2px / var(--zoom)) solid var(--ui-accent);
-    outline-offset: calc(-2px / var(--zoom));
-  }
-
-  .pick.aimed {
-    outline-width: calc(1px / var(--zoom));
-  }
-
-  .ask-slot {
-    margin-left: 6px;
-    pointer-events: auto;
-  }
-
-  .tags {
-    position: absolute;
-    top: calc(-18px / var(--zoom));
-    left: calc(-2px / var(--zoom));
-    display: flex;
-    align-items: center;
-    height: 18px;
-    transform: scale(var(--tag-scale));
-    transform-origin: 0 0;
-  }
-
-  .tags.inside {
-    top: calc(2px / var(--zoom));
-    left: calc(2px / var(--zoom));
-  }
-
-  .label {
-    max-width: 320px;
-    padding: 0 4px;
-    border-radius: var(--ui-radius-xs);
-    background: var(--ui-accent);
-    color: var(--ui-accent-ink);
-    font-size: var(--ui-text-xs);
-    line-height: 18px;
-  }
-
-  .label :global(.crumbs) {
-    pointer-events: none;
+  :global([data-in-page]) {
+    opacity: 0 !important;
+    transition: none !important;
   }
 
   .outline {

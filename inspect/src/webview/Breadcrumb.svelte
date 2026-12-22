@@ -1,3 +1,5 @@
+<svelte:options css="injected" />
+
 <script lang="ts">
   import type { Pick, Source } from '../messages';
   import { crumbsOf } from './crumbs';
