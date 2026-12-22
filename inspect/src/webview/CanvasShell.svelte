@@ -395,7 +395,7 @@
     if (touched && moving) {
       return;
     }
-    const next = liveSet(mayBeLive(frames.filter((f) => srcOf(f) !== null), liveOnly, (key) => imageOf(key) !== undefined), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined);
+    const next = liveSet(mayBeLive(frames.filter((f) => srcOf(f) !== null), liveOnly, trusted), settledView, viewport, untrack(() => live), minLiveWidth, cap, pinned, (key) => imageOf(key) !== undefined);
     if (next.join() !== untrack(() => live).join()) {
       live = next;
     }

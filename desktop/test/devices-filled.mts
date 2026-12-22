@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -56,18 +56,30 @@ try {
   }
   console.log(JSON.stringify({ boxesShownMs: firstSeconds.shown, filledMs: firstSeconds.filled || 'never', picturesMs }));
 if (process.env.EDIT) {
-    const imageOf = () => page!.evaluate(() => [...document.querySelectorAll('[data-testid=pages-canvas] [data-testid=canvas-frame] img')].map((img) => (img as HTMLImageElement).src.length).join(','));
-    const before = await imageOf();
-    appendFileSync(process.env.EDIT, '\n<!-- edit -->\n');
-    let changedMs: number | string = 'never';
+    const file = process.env.EDIT;
+    const marker = 'MARK' + Date.now();
+    const original = readFileSync(file, 'utf8');
+    const showing = async () => {
+      const boxes = await page!.locator('[data-testid=pages-canvas] [data-testid=canvas-frame]').all();
+      let count = 0;
+      for (const box of boxes.slice(0, DEVICES)) {
+        const handle = await box.locator('iframe.shown').first().elementHandle({ timeout: 50 }).catch(() => null);
+        const inner = handle ? await handle.contentFrame() : null;
+        count += inner && (await inner.evaluate((m) => document.body?.innerText.includes(m) ?? false, marker).catch(() => false)) ? 1 : 0;
+      }
+
+      return count;
+    };
     const started = Date.now();
-    while (Date.now() - started < 40_000 && changedMs === 'never') {
-      (await imageOf()) !== before && (changedMs = Date.now() - started);
+    writeFileSync(file, original.replace('design in your codebase.', 'design in your codebase. ' + marker));
+    let shownMs: number | string = 'never';
+    while (Date.now() - started < 30_000 && shownMs === 'never') {
+      (await showing()) >= DEVICES && (shownMs = Date.now() - started);
       await sleep(POLL_MS);
     }
-    await sleep(2000);
-    console.log(JSON.stringify({ afterEditPictureChangedMs: changedMs }));
+    console.log(JSON.stringify({ editToEveryVisibleDeviceMs: shownMs }));
     process.env.SHOT && (await page!.screenshot({ path: process.env.SHOT }));
+    writeFileSync(file, original);
   }
 } finally {
   await app.close().catch(() => undefined);
