@@ -2440,3 +2440,7 @@ compare la pagina col testid dell'editor.
 ### A board edit was undone by an answer from the disk
 
 **Signal:** shrink an item, drag it, drag it again, and the last drag is reset; a deleted item comes back; typed text in the SEO panel vanishes. **Cause:** a `list` answer replaced the whole state (`boards.list = reply.boards`) while a gesture was in memory or a save was in flight, and `pending()` did not count gestures. **Move:** the person's state is the truth. Merge answers item by item and field by field against the last disk state known (`board-merge.ts`, `three-way.ts`), drop an answer if a write started or ended since it was asked, send only the fields the person changed, retry a failed save from the difference and say so. Tests: `boards-state.race.test.ts`, `boards-state.property.test.ts`, `flows-state.race.test.ts`.
+
+## The Design icon is lit but the board stays on screen
+
+**Signal:** clicking the first rail icon from Flows with a board open changes the top bar and leaves the board in the main area. **Cause:** the rail and top bar read `editorMode`, the main area read `shown`, `pageFocus` and `boards.open`; an open board won over the mode. **Move:** the place is `editorMode`; the main area, side bars and right bar read `boardUp` (`boardUpAt(editorMode, boards.open)`, table field `boards` in `MODES`). A board left behind stays open in `boards`, unmounted, and returns as it was. Held by `editor-mode.test.ts`.

@@ -288,7 +288,6 @@
 
   @keyframes pop {
     from {
-      opacity: 0;
       transform: translateY(-4px);
     }
   }
