@@ -1,4 +1,5 @@
 process.env.FEEGA_NO_AUTO_SETUP = '1';
+import { insideFrame } from '../../npx/test/aim.mjs';
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
 import { loadFlows } from '../src/host/flow-files.ts';
@@ -998,7 +999,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   });
 
   await page.goto(`http://${process.env.PANEL_HOST ?? '127.0.0.1'}:${PANEL_PORT}/${visitor ? '?content' : ''}`);
-  const frame = page.frameLocator('[data-testid=app-frame]');
+  const frame = insideFrame(page, page.locator('[data-testid=app-frame]'));
   if (options.startupSwitch) {
     await page.locator(`[data-testid=${options.startupSwitch}-mode]`).click();
   } else {
@@ -1010,7 +1011,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
 
   async function pickAt(selector: string): Promise<Pick | null> {
     const paged = (await page.locator(CANVAS_FRAME).count()) > 0;
-    const live = paged ? page.frameLocator(CANVAS_FRAME) : frame;
+    const live = paged ? insideFrame(page, page.locator(CANVAS_FRAME)) : frame;
     const target = await live.locator(selector).first().boundingBox();
     const frameBox = await page.locator(paged ? CANVAS_FRAME : '[data-testid=app-frame]').boundingBox();
     const scale = paged ? frameBox!.width / ((await page.locator(CANVAS_FRAME).evaluate((el: HTMLIFrameElement) => el.clientWidth)) || frameBox!.width) : 1;

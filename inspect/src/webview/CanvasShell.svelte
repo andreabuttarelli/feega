@@ -117,7 +117,7 @@
 
   let root = $state<HTMLElement | null>(null);
   let viewport = $state({ w: 0, h: 0 });
-  let view = $state<CanvasView>(untrack(() => startView) ?? { scale: 1, x: 0, y: 0 });
+  let view = $state.raw<CanvasView>(untrack(() => startView) ?? { scale: 1, x: 0, y: 0 });
   let touched = $state(untrack(() => startView) !== null);
   let fitted = false;
   let failed = $state<string[]>([]);
@@ -127,7 +127,7 @@
   let panning = $state(false);
   let shots = $state<Record<string, string>>({});
   let retiring = $state<string[]>([]);
-  let settledView = $state<CanvasView>({ scale: 1, x: 0, y: 0 });
+  let settledView = $state.raw<CanvasView>({ scale: 1, x: 0, y: 0 });
   let budget = $state(BUDGET.wave);
   let lastSample = $state<Sample | null>(null);
   const cap = $derived(adaptive ? budget : liveCap);

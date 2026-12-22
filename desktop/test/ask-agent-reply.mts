@@ -1,6 +1,7 @@
 process.env.FEEGA_TELEMETRY = '0';
 process.env.DO_NOT_TRACK = '1';
 
+import { insideFrame } from '../../npx/test/aim.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
@@ -84,7 +85,7 @@ const results: string[] = [];
 
 
 async function select() {
-  await page.frameLocator(CARD).first().locator('h1').first().click({ timeout: REPLY_WAIT_MS }).catch(async (error) => {
+  await insideFrame(page, page.locator(CARD).first()).locator('h1').first().click().catch(async (error) => {
     await page.screenshot({ path: join(SHOTS, 'fail-select.png') });
     console.log('KEYS', await page.locator('[data-testid=pages-canvas] [data-key]').evaluateAll((nodes) => nodes.map((node) => `${node.getAttribute('data-key')}:${node.querySelectorAll('iframe').length}`)), page.frames().map((frame) => frame.url().slice(0, 60)));
     throw error;

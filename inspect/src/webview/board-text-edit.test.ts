@@ -26,10 +26,10 @@ describe('a text edit inside a board', () => {
   });
 
   it('uses the pick only when it is the element that was typed in', () => {
-    const heading = { file: 'src/routes/pricing/+page.svelte', line: 35, col: 3 };
+    const heading = 'src/routes/pricing/+page.svelte:35:3';
 
     expect(pickOfText(pickAt('poster.svelte', 9), heading)).toBeNull();
-    expect(pickOfText(pickAt(heading.file, 35), heading)).not.toBeNull();
+    expect(pickOfText(pickAt('src/routes/pricing/+page.svelte', 35), heading)?.instanceIndex).toBe(4);
     expect(pickOfText(null, heading)).toBeNull();
   });
 });
