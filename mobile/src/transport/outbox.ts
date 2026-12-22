@@ -2,6 +2,8 @@ type Wire = { kind: string; [field: string]: any };
 
 export type Entry = { cid: string; message: Wire };
 
+const carriesPictures = (entry: Entry): boolean => Array.isArray(entry.message.images) && entry.message.images.length > 0;
+
 export type OutboxStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
 
 export class Outbox {
@@ -46,7 +48,7 @@ export class Outbox {
   }
 
   private persist(): void {
-    const text = JSON.stringify(this.entries);
+    const text = JSON.stringify(this.entries.filter((entry) => !carriesPictures(entry)));
     this.writing = this.writing.then(() => this.store.save(text)).catch(() => undefined);
   }
 }

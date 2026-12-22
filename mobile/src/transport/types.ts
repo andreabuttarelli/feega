@@ -60,7 +60,8 @@ export enum EventKind {
   Notice = 'notice',
   Working = 'working',
   Queue = 'queue',
-  Finished = 'finished'
+  Finished = 'finished',
+  Refused = 'refused'
 }
 
 export type PlanEntry = { content: string; status: string };
@@ -116,8 +117,14 @@ export enum FileShape {
 
 export type FileView = { ok: true; path: string; shape: FileShape; mime: string; data: string; line: number } | { ok: false; path: string; reason: string; private?: true };
 
+export type ImageRef = { hash: string; mimeType: string };
+
+export type SentImage = ImageRef | { uri: string };
+
+export type SendPicture = { mimeType: string; data: string };
+
 export type Item =
-  | { kind: ItemKind.User; text: string; context?: string | null; imported?: true }
+  | { kind: ItemKind.User; text: string; context?: string | null; images?: SentImage[]; imported?: true }
   | { kind: ItemKind.Agent; text: string; imported?: true }
   | { kind: ItemKind.Tool; tool: ToolStep; imported?: true }
   | { kind: ItemKind.Preview; preview: Preview }
@@ -131,7 +138,7 @@ export type Item =
   | { kind: ItemKind.Imported; items: Item[] };
 
 export type ThreadEvent =
-  | { kind: EventKind.Said; text: string; context?: string | null }
+  | { kind: EventKind.Said; text: string; context?: string | null; images?: SentImage[] }
   | { kind: EventKind.Delta; text: string }
   | { kind: EventKind.Tool; tool: ToolStep }
   | { kind: EventKind.Preview; preview: Preview }
@@ -145,7 +152,8 @@ export type ThreadEvent =
   | { kind: EventKind.Notice; text: string }
   | { kind: EventKind.Working; working: boolean }
   | { kind: EventKind.Queue; queue: Queued[] }
-  | { kind: EventKind.Finished };
+  | { kind: EventKind.Finished }
+  | { kind: EventKind.Refused; of: string; text: string };
 
 export type Thread = { id: string; agent: string; title: string; last: string; updatedAt: number; running: boolean; project: string; offline?: boolean; slug?: string | null; parent?: string | null; waiting?: boolean; queued?: number; cwd?: string };
 
@@ -169,7 +177,7 @@ export enum UpgradePhase {
 
 export type Upgrade = { phase: UpgradePhase; to?: { id: string; name: string }; reason?: string };
 
-export type ChatSetup = { provider: string; configs: Config[]; modes: Option[]; mode: string | null; upgrade: Upgrade };
+export type ChatSetup = { images?: boolean; provider: string; configs: Config[]; modes: Option[]; mode: string | null; upgrade: Upgrade };
 
 export enum AgentState {
   Active = 'active',
@@ -187,7 +195,7 @@ export type StartTarget = { provider: string; slug?: string };
 
 export type Subagent = { id: string; chat: string; name: string; startedAt: number; status: string };
 
-export type Attach = { context: string | null; files: { name: string; path: string }[] };
+export type Attach = { context: string | null; files: { name: string; path: string }[]; pictures?: SendPicture[] };
 
 export type BoardItemRef = { id: string; kind: string; name?: string; content: string; x: number; y: number; w: number; h: number };
 
@@ -217,6 +225,7 @@ export interface Transport {
   decide(proposalId: string, verdict: Verdict, say?: string): Promise<void>;
   pictures(proposalId: string): Promise<Pictures>;
   file(threadId: string, path: string, line?: number): Promise<FileView>;
+  image(threadId: string, ref: ImageRef): Promise<{ uri: string }>;
   showOnComputer(threadId: string, path: string, line?: number): Promise<void>;
   answer(threadId: string, permissionId: string, optionId: string | null): Promise<void>;
   stop(threadId: string): Promise<void>;

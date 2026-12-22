@@ -1,6 +1,7 @@
 import type { Outbox } from './outbox';
+import { sendMessage } from './send-message';
 import type { Run } from '../state/runs';
-import { Route, type Attach, type BoardRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
+import { Route, type Attach, type BoardRef, type ImageRef, type Imported, type Item, type Pictures, type FileView, type Proposal, type Roster, type Session, type Subagent, type Thread, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type SnapshotStore = { load: () => Promise<string | null>; save: (text: string) => Promise<void> };
 
@@ -10,6 +11,7 @@ const THREADS_KEPT = 30;
 const ITEMS_KEPT = 60;
 const HISTORIES_KEPT = 12;
 const UNREACHABLE = "Can't reach your computer.";
+const PICTURES_NEED_COMPUTER = 'Pictures need your computer to be reachable. Send them when it is back.';
 
 export class Snapshots {
   private writing: Promise<void> = Promise.resolve();
@@ -112,7 +114,11 @@ export class OfflineTransport implements Transport {
       throw new Error(UNREACHABLE);
     }
 
-    this.outbox.add({ kind: 'ai-send', text, context: attach?.context ?? null, images: [], chat: threadId, ...(attach?.files.length && { files: attach.files }) });
+    if (attach?.pictures?.length) {
+      throw new Error(PICTURES_NEED_COMPUTER);
+    }
+
+    this.outbox.add(sendMessage(threadId, text, attach));
   }
 
   async start(_text?: string): Promise<string> {
@@ -156,6 +162,10 @@ export class OfflineTransport implements Transport {
   }
 
   async files(): Promise<string[]> {
+    throw new Error(UNREACHABLE);
+  }
+
+  async image(): Promise<{ uri: string }> {
     throw new Error(UNREACHABLE);
   }
 

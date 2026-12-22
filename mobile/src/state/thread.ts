@@ -30,6 +30,12 @@ const withTool = (items: Item[], item: Extract<Item, { kind: ItemKind.Tool }>): 
   return items.map((i, index) => (index === at ? item : i));
 };
 
+export function withoutLastSaid(items: Item[], text: string): Item[] {
+  const at = items.findLastIndex((item) => item.kind === ItemKind.User && item.text === text);
+
+  return at === -1 ? items : items.filter((_, index) => index !== at);
+}
+
 export function withFirst(history: Item[], first: string | null): Item[] {
   if (first === null || history.some((item) => item.kind === ItemKind.User && item.text === first)) {
     return history;
@@ -41,7 +47,7 @@ export function withFirst(history: Item[], first: string | null): Item[] {
 export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
   switch (event.kind) {
     case EventKind.Said:
-      return [...items, { kind: ItemKind.User, text: event.text, context: event.context ?? null }];
+      return [...items, { kind: ItemKind.User, text: event.text, context: event.context ?? null, ...(event.images?.length && { images: event.images }) }];
     case EventKind.Delta:
       return grown(items, ItemKind.Agent, event.text);
     case EventKind.Thinking:
@@ -61,6 +67,7 @@ export function applyEvent(items: Item[], event: ThreadEvent): Item[] {
     case EventKind.Answered:
       return items.filter((item) => !(item.kind === ItemKind.Permission && item.id === event.id));
     case EventKind.Failed:
+    case EventKind.Refused:
       return [...items, { kind: ItemKind.Error, text: event.text }];
     case EventKind.Notice:
       return [...items, { kind: ItemKind.Note, text: event.text }];

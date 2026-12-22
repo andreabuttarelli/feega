@@ -38,4 +38,4 @@ iOS 26.4 simulator (iPhone 17 Pro), Debug build, real `npx feega` host, real Cla
 
 ## Missing
 
-Attachments, voice input, worktrees, push (`docs/mobile/PUSH.md`), loading and error states, Dynamic Type and VoiceOver pass, iPad and landscape, icon and splash, deep links, `docs/mobile/RELEASE.md`.
+Voice input, camera pictures on a real phone, worktrees, push (`docs/mobile/PUSH.md`), loading and error states, Dynamic Type and VoiceOver pass, iPad and landscape, icon and splash, deep links, `docs/mobile/RELEASE.md`.

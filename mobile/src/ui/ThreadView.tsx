@@ -13,10 +13,14 @@ import { afterQueue, injected, type Pending } from '../state/pending';
 import { left, rowsOf, withSent } from '../state/queue';
 import { statusOf, type ChatStatus } from '../state/status';
 import { sentText } from '../state/sent';
-import { applyEvent, withFirst } from '../state/thread';
+import { applyEvent, withFirst, withoutLastSaid } from '../state/thread';
+import { fitPhotos } from '../device/photos';
+import { bytesOf } from '../state/photo-fit';
+import { photoRows, type Photo } from '../state/photos';
+import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import type { Choice } from '../state/new-chat';
-import { EventKind, ItemKind, type Item, type Queued, type Thread } from '../transport/types';
+import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
 import { color, font, radius, space } from '../theme';
 import { AgentsSheet } from './AgentsSheet';
 import { AskCard, AskSize } from './AskCard';
@@ -25,6 +29,8 @@ import { ChatBar } from './ChatBar';
 import { Composer } from './Composer';
 import { ContextChips } from './ContextChips';
 import { NewChatSheet } from './NewChatSheet';
+import { PhotoStrip } from './PhotoStrip';
+import { PictureViewer } from './PictureViewer';
 import { PlusSheet } from './PlusSheet';
 import { QueueList } from './QueueList';
 import { ChangesChip } from './ChangesChip';
@@ -34,7 +40,9 @@ import { RowContext } from './rows/env';
 import { ThreadMenu } from './ThreadMenu';
 import { PlaceLine } from './PlaceLine';
 import { Viewer } from './Viewer';
+import { useSetup } from './use-crew';
 import { useDetail } from './use-detail';
+import { usePhotos } from './use-photos';
 import { useWork, useWorkActions } from './use-work';
 
 export const NEW_CHAT = 'new';
@@ -42,6 +50,9 @@ export const NEW_CHAT = 'new';
 const PENDING_TICK_MS = 500;
 const THREADS_POLL_MS = 4000;
 const SENDING = 'Sending…';
+const SHEET_SETTLE_MS = 450;
+
+type Sent = { text: string; chips: Context[]; photos: Photo[] };
 
 let lastChoice: string | null = null;
 
@@ -59,6 +70,13 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [viewer, setViewer] = useState<{ start: number; pictures: Artifact[] } | null>(null);
   const [draft, setDraft] = useDraft(id);
+  const photos = usePhotos();
+  const [looking, setLooking] = useState<number | null>(null);
+  const setup = useSetup(id === NEW_CHAT ? null : id);
+  const lastSent = useRef<Sent | null>(null);
+  const draftNow = useRef(draft);
+  draftNow.current = draft;
+  const takeBack = useRef<() => void>(() => undefined);
   const waiting = useRef<Queued[]>([]);
   const removed = useRef(new Set<string>());
   const list = useRef<FlatList<ThreadRow>>(null);
@@ -81,6 +99,8 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     setQueue([]);
     setPending([]);
     setChips([]);
+    photos.set([]);
+    lastSent.current = null;
     waiting.current = [];
     heard.current = false;
     transport.listThreads().then((threads) => {
@@ -105,6 +125,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         return;
       }
 
+      event.kind === EventKind.Refused && event.of === 'ai-send' && takeBack.current();
       setItems((current) => applyEvent(current, event));
     });
   }, [transport, id]);
@@ -184,9 +205,40 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
 
   const act = useWorkActions();
 
-  const send = (text: string) => {
+  takeBack.current = () => {
+    const sent = lastSent.current;
+    if (sent === null) {
+      return;
+    }
+
+    lastSent.current = null;
+    setItems((current) => withoutLastSaid(current, sent.text));
+    setDraft(draftNow.current ? `${sent.text}\n${draftNow.current}` : sent.text);
+    setChips(sent.chips);
+    photos.set(sent.photos);
+  };
+
+  const picturesOf = async (sent: Sent, attach: Attach, chat: string): Promise<SendPicture[] | null> => {
+    if (sent.photos.length === 0) {
+      return [];
+    }
+
+    try {
+      return await fitPhotos(sent.photos, bytesOf(sendMessage(chat, sent.text, attach)));
+    } catch (error) {
+      takeBack.current();
+      photos.tell(String((error as Error).message ?? error));
+
+      return null;
+    }
+  };
+
+  const send = async (text: string) => {
     const attach = attachOf(chips);
+    const sent: Sent = { text, chips, photos: photos.photos };
+    lastSent.current = sent;
     setChips([]);
+    photos.set([]);
     if (id === NEW_CHAT) {
       const first = sentText(text, attach.files);
       setItems([{ kind: ItemKind.User, text: first, context: attach.context }]);
@@ -196,10 +248,17 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
       return;
     }
 
-    working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context }));
-    transport.send(id, text, attach).catch((error) => {
+    const pictures = await picturesOf(sent, attach, id);
+    if (pictures === null) {
+      return;
+    }
+
+    const shown = sent.photos.map((photo) => ({ uri: photo.uri }));
+    working ? setPending((current) => [...current, { local: `local:${Date.now()}:${current.length}`, text, sentAt: Date.now() }]) : setItems((current) => applyEvent(current, { kind: EventKind.Said, text: sentText(text, attach.files), context: attach.context, images: shown }));
+    transport.send(id, text, { ...attach, pictures }).catch((error) => {
       setPending((current) => current.filter((one) => one.text !== text));
       setItems((current) => applyEvent(current, { kind: EventKind.Failed, text: String(error.message ?? error) }));
+      takeBack.current();
     });
   };
 
@@ -245,7 +304,12 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         value={draft}
         onChange={setDraft}
         bar={<ChatBar thread={id === NEW_CHAT ? null : id} info={info} target={target} onPickAgent={() => setPicking(true)} />}
-        above={<ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />}
+        above={
+          <>
+            <PhotoStrip photos={photos.photos} preparing={photos.preparing} notice={photos.notice} onOpen={setLooking} onRemove={photos.remove} />
+            <ContextChips chips={chips} onRemove={(chip) => setChips((current) => withoutChip(current, chip))} />
+          </>
+        }
         tools={<ThreadMenu />}
         onSend={send}
         onStop={() => transport.stop(id)}
@@ -253,7 +317,16 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
         working={working}
         placeholder={working ? 'Add a message for the agent' : undefined}
       />
-      {plus && <PlusSheet chips={chips} onPick={(chip) => setChips((current) => withChip(current, chip))} onClose={() => setPlus(false)} onOpenChat={(chat) => router.push(`/thread/${chat}`)} />}
+      {plus && (
+        <PlusSheet
+          chips={chips}
+          photoRows={photoRows(id === NEW_CHAT ? null : (setup?.images ?? true))}
+          onPick={(chip) => setChips((current) => withChip(current, chip))}
+          onPhotos={(source) => (setPlus(false), setTimeout(() => void photos.add(source), SHEET_SETTLE_MS))}
+          onClose={() => setPlus(false)}
+          onOpenChat={(chat) => router.push(`/thread/${chat}`)}
+        />
+      )}
     </KeyboardAvoidingView>
     {picking && !managing && (
       <NewChatSheet
@@ -265,6 +338,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
     )}
     {managing && <AgentsSheet onClose={() => setManaging(false)} />}
     {viewer && <Viewer chat={id} pictures={viewer.pictures} start={viewer.start} onClose={() => setViewer(null)} />}
+    {looking !== null && <PictureViewer chat={id} images={photos.photos.map((photo) => ({ uri: photo.uri }))} start={looking} onClose={() => setLooking(null)} />}
     </View>
   );
 }

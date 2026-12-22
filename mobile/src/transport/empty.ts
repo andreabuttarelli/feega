@@ -66,6 +66,10 @@ export class EmptyTransport implements Transport {
     return [];
   }
 
+  async image(): Promise<{ uri: string }> {
+    throw new Error(NOT_CONNECTED);
+  }
+
   async file(_threadId: string, path: string): Promise<FileView> {
     return { ok: false, path, reason: 'Connect a computer first.' };
   }

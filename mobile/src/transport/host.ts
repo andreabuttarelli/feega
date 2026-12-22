@@ -1,8 +1,9 @@
 import { Outcome, runsOfWire, settledOf, type Run, type Settled } from '../state/runs';
+import { sendMessage } from './send-message';
 import { cardOfProposal, cardOfRun, messagesFor, reviewableRuns } from './deck';
 import { fileViewOf } from './file-reply';
 import type { Outbox } from './outbox';
-import { EventKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ImageRef, type SentImage, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, CardKind, ProposalState, type Picture, type Pictures, type FileView, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -20,7 +21,7 @@ const TOO_BIG = 'That is too big to send over the internet (the limit is 1 MB). 
 const REFUSED = 'message-refused';
 const REFUSED_FALLBACK = 'Your computer would not take that.';
 const REFUSED_AS: Record<string, string> = {
-  'ai-send': 'Your computer would not take that message. A file is not allowed, or the text is too long.',
+  'ai-send': 'Your computer would not take that message. A file or a picture is not allowed, or the text is too long.',
   'ai-queue-edit': 'Your computer would not take that edit.',
   'ai-rename': 'Your computer would not take that name.',
   'ai-delete': 'Your computer would not delete that chat.',
@@ -49,6 +50,9 @@ const NOT_IN_DECK = 'That card is not in the deck.';
 const NO_ANSWER = 'The computer did not answer.';
 const NO_PICTURE = 'No picture came back.';
 const PNG_URI = 'data:image/png;base64,';
+const PICTURE_WAIT_MS = 20_000;
+const PICTURE_GONE = 'This picture is not on your computer any more.';
+const PICTURE_TOO_BIG_TO_SHOW = 'This picture is too big to show here. Open it on your computer.';
 
 const TOOL_STATE: Record<string, ToolState> = {
   pending: ToolState.Running,
@@ -79,10 +83,12 @@ const optionsOf = (options: Wire[]): PermissionOption[] => options.map((option) 
 
 const queueOf = (queue: Wire[]): Queued[] => queue.map((row) => ({ id: row.id, text: row.text, atNextStep: row.atNextStep }));
 
+const imagesOf = (item: Wire): { images?: SentImage[] } => (Array.isArray(item.images) && item.images.length > 0 ? { images: item.images.map((ref: Wire) => ({ hash: ref.hash, mimeType: ref.mimeType })) } : {});
+
 const importedOf = (item: Wire): { imported?: true } => (item.imported === true ? { imported: true } : {});
 
 const ITEM: Record<string, (item: Wire) => Item | null> = {
-  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null, ...importedOf(item) }),
+  user: (item) => ({ kind: ItemKind.User, text: item.text, context: item.context ?? null, ...imagesOf(item), ...importedOf(item) }),
   agent: (item) => ({ kind: ItemKind.Agent, text: item.text, ...importedOf(item) }),
   tool: (item) => ({ kind: ItemKind.Tool, tool: stepOf(item.tool), ...importedOf(item) }),
   permission: (item) => ({ kind: ItemKind.Permission, id: item.id, title: item.tool.title, options: optionsOf(item.options), diffs: diffsOf(item.tool.diffs) }),
@@ -132,7 +138,8 @@ const teamOf = (agent: Wire): TeamAgent => ({ slug: agent.slug, name: agent.name
 const providerOf = (agent: Wire): Provider => ({ id: agent.id, label: agent.label, installed: agent.installed, install: agent.install });
 
 const SETUP: Record<string, (message: Wire) => Partial<ChatSetup> | null> = {
-  'ai-chat': (message) => ({ provider: message.agent, configs: configsOf(message.configs), modes: valuesOf(message.modes), mode: message.mode ?? null, upgrade: upgradeOf(message.upgrade) }),
+  'ai-chat': (message) => ({ ...(typeof message.images === 'boolean' && { images: message.images }), provider: message.agent, configs: configsOf(message.configs), modes: valuesOf(message.modes), mode: message.mode ?? null, upgrade: upgradeOf(message.upgrade) }),
+  'ai-state': (message) => (typeof message.images === 'boolean' ? { images: message.images } : null),
   'ai-upgrade': (message) => ({ upgrade: upgradeOf(message.upgrade) }),
   'ai-event': (message) => {
     if (message.event.kind === 'config') {
@@ -237,7 +244,7 @@ export class HostTransport implements Transport {
   }
 
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
-    const refusal = (of: string) => onEvent({ kind: EventKind.Failed, text: REFUSED_AS[of] ?? REFUSED_FALLBACK });
+    const refusal = (of: string) => onEvent({ kind: EventKind.Refused, of, text: REFUSED_AS[of] ?? REFUSED_FALLBACK });
     this.refusals.add(refusal);
     const stop = this.link.listen((message) => {
       if (message.chat !== threadId) {
@@ -255,7 +262,7 @@ export class HostTransport implements Transport {
   }
 
   async send(threadId: string, text: string, attach?: Attach): Promise<void> {
-    const message = { kind: 'ai-send', text, context: attach?.context ?? null, images: [], chat: threadId, ...(attach?.files.length && { files: attach.files }) };
+    const message = sendMessage(threadId, text, attach);
     if (this.link.limit !== undefined && new TextEncoder().encode(JSON.stringify(message)).length > this.link.limit) {
       throw new Error(TOO_BIG);
     }
@@ -268,6 +275,19 @@ export class HostTransport implements Transport {
 
     const entry = this.outbox.add(message);
     this.lost || this.link.send({ ...entry.message, cid: entry.cid });
+  }
+
+  async image(_threadId: string, ref: ImageRef): Promise<{ uri: string }> {
+    const reply = await Promise.race([
+      this.ask({ kind: 'ai-image-get', image: ref }, (message) => (message.kind === 'ai-image-data' && message.hash === ref.hash ? message : undefined)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(PICTURE_GONE)), PICTURE_WAIT_MS))
+    ]);
+
+    if (reply.tooBig) {
+      throw new Error(PICTURE_TOO_BIG_TO_SHOW);
+    }
+
+    return { uri: `data:${reply.mimeType};base64,${reply.data}` };
   }
 
   async answer(threadId: string, permissionId: string, optionId: string | null): Promise<void> {
