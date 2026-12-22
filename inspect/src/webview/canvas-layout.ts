@@ -60,7 +60,7 @@ function framesOf(page: CanvasPage, columns: Size[], heights: Heights, target: s
   return columns.map((size) => {
     const key = keyOf(page.route, size);
     const device = dimsOf(size);
-    const pageHeight = heights[key] ?? device.height;
+    const pageHeight = Math.max(heights[key] ?? 0, device.height);
     const shown = target === null ? COMPACT_HEIGHT : Math.min(pageHeight, HEIGHT_CAP_FACTOR * device.height);
 
     return { key, size, width: device.width, height: shown, pageHeight };

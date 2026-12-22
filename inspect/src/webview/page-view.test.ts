@@ -1,8 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { PAGE_GAP, focusedKey, liveKeys, liveWith, wokenKey, loadKeys, nextPages, pageDevices, pageHeights, pageKeys, placeholderBoxes, prefetchFrames, snugPage } from './page-view';
+import { PAGE_GAP, focusedKey, liveKeys, liveWith, wokenKey, loadKeys, nextPages, pageDevices, pageHeights, reportsTarget, pageKeys, placeholderBoxes, prefetchFrames, snugPage } from './page-view';
 import { columnsOfPages, layoutFlows } from './flow-layout';
 import { placedFrames } from './flow-boxes';
 import { Size } from './sizes';
+
+describe('a height report belongs to the route it measured', () => {
+  it('is taken from the page the frame shows', () => {
+    expect(reportsTarget('/plugins', '/plugins')).toBe(true);
+    expect(reportsTarget('/plugins', '/plugins?tab=a#top')).toBe(true);
+  });
+
+  it('is refused from another route, such as a page left behind by a client-side navigation', () => {
+    expect(reportsTarget('/', '/plugins')).toBe(false);
+  });
+
+  it('is taken when the page did not say which route it measured', () => {
+    expect(reportsTarget(undefined, '/plugins')).toBe(true);
+    expect(reportsTarget('/plugins', null)).toBe(true);
+  });
+});
 
 describe('page heights', () => {
   const targetOf = (key: string) => (key.startsWith('/blog/[slug]') ? '/blog/b' : key.split('::')[0]);

@@ -126,6 +126,10 @@ export function snugPage<T extends Boxed, B extends { x: number; width: number }
   return { frames, bounds: { ...placed.bounds, width: right - placed.bounds.x } };
 }
 
+const pathOf = (target: string) => target.split(/[?#]/)[0];
+
+export const reportsTarget = (path: string | undefined, target: string | null): boolean => path === undefined || target === null || pathOf(target) === path;
+
 export type Measured = { target: string; height: number };
 
 export function pageHeights(snaps: Record<string, Measured>, live: Record<string, Measured>, targetOf: (key: string) => string | null): Record<string, number> {
