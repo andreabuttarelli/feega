@@ -1,5 +1,4 @@
 import { priceCopyAny, type PriceCopy } from '../../../../packages/pricing/src/prices';
-import { HERO_HEADLINE } from './home';
 import { SITE_URL } from './links';
 import { NOINDEX_PLUGIN_PATHS } from './plugins/plugins';
 import { NOINDEX_PATHS } from './templates/paths';
@@ -12,7 +11,8 @@ export const HOME_META = {
   description: 'Feega lets you edit your running web app like in Figma and writes every change to your code. Built for Claude Code, Cursor and Codex users. Free.'
 } as const;
 
-export const OG_IMAGE_ALT = `Feega: ${HERO_HEADLINE}. The Feega logo top left, a free and open source chip top right, and a large screenshot of the editor below with the Layers panel, a heading selected in the app and the Properties panel.`;
+export const OG_IMAGE_ALT =
+  'Feega: design in your codebase, watch your app get better, every day. The Feega logo and the words free and open source on the left, the editor on the right with an agent chat and a live page, over an orange and blue pixel sunset.';
 
 export const OG = {
   image: { url: `${SITE_URL}/og.png?v=${__OG_IMAGE_VERSION__}`, type: 'image/png', width: 1200, height: 630, alt: OG_IMAGE_ALT },
