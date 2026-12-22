@@ -2528,3 +2528,5 @@ compare la pagina col testid dell'editor.
 
 ## An edit of the page is refused or loses its place although the element is picked
 **Signal:** typing in a chip or list item ends in "no position of the item given" and the old text comes back. Plain headings work. **Cause:** page messages name an element as `file:line:col` text, and the code compared it with a `Source` object, so the pick never matched. svelte-check said so, in a file nobody touched after. **Move:** compare with `sourceText(pick.source)`. Read the type errors of `App.svelte` before calling them noise.
+## inspect has type errors, so check:touched counts them against a baseline
+**Signal:** `npm run check:touched` reports errors in a file you did not break, or agents merge past it. **Cause:** inspect's svelte-check has about 200 old errors, so "no error in a touched file" can never hold. **Move:** `scripts/type-baseline.json` holds the error count per file; a touched file fails only when its count goes above that number. When you fix errors, lower the count in the baseline in the same commit. A timeout reads "TIMED OUT, not checked" and exits 2; a real failure exits 1.

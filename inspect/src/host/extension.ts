@@ -169,7 +169,7 @@ async function openDashboard(context: vscode.ExtensionContext) {
   });
 
   const edit = async (dir: string): Promise<EditResult> => {
-    const root = await chosenApp(dir, dir, tree);
+    const root = await chosenApp(dir, dir, diskTree);
     if (!root) {
       return { ok: false, reason: `No web app found in ${dir}.` };
     }
