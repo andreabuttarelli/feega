@@ -129,6 +129,7 @@ type Chat = { record: ChatRecord; live: AgentSession | null; busy: boolean; open
 const chatOf = (record: ChatRecord, opening: boolean): Chat => ({ record, live: null, busy: false, opening, watch: null, settling: Promise.resolve(), turn: null, quiet: false, waiters: [], line: Promise.resolve(), idle: null, afterTurn: null, queue: [], draining: false, writing: NOT_WRITING, interrupting: false, interrupted: false, refused: false, stepping: false, confined: false });
 
 export type AiChatDeps = {
+  settingUp?: (slug: string | null) => boolean;
   root: () => string;
   env: () => AgentEnv;
   open: OpenAgent;
@@ -552,7 +553,7 @@ export function aiChat(deps: AiChatDeps) {
   function stanceOf(chat: Chat): Stance {
     const stance = deps.policy.stance?.(chat.record.agent) ?? deps.policy.get();
 
-    return chat.confined ? { ...rulesOf(stance), confined: true } : stance;
+    return chat.confined || deps.settingUp?.(chat.record.slug) ? { ...rulesOf(stance), confined: true } : stance;
   }
 
   async function connect(chat: Chat): Promise<boolean> {
@@ -1187,6 +1188,12 @@ export function aiChat(deps: AiChatDeps) {
     }
   }
 
+  async function endRun(slug: string) {
+    load();
+    const chat = latestOf(slug);
+    chat && (await halt(chat));
+  }
+
   const delegatedBy = (id: string): number => [...delegating].filter((child) => chats.get(child)?.record.parent === id).length;
 
   async function isolate(chat: Chat, task: string) {
@@ -1606,6 +1613,7 @@ export function aiChat(deps: AiChatDeps) {
     nameOf,
     task,
     setup,
+    endRun,
     announce,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,

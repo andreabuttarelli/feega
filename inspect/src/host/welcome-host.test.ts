@@ -18,10 +18,11 @@ function host({ made = {}, saved }: { made?: Partial<Inventory>; saved?: SavedWe
 
     return { reply: 'done' };
   });
+  const stop = vi.fn(async () => undefined);
   const open = () =>
-    welcomeHost({ onboarding, store: { load: () => stored, save: (next) => (stored = next) }, inventory: async () => inventory, clues: async () => [], dataFiles: async () => [], components: async () => [], setup, exchange: async () => undefined, shown: (welcome) => shown.push(welcome) });
+    welcomeHost({ onboarding, store: { load: () => stored, save: (next) => (stored = next) }, inventory: async () => inventory, clues: async () => [], dataFiles: async () => [], components: async () => [], stop, setup, exchange: async () => undefined, shown: (welcome) => shown.push(welcome) });
 
-  return { open, setup, onboarding, last: () => shown.at(-1)! };
+  return { open, setup, stop, saved: () => stored, onboarding, last: () => shown.at(-1)! };
 }
 
 describe('the first opening', () => {
@@ -79,6 +80,16 @@ describe('after the setup', () => {
     await open().open();
 
     expect(last().phase).toBe(Phase.Closed);
+  });
+
+  it('ends a setup the editor was closed on, and offers to finish it', async () => {
+    const left = { phase: Phase.Working, ...ask(Goal.Boards), before: { flows: [], boards: [], views: [] } };
+    const { open, stop, saved, last } = host({ saved: left });
+    await open().open();
+
+    expect(stop).toHaveBeenCalledOnce();
+    expect(saved()?.phase).toBe(Phase.Partial);
+    expect(last()).toMatchObject({ phase: Phase.Partial, missing: { [StepId.Board]: 1 } });
   });
 
   it('does not count what was there before', () => {

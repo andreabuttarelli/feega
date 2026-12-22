@@ -709,6 +709,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     },
     runs: runsNow,
     agents: () => withTeam(root, firstProvider(), team),
+    settingUp: (slug) => slug === QUICK_ASK_SLUG && platform.stored<SavedWelcome>(Stored.Welcome)?.phase === WelcomePhase.Working,
     spend: storedSpend(() => root),
     approvalExpiryMs: () => governance().approvals.expiryMs,
     policy: {
@@ -1709,6 +1710,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     clues: () => projectClues(root, workspace),
     dataFiles: async () => (await dataFacts(root).candidates()).filter(({ format }) => format !== 'markdown').map(({ path }) => path),
     components: async () => (await listComponents(root, async () => [])).map(({ name, file }) => ({ name, file })),
+    stop: () => ai.endRun(QUICK_ASK_SLUG),
     setup: (text) => ai.setup(QUICK_ASK_SLUG, text),
     exchange: async (typed, reply) => {
       const chat = ai.chatIdOf(QUICK_ASK_SLUG);

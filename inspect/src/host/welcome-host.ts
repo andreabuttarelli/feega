@@ -17,6 +17,7 @@ export type WelcomeDeps = {
   clues: () => Promise<AppClue[]>;
   dataFiles: () => Promise<string[]>;
   components: () => Promise<Component[]>;
+  stop: () => Promise<unknown>;
   setup: (text: string) => Promise<{ reply: string } | { error: string }>;
   exchange: (typed: string, reply: string) => Promise<unknown>;
   shown: (welcome: Welcome) => unknown;
@@ -76,6 +77,10 @@ export function welcomeHost(deps: WelcomeDeps) {
       return;
     }
     const saved = deps.store.load();
+    if (saved?.phase === Phase.Working) {
+      await deps.stop();
+      deps.store.save({ ...saved, phase: Phase.Partial });
+    }
     if (saved) {
       await show(await reopened(saved));
       return;

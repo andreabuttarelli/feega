@@ -1549,10 +1549,17 @@ import { canvasSurface } from './canvas-surface';
 
   $effect(() => {
     const lead = roster.defs.find((def) => def.slug === QUICK_ASK_SLUG);
-    if (welcome.phase !== WelcomePhase.New || !(prefsHeard || factsDue) || !lead) {
+    prefsHeard;
+    if (welcome.phase !== WelcomePhase.New || !lead) {
       return;
     }
     untrack(() => wins.open(lead));
+  });
+
+  $effect(() => {
+    if (prefsHeard && welcome.phase === WelcomePhase.New && roster.defs.length > 0 && !wins.list.some((one) => one.slug === QUICK_ASK_SLUG)) {
+      toHost({ kind: ToHost.WelcomeClose });
+    }
   });
 
   const MODE_OF_PLACE: Record<WorkPlace, SwitchMode> = { [WorkPlace.Design]: SwitchMode.Design, [WorkPlace.Flows]: SwitchMode.Flows, [WorkPlace.Board]: SwitchMode.Flows, [WorkPlace.Data]: SwitchMode.Data };
