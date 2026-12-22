@@ -28,6 +28,7 @@
   import { Crossing, ScrollPhase, Wheel, isCrossing, isScrollKey, replayOn, type PageInput } from './page-input';
   import AgentFlash, { type CanvasFlash } from './AgentFlash.svelte';
   import type { DrawingPage } from './in-page';
+  import { showsAny } from './place-cameras';
   import { onDestroy, onMount, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
@@ -258,6 +259,16 @@
     before = null;
     touched = back.touched;
     glideTo(back.view);
+  }
+
+  export function returnTo(kept: CanvasView | null) {
+    if (unmeasured() || !kept || !showsAny(bounds, kept, viewport)) {
+      fitStart();
+      return;
+    }
+    before = null;
+    touched = true;
+    view = kept;
   }
 
   export function fitStart() {

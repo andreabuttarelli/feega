@@ -2,6 +2,7 @@
   import { WhereField } from './editor-mode';
   import { viewFacts } from './view-facts.svelte';
   import CanvasShell from './CanvasShell.svelte';
+  import { camerasOf, showsAny } from './place-cameras';
   import { replayOnFrame, shotOf } from './canvas-shot';
   import { shotArrowOf, type ShotWorld } from './canvas-shot-plan';
   import SwarmLayer from './SwarmLayer.svelte';
@@ -391,7 +392,11 @@
   let nearbyTimer: ReturnType<typeof setTimeout> | undefined;
   let roaming = $state(false);
 
-  const stateNow = (): FlowsViewState => prunedView({ ...emptyFlowsView(), view: touched ? $state.snapshot(view) : null, devices: $state.snapshot(devices), open: $state.snapshot(open), navOpen: $state.snapshot(navOpen), removed: $state.snapshot(removed) }, rows.map((r) => r.route));
+  const cameras = camerasOf(untrack(() => base ?? ''));
+  const cameraOf = (route: string | null) => (touched && !(route !== null && pageView.mode === PageMode.Single) ? $state.snapshot(view) : null);
+  const startCamera = untrack(() => cameras.reopened(focus) ?? (focus === null ? restored.view : null));
+  const flowsCamera = () => (focus === null ? cameraOf(null) : cameras.reopened(null));
+  const stateNow = (): FlowsViewState => prunedView({ ...emptyFlowsView(), view: flowsCamera(), devices: $state.snapshot(devices), open: $state.snapshot(open), navOpen: $state.snapshot(navOpen), removed: $state.snapshot(removed) }, rows.map((r) => r.route));
 
   const flushState = () => (clearTimeout(saveTimer), (saveTimer = undefined), onstate(stateNow()));
 
@@ -404,6 +409,7 @@
 
   onDestroy(() => {
     const moved = shell?.settleNow() ?? false;
+    cameras.left(focus, cameraOf(focus));
     if (moved || saveTimer !== undefined) {
       flushState();
     }
@@ -444,7 +450,7 @@
   const watchArrow = (arrow: Arrow | null) => (activeKey = arrow?.key ?? null);
   const toggleNav = (id: string) => (navOpen = navOpen.includes(id) ? navOpen.filter((one) => one !== id) : [...navOpen, id]);
   const toggle = (route: string, size: Size) => ((devices = toggleDevice(devices, route, size)), planLayout());
-  let shell = $state<{ locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; zoomStep: (direction: 1 | -1) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean; fitStart: () => void }>();
+  let shell = $state<{ locate: (selector: string) => Promise<{ key: string; rect: { x: number; y: number; w: number; h: number } } | null>; claim: () => void; remember: () => void; focusOn: (bounds: Bounds) => void; zoomStep: (direction: 1 | -1) => void; follow: (point: Point, scale: number) => void; track: (point: Point, scale: number) => void; unfocus: () => void; fitAll: () => void; settleNow: () => boolean; fitStart: () => void; returnTo: (kept: CanvasView | null) => void }>();
 
   async function toggleTree(route: string) {
     if (open.includes(route)) {
@@ -1263,14 +1269,14 @@
     if (now === framedFor) {
       return;
     }
+    const from = framedFor;
     framedFor = now;
     untrack(async () => {
+      cameras.left(from, cameraOf(from));
       selected = null;
       picks.clear();
-      if (now !== null) {
-        await tick();
-        shell?.fitStart();
-      }
+      await tick();
+      shell?.returnTo(cameras.entered(now, from));
     });
   });
 
@@ -1621,7 +1627,8 @@
   {refreshing}
   panMode={tool === Mode.Navigate}
   editing={editing ? selected : null}
-  startView={restored.view}
+  startView={startCamera}
+  keeps={(kept, size) => showsAny(bounds, kept, size)}
   onview={watch}
   {hitOf}
   onopen={clicked}
