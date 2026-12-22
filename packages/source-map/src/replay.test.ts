@@ -217,6 +217,38 @@ describe('scroll positions of a page', () => {
   });
 });
 
+describe('scroll to the element with a text', () => {
+  it('lands on the heading, not on a button that mentions it', () => {
+    vi.useFakeTimers();
+    const { win, doc } = page('<button>See the FAQ</button><div><h2 id="faq">FAQ</h2></div>');
+    const to = vi.fn();
+    win.scrollTo = to as never;
+    Object.defineProperty(win, 'scrollY', { value: 100 });
+    doc.getElementById('faq')!.getBoundingClientRect = (() => ({ top: 700 })) as never;
+    let answered: any;
+
+    replayStep(win, { kind: 'restore', scroll: 0, inner: [], text: 'FAQ' }, (result: unknown) => (answered = result));
+    vi.advanceTimersByTime(QUIET_MS + 10);
+    vi.useRealTimers();
+
+    expect(to).toHaveBeenCalledWith({ top: 784, behavior: 'instant' });
+    expect(answered).toMatchObject({ ok: true });
+  });
+
+  it('says it could not run when no element has the text', () => {
+    vi.useFakeTimers();
+    const { win } = page('<h2>Plans</h2>');
+    win.scrollTo = vi.fn() as never;
+    let answered: any;
+
+    replayStep(win, { kind: 'restore', scroll: 0, inner: [], text: 'FAQ' }, (result: unknown) => (answered = result));
+    vi.advanceTimersByTime(QUIET_MS + 10);
+    vi.useRealTimers();
+
+    expect(answered).toMatchObject({ ok: false });
+  });
+});
+
 describe('openPath', () => {
   it('runs the steps in order and says it worked', async () => {
     const { win, doc } = page('<button data-feega-src="a:1:1" id="a">A</button><button data-feega-src="b:1:1" id="b">B</button>');

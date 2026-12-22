@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ViewStepKind, type ViewState, type ViewStep } from './view';
-import { Held, Outcome, holdOf, replayView, type Driver } from './view-replay';
+import { Held, Outcome, heldNotes, holdOf, replayView, type Driver } from './view-replay';
 
 const step = (kind: ViewStepKind, label: string, extra: Partial<ViewStep> = {}): ViewStep => ({ kind, label, src: null, ...extra });
 
@@ -66,5 +66,22 @@ describe('replaying a view', () => {
 
     expect(result).toEqual({ outcome: Outcome.Failed, index: 1 });
     expect(calls).toEqual(['act:a', 'act:gone']);
+  });
+});
+
+describe('what an agent is told about a view', () => {
+  it('names each held step and why it was held back', () => {
+    const notes = heldNotes(state([step(ViewStepKind.Click, "Click 'Menu'"), step(ViewStepKind.Submit, "Submit 'Send message'"), step(ViewStepKind.Click, "Click 'Delete account'")]));
+
+    expect(notes).toEqual(["Step 2 (Submit 'Send message') submits a form: the view stops before it until the user clicks Run it.", "Step 3 (Click 'Delete account') changes or deletes data: the view stops before it until the user clicks Run it."]);
+  });
+
+  it('hands the text to scroll to over to the driver', async () => {
+    const seen: (string | undefined)[] = [];
+    const driver: Driver = { act: async () => ({ ok: true }), scroll: async (_top, _inner, to) => (seen.push(to), true) };
+
+    await replayView({ ...state([]), scroll: { top: 0, inner: [], to: 'FAQ' } }, driver, new Set());
+
+    expect(seen).toEqual(['FAQ']);
   });
 });

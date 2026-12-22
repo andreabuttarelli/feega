@@ -15,7 +15,7 @@ export type Result = { outcome: Outcome.Done } | { outcome: Outcome.Held; index:
 
 export type Driver = {
   act: (step: ViewStep) => Promise<{ ok: boolean }>;
-  scroll: (top: number, inner: InnerScroll[]) => Promise<boolean>;
+  scroll: (top: number, inner: InnerScroll[], to?: string) => Promise<boolean>;
 };
 
 const DESTRUCTIVE = /\b(delete|remove|destroy|erase|pay|purchase|buy|order|checkout|subscribe|unsubscribe|cancel (my |the )?(plan|subscription|account))\b/i;
@@ -39,7 +39,16 @@ export async function replayView(state: ViewState, driver: Driver, approved: Rea
       return { outcome: Outcome.Failed, index };
     }
   }
-  const scrolled = await driver.scroll(state.scroll.top, state.scroll.inner);
+  const scrolled = await driver.scroll(state.scroll.top, state.scroll.inner, state.scroll.to);
 
   return scrolled ? { outcome: Outcome.Done } : { outcome: Outcome.Failed, index: state.steps.length };
 }
+
+const HELD_WHY: Record<Held, string> = { [Held.Submit]: 'submits a form', [Held.Destructive]: 'changes or deletes data' };
+
+export const heldNotes = (state: ViewState): string[] =>
+  state.steps.flatMap((step, index) => {
+    const held = holdOf(step);
+
+    return held ? [`Step ${index + 1} (${step.label}) ${HELD_WHY[held]}: the view stops before it until the user clicks Run it.`] : [];
+  });

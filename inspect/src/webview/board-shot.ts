@@ -73,7 +73,7 @@ async function paint(context: CanvasRenderingContext2D, item: Item, frameShot: F
 
     return;
   }
-  if (item.kind === ItemKind.Frame) {
+  if (item.kind === ItemKind.Frame || item.kind === ItemKind.View) {
     const png = await frameShot(item);
     const image = png ? await load(png.startsWith('data:') ? png : `${PNG_PREFIX}${png}`) : null;
     image && context.drawImage(image, item.x, item.y, item.w, item.h);
@@ -97,7 +97,7 @@ async function paint(context: CanvasRenderingContext2D, item: Item, frameShot: F
   write(context, item.content.replace(/^#+\s*/gm, ''), inner.x, inner.y, inner.w, inner.h, SMALL_PX + 2, INK);
 }
 
-export async function boardShot(board: Board | null, focus: string | null, frameShot: FrameShot): Promise<CanvasShotReply> {
+export async function boardShot(board: Board | null, focus: string | null, frameShot: FrameShot, noteOf: (item: Item) => string = () => ''): Promise<CanvasShotReply> {
   if (!board) {
     return { png: null, note: NO_BOARD };
   }
@@ -125,7 +125,9 @@ export async function boardShot(board: Board | null, focus: string | null, frame
     await paint(context, item, frameShot);
   }
 
-  return { png: canvas.toDataURL('image/png').slice(PNG_PREFIX.length), note: null };
+  const notes = items.map(noteOf).filter((note) => note !== '');
+
+  return { png: canvas.toDataURL('image/png').slice(PNG_PREFIX.length), note: notes.length ? notes.join(' ') : null };
 }
 
 export const shotTargetOf = (focus: string | undefined): { board: string; item: string | null } => {

@@ -47,6 +47,14 @@ function elementByText(doc, text, nth) {
   return found[Number.isInteger(nth) ? nth : 0] ?? null;
 }
 
+function elementWithText(doc, text) {
+  const wanted = text.trim().toLowerCase();
+  const holding = [...doc.body.querySelectorAll('*')].filter((element) => visible(element) && (element.textContent ?? '').toLowerCase().includes(wanted));
+  const deepest = holding.filter((element) => !holding.some((other) => other !== element && element.contains(other)));
+
+  return deepest.find((element) => (element.textContent ?? '').trim().toLowerCase() === wanted) ?? deepest[0] ?? null;
+}
+
 function actionable(doc) {
   return [...doc.querySelectorAll(ACTIONABLE)].filter(visible);
 }
@@ -261,6 +269,8 @@ export function scrollsOf(win) {
     .map((element) => ({ selector: selectorOf(win, element), top: Math.round(element.scrollTop), left: Math.round(element.scrollLeft) }));
 }
 
+const SCROLL_TO_MARGIN = 16;
+
 function restoreScrolls(win, step, done) {
   const missing = (step.inner ?? []).filter((one) => {
     const element = bySelector(win.document, one.selector);
@@ -268,8 +278,10 @@ function restoreScrolls(win, step, done) {
 
     return element === null;
   });
-  win.scrollTo({ top: step.scroll ?? 0, behavior: 'instant' });
-  waitQuiet(win, () => done({ ok: missing.length === 0, url: `${win.location.pathname}${win.location.search}`, scrollY: Math.round(win.scrollY) }));
+  const target = step.text ? elementWithText(win.document, step.text) : null;
+  const top = target ? Math.max(0, Math.round(win.scrollY + target.getBoundingClientRect().top - SCROLL_TO_MARGIN)) : (step.scroll ?? 0);
+  win.scrollTo({ top, behavior: 'instant' });
+  waitQuiet(win, () => done({ ok: missing.length === 0 && (!step.text || target !== null), url: `${win.location.pathname}${win.location.search}`, scrollY: Math.round(win.scrollY) }));
 }
 
 function scrollTo(win, step, done) {

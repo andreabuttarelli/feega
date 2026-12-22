@@ -10,7 +10,7 @@ export type ViewStep = { kind: ViewStepKind; label: string; src: string | null; 
 
 export type InnerScroll = { selector: string; top: number; left: number };
 
-export type ViewState = { route: string; device: string | null; scroll: { top: number; inner: InnerScroll[] }; steps: ViewStep[] };
+export type ViewState = { route: string; device: string | null; scroll: { top: number; inner: InnerScroll[]; to?: string }; steps: ViewStep[] };
 
 const KINDS = new Set<string>(Object.values(ViewStepKind));
 
@@ -53,9 +53,15 @@ export function parseView(content: string): ViewState | null {
   return {
     route: raw.route,
     device: text(raw.device) ?? null,
-    scroll: { top: offset(raw.scroll?.top), inner: innerOf(raw.scroll?.inner) },
+    scroll: { top: offset(raw.scroll?.top), inner: innerOf(raw.scroll?.inner), ...(typeof raw.scroll?.to === 'string' && raw.scroll.to !== '' && { to: raw.scroll.to }) },
     steps: (Array.isArray(raw.steps) ? raw.steps : []).flatMap((one: unknown) => stepOf(one) ?? [])
   };
 }
 
 export const serializeView = (state: ViewState): string => `${JSON.stringify(state, null, INDENT)}\n`;
+
+export const VIEW_DEVICES: Record<string, { w: number; h: number }> = { phone: { w: 390, h: 844 }, tablet: { w: 768, h: 1024 }, laptop: { w: 1280, h: 800 }, desktop: { w: 1440, h: 900 } };
+
+const VERB: Record<ViewStepKind, string> = { [ViewStepKind.Click]: 'Click', [ViewStepKind.Submit]: 'Submit', [ViewStepKind.Input]: 'Type in', [ViewStepKind.Open]: 'Open', [ViewStepKind.Hover]: 'Hover' };
+
+export const labelOfStep = (kind: ViewStepKind, name: string): string => `${VERB[kind]} '${name}'`;

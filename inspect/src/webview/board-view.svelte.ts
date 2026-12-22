@@ -7,7 +7,7 @@ import { setViewTree, trees } from './board-tree.svelte';
 import { OUTDATED, REPLAYING, Phase, runOf, stepOf, viewOf, viewUrlOf, type Run } from './board-view';
 import { checkpoint, writeContent } from './boards-state.svelte';
 import { insideFrameOf } from './board-inside';
-import { originOfFrame, replayOnFrame } from './canvas-shot';
+import { originOfFrame, replayOnFrame, shotOf } from './canvas-shot';
 
 const STEP_TIMEOUT_MS = 12000;
 const SCROLL_TIMEOUT_MS = 12000;
@@ -19,6 +19,8 @@ const LOAD_TIMEOUT_MS = 20000;
 const BACKGROUND_DELAY_MS = 1500;
 
 const BACKGROUND_PARALLEL = 3;
+const SETTLE_POLL_MS = 250;
+const SETTLED = new Set([Phase.Ready, Phase.Held, Phase.Failed, Phase.Outdated]);
 const NO_TREE = 'The page did not answer';
 
 const settle = (frame: HTMLIFrameElement) => replayOnFrame(frame, { kind: 'restore', scroll: 0, inner: [] }, PROBE_TIMEOUT_MS);
@@ -36,7 +38,7 @@ const approvedOf = (id: string): Set<number> => approved.get(id) ?? new Set();
 
 const driverOf = (frame: HTMLIFrameElement): Driver => ({
   act: async (step) => ({ ok: (await replayOnFrame(frame, { kind: step.kind, src: step.src, name: step.name, nth: step.nth, value: step.value, selector: step.selector, text: step.name }, STEP_TIMEOUT_MS)).ok }),
-  scroll: async (top, inner) => (await replayOnFrame(frame, { kind: 'restore', scroll: top, inner }, SCROLL_TIMEOUT_MS)).ok
+  scroll: async (top, inner, to) => (await replayOnFrame(frame, { kind: 'restore', scroll: top, inner, text: to }, SCROLL_TIMEOUT_MS)).ok
 });
 
 
@@ -216,4 +218,16 @@ export async function refreshViewTrees(board: Board, base: string | null) {
     frame && frame.dataset.ready === 'true' ? await readTree(board.id, item.id, frame) : cold.push(item);
   }
   await loadViewTrees({ ...board, items: cold }, base, true);
+}
+
+export async function viewImage(item: Item): Promise<string | null> {
+  const frame = insideFrameOf(item.id);
+  if (!frame) {
+    return null;
+  }
+  for (let waited = 0; waited < LOAD_TIMEOUT_MS && !SETTLED.has(views.runs[item.id]?.phase); waited += SETTLE_POLL_MS) {
+    await new Promise((done) => setTimeout(done, SETTLE_POLL_MS));
+  }
+
+  return shotOf(frame);
 }

@@ -133,6 +133,8 @@ export const FAMILIES: Family[] = [
       read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },
       create: { tool: 'feega_board_create', hint: 'an empty board; needs title' },
       add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the React source, sized by its width and height), or file for an image; optional x, y, w, h, author' },
+      add_view: { tool: 'feega_board_view_add', hint: 'an app view: the running app in a state; needs board and route; optional device (phone, tablet, laptop, desktop), scroll (pixels, or {text} to scroll to the element with that text), steps ({kind, name} clicked or typed in order), name. The answer lists steps held back because they submit a form or delete' },
+      update_view: { tool: 'feega_board_view_update', hint: 'change route, device, scroll, steps or name of an app view; needs board and id' },
       update: { tool: 'feega_board_item_update', hint: 'change content or position of an item; needs board and id' },
       remove: { tool: 'feega_board_item_remove', hint: 'remove items and their files; needs board and ids' },
       screenshot: { tool: 'feega_board_screenshot', hint: 'a picture of the board, or of one item with item, as the user sees it' }

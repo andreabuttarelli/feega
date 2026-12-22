@@ -71,4 +71,34 @@ describe('board tools', () => {
 
     expect(frame.name).toBe('Pricing poster');
   });
+
+  it('an agent adds an app view and is told which step is held back', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Views' })) as { board: { id: string } };
+
+    const view = (await tools.feega_board_view_add.run({ board: board.id, route: 'contact', device: 'phone', scroll: { text: 'FAQ' }, steps: [{ kind: 'click', name: 'Menu' }, { kind: 'submit', name: 'Send message' }] })) as { w: number; h: number; view: { route: string; scroll: { to: string }; steps: { label: string }[] }; notes: string[] };
+
+    expect(view).toMatchObject({ w: 390, h: 844, view: { route: '/contact', scroll: { to: 'FAQ' } } });
+    expect(view.view.steps.map((step) => step.label)).toEqual(["Click 'Menu'", "Submit 'Send message'"]);
+    expect(view.notes).toEqual(["Step 2 (Submit 'Send message') submits a form: the view stops before it until the user clicks Run it."]);
+  });
+
+  it('updates one part of a view and reads it back with its notes', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Views' })) as { board: { id: string } };
+    const added = (await tools.feega_board_view_add.run({ board: board.id, route: '/pricing', steps: [{ kind: 'click', name: 'Yearly' }] })) as { id: string };
+
+    await tools.feega_board_view_update.run({ board: board.id, id: added.id, scroll: 900, device: 'desktop', name: 'Pricing yearly' });
+    const read = (await tools.feega_board_read.run({ board: board.id })) as { items: { name: string; w: number; view: { scroll: { top: number }; device: string; steps: unknown[] } }[] };
+
+    expect(read.items[0]).toMatchObject({ name: 'Pricing yearly', w: 1440, view: { scroll: { top: 900 }, device: 'desktop' } });
+    expect(read.items[0].view.steps).toHaveLength(1);
+  });
+
+  it('refuses a device it does not know', async () => {
+    const { tools } = await rig();
+    const { board } = (await tools.feega_board_create.run({ title: 'Views' })) as { board: { id: string } };
+
+    await expect(tools.feega_board_view_add.run({ board: board.id, route: '/', device: 'watch' })).rejects.toThrow('device must be one of');
+  });
 });

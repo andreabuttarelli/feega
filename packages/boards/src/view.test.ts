@@ -35,3 +35,10 @@ describe('view state file', () => {
     expect(read.scroll.top).toBe(0);
   });
 });
+
+describe('scroll to an element by its text', () => {
+  it('keeps the text and drops an empty one', () => {
+    expect(parseView(JSON.stringify({ route: '/pricing', scroll: { top: 0, to: 'FAQ' } }))?.scroll.to).toBe('FAQ');
+    expect(parseView(JSON.stringify({ route: '/pricing', scroll: { top: 0, to: '' } }))?.scroll).toEqual({ top: 0, inner: [] });
+  });
+});
