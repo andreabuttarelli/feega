@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { AppReport } from '$lib/cloud/client/sandbox-failure';
+  import { BarAction, savedViewOf } from '$lib/cloud/client/saved-view';
+  import type { SavedSummary } from '$lib/cloud/saved-summary';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
   import { Action, Phase, backoffMs, bootOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
-  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport };
+  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport };
 
   const TICK_MS = 1000;
   const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
@@ -26,6 +28,18 @@
   let now = $state(Date.now());
 
   const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
+  const savedView = $derived(savedViewOf(status.saved ?? null, { nowMs: now, member: data.member }));
+  const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: 'https://github.com/settings/installations', [BarAction.Retry]: '' };
+
+  async function barClick(action: BarAction) {
+    if (action === BarAction.Retry) {
+      await post('save');
+      await poll();
+      return;
+    }
+
+    location.assign(BAR_PATHS[action]);
+  }
   const waitMs = $derived(Math.max(0, retryAt - now));
   const boot = $derived(bootOf(view, waitMs));
   const creditsNotice = $derived(creditsNoticeOf({ state: status.state, creditsOutUntilMs: status.creditsOutUntilMs ?? null, nowMs: now }));
@@ -117,6 +131,20 @@
 
 <BootStatus repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} onchoose={choose} log={() => ''} />
 
+{#if savedView?.kind === 'bar'}
+  <aside class="bar" role="alert" data-testid="saved-bar">
+    <span>{savedView.text}</span>
+    {#if savedView.button}
+      {@const button = savedView.button}
+      <button type="button" onclick={() => barClick(button.action)} data-testid="saved-bar-button">{button.label}</button>
+    {/if}
+  </aside>
+{:else if savedView?.kind === 'saved'}
+  <p class="saved" data-testid="saved-line">
+    {#if savedView.href}<a href={savedView.href} target="_blank" rel="noreferrer">{savedView.text}</a>{:else}{savedView.text}{/if}
+  </p>
+{/if}
+
 {#if notice}
   <aside class="toast" role="status" data-testid="sandbox-swap-notice">
     <span>{notice}</span>
@@ -142,6 +170,39 @@
 <style>
   .toast.credits {
     bottom: 96px;
+  }
+
+  .bar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px 16px;
+    background: #d92d20;
+    color: #fff;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .bar button {
+    flex: none;
+    padding: 4px 12px;
+    border: 1px solid #fff;
+    border-radius: 999px;
+    background: transparent;
+    color: #fff;
+  }
+
+  .saved {
+    position: fixed;
+    inset: auto 16px 16px auto;
+    margin: 0;
+    font-size: 13px;
+    color: rgb(255 255 255 / 0.7);
   }
 
   .toast {

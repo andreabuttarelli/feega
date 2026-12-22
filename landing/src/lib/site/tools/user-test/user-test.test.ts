@@ -74,6 +74,13 @@ describe('the ai user test page', () => {
     expect(USER_TEST_PLACES.find((p) => p.title.includes('phone'))?.status).toBe(PlaceStatus.Soon);
   });
 
+  it('does not say Feega Cloud is invite only: it is open to everyone', () => {
+    const cloud = USER_TEST_PLACES.find((p) => p.title.includes('cloud'));
+
+    expect(cloud?.status).toBe(PlaceStatus.Works);
+    expect(cloud?.note).not.toMatch(/invite/i);
+  });
+
   it('fits the title and description limits', () => {
     expect(USER_TEST_META.title.length).toBeLessThanOrEqual(60);
     expect(USER_TEST_META.description.length).toBeLessThanOrEqual(160);

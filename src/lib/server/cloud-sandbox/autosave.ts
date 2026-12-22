@@ -1,7 +1,7 @@
 import { APP_DIR, GENERATED_DIRS } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { GithubSave } from './github-write';
-import { AUTOSAVE_REF_PREFIX, type Entry } from './save-out';
+import { AUTOSAVE_REF_PREFIX, GithubRefused, type Entry } from './save-out';
 import { holdBack, type Held } from './secrets';
 
 export const QUIET_MS = 60_000;
@@ -131,7 +131,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     try {
       await store.put(project.id, await write(ctx, state, tree, previous));
     } catch (error) {
-      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof Error ? error.message : 'save failed' });
+      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof GithubRefused ? error.refusal : error instanceof Error ? error.message : 'save failed' });
     }
 
     return Verdict.Save;

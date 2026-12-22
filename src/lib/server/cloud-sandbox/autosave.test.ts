@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_GAP_MS, QUIET_MS, TICK_MS, Verdict, autosaveTick, freshAutosave, memorySaved, observe, resumeShaOf, BACKOFF_BASE_MS, type TickContext } from './autosave';
+import { GithubRefusal, GithubRefused } from './save-out';
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
 
@@ -130,6 +131,20 @@ describe('the autosave tick', () => {
     const saved = await store.get('p1');
     expect(saved?.autosave.failures).toBe(1);
     expect(saved?.autosave.retryAtMs).toBeGreaterThan(T0 + TICK_MS + QUIET_MS);
+  });
+});
+
+describe('what the autosave says when GitHub refuses', () => {
+  it('records the refusal as a code the page can turn into words', async () => {
+    const { box, gh, store, ctx } = world();
+    await autosaveTick(ctx(T0));
+    box.edit('a.txt', 'x');
+    const refusing = { ...gh, moveRef: async () => Promise.reject(new GithubRefused(GithubRefusal.NoWrite)) };
+    const context = (now: number): TickContext => ({ ...ctx(now), gh: { ...refusing, baseEntries: async () => [] } });
+    await autosaveTick(context(T0 + TICK_MS));
+    await autosaveTick(context(T0 + TICK_MS + QUIET_MS));
+
+    expect((await store.get('p1'))?.lastError).toBe('no-write');
   });
 });
 

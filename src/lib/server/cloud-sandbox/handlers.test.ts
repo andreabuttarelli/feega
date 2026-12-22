@@ -21,7 +21,7 @@ import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { fakeProvider } from './testing/fake-provider';
 import { createHash } from 'node:crypto';
-import { QUIET_MS, TICK_MS, autosaveTick, memorySaved } from './autosave';
+import { QUIET_MS, TICK_MS, autosaveTick, freshAutosave, memorySaved } from './autosave';
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
 import { saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
@@ -91,6 +91,29 @@ describe('reopening after the machine was killed', () => {
 
     expect(JSON.stringify(provider.calls.find((entry) => entry.op === 'run')!.args)).toContain(`tarball/${savedSha}`);
     expect([...gh.blobs.values()]).toContain(Buffer.from('the sentence that was not saved by hand').toString('base64'));
+  });
+});
+
+describe('the status the page reads about saving', () => {
+  it('carries the saved summary once the machine is running', async () => {
+    const { deps, provider } = world();
+    const store = memorySaved();
+    deps.saved = store;
+    await openHandler(call, { project: PROJECT });
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusHandler(call, { project: PROJECT });
+    await store.put(PROJECT, { orgId: ORG, baseSha: 'b', autosave: { ...freshAutosave(null, NOW), failures: 3 }, ref: 'r', lastSha: 'c0de0001', held: [], lastError: 'no-write', visible: { branch: 'feega/x', sha: 'c0de0002', pullUrl: null }, copy: { path: 'p', expiresAtMs: NOW + 1000 } });
+
+    const body = await (await statusHandler(call, { project: PROJECT })).json();
+
+    expect(body.saved).toMatchObject({ failures: 3, error: 'no-write', copyUntilMs: NOW + 1000, linkUrl: 'https://github.com/acme/shop/tree/feega/x' });
+  });
+
+  it('has no saved summary when saving is off', async () => {
+    world();
+    await openHandler(call, { project: PROJECT });
+
+    expect((await (await statusHandler(call, { project: PROJECT })).json()).saved).toBeNull();
   });
 });
 
