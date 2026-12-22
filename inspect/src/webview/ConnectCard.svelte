@@ -79,6 +79,12 @@
     cursor: pointer;
   }
 
+  @container (max-width: 360px) {
+    .details {
+      display: none;
+    }
+  }
+
   .cta {
     padding: 8px 18px;
     border: 0;

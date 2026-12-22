@@ -1585,9 +1585,9 @@ import { canvasSurface } from './canvas-surface';
   const goTo = (seen: Seen | null) => seen && !HERE[seen.place](seen.point) ? GO[seen.place](seen.point) : seen?.point.item && GO[seen.place](seen.point);
 
   function heardPoint(point: AgentPoint) {
-    spots.heard(point);
-    const place = point.place ?? WorkPlace.Design;
     const located = point.place !== undefined || point.route !== undefined || point.file !== undefined;
+    spots.heard(located ? point : { ...follows.state.last[seedOf(point.agent)]?.point, ...point });
+    const place = point.place ?? WorkPlace.Design;
     if (!located) {
       return;
     }
@@ -1631,6 +1631,14 @@ import { canvasSurface } from './canvas-surface';
       const { agent, last } = follows.state;
       follows.state = [...new Set([...Object.keys(last), ...(agent ? [agent] : [])])].filter((seed) => !busy.includes(seed)).reduce(trail.ended, follows.state);
     });
+  });
+
+  let ranBefore: string[] = [];
+
+  $effect(() => {
+    const running = runningSeeds;
+    untrack(() => (follows.state = ranBefore.filter((seed) => !running.includes(seed)).reduce(trail.ended, follows.state)));
+    ranBefore = running;
   });
 
   $effect(() => {

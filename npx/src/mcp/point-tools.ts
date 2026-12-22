@@ -21,7 +21,7 @@ const named = (value: unknown): string | undefined => (typeof value === 'string'
 
 const flowOf = (input: Given): { name?: string; start?: string } => (input.flow ?? {}) as { name?: string; start?: string };
 
-const short = (label: string): string => label.slice(0, LABEL_MAX);
+const short = (label: string): string => (label.length > LABEL_MAX ? `${label.slice(0, LABEL_MAX - 1).trimEnd()}…` : label);
 
 const mapping = (input: Given): string => short(`mapping ${flowOf(input).name ?? 'a flow'}`);
 

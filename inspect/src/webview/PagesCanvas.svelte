@@ -649,6 +649,7 @@
 
   const AGENT_SIDE_PX = 28;
   const AGENT_TOP_PX = 48;
+  const FLOW_CURSOR_AT = 0.7;
   let agentCursors = $state.raw<AgentCursorView[]>([]);
 
   const agentFrames = (route: string | undefined) => {
@@ -663,7 +664,7 @@
     }
     const flow = spot.place && focus === null ? (recorded.rows.find((row) => row.slug === spot.id) ?? recorded.rows.at(-1)) : undefined;
     if (flow) {
-      return { x: flow.x + flow.width - AGENT_SIDE_PX, y: flow.y + AGENT_TOP_PX };
+      return { x: flow.x + flow.width * FLOW_CURSOR_AT, y: flow.y + AGENT_TOP_PX };
     }
     const frames = agentFrames(spot.route);
     const selector = targetSelector(spot);
