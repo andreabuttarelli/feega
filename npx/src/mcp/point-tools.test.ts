@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentPoint } from '../../../inspect/src/agents/agent-point';
 import { startBridge, type Bridge } from '../../../inspect/src/host/local-bridge/server';
-import { pointTools } from './point-tools';
+import { Place } from '../../../inspect/src/agents/agent-place-kind';
+import { autoPoint, pointTools } from './point-tools';
 
 let open: Bridge | null = null;
 
@@ -34,6 +35,19 @@ describe('feega_point', () => {
     await tool.run({ route: '/' });
 
     expect(shown[0]).toMatchObject({ agent: 'Designer', route: '/' });
+  });
+
+  it('moves to the item a board tool has just added', async () => {
+    const seen: URLSearchParams[] = [];
+    const add = { description: '', input: {}, run: async () => ({ id: 'text-1' }) };
+    const tools = autoPoint({ feega_board_item_add: add }, async (query) => (seen.push(new URLSearchParams(query)), { ok: true }), 'chat-1');
+
+    await tools.feega_board_item_add.run({ board: 'start-here', kind: 'text' });
+
+    expect(seen.map((query) => [query.get('place'), query.get('id'), query.get('item')])).toEqual([
+      [Place.Board, 'start-here', null],
+      [Place.Board, 'start-here', 'text-1']
+    ]);
   });
 
   it('fails when nobody owns the cursor', async () => {

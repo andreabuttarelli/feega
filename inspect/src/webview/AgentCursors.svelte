@@ -1,7 +1,7 @@
 <script lang="ts">
   import AgentAvatar from './AgentAvatar.svelte';
   import { Badge } from './agent-badge';
-  import { IDLE_MS } from './agent-spots.svelte';
+  import { IDLE_MS, spots } from './agent-spots.svelte';
   import type { AgentCursorView } from './agent-place';
 
   type Props = { cursors: AgentCursorView[]; clock: number; zoomed?: boolean };
@@ -10,14 +10,26 @@
 
   let { cursors, clock, zoomed = false }: Props = $props();
 
+  let away = $state<Record<string, boolean>>({});
+
+  function watched(node: HTMLElement, id: string) {
+    if (typeof IntersectionObserver !== 'function') {
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => (away[id] = !entry.isIntersecting));
+    observer.observe(node);
+
+    return { destroy: () => observer.disconnect() };
+  }
+
   const scale = $derived(zoomed ? `calc(${SCALE} / var(--zoom))` : `${SCALE}`);
 </script>
 
 <div class="agents" data-testid="agent-cursors">
   {#each cursors as cursor (cursor.id)}
-    <div class="cursor" class:idle={clock - cursor.at > IDLE_MS} style={`transform:translate(${cursor.point.x}px,${cursor.point.y}px) scale(${scale});--tone:${cursor.color}`} data-testid="agent-cursor" data-agent={cursor.id}>
+    <div class="cursor" class:idle={clock - cursor.at > IDLE_MS && !spots.busy(cursor.id)} style={`transform:translate(${cursor.point.x}px,${cursor.point.y}px) scale(${scale});--tone:${cursor.color}`} data-testid="agent-cursor" data-agent={cursor.id} use:watched={cursor.id}>
       <svg class="arrow" width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 2 L2 21 L7.2 16.4 L10.6 24 L14.2 22.4 L10.8 14.9 L17.6 14.6 Z" fill={cursor.color} stroke="#fff" stroke-width="1.6" stroke-linejoin="round" /></svg>
-      <span class="tag" data-testid="agent-cursor-tag"><AgentAvatar seed={cursor.seed} provider={cursor.provider} label={cursor.provider} size={20} badge={Badge.Hidden} busy />{cursor.name}{#if cursor.label}<span class="doing">{cursor.label}</span>{/if}</span>
+      <span class="tag" data-testid="agent-cursor-tag"><AgentAvatar seed={cursor.seed} provider={cursor.provider} label={cursor.provider} size={20} badge={Badge.Hidden} busy={!away[cursor.id]} still={away[cursor.id]} />{cursor.name}{#if cursor.label}<span class="doing">{cursor.label}</span>{/if}</span>
     </div>
   {/each}
 </div>
@@ -46,6 +58,12 @@
 
   .cursor.idle {
     opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cursor {
+      transition: none;
+    }
   }
 
   .arrow {

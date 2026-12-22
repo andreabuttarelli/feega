@@ -11,10 +11,12 @@ export function agentSpots(now: () => number) {
   let list = $state.raw<Spot[]>([]);
   let clock = $state(now());
   let timer: ReturnType<typeof setInterval> | null = null;
+  let working = $state.raw<string[]>([]);
+  const busy = (agent: string): boolean => working.includes(agent.toLowerCase());
 
   const sweep = () => {
     clock = now();
-    const alive = list.filter((spot) => clock - spot.at < GONE_MS);
+    const alive = list.filter((spot) => busy(spot.agent) || clock - spot.at < GONE_MS);
     if (alive.length !== list.length) {
       list = alive;
     }
@@ -30,6 +32,10 @@ export function agentSpots(now: () => number) {
     },
     get clock() {
       return clock;
+    },
+    busy,
+    works(agents: string[]) {
+      working = agents.map((agent) => agent.toLowerCase());
     },
     heard(point: AgentPoint) {
       const key = point.agent.toLowerCase();

@@ -7,6 +7,9 @@
   import SwarmLayer from './SwarmLayer.svelte';
   import AgentCursors from './AgentCursors.svelte';
   import { spots, type Spot } from './agent-spots.svelte';
+  import { Place } from '../agents/agent-place-kind';
+  import { Following } from './follow';
+  import { follows } from './follow-state.svelte';
   import { placeSpots, whoIs, type AgentCursorView } from './agent-place';
   import { targetSelector } from '../agents/agent-point';
   import { roster } from './roster.svelte';
@@ -655,6 +658,13 @@
   };
 
   async function agentWhere(spot: Spot) {
+    if (spot.place && spot.place !== Place.Flows) {
+      return null;
+    }
+    const flow = spot.place && focus === null ? (recorded.rows.find((row) => row.slug === spot.id) ?? recorded.rows.at(-1)) : undefined;
+    if (flow) {
+      return { x: flow.x + flow.width - AGENT_SIDE_PX, y: flow.y + AGENT_TOP_PX };
+    }
     const frames = agentFrames(spot.route);
     const selector = targetSelector(spot);
     for (const box of frames) {
@@ -669,10 +679,16 @@
     return side ? { x: side.x + side.width + AGENT_SIDE_PX, y: side.y + AGENT_TOP_PX } : null;
   }
 
+  function followCursor() {
+    const led = follows.state.mode === Following.On ? agentCursors.find((cursor) => cursor.seed === follows.state.agent) : undefined;
+    led && shell?.follow(led.point, SWARM_ZOOM);
+  }
+
   $effect(() => {
     const heard = spots.list;
+    recorded.rows.length;
     let current = true;
-    void untrack(() => placeSpots(heard, agentWhere, (agent) => whoIs(agent, roster.defs), (seed) => lookBook.lookOf(seed).color)).then((placed) => current && (agentCursors = placed));
+    void untrack(() => placeSpots(heard, agentWhere, (agent) => whoIs(agent, roster.defs), (seed) => lookBook.lookOf(seed).color)).then((placed) => current && (agentCursors = placed)).then(() => current && followCursor());
 
     return () => (current = false);
   });

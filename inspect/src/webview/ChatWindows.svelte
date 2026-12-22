@@ -84,7 +84,6 @@
         cloud={windows.front === one.slug ? cloud : null}
         {onundo}
         {...shared}
-        opening={one.slug === QUICK_ASK_SLUG ? shared.opening : undefined}
         greeting={one.slug === QUICK_ASK_SLUG && shared.greeting}
         context={windows.front === one.slug ? shared.context : null}
       />

@@ -41,6 +41,12 @@
   import { addComponent, chooseAt, componentView, heardComponent } from './board-component.svelte';
   import { missingNote } from './board-component';
   import BoardArrange from './BoardArrange.svelte';
+  import { Place } from '../agents/agent-place-kind';
+  import AgentCursors from './AgentCursors.svelte';
+  import { placeSpots, whoIs, type AgentCursorView } from './agent-place';
+  import { spots, type Spot } from './agent-spots.svelte';
+  import { lookBook } from './look-book.svelte';
+  import { roster } from './roster.svelte';
   import { boardTools, type PageChoice } from './board-tools.svelte';
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
@@ -524,6 +530,27 @@
     box && canvas && untrack(() => (target?.mode === Reveal.Fit ? canvas.focusOn(pad(box, 0)) : canvas.revealOn(pad(box, 0))));
   });
 
+  const CURSOR_EDGE_PX = 12;
+  let agentCursors = $state.raw<AgentCursorView[]>([]);
+
+  async function agentWhere(spot: Spot) {
+    if (spot.place !== Place.Board || spot.id !== board.id) {
+      return null;
+    }
+    const item = board.items.find((one) => one.id === spot.item) ?? board.items.at(-1);
+
+    return item ? { x: item.x + item.w - CURSOR_EDGE_PX, y: item.y + item.h - CURSOR_EDGE_PX } : { x: 0, y: 0 };
+  }
+
+  $effect(() => {
+    const heard = spots.list;
+    board.items.length;
+    let current = true;
+    void untrack(() => placeSpots(heard, agentWhere, (agent) => whoIs(agent, roster.defs), (seed) => lookBook.lookOf(seed).color)).then((placed) => current && (agentCursors = placed));
+
+    return () => (current = false);
+  });
+
   const arrivedAtMount = untrack(() => boards.arrival?.tick ?? 0);
   let cameraMoved = false;
 
@@ -620,6 +647,7 @@
     {/if}
   {/snippet}
   {#snippet overlay()}
+    <AgentCursors cursors={agentCursors} clock={spots.clock} zoomed />
     {#each tiles as tile (tile.key)}
       {#if selected.has(tile.key) || boards.hover === tile.key}
         <div class="halo" class:on={selected.has(tile.key)} class:inside={boards.inside === tile.key} data-testid="board-frame-halo" style={`left:${tile.x}px;top:${tile.y}px;width:${tile.width}px;height:${tile.height}px`}></div>

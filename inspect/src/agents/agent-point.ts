@@ -1,4 +1,6 @@
-export type AgentPoint = { agent: string; route?: string; selector?: string; file?: string; line?: number; label?: string };
+import { placeFrom, type Place } from './agent-place-kind';
+
+export type AgentPoint = { agent: string; place?: Place; id?: string; item?: string; route?: string; selector?: string; file?: string; line?: number; label?: string };
 
 export const LABEL_MAX = 40;
 
@@ -12,9 +14,11 @@ export function parsePoint(query: URLSearchParams, agent: string | null): AgentP
     return null;
   }
   const line = Number(query.get('line'));
+  const place = placeFrom(query.get('place'));
 
   return {
     agent: who,
+    ...(place && { place, id: text(query.get('id')), item: text(query.get('item')) }),
     route: text(query.get('route')),
     selector: text(query.get('selector')),
     file: text(query.get('file')),

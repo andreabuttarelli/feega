@@ -1,3 +1,4 @@
+import { Place } from '../agents/agent-place-kind';
 import type { AppClue } from './app-clues';
 
 export enum Goal {
@@ -27,13 +28,6 @@ export enum Phase {
 export enum Stage {
   Goals = 'goals',
   Consent = 'consent'
-}
-
-export enum Place {
-  Design = 'design',
-  Flows = 'flows',
-  Board = 'board',
-  Data = 'data'
 }
 
 export type Component = { name: string; file: string };

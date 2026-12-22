@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { Place } from '../../../inspect/src/agents/agent-place-kind';
 import { LABEL_MAX, pointQuery, type AgentPoint } from '../../../inspect/src/agents/agent-point';
 import type { Tool } from './tools';
 
@@ -10,11 +11,42 @@ type Input = { project?: string } & Partial<AgentPoint>;
 
 const PROJECT = z.string().optional().describe('Project folder of the Feega editor to ask; defaults to the editor of the current folder');
 
-const AUTO: Record<string, (input: Record<string, unknown>) => Partial<AgentPoint>> = {
-  feega_screenshot: () => ({ label: 'looking at the page' }),
-  feega_selection: () => ({ label: 'reading the selection' }),
-  feega_variant_create: (input) => ({ route: String(input.route ?? '/'), label: 'starting a variant' }),
-  feega_variant_write: (input) => ({ file: String(input.file), label: 'writing a variant' })
+type Spot = Partial<AgentPoint>;
+
+type Given = Record<string, unknown>;
+
+type AutoSpot = { before: (input: Given) => Spot; after?: (input: Given, reply: Given) => Spot };
+
+const named = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
+
+const flowOf = (input: Given): { name?: string; start?: string } => (input.flow ?? {}) as { name?: string; start?: string };
+
+const short = (label: string): string => label.slice(0, LABEL_MAX);
+
+const mapping = (input: Given): string => short(`mapping ${flowOf(input).name ?? 'a flow'}`);
+
+const onBoard = (label: (input: Given) => string): AutoSpot => ({
+  before: (input) => ({ place: Place.Board, id: named(input.board), item: named(input.id), label: short(label(input)) }),
+  after: (input, reply) => ({ place: Place.Board, id: named(input.board), item: named(input.id) ?? named(reply.id), label: short(label(input)) })
+});
+
+const onView = (label: string): AutoSpot => ({ before: () => ({ label }), after: (input) => ({ place: Place.Data, id: named(input.id), label }) });
+
+const AUTO: Record<string, AutoSpot> = {
+  feega_screenshot: { before: () => ({ label: 'looking at the page' }) },
+  feega_selection: { before: () => ({ label: 'reading the selection' }) },
+  feega_variant_create: { before: (input) => ({ route: String(input.route ?? '/'), label: 'starting a variant' }) },
+  feega_variant_write: { before: (input) => ({ file: String(input.file), label: 'writing a variant' }) },
+  feega_flow_save: { before: (input) => ({ place: Place.Flows, route: flowOf(input).start, label: mapping(input) }), after: (input, reply) => ({ place: Place.Flows, id: named(reply.slug), route: flowOf(input).start, label: mapping(input) }) },
+  feega_board_create: { before: () => ({ label: 'starting a board' }), after: (_, reply) => ({ place: Place.Board, id: (reply.board as { id?: string } | undefined)?.id, label: 'starting a board' }) },
+  feega_board_item_add: onBoard((input) => `adding ${named(input.name) ?? named(input.kind) ?? 'an item'}`),
+  feega_board_view_add: onBoard(() => 'adding an app view'),
+  feega_board_component_add: onBoard((input) => `adding ${named(input.export) ?? 'a component'}`),
+  feega_board_component_set: onBoard(() => 'changing a component'),
+  feega_board_item_update: onBoard(() => 'changing an item'),
+  feega_board_view_update: onBoard(() => 'changing an app view'),
+  feega_view_create: onView('making a view'),
+  feega_view_update: onView('changing a view')
 };
 
 export function pointTools(show: Show, chat?: string): Record<string, Tool> {
@@ -43,23 +75,18 @@ export function pointTools(show: Show, chat?: string): Record<string, Tool> {
 }
 
 export function autoPoint(tools: Record<string, Tool>, show: Show, chat?: string): Record<string, Tool> {
-  return Object.fromEntries(
-    Object.entries(tools).map(([name, tool]) => {
-      const spot = AUTO[name];
+  const tell = (spot: Spot, input: Given) => show(pointQuery(spot, chat), named(input.project)).catch(() => undefined);
 
-      return [
-        name,
-        spot
-          ? {
-              ...tool,
-              run: async (input: Record<string, unknown>) => {
-                await show(pointQuery(spot(input), chat), input.project as string | undefined).catch(() => undefined);
+  const shown = (tool: Tool, { before, after }: AutoSpot): Tool => ({
+    ...tool,
+    run: async (input: Given) => {
+      void tell(before(input), input);
+      const reply = await tool.run(input);
+      after && void tell(after(input, (reply ?? {}) as Given), input);
 
-                return tool.run(input);
-              }
-            }
-          : tool
-      ];
-    })
-  );
+      return reply;
+    }
+  });
+
+  return Object.fromEntries(Object.entries(tools).map(([name, tool]) => [name, AUTO[name] ? shown(tool, AUTO[name]) : tool]));
 }

@@ -21,9 +21,9 @@
   import RailTip from './RailTip.svelte';
   import { MODES, RailIcon, SWITCH_SHOWN, SwitchMode, tipOf } from './editor-mode';
 
-  type Props = { mode: SwitchMode; onmode: (mode: SwitchMode) => void; modes?: boolean; agents?: Snippet; badges?: Partial<Record<SwitchMode, string>>; top?: Snippet; children?: Snippet; pins?: NavPin[]; active?: NavTarget | null; onpin?: (target: NavTarget) => void; onunpin?: (target: NavTarget) => void; onpinmove?: (dragged: NavTarget, onto: NavTarget) => void };
+  type Props = { mode: SwitchMode; onmode: (mode: SwitchMode) => void; modes?: boolean; agents?: Snippet; badges?: Partial<Record<SwitchMode, string>>; news?: SwitchMode[]; top?: Snippet; children?: Snippet; pins?: NavPin[]; active?: NavTarget | null; onpin?: (target: NavTarget) => void; onunpin?: (target: NavTarget) => void; onpinmove?: (dragged: NavTarget, onto: NavTarget) => void };
 
-  let { mode, onmode, modes = true, agents, badges = {}, top, children, pins = [], active = null, onpin = () => undefined, onunpin = () => undefined, onpinmove = () => undefined }: Props = $props();
+  let { mode, onmode, modes = true, agents, badges = {}, news = [], top, children, pins = [], active = null, onpin = () => undefined, onunpin = () => undefined, onpinmove = () => undefined }: Props = $props();
 
   let dragged: NavTarget | null = null;
 
@@ -58,7 +58,7 @@
     <div class="modes" role="radiogroup" aria-label="Editor mode" data-testid="editor-modes">
       {#each SWITCH_SHOWN as each (each)}
         {@const Icon = ICONS[MODES[each].icon]}
-        <RailTip label={tipOf(each)} shortcut={MODES[each].shortcut}><button type="button" role="radio" aria-label={MODES[each].label} aria-checked={mode === each} class:on={mode === each} data-mode={each} data-testid={`${each}-mode`} onclick={() => onmode(each)}><Icon size={16} />{#if badges[each]}<span class="badge" data-testid={`${each}-badge`}>{badges[each]}</span>{/if}</button></RailTip>
+        <RailTip label={tipOf(each)} shortcut={MODES[each].shortcut}><button type="button" role="radio" aria-label={MODES[each].label} aria-checked={mode === each} class:on={mode === each} data-mode={each} data-testid={`${each}-mode`} onclick={() => onmode(each)}><Icon size={16} />{#if badges[each]}<span class="badge" data-testid={`${each}-badge`}>{badges[each]}</span>{:else if news.includes(each)}<span class="news" data-testid={`${each}-news`} aria-label="New work here"></span>{/if}</button></RailTip>
       {/each}
     </div>
     {/if}
@@ -116,6 +116,16 @@
   .modes button,
   .pins button {
     position: relative;
+  }
+
+  .news {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 7px;
+    height: 7px;
+    border-radius: var(--ui-radius-full);
+    background: var(--ui-orange);
   }
 
   .badge {
