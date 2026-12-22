@@ -1,5 +1,3 @@
-import type { NetworkPolicy } from '@vercel/sandbox';
-
 export enum RunState {
   Missing = 'missing',
   Pending = 'pending',
@@ -8,6 +6,14 @@ export enum RunState {
   Stopped = 'stopped',
   Failed = 'failed'
 }
+
+export type PathMatch = { exact: string } | { regex: string };
+
+export type BrokeredRule = { match: { method: string[]; path: PathMatch }; transform: { headers: Record<string, string> }[] };
+
+export type NetworkRules = { allow: Record<string, BrokeredRule[]>; subnets: { deny: string[] } };
+
+export type NetworkPolicy = 'deny-all' | NetworkRules;
 
 export type ProviderView = { name: string; state: RunState; sessionId: string | null; deadlineMs: number | null };
 
