@@ -32,9 +32,11 @@ const conversation: Item[] = [
   { kind: ItemKind.Error, text: 'Agent stopped' }
 ];
 
-const open = (level: ChatDetail, state = AiState.Ready) => {
+const withoutQuestion = conversation.filter((item) => item.kind !== ItemKind.Permission);
+
+const open = (level: ChatDetail, state = AiState.Ready, items = conversation) => {
   chatDetail.level = level;
-  ai.items = conversation;
+  ai.items = items;
   ai.state = state;
   mounted = mount(AiPanel, { target: document.body, props: { context: null, tohost: vi.fn(), capture: async () => null } });
   flushSync();
@@ -68,7 +70,7 @@ describe('Conversation level, the default', () => {
   });
 
   it('shows one activity line while the agent works, and none when it is idle', () => {
-    open(ChatDetail.Conversation, AiState.Busy);
+    open(ChatDetail.Conversation, AiState.Busy, withoutQuestion);
 
     expect(all('ai-activity')).toHaveLength(1);
     expect(all('ai-activity')[0].textContent?.trim()).toBe('Editing +page.svelte…');

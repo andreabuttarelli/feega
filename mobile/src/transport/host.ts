@@ -1,5 +1,5 @@
 import type { Outbox } from './outbox';
-import { EventKind, type AgentState, type ChatSetup, type Config, type Diff, ItemKind, type Option, PeerKind, ProposalState, type Provider, type Roster, Route, type StartTarget, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
+import { EventKind, type AgentState, type Attach, type BoardRef, type ChatSetup, type Config, type Diff, type Imported, ItemKind, type Option, PeerKind, ProposalState, type Provider, type Roster, Route, type Session, type SessionSource, type StartTarget, type Subagent, type TeamAgent, ToolState, type Upgrade, UpgradePhase, Verdict, type Item, type PeerFrom, type PermissionOption, type PlanEntry, type Proposal, type Queued, type Thread, type ThreadEvent, type ToolStep, type Transport, type Unsubscribe } from './types';
 
 type Wire = { kind: string; [key: string]: any };
 
@@ -14,6 +14,19 @@ export interface HostLink {
 
 const LINK_LOST = 'The connection to the computer was lost.';
 const TOO_BIG = 'That is too big to send over the internet (the limit is 1 MB). Make it shorter or leave the attachment out.';
+const REFUSED = 'message-refused';
+const REFUSED_FALLBACK = 'Your computer would not take that.';
+const REFUSED_AS: Record<string, string> = {
+  'ai-send': 'Your computer would not take that message. A file is not allowed, or the text is too long.',
+  'ai-queue-edit': 'Your computer would not take that edit.',
+  'ai-rename': 'Your computer would not take that name.',
+  'ai-delete': 'Your computer would not delete that chat.',
+  'files-find': 'Your computer would not run that file search.',
+  boards: 'Your computer would not list the boards.',
+  'import-list': 'Your computer would not list the conversations.',
+  'import-session': 'Your computer would not import that conversation.'
+};
+
 const REDO_UNSUPPORTED = 'Redo needs the host to accept it: the editor protocol has no redo message yet.';
 
 const TOOL_STATE: Record<string, ToolState> = {
@@ -78,6 +91,16 @@ const EVENT: Record<string, (event: Wire) => ThreadEvent | null> = {
 const REQUEST_PREFIX = 'phone-';
 let requested = 0;
 
+const subagentsOf = (rows: Wire[]): Subagent[] => rows.map((row) => ({ id: row.id, chat: row.chat, name: row.name, startedAt: row.startedAt, status: row.status }));
+
+const boardsOf = (rows: Wire[]): BoardRef[] =>
+  rows.map((board) => ({ id: board.id, title: board.title, items: (board.items ?? []).map((item: Wire) => ({ id: item.id, kind: item.kind, name: item.name, content: typeof item.content === 'string' ? item.content.slice(0, ITEM_CONTENT_KEPT) : '', x: item.x, y: item.y, w: item.w, h: item.h })) }));
+
+const sessionsOf = (rows: Wire[]): Session[] => rows.map((row) => ({ source: row.source as SessionSource, id: row.id, title: row.title, at: row.at, count: row.count, agent: row.agent }));
+
+const ITEM_CONTENT_KEPT = 200;
+const BOARD_LIST = { op: 'list' };
+
 const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
 
 const projectOf = (cwd: string | undefined): string => cwd?.split('/').filter(Boolean).at(-1) ?? '';
@@ -136,7 +159,8 @@ const proposalOf = (row: Wire): Proposal => ({
 
 export class HostTransport implements Transport {
   private lost = false;
-  private pending = new Set<() => void>();
+  private pending = new Map<() => void, string[]>();
+  private refusals = new Set<(of: string) => void>();
 
   constructor(
     private link: HostLink,
@@ -145,8 +169,10 @@ export class HostTransport implements Transport {
   ) {
     link.closed(() => {
       this.lost = true;
-      this.pending.forEach((fail) => fail());
+      [...this.pending.keys()].forEach((fail) => fail());
     });
+
+    link.listen((message) => message.kind === REFUSED && this.refused(String(message.of), message.cid));
 
     if (link.acks && outbox) {
       link.listen((message) => message.kind === 'phone-ack' && outbox.ack(String(message.cid)));
@@ -156,6 +182,12 @@ export class HostTransport implements Transport {
 
   closed(handle: () => void): Unsubscribe {
     return this.link.closed(handle);
+  }
+
+  private refused(of: string, cid: unknown): void {
+    typeof cid === 'string' && this.outbox?.ack(cid);
+    [...this.pending].filter(([, kinds]) => kinds.includes(of)).forEach(([fail]) => fail());
+    this.refusals.forEach((tell) => tell(of));
   }
 
   leave(): void {
@@ -169,7 +201,8 @@ export class HostTransport implements Transport {
         return;
       }
 
-      const fail = () => (stop(), reject(new Error(LINK_LOST)));
+      const sent = [request].flat();
+      const fail = () => (stop(), this.pending.delete(fail), reject(new Error(this.lost ? LINK_LOST : REFUSED_AS[sent[0].kind] ?? REFUSED_FALLBACK)));
       const stop = this.link.listen((message) => {
         const value = answer(message);
         if (value === undefined) {
@@ -180,8 +213,8 @@ export class HostTransport implements Transport {
         this.pending.delete(fail);
         resolve(value);
       });
-      this.pending.add(fail);
-      [request].flat().forEach((each) => this.link.send(each));
+      this.pending.set(fail, sent.map((each) => each.kind));
+      sent.forEach((each) => this.link.send(each));
     });
   }
 
@@ -189,7 +222,7 @@ export class HostTransport implements Transport {
     return this.ask({ kind: 'ai-list' }, (message) =>
       message.kind !== 'ai-chats'
         ? undefined
-        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, queued: chat.queued ?? 0 }))
+        : message.chats.map((chat: Wire) => ({ id: chat.id, agent: chat.agent, title: chat.title, last: chat.last ?? '', updatedAt: chat.updatedAt, running: chat.running, project: projectOf(chat.cwd), slug: chat.slug ?? null, parent: chat.parent ?? null, waiting: chat.waiting ?? false, queued: chat.queued ?? 0, cwd: chat.cwd ?? '' }))
     );
   }
 
@@ -202,21 +235,25 @@ export class HostTransport implements Transport {
   }
 
   watch(threadId: string, onEvent: (event: ThreadEvent) => void): Unsubscribe {
-    return this.link.listen((message) => {
+    const refusal = (of: string) => onEvent({ kind: EventKind.Failed, text: REFUSED_AS[of] ?? REFUSED_FALLBACK });
+    this.refusals.add(refusal);
+    const stop = this.link.listen((message) => {
       if (message.chat !== threadId) {
         return;
       }
 
       STATE_EVENTS[message.kind]?.(message).forEach(onEvent);
     });
+
+    return () => (stop(), this.refusals.delete(refusal));
   }
 
   close(): void {
     this.link.close?.();
   }
 
-  async send(threadId: string, text: string): Promise<void> {
-    const message = { kind: 'ai-send', text, context: null, images: [], chat: threadId };
+  async send(threadId: string, text: string, attach?: Attach): Promise<void> {
+    const message = { kind: 'ai-send', text, context: attach?.context ?? null, images: [], chat: threadId, ...(attach?.files.length && { files: attach.files }) };
     if (this.link.limit !== undefined && new TextEncoder().encode(JSON.stringify(message)).length > this.link.limit) {
       throw new Error(TOO_BIG);
     }
@@ -243,6 +280,42 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'ai-queue-remove', id: queuedId, chat: threadId });
   }
 
+  async editQueued(threadId: string, queuedId: string, text: string): Promise<void> {
+    this.link.send({ kind: 'ai-queue-edit', id: queuedId, text, chat: threadId });
+  }
+
+  subagents(onChange: (rows: Subagent[]) => void): Unsubscribe {
+    return this.link.listen((message) => message.kind === 'subagents' && onChange(subagentsOf(message.subagents ?? [])));
+  }
+
+  files(query: string): Promise<string[]> {
+    const request = nextRequest();
+
+    return this.ask({ kind: 'files-find', query, request }, (message) => (message.kind === 'files-found' && message.request === request ? message.files : undefined));
+  }
+
+  boards(): Promise<BoardRef[]> {
+    const id = ++requested;
+
+    return this.ask({ kind: 'boards', id, ask: BOARD_LIST }, (message) => (message.kind === 'boards-reply' && message.id === id ? (message.ok ? boardsOf(message.boards ?? []) : []) : undefined));
+  }
+
+  sessions(): Promise<Session[]> {
+    return this.ask({ kind: 'import-list' }, (message) => (message.kind === 'import-sessions' ? sessionsOf(message.rows) : undefined));
+  }
+
+  importSession(session: Session): Promise<Imported> {
+    const request = nextRequest();
+
+    return this.ask({ kind: 'import-session', source: session.source, id: session.id, picked: null, request }, (message): Imported | undefined => {
+      if (message.kind === 'import-result' && message.error) {
+        return { error: message.error };
+      }
+
+      return message.kind === 'ai-chat' && message.request === request && message.chat ? { chat: message.chat } : undefined;
+    });
+  }
+
   async retry(threadId: string): Promise<void> {
     this.link.send({ kind: 'ai-retry', chat: threadId });
   }
@@ -258,12 +331,12 @@ export class HostTransport implements Transport {
     this.link.send({ kind: 'setting', key: CHAT_DETAIL_KEY, value: level });
   }
 
-  async start(text: string, target: StartTarget = { provider: DEFAULT_AGENT }): Promise<string> {
+  async start(text: string, target: StartTarget = { provider: DEFAULT_AGENT }, attach?: Attach): Promise<string> {
     const named = target.slug ? { slug: target.slug } : {};
 
     const request = nextRequest();
     const chat = await this.ask({ kind: 'ai-start', agent: target.provider, request, ...named }, (message) => (message.kind === 'ai-chat' && message.request === request && message.chat ? message.chat : undefined));
-    await this.send(chat, text);
+    await this.send(chat, text, attach);
 
     return chat;
   }

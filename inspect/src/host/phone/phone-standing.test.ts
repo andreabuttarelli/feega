@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { phoneHears, phoneMayHear, phoneMaySay, phoneSays } from './phone-standing';
 
-const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting'];
-const CHAT_SCREENS_HEAR = ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'settings'];
+const CHAT_SCREENS_SAY = ['ai-list', 'ai-start', 'ai-open', 'ai-send', 'ai-cancel', 'ai-queue-remove', 'ai-answer', 'ai-retry', 'settings-ask', 'setting', 'ai-queue-edit', 'files-find', 'boards', 'import-list', 'import-session', 'ai-rename', 'ai-delete'];
+const CHAT_SCREENS_HEAR = ['ai-chats', 'ai-chat', 'ai-event', 'ai-state', 'ai-queue', 'settings', 'subagents', 'files-found', 'boards-reply', 'import-sessions', 'import-result', 'message-refused'];
 
 describe('what the phone chat screens may send and receive', () => {
   it.each(CHAT_SCREENS_SAY)('lets the phone say %s', (kind) => {
@@ -15,6 +15,7 @@ describe('what the phone chat screens may send and receive', () => {
 
   it('keeps the editor out of reach', () => {
     expect(phoneMaySay('write-file')).toBe(false);
+    expect(phoneMaySay('import-text')).toBe(false);
   });
 });
 
@@ -65,16 +66,42 @@ describe('what a phone may read of the settings', () => {
 });
 
 describe('what a phone message may carry', () => {
-  it('drops files that point at a path on the computer', () => {
-    const sent = phoneSays({ kind: 'ai-send', text: 'hi', context: null, images: [], files: [{ name: 'key', path: '/Users/x/.ssh/id_rsa' }] });
+  const send = (extra: Record<string, unknown>) => phoneSays({ kind: 'ai-send', text: 'look', context: null, images: [], ...extra });
 
-    expect(sent).toEqual({ kind: 'ai-send', text: 'hi', context: null, images: [], files: [] });
+  it('attaches project files by relative path', () => {
+    expect(send({ files: [{ name: 'a.ts', path: 'src/a.ts' }] })).toEqual({ kind: 'ai-send', text: 'look', context: null, images: [], files: [{ name: 'a.ts', path: 'src/a.ts' }] });
   });
 
-  it('keeps files that carry their own data', () => {
-    const files = [{ name: 'a.txt', data: 'aGk=' }];
+  it.each(['/etc/passwd', '/Users/x/.ssh/id_rsa', '../secrets/k', 'src/../../k', 'C:/x'])('refuses a file at %s', (path) => {
+    expect(send({ files: [{ name: 'k', path }] })).toBeNull();
+  });
 
-    expect(phoneSays({ kind: 'ai-send', text: 'hi', context: null, images: [], files })).toEqual({ kind: 'ai-send', text: 'hi', context: null, images: [], files });
+  it.each(['.env', '.env.local', 'app/.env.production', 'keys/server.pem', 'id_rsa', '.ssh/config', '.aws/credentials', '.npmrc', 'a/b.key', '.git/config'])('refuses the secret file %s', (path) => {
+    expect(send({ files: [{ name: 'k', path }] })).toBeNull();
+  });
+
+  it('refuses files that carry their own data', () => {
+    expect(send({ files: [{ name: 'a.bin', data: 'AAAA' }] })).toBeNull();
+  });
+
+  it('allows at most ten files', () => {
+    const files = Array.from({ length: 11 }, (_, n) => ({ name: `f${n}`, path: `f${n}` }));
+
+    expect(send({ files })).toBeNull();
+    expect(send({ files: files.slice(0, 10) })).not.toBeNull();
+  });
+
+  it('sends no images yet', () => {
+    expect(send({ images: [{ data: 'AA' }] })).toBeNull();
+  });
+
+  it('keeps text and context short', () => {
+    expect(send({ text: 'x'.repeat(100_001) })).toBeNull();
+    expect(send({ context: 'x'.repeat(20_001) })).toBeNull();
+  });
+
+  it('drops a via the phone claims for itself', () => {
+    expect(send({ via: 'desktop' })).not.toHaveProperty('via');
   });
 
   it('does not let the phone pose as Feega or hand the chat a task card', () => {
@@ -157,5 +184,44 @@ describe('what a phone may do with agents, models and approvals', () => {
   it('hears the policy and the model upgrade', () => {
     expect(phoneMayHear('ai-policy')).toBe(true);
     expect(phoneMayHear('ai-upgrade')).toBe(true);
+  });
+});
+
+describe('what a phone may do with chats, boards, imports and the file search', () => {
+  it('edits a queued message with text only', () => {
+    expect(phoneSays({ kind: 'ai-queue-edit', id: 'q', text: 'new', chat: 'c' })).toEqual({ kind: 'ai-queue-edit', id: 'q', text: 'new', chat: 'c' });
+    expect(phoneSays({ kind: 'ai-queue-edit', id: 'q', text: 'x'.repeat(100_001) })).toBeNull();
+    expect(phoneSays({ kind: 'ai-queue-edit', id: 4, text: 'x' })).toBeNull();
+  });
+
+  it('renames a chat to a short, non-empty title', () => {
+    expect(phoneSays({ kind: 'ai-rename', chat: 'c', title: 'Pricing' })).toEqual({ kind: 'ai-rename', chat: 'c', title: 'Pricing' });
+    expect(phoneSays({ kind: 'ai-rename', chat: 'c', title: '   ' })).toBeNull();
+    expect(phoneSays({ kind: 'ai-rename', chat: 'c', title: 'x'.repeat(500) })).toBeNull();
+    expect(phoneSays({ kind: 'ai-rename', title: 'x' })).toBeNull();
+  });
+
+  it('deletes a chat only when it names one', () => {
+    expect(phoneSays({ kind: 'ai-delete', chat: 'c' })).toEqual({ kind: 'ai-delete', chat: 'c' });
+    expect(phoneSays({ kind: 'ai-delete' })).toBeNull();
+  });
+
+  it('reads the board list and nothing else', () => {
+    expect(phoneSays({ kind: 'boards', id: 1, ask: { op: 'list', extra: 1 } })).toEqual({ kind: 'boards', id: 1, ask: { op: 'list' } });
+    expect(phoneSays({ kind: 'boards', id: 1, ask: { op: 'delete', board: 'a' } })).toBeNull();
+    expect(phoneSays({ kind: 'boards', id: 1, ask: { op: 'add', board: 'a', item: {} } })).toBeNull();
+  });
+
+  it('imports a conversation by source and id, nothing else', () => {
+    expect(phoneSays({ kind: 'import-session', source: 'claude-code', id: 'abc-123', picked: null })).not.toBeNull();
+    expect(phoneSays({ kind: 'import-session', source: 'bash', id: 'abc', picked: null })).toBeNull();
+    expect(phoneSays({ kind: 'import-session', source: 'claude-code', id: '../../etc', picked: null })).toBeNull();
+    expect(phoneSays({ kind: 'import-session', source: 'claude-code', id: 'x'.repeat(300), picked: null })).toBeNull();
+  });
+
+  it('searches files with a short text', () => {
+    expect(phoneSays({ kind: 'files-find', query: 'pric' })).toEqual({ kind: 'files-find', query: 'pric' });
+    expect(phoneSays({ kind: 'files-find', query: 'x'.repeat(300) })).toBeNull();
+    expect(phoneSays({ kind: 'files-find', query: 4 })).toBeNull();
   });
 });

@@ -1,8 +1,12 @@
+import { guardedPath, Access } from '../../../../packages/share-protocol/src/file-path';
 import { AgentState } from '../../agents/agent-state';
 import { ChatDetail } from '../../chat-detail';
 import { SettingKey } from '../../settings';
 import { AcpId } from '../ai/acp-agents';
+import { ImportSource } from '../import-chat/sources';
 import { Policy } from '../ai/permission-policy';
+
+export const VIA_PHONE = 'phone';
 
 export enum PhoneSet {
   Chats = 'chats',
@@ -20,6 +24,15 @@ const PHONE_READS: SettingKey[] = [SettingKey.ChatDetail];
 const PHONE_WRITES: Partial<Record<SettingKey, (value: unknown) => boolean>> = {
   [SettingKey.ChatDetail]: (value) => Object.values(ChatDetail).includes(value as ChatDetail)
 };
+
+const MAX_TEXT = 100_000;
+const MAX_CONTEXT = 20_000;
+const MAX_TITLE = 200;
+const MAX_FILES = 10;
+const MAX_QUERY = 100;
+const MAX_ID = 200;
+const SAFE_ID = /^[\w.:-]+$/;
+const BOARD_READ = 'list';
 
 const SLUG = /^[a-z0-9-]{1,64}$/;
 
@@ -44,19 +57,58 @@ const textFields =
 
 const answer: Said = (message) => (isText(message.id) && (message.optionId === null || isText(message.optionId)) && isTextOrAbsent(message.chat) ? pick(message, ['kind', 'id', 'optionId', 'chat']) : null);
 
-const carriesData = (file: unknown): boolean => typeof file === 'object' && file !== null && isText((file as Wire).name) && isText((file as Wire).data);
+const isShort = (value: unknown, max: number): value is string => isText(value) && value.length <= max;
+
+const projectFile = (file: unknown): Wire | null => {
+  const named = file as Wire | null;
+  if (typeof named !== 'object' || named === null || !isText(named.name) || !isText(named.path) || 'data' in named) {
+    return null;
+  }
+
+  const guarded = guardedPath(named.path, Access.Read);
+
+  return guarded.ok ? { name: named.name, path: guarded.path } : null;
+};
+
+const projectFiles = (files: unknown): Wire[] | null => {
+  if (!Array.isArray(files) || files.length > MAX_FILES) {
+    return null;
+  }
+
+  const kept = files.map(projectFile);
+
+  return kept.every((file) => file !== null) ? (kept as Wire[]) : null;
+};
 
 const send: Said = (message) => {
   const named = (field: string, ok: (value: unknown) => boolean) => message[field] === undefined || ok(message[field]);
+  const contextFits = message.context === undefined || message.context === null || isShort(message.context, MAX_CONTEXT);
+  const noImages = message.images === undefined || (Array.isArray(message.images) && message.images.length === 0);
 
-  if (!isText(message.text) || !isTextOrAbsent(message.chat) || !named('run', (value) => isOneOf(AcpId, value)) || !named('slug', isSlug)) {
+  if (!isShort(message.text, MAX_TEXT) || !contextFits || !noImages || !isTextOrAbsent(message.chat) || !named('run', (value) => isOneOf(AcpId, value)) || !named('slug', isSlug)) {
     return null;
   }
 
   const kept = pick(message, ['kind', 'text', 'context', 'images', 'chat', 'run', 'slug']);
+  if (message.files === undefined) {
+    return kept;
+  }
 
-  return Array.isArray(message.files) ? { ...kept, files: message.files.filter(carriesData) } : kept;
+  const files = projectFiles(message.files);
+
+  return files ? { ...kept, files } : null;
 };
+
+const queueEdit: Said = (message) => (isShort(message.text, MAX_TEXT) && isText(message.id) && isTextOrAbsent(message.chat) ? pick(message, ['kind', 'id', 'text', 'chat']) : null);
+
+const rename: Said = (message) => (isText(message.chat) && isShort(message.title, MAX_TITLE) && message.title.trim() !== '' ? pick(message, ['kind', 'chat', 'title']) : null);
+
+const find: Said = (message) => (isShort(message.query, MAX_QUERY) && isTextOrAbsent(message.request) ? pick(message, ['kind', 'query', 'request']) : null);
+
+const boardList: Said = (message) => ((message.ask as Wire | undefined)?.op === BOARD_READ && typeof message.id === 'number' ? { kind: message.kind, id: message.id, ask: { op: BOARD_READ } } : null);
+
+const importSession: Said = (message) =>
+  isOneOf(ImportSource, message.source) && isShort(message.id, MAX_ID) && SAFE_ID.test(message.id) && (message.picked === null || isOneOf(AcpId, message.picked)) && isTextOrAbsent(message.request) ? pick(message, ['kind', 'source', 'id', 'picked', 'request']) : null;
 
 const setting: Said = (message) => {
   const accepts = isText(message.key) ? PHONE_WRITES[message.key as SettingKey] : undefined;
@@ -75,6 +127,13 @@ const SAYS: Record<PhoneSet, Record<string, Said>> = {
     'ai-open': textFields(['chat'], ['request']),
     'ai-send': send,
     'ai-cancel': textFields([], ['chat']),
+    'ai-queue-edit': queueEdit,
+    'ai-rename': rename,
+    'ai-delete': textFields(['chat']),
+    'files-find': find,
+    boards: boardList,
+    'import-list': passing,
+    'import-session': importSession,
     'ai-queue-remove': textFields(['id'], ['chat']),
     'ai-answer': answer,
     'proposals-list': passing,
@@ -112,6 +171,12 @@ const HEARS: Record<PhoneSet, Record<string, Heard>> = {
     'ai-event': whole,
     'ai-state': whole,
     'ai-queue': whole,
+    subagents: whole,
+    'files-found': whole,
+    'boards-reply': whole,
+    'import-sessions': whole,
+    'import-result': whole,
+    'message-refused': whole,
     'ai-agents': whole,
     'ai-policy': whole,
     'ai-upgrade': whole,

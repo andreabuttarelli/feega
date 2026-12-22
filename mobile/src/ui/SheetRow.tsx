@@ -21,11 +21,17 @@ export function SheetRow({ title, note, lead, selected = false, chevron = false,
   );
 }
 
+export const SheetGroup = ({ children }: { children: ReactNode }) => <View style={styles.group}>{children}</View>;
+
+export const SheetNote = ({ text }: { text: string }) => <Text style={styles.empty}>{text}</Text>;
+
 export function SheetLabel({ text }: { text: string }) {
   return <Text style={styles.label}>{text}</Text>;
 }
 
 const styles = StyleSheet.create({
+  group: { gap: space.s2 },
+  empty: { color: color.text3, fontFamily: face.body, fontSize: font.sm, lineHeight: 21, textAlign: 'center', paddingVertical: space.s6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: TAP + 8, paddingHorizontal: space.s3, borderRadius: radius.group, backgroundColor: color.tile },
   pressed: { backgroundColor: color.lineStrong },
   text: { flex: 1, paddingVertical: space.s2, gap: 2 },

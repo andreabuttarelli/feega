@@ -655,6 +655,7 @@ export enum ToHost {
   ArtifactGet = 'artifact-get',
   ShowFile = 'show-file',
   FileRefs = 'file-refs',
+  FilesFind = 'files-find',
   AiRename = 'ai-rename',
   AiDelete = 'ai-delete',
   AgentAnswer = 'agent-answer',
@@ -1044,6 +1045,8 @@ export enum ToView {
   AiPolicy = 'ai-policy',
   ArtifactData = 'artifact-data',
   FileRefs = 'file-refs',
+  FilesFound = 'files-found',
+  MessageRefused = 'message-refused',
   AiChats = 'ai-chats',
   ImportSessions = 'import-sessions',
   ImportResult = 'import-result',
@@ -1437,6 +1440,7 @@ export type HostMessage =
   | { kind: ToHost.AiOpen; chat: string; request?: string }
   | { kind: ToHost.OpenFile; file: string; line?: number; endLine?: number }
   | { kind: ToHost.FileRefs; paths: string[] }
+  | { kind: ToHost.FilesFind; query: string; request?: string }
   | { kind: ToHost.ArtifactGet; file: string }
   | { kind: ToHost.ShowFile; file: string; how: FileShow }
   | { kind: ToHost.AiRename; chat: string; title: string }
@@ -1619,6 +1623,8 @@ export type ViewMessage =
   | { kind: ToView.AiUpgrade; upgrade: Upgrade; chat?: string }
   | { kind: ToView.AiPolicy; policy: Policy }
   | { kind: ToView.FileRefs; resolved: Record<string, string | null> }
+  | { kind: ToView.FilesFound; request: string | null; files: string[] }
+  | { kind: ToView.MessageRefused; of: string; reason: string }
   | { kind: ToView.ArtifactData; file: string; artifact: { mimeType: string; data: string } | null }
   | { kind: ToView.SkillProposals; skills: ProposedSkill[] }
   | { kind: ToView.AgentTools; tools: AgentTools }

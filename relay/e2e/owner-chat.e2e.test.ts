@@ -201,6 +201,9 @@ describe('the owner chats with an agent on their computer through the relay', ()
     await confirmPairing(db, { orgId: ORG, userId: OWNER, code: started.code, remote: true }, new Date());
     await hostFiles(home).write({ id: hostId, name: 'Studio Mac', web: webUrl, relay: `ws://${LOOPBACK}:${relay.port}/host`, roots: [project], caps: { agents: true, terminal: false } });
 
+    if (!existsSync(CLI)) {
+      throw new Error('npx/dist is not built: run npm run build in npx/');
+    }
     cli = spawn('node', [CLI, 'host'], { cwd: project, env: { ...process.env, HOME: home, FEEGA_WEB_URL: webUrl, FEEGA_RELAY_URL: `ws://${LOOPBACK}:${relay.port}/host`, FEEGA_TELEMETRY: '0', DO_NOT_TRACK: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     cli.stdout?.on('data', (chunk) => cliLog.push(String(chunk)));
     cli.stderr?.on('data', (chunk) => cliLog.push(String(chunk)));

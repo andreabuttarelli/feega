@@ -1,4 +1,4 @@
-import { ItemKind, Route, type AgentState, type ChatSetup, type Item, type Proposal, type Roster, type StartTarget, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
+import { ItemKind, Route, type AgentState, type Attach, type BoardRef, type ChatSetup, type Imported, type Item, type Proposal, type Roster, type Session, type StartTarget, type Subagent, type Thread, type ThreadEvent, type Transport, type Unsubscribe, type Verdict } from './types';
 
 export type Source = { id: string; label: string; project?: string | null; reachable?: boolean; transport: Transport };
 
@@ -41,7 +41,7 @@ export class Hub implements Transport {
   }
 
   async listThreads(): Promise<Thread[]> {
-    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectOf(source, thread.project) })));
+    const rows = await this.gather(async (source) => (await source.transport.listThreads()).map((thread) => ({ ...thread, id: join(source.id, thread.id), project: projectOf(source, thread.project), parent: thread.parent ? join(source.id, thread.parent) : null })));
 
     return rows.sort((a, b) => b.updatedAt - a.updatedAt);
   }
@@ -55,10 +55,10 @@ export class Hub implements Transport {
     return source;
   }
 
-  async start(text: string, target?: StartTarget): Promise<string> {
+  async start(text: string, target?: StartTarget, attach?: Attach): Promise<string> {
     const source = this.first();
 
-    return join(source.id, await source.transport.start(text, target));
+    return join(source.id, await source.transport.start(text, target, attach));
   }
 
   roster(): Promise<Roster> {
@@ -152,10 +152,41 @@ export class Hub implements Transport {
     return source.transport.watch(local, onEvent);
   }
 
-  async send(threadId: string, text: string): Promise<void> {
+  async send(threadId: string, text: string, attach?: Attach): Promise<void> {
     const { source, local } = this.owner(threadId);
 
-    return source.transport.send(local, text);
+    return source.transport.send(local, text, attach);
+  }
+
+  editQueued(threadId: string, queuedId: string, text: string): Promise<void> {
+    const { source, local } = this.owner(threadId);
+
+    return source.transport.editQueued(local, queuedId, text);
+  }
+
+  subagents(onChange: (rows: Subagent[]) => void): Unsubscribe {
+    const stops = this.sources.map((source) => source.transport.subagents((rows) => onChange(rows.map((row) => ({ ...row, chat: join(source.id, row.chat) })))));
+
+    return () => stops.forEach((stop) => stop());
+  }
+
+  files(query: string): Promise<string[]> {
+    return this.first().transport.files(query);
+  }
+
+  boards(): Promise<BoardRef[]> {
+    return this.first().transport.boards();
+  }
+
+  sessions(): Promise<Session[]> {
+    return this.first().transport.sessions();
+  }
+
+  async importSession(session: Session): Promise<Imported> {
+    const source = this.first();
+    const result = await source.transport.importSession(session);
+
+    return 'chat' in result ? { chat: join(source.id, result.chat) } : result;
   }
 
   async decide(proposalId: string, verdict: Verdict): Promise<void> {

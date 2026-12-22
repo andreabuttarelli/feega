@@ -12,6 +12,8 @@ import { FileCall, Frame, Op, lines, send, type Command, type SupervisorSpec } f
 const SOCKET_MODE = 0o600;
 const DIR_MODE = 0o700;
 
+export const LINGER_AFTER_END_MS = 60 * 1000;
+
 export enum Exit {
   Lingered = 'lingered',
   Stopped = 'stopped',

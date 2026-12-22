@@ -10,11 +10,18 @@ import {
   ToolState,
   UpgradePhase,
   Verdict,
+  type Attach,
+  type BoardRef,
   type ChatSetup,
+  type Imported,
   type Item,
   type Proposal,
+  type Queued,
   type Roster,
+  type Session,
+  SessionSource,
   type StartTarget,
+  type Subagent,
   type TeamAgent,
   type Thread,
   type ThreadEvent,
@@ -34,6 +41,26 @@ const THREADS: Thread[] = [
   { id: 'hero', agent: 'Codex', title: 'Rewrite the hero', last: 'Editing Hero.tsx', updatedAt: NOW - MINUTE_MS, running: true, project: 'feega-site' },
   { id: 'checkout', agent: 'Claude Code', title: 'Checkout in one step', last: 'Two proposals are waiting for you.', updatedAt: NOW - 42 * MINUTE_MS, running: false, project: 'shop' },
   { id: 'a11y', agent: 'Gemini', title: 'Contrast pass', last: 'Fixed 9 low contrast labels.', updatedAt: NOW - 26 * 60 * MINUTE_MS, running: false, project: 'shop' }
+];
+
+const BOARDS: BoardRef[] = [
+  {
+    id: 'pricing',
+    title: 'Pricing',
+    items: [
+      { id: 'headline', kind: 'text', name: 'Headline', content: 'Pick a plan', x: 0, y: 0, w: 320, h: 48 },
+      { id: 'cards', kind: 'frame', name: 'Plan cards', content: '', x: 0, y: 80, w: 640, h: 360 }
+    ]
+  },
+  { id: 'hero', title: 'Hero ideas', items: [{ id: 'sketch', kind: 'image', content: '', x: 0, y: 0, w: 400, h: 240 }] }
+];
+
+const FILES = ['src/components/Hero.tsx', 'src/components/PriceSlider.tsx', 'src/components/PlanCard.tsx', 'src/routes/pricing.tsx', 'src/routes/index.tsx', 'src/styles/pricing.css', 'README.md'];
+
+const SESSIONS: Session[] = [
+  { source: SessionSource.ClaudeCode, id: 'cc-1', title: 'Fix the checkout total', at: NOW - 40 * MINUTE_MS, count: 14, agent: 'claude' },
+  { source: SessionSource.Codex, id: 'cx-1', title: 'Refactor the price slider', at: NOW - 5 * 60 * MINUTE_MS, count: 8, agent: 'codex' },
+  { source: SessionSource.ClaudeCode, id: 'cc-2', title: 'Why is the hero slow', at: NOW - 30 * 60 * MINUTE_MS, count: 22, agent: 'claude' }
 ];
 
 const PRICING_PREVIEW = { id: 'pv-pricing', title: 'Pricing', route: '/pricing', url: pageUrl(Look.PricingAfter) };
@@ -191,6 +218,10 @@ export class FixtureTransport implements Transport {
   private proposalStates = new Map<string, ProposalState>();
   private detailers = new Set<(level: string) => void>();
   private level = 'conversation';
+  private busy = new Set<string>(THREADS.filter((thread) => thread.running).map((thread) => thread.id));
+  private queues = new Map<string, Queued[]>();
+  private counted = 0;
+  private subagentWatchers = new Set<(rows: Subagent[]) => void>();
   private states = new Map<string, AgentState>();
   private stance = 'ask';
   private stancers = new Set<(policy: string) => void>();
@@ -209,21 +240,50 @@ export class FixtureTransport implements Transport {
     const set = this.listeners.get(threadId) ?? new Set();
     set.add(onEvent);
     this.listeners.set(threadId, set);
+    this.busy.has(threadId) && onEvent({ kind: EventKind.Working, working: true });
+    onEvent({ kind: EventKind.Queue, queue: this.queues.get(threadId) ?? [] });
 
     return () => {
       set.delete(onEvent);
     };
   }
 
-  async send(threadId: string, text: string): Promise<void> {
+  async send(threadId: string, text: string, _attach?: Attach): Promise<void> {
+    if (this.busy.has(threadId)) {
+      this.queues.set(threadId, [...(this.queues.get(threadId) ?? []), { id: `q${++this.counted}`, text, atNextStep: true }]);
+      this.emit(threadId, { kind: EventKind.Queue, queue: this.queues.get(threadId) ?? [] });
+
+      return;
+    }
+
+    this.reply(threadId, text);
+  }
+
+  private reply(threadId: string, text: string): void {
+    this.busy.add(threadId);
+    this.emit(threadId, { kind: EventKind.Working, working: true });
     this.emit(threadId, { kind: EventKind.Said, text });
     REPLY_STEPS.forEach((step, index) => {
       setTimeout(() => this.emit(threadId, step), (index + 1) * REPLY_STEP_MS);
     });
+    setTimeout(() => this.settle(threadId), (REPLY_STEPS.length + 1) * REPLY_STEP_MS);
   }
 
-  async start(text: string, _target?: StartTarget): Promise<string> {
-    await this.send('pricing', text);
+  private settle(threadId: string): void {
+    this.busy.delete(threadId);
+    this.emit(threadId, { kind: EventKind.Working, working: false });
+    const [next, ...rest] = this.queues.get(threadId) ?? [];
+    if (!next) {
+      return;
+    }
+
+    this.queues.set(threadId, rest);
+    this.emit(threadId, { kind: EventKind.Queue, queue: rest });
+    this.reply(threadId, next.text);
+  }
+
+  async start(text: string, _target?: StartTarget, attach?: Attach): Promise<string> {
+    await this.send('pricing', text, attach);
 
     return 'pricing';
   }
@@ -317,9 +377,47 @@ export class FixtureTransport implements Transport {
 
   async answer(): Promise<void> {}
 
-  async stop(): Promise<void> {}
+  async stop(threadId: string): Promise<void> {
+    this.emit(threadId, { kind: EventKind.Finished });
+    this.settle(threadId);
+  }
 
-  async unqueue(): Promise<void> {}
+  async unqueue(threadId: string, queuedId: string): Promise<void> {
+    const rest = (this.queues.get(threadId) ?? []).filter((row) => row.id !== queuedId);
+    this.queues.set(threadId, rest);
+    this.emit(threadId, { kind: EventKind.Queue, queue: rest });
+  }
+
+  async editQueued(threadId: string, queuedId: string, text: string): Promise<void> {
+    const rows = (this.queues.get(threadId) ?? []).map((row) => (row.id === queuedId ? { ...row, text } : row)).filter((row) => row.text.trim());
+    this.queues.set(threadId, rows);
+    this.emit(threadId, { kind: EventKind.Queue, queue: rows });
+  }
+
+  subagents(onChange: (rows: Subagent[]) => void): Unsubscribe {
+    this.subagentWatchers.add(onChange);
+    onChange([{ id: 'sa1', chat: 'hero', name: 'Explore the hero styles', startedAt: NOW - 70_000, status: 'Reading Hero.tsx' }]);
+
+    return () => {
+      this.subagentWatchers.delete(onChange);
+    };
+  }
+
+  async files(query: string): Promise<string[]> {
+    return FILES.filter((file) => file.toLowerCase().includes(query.trim().toLowerCase()));
+  }
+
+  async boards(): Promise<BoardRef[]> {
+    return BOARDS;
+  }
+
+  async sessions(): Promise<Session[]> {
+    return SESSIONS;
+  }
+
+  async importSession(): Promise<Imported> {
+    return { chat: 'pricing' };
+  }
 
   async decide(proposalId: string, verdict: Verdict): Promise<void> {
     const next: Record<Verdict, ProposalState> = {

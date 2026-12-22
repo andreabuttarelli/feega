@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { isHostPublicKey } from '../../../../packages/share-protocol/src/host-proof';
 import type { DeviceBook } from './device-book';
 import type { Pairing } from './pairing';
-import { phoneHears, phoneSays, type Wire } from './phone-standing';
+import { phoneHears, phoneSays, VIA_PHONE, type Wire } from './phone-standing';
 import { proofText, proofValid, type Challenges } from './proof';
 
 export enum SessionKind {
@@ -30,6 +30,7 @@ export type SessionDeps = { book: DeviceBook; pairing: Pairing; challenges: Chal
 
 export type SessionIo = { say: (text: string) => void; close: () => void };
 
+const MESSAGE_REFUSED = 'message-refused';
 const DEFAULT_NAME = 'Phone';
 const NAME_LIMIT = 60;
 
@@ -191,12 +192,13 @@ export class PhoneSession {
     const vetted = phoneSays(message);
     if (!vetted) {
       this.deps.refuse?.(String(message.kind));
+      this.tell({ kind: MESSAGE_REFUSED, of: String(message.kind), ...(typeof message.cid === 'string' ? { cid: message.cid } : {}) });
 
       return;
     }
 
     const { cid } = message;
-    const editorMessage = vetted;
+    const editorMessage = { ...vetted, via: VIA_PHONE };
     if (typeof cid !== 'string') {
       this.peer?.emit('message', JSON.stringify(editorMessage), false);
 

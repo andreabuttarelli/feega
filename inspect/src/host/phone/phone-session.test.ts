@@ -143,6 +143,24 @@ describe('a phone session', () => {
     expect(s.book.devices()).toHaveLength(0);
   });
 
+  it('stamps the phone as the sender and ignores a via it claims', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    const heard: string[] = [];
+    s.adopted[0].on('message', (data) => heard.push(String(data)));
+    await session.receive({ kind: 'ai-send', text: 'hello', via: 'desktop', origin: 'feega' });
+
+    expect(JSON.parse(heard[0])).toEqual({ kind: 'ai-send', text: 'hello', via: 'phone' });
+  });
+
+  it('answers a refused message so the app can show it', async () => {
+    const s = await setup();
+    const { session } = await authed(s);
+    await session.receive({ kind: 'files-find', query: 4, cid: 'm9' });
+
+    expect(s.sent.at(-1)).toEqual({ kind: 'message-refused', of: 'files-find', cid: 'm9' });
+  });
+
   it('hands a message to the editor once and acknowledges it every time it arrives', async () => {
     const s = await setup();
     const { session } = await authed(s);
@@ -152,7 +170,7 @@ describe('a phone session', () => {
     await session.receive({ kind: 'ai-send', text: 'hello', cid: 'm1' });
 
     expect(heard).toHaveLength(1);
-    expect(JSON.parse(heard[0])).toEqual({ kind: 'ai-send', text: 'hello' });
+    expect(JSON.parse(heard[0])).toEqual({ kind: 'ai-send', text: 'hello', via: 'phone' });
     expect(s.sent.filter((m) => m.kind === 'phone-ack')).toEqual([
       { kind: 'phone-ack', cid: 'm1' },
       { kind: 'phone-ack', cid: 'm1' }

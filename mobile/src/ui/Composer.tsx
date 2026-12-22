@@ -9,10 +9,20 @@ const TAP_SLOP = 4;
 const LINE_HEIGHT = 22.5;
 const MAX_LINES = 6;
 
-type Props = { bar?: React.ReactNode; tools?: React.ReactNode; onSend: (text: string) => void; onStop?: () => void; working?: boolean; placeholder?: string };
+type Props = {
+  value: string;
+  onChange: (text: string) => void;
+  bar?: React.ReactNode;
+  above?: React.ReactNode;
+  tools?: React.ReactNode;
+  onSend: (text: string) => void;
+  onStop?: () => void;
+  onPlus?: () => void;
+  working?: boolean;
+  placeholder?: string;
+};
 
-export function Composer({ bar, tools, onSend, onStop, working = false, placeholder = 'Message the agent' }: Props) {
-  const [text, setText] = useState('');
+export function Composer({ value, onChange, bar, above, tools, onSend, onStop, onPlus, working = false, placeholder = 'Message the agent' }: Props) {
   const [typing, setTyping] = useState(false);
   const [height, setHeight] = useState(LINE_HEIGHT);
   const { bottom } = useSafeAreaInsets();
@@ -25,24 +35,25 @@ export function Composer({ bar, tools, onSend, onStop, working = false, placehol
   }, []);
 
   const submit = () => {
-    const trimmed = text.trim();
+    const trimmed = value.trim();
     if (!trimmed) {
       return;
     }
 
     onSend(trimmed);
-    setText('');
+    onChange('');
   };
 
   return (
     <View style={[styles.wrap, { paddingBottom: typing ? space.s2 : Math.max(bottom, space.s2) }]}>
       {bar}
       <View style={styles.composer}>
+        {above}
         <TextInput
           style={[styles.input, { height: Math.min(Math.max(height, LINE_HEIGHT), LINE_HEIGHT * MAX_LINES) }]}
           onContentSizeChange={(event) => setHeight(event.nativeEvent.contentSize.height)}
-          value={text}
-          onChangeText={setText}
+          value={value}
+          onChangeText={onChange}
           placeholder={placeholder}
           placeholderTextColor={color.text3}
           onSubmitEditing={submit}
@@ -52,7 +63,7 @@ export function Composer({ bar, tools, onSend, onStop, working = false, placehol
         />
         <View style={styles.send}>
           <View style={styles.tools}>
-            <Pressable style={styles.round} hitSlop={TAP_SLOP} accessibilityRole="button" accessibilityLabel="Add context">
+            <Pressable style={styles.round} hitSlop={TAP_SLOP} onPress={onPlus} accessibilityRole="button" accessibilityLabel="Add context">
               <Plus size={18} color={color.text} />
             </Pressable>
             {tools}
@@ -63,7 +74,7 @@ export function Composer({ bar, tools, onSend, onStop, working = false, placehol
                 <Square size={14} color={color.text} fill={color.text} />
               </Pressable>
             )}
-            <Pressable style={[styles.round, styles.primary]} hitSlop={TAP_SLOP} onPress={submit} accessibilityRole="button" accessibilityLabel="Send">
+            <Pressable style={[styles.round, styles.primary]} hitSlop={TAP_SLOP} onPress={submit} accessibilityRole="button" accessibilityLabel={working ? 'Queue message' : 'Send'}>
               <ArrowUp size={18} color={color.accentInk} />
             </Pressable>
           </View>
