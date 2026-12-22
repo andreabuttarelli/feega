@@ -26,7 +26,7 @@ const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export const isSafeId = (id: unknown): id is string => typeof id === 'string' && SAFE_ID.test(id);
 
-const SAFE_SOURCE = /^[a-z0-9][a-z0-9-]{0,63}\.[a-z0-9]{1,5}$/;
+const SAFE_SOURCE = /^[a-z0-9][a-z0-9-]{0,63}\.[a-z0-9]{1,6}$/;
 
 export const MAX_NAME = 80;
 

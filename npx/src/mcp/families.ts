@@ -127,12 +127,12 @@ export const FAMILIES: Family[] = [
   },
   {
     name: 'feega_boards',
-    summary: 'Boards: free canvases of text, images, links, docs and graphic frames (React posters and cards) and components with their variants next to the app, saved as files in .feega/boards. They show live in Flows. Reading and writing need no editor; screenshot needs Feega open in this project.',
+    summary: 'Boards: free canvases of text, images, links, docs and graphic frames (posters and cards in the framework of the project: React, Svelte or Vue) and components with their variants next to the app, saved as files in .feega/boards. They show live in Flows. Reading and writing need no editor; screenshot needs Feega open in this project.',
     actions: {
       list: { tool: 'feega_board_list', hint: 'every board with its items: id, kind, position, size, author, content' },
       read: { tool: 'feega_board_read', hint: 'one board with the content of each item; needs board' },
       create: { tool: 'feega_board_create', hint: 'an empty board; needs title' },
-      add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the React source, sized by its width and height), or file for an image; optional x, y, w, h, author. A saved frame answers with measured facts (small, cut or low contrast text): fix them and save again' },
+      add: { tool: 'feega_board_item_add', hint: 'an item: needs board and kind (text, doc, link, image, frame) and content (for a frame the source in the framework of the project, see feega_board_list, sized by its width and height), or file for an image; optional x, y, w, h, author. A saved frame answers with measured facts (small, cut or low contrast text): fix them and save again' },
       add_view: { tool: 'feega_board_view_add', hint: 'an app view: the running app in a state; needs board and route; optional device (phone, tablet, laptop, desktop), scroll (pixels, or {text} to scroll to the element with that text), steps ({kind, name} clicked or typed in order), name. The answer lists steps held back because they submit a form or delete' },
       update_view: { tool: 'feega_board_view_update', hint: 'change route, device, scroll, steps or name of an app view; needs board and id' },
       component_add: { tool: 'feega_board_component_add', hint: 'one component of the app on its own with variants side by side; needs board, file (the source file) and export; optional variants [{name, props}], width. Variant props stay in the board file' },

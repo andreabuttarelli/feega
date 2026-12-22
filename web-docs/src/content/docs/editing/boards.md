@@ -24,7 +24,7 @@ Add an item from the bar above the canvas, or paste or drop onto the canvas: an 
 
 ## Graphic frames
 
-The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a React component in a file of the board folder, rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build.
+The frame button in the bar above the canvas adds a graphic frame: Link preview (1200×630), Post (1080×1350) or Story (1080×1920), or any size you type as width × height. A frame is a file of the board folder written in your project's framework: `.tsx` in React, `.svelte` in Svelte and SvelteKit, `.vue` in Vue and Nuxt. It is rendered by your project's own dev server, so it can use your components, styles and fonts. Nothing is added to your production build. In a project of another framework the frame button is disabled and says why.
 
 Click a frame to select it. Double-click to go inside: click an element to select it, and the right bar shows its properties as for any page. Double-click a text to edit it. Changes are written to the frame's source (a colour lands in the CSS module next to it, as in your pages). Press `Esc` to go back to the frame.
 
@@ -34,7 +34,7 @@ A new frame is named after its main heading. Double-click its row in the tree, o
 
 With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
 
-Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. Frames are React for now.
+Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
 
 ## Components
 
@@ -85,7 +85,7 @@ A board is a folder of files in the project:
   board.json        title and one line per item: id, kind, x, y, w, h, author, source
   text-k3j2ab.txt   the content of one text item
   doc-91hd0q.md     the content of one doc
-  frame4hjall.tsx   the code of one graphic frame
+  frame4hjall.tsx   the code of one graphic frame (.svelte or .vue in those projects)
   exports/          PNGs exported from frames
   link-ab12cd.json  url, title, site and picture of one link
   image-x82nq1.png  the image

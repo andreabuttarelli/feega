@@ -1,5 +1,6 @@
 import type { Ask, NewItem, Reply } from '../../../packages/boards/src/files';
 import { withFrameSize, type FrameSize } from '../../../packages/boards/src/frame';
+import type { FrameSupport } from '../../../packages/boards/src/frame-flavor';
 import { KINDS, linkContent } from '../../../packages/boards/src/kinds';
 import { serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
 import { ItemKind, nextSlot, type Board, type Box, type Item } from '../../../packages/boards/src/model';
@@ -12,7 +13,7 @@ const SAVE_DELAY_MS = 250;
 const CONTENT_DELAY_MS = 400;
 const DEFAULT_TITLE = 'Untitled board';
 
-export const boards = $state({ list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null });
+export const boards = $state({ frames: null as FrameSupport | null, list: [] as Board[], open: null as string | null, item: null as string | null, tick: 0, selected: [] as string[], hover: null as string | null, reveal: null as { id: string; rect: Box | null; tick: number } | null, hidden: [] as string[], locked: [] as string[], loaded: false, inside: null as string | null, lit: null as Pick | null });
 
 let send: Send = () => undefined;
 let counter = 0;
@@ -60,6 +61,7 @@ export async function refresh() {
   const reply = await ask({ op: 'list' });
   if (reply.ok && reply.boards && !pending()) {
     boards.list = reply.boards;
+    boards.frames = reply.frames ?? null;
     boards.loaded = true;
   }
 }

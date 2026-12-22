@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseComponent, type ComponentSpec } from './component';
-import { stampedTree, type Stamped } from './frame-tree';
+import { FrameFlavor, flavorOfFile, mismatchOf, supportOf, type FrameSupport } from './frame-flavor';
+import { stampedTree, type Reader, type Stamped } from './frame-tree';
+import { compilerOf, readSvelteTree, readVueTree, type SvelteCompiler, type VueCompiler } from './frame-tree-sfc';
 import { IMAGE_MIME, Inner, KINDS, extOfImage, parseLink } from './kinds';
 import { unfurl, type Fetch } from './unfurl';
 import { BOARDS_DIR, ItemKind, LAYOUT_FILE, MAX_NAME, isSafeId, nextSlot, parseLayout, serializeLayout, slug, type Board, type Box, type Item, type Layout, type Placement } from './model';
@@ -25,7 +27,7 @@ export type Ask =
   | { op: 'tree'; board: string; id: string }
   | { op: 'export'; board: string; id: string; scale: number; png: string };
 
-export type Reply = { ok: true; boards?: Board[]; board?: Board; item?: Item; file?: string; tree?: Stamped; stamp?: string } | { ok: false; reason: string };
+export type Reply = { ok: true; boards?: Board[]; frames?: FrameSupport; board?: Board; item?: Item; file?: string; tree?: Stamped; stamp?: string } | { ok: false; reason: string };
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const DATA_URL = /^data:([\w/+.-]+);base64,(.*)$/s;
@@ -119,6 +121,14 @@ async function create(root: string, title: string): Promise<Reply> {
   return { ok: true, board: { id, title: title.trim() || 'Untitled board', items: [] } };
 }
 
+const supportAt = async (root: string): Promise<FrameSupport> => supportOf(await readFile(join(root, 'package.json'), 'utf8').catch(() => null));
+
+async function frameProblem(root: string, content: string): Promise<{ ext: string; reason: string | null }> {
+  const support = await supportAt(root);
+
+  return support.ok ? { ext: support.ext, reason: mismatchOf(support.flavor, content) } : { ext: '', reason: support.reason };
+}
+
 async function add(root: string, board: string, input: NewItem): Promise<Reply> {
   const layout = await readLayout(root, board);
   if (!layout) {
@@ -127,6 +137,10 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
   const spec = KINDS[input.kind];
   if (!spec || !spec.valid(input.content)) {
     return fail(`Invalid ${input.kind} content`);
+  }
+  const frame = input.kind === ItemKind.Frame ? await frameProblem(root, input.content) : null;
+  if (frame?.reason) {
+    return fail(frame.reason);
   }
   const id = input.id ?? `${input.kind}-${Math.random().toString(36).slice(2, 8)}`;
   if (!isSafeId(id) || layout.items.some((one) => one.id === id)) {
@@ -138,7 +152,7 @@ async function add(root: string, board: string, input: NewItem): Promise<Reply> 
   }
   const size = { w: input.w ?? spec.size.w, h: input.h ?? spec.size.h };
   const slot = nextSlot(layout.items);
-  const placed: Placement = { id, kind: input.kind, x: input.x ?? slot.x, y: input.y ?? slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? spec.ext}`, ...namedBy(input.name) };
+  const placed: Placement = { id, kind: input.kind, x: input.x ?? slot.x, y: input.y ?? slot.y, ...size, author: input.author ?? null, source: `${id}.${image?.ext ?? frame?.ext ?? spec.ext}`, ...namedBy(input.name) };
   await writeAtomic(join(dirOf(root, board), placed.source), image?.bytes ?? input.content);
   await saveLayout(root, board, { ...layout, items: [...layout.items, placed] });
 
@@ -157,6 +171,10 @@ async function update(root: string, board: string, id: string, patch: Patch): Pr
   if (patch.content !== undefined) {
     if (!KINDS[placed.kind].valid(patch.content)) {
       return fail(`Invalid ${placed.kind} content`);
+    }
+    const mismatch = placed.kind === ItemKind.Frame ? mismatchOf(flavorOfFile(placed.source), patch.content) : null;
+    if (mismatch) {
+      return fail(mismatch);
     }
     const image = placed.kind === ItemKind.Image ? imageBytes(patch.content, placed.source.split('.').pop()) : null;
     if (placed.kind === ItemKind.Image && !image) {
@@ -213,6 +231,13 @@ async function componentTree(root: string, spec: ComponentSpec): Promise<Reply> 
   return { ok: true, tree, stamp: tree.stamp };
 }
 
+const READERS: Partial<Record<FrameFlavor, (root: string) => Reader>> = {
+  [FrameFlavor.Svelte]: (root) => (code, file) => readSvelteTree(code, file, compilerOf<SvelteCompiler>(root, 'svelte/compiler')),
+  [FrameFlavor.Vue]: (root) => (code, file) => readVueTree(code, file, compilerOf<VueCompiler>(root, 'vue/compiler-sfc'))
+};
+
+const readerOf = (root: string, source: string): Reader | undefined => READERS[flavorOfFile(source)]?.(root);
+
 async function innerTree(root: string, board: string, id: string): Promise<Reply> {
   const layout = await readLayout(root, board);
   const placed = layout?.items.find((one) => one.id === id);
@@ -227,7 +252,7 @@ async function innerTree(root: string, board: string, id: string): Promise<Reply
 
     return spec ? componentTree(root, spec) : fail('This component item is not readable');
   }
-  const tree = stampedTree(await contentOf(root, board, placed), join(BOARDS_DIR, board, placed.source));
+  const tree = stampedTree(await contentOf(root, board, placed), join(BOARDS_DIR, board, placed.source), '', readerOf(root, placed.source));
 
   return { ok: true, tree, stamp: tree.stamp };
 }
@@ -235,7 +260,7 @@ async function innerTree(root: string, board: string, id: string): Promise<Reply
 const run = async (root: string, ask: Ask, fetcher: Fetch): Promise<Reply> => {
   switch (ask.op) {
     case 'list':
-      return { ok: true, boards: await list(root) };
+      return { ok: true, boards: await list(root), frames: await supportAt(root) };
     case 'create':
       return create(root, ask.title);
     case 'rename':

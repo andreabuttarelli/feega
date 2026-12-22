@@ -24,7 +24,8 @@
   import { Size } from './sizes';
   import { Phase, boxOfDevice, noteOf } from './board-view';
   import { loadViewTrees, ownContent, rememberPicture, rememberedPicture, remembered, painted, refreshViewTrees, reset, runHeld, saveState, startUsing, stopUsing, views } from './board-view.svelte';
-  import { FRAME_PRESETS, customSize, frameSource, type FrameSize } from '../../../packages/boards/src/frame';
+  import { FRAME_PRESETS, customSize, type FrameSize } from '../../../packages/boards/src/frame';
+  import { sourceOf } from '../../../packages/boards/src/frame-flavor';
   import { extOfImage } from '../../../packages/boards/src/kinds';
   import { toHost } from './host';
   import { ToHost } from '../messages';
@@ -261,10 +262,14 @@
   }
 
   function addFrame(size: FrameSize) {
+    const support = boards.frames;
+    if (!support?.ok) {
+      return;
+    }
     const frames = board.items.filter((one) => one.kind === ItemKind.Frame);
     const edge = hull(frames);
     const at = edge ? { x: edge.x + edge.w + FRAME_GAP + size.w / 2, y: edge.y + size.h / 2 } : landing();
-    revealIfHidden(addItem(board.id, { kind: ItemKind.Frame, content: frameSource(size), at, size: { w: size.w, h: size.h } }));
+    revealIfHidden(addItem(board.id, { kind: ItemKind.Frame, content: sourceOf(support.flavor, size), ext: support.ext, at, size: { w: size.w, h: size.h } }));
     adding = null;
   }
 
@@ -658,7 +663,7 @@
       <button type="button" title="Add link" aria-label="Add link" data-testid="board-add-link" onclick={() => (adding = adding === 'link' ? null : 'link')}><LinkIcon size={15} /></button>
       <button type="button" title="Add doc" aria-label="Add doc" data-testid="board-add-doc" onclick={() => addEditing({ kind: ItemKind.Doc, content: '# Untitled\n\n', at: landing() })}><FileText size={15} /></button>
       <button type="button" title="Add app view" aria-label="Add app view" data-testid="board-add-view" onclick={() => (adding = adding === 'view' ? null : 'view')}><AppWindow size={15} /></button>
-      <button type="button" title="Add graphic frame" aria-label="Add graphic frame" data-testid="board-add-frame" onclick={() => (adding = adding === 'frame' ? null : 'frame')}><LayoutTemplate size={15} /></button>
+      <button type="button" title={boards.frames?.ok === false ? boards.frames.reason : 'Add graphic frame'} aria-label="Add graphic frame" data-testid="board-add-frame" disabled={boards.frames?.ok === false} onclick={() => (adding = adding === 'frame' ? null : 'frame')}><LayoutTemplate size={15} /></button>
       <button type="button" title="Add component" aria-label="Add component" data-testid="board-add-component" onclick={() => (adding = adding === 'component' ? null : 'component')}><ComponentIcon size={15} /></button>
       <span class="sep"></span>
       <button type="button" title="Zoom to fit" aria-label="Zoom to fit" data-testid="board-fit" onclick={() => shell?.fitAll()}><Maximize size={15} /></button>

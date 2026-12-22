@@ -5,6 +5,7 @@ import { blankComponent, parseComponent, serializeComponent, withVariants, withW
 import { answer as boardAnswer, type Ask, type Reply } from '../../../packages/boards/src/files';
 import { IMAGE_MIME, extOfImage, linkContent } from '../../../packages/boards/src/kinds';
 import { sizeOfFrameSource } from '../../../packages/boards/src/frame';
+import { guideOf, labelOfFlavor, type FrameSupport } from '../../../packages/boards/src/frame-flavor';
 import { ItemKind } from '../../../packages/boards/src/model';
 import { VIEW_DEVICES, ViewStepKind, blankView, labelOfStep, parseView, serializeView, type ViewState, type ViewStep } from '../../../packages/boards/src/view';
 import { heldNotes } from '../../../packages/boards/src/view-replay';
@@ -20,9 +21,9 @@ const DEFAULT_AUTHOR = 'Agent';
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const CAPTURE_FAILED = 'Feega could not capture the tab. Open the Feega panel and wait for the page to load.';
 
-export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written as a React component: content is the whole .tsx file, a default export that renders one root element whose style states its pixel size as `width: <w>, height: <h>` (the frame takes that size). Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "width": 320, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON.';
+export const BOARD_INSTRUCTIONS = 'Boards are free canvases of text, images, links, docs and graphic frames, saved as files in .feega/boards/<board>/: board.json lists the items and each item has its own content file. Use these tools instead of writing those files by hand. Items land under the existing ones unless you give x and y. Positions are in canvas pixels and may be negative. A graphic frame (kind frame) is a fixed-size poster, post or card written in the framework of the project, React (.tsx), Svelte (.svelte) or Vue (.vue): the frames field of feega_board_list says which one and how to write it, and a frame in another framework is refused with the reason. Content is the whole source file, one root element whose style states its pixel size (React `width: <w>, height: <h>`, Svelte and Vue `width: <w>px; height: <h>px`); the frame takes that size. Style it with the project own tokens and fonts, for example var(--background), var(--foreground), var(--accent), var(--font-display), read from the project stylesheets first. Inline styles are fine, or in React write a <frame>.module.css next to the frame file in the board folder and import it. There are no breakpoints inside a frame. A poster is read at a glance: few words and large type, at least 28px for body text and 64px or more for the headline on a 1080px wide frame, with room around the text. Give each frame a name. Saving a frame returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, low contrast. Fix each fact and save again. A component (kind component) shows one component of the app on its own with its variants side by side: content is the JSON {"file": "src/Button.tsx", "export": "Button", "width": 320, "variants": [{"name": "Primary", "props": {"tone": "primary"}}]}. Variant props live only in the board file and never change the app; use feega_board_component_add and feega_board_component_set instead of writing that JSON.';
 
-const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is a React .tsx file with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
+const KIND = z.nativeEnum(ItemKind).describe('text, doc (markdown), link (content is the address), image (give file instead of content) frame (content is the source of a .tsx, .svelte or .vue file in the framework of the project, with a fixed pixel size) or component (content is the component item JSON; prefer feega_board_component_add)');
 
 const VARIANTS = z.array(z.object({ name: z.string(), props: z.record(z.unknown()) })).describe('Variants shown side by side, each with a name and the props it changes');
 
@@ -60,6 +61,8 @@ const problemOf = (reply: Reply): never => {
 type Measured = { facts: unknown[] } | { notMeasured: string };
 
 const NOT_OPEN = 'Feega is not open in this project, so the frame was not measured';
+
+const guideOfSupport = (support: FrameSupport | undefined) => (support?.ok ? { framework: labelOfFlavor(support.flavor), file: `.${support.ext}`, write: guideOf(support.flavor) } : { unsupported: support?.reason });
 
 const okOr = (reply: Reply): Extract<Reply, { ok: true }> => (reply.ok ? reply : problemOf(reply));
 
@@ -116,7 +119,11 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
     feega_board_list: {
       description: `The boards of this project with their items. ${BOARD_INSTRUCTIONS}`,
       input: { project: PROJECT },
-      run: async ({ project }: { project?: string }) => ({ boards: (okOr(await boardAnswer(await rootOf(project), { op: 'list' })).boards ?? []).map((board) => ({ id: board.id, title: board.title, items: board.items.map(answerOf) })) })
+      run: async ({ project }: { project?: string }) => {
+        const listed = okOr(await boardAnswer(await rootOf(project), { op: 'list' }));
+
+        return { frames: guideOfSupport(listed.frames), boards: (listed.boards ?? []).map((board) => ({ id: board.id, title: board.title, items: board.items.map(answerOf) })) };
+      }
     },
     feega_board_read: {
       description: 'One board with the content of every item. Images are listed by file name, not inlined.',
@@ -140,7 +147,7 @@ export function boardTools(answer: Answer, cwd: string, send: typeof fetch = fet
       input: {
         board: BOARD,
         kind: KIND,
-        content: z.string().optional().describe('Text, markdown, the https address of a link, or the React source of a frame'),
+        content: z.string().optional().describe('Text, markdown, the https address of a link, or the source of a frame in the framework of the project'),
         file: z.string().optional().describe('For an image: a path inside the project'),
         x: z.number().optional(),
         y: z.number().optional(),

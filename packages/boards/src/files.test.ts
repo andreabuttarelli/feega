@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -216,5 +216,69 @@ describe('component items', () => {
     const reply = await ok({ op: 'tree', board: board.id, id: item.id });
 
     expect(reply.tree).toEqual({ ok: true, rows: [], stamp: expect.any(String) });
+  });
+});
+
+describe('frames in the framework of the project', () => {
+  const project = (deps: Record<string, string>) => {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ devDependencies: deps }));
+    symlinkSync(join(process.cwd(), 'node_modules'), join(root, 'node_modules'));
+  };
+
+  const SVELTE_FRAME = '<div style="width: 1080px; height: 1350px"><h1>Hi</h1></div>\n';
+
+  it('tells the list which frames the project can have', async () => {
+    project({ svelte: '5' });
+
+    expect((await ok({ op: 'list' })).frames).toEqual({ ok: true, flavor: 'svelte', ext: 'svelte' });
+  });
+
+  it('keeps a Svelte frame as a svelte file whatever extension was asked', async () => {
+    project({ svelte: '5' });
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME, id: 'poster', ext: 'tsx' } })).item!;
+
+    expect(item.source).toBe('poster.svelte');
+    expect(readFileSync(join(root, '.feega/boards/pricing/poster.svelte'), 'utf8')).toBe(SVELTE_FRAME);
+  });
+
+  it('keeps a Vue frame as a vue file', async () => {
+    project({ vue: '3' });
+    const board = await created();
+    const item = (await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: '<template><div style="width: 10px; height: 10px" /></template>', id: 'poster' } })).item!;
+
+    expect(item.source).toBe('poster.vue');
+  });
+
+  it('refuses React code in a Svelte project and names the framework', async () => {
+    project({ svelte: '5' });
+    const board = await created();
+    const reply = await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div />' } });
+
+    expect(reply).toMatchObject({ ok: false, reason: expect.stringContaining('Svelte') });
+  });
+
+  it('refuses to save React code over a Svelte frame', async () => {
+    project({ svelte: '5' });
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME, id: 'poster' } });
+
+    expect(await answer(root, { op: 'update', board: board.id, id: 'poster', patch: { content: 'export default () => <div />' } })).toMatchObject({ ok: false });
+  });
+
+  it('refuses a frame in a project that has no frames', async () => {
+    project({ astro: '5' });
+    const board = await created();
+
+    expect(await answer(root, { op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME } })).toMatchObject({ ok: false, reason: expect.stringContaining('React, Svelte or Vue') });
+  });
+
+  it('reads the element tree of a Svelte frame from its file', async () => {
+    project({ svelte: '5' });
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: SVELTE_FRAME, id: 'poster' } });
+    const { tree } = await ok({ op: 'tree', board: board.id, id: 'poster' });
+
+    expect(tree!.ok && tree!.rows[0].children[0]).toMatchObject({ name: 'Hi', source: { file: '.feega/boards/pricing/poster.svelte', line: 1, col: 44 } });
   });
 });

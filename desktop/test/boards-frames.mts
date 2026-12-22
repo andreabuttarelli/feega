@@ -10,6 +10,7 @@ const electronPath: string = createRequire(import.meta.url)('electron');
 const project = process.env.PROJECT!;
 const SHOTS = process.env.SHOTS_DIR ?? join(homedir(), 'Documents/feega-videos/boards');
 const STEP = process.env.STEP ?? 'all';
+const EXT = process.env.FRAME_EXT ?? 'tsx';
 mkdirSync(SHOTS, { recursive: true });
 const userData = process.env.USER_DATA ?? mkdtempSync(join(tmpdir(), 'boards-frames-user-'));
 writeFileSync(join(userData, 'settings.json'), JSON.stringify({ openDirs: [project], skipped: true }));
@@ -43,8 +44,8 @@ async function launch() {
 
 const boardDir = () => join(project, '.feega/boards');
 const frameFile = () => {
-  const dir = readdirSync(boardDir()).map((one) => join(boardDir(), one)).find((one) => readdirSync(one).some((name) => name.endsWith('.tsx')))!;
-  const name = readdirSync(dir).find((one) => one.endsWith('.tsx'))!;
+  const dir = readdirSync(boardDir()).map((one) => join(boardDir(), one)).find((one) => readdirSync(one).some((name) => name.endsWith(`.${EXT}`)))!;
+  const name = readdirSync(dir).find((one) => one.endsWith(`.${EXT}`))!;
 
   return join(dir, name);
 };
@@ -127,7 +128,7 @@ try {
   await page.keyboard.type('#2F6BFF');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(2500);
-  const boardFiles = () => { const dir = join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!); return readdirSync(dir).filter((n) => /\.(tsx|css)$/.test(n)).map((n) => readFileSync(join(dir, n), 'utf8')).join('\n'); };
+  const boardFiles = () => { const dir = join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!); return readdirSync(dir).filter((n) => n.endsWith(`.${EXT}`) || n.endsWith(".css")).map((n) => readFileSync(join(dir, n), 'utf8')).join('\n'); };
   check(/#2f6bff/i.test(boardFiles()), 'a colour changed from Properties lands in the source files of the frame');
 
   const layoutOf = () => JSON.parse(readFileSync(join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!, 'board.json'), 'utf8')).items as { kind: string; w: number; h: number; source: string; name?: string }[];
@@ -151,7 +152,7 @@ try {
   const resized = layoutOf().find((item) => item.w === 1200 && item.h === 630);
   check(Boolean(resized), 'the size of an existing frame changes from Properties');
   const smallSource = resized ? readFileSync(join(boardDir(), readdirSync(boardDir()).find((one) => existsSync(join(boardDir(), one, 'board.json')))!, resized.source), 'utf8') : '';
-  check(smallSource.includes('width: 1200, height: 630'), 'the code of the frame states the new size');
+  check(/width: 1200(px)?[,;] height: 630/.test(smallSource), 'the code of the frame states the new size');
   await page.screenshot({ path: join(SHOTS, 'frame-6-resized.png') });
   await page.locator('[data-testid=board-fit]').click();
   await page.waitForTimeout(700);
@@ -184,7 +185,7 @@ try {
   const treeRow = page.locator('[data-testid=board-items] [role=treeitem]').first();
   check(((await treeRow.innerText()) ?? '').includes('Headline'), 'a new frame is named after its main heading in the tree');
   await treeRow.dblclick();
-  await page.locator('[data-testid=frame-rename]').fill('Launch poster');
+  await page.locator('[data-testid=frame-rename]').first().fill('Launch poster');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(1200);
   check(layoutOf().some((item) => item.name === 'Launch poster'), 'a double-click in the tree renames the frame');
