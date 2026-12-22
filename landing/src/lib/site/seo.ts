@@ -12,7 +12,7 @@ export const HOME_META = {
 } as const;
 
 export const OG_IMAGE_ALT =
-  'Feega: design in your codebase, watch your app get better, every day. The Feega logo and the words free and open source on the left, the editor on the right with an agent chat and a live page, over an orange and blue pixel sunset.';
+  'Feega: Design in your codebase. Watch your app get better, every day. The Feega logo and the words free and open source on the left, a large screenshot of the editor on the right with an agent chat and a live page, over an orange and blue pixel sunset.';
 
 export const OG = {
   image: { url: `${SITE_URL}/og.png?v=${__OG_IMAGE_VERSION__}`, type: 'image/png', width: 1200, height: 630, alt: OG_IMAGE_ALT },
