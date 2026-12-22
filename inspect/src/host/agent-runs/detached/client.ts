@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, type Socket } from 'node:net';
-import { AgentEventKind, type AgentDeps, type AgentSession, type Launch, type OpenAgent, type Picture } from '../../ai/agent-session';
+import { AGENT_NOT_STARTED, AGENT_UNREACHABLE, AgentEventKind, INTERRUPTED_LINE, type AgentDeps, type AgentSession, type Launch, type OpenAgent, type Picture } from '../../ai/agent-session';
 import { filesOf, type RunFiles } from './run-files';
 import { eventsOf, readRecords, type LoggedEvent } from './run-log';
 import { readMeta } from './run-meta';
@@ -39,6 +39,14 @@ const connected = (path: string): Promise<Socket | null> =>
     socket.once('connect', () => resolve(socket));
     socket.once('error', () => resolve(null));
   });
+
+const forgotten = (path: string) => {
+  try {
+    rmSync(path, { force: true });
+  } catch {
+    return;
+  }
+};
 
 class Dropped extends Error {}
 
@@ -82,7 +90,12 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
 
   const started = async (files: RunFiles, launch: Launch, deps: AgentDeps): Promise<{ socket: Socket | null; from: number }> => {
     if (running(files)) {
-      return { socket: await reach(files, ports.readyMs), from: deps.from };
+      const socket = await reach(files, ports.readyMs);
+      if (socket) {
+        return { socket, from: deps.from };
+      }
+
+      eraseRun(files);
     }
 
     collect(deps.chat, deps.from).forEach(({ n, event }) => deps.emit(event, n));
@@ -95,10 +108,10 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
 
   const opened = async (launch: Launch, deps: AgentDeps): Promise<AgentSession> => {
     const files = filesOf(ports.dir, deps.chat);
-    const { socket, from } = await started(files, launch, deps);
+    const { socket, from } = await started(files, launch, deps).catch(() => ({ socket: null, from: 0 }));
     if (!socket) {
-      rmSync(files.spec, { force: true });
-      throw new Error('the agent supervisor did not start');
+      forgotten(files.spec);
+      throw new Error(AGENT_NOT_STARTED);
     }
 
     return attach(socket, deps, from);
@@ -229,11 +242,10 @@ export const detachedRuns = (ports: DetachedPorts): DetachedRuns => {
           return;
         }
 
-        const dropped = 'the agent supervisor stopped';
         if (!hello) {
-          reject(new Dropped(dropped));
+          reject(new Dropped(AGENT_UNREACHABLE));
         } else if (working) {
-          deps.emit({ kind: AgentEventKind.Failed, reason: dropped });
+          deps.emit({ kind: AgentEventKind.Failed, reason: INTERRUPTED_LINE });
         } else {
           deps.lost?.();
         }

@@ -15,7 +15,7 @@ import type { SupervisorSpec } from '../agent-runs/detached/wire';
 import { AcpId } from './acp-agents';
 import { aiChat, type ChatRecord } from './ai-chat';
 import { openAcpAgent } from './acp-session';
-import { AgentEventKind, type OpenAgent } from './agent-session';
+import { AgentEventKind, INTERRUPTED_LINE, type OpenAgent } from './agent-session';
 import { imageStore } from './image-store';
 import { Policy } from './permission-policy';
 import { ItemKind } from './transcript';
@@ -263,6 +263,8 @@ describe('an agent run that outlives the editor', () => {
     process.kill(pid, 'SIGKILL');
 
     await eventually(() => first.events().some((event) => event.kind === AgentEventKind.Failed));
+    const reasons = first.events().flatMap((event) => (event.kind === AgentEventKind.Failed ? [event.reason] : []));
+    expect(reasons).toEqual([INTERRUPTED_LINE]);
   });
 
   it('marks the chat interrupted when the agent died with the host, and never starts the turn again', async () => {

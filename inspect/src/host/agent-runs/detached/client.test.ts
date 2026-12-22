@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AgentEventKind, type AgentDeps, type AgentEvent, type AgentSession } from '../../ai/agent-session';
+import { AGENT_NOT_STARTED, AGENT_UNREACHABLE, AgentEventKind, type AgentDeps, type AgentEvent, type AgentSession } from '../../ai/agent-session';
 import { openAcpAgent } from '../../ai/acp-session';
 import { Policy } from '../../ai/permission-policy';
 import { detachedRuns, type DetachedPorts } from './client';
@@ -28,16 +29,19 @@ const eventually = async (check: () => boolean) => {
 
 const supervisors = new Map<string, Supervisor>();
 const sessions: AgentSession[] = [];
+const servers: Server[] = [];
 
 afterEach(async () => {
+  servers.splice(0).forEach((server) => server.close());
   sessions.splice(0).forEach((session) => session.close());
   await Promise.all([...supervisors.values()].map((each) => each.stop()));
   supervisors.clear();
 });
 
-const harness = (lingerMs = 60_000) => {
-  const dir = mkdtempSync(join(tmpdir(), 'cl-'));
-  const cwd = join(dir, 'work');
+const harness = (lingerMs = 60_000, readyMs = WAIT_MS, runsAt?: (base: string) => string) => {
+  const base = mkdtempSync(join(tmpdir(), 'cl-'));
+  const dir = runsAt ? runsAt(base) : base;
+  const cwd = join(base, 'work');
   mkdirSync(cwd);
   const spawned: string[] = [];
   const killed: number[] = [];
@@ -45,7 +49,7 @@ const harness = (lingerMs = 60_000) => {
   const ports: DetachedPorts = {
     dir,
     now: Date.now,
-    readyMs: WAIT_MS,
+    readyMs,
     stopWaitMs: 100,
     alive: (pid) => !dead.has(pid),
     kill: (pid) => void killed.push(pid),
@@ -279,5 +283,73 @@ describe('stopping a run', () => {
     await new Promise((resolve) => setTimeout(resolve, 250));
 
     expect(killed).toEqual([process.pid]);
+  });
+});
+
+const failures = (events: AgentEvent[]) => events.filter((event) => event.kind === AgentEventKind.Failed);
+
+const liveMeta = (dir: string, cwd: string, pid: number, chat = 'c1') => {
+  const files = filesOf(dir, chat);
+  mkdirSync(dir, { recursive: true });
+  writeMeta(files.meta, { chat, pid, cwd, startedAt: 1, phase: RunPhase.Idle, endedAt: null, sessionId: null });
+
+  return files;
+};
+
+describe('opening never writes an error by itself', () => {
+  it('starts again over a stale socket and a run file of a dead pid', async () => {
+    const { runs, cwd, dir, dead } = harness();
+    const files = liveMeta(dir, cwd, DEAD_PID);
+    writeFileSync(files.socket, '');
+    dead.add(DEAD_PID);
+
+    const { events } = await open(runs, cwd);
+
+    expect(failures(events)).toEqual([]);
+  });
+
+  it('starts again when the pid of the run file now belongs to another process', async () => {
+    const { runs, cwd, dir, spawned } = harness(60_000, 200);
+    liveMeta(dir, cwd, process.pid);
+
+    const { events } = await open(runs, cwd);
+
+    expect(spawned).toEqual(['c1']);
+    expect(failures(events)).toEqual([]);
+  });
+
+  it('says plainly that it could not reach a supervisor that speaks another protocol', async () => {
+    const { runs, cwd, dir } = harness();
+    const files = liveMeta(dir, cwd, process.pid);
+    const server = createServer((socket) => {
+      socket.write(`${JSON.stringify({ frame: 'hello-v2', version: 2 })}\n`);
+      socket.end();
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(files.socket, resolve));
+    const events: AgentEvent[] = [];
+
+    const opening = runs.open({ command: process.execPath, args: [FAKE] }, { chat: 'c1', from: 0, cwd, resume: null, preferred: {}, mcp: [], directories: [], policy: () => Policy.Ask, emit: (event) => void events.push(event), files: { read: async () => '', write: async () => undefined } });
+
+    await expect(opening).rejects.toThrow(AGENT_UNREACHABLE);
+    expect(failures(events)).toEqual([]);
+  }, 20_000);
+
+  it('says plainly what to do when the runs folder cannot be used', async () => {
+    const { runs, cwd } = harness(60_000, WAIT_MS, (base) => {
+      const blocked = join(base, 'runs');
+      writeFileSync(blocked, '');
+
+      return blocked;
+    });
+
+    await expect(open(runs, cwd)).rejects.toThrow(AGENT_NOT_STARTED);
+  });
+
+  it('says plainly what to do when no supervisor ever answers', async () => {
+    const { cwd, dir } = harness();
+    const never = detachedRuns({ dir, now: Date.now, readyMs: 100, stopWaitMs: 100, alive: () => false, kill: () => undefined, spawn: () => undefined });
+
+    await expect(open(never, cwd)).rejects.toThrow(AGENT_NOT_STARTED);
   });
 });

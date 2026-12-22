@@ -16,6 +16,12 @@ Lezioni imparate lavorando a questo repo: problemi veri, il segnale che li fa ri
 ### "The agent supervisor stopped" on reopening a chat nobody touched
 **Signal:** reopen the app after a minute or more and a healthy idle chat shows the error with Retry; an in-process test never reproduces it. **Cause:** the supervisor ends itself 60 s after the editor left. A reopen that finds its pid still alive (a slow or frozen process: sleep, App Nap) connects, and the supervisor closes the socket before the greeting. **Move:** reproduce with a real child process stopped with SIGSTOP across its linger time. A socket closed before the greeting attaches again; one closed while no turn runs says nothing and the next message starts the agent with its conversation; only a turn that was cut shows the error.
 
+### An error saved in a chat outlives the fix that stopped writing it
+**Signal:** after a fix the error still shows in old chats, one more copy at each opening (39 in a row). **Cause:** the transcript keeps what `deliver` wrote; the fix only stops new writes. **Move:** clean on load with `reopened` in `transcript.ts` (the one place `ai-chat` loads records), keep one plain "This answer was interrupted" only when the turn was cut, and test with a made-up chat of the same shape, never the real one.
+
+### A run file whose pid is alive is not proof of a supervisor
+**Signal:** a chat can never start; "the agent supervisor did not start" after 20 s. **Cause:** the pid was reused by another process, so the run counts as live but nothing listens on the socket. **Move:** when a live-looking run does not answer within the ready time, erase its files and start a new supervisor.
+
 ## Ambiente e worktree
 
 ### Un bundle esbuild che arriva a `react-docgen` muore su `@babel/preset-typescript`

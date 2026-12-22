@@ -32,7 +32,7 @@ import { turnWatch, type TurnWatch } from './turn-changes';
 import { modelFallback } from './model-fallback';
 import { listedSwitch, onlyListed } from './listed-models';
 import { modelSwitch } from './model-switch';
-import { answered, CANCELLED, heard as transcribed, peerSaid, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
+import { answered, CANCELLED, heard as transcribed, peerSaid, reopened, said, ItemKind, PeerKind, type ConnectAction, type Item, type PeerFrom } from './transcript';
 import { RECHECK_MS } from './sdk-update';
 
 const NOT_STARTED = 'start an agent first';
@@ -617,7 +617,7 @@ export function aiChat(deps: AiChatDeps) {
       return;
     }
     loaded = true;
-    deps.store.load().forEach((record) => chats.set(record.id, chatOf({ ...record, configs: record.configs ?? [], chosen: record.chosen ?? {} }, false)));
+    deps.store.load().forEach((record) => chats.set(record.id, chatOf({ ...record, items: reopened(record.items), configs: record.configs ?? [], chosen: record.chosen ?? {} }, false)));
     active = rows()[0]?.id ?? null;
   }
 
