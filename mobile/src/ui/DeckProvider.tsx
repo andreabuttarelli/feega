@@ -15,7 +15,8 @@ const DeckContext = createContext<Shown>(NOTHING);
 export const useDeck = (): Shown => useContext(DeckContext);
 
 export function DeckProvider({ children }: { children: ReactNode }) {
-  const { transport, project, connected } = useApp();
+  const { transport, project, connected, demo } = useApp();
+  const hasSource = connected || demo;
   const [deck, setDeck] = useState<Deck>(emptyDeck);
   const live = useRef(deck);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,7 +53,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     keep(emptyDeck);
-    if (!connected) {
+    if (!hasSource) {
       return;
     }
 
@@ -60,7 +61,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
     const poll = setInterval(() => void refresh(), POLL_MS);
 
     return () => clearInterval(poll);
-  }, [connected, refresh, keep]);
+  }, [hasSource, refresh, keep]);
 
   useEffect(() => () => settleNow(), [settleNow]);
 

@@ -30,15 +30,13 @@ export const color = {
   thumbInk: '#ffffff'
 } as const;
 
-export const radius = { xs: 2, sm: 4, md: 6, tile: 8, lg: 10, group: 12, card: 20, artifact: 14, full: 9999 } as const;
+export const radius = { sm: 4, lg: 10, full: 9999 } as const;
 
-export const space = { s1: 4, s2: 8, s3: 12, s4: 16, s5: 20, s6: 24, s8: 32 } as const;
+export const space = { s1: 4, s2: 8, s3: 12, s4: 16, gutter: 20, s6: 24, s8: 32, s12: 48 } as const;
 
-export const font = { xs: 11, sm: 12, md: 13, note: 13.5, sub: 14, body: 15, card: 20, title: 28 } as const;
+export const TAP = 44;
 
-const PROSE_LEADING = 1.4;
-
-export const prose = (size: number) => ({ fontSize: size, lineHeight: Math.round(size * PROSE_LEADING) });
+export const font = { large: 36, title: 20, body: 15, label: 13, small: 12 } as const;
 
 export const face = {
   body: 'BdoGrotesk-Medium',
@@ -48,3 +46,19 @@ export const face = {
 } as const;
 
 export const MONO = 'FragmentMono-Regular';
+
+export const leading = { s: 16, m: 18, b: 22, t: 26, l: 38 } as const;
+
+const TRACK_LARGE = -0.04;
+const TRACK_TITLE = -0.02;
+
+export const type = {
+  large: { color: color.text, fontFamily: face.strong, fontSize: font.large, lineHeight: leading.l, letterSpacing: font.large * TRACK_LARGE },
+  title: { color: color.text, fontFamily: face.strong, fontSize: font.title, lineHeight: leading.t, letterSpacing: font.title * TRACK_TITLE },
+  body: { color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
+  label: { color: color.text, fontFamily: face.strong, fontSize: font.label, lineHeight: leading.m },
+  small: { color: color.text, fontFamily: face.body, fontSize: font.small, lineHeight: leading.s },
+  mono: { color: color.text, fontFamily: face.mono, fontSize: font.small, lineHeight: leading.s }
+} as const;
+
+export const prose = (size: number) => ({ fontSize: size, lineHeight: Math.round(size * 1.4) });

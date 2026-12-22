@@ -22,7 +22,7 @@ env:
 jobs:
   mac-probe:
     if: github.event_name != 'pull_request'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - run: echo started
 

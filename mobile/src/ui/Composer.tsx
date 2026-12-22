@@ -85,8 +85,8 @@ export function Composer({ value, onChange, bar, above, tools, onSend, onStop, o
 }
 
 const styles = StyleSheet.create({
-  wrap: { padding: space.s2, backgroundColor: color.panel },
-  composer: { gap: 6, padding: space.s2, borderWidth: 1, borderColor: color.fieldBorder, borderRadius: radius.md, backgroundColor: color.input },
+  wrap: { paddingHorizontal: space.gutter, paddingTop: space.s2, backgroundColor: color.panel },
+  composer: { gap: space.s2, padding: space.s3, borderWidth: 1, borderColor: color.fieldBorder, borderRadius: radius.sm, backgroundColor: color.input },
   input: { padding: 0, outlineWidth: 0, color: color.text, fontSize: font.body, lineHeight: LINE_HEIGHT, minHeight: LINE_HEIGHT, maxHeight: LINE_HEIGHT * MAX_LINES },
   send: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s2 },
   tools: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },

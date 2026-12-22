@@ -19,7 +19,7 @@ const ICON: Record<ToolState, () => React.ReactNode> = {
   [ToolState.Failed]: () => <CircleAlert size={13} color={color.orange} />
 };
 
-const NESTED_INDENT = space.s5;
+const NESTED_INDENT = space.gutter;
 
 export function ToolRow({ item, rowKey }: RowProps<ItemKind.Tool>) {
   const { detail, steps, opened, toggleSteps } = useRow();
@@ -58,10 +58,10 @@ export function ToolRow({ item, rowKey }: RowProps<ItemKind.Tool>) {
 
 const styles = StyleSheet.create({
   wrap: { gap: space.s2 },
-  tool: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.md, backgroundColor: color.input },
-  steps: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.s3 },
-  stepsText: { color: color.text3, fontSize: font.md },
+  tool: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.input },
+  steps: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3 },
+  stepsText: { color: color.text3, fontSize: font.label },
   status: { width: 14, alignItems: 'center' },
-  title: { flex: 1, color: color.text2, fontSize: font.md },
-  command: { padding: space.s2, borderRadius: radius.md, backgroundColor: color.panel, color: color.text2, fontFamily: MONO, fontSize: font.sm }
+  title: { flex: 1, color: color.text2, fontSize: font.label },
+  command: { padding: space.s2, borderRadius: radius.sm, backgroundColor: color.panel, color: color.text2, fontFamily: MONO, fontSize: font.small }
 });

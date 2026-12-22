@@ -4,7 +4,7 @@ import { windowOf } from '../state/file-window';
 import type { FileAt } from '../state/links';
 import { relativeTo } from '../state/project-path';
 import { useTransport } from '../transport/context';
-import { color, font, MONO, radius, space } from '../theme';
+import { MONO, color, font, leading, radius, space } from '../theme';
 import { Sheet, SheetSize } from './Sheet';
 import { useRow } from './rows/env';
 import { Load, useFile } from './use-file';
@@ -61,15 +61,15 @@ export function FileSheet({ at, onClose }: { at: FileAt; onClose: () => void }) 
 }
 
 const styles = StyleSheet.create({
-  path: { color: color.text2, fontFamily: MONO, fontSize: font.md },
-  code: { borderRadius: radius.md, backgroundColor: color.input, paddingVertical: space.s2, overflow: 'hidden' },
+  path: { color: color.text2, fontFamily: MONO, fontSize: font.label },
+  code: { borderRadius: radius.sm, backgroundColor: color.input, paddingVertical: space.s2, overflow: 'hidden' },
   line: { flexDirection: 'row', gap: space.s2, paddingHorizontal: space.s2, minHeight: 20 },
   hit: { backgroundColor: color.accentSoft },
-  number: { width: 36, color: color.text3, fontFamily: MONO, fontSize: font.sm, textAlign: 'right', lineHeight: 19 },
-  text: { flex: 1, color: color.text, fontFamily: MONO, fontSize: font.sm, lineHeight: 19 },
-  gap: { color: color.text3, fontSize: font.xs, paddingHorizontal: space.s3, paddingVertical: 4 },
+  number: { width: 36, color: color.text3, fontFamily: MONO, fontSize: font.small, textAlign: 'right', lineHeight: leading.m },
+  text: { flex: 1, color: color.text, fontFamily: MONO, fontSize: font.small, lineHeight: leading.m },
+  gap: { color: color.text3, fontSize: font.small, paddingHorizontal: space.s3, paddingVertical: space.s1 },
   refusal: { gap: space.s3 },
-  reason: { color: color.text, fontSize: font.body, lineHeight: 22 },
+  reason: { color: color.text, fontSize: font.body, lineHeight: leading.b },
   button: { height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.tile },
   buttonText: { color: color.text, fontSize: font.body, fontWeight: '600' }
 });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { POLICY_ROWS, confirmOf, type Policy } from '../state/policy';
-import { color, face, font, space } from '../theme';
+import { color, face, font, leading, space } from '../theme';
 import { Button, ButtonLook } from './Button';
 import { Sheet } from './Sheet';
 import { SheetRow } from './SheetRow';
@@ -33,7 +33,7 @@ export function PolicySheet({ policy, onChoose, onClose }: Props) {
         <Text style={styles.body}>{confirm.body}</Text>
         <View style={styles.buttons}>
           <Button label={confirm.action} look={ButtonLook.Primary} onPress={() => (onChoose(asking), onClose())} />
-          <Button label="Keep it as it is" look={ButtonLook.Quiet} onPress={() => setAsking(null)} />
+          <Button label="Keep it as it is" look={ButtonLook.Secondary} onPress={() => setAsking(null)} />
         </View>
       </Sheet>
     );
@@ -50,7 +50,7 @@ export function PolicySheet({ policy, onChoose, onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  body: { color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: 22 },
+  body: { color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
   buttons: { gap: space.s2, paddingBottom: space.s2 },
-  hint: { color: color.text3, fontFamily: face.body, fontSize: font.md, paddingBottom: space.s2 }
+  hint: { color: color.text3, fontFamily: face.body, fontSize: font.label, paddingBottom: space.s2 }
 });

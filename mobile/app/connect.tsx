@@ -1,15 +1,18 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useApp } from '../src/app-state';
 import { CLOUD_ENABLED } from '../src/config';
-import { ChevronRight, Cloud, Laptop, Plus, Server } from 'lucide-react-native';
+import { Cloud, Laptop, Plus, Server } from 'lucide-react-native';
 import { persisted } from '../src/persisted';
-import { color, face, font, radius, space } from '../src/theme';
+import { color, radius, space, type } from '../src/theme';
 import { Button, ButtonLook } from '../src/ui/Button';
 import { Column } from '../src/layout';
-import { inColumn } from '../src/ui/Centered';
+import { Centered } from '../src/ui/Centered';
+import { Field } from '../src/ui/kit/Inputs';
+import { Row, Section } from '../src/ui/kit/Rows';
+import { Screen } from '../src/ui/kit/Screen';
 import { ConnectionKind } from '../src/transport/connect';
 import { isExpiredCode } from '../src/transport/phone-auth';
 import { parsePairing, type PairingOffer } from '../src/transport/host-pair';
@@ -44,7 +47,7 @@ const ADD_LINES: Record<MachineRole, string> = {
   [MachineRole.Server]: `Run ${HOST_COMMAND} on it.`
 };
 
-function Connect() {
+export default function Connect() {
   const { use, pairWith, tryDemo, api, session, signOut } = useApp();
   const router = useRouter();
   const { paste } = useLocalSearchParams<{ paste?: string }>();
@@ -111,13 +114,27 @@ function Connect() {
     void attach(offer);
   };
 
+  const backToPick = () => {
+    if (mode === Mode.Scan) {
+      setMode(Mode.AddComputer);
+      return true;
+    }
+
+    if (mode !== Mode.Pick) {
+      setMode(Mode.Pick);
+      return true;
+    }
+
+    return false;
+  };
+
   if (mode === Mode.Scan) {
     return (
-      <View style={[styles.screen, styles.scan]}>
-        {permission?.granted ? <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} /> : <Button label="Allow the camera" onPress={() => void askPermission()} />}
-        <Text style={styles.hint}>On your computer, run npx feega, open /phone-pairing and switch on allow phone.</Text>
-        <Button label="Back" look={ButtonLook.Quiet} onPress={() => setMode(Mode.AddComputer)} />
-      </View>
+      <Screen title="scan code" onBack={backToPick} footer={<Text style={styles.hint}>On your computer, run npx feega, open /phone-pairing and switch on allow phone.</Text>}>
+        <Centered width={Column.Form} style={styles.column}>
+          {permission?.granted ? <CameraView style={styles.camera} barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={scanned} /> : <Button label="Allow the camera" onPress={() => void askPermission()} />}
+        </Centered>
+      </Screen>
     );
   }
 
@@ -128,133 +145,101 @@ function Connect() {
     ...(CLOUD_ENABLED ? [{ title: 'Feega Cloud', items: lastUsedFirst(ofCloud(hosts), lastUsed) }] : [])
   ].filter((section) => section.items.length);
 
+  const status = note ? <Text style={styles.status}>{note}</Text> : null;
+  const retry = expired ? <Button label="Try again" onPress={() => (setExpired(false), setNote(''), setMode(Mode.Scan))} /> : null;
+
   if (mode === Mode.AddComputer || mode === Mode.AddServer) {
     const computer = mode === Mode.AddComputer;
 
     return (
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Text style={styles.title}>{computer ? 'Add a computer' : 'Add a server'}</Text>
-        {note ? <Text style={styles.status}>{note}</Text> : null}
-        {expired ? <Button label="Try again" onPress={() => (setExpired(false), setNote(''), setMode(Mode.Scan))} /> : null}
-        {computer ? (
-          <>
-            <Text style={styles.sub}>Open Feega on your computer and sign in with this account, and it shows up on the list. Or pair it with a code.</Text>
-            <Button label="Scan code" onPress={() => setMode(Mode.Scan)} />
-            <Text style={styles.scanHint}>{pairHint()}</Text>
-            <View style={styles.ways}>
-              <TextInput style={styles.input} value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="Paste a pairing link: feega://pair…" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
-              <Button label="Connect with the link" look={ButtonLook.Quiet} disabled={!pasted.trim()} onPress={pastedLink} />
-            </View>
-          </>
-        ) : (
-          <>
-            <Text style={styles.sub}>On the server, run this and sign in with this account. It shows up on the list.</Text>
-            <Text style={styles.code}>{HOST_COMMAND}</Text>
-            <Text style={styles.sub}>If you run your own relay, run this on it and paste the link it prints.</Text>
-            <Text style={styles.code}>{RELAY_COMMAND}</Text>
-            <View style={styles.ways}>
-              <TextInput style={styles.input} value={mine} onChangeText={setMine} placeholder="Paste the link it printed" placeholderTextColor={color.text3} autoCapitalize="none" autoCorrect={false} />
-              <Button label="Connect to my relay" look={ButtonLook.Quiet} disabled={!mine.trim()} onPress={myRelay} />
-            </View>
-          </>
-        )}
-        <Button label="Back" look={ButtonLook.Link} onPress={() => setMode(Mode.Pick)} />
-      </ScrollView>
+      <Screen title={computer ? 'add a computer' : 'add a server'} onBack={backToPick}>
+        <Centered width={Column.Form} style={styles.column}>
+          {status}
+          {retry}
+          {computer ? (
+            <>
+              <Text style={styles.sub}>Open Feega on your computer and sign in with this account, and it shows up on the list. Or pair it with a code.</Text>
+              <Button label="Scan code" onPress={() => setMode(Mode.Scan)} />
+              <Text style={styles.scanHint}>{pairHint()}</Text>
+              <View style={styles.ways}>
+                <Field value={pasted} onChangeText={setPasted} autoFocus={paste === '1'} placeholder="Paste a pairing link: feega://pair…" autoCapitalize="none" autoCorrect={false} />
+                <Button label="Connect with the link" look={ButtonLook.Secondary} disabled={!pasted.trim()} onPress={pastedLink} />
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.sub}>On the server, run this and sign in with this account. It shows up on the list.</Text>
+              <Text style={styles.code}>{HOST_COMMAND}</Text>
+              <Text style={styles.sub}>If you run your own relay, run this on it and paste the link it prints.</Text>
+              <Text style={styles.code}>{RELAY_COMMAND}</Text>
+              <View style={styles.ways}>
+                <Field value={mine} onChangeText={setMine} placeholder="Paste the link it printed" autoCapitalize="none" autoCorrect={false} />
+                <Button label="Connect to my relay" look={ButtonLook.Secondary} disabled={!mine.trim()} onPress={myRelay} />
+              </View>
+            </>
+          )}
+        </Centered>
+      </Screen>
     );
   }
 
+  const footer = (
+    <>
+      {session ? <Button label="Sign out" look={ButtonLook.Plain} onPress={() => void signOut()} /> : null}
+      <Button label="Try the demo" look={ButtonLook.Plain} onPress={() => (tryDemo(), router.replace('/'))} />
+    </>
+  );
+
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.title}>Where do you work?</Text>
-      <Text style={styles.sub}>{sections.length ? 'Pick a machine. One tap connects.' : 'Add the machine your agents run on.'}</Text>
+    <Screen title="where do you work?" footer={footer}>
+      <Centered width={Column.Form} style={styles.column}>
+        <Text style={styles.sub}>{sections.length ? 'Pick a machine. One tap connects.' : 'Add the machine your agents run on.'}</Text>
+        {status}
+        {retry}
 
-      {note ? <Text style={styles.status}>{note}</Text> : null}
-      {expired ? <Button label="Try again" onPress={() => (setExpired(false), setNote(''), setMode(Mode.Scan))} /> : null}
-
-      {sections.map((section) => (
-        <View key={section.title}>
-          <Text style={styles.label}>{section.title}</Text>
-          <View style={styles.group}>
-            {section.items.map((host, index) => {
+        {sections.map((section) => (
+          <Section key={section.title} title={section.title}>
+            {section.items.map((host) => {
               const Icon = iconOf(host);
               const role = roleOf(host);
 
               return (
-                <Pressable key={host.id} accessibilityRole="button" accessibilityLabel={host.name} disabled={!host.online} onPress={() => open(host)} style={[styles.row, index > 0 && styles.divided]}>
-                  <View style={styles.tile}>
-                    <Icon size={ICON_SIZE} color={color.text2} />
-                  </View>
-                  <View style={styles.grow}>
-                    <Text style={[styles.name, !host.online && styles.off]}>{host.name}</Text>
-                    <Text style={styles.meta}>{stateLine(host, now)}</Text>
-                    {!host.online && role ? <Text style={styles.meta}>{OFF_HINT[role]}</Text> : null}
-                  </View>
-                  <View style={[styles.dot, host.online ? styles.dotOn : styles.dotOff]} />
-                  {host.online ? <ChevronRight size={ICON_SIZE} color={color.text3} /> : null}
-                </Pressable>
+                <Row
+                  key={host.id}
+                  title={host.name}
+                  note={[stateLine(host, now), !host.online && role ? OFF_HINT[role] : ''].filter(Boolean).join('. ')}
+                  lead={<Icon size={ICON_SIZE} color={color.text2} />}
+                  trail={<View style={[styles.dot, host.online ? styles.dotOn : styles.dotOff]} />}
+                  chevron={host.online}
+                  onPress={host.online ? () => open(host) : undefined}
+                  label={host.name}
+                />
               );
             })}
-          </View>
-        </View>
-      ))}
-
-      <View style={styles.group}>
-        {[
-          { role: MachineRole.Computer, title: 'Add a computer', mode: Mode.AddComputer },
-          { role: MachineRole.Server, title: 'Add a server', mode: Mode.AddServer }
-        ].map((entry, index) => (
-          <Pressable key={entry.title} accessibilityRole="button" accessibilityLabel={entry.title} onPress={() => setMode(entry.mode)} style={[styles.row, index > 0 && styles.divided]}>
-            <View style={styles.tile}>
-              <Plus size={ICON_SIZE} color={color.text2} />
-            </View>
-            <View style={styles.grow}>
-              <Text style={styles.name}>{entry.title}</Text>
-              {sections.length ? null : <Text style={styles.meta}>{ADD_LINES[entry.role]}</Text>}
-            </View>
-            <ChevronRight size={ICON_SIZE} color={color.text3} />
-          </Pressable>
+          </Section>
         ))}
-      </View>
 
-      {session ? <Button label="Sign out" look={ButtonLook.Link} onPress={() => void signOut()} /> : null}
-
-      <Pressable accessibilityRole="button" accessibilityLabel="Try the demo" onPress={() => (tryDemo(), router.replace('/'))} style={styles.demo}>
-        <Text style={styles.demoText}>
-          No machine? <Text style={styles.demoLink}>Try the demo</Text>
-        </Text>
-      </Pressable>
-    </ScrollView>
+        <Section title={sections.length ? 'Add' : undefined}>
+          <Row title="Add a computer" note={sections.length ? undefined : ADD_LINES[MachineRole.Computer]} lead={<Plus size={ICON_SIZE} color={color.text2} />} chevron onPress={() => setMode(Mode.AddComputer)} />
+          <Row title="Add a server" note={sections.length ? undefined : ADD_LINES[MachineRole.Server]} lead={<Plus size={ICON_SIZE} color={color.text2} />} chevron onPress={() => setMode(Mode.AddServer)} />
+        </Section>
+      </Centered>
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel },
-  scan: { padding: space.s5, paddingTop: 72, gap: space.s3 },
-  content: { flexGrow: 1, paddingHorizontal: space.s5, paddingTop: 62, paddingBottom: 34 },
-  title: { color: color.text, fontFamily: face.strong, fontSize: font.title, letterSpacing: -0.8, marginBottom: space.s1 },
-  sub: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20, marginBottom: space.s5 },
-  status: { backgroundColor: color.statusBg, color: color.statusInk, fontFamily: face.body, fontSize: font.md, paddingVertical: 10, paddingHorizontal: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.s5 },
-  label: { color: color.text2, fontFamily: face.body, fontSize: font.md, marginHorizontal: space.s1, marginBottom: space.s2 },
-  group: { backgroundColor: color.card, borderRadius: radius.group, overflow: 'hidden', marginBottom: space.s6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s3, paddingHorizontal: 14 },
-  divided: { borderTopWidth: 1, borderTopColor: color.divider },
-  tile: { width: 30, height: 30, borderRadius: radius.tile, backgroundColor: color.tile, alignItems: 'center', justifyContent: 'center' },
-  grow: { flex: 1 },
-  name: { color: color.text, fontFamily: face.body, fontSize: font.body },
-  off: { color: color.text3 },
-  meta: { color: color.text2, fontFamily: face.body, fontSize: font.sm, marginTop: 1 },
-  dot: { width: 7, height: 7, borderRadius: radius.full },
-  dotOn: { backgroundColor: color.online, borderWidth: 2, borderColor: color.onlineRing, width: 11, height: 11 },
-  dotOff: { backgroundColor: color.offline },
-  scanHint: { color: color.text2, fontFamily: face.body, fontSize: font.sm, lineHeight: 17, textAlign: 'center', marginTop: space.s2, marginBottom: space.s6 },
-  hint: { color: color.text2, fontFamily: face.body, fontSize: font.sub, lineHeight: 20 },
-  ways: { gap: space.s2, marginBottom: space.s5 },
-  code: { color: color.text, backgroundColor: color.card, fontFamily: 'Courier', fontSize: font.md, padding: space.s3, borderRadius: radius.lg, overflow: 'hidden', marginBottom: space.s5 },
-  input: { height: 44, borderRadius: radius.lg, backgroundColor: color.tile, color: color.text, paddingHorizontal: space.s3, fontFamily: face.body, fontSize: font.body },
-  demo: { marginTop: 'auto', alignItems: 'center', paddingTop: space.s4 },
-  demoText: { color: color.text2, fontFamily: face.body, fontSize: font.md },
-  demoLink: { color: color.text },
-  camera: { flex: 1, borderRadius: radius.lg }
-});
+const DOT = 8;
 
-export default inColumn(Connect, Column.Form);
+const styles = StyleSheet.create({
+  column: { flex: 0, gap: space.s4 },
+  sub: { ...type.body, color: color.text2 },
+  status: { ...type.label, backgroundColor: color.statusBg, color: color.statusInk, padding: space.s3, borderRadius: radius.sm, overflow: 'hidden' },
+  dot: { width: DOT, height: DOT, borderRadius: radius.full },
+  dotOn: { backgroundColor: color.online },
+  dotOff: { backgroundColor: color.offline },
+  scanHint: { ...type.small, color: color.text2 },
+  hint: { ...type.small, color: color.text2 },
+  ways: { gap: space.s2 },
+  code: { ...type.mono, backgroundColor: color.card, padding: space.s3, borderRadius: radius.sm, overflow: 'hidden' },
+  camera: { height: 360, borderRadius: radius.lg }
+});

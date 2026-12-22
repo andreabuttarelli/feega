@@ -1,9 +1,8 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 import { ChatStatus } from '../../src/state/status';
 import type { Thread } from '../../src/transport/types';
-import { color } from '../../src/theme';
+import { Body, Screen } from '../../src/ui/kit/Screen';
 import { ThreadHeader } from '../../src/ui/ThreadHeader';
 import { ThreadView } from '../../src/ui/ThreadView';
 import { useOpenChat } from '../../src/ui/use-open-chat';
@@ -15,15 +14,8 @@ export default function ThreadScreen() {
   useOpenChat(id === 'new' ? null : id);
 
   return (
-    <>
-      <Stack.Screen options={{ title: '', headerTitle: () => <ThreadHeader id={id} thread={thread} status={status} /> }} />
-      <View style={styles.screen}>
-        <ThreadView id={id} onThread={setThread} onStatus={setStatus} />
-      </View>
-    </>
+    <Screen body={Body.Fixed} center={<ThreadHeader id={id} thread={thread} status={status} />}>
+      <ThreadView id={id} onThread={setThread} onStatus={setStatus} />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.panel }
-});
