@@ -20,12 +20,12 @@ import { Centered } from '../src/ui/Centered';
 import { Screen } from '../src/ui/kit/Screen';
 import { QuietLinks, type QuietLink } from '../src/ui/QuietLinks';
 
-const PERKS = ['Your agents keep working with your computer off', 'Nothing to install', 'One credit balance for AI and machines, shared with your team'];
+const PERKS = ['Agents keep working with your computer off', 'Nothing to install', '15 hours of cloud machine in the trial'];
 
 const PLANS: Record<string, { name: string; credits: string }> = {
-  small: { name: 'Small', credits: '1,300 credits each month' },
-  medium: { name: 'Medium', credits: '3,250 credits each month' },
-  large: { name: 'Large', credits: '6,500 credits each month' }
+  small: { name: 'Small', credits: '15 hours of cloud machine' },
+  medium: { name: 'Medium', credits: 'More cloud machine hours' },
+  large: { name: 'Large', credits: 'The most cloud machine hours' }
 };
 
 const NOTES: Partial<Record<PaywallView, string>> = {

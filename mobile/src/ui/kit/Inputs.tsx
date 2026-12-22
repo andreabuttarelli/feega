@@ -77,7 +77,7 @@ export function FieldLabel({ text }: { text: string }) {
   return <Text style={styles.label}>{text}</Text>;
 }
 
-const FIELD_TEXT = { color: color.text, fontFamily: face.body, fontSize: font.field, outlineStyle: 'none' } as const;
+const FIELD_TEXT = { color: color.text, fontFamily: face.body, fontSize: font.field, outlineStyle: 'none' as 'solid' } as const;
 
 const styles = StyleSheet.create({
   field: { ...FIELD_TEXT, minHeight: FIELD_HEIGHT, borderRadius: radius.md, backgroundColor: color.input, paddingHorizontal: space.s4, borderWidth: 1, borderColor: color.fieldBorder },
