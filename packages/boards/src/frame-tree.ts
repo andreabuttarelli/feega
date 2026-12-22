@@ -214,8 +214,9 @@ const pluginsOf = (file: string): ('jsx' | 'typescript')[] => (file.endsWith('.t
 export function readTree(code: string, file: string, exportName = ''): Tree {
   try {
     const ast = parse(code, { sourceType: 'module', plugins: pluginsOf(file), errorRecovery: true });
-    if (ast.errors.length > 0) {
-      return { ok: false, reason: ast.errors[0].message };
+    const [first] = ast.errors ?? [];
+    if (first) {
+      return { ok: false, reason: first.message };
     }
     const program = ast.program as unknown as Node;
     const components = componentsOf(program);

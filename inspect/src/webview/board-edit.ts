@@ -28,6 +28,9 @@ export function diffItems(board: string, before: Item[], after: Item[]): Ask[] {
   for (const one of after.filter((it) => had.has(it.id) && !sameFlags(had.get(it.id)!, it))) {
     asks.push({ op: 'update', board, id: one.id, patch: { hidden: !!one.hidden, locked: !!one.locked } });
   }
+  for (const one of after.filter((it) => had.has(it.id) && had.get(it.id)!.name !== it.name)) {
+    asks.push({ op: 'update', board, id: one.id, patch: { name: one.name ?? '' } });
+  }
   const survivors = before.filter((one) => has.has(one.id)).map((one) => one.id);
   const expected = [...survivors, ...after.filter((one) => !had.has(one.id)).map((one) => one.id)];
   if (expected.join() !== after.map((one) => one.id).join()) {

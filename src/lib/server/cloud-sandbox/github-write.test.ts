@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { githubWrite } from './github-write';
+import { GithubRefusal, GithubRefused } from './save-out';
+
+type Seen = { method: string; path: string; body: Record<string, unknown> | null; authorization: string | null };
+
+function api(answer: (method: string, path: string) => { status: number; body?: unknown }) {
+  const seen: Seen[] = [];
+  const send = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    const path = String(input).replace('https://api.github.com', '');
+    seen.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : null, authorization: new Headers(init?.headers).get('authorization') });
+    const { status, body } = answer(method, path);
+
+    return new Response(JSON.stringify(body ?? {}), { status });
+  }) as typeof fetch;
+
+  return { seen, port: githubWrite({ token: async () => 'ghu_secret', send }) };
+}
+
+const refusedWith = async (promise: Promise<unknown>) => {
+  try {
+    await promise;
+  } catch (error) {
+    return error instanceof GithubRefused ? error.refusal : 'other-error';
+  }
+
+  return null;
+};
+
+describe('github write port', () => {
+  it('creates a ref with no force flag and updates one without force', async () => {
+    const { seen, port } = api(() => ({ status: 200 }));
+    await port.createRef('acme/site', 'feega/x', 'c1');
+    await port.updateRef('acme/site', 'feega/x', 'c2');
+
+    expect(seen[0]).toMatchObject({ method: 'POST', path: '/repos/acme/site/git/refs', body: { ref: 'refs/heads/feega/x', sha: 'c1' } });
+    expect(seen[1]).toMatchObject({ method: 'PATCH', path: '/repos/acme/site/git/refs/heads/feega/x', body: { sha: 'c2', force: false } });
+    expect(seen.every((call) => call.authorization === 'Bearer ghu_secret')).toBe(true);
+  });
+
+  it.each([
+    [403, { message: 'Resource not accessible by integration' }, GithubRefusal.NoWrite],
+    [404, { message: 'Not Found' }, GithubRefusal.NoWrite],
+    [403, { message: 'Protected branch update failed' }, GithubRefusal.Protected],
+    [422, { message: 'Reference already exists' }, GithubRefusal.Exists],
+    [500, {}, GithubRefusal.Other]
+  ])('maps a create answer %i %j to %s', async (status, body, refusal) => {
+    const { port } = api(() => ({ status, body }));
+
+    expect(await refusedWith(port.createRef('acme/site', 'feega/x', 'c1'))).toBe(refusal);
+  });
+
+  it('moves only refs under refs/feega/autosave, forcing there and nowhere else', async () => {
+    const { seen, port } = api(() => ({ status: 200 }));
+    await port.moveRef('acme/site', 'refs/feega/autosave/x', 'c1');
+
+    expect(seen[0]).toMatchObject({ method: 'PATCH', path: '/repos/acme/site/git/refs/feega/autosave/x', body: { sha: 'c1', force: true } });
+    expect(await refusedWith(port.moveRef('acme/site', 'refs/heads/main', 'c1'))).toBe(GithubRefusal.Other);
+    expect(seen).toHaveLength(1);
+  });
+
+  it('creates the autosave ref when it does not exist yet', async () => {
+    const { seen, port } = api((method) => (method === 'PATCH' ? { status: 404 } : { status: 201 }));
+    await port.moveRef('acme/site', 'refs/feega/autosave/x', 'c1');
+
+    expect(seen[1]).toMatchObject({ method: 'POST', body: { ref: 'refs/feega/autosave/x', sha: 'c1' } });
+  });
+
+  it('maps a non fast forward update to moved', async () => {
+    const { port } = api(() => ({ status: 422, body: { message: 'Update is not a fast forward' } }));
+
+    expect(await refusedWith(port.updateRef('acme/site', 'feega/x', 'c1'))).toBe(GithubRefusal.Moved);
+  });
+
+  it('does not put the GitHub answer text in the error', async () => {
+    const { port } = api(() => ({ status: 500, body: { message: 'ghu_secret leaked' } }));
+    const error = await port.createRef('acme/site', 'b', 'c').catch((caught: Error) => caught);
+
+    expect((error as Error).message).not.toContain('ghu_secret');
+  });
+
+  it('reads the base tree with modes', async () => {
+    const { port } = api(() => ({ status: 200, body: { truncated: false, tree: [{ path: 'a', mode: '100755', type: 'blob', sha: 's1' }, { path: 'd', mode: '040000', type: 'tree', sha: 's2' }] } }));
+
+    expect(await port.baseEntries('acme/site', 'c0')).toEqual([{ path: 'a', mode: '100755', sha: 's1' }]);
+  });
+
+  it('refuses a truncated base tree instead of guessing', async () => {
+    const { port } = api(() => ({ status: 200, body: { truncated: true, tree: [] } }));
+
+    expect(await refusedWith(port.baseEntries('acme/site', 'c0'))).toBe(GithubRefusal.Other);
+  });
+});

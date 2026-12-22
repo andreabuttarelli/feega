@@ -43,7 +43,7 @@ A frame has a fixed size, so it has no breakpoints: every edit goes to its base 
 
 A new frame is named after its main heading. Double-click its row in the tree, or its name above the frame, to rename it.
 
-With the frame selected, `1x` and `2x` next to it export a PNG into `exports/` in the board folder. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
+With the frame selected, `1x` and `2x` next to it export a PNG. The button shows `Exporting…` until it ends, then a line says where the file went or why it could not be made. The desktop app asks where to save, starting in Downloads, and the line has a `Show in folder` button. VS Code and the browser copy it to your Downloads folder. Either way a copy also goes into `exports/` in the board folder, which agents read. In the desktop app the PNG is a screenshot of the frame page in a real browser window, so fonts, weights and line breaks match the board. In VS Code and the browser it is drawn from the page after fonts and images have loaded, and can differ in small details.
 
 Saving a frame through `feega_boards` returns facts measured in the rendered frame: text below 24px at 1080px wide (scaled for other widths), text cut or outside the frame, and low contrast. Frames need your app running: without a dev server the frame shows that, and nothing else on the board is affected. `feega_boards` tells an agent which framework the frame is written in, and refuses a frame in the wrong one with the reason.
 

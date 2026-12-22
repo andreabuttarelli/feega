@@ -29,9 +29,10 @@
     open: Record<string, boolean>;
     dragging: { source: Source | null; name: string; component: boolean; parentFile: string | null; hint: { id: string; place: AddPlace } | null };
     inner: InnerActions;
+    onmap: () => void;
   };
 
-  let { live, picked, selected: innerSelected, hidden: innerHidden, locked: innerLocked, open, dragging, inner }: Props = $props();
+  let { live, picked, selected: innerSelected, hidden: innerHidden, locked: innerLocked, open, dragging, inner, onmap }: Props = $props();
 
   let share = $state(DEFAULT_PAGES_SHARE);
   let renaming = $state<string | null>(null);
@@ -73,8 +74,6 @@
   $effect(() => {
     insideKey && (open[insideKey] = true);
   });
-
-  const show = (id: string | null) => openBoard(id);
 
   function select(source: Source, instance: number, e?: MouseEvent) {
     const id = idOfSource(source);
@@ -175,13 +174,13 @@
       <button type="button" class="plus" data-testid="board-new" aria-label="New board" title="New board" onclick={startBoard}><Plus size={15} /></button>
     </div>
     <div role="tree" aria-label="Boards" data-testid="boards-list">
-      <button type="button" class="tree-row row" class:picked={boards.open === null} data-testid="board-map" onclick={() => show(null)}><Map size={14} class="tree-icon" /><span class="tree-name">App map</span></button>
+      <button type="button" class="tree-row row" class:picked={boards.open === null} data-testid="board-map" onclick={onmap}><Map size={14} class="tree-icon" /><span class="tree-name">App map</span></button>
       {#each boards.list as board (board.id)}
         <div class="line">
           {#if renaming === board.id}
             <input use:focusSelected class="rename" value={board.title} aria-label="Board name" data-testid="board-rename" onblur={(e) => rename(e, board.id)} onkeydown={(e) => (e.key === 'Enter' || e.key === 'Escape') && e.currentTarget.blur()} />
           {:else}
-            <button type="button" class="tree-row row" class:picked={boards.open === board.id} data-testid="board-row" data-board={board.id} onclick={() => show(board.id)} ondblclick={() => (renaming = board.id)}><ClipboardList size={14} class="tree-icon" /><span class="tree-name">{board.title}</span></button>
+            <button type="button" class="tree-row row" class:picked={boards.open === board.id} data-testid="board-row" data-board={board.id} onclick={() => openBoard(board.id)} ondblclick={() => (renaming = board.id)}><ClipboardList size={14} class="tree-icon" /><span class="tree-name">{board.title}</span></button>
             <button type="button" class="drop" class:armed={armed === board.id} data-testid="board-delete" aria-label={armed === board.id ? 'Confirm delete' : 'Delete board'} title={armed === board.id ? 'Click again to delete' : 'Delete board'} onclick={() => drop(board.id)} onblur={() => (armed = null)}>{#if armed === board.id}Delete?{:else}<Trash size={12} />{/if}</button>
           {/if}
         </div>

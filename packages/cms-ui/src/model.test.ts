@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsOf } from '@feega/site-text/fields';
 import { Verdict } from '@feega/site-text/match';
-import { changesOf, dotsOf, entriesOf, itemsOf, sectionsOf, publishedBy, remoteDrafts, setDraft, WAITING_FOR_SITE } from './model';
+import { changesOf, dotsOf, entriesOf, itemsOf, sectionsOf, publishedBy, remoteDrafts, savesOf, setDraft, WAITING_FOR_SITE } from './model';
 import { PageStatus } from '../../../inspect/src/host/content/page-status';
 import { FormKind } from '../../../inspect/src/webview/page-form';
 
@@ -109,6 +109,10 @@ describe('remoteDrafts', () => {
     expect(remoteDrafts(FIELDS, { f0: 'Mine' }, remote, new Set(['f0']))).toEqual({ f0: 'Mine' });
   });
 
+  it('keeps a text the person put back to the original while it is saving', () => {
+    expect(remoteDrafts(FIELDS, {}, remote, new Set(['f0']))).toEqual({});
+  });
+
   it('applies a shared text to every place', () => {
     expect(remoteDrafts(FIELDS, {}, [{ original: 'Hi', text: 'Hello', by: 'ada', at: '' }], new Set())).toEqual({ f2: 'Hello', f3: 'Hello' });
   });
@@ -153,5 +157,30 @@ describe('form messages', () => {
 
   it('show up in the changes when edited', () => {
     expect(changesOf([form], { m0: 'Say your name' })[0]).toMatchObject({ label: 'Validation message', was: 'Name is required', now: 'Say your name' });
+  });
+});
+
+describe('savesOf', () => {
+  it('a field stays busy until every save of it is done', () => {
+    const saves = savesOf();
+    saves.start(['f0']);
+    saves.start(['f0']);
+    saves.done(['f0']);
+
+    expect(saves.ids().has('f0')).toBe(true);
+
+    saves.done(['f0']);
+
+    expect(saves.ids().has('f0')).toBe(false);
+  });
+
+  it('says a save started since a read began, so that read is not trusted', () => {
+    const saves = savesOf();
+    const read = saves.mark();
+    saves.start(['f0']);
+    saves.done(['f0']);
+
+    expect(saves.startedSince(read)).toBe(true);
+    expect(saves.startedSince(saves.mark())).toBe(false);
   });
 });

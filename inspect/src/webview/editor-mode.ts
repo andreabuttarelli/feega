@@ -76,17 +76,17 @@ export enum TopBar {
   Git = 'git'
 }
 
-type ModeSpec = { topBar: TopBar; where: WhereField[]; label: string; icon: RailIcon; lands: ViewKind; left: LeftPanel; centre: Centre; view: ViewRole; right: RightPanel; rightAside: boolean; tabs: Tab[]; shortcut?: string; tip?: string; released: boolean };
+type ModeSpec = { topBar: TopBar; where: WhereField[]; label: string; icon: RailIcon; lands: ViewKind; left: LeftPanel; centre: Centre; view: ViewRole; right: RightPanel; rightAside: boolean; tabs: Tab[]; boards: boolean; shortcut?: string; tip?: string; released: boolean };
 
 export const tipOf = (mode: SwitchMode): string => MODES[mode].tip ?? MODES[mode].label;
 
 export const MODES: Record<SwitchMode, ModeSpec> = {
-  [SwitchMode.Design]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Design', icon: RailIcon.Design, lands: ViewKind.PagesCanvas, left: LeftPanel.Editor, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], released: true },
-  [SwitchMode.Flows]: { topBar: TopBar.Full, where: [WhereField.Frame, WhereField.Device], label: 'Flows', icon: RailIcon.Flows, lands: ViewKind.PagesCanvas, left: LeftPanel.Boards, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], shortcut: 'G', tip: 'Flows and boards', released: true },
-  [SwitchMode.DesignSystem]: { topBar: TopBar.Git, where: [], label: 'Design system', icon: RailIcon.DesignSystem, lands: ViewKind.Editor, left: LeftPanel.None, centre: Centre.DesignSystem, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], released: true },
-  [SwitchMode.Data]: { topBar: TopBar.Git, where: [WhereField.Collection], label: 'Data', icon: RailIcon.Data, lands: ViewKind.Editor, left: LeftPanel.Tables, centre: Centre.Data, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], released: true },
-  [SwitchMode.Cms]: { topBar: TopBar.Full, where: [WhereField.Collection, WhereField.Entry], label: 'CMS', icon: RailIcon.Cms, lands: ViewKind.Editor, left: LeftPanel.Collections, centre: Centre.Cms, view: ViewRole.Preview, right: RightPanel.Preview, rightAside: false, tabs: [], released: false },
-  [SwitchMode.Changes]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Changes', icon: RailIcon.Changes, lands: ViewKind.Editor, left: LeftPanel.Changes, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], released: false }
+  [SwitchMode.Design]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Design', icon: RailIcon.Design, lands: ViewKind.PagesCanvas, left: LeftPanel.Editor, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], boards: false, released: true },
+  [SwitchMode.Flows]: { topBar: TopBar.Full, where: [WhereField.Frame, WhereField.Device], label: 'Flows', icon: RailIcon.Flows, lands: ViewKind.PagesCanvas, left: LeftPanel.Boards, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], boards: true, shortcut: 'G', tip: 'Flows and boards', released: true },
+  [SwitchMode.DesignSystem]: { topBar: TopBar.Git, where: [], label: 'Design system', icon: RailIcon.DesignSystem, lands: ViewKind.Editor, left: LeftPanel.None, centre: Centre.DesignSystem, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], boards: false, released: true },
+  [SwitchMode.Data]: { topBar: TopBar.Git, where: [WhereField.Collection], label: 'Data', icon: RailIcon.Data, lands: ViewKind.Editor, left: LeftPanel.Tables, centre: Centre.Data, view: ViewRole.Hidden, right: RightPanel.None, rightAside: false, tabs: [], boards: false, released: true },
+  [SwitchMode.Cms]: { topBar: TopBar.Full, where: [WhereField.Collection, WhereField.Entry], label: 'CMS', icon: RailIcon.Cms, lands: ViewKind.Editor, left: LeftPanel.Collections, centre: Centre.Cms, view: ViewRole.Preview, right: RightPanel.Preview, rightAside: false, tabs: [], boards: false, released: false },
+  [SwitchMode.Changes]: { topBar: TopBar.Full, where: [WhereField.Page], label: 'Changes', icon: RailIcon.Changes, lands: ViewKind.Editor, left: LeftPanel.Changes, centre: Centre.Page, view: ViewRole.Main, right: RightPanel.Style, rightAside: true, tabs: [Tab.Properties], boards: false, released: false }
 };
 
 export const SWITCH_LABEL: Record<SwitchMode, string> = Object.fromEntries(Object.entries(MODES).map(([mode, spec]) => [mode, spec.label])) as Record<SwitchMode, string>;
@@ -94,6 +94,10 @@ export const SWITCH_LABEL: Record<SwitchMode, string> = Object.fromEntries(Objec
 export const SWITCH_SHOWN: SwitchMode[] = Object.values(SwitchMode).filter((mode) => MODES[mode].released);
 
 const SWITCH_OF: Record<EditorMode, SwitchMode> = { [EditorMode.Design]: SwitchMode.Design, [EditorMode.DesignSystem]: SwitchMode.DesignSystem, [EditorMode.Flows]: SwitchMode.Flows, [EditorMode.Data]: SwitchMode.Data, [EditorMode.Cms]: SwitchMode.Cms, [EditorMode.Changes]: SwitchMode.Changes };
+
+export const showsBoard = (mode: EditorMode): boolean => MODES[switchOf(mode)].boards;
+
+export const boardUpAt = (mode: EditorMode, open: string | null): boolean => open !== null && showsBoard(mode);
 
 export const switchOf = (mode: EditorMode): SwitchMode => SWITCH_OF[mode];
 

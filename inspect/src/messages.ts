@@ -1016,6 +1016,7 @@ export enum ToView {
   Comments = 'comments',
   Flows = 'flows',
   FlowsCache = 'flows-cache',
+  FlowsCacheStale = 'flows-cache-stale',
   BoardViews = 'board-views',
   Externals = 'externals',
   ExternalOffers = 'external-offers',
@@ -1068,6 +1069,7 @@ export enum ToView {
   AiChat = 'ai-chat',
   AiImagePicked = 'ai-image-picked',
   AiImageData = 'ai-image-data',
+  AiImageMissing = 'ai-image-missing',
   Visual = 'visual',
   AgentRuns = 'agent-runs',
   Subagents = 'subagents',
@@ -1564,6 +1566,7 @@ export type ViewMessage =
   | { kind: ToView.Motion; model: MotionModel }
   | { kind: ToView.Flows; flows: LoadedFlow[]; notes: Note[]; layout: FlowLayout; swarm: string | null; account: { email: string; password: string } | null }
   | { kind: ToView.FlowsCache; entries: CachedSnap[] }
+  | { kind: ToView.FlowsCacheStale; keys: string[] }
   | { kind: ToView.BoardViews; board: string; entries: ViewEntry[] }
   | ({ kind: ToView.Externals } & ExternalSync)
   | { kind: ToView.ExternalOffers; offers: ExternalOffer[] }
@@ -1657,6 +1660,7 @@ export type ViewMessage =
   | { kind: ToView.Undone; redo: boolean; label: string; project?: string; route?: string; viewport?: number; selector?: string }
   | { kind: ToView.AiImagePicked; name: string; data: string }
   | ({ kind: ToView.AiImageData; data: string } & ImageRef)
+  | { kind: ToView.AiImageMissing; hash: string }
   | { kind: ToView.AgentRuns; runs: RunView[] }
   | { kind: ToView.Subagents; subagents: SubagentView[] }
   | { kind: ToView.Awake; machine: string | null }

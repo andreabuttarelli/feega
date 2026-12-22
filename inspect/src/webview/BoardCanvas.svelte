@@ -51,7 +51,7 @@
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
 
-  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState };
+  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState };
 
   let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app }: Props = $props();
 
@@ -140,6 +140,7 @@
     e.stopPropagation();
     choose(item.id, e.shiftKey && grip === Grip.Move);
     const moving = board.items.filter((one) => selected.has(one.id) || one.id === item.id);
+    const live = (one: Item): Item => board.items.find((it) => it.id === one.id) ?? one;
     const from = { x: e.clientX, y: e.clientY, scale: scaleOf(), boxes: moving.map((one) => ({ id: one.id, ...shape(one) })) };
     const target = e.currentTarget as HTMLElement;
     const resizes = item.kind === ItemKind.Component && grip !== Grip.Move ? grip : null;
@@ -163,8 +164,8 @@
       target.removeEventListener('pointerup', end);
       target.removeEventListener('pointercancel', end);
       gesturing = false;
-      moved && place(board.id, moving.map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
-      moved && resizes && endResize(board.id, item, resizes);
+      moved && place(board.id, moving.map(live).map((one) => ({ id: one.id, ...shape(one) })).map(({ id, x, y, w, h }) => ({ id, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) })), false);
+      moved && resizes && endResize(board.id, live(item), resizes);
     };
     target.setPointerCapture(e.pointerId);
     target.addEventListener('pointermove', move);
@@ -740,10 +741,10 @@
     <button type="button" data-testid="board-view-reset" onclick={() => reset(tile.key)}>Reset</button>
     <span class="sep" aria-hidden="true"></span>
   {/if}
-  <button type="button" aria-expanded={exportOpen === tile.key} data-testid="board-export" onclick={() => (exportOpen = exportOpen === tile.key ? null : tile.key)}><Download size={14} />Export</button>
+  <button type="button" aria-expanded={exportOpen === tile.key} disabled={boards.exporting !== null} data-testid="board-export" onclick={() => (exportOpen = exportOpen === tile.key ? null : tile.key)}><Download size={14} />{boards.exporting === tile.key ? 'Exporting…' : 'Export'}</button>
   {#if exportOpen === tile.key}
-    <button type="button" title="Export PNG at 1x" aria-label="Export PNG at 1x" data-testid="board-export-1" onclick={() => ((exportOpen = null), onexport(tile.key, 1))}>1x</button>
-    <button type="button" title="Export PNG at 2x" aria-label="Export PNG at 2x" data-testid="board-export-2" onclick={() => ((exportOpen = null), onexport(tile.key, 2))}>2x</button>
+    <button type="button" title="Export PNG at 1x" aria-label="Export PNG at 1x" disabled={boards.exporting !== null} data-testid="board-export-1" onclick={async () => (await onexport(tile.key, 1), (exportOpen = null))}>1x</button>
+    <button type="button" title="Export PNG at 2x" aria-label="Export PNG at 2x" disabled={boards.exporting !== null} data-testid="board-export-2" onclick={async () => (await onexport(tile.key, 2), (exportOpen = null))}>2x</button>
   {/if}
     </span>
   {/snippet}

@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { OAUTH_READY_LINE } from '../../../inspect/src/host/oauth-cookies';
+import { healthOf, type Health } from '../../../inspect/src/host/health-line';
 import { killTree } from '../../../inspect/src/host/process-tree';
 import { awakeBlocker } from './awake-blocker';
 import { cliEnv, type EnvOptions } from './cli-env';
@@ -14,12 +15,15 @@ const PREVIEW_OF = /preview of (https?:\/\/\S+) on (https?:\/\/\S+)/;
 const GRACE_MS = 4000;
 const TAIL_LINES = 4;
 
+export type HostExit = { code: number | null; signal: string | null };
+
 export type CliEvents = {
   onUrl: (url: string) => void;
   onPreview: (app: string, preview: string) => void;
   onFocus: () => void;
   onLine: (line: string) => void;
-  onExit: (tail: string) => void;
+  onHealth: (health: Health) => void;
+  onExit: (tail: string, how: HostExit) => void;
 };
 
 const MAX_PORT = 65535;
@@ -85,6 +89,11 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
       if (awake.heard(line)) {
         continue;
       }
+      const health = healthOf(line);
+      if (health) {
+        events.onHealth(health);
+        continue;
+      }
 
       lines.push(line);
       events.onLine(line);
@@ -104,14 +113,14 @@ export async function startCli(dir: string, pids: PidFile, options: CliOptions, 
 
   child.stdout.on('data', take);
   child.stderr.on('data', take);
-  child.on('exit', () => {
+  child.on('exit', (code, signal) => {
     exited = true;
     awake.end();
     reserved.delete(port);
     if (child.pid) {
       pids.remove(child.pid);
     }
-    events.onExit(lines.slice(-TAIL_LINES).join('\n'));
+    events.onExit(lines.slice(-TAIL_LINES).join('\n'), { code, signal });
   });
 
   const stopGracefully = () => {

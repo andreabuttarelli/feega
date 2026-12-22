@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Runtime } from '$lib/cloud/client/runtime';
-import { Availability, availabilityOf, credentialsOf, capsOf, defaultRuntimeOf } from './config';
+import { Availability, availabilityOf, credentialsOf, capsOf, defaultRuntimeOf, agent37RegionOf, providerKindOf } from './config';
+import { Agent37Region } from './agent37-provider';
+import { ProviderKind } from './provider';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -65,5 +67,27 @@ describe('which runtime is the default', () => {
     expect(defaultRuntimeOf({ CLOUD_DEFAULT_RUNTIME: 'sandbox' })).toBe(Runtime.Sandbox);
     expect(defaultRuntimeOf({ CLOUD_DEFAULT_RUNTIME: 'browser' })).toBe(Runtime.BrowserVm);
     expect(defaultRuntimeOf({ CLOUD_DEFAULT_RUNTIME: 'nonsense' })).toBe(Runtime.Sandbox);
+  });
+});
+
+describe('which provider runs the sandboxes', () => {
+  it('is Vercel unless the setting names Agent37', () => {
+    expect(providerKindOf({})).toBe(ProviderKind.Vercel);
+    expect(providerKindOf({ SANDBOX_PROVIDER: 'nonsense' })).toBe(ProviderKind.Vercel);
+    expect(providerKindOf({ SANDBOX_PROVIDER: 'agent37' })).toBe(ProviderKind.Agent37);
+  });
+
+  it('needs the key of the chosen provider and not the other one', () => {
+    const agent37 = { SANDBOX_ORG_IDS: ORG, SANDBOX_PROVIDER: 'agent37' };
+
+    expect(availabilityOf(ORG, { ...ready, SANDBOX_PROVIDER: 'agent37' })).toBe(Availability.Unconfigured);
+    expect(availabilityOf(ORG, { ...agent37, AGENT37_API_KEY: 'sk_live_x' })).toBe(Availability.Open);
+    expect(availabilityOf(ORG, { ...agent37, ...ready, SANDBOX_PROVIDER: 'vercel' })).toBe(Availability.Open);
+  });
+
+  it('runs Agent37 in Europe unless told otherwise', () => {
+    expect(agent37RegionOf({})).toBe(Agent37Region.Eu);
+    expect(agent37RegionOf({ AGENT37_REGION: 'us' })).toBe(Agent37Region.Us);
+    expect(agent37RegionOf({ AGENT37_REGION: 'moon' })).toBe(Agent37Region.Eu);
   });
 });

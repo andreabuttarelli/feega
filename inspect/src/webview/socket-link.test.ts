@@ -72,6 +72,18 @@ describe('the editor socket link', () => {
     expect(sockets[1].sent).toEqual(['{"n":3}', '{"n":4}']);
   });
 
+  it('connects at once when told the host is back, and only once', () => {
+    const { sockets, timers, link } = setup();
+    sockets[0].open();
+    sockets[0].drop();
+
+    link.hurry();
+    timers[0].run();
+    link.hurry();
+
+    expect(sockets).toHaveLength(2);
+  });
+
   it('does not send an edit twice: what was written to an open socket is not queued again', () => {
     const { sockets, timers, link } = setup();
     sockets[0].open();

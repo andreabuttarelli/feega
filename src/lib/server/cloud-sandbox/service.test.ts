@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
-import { RunState } from './provider';
+import { ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { fakeProvider } from './testing/fake-provider';
@@ -293,6 +293,31 @@ describe('opening a stopped sandbox', () => {
     return world;
   }
 
+  it('records the provider it was recreated on, so a later call goes to the new one', async () => {
+    const { deps, store } = await asleep();
+    expect((await store.byProject(PROJECT))?.provider).toBe(ProviderKind.Vercel);
+    deps.kind = ProviderKind.Agent37;
+
+    await openSandbox(deps, input());
+
+    expect((await store.byProject(PROJECT))?.provider).toBe(ProviderKind.Agent37);
+  });
+
+  it('with an archive route, bootstraps through a ticket and sends no credential in the network policy', async () => {
+    const { deps, provider } = await asleep();
+    const issued: unknown[] = [];
+    deps.archive = { url: 'https://oh.feega.app/api/v1/cloud/sandbox/tarball', issue: async (ask) => (issued.push(ask), 'tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx') };
+
+    await openSandbox(deps, input({ githubToken: 'ghs_2' }));
+
+    const created = provider.calls.find((call) => call.op === 'create')!;
+    const script = JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args);
+    expect(JSON.stringify(created.args)).not.toContain('ghs_2');
+    expect(script).toContain('Bearer tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx');
+    expect(script).not.toContain('ghs_2');
+    expect(issued).toEqual([{ orgId: ORG, repo: 'acme/shop', sha: 'abc123' }]);
+  });
+
   it('removes what is left, then creates fresh from the base snapshot: nothing is resumed', async () => {
     const { deps, provider } = await asleep();
     deps.baseSnapshotId = 'snap_base';
@@ -375,6 +400,58 @@ describe('stopping a sandbox that holds unsaved changes', () => {
     const { deps, store } = await running();
 
     expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, cause)).toBe(StopResult.Stopped);
+  });
+});
+
+describe('stopping with the save-out function', () => {
+  async function running() {
+    const world = setup();
+    await openSandbox(world.deps, input());
+    world.provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(world.deps, { projectId: PROJECT });
+    world.provider.setChanges(nameOf(ORG, PROJECT), 2);
+
+    return { ...world, name: nameOf(ORG, PROJECT) };
+  }
+
+  const saving = [StopCause.User, StopCause.Idle, StopCause.Overdue, StopCause.Swap, StopCause.Expired, StopCause.Capped];
+  const skipping = [StopCause.Confirmed, StopCause.Restop, StopCause.Stray];
+
+  it.each(saving)('saves the work out before it stops on %s', async (cause) => {
+    const { deps, store, provider, name } = await running();
+    const saved: string[] = [];
+    deps.saveOut = async (row) => (saved.push(row.providerName), true);
+
+    expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, cause)).toBe(StopResult.Stopped);
+    expect(saved).toEqual([name]);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+  });
+
+  it.each(saving)('does not stop on %s when the save fails', async (cause) => {
+    const { deps, store, provider, name } = await running();
+    deps.saveOut = async () => false;
+
+    expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, cause)).toBe(StopResult.Unsaved);
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
+  });
+
+  it.each(skipping)('does not save on %s', async (cause) => {
+    const { deps, store } = await running();
+    let called = 0;
+    deps.saveOut = async () => (called++, true);
+    await stopSandbox(deps, (await store.byProject(PROJECT))!, cause);
+
+    expect(called).toBe(0);
+  });
+
+  it('does not call it when nothing is waiting to be saved', async () => {
+    const { deps, store, provider, name } = await running();
+    provider.setChanges(name, 0);
+    let called = 0;
+    deps.saveOut = async () => (called++, true);
+    await stopSandbox(deps, (await store.byProject(PROJECT))!, StopCause.Capped);
+
+    expect(called).toBe(0);
   });
 });
 

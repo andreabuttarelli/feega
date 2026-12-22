@@ -20,6 +20,14 @@ describe('the alternative articles', () => {
   });
 });
 
+describe('the questions of a page', () => {
+  it.each(Object.entries(ALTERNATIVES))('%s asks no question twice', (_, a) => {
+    const asked = a.questions.map((one) => one.q);
+
+    expect(asked.filter((q, i) => asked.indexOf(q) !== i)).toEqual([]);
+  });
+});
+
 describe('the rich layout', () => {
   it.each(Object.entries(ALTERNATIVES))('%s has a verdict, three highlights, steps and a longer FAQ', (_, a) => {
     expect(a.rich?.verdict.length).toBeGreaterThan(0);

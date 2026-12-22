@@ -1,8 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('electron', () => ({ BrowserWindow: class {} }));
+const windows = vi.hoisted(() => [] as { destroyed: boolean }[]);
 
-const { pageShotAskOf, pageSnapAskOf } = await import('./page-shot');
+vi.mock('electron', () => ({
+  BrowserWindow: class {
+    destroyed = false;
+    webContents = {};
+    constructor() {
+      windows.push(this);
+    }
+    loadURL() {
+      return new Promise(() => undefined);
+    }
+    destroy() {
+      this.destroyed = true;
+    }
+  }
+}));
+
+const { pageShot, pageShotAskOf, pageSnapAskOf } = await import('./page-shot');
 
 const ask = { url: 'http://127.0.0.1:5173/__feega/mount?file=a.tsx&bare=1', width: 1080, height: 1350, scale: 2 };
 
@@ -14,6 +30,10 @@ describe('page shot ask', () => {
   it('refuses a page that is not on this machine', () => {
     expect(pageShotAskOf({ ...ask, url: 'https://example.com/' })).toBeNull();
     expect(pageShotAskOf({ ...ask, url: 'file:///etc/passwd' })).toBeNull();
+  });
+
+  it('rounds a fractional size up to whole pixels', () => {
+    expect(pageShotAskOf({ ...ask, width: 360.4, height: 239.2 })).toMatchObject({ width: 361, height: 240 });
   });
 
   it('refuses sizes and scales out of range', () => {
@@ -38,6 +58,10 @@ describe('page snap ask', () => {
 
   it('refuses a page that is not on this machine', () => {
     expect(pageSnapAskOf({ ...snap, url: 'https://example.com/' })).toBeNull();
+  });
+
+  it('rounds a fractional size up to whole pixels', () => {
+    expect(pageShotAskOf({ ...ask, width: 360.4, height: 239.2 })).toMatchObject({ width: 361, height: 240 });
   });
 
   it('refuses sizes and scales out of range', () => {
@@ -85,5 +109,25 @@ describe('what a hidden picture window may do', () => {
 
     expect(await within(20, stuck)).toBeNull();
     expect(await within(20, Promise.resolve('done'))).toBe('done');
+  });
+});
+
+describe('a page shot', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    windows.length = 0;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('ends with no picture, and closes its window, when the page never loads', async () => {
+    const done = pageShot(pageShotAskOf(ask)!);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(await done).toBeNull();
+    expect(windows[0].destroyed).toBe(true);
   });
 });

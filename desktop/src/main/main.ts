@@ -2,6 +2,7 @@ import { BrowserWindow, Notification, WebContentsView, app, clipboard, dialog, i
 import type { Alert } from '../../../inspect/src/host/ai/agent-alert';
 import { desktopAlerts } from './alerts';
 import { pageShot, pageShotAskOf, pageSnap, pageSnapAskOf } from './page-shot';
+import { savePng } from './save-png';
 import { dockBadge } from './dock-badge';
 import { Act, type Item } from './tray-model';
 import { wakeTray } from './tray';
@@ -13,6 +14,7 @@ import { desktopReport, fileNudgeRecords } from './desktop-report';
 import type { ReportSummary } from '../../../inspect/src/host/report-nudge';
 import { SettingKey } from '../../../inspect/src/settings';
 import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, parse, resolve } from 'node:path';
 import { accountStore } from './account';
@@ -68,6 +70,8 @@ const MIN_SIZE = { minWidth: 900, minHeight: 600 };
 const APP_NAME = 'Feega';
 const FAILURE_LINES = 3;
 const TRAY_ICON_SIZE = 18;
+const RELOAD_CHOICE = 0;
+const WAIT_CHOICE = 1;
 const PROPOSAL_POLL_MS = 5000;
 const TRANSPARENT = '#00000000';
 const WEBSITE = 'https://feega.app';
@@ -75,7 +79,7 @@ const ICON_PATH = join(__dirname, '..', 'build', 'icons', 'icon.png');
 
 app.setName(APP_NAME);
 applyLayerBorders(process.env);
-const toggleTrace = startDiagnostics();
+const { log, toggleTrace } = startDiagnostics();
 
 const ownsInstance = app.requestSingleInstanceLock();
 if (!ownsInstance) {
@@ -172,6 +176,11 @@ app.whenReady().then(() => {
     { raise: () => window.contentView.addChildView(menuView), size: () => window.getContentSize() }
   );
   window.on('resize', () => accountMenu.resize());
+  menuView.webContents.on('render-process-gone', () => {
+    accountMenu.show(MenuState.Closed);
+    menuView.webContents.reload();
+  });
+  window.webContents.on('render-process-gone', () => window.webContents.reload());
 
   const publish = () => {
     window.webContents.send(Channel.State, state());
@@ -195,7 +204,13 @@ app.whenReady().then(() => {
   const tabs = tabHost(window, publish, pids, {
     options: () => ({ editorPort: settings.get().preferences.editorPort, cloud: settings.get().preferences.cloud }),
     opened: (dirs, active) => settings.remember(dirs, active),
-    closed: (id) => (alerts.closed(id), dock.closed(id))
+    closed: (id) => (alerts.closed(id), dock.closed(id)),
+    log,
+    reloadWanted: async (signal) => {
+      const asked = await dialog.showMessageBox(window, { type: 'warning', message: 'The editor stopped answering', detail: 'Your saved edits are in your files. Reload the editor to go on, or wait for it.', buttons: ['Reload the editor', 'Wait'], defaultId: RELOAD_CHOICE, cancelId: WAIT_CHOICE, signal });
+
+      return asked.response === RELOAD_CHOICE;
+    }
   });
   const focusWindow = () => {
     if (window.isMinimized()) {
@@ -235,6 +250,24 @@ app.whenReady().then(() => {
 
     return ask ? pageShot(ask) : null;
   });
+  const saved = new Set<string>();
+  ipcMain.handle(Channel.SavePng, async (event, raw: unknown) => {
+    const parent = BrowserWindow.fromWebContents(event.sender);
+    const file = await savePng(raw, {
+      downloads: () => app.getPath('downloads'),
+      choose: async (suggested) => {
+        const options = { defaultPath: suggested, filters: [{ name: 'PNG', extensions: ['png'] }] };
+        const picked = await (parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options));
+
+        return picked.canceled ? null : (picked.filePath ?? null);
+      },
+      write: (path, bytes) => writeFile(path, bytes)
+    }).catch(() => null);
+    file && saved.add(file);
+
+    return file;
+  });
+  ipcMain.handle(Channel.RevealFile, (_event, file: unknown) => typeof file === 'string' && saved.has(file) && shell.showItemInFolder(file));
   ipcMain.handle(Channel.CapturePageSnap, (_event, raw: unknown) => {
     const ask = pageSnapAskOf(raw);
 

@@ -2436,3 +2436,14 @@ compare la pagina col testid dell'editor.
 ### A Svelte component behaves differently after `use:` is removed from an element
 
 **Signal:** frames never load in `canvas-shell-live.dom.test.ts` after an action became an `$effect`; no other line changed. **Cause:** Svelte runs the `bind:` of an element that has a `use:` later than one that has none, so `bind:clientWidth` arrived before the effects that read it. **Move:** keep the action and give it an `update`.
+
+### A board edit was undone by an answer from the disk
+
+**Signal:** shrink an item, drag it, drag it again, and the last drag is reset; a deleted item comes back; typed text in the SEO panel vanishes. **Cause:** a `list` answer replaced the whole state (`boards.list = reply.boards`) while a gesture was in memory or a save was in flight, and `pending()` did not count gestures. **Move:** the person's state is the truth. Merge answers item by item and field by field against the last disk state known (`board-merge.ts`, `three-way.ts`), drop an answer if a write started or ended since it was asked, send only the fields the person changed, retry a failed save from the difference and say so. Tests: `boards-state.race.test.ts`, `boards-state.property.test.ts`, `flows-state.race.test.ts`.
+
+## The Design icon is lit but the board stays on screen
+
+**Signal:** clicking the first rail icon from Flows with a board open changes the top bar and leaves the board in the main area. **Cause:** the rail and top bar read `editorMode`, the main area read `shown`, `pageFocus` and `boards.open`; an open board won over the mode. **Move:** the place is `editorMode`; the main area, side bars and right bar read `boardUp` (`boardUpAt(editorMode, boards.open)`, table field `boards` in `MODES`). A board left behind stays open in `boards`, unmounted, and returns as it was. Held by `editor-mode.test.ts`.
+## The editor is on screen but nothing answers
+
+**Signal:** menus open, but edits, pages and data never come back; the desktop tab still says ready. `~/Library/Logs/Feega/diagnostics.log` has a `host-exit`, with a `host-crash`, `host-rejection` or `host-handler-failed` before it. **Cause:** the host is its own Node process: one rejected promise or one handler that throws ends it, and the desktop only looked at its exit while starting. **Move:** read the log first. Handlers are awaited and caught in `editor-server.ts`, stray rejections in `host-health.ts`; `tabs.ts` starts the host again on the same port, and the page hands over the messages it held. Held by `host-exit.test.ts` and `editor-server.test.ts`.

@@ -1,4 +1,6 @@
 import { Runtime } from '$lib/cloud/client/runtime';
+import { Agent37Region } from './agent37-provider';
+import { ProviderKind } from './provider';
 import type { Credentials } from './vercel-provider';
 
 export type Env = Record<string, string | undefined>;
@@ -26,6 +28,19 @@ export function credentialsOf(env: Env): Credentials | null {
   return token && teamId && projectId ? { token, teamId, projectId } : null;
 }
 
+export function providerKindOf(env: Env): ProviderKind {
+  return env.SANDBOX_PROVIDER === ProviderKind.Agent37 ? ProviderKind.Agent37 : ProviderKind.Vercel;
+}
+
+export const agent37KeyOf = (env: Env): string | null => env.AGENT37_API_KEY || null;
+
+export const agent37RegionOf = (env: Env): Agent37Region => Object.values(Agent37Region).find((region) => region === env.AGENT37_REGION) ?? Agent37Region.Eu;
+
+const CONFIGURED: Record<ProviderKind, (env: Env) => boolean> = {
+  [ProviderKind.Vercel]: (env) => credentialsOf(env) !== null,
+  [ProviderKind.Agent37]: (env) => agent37KeyOf(env) !== null
+};
+
 const allowedOrgs = (env: Env) => (env.SANDBOX_ORG_IDS ?? '').split(SEPARATOR).map((id) => id.trim()).filter(Boolean);
 
 export function availabilityOf(orgId: string, env: Env): Availability {
@@ -37,7 +52,7 @@ export function availabilityOf(orgId: string, env: Env): Availability {
     return Availability.NotAllowed;
   }
 
-  return credentialsOf(env) ? Availability.Open : Availability.Unconfigured;
+  return CONFIGURED[providerKindOf(env)](env) ? Availability.Open : Availability.Unconfigured;
 }
 
 function microsOf(value: string | undefined, fallbackUsd: number): number {

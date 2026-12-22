@@ -10,6 +10,8 @@ import { ViewKind } from '../../../inspect/src/webview/views';
 import { TAB_BAR_HEIGHT } from './platform';
 import { FrameDecision, frameAfterFailure, frameDecision } from './frame-nav';
 import { guardPages } from './page-guard';
+import { watchEditor, type Log } from './editor-watch';
+import { Retry, retries } from './retries';
 import { Channel, TabStatus, type TabInfo, type ViewInfo } from './types';
 
 export const CHROME_HEIGHT = TAB_BAR_HEIGHT;
@@ -18,13 +20,22 @@ const VIEW_PRELOAD = join(__dirname, 'view-preload.cjs');
 const OPAQUE_BACKGROUND = '#0e0e0e';
 const PAINT_TIMEOUT_MS = 250;
 const AFTER_TWO_FRAMES = 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))';
+const HOST_STOPPED = 'Feega stopped. Starting it again';
+const HOST_KEEPS_STOPPING = 'Feega keeps stopping on this project. Your saved edits are in your files. Retry, or see why in the log.';
+const EDITOR_CRASHED = 'The editor keeps closing by itself. Your saved edits are in your files. Retry to open it again.';
+const HANDOVER_MS = 20_000;
+const HANDED_OVER = `new Promise((done) => {
+  window.dispatchEvent(new Event('online'));
+  const look = () => (document.body?.getAttribute('data-host') === 'open' ? done() : setTimeout(look, 100));
+  look();
+})`;
 const NO_APP = 'no web app (package.json) found in this folder';
 
 type Tab = { info: TabInfo; view: WebContentsView; stop: () => Promise<void>; origins: Origins | null };
 
 const NAVIGATIONS = new Set(['mainFrame', 'subFrame']);
 
-export type HostConfig = { options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void };
+export type HostConfig = { options: () => CliOptions; opened: (dirs: string[], active: string | null) => void; closed: (id: string) => void; reloadWanted: (signal: AbortSignal) => Promise<boolean>; log: Log };
 
 export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFile, config: HostConfig) {
   const tabs = new Map<string, Tab>();
@@ -51,6 +62,10 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     }
     const twoFrames = contents.executeJavaScript(AFTER_TWO_FRAMES).catch(() => undefined);
     await Promise.race([twoFrames, new Promise((resolve) => setTimeout(resolve, PAINT_TIMEOUT_MS))]);
+  };
+
+  const handedOver = async (contents: WebContents) => {
+    await Promise.race([contents.executeJavaScript(HANDED_OVER).catch(() => undefined), new Promise((resolve) => setTimeout(resolve, HANDOVER_MS))]);
   };
 
   const patch = (id: string, change: Partial<TabInfo>) => {
@@ -111,6 +126,62 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     await tab.stop();
   };
 
+  const run = async (id: string, root: string, view: WebContentsView, retry = retries()) => {
+    const known = tabs.get(id)?.info.url;
+    const options = config.options();
+    const cli = await startCli(root, pids, known ? { ...options, editorPort: Number(new URL(known).port) } : options, {
+      onLine: (line) => patch(id, { message: line.replace(/^feega:\s*/, ''), log: [...(tabs.get(id)?.info.log ?? []), line].slice(-MAX_LOG_LINES) }),
+      onPreview: (app, preview) => {
+        const tab = tabs.get(id);
+        if (tab) {
+          tab.origins = { app: new URL(app), preview: new URL(preview).origin };
+        }
+      },
+      onUrl: async (url) => {
+        if (url === known) {
+          await handedOver(view.webContents);
+        }
+        patch(id, { status: TabStatus.Ready, url });
+        void view.webContents.loadURL(url);
+      },
+      onFocus: () => {
+        if (window.isDestroyed()) {
+          return;
+        }
+        window.show();
+        window.focus();
+      },
+      onHealth: ({ event, data }) => config.log(event, data),
+      onExit: (tail, how) => {
+        const info = tabs.get(id)?.info;
+        if (!info) {
+          return;
+        }
+        config.log('host-exit', { status: info.status, ...how });
+        if (info.status !== TabStatus.Ready) {
+          patch(id, { status: TabStatus.Failed, message: tail || 'process exited' });
+          return;
+        }
+        if (retry() === Retry.GiveUp) {
+          patch(id, { status: TabStatus.Failed, message: HOST_KEEPS_STOPPING });
+          return;
+        }
+        patch(id, { status: TabStatus.Starting, message: HOST_STOPPED });
+        void run(id, root, view, retry);
+      }
+    }).catch((error: Error) => {
+      patch(id, { status: TabStatus.Failed, message: error.message });
+      return null;
+    });
+
+    const tab = tabs.get(id);
+    if (tab && cli) {
+      tab.stop = cli.stop;
+      return;
+    }
+    await cli?.stop();
+  };
+
   const open = async (dir: string) => {
     const plan = openStep([...tabs.values()].map((tab) => tab.info), dir);
     if (plan.step === OpenStep.Focus) {
@@ -148,6 +219,18 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
       }
       void parent.executeJavaScript(`document.querySelector('iframe[data-testid="app-frame"]')?.setAttribute('src', ${JSON.stringify(next)})`);
     });
+    watchEditor({
+      contents: view.webContents,
+      reload: () => {
+        const url = tabs.get(id)?.info.url;
+        if (url) {
+          void view.webContents.loadURL(url);
+        }
+      },
+      gaveUp: () => patch(id, { status: TabStatus.Failed, message: EDITOR_CRASHED }),
+      reloadWanted: config.reloadWanted,
+      log: config.log
+    });
     const info: TabInfo = { id, dir, name: basename(dir), status: TabStatus.Starting, message: 'looking for the app', log: [], url: '', views: [], view: ViewKind.Editor };
     tabs.set(id, { info, view, stop: async () => undefined, origins: null });
     window.contentView.addChildView(view);
@@ -166,41 +249,7 @@ export function tabHost(window: BrowserWindow, changed: () => void, pids: PidFil
     }
     patch(id, { status: TabStatus.Starting, name: basename(root), message: 'starting dev server' });
 
-    const cli = await startCli(root, pids, config.options(), {
-      onLine: (line) => patch(id, { message: line.replace(/^feega:\s*/, ''), log: [...(tabs.get(id)?.info.log ?? []), line].slice(-MAX_LOG_LINES) }),
-      onPreview: (app, preview) => {
-        const tab = tabs.get(id);
-        if (tab) {
-          tab.origins = { app: new URL(app), preview: new URL(preview).origin };
-        }
-      },
-      onUrl: (url) => {
-        patch(id, { status: TabStatus.Ready, url });
-        void view.webContents.loadURL(url);
-      },
-      onFocus: () => {
-        if (window.isDestroyed()) {
-          return;
-        }
-        window.show();
-        window.focus();
-      },
-      onExit: (tail) => {
-        if (tabs.get(id)?.info.status === TabStatus.Starting) {
-          patch(id, { status: TabStatus.Failed, message: tail || 'process exited' });
-        }
-      }
-    }).catch((error: Error) => {
-      patch(id, { status: TabStatus.Failed, message: error.message });
-      return null;
-    });
-
-    const tab = tabs.get(id);
-    if (tab && cli) {
-      tab.stop = cli.stop;
-      return;
-    }
-    await cli?.stop();
+    await run(id, root, view);
   };
 
   const activate = (id: string | null) => {

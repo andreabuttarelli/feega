@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Centre, DEFAULT_EDITOR_MODE, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch, tipOf } from './editor-mode';
+import { Centre, DEFAULT_EDITOR_MODE, boardUpAt, showsBoard, EDITOR_OF, EditorMode, LeftPanel, MODES, RailIcon, RightPanel, SWITCH_LABEL, SWITCH_SHOWN, SwitchMode, TopBar, ViewRole, editorModeOf, landingOfPick, modeAfterView, switchOf, tabsOfSwitch, tipOf } from './editor-mode';
 import { ViewKind } from './views';
 import { Tab } from './tabs';
 
@@ -133,5 +133,27 @@ describe('picking a mode before the routes are listed', () => {
   it('shows the Flows map with no page focused', () => {
     expect(landingOfPick(SwitchMode.Flows, '/about', '/')).toBeNull();
     expect(landingOfPick(SwitchMode.Data, null, '/')).toBeNull();
+  });
+});
+
+describe('what the main area shows at each place', () => {
+  it.each(Object.values(EditorMode))('shows a board in %s only in Flows', (mode) => {
+    expect(showsBoard(mode)).toBe(mode === EditorMode.Flows);
+  });
+
+  it.each(Object.values(EditorMode))('shows no board in %s when none is open', (mode) => {
+    expect(boardUpAt(mode, null)).toBe(false);
+  });
+
+  it.each(Object.values(EditorMode).flatMap((from) => [null, '/pricing'].map((page) => [from, page] as const)))('opens Flows, not the editor, when the app map is picked in %s with %s focused', (from, page) => {
+    const focused = landingOfPick(SwitchMode.Flows, page, '/');
+    const place = modeAfterView(MODES[SwitchMode.Flows].lands, from, focused !== null);
+
+    expect(place).toBe(EditorMode.Flows);
+    expect(boardUpAt(place, null)).toBe(false);
+  });
+
+  it.each(Object.values(EditorMode).flatMap((from) => Object.values(EditorMode).map((to) => [from, to] as const)))('from %s to %s a board open stays up only in Flows', (_from, to) => {
+    expect(boardUpAt(to, 'box')).toBe(to === EditorMode.Flows);
   });
 });

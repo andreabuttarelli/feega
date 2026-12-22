@@ -17,7 +17,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   import { CollectionKind, DataSection } from '../../../inspect/src/webview/cms';
   import type { FormItem } from '../../../inspect/src/webview/page-form';
   import { pageTitle } from '../../../inspect/src/webview/page-title';
-  import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, sectionsOf, setDraft, type Drafts } from './model';
+  import { changesOf, dotsOf, entriesOf, groupOf, isPending, itemsOf, publishedBy, rebased, remoteDrafts, savesOf, sectionsOf, setDraft, type Drafts } from './model';
   import { Decision, Layout, Phase, Preview, type Saved, type Scheduled, type SitePort, type ViewItem, type ViewRows } from './port';
 
   type PageState = { fields: Field[]; drafts: Drafts; preview: Preview; i18n: I18n | null; seo: Seo | null };
@@ -57,7 +57,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   let entryChanges = $state(0);
   const currentSet = $derived(sets.find((one) => one.id === openSet) ?? null);
   let root: HTMLElement;
-  const busy = new Set<string>();
+  const saves = savesOf();
 
   const page = $derived(states[here]);
   const fields = $derived(page?.fields ?? []);
@@ -108,7 +108,11 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
   }
 
   async function refresh() {
+    const mark = saves.mark();
     const [saved, listed] = await Promise.all([port.drafts(), port.schedules()]);
+    if (saves.busy() || saves.startedSince(mark)) {
+      return;
+    }
     remote = saved;
     scheduled = listed;
     notice = listed.find((one) => one.status === 'failed')?.error ?? '';
@@ -119,7 +123,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
         done.forEach((one) => port.rebase(one.id, one.text));
         sent = new Set([...sent, key]);
       }
-      const next = remoteDrafts(state.fields, state.drafts, saved.filter((draft) => draft.route === key), busy);
+      const next = remoteDrafts(state.fields, state.drafts, saved.filter((draft) => draft.route === key), saves.ids());
       if (key === here) {
         show(state.fields, state.drafts, next);
       }
@@ -138,7 +142,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
 
   async function keep(routeKey: string, touched: Field[], after: Drafts) {
     const ids = touched.map((field) => field.id);
-    ids.forEach((id) => busy.add(id));
+    saves.start(ids);
     const originals = [...new Set(touched.map((field) => field.text))];
     for (const original of originals) {
       const field = touched.find((candidate) => candidate.text === original)!;
@@ -147,7 +151,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
         message = done.error;
       }
     }
-    ids.forEach((id) => busy.delete(id));
+    saves.done(ids);
     await refresh();
   }
 
@@ -171,6 +175,7 @@ import { isSeoOriginal, seoChangesOf } from '@feega/site-text/seo/drafts';
     if (!('route' in sibling)) {
       return;
     }
+    saves.start([]);
     const done = await port.saveDraft(sibling.route, sibling.text, value);
     message = done.ok ? '' : done.error;
     await refresh();

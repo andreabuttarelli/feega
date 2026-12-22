@@ -76,9 +76,10 @@ async function draw(frame: HTMLIFrameElement, job: SnapJob, ready: Promise<boole
     await pause(DRESS_SETTLE_MS);
   }
   await calm.rest();
+  await calm.rest();
   const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
   const browserPicture = Boolean(native) && !job.state;
-  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, bare: browserPicture });
+  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, ...(browserPicture ? { bare: true } : {}) });
   if ('reason' in shot) {
     console.warn(`[feega] Pages canvas: could not capture ${job.target}: ${shot.reason}`);
     return null;
@@ -141,9 +142,10 @@ export function capturer(base: string, appearance: Appearance = () => [], native
 }
 
 export async function liveSnap(frame: HTMLIFrameElement, job: SnapJob, appearance: Appearance = () => [], native?: NativeSnap): Promise<Snap | null> {
+  await calm.rest();
   const ask = { scale: scaleOf(job.device.w), maxHeight: MAX_SNAP_HEIGHT };
   const browserPicture = Boolean(native) && !job.state;
-  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, bare: browserPicture });
+  const shot = await fullShotOf(frame, { ...ask, sources: job.sources, paths: job.paths, ...(browserPicture ? { bare: true } : {}) });
   if ('reason' in shot) {
     return null;
   }

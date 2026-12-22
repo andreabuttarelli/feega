@@ -133,3 +133,27 @@ describe('EntryEditor list of objects', () => {
     expect(rows()).toHaveLength(2);
   });
 });
+
+describe('EntryEditor failed save', () => {
+  it('keeps what was typed, says it is not saved and tries again', async () => {
+    const writes: string[] = [];
+    let failures = 1;
+    const port = { ...portWith(async () => POST), save: async (_: string, text: string) => (failures-- > 0 ? { ok: false as const, error: 'Disk is busy' } : (writes.push(text), { ok: true as const })) };
+    open(port);
+    await settle();
+
+    const input = document.querySelector<HTMLInputElement>('[data-key=title] input')!;
+    input.value = 'Typed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+
+    expect(document.querySelector('[data-testid=entry-status]')!.textContent).toBe('Not saved');
+    expect(document.querySelector<HTMLInputElement>('[data-key=title] input')!.value).toBe('Typed');
+
+    await new Promise((resolve) => setTimeout(resolve, 3500));
+
+    expect(writes.at(-1)).toContain('Typed');
+    expect(document.querySelector('[data-testid=entry-status]')!.textContent).toBe('Saved');
+  });
+});

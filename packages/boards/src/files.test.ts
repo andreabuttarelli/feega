@@ -117,6 +117,21 @@ describe('boards on disk', () => {
     expect(readFileSync(join(root, done.file!), 'utf8')).toBe('png');
   });
 
+  it('copies an export to Downloads without replacing a file already there', async () => {
+    const downloads = join(root, 'Downloads');
+    vi.stubEnv('FEEGA_DOWNLOADS', downloads);
+    const board = await created();
+    await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div />', id: 'poster' } });
+    const png = Buffer.from('png').toString('base64');
+    const first = await ok({ op: 'export', board: board.id, id: 'poster', scale: 1, png, downloads: true });
+    const second = await ok({ op: 'export', board: board.id, id: 'poster', scale: 1, png, downloads: true });
+    vi.unstubAllEnvs();
+
+    expect(first.saved).toBe(join(downloads, 'poster@1x.png'));
+    expect(second.saved).toBe(join(downloads, 'poster@1x-2.png'));
+    expect(readFileSync(first.saved!, 'utf8')).toBe('png');
+  });
+
   it('reads the element tree of a frame from its file', async () => {
     const board = await created();
     await ok({ op: 'add', board: board.id, item: { kind: ItemKind.Frame, content: 'export default () => <div><h1>Hi</h1></div>', id: 'poster' } });

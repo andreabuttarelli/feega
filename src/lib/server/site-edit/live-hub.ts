@@ -3,9 +3,8 @@ import { githubApp } from '$lib/server/cloud-vm/config';
 import { keepRenewed } from '$lib/server/github-account/account';
 import { teamGrantOf } from '$lib/server/github-account/team-grant';
 import { liveTeamDeps } from '$lib/server/github-account/team-live';
-import type { SiteHub } from './repo-port';
 
-export async function hubForOrg(orgId: string): Promise<SiteHub | null> {
+export async function hubForOrg(orgId: string) {
   const app = githubApp();
   const team = liveTeamDeps();
   const held = app ? await teamGrantOf(team, orgId) : null;

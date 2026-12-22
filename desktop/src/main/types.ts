@@ -91,6 +91,8 @@ export enum Channel {
   Report = 'report',
   CapturePage = 'capture-page',
   CapturePageSnap = 'capture-page-snap',
+  SavePng = 'save-png',
+  RevealFile = 'reveal-file',
   OpenChat = 'open-chat',
   FinishOnboarding = 'finish-onboarding',
   ReplayOnboarding = 'replay-onboarding',
