@@ -60,7 +60,7 @@ const FAIL_LINES = 12;
 const SHOT_NAME_LENGTH = 60;
 const ARTIFACTS = process.env.FEEGA_E2E_ARTIFACTS;
 const OUTLINES = { hover: '[data-testid=pages-canvas] .pick.aimed', picked: '[data-testid=pick-outline]' };
-const ROOM_FOR_LAYERS_AND_CHAT = { width: 2200, height: 950 };
+const ROOM_FOR_LAYERS_AND_CHAT = { width: 1900, height: 950 };
 const printed = [];
 
 const git = (...args) => execFileSync('git', ['-C', APP, ...args], { encoding: 'utf8' });
