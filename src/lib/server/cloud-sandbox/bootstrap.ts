@@ -77,7 +77,7 @@ export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir
 
 export type Failure = { stage: string; reason: string };
 
-export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[] };
+export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string; project: string };
 
@@ -260,6 +260,10 @@ const APP_PROBE = 'app_state';
 const DOWN_PREFIX = 'down:';
 const APPS_PREFIX = 'apps:';
 const ENV_PREFIX = 'env:';
+const NAMED_PREFIX = 'named:';
+const OUTPUT_PREFIX = 'output:';
+const OUTPUT_CHARS = 300;
+const MISSING_WORDS = 'undefined|not configured|not set|missing|required|non configurata';
 const STARTING = 'starting';
 const APP_STARTED = 'feega: started the dev server|feega: attached to a dev server';
 const NO_APP_REASON = 'The app did not start';
@@ -271,20 +275,30 @@ export function appProbe(): string {
   return [
     `${APP_PROBE}() {`,
     `  if ! grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
+    `  local names=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null)`,
+    `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
+    `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
+    `  local env=$(echo "$named,$others" | sed 's/^,//; s/,$//; s/,,/,/')`,
+    `  local out=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -iE '${MISSING_WORDS}' | tail -n 3 | tr '\\n' ' ' | tr -d '\\r' | cut -c1-${OUTPUT_CHARS})`,
     `  local line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
     '  if [ -n "$line" ]; then',
     "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)",
     '    if [ -n "$port" ] && ! (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null; then',
     `      echo "${DOWN_PREFIX}${NOT_ANSWERING}"; return`,
     '    fi',
-    '    echo up; return',
+    '    echo up',
+    `    if [ -n "$env" ]; then echo "${ENV_PREFIX}$env"; fi`,
+    `    if [ -n "$named" ]; then echo "${NAMED_PREFIX}$named"; fi`,
+    `    if [ -n "$out" ]; then echo "${OUTPUT_PREFIX}$out"; fi`,
+    '    return',
     '  fi',
     `  local why=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
-    `  local env=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null | tr '\\n' ',' | sed 's/,$//')`,
     `  local apps=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -F '${APPS_LINE}' | tail -n 1 | sed 's/^${APPS_LINE} *//' | tr -d '\\r')`,
     `  echo "${DOWN_PREFIX}\${why:-${NO_APP_REASON}}"`,
     `  if [ -n "$apps" ]; then echo "${APPS_PREFIX}$apps"; fi`,
     `  if [ -n "$env" ]; then echo "${ENV_PREFIX}$env"; fi`,
+    `  if [ -n "$named" ]; then echo "${NAMED_PREFIX}$named"; fi`,
+    `  if [ -n "$out" ]; then echo "${OUTPUT_PREFIX}$out"; fi`,
     '}',
     APP_PROBE
   ].join('\n');
@@ -296,16 +310,21 @@ function readyStage(): string {
 
 export function appOf(output: string): AppStatus | null {
   const [first, ...rest] = output.trim().split('\n');
-  if (first === 'up' || first === STARTING) {
-    return { state: first, reason: null, apps: [], env: [] };
+  const valueOf = (prefix: string) => rest.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? '';
+  const listOf = (prefix: string) => valueOf(prefix).split(',').filter(Boolean);
+  const keys = () => ({ env: listOf(ENV_PREFIX), named: listOf(NAMED_PREFIX), output: valueOf(OUTPUT_PREFIX) });
+
+  if (first === 'up') {
+    return { state: first, reason: null, apps: [], ...keys() };
+  }
+  if (first === STARTING) {
+    return { state: first, reason: null, apps: [], env: [], named: [], output: '' };
   }
   if (!first.startsWith(DOWN_PREFIX)) {
     return null;
   }
 
-  const valueOf = (prefix: string) => rest.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? '';
-
-  return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), env: valueOf(ENV_PREFIX).split(',').filter(Boolean) };
+  return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
 export function changesProbe(): string {
