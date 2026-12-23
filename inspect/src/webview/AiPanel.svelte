@@ -18,6 +18,10 @@
   import RailTip from './RailTip.svelte';
   import SideCard from './SideCard.svelte';
   import MicButton from './MicButton.svelte';
+  import FeegoMark from './FeegoMark.svelte';
+  import { Life } from './glance';
+  import { GateAction, HELP_URL, Where, phoneGate } from './phone-gate';
+  import { PHONE_ALLOW, PHONE_ASK_LINE, PHONE_DENY, PHONE_ERROR_LINE, PHONE_PLACEHOLDER, PHONE_RETRY, PHONE_SEE_CHANGE, PHONE_SEE_IT, PHONE_UNDO, phoneAsks, phoneCanSee, phoneChangeLine, phoneChipLabel, phonePermissionLine } from './phone-chat';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import History from '@lucide/svelte/icons/history';
@@ -85,7 +89,7 @@
   import { markdownParts, messageArtifacts } from './ai-markdown';
   import { ConfigCategory, ToolStatus, type Picture } from '../host/ai/agent-session';
 
-  type Props = { offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
+  type Props = { where?: Where; onedit?: () => void; phone?: boolean; onsee?: (paths: string[]) => void; offer?: Offer | null; opening?: Snippet<[string | null]>; greeting?: boolean; role?: string; extra?: Snippet; slug?: string | null; panel?: Snippet; panelOpen?: boolean; title?: string; seed?: string; historyOpen?: boolean; onprovider?: (id: string) => void; onpanelclose?: () => void; onclearcontext?: (reason: ContextClearReason) => void; store?: ChatState; actions?: Snippet; leading?: Snippet; agentMenu?: Snippet<[() => void]>; onconnect?: () => void; context: string | null; focusTick?: number; tohost: (message: HostMessage) => void; capture: () => Promise<string | null>; taking?: boolean };
 
   const COMPOSER_MAX_PX = 160;
   const INSTALL_HINTS = 2;
@@ -100,9 +104,10 @@
   const HEADER_CHEVRON_PX = 10;
   const CLAIMS = new Set<ToHost>([ToHost.AiStart, ToHost.AiOpen, ToHost.ImportSession, ToHost.ImportText]);
 
-  let { offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
+  let { where = Where.Computer, onedit = () => undefined, phone = false, onsee = () => undefined, offer = null, opening, greeting = false, role, extra, slug, panel, panelOpen = false, title, seed, historyOpen: chatsOpen = $bindable(false), onprovider, onpanelclose = () => undefined, onclearcontext = () => undefined, store = ai, actions, leading, agentMenu, context, focusTick = 0, tohost: host, capture, onconnect = () => undefined, taking = true }: Props = $props();
 
   let text = $state('');
+  let more = $state(false);
   let dropped = $state<string | null>(null);
   let pictures = $state<Picture[]>([]);
   let files = $state<Attached[]>([]);
@@ -224,6 +229,12 @@
   const outOfCredits = $derived(feegaCredits?.level === CreditsLevel.Out && ai.credits !== null);
   const block = $derived(shownBlock(attempted || outOfCredits ? sendBlock({ agent: store.agent, detected: available.length, state: store.state, credits: ai.credits }) : null, feegaCredits?.notice));
   const openOffer = (url: string) => tohost({ kind: ToHost.External, url });
+  const gate = $derived(phone && ai.agents.length > 0 ? phoneGate({ where, noAgent: available.length === 0, outOfCredits }) : null);
+  const GATE_ACTIONS: Record<GateAction, () => void> = {
+    [GateAction.Help]: () => openOffer(HELP_URL),
+    [GateAction.Edit]: () => onedit(),
+    [GateAction.Credits]: () => openOffer(offers[0]?.url ?? ai.credits?.buyUrl ?? '')
+  };
   const offers = $derived(creditsOffersOf(ai.credits));
   const installHints = $derived(byPreference(missing).slice(0, INSTALL_HINTS));
   const mark = $derived(current ? markOf(current.id, current.label) : null);
@@ -597,8 +608,12 @@
 {#snippet chipBody(view: NonNullable<typeof chip>)}
   {@const Icon = CHIP_ICONS[view.icon]}
   <Icon size={12} />
-  <span class="chip-name">{view.name}</span>
-  {#if view.place}<span class="chip-place">{view.place}</span>{/if}
+  {#if phone}
+    <span class="chip-name">{phoneChipLabel(view)}</span>
+  {:else}
+    <span class="chip-name">{view.name}</span>
+    {#if view.place}<span class="chip-place">{view.place}</span>{/if}
+  {/if}
 {/snippet}
 
 {#snippet diffs(list: { path: string; before: string | null; after: string }[])}
@@ -645,6 +660,7 @@
 
 <div class="ai" data-testid="ai-panel" data-under-header={underHeader || undefined} use:wheelToChat>
   <Tooltip.Provider delayDuration={250}>
+  {#if !phone}
   <header>
     <div class="head-start">
     <RailTip label="History" side="bottom"><button type="button" class="agent-trigger float history" class:on={chatsOpen} aria-label="History" aria-pressed={chatsOpen} data-testid="ai-history" onclick={() => (chatsOpen = !chatsOpen)}><History size={14} /></button></RailTip>
@@ -672,6 +688,15 @@
     {@render actions?.()}
     </div>
   </header>
+  {/if}
+  {#if gate}
+    <div class="gate" data-testid="phone-gate">
+      <FeegoMark size={132} life={Life.Alive} />
+      <h2>{gate.title}</h2>
+      <p>{gate.line}</p>
+      <button type="button" class="gate-button" data-testid="phone-gate-button" onclick={GATE_ACTIONS[gate.button.action]}>{gate.button.label}</button>
+    </div>
+  {/if}
   {#if rulesOff(store.mode)}<div class="rules-off" role="status" data-testid="ai-rules-off">{RULES_OFF_NOTICE}</div>{/if}
 
   {#if panelOpen && panel}
@@ -682,7 +707,7 @@
   {/if}
   {@render extra?.()}
   <SkillProposals skills={ai.skills} ondecide={(name, decision) => tohost({ kind: ToHost.SkillDecide, name, decision })} />
-  <div class="thread" data-testid="ai-thread" data-chat-scroller onscroll={(e) => (underHeader = e.currentTarget.scrollTop > 0)} use:followBottom use:scrollbarWidth>
+  <div class="thread" class:gated={gate} inert={gate ? true : undefined} data-testid="ai-thread" data-chat-scroller onscroll={(e) => (underHeader = e.currentTarget.scrollTop > 0)} use:followBottom use:scrollbarWidth>
     {#if greeting}
     {:else if !current}
       <div class="empty" data-testid="ai-no-agent">
@@ -696,10 +721,20 @@
       </div>
     {:else if !store.items.length}
       <div class="empty" data-testid="ai-empty">
+        {#if phone}
+          <div class="empty-core">
+            <FeegoMark size={96} life={Life.Alive} />
+            <p>{PHONE_ASK_LINE}</p>
+          </div>
+          {#if ready}
+            <div class="suggestions chips">{#each phoneAsks(chip) as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
+          {/if}
+        {:else}
         {#if current}<span class="empty-mark">{@render glyph(current.id, current.label, 20)}</span>{/if}
         <p>{offer?.line ?? emptyLineOf(askedName, chip ? context : null)}</p>
         {#if ready}
           <div class="suggestions">{#each offer?.asks ?? SUGGESTIONS as suggestion (suggestion)}<button type="button" class="suggestion" data-testid="ai-suggestion" onclick={() => suggest(suggestion)}>{suggestion}</button>{/each}</div>
+        {/if}
         {/if}
       </div>
     {/if}
@@ -755,22 +790,35 @@
         {#if rules.plans}<ul class="plan">{#each item.entries as entry, e (e)}<li data-status={entry.status}>{entry.content}</li>{/each}</ul>{/if}
       {:else if item.kind === ItemKind.Permission}
         <div class="permission" data-testid="ai-permission">
+          {#if phone}
+            <div class="permission-head"><span>{phonePermissionLine(item.tool.diffs)}</span></div>
+            {#if item.tool.diffs.length}<details class="see-change"><summary>{PHONE_SEE_CHANGE}</summary>{@render diffs(item.tool.diffs)}</details>{/if}
+          {:else}
           <div class="permission-head"><ShieldQuestion size={14} /><span>{cardTitleOf(item.tool.title, askedName ?? 'The agent')}</span></div>
           {@render diffs(item.tool.diffs)}
-          <div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{option.name}</button>{/each}</div>
+          {/if}
+          <div class="choices">{#each [...item.options].sort((a, b) => Number(a.allows) - Number(b.allows)) as option (option.id)}<button type="button" class:allow={option.allows} data-testid="ai-option" onclick={() => answer(item.id, option.id, option.name)}>{phone ? (option.allows ? PHONE_ALLOW : PHONE_DENY) : option.name}</button>{/each}</div>
         </div>
       {:else if item.kind === ItemKind.Error}
-        <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{item.text}</span></p>
-        {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>Retry</button>{/if}
+        <p class="error {toneOf(item.text)}">{#if toneOf(item.text) === LineTone.Info}<Info size={14} />{/if}<span>{phone && toneOf(item.text) === LineTone.Failure ? PHONE_ERROR_LINE : item.text}</span></p>
+        {#if item === store.items.at(-1) && store.state === AiState.Ready && !setupAsked}<button type="button" class="retry" data-testid="ai-retry" onclick={retry}>{phone ? PHONE_RETRY : 'Retry'}</button>{/if}
       {:else}
         {#if item.text === STOPPED}{@render runStatus(item.text, false)}{:else}<p class="note">{item.text}</p>{/if}
       {/if}
       {@const changed = 'imported' in item ? undefined : changes.get(i)}
       {#if changed && !(busy && i === store.items.length - 1)}
+        {#if phone}
+          <div class="changed see">
+            <span data-testid="ai-changed">{phoneChangeLine(changed.map((one: { path: string }) => one.path))}</span>
+            {#if phoneCanSee(changed.map((one: { path: string }) => one.path))}<button type="button" class="see-it" data-testid="ai-see-it" onclick={() => onsee(changed.map((one: { path: string }) => one.path))}>{PHONE_SEE_IT}</button>{/if}
+            <button type="button" class="see-it undo" data-testid="ai-undo" onclick={() => tohost({ kind: ToHost.Undo })}>{PHONE_UNDO}</button>
+          </div>
+        {:else}
         <div class="changed">
           <button type="button" class="changed-chip" data-testid="ai-changed" aria-expanded={Boolean(changesOpen[i])} onclick={() => (changesOpen[i] = !changesOpen[i])}>Changed {changed.length} {changed.length === 1 ? 'file' : 'files'}<ChevronRight class="changed-caret" size={12} /></button>
           {#if changesOpen[i]}{@render diffs(changed)}{/if}
         </div>
+        {/if}
       {/if}
     {/each}
     {#each runsHere as run (run.id)}
@@ -798,7 +846,7 @@
     {/each}
   </div>
 
-  <div class="dock">
+  <div class="dock" inert={gate ? true : undefined} class:gated={gate}>
   <RunBanner {run} entered={ai.entered} onaction={bannerAct} />
   <BackgroundIndicator placement={Placement.Chat} />
   {#if upgradeLine}
@@ -864,8 +912,10 @@
         {/if}
       </div>
     {/if}
-    <textarea rows="1" placeholder={placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = true)}></textarea>
-    <div class="send">
+    {#snippet field()}
+    <textarea rows="1" placeholder={phone ? PHONE_PLACEHOLDER : placeholderOf(askedName, chip ? context : null)} aria-label="Message" data-testid="ai-input" bind:this={input} bind:value={text} onkeydown={onkey} {onpaste} onfocus={() => (attempted = true)}></textarea>
+    {/snippet}
+    {#snippet toolRow()}
       <div class="tools">
         <Popover.Root open={plus} onOpenChange={(open) => ((plus = open), (plusSheet = Sheet.Root))}>
           <Popover.Trigger class="round" data-testid="ai-plus" aria-label="Add context"><Plus size={14} /></Popover.Trigger>
@@ -1026,16 +1076,33 @@
           </Popover.Root>
         {/if}
       </div>
-      <div class="end">
-        <MicButton bind:text {tohost} />
+    {/snippet}
+    {#snippet submit()}
         {#if busy}
           <button type="button" class="round" aria-label="Stop" data-testid="ai-cancel" onclick={() => tohost({ kind: ToHost.AiCancel })}><Square size={10} fill="currentColor" /></button>
         {/if}
         {#if !busy || text.trim()}
           <button type="button" class="round primary" aria-label={busy ? 'Queue message' : 'Send'} data-testid="ai-send" disabled={!text.trim()} onclick={send}><ArrowUp size={14} /></button>
         {/if}
+    {/snippet}
+    {#if phone}
+      <div class="phone-row" data-testid="phone-composer" data-state={store.state}>
+        <span class="face"><FeegoMark size={44} /></span>
+        {@render field()}
+        <button type="button" class="round more" class:on={more} aria-label="More" aria-expanded={more} data-testid="ai-more" onclick={() => (more = !more)}><Plus size={18} /></button>
+        {@render submit()}
+      </div>
+      {#if more}<div class="phone-more" data-testid="ai-more-tray">{@render toolRow()}<MicButton bind:text {tohost} /></div>{/if}
+    {:else}
+    {@render field()}
+    <div class="send">
+      {@render toolRow()}
+      <div class="end">
+        <MicButton bind:text {tohost} />
+        {@render submit()}
       </div>
     </div>
+    {/if}
   </div>
   </div>
   <ChatFooter {place} branch={placeBranch} enterable={run !== null} worktree={worktreeOf(run)} onstop={() => run && host({ kind: ToHost.AgentRunReject, id: run.id })} model={model ? valueName(model) : null} usage={store.usage} onenter={() => run && host({ kind: ToHost.AgentRunEnter, id: run.id })} />

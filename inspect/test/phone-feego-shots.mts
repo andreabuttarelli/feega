@@ -13,7 +13,7 @@ const KEYBOARD_PX = 336;
 const SHEET_WAIT_MS = 10_000;
 const TURN_MS = 30_000;
 const PULL_PX = 160;
-const MIN_SHEET_TOP_PX = 200;
+const STRIP_MAX_PX = 200;
 const INPUT_FONT_PX = 16;
 
 let fakeArgs = [FAKE];
@@ -47,11 +47,11 @@ const pullDown = async (from: { x: number; y: number }, dy: number) => {
 
 const opened = async () => {
   await sheet.waitFor({ state: 'visible', timeout: SHEET_WAIT_MS });
-  await page.waitForFunction(() => document.querySelector('[data-testid="phone-feego-sheet"]')!.getBoundingClientRect().top < window.innerHeight - 100, undefined, { timeout: SHEET_WAIT_MS });
+  await page.waitForFunction(() => document.querySelector('[data-testid="phone-feego-sheet"]')!.getBoundingClientRect().top <= 1, undefined, { timeout: SHEET_WAIT_MS });
   await page.waitForTimeout(400);
 };
 
-const ready = () => page.locator('[data-testid="ai-state"][aria-label="Ready"]').waitFor({ timeout: TURN_MS });
+const ready = () => page.locator('[data-testid="phone-composer"][data-state="ready"]').waitFor({ timeout: TURN_MS });
 
 const ask = async (text: string) => {
   await input.fill(text);
@@ -72,26 +72,34 @@ await tap(page.locator('[data-testid="phone-feego"]'));
 await opened();
 await ready();
 assert.equal(await page.locator('[data-testid="chat-window"]').count(), 0, 'the desktop floating window is not used');
-const frameBox = await box(page.locator('[data-testid="app-frame"]'));
-const lowTop = (await box(sheet)).y;
-assert.ok(lowTop >= MIN_SHEET_TOP_PX, `the page stays visible above the low sheet (sheet top ${lowTop})`);
-assert.ok(frameBox.y + frameBox.height > lowTop, 'the page is behind the sheet');
+const full = await box(sheet);
+assert.equal(Math.round(full.y), 0, 'the chat opens over the top bar');
+assert.equal(Math.round(full.height), screen.height, 'the chat opens at full height');
+const body = await sheet.innerText();
+assert.ok(!/tell us about you/i.test(body), 'the profile questions never show in the phone chat');
 assert.ok(await page.locator('[data-testid="ai-empty"]').count(), 'the empty state shows');
-assert.ok((await page.locator('[data-testid="ai-suggestion"]').count()) >= 2, 'there are things to try');
-await shot('f1-empty');
+assert.ok(body.includes('what do you want to change?'), 'the empty state asks one plain question');
+assert.ok(body.includes('make the button easier to notice'), 'there are things to try in plain words');
+assert.equal(await page.locator('[data-testid="ai-model-chip"]:visible, [data-testid="ai-agent"]:visible').count(), 0, 'no agent or model button in view');
+await shot('f1-open');
 
-for (const id of ['feego-close', 'feego-height', 'ai-history', 'ai-send', 'ai-plus']) {
+for (const id of ['feego-close', 'ai-history', 'ai-send', 'ai-more']) {
   const target = await box(page.locator(`[data-testid="${id}"]`).first());
   assert.ok(target.width >= TARGET_PX - 1 && target.height >= TARGET_PX - 1, `${id} is a ${TARGET_PX} px target, got ${target.width}x${target.height}`);
 }
 assert.equal(await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), INPUT_FONT_PX, 'the input is 16 px so iOS does not zoom');
 
+await tap(page.locator('[data-testid="ai-more"]'));
+assert.ok(await page.locator('[data-testid="ai-more-tray"]').isVisible(), 'the plus opens the tools');
+await shot('f1b-tools');
+await tap(page.locator('[data-testid="ai-more"]'));
+
 await tap(input);
 await page.setViewportSize({ width: screen.width, height: screen.height - KEYBOARD_PX });
 await page.waitForTimeout(600);
-const typing = await box(page.locator('[data-testid="phone-feego-sheet"]'));
-assert.ok(typing.y + typing.height <= screen.height - KEYBOARD_PX + 1, 'the sheet sits above the keyboard');
-const composer = await box(page.locator('[role="group"][aria-label="Message composer"]'));
+const typing = await box(sheet);
+assert.ok(typing.y + typing.height <= screen.height - KEYBOARD_PX + 1, 'the chat sits above the keyboard');
+const composer = await box(page.locator('[data-testid="phone-composer"]'));
 assert.ok(composer.y + composer.height <= screen.height - KEYBOARD_PX + 1, 'the composer is above the keyboard');
 await input.fill('Make the headline shorter and keep it friendly, then check the pricing page too');
 await shot('f2-writing');
@@ -107,47 +115,67 @@ await ready();
 await noSideways('long answer');
 await shot('f4-long-answer');
 
-await tap(page.locator('[data-testid="feego-height"]'));
-await page.waitForTimeout(600);
-const tall = await box(sheet);
-assert.ok(tall.height > (await box(page.locator('[data-testid="phone-top"]'))).height + 400, 'tall is much taller than low');
-await shot('f5-tall');
-await tap(page.locator('[data-testid="feego-height"]'));
-await page.waitForTimeout(600);
-
 await ask('write src/lib/note.txt');
-const allow = page.locator('[data-testid="ai-option"]', { hasText: 'Allow' });
+const allow = page.locator('[data-testid="ai-option"]', { hasText: 'allow' });
 await allow.waitFor({ timeout: TURN_MS });
+assert.ok((await page.locator('[data-testid="ai-permission"]').innerText()).includes('Feego wants to change note'), 'the permission says what Feego wants to change');
+assert.ok(await page.locator('[data-testid="ai-option"]', { hasText: 'not now' }).count(), 'the other choice is not now');
 const allowBox = await box(allow);
 assert.ok(allowBox.height >= TARGET_PX - 1, `the permission button is a ${TARGET_PX} px target, got ${allowBox.height}`);
 await noSideways('permission');
-await shot('f6-permission');
+await shot('f5-permission');
 await tap(allow);
-await page.locator('[data-testid="ai-changed"]').waitFor({ timeout: TURN_MS });
+await page.locator('[data-testid="ai-changed"]').last().waitFor({ timeout: TURN_MS });
 await ready();
+assert.equal(await page.locator('[data-testid="ai-changed"]').last().innerText(), '1 file changed', 'a file that is not a page is counted');
+assert.equal(await page.locator('[data-testid="ai-see-it"]').count(), 0, 'there is nothing to see for it');
+assert.ok(await page.locator('[data-testid="ai-undo"]').count(), 'the change can be undone');
 
+await ask('write src/routes/about/+page.svelte');
+await allow.last().waitFor({ timeout: TURN_MS });
+await tap(allow.last());
+const seeIt = page.locator('[data-testid="ai-see-it"]').last();
+await seeIt.waitFor({ timeout: TURN_MS });
+await ready();
+assert.equal(await page.locator('[data-testid="ai-changed"]').last().innerText(), 'about changed', 'the row names the page that changed');
+await shot('f6-answer-see-it');
+
+await tap(seeIt);
+await page.waitForTimeout(700);
+const strip = await box(sheet);
+assert.ok(strip.height <= STRIP_MAX_PX, `see it lowers the chat to a strip, got ${strip.height}`);
+assert.ok(strip.y + strip.height >= screen.height - 1, 'the strip sits at the bottom');
+const stripText = await sheet.innerText();
+assert.ok(stripText.includes('about changed') && stripText.includes('undo'), 'the strip shows the last line of Feego with undo');
+assert.ok(!stripText.includes('write src/routes'), 'the strip does not show the message of the person');
 await ask('edits src/routes/+page.svelte');
 await inPage().locator('h1').getByText('step 2').waitFor({ timeout: TURN_MS });
 await ready();
-await shot('f7-answer-with-change');
+const seen = await box(inPage().locator('h1').first());
+assert.ok(seen.y + seen.height < strip.y, 'the changed element is on the page above the strip');
+await shot('f7-strip-with-page');
+
+await tap(page.locator('[data-testid="feego-lift"]'));
+await page.waitForTimeout(600);
+assert.equal(Math.round((await box(sheet)).height), screen.height, 'a tap on the strip brings back full screen');
 
 await tap(page.locator('[data-testid="feego-close"]'));
 await page.waitForTimeout(500);
-assert.equal(await sheet.isVisible(), false, 'the x closes the sheet');
+assert.equal(await sheet.isVisible(), false, 'the arrow closes the chat');
 await tap(page.locator('[data-testid="phone-feego"]'));
 await opened();
-assert.ok((await page.locator('[data-testid="ai-changed"]').count()) > 0, 'the chat kept its messages after closing');
+assert.ok((await page.locator('[data-testid="ai-see-it"]').count()) > 0, 'the chat kept its messages after closing');
 
 await page.goBack();
 await page.waitForTimeout(500);
-assert.equal(await sheet.isVisible(), false, 'the back gesture closes the sheet');
+assert.equal(await sheet.isVisible(), false, 'the back gesture closes the chat');
 await tap(page.locator('[data-testid="phone-feego"]'));
 await opened();
 
 const grab = await box(page.locator('[data-testid="feego-grab"]'));
-await pullDown({ x: grab.x + grab.width / 2, y: grab.y + 10 }, PULL_PX);
+await pullDown({ x: grab.x + grab.width / 2, y: grab.y + 20 }, PULL_PX);
 await page.waitForTimeout(500);
-assert.equal(await sheet.isVisible(), false, 'a swipe down closes the sheet');
+assert.equal(await sheet.isVisible(), false, 'a swipe down from the top closes the chat');
 
 await tap(page.locator('[data-testid="phone-mode"]'));
 const title = inPage().locator('h1').first();
@@ -157,6 +185,7 @@ await page.waitForTimeout(1200);
 await tap(page.locator('[data-testid="phone-feego"]'));
 await opened();
 await page.locator('[data-testid="ai-chip"]').waitFor({ timeout: SHEET_WAIT_MS });
+assert.equal(await page.locator('[data-testid="ai-chip"]').innerText(), 'heading', 'the chip names the element in plain words');
 const chipRemove = await box(page.locator('[data-testid="ai-chip"] button'));
 const reach = TARGET_PX / 2 - 1;
 for (const [dx, dy] of [[reach, 0], [-reach, 0], [0, reach], [0, -reach]]) {
@@ -173,7 +202,9 @@ await tap(page.locator('[data-testid="ai-new-chat"]'));
 await page.waitForTimeout(800);
 await ready();
 await ask('hello');
-await page.locator('.error, [data-testid="ai-retry"]').first().waitFor({ timeout: TURN_MS });
+await page.getByText('Feego stopped before answering').waitFor({ timeout: TURN_MS });
+assert.ok(await page.getByRole('button', { name: 'try again' }).count(), 'the error offers try again');
+assert.ok(!/opencode|claude|codex/i.test(await sheet.innerText()), 'no agent names in the error');
 await noSideways('error');
 await shot('f9-error');
 

@@ -16,38 +16,46 @@ describe('keyboardOf', () => {
 });
 
 describe('sheetPx', () => {
-  it('low leaves the page visible above it', () => {
-    expect(sheetPx({ height: Height.Low, visual: 844, top: 52 })).toBe(560);
+  it('full takes the whole screen', () => {
+    expect(sheetPx({ height: Height.Full, visual: 844 })).toBe(844);
   });
 
-  it('tall fills what is below the top bar', () => {
-    expect(sheetPx({ height: Height.Tall, visual: 844, top: 52 })).toBe(792);
+  it('full stays above the keyboard', () => {
+    expect(sheetPx({ height: Height.Full, visual: 508 })).toBe(508);
   });
 
-  it('never goes above the keyboard', () => {
-    expect(sheetPx({ height: Height.Low, visual: 508, top: 52 })).toBe(456);
+  it('the strip is a short band at the bottom', () => {
+    expect(sheetPx({ height: Height.Strip, visual: 844 })).toBe(176);
+  });
+
+  it('the strip never outgrows what is visible', () => {
+    expect(sheetPx({ height: Height.Strip, visual: 120 })).toBe(120);
   });
 });
 
 describe('heightAfterPull', () => {
-  it('a long pull up from low makes it tall', () => {
-    expect(heightAfterPull(Height.Low, -120)).toBe(Pull.Tall);
+  it('a long pull down from full closes it', () => {
+    expect(heightAfterPull(Height.Full, 120)).toBe(Pull.Close);
   });
 
-  it('a long pull down from tall makes it low', () => {
-    expect(heightAfterPull(Height.Tall, 120)).toBe(Pull.Low);
+  it('a long pull down from the strip closes it', () => {
+    expect(heightAfterPull(Height.Strip, 120)).toBe(Pull.Close);
   });
 
-  it('a long pull down from low closes it', () => {
-    expect(heightAfterPull(Height.Low, 120)).toBe(Pull.Close);
+  it('a long pull up from the strip brings back full', () => {
+    expect(heightAfterPull(Height.Strip, -120)).toBe(Pull.Full);
+  });
+
+  it('a tap on the strip brings back full', () => {
+    expect(heightAfterPull(Height.Strip, 2)).toBe(Pull.Full);
+  });
+
+  it('a tap on full stays', () => {
+    expect(heightAfterPull(Height.Full, 2)).toBe(Pull.Stay);
   });
 
   it('a short pull stays where it is', () => {
-    expect(heightAfterPull(Height.Low, 30)).toBe(Pull.Stay);
-    expect(heightAfterPull(Height.Tall, -30)).toBe(Pull.Stay);
-  });
-
-  it('a pull up from tall stays tall', () => {
-    expect(heightAfterPull(Height.Tall, -200)).toBe(Pull.Stay);
+    expect(heightAfterPull(Height.Full, 30)).toBe(Pull.Stay);
+    expect(heightAfterPull(Height.Full, -30)).toBe(Pull.Stay);
   });
 });

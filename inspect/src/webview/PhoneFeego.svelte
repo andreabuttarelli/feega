@@ -1,7 +1,6 @@
 <script lang="ts">
-  import Maximize2 from '@lucide/svelte/icons/maximize-2';
-  import Minimize2 from '@lucide/svelte/icons/minimize-2';
-  import X from '@lucide/svelte/icons/x';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import History from '@lucide/svelte/icons/history';
   import { Tooltip } from 'bits-ui';
   import type { ComponentProps } from 'svelte';
   import type { AgentDef } from '../agents/agent-def';
@@ -11,24 +10,22 @@
   import type { ChatState } from './ai-state.svelte';
   import { Height, Pull, heightAfterPull, keyboardOf, sheetPx } from './phone-feego';
 
-  type Shared = Pick<ComponentProps<typeof AiPanel>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
-  type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; onclose: () => void };
+  type Shared = Pick<ComponentProps<typeof AiPanel>, 'where' | 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'offer'>;
+  type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; onsee: (paths: string[]) => void; onclose: () => void };
 
-  const TOP_BAR_PX = 52;
+  let { open, def, store, cloud = null, onundo = () => undefined, onsee, onclose, ...shared }: Props = $props();
 
-  let { open, def, store, cloud = null, onundo = () => undefined, onclose, ...shared }: Props = $props();
-
-  let height = $state(Height.Low);
+  let height = $state(Height.Full);
   let from = $state<number | null>(null);
   let pull = $state(0);
+  let history = $state(false);
   let viewport = $state({ layout: 0, visual: 0, offsetTop: 0 });
 
   const keyboard = $derived(keyboardOf(viewport));
-  const sheetHeight = $derived(sheetPx({ height, visual: viewport.visual || viewport.layout, top: TOP_BAR_PX }));
+  const sheetHeight = $derived(sheetPx({ height, visual: viewport.visual || viewport.layout }));
   const MOVES: Record<Pull, () => void> = {
     [Pull.Stay]: () => undefined,
-    [Pull.Tall]: () => (height = Height.Tall),
-    [Pull.Low]: () => (height = Height.Low),
+    [Pull.Full]: () => (height = Height.Full),
     [Pull.Close]: () => onclose()
   };
 
@@ -49,6 +46,12 @@
       visual?.removeEventListener('scroll', measure);
       window.removeEventListener('resize', measure);
     };
+  });
+
+  $effect(() => {
+    if (open) {
+      height = Height.Full;
+    }
   });
 
   const grab = (e: PointerEvent) => {
@@ -72,7 +75,10 @@
     MOVES[heightAfterPull(height, moved)]();
   };
 
-  const toggle = () => (height = height === Height.Tall ? Height.Low : Height.Tall);
+  const see = (paths: string[]) => {
+    height = Height.Strip;
+    onsee(paths);
+  };
 </script>
 
 <Tooltip.Provider delayDuration={250}>
@@ -80,6 +86,7 @@
     class="feego"
     class:pulling={from !== null}
     class:keyboard={keyboard > 0}
+    class:strip={height === Height.Strip}
     hidden={!open}
     role="dialog"
     aria-label="Feego chat"
@@ -89,25 +96,24 @@
     style:bottom="{keyboard}px"
     style:transform={pull > 0 ? `translate3d(0, ${pull}px, 0)` : undefined}
   >
-    <div class="grab" role="presentation" data-testid="feego-grab" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}><span class="grip"></span></div>
+    <div class="top" role="presentation" data-testid="feego-grab" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}>
+      <button type="button" class="side" aria-label="Close" data-testid="feego-close" onpointerdown={(e) => e.stopPropagation()} onclick={onclose}><ChevronDown size={26} /></button>
+      <h1>Feego</h1>
+      <button type="button" class="side" class:on={history} aria-label="History" aria-pressed={history} data-testid="ai-history" onpointerdown={(e) => e.stopPropagation()} onclick={() => (history = !history)}><History size={20} /></button>
+    </div>
     {#if store}
-      <AiPanel {store} title={def?.name ?? 'Feego'} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} taking={open} {...shared}>
+      <AiPanel phone onsee={see} onedit={onclose} {store} title={def?.name ?? 'Feego'} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} taking={open} bind:historyOpen={history} {...shared}>
         {#snippet extra()}
           {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
-        {/snippet}
-        {#snippet actions()}
-          <button type="button" class="head-button" aria-label={height === Height.Tall ? 'Make it shorter' : 'Make it taller'} data-testid="feego-height" onclick={toggle}>{#if height === Height.Tall}<Minimize2 size={18} />{:else}<Maximize2 size={18} />{/if}</button>
-          <button type="button" class="head-button" aria-label="Close" data-testid="feego-close" onclick={onclose}><X size={20} /></button>
         {/snippet}
       </AiPanel>
     {:else if def}
       <p class="waiting" data-testid="feego-waiting">Getting Feego ready.</p>
     {:else}
-      <AiPanel title="Feego" {...shared}>
-        {#snippet actions()}
-          <button type="button" class="head-button" aria-label="Close" data-testid="feego-close" onclick={onclose}><X size={20} /></button>
-        {/snippet}
-      </AiPanel>
+      <AiPanel phone onedit={onclose} title="Feego" {...shared} />
+    {/if}
+    {#if height === Height.Strip}
+      <div class="lift" role="presentation" data-testid="feego-lift" onpointerdown={grab} onpointermove={drag} onpointerup={release} onpointercancel={release}></div>
     {/if}
   </section>
 </Tooltip.Provider>
@@ -116,20 +122,17 @@
   .feego {
     --ui-hit: 44px;
     --chat-text: 16px;
+    --chat-line: 1.45;
 
     position: fixed;
     right: 0;
     left: 0;
-    z-index: 41;
+    z-index: 60;
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    max-height: calc(100dvh - 52px - env(safe-area-inset-top));
     overflow: hidden;
-    border: 1px solid var(--ui-divider);
-    border-radius: 28px 28px 0 0;
     background: var(--ui-bg);
-    box-shadow: 0 -30px 80px rgb(0 0 0 / 0.5);
     color: var(--ui-text);
     font-size: 16px;
     animation: rise 280ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -144,22 +147,65 @@
     animation: none;
   }
 
-  .grab {
+  .feego.strip {
+    border-top: 1px solid var(--ui-divider);
+    border-radius: 28px 28px 0 0;
+    box-shadow: 0 -30px 80px rgb(0 0 0 / 0.5);
+  }
+
+  .top {
     display: grid;
     flex: none;
-    place-items: center;
-    height: 28px;
+    grid-template-columns: 52px 1fr 52px;
+    align-items: center;
+    height: calc(52px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 8px 0;
     touch-action: none;
   }
 
-  .grip {
-    width: 38px;
-    height: 5px;
-    border-radius: 3px;
-    background: var(--ui-line-strong);
+  .strip .top {
+    display: none;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    text-align: center;
+  }
+
+  .side {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
+    color: var(--ui-text-2);
+  }
+
+  .side.on {
+    color: var(--ui-text);
+  }
+
+  .lift {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: calc(100% - 96px);
+    touch-action: none;
+  }
+
+  .feego:not(.strip):not(.keyboard) {
+    height: 100dvh !important;
   }
 
   .feego > :global(.ai) {
+    position: relative;
     flex: 1;
     min-height: 0;
     padding-bottom: env(safe-area-inset-bottom);
@@ -169,38 +215,43 @@
     padding-bottom: 0;
   }
 
-  .head-button {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--ui-text-2);
-  }
-
   .waiting {
     margin: 24px 20px;
     color: var(--ui-text-2);
   }
 
-  .feego :global(header) {
-    height: 52px;
-  }
-
-  .feego :global(header .float),
-  .feego :global(header .agent-trigger.float) {
-    width: 44px;
-    height: 44px;
-  }
-
   .feego :global(.thread) {
+    gap: 16px;
+    padding: 8px 20px 16px;
     overflow-x: hidden;
   }
 
-  .feego :global(textarea) {
+  .feego.strip :global(.user),
+  .feego.strip :global(.see-it:not(.undo)) {
+    display: none;
+  }
+
+  .feego.strip :global(.thread) {
+    padding-top: 28px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .feego :global(.user:not(.queued)) {
+    align-self: flex-end;
+    max-width: 86%;
+    padding: 12px 16px;
+    border-radius: 20px 20px 6px 20px;
+    background: color-mix(in srgb, var(--ui-text) 12%, var(--ui-bg));
     font-size: 16px;
+    line-height: 1.4;
+  }
+
+  .feego :global(.agent),
+  .feego :global(.error),
+  .feego :global(.note) {
+    font-size: 16px;
+    line-height: 1.45;
   }
 
   .feego :global(.agent pre),
@@ -208,17 +259,220 @@
     max-width: 100%;
   }
 
-  .feego :global(.round),
-  .feego :global(.model-chip),
-  .feego :global(.suggestion),
-  .feego :global(.connect),
-  .feego :global(.buy-credits),
-  .feego :global(.choices button) {
-    min-height: 44px;
+  .feego :global(.empty) {
+    flex: 1;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 0 0 12px;
+    text-align: center;
   }
 
-  .feego :global(.round) {
+  .feego :global(.empty-core) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+  }
+
+  .feego :global(.empty p) {
+    color: var(--ui-text);
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+  }
+
+  .feego :global(.suggestions.chips) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 0;
+  }
+
+  .feego :global(.suggestions.chips .suggestion) {
+    width: auto;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--ui-text) 12%, var(--ui-bg));
+    background-image: none;
+    color: var(--ui-text);
+    font-size: 16px;
+    text-align: left;
+  }
+
+  .feego :global(.permission) {
+    padding: 16px;
+    border: 0;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--ui-text) 8%, var(--ui-bg));
+  }
+
+  .feego :global(.permission-head) {
+    font-size: 17px;
+    font-weight: 500;
+  }
+
+  .feego :global(.see-change) {
+    margin: 8px 0;
+    color: var(--ui-text-2);
+    font-size: 15px;
+  }
+
+  .feego :global(.see-change summary) {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  .feego :global(.choices) {
+    display: flex;
+    gap: 10px;
+  }
+
+  .feego :global(.choices button) {
+    flex: 1;
+    min-height: 48px;
+    border: 0;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--ui-text) 14%, var(--ui-bg));
+    color: var(--ui-text);
+    font-size: 16px;
+  }
+
+  .feego :global(.choices button.allow) {
+    background: #ff5100;
+    color: #fff;
+  }
+
+  .feego :global(.changed.see) {
+    display: flex;
+    flex-direction: row;
+    align-self: stretch;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    gap: 12px;
+    color: var(--ui-text-2);
+    font-size: 15px;
+  }
+
+  .feego :global(.see-it) {
     min-width: 44px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--ui-text) 14%, var(--ui-bg));
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .feego :global(.retry) {
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 22px;
+    background: #ff5100;
+    color: #fff;
+    font-size: 16px;
+  }
+
+  .feego :global(.thread.gated),
+  .feego :global(.dock.gated) {
+    visibility: hidden;
+  }
+
+  .feego :global(.dock) {
+    padding: 0 20px 12px;
+  }
+
+  .feego :global(.composer) {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .feego :global(.phone-row) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 60px;
+    padding: 8px;
+    border-radius: 30px;
+    background: color-mix(in srgb, var(--ui-text) 10%, var(--ui-bg));
+  }
+
+  .feego :global(.phone-row .face) {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+  }
+
+  .feego :global(.phone-row textarea) {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    padding: 9px 0;
+    border: 0;
+    background: none;
+    color: var(--ui-text);
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  .feego :global(.phone-row .round) {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--ui-text) 14%, var(--ui-bg));
+    color: var(--ui-text-2);
+  }
+
+  .feego :global(.phone-row .round.primary) {
+    background: #ff5100;
+    color: #fff;
+  }
+
+  .feego :global(.phone-row .round.primary:disabled) {
+    background: color-mix(in srgb, var(--ui-text) 14%, var(--ui-bg));
+    color: var(--ui-text-3);
+  }
+
+  .feego :global(.phone-more) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 4px 0;
+  }
+
+  .feego :global(.phone-more .round),
+  .feego :global(.phone-more .model-chip),
+  .feego :global(.phone-more .agent-trigger) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .feego :global(.chip) {
+    height: 28px;
+    margin-bottom: 8px;
+    padding: 0 6px 0 10px;
+    border-radius: 14px;
+    font-size: 14px;
   }
 
   .feego :global(.chip button) {
@@ -231,8 +485,57 @@
     inset: -15px;
   }
 
-  .feego :global([data-testid='chat-footer']) {
+  .feego :global([data-testid='chat-footer']),
+  .feego :global([data-testid='ai-upgrade']) {
     display: none;
+  }
+
+  .feego :global(.connect),
+  .feego :global(.buy-credits) {
+    min-height: 44px;
+  }
+
+  .feego :global(.gate) {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 0 32px 64px;
+    background: var(--ui-bg);
+    text-align: center;
+  }
+
+  .feego :global(.gate h2) {
+    margin: 12px 0 0;
+    font-size: 34px;
+    font-weight: 500;
+    letter-spacing: -0.045em;
+    line-height: 1.05;
+  }
+
+  .feego :global(.gate p) {
+    margin: 0;
+    max-width: 300px;
+    color: var(--ui-text-2);
+    font-size: 17px;
+    line-height: 1.4;
+  }
+
+  .feego :global(.gate-button) {
+    min-height: 56px;
+    margin-top: 14px;
+    padding: 0 32px;
+    border: 0;
+    border-radius: 28px;
+    background: #ff5100;
+    color: #fff;
+    font: inherit;
+    font-size: 17px;
+    font-weight: 500;
   }
 
   @keyframes rise {

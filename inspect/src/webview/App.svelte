@@ -166,6 +166,7 @@
   import ModeSwitch from './ModeSwitch.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
   import PhoneFeego from './PhoneFeego.svelte';
+  import { Where as FeegoWhere } from './phone-gate';
   import PhoneTop from './PhoneTop.svelte';
   import PhoneNav from './PhoneNav.svelte';
   import { Life } from './glance';
@@ -1963,6 +1964,14 @@ import { canvasSurface } from './canvas-surface';
     flashTimer = setTimeout(() => (canvasFlash = null), AGENT_FLASH_MS);
 
     return true;
+  }
+
+  const SEE_TOP_PX = 120;
+
+  async function seeChange(files: string[]) {
+    const selector = targetSelector({ agent: '', file: files[0] });
+    const found = selector && liveFrame ? (await replayOnFrame(liveFrame, LOCATE_IN_VIEW(selector))).rect : undefined;
+    found && bridge.scroll(0, found.y - SEE_TOP_PX);
   }
 
   async function flashChange(file: string) {
@@ -5589,7 +5598,7 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     {#if phone && feegoSeen}
       {@const def = chatDef()}
-      <PhoneFeego open={sheetOn === SheetKind.Feego} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+      <PhoneFeego open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#snippet structureMenu()}

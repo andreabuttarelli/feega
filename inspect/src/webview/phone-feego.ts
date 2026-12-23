@@ -1,36 +1,32 @@
 import { SHEET_DRAG_PX } from './phone';
 
-export const LOW_SHEET_PX = 560;
+export const STRIP_PX = 176;
+const TAP_PX = 6;
 
 export enum Height {
-  Low = 'low',
-  Tall = 'tall'
+  Full = 'full',
+  Strip = 'strip'
 }
 
 export enum Pull {
   Stay = 'stay',
-  Tall = 'tall',
-  Low = 'low',
+  Full = 'full',
   Close = 'close'
 }
 
 type Viewport = { layout: number; visual: number; offsetTop: number };
-type Room = { height: Height; visual: number; top: number };
+type Room = { height: Height; visual: number };
 
 export const keyboardOf = ({ layout, visual, offsetTop }: Viewport) => Math.max(0, layout - visual - offsetTop);
 
-export const sheetPx = ({ height, visual, top }: Room) => {
-  const room = Math.max(0, visual - top);
-
-  return height === Height.Tall ? room : Math.min(LOW_SHEET_PX, room);
-};
+export const sheetPx = ({ height, visual }: Room) => (height === Height.Full ? visual : Math.min(STRIP_PX, visual));
 
 export const heightAfterPull = (height: Height, dy: number) => {
-  if (dy < -SHEET_DRAG_PX && height === Height.Low) {
-    return Pull.Tall;
-  }
   if (dy > SHEET_DRAG_PX) {
-    return height === Height.Tall ? Pull.Low : Pull.Close;
+    return Pull.Close;
+  }
+  if (height === Height.Strip && (dy < -SHEET_DRAG_PX || Math.abs(dy) <= TAP_PX)) {
+    return Pull.Full;
   }
 
   return Pull.Stay;
