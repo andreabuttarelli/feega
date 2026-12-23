@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, STAGE_FILE, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -185,7 +185,7 @@ async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<R
 }
 
 async function startHost(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript(input.appDir ?? null)], env: await envOf(deps, share, hostedOf(input)), detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
 }
 
 async function upgradeHost(deps: Deps, name: string): Promise<void> {
@@ -210,7 +210,7 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
 
   const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: fetchShaOf(input) as string }) } : null;
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, archive })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive })], env, detached: true });
 }
 
 export enum Switched {
@@ -218,11 +218,23 @@ export enum Switched {
   NotRunning = 'not_running'
 }
 
-export type SwitchInput = { projectId: string; orgId: string; userId: string; appDir: string | null };
+export type SwitchInput = { projectId: string; projectName: string; orgId: string; userId: string; appDir: string | null };
 
-export async function switchApp(deps: Deps, { projectId, orgId, userId, appDir }: SwitchInput): Promise<Switched> {
-  const row = await deps.store.byProject(projectId);
-  if (!row || ![SandboxState.Running, SandboxState.Warning].includes(row.state) || !row.shareSessionId) {
+async function restartOnNewShare(deps: Deps, row: SandboxRow, input: SwitchInput): Promise<SharedSession> {
+  const dead = row.shareSessionId as string;
+  const { projectId, projectName, orgId, userId, appDir } = input;
+  const share = await deps.shares.start({ orgId, hostId: userId, projectName, projectId }, deps.nowMs());
+
+  await deps.store.patch(row.id, SERVING_STATES, { shareSessionId: share.sid });
+  await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', hostRestart(appDir, appHintOf(projectName))], env: await envOf(deps, share, { userId, orgId, projectId }), detached: true });
+  await deps.shares.close(dead, deps.nowMs()).catch(() => undefined);
+
+  return share;
+}
+
+export async function switchApp(deps: Deps, input: SwitchInput): Promise<Switched> {
+  const row = await deps.store.byProject(input.projectId);
+  if (!row || !SERVING_STATES.includes(row.state) || !row.shareSessionId) {
     return Switched.NotRunning;
   }
 
@@ -231,7 +243,7 @@ export async function switchApp(deps: Deps, { projectId, orgId, userId, appDir }
     return Switched.NotRunning;
   }
 
-  await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', hostRestart(appDir)], env: await envOf(deps, share, { userId, orgId, projectId }), detached: true });
+  await restartOnNewShare(deps, row, input);
 
   return Switched.Restarted;
 }
@@ -328,12 +340,7 @@ async function pause(deps: Deps, row: SandboxRow): Promise<{ projectId: string; 
 const SERVING_STATES: SandboxState[] = [SandboxState.Running, SandboxState.Warning];
 
 async function reshare(deps: Deps, row: SandboxRow, input: OpenInput): Promise<Opened> {
-  const dead = row.shareSessionId as string;
-  const share = await sharedFor(deps, input);
-
-  await deps.store.patch(row.id, SERVING_STATES, { shareSessionId: share.sid });
-  await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null)], env: await envOf(deps, share, hostedOf(input)), detached: true });
-  await deps.shares.close(dead, deps.nowMs()).catch(() => undefined);
+  const share = await restartOnNewShare(deps, row, { projectId: input.project.id, projectName: input.project.name, orgId: input.orgId, userId: input.userId, appDir: input.appDir ?? null });
 
   return opened(Outcome.Running, { ...row, shareSessionId: share.sid }, share.sid);
 }

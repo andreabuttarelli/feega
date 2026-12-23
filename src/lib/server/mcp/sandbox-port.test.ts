@@ -130,7 +130,7 @@ describe('opening a sandbox', () => {
     const { port } = rig({ switchApp });
 
     expect(await port.chooseApp(PROJECT, CALLER, 'apps/docs')).toEqual({ ok: true, paused: null });
-    expect(switchApp).toHaveBeenCalledWith(ENGINE, { projectId: 'p1', orgId: 'org', userId: 'u1', appDir: 'apps/docs' });
+    expect(switchApp).toHaveBeenCalledWith(ENGINE, { projectId: 'p1', projectName: PROJECT.name, orgId: 'org', userId: 'u1', appDir: 'apps/docs' });
   });
 
   it('says the sandbox is not running when it cannot switch', async () => {

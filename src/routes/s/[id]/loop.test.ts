@@ -11,7 +11,8 @@ vi.mock('$lib/server/org-access', () => ({ sendsToStudio: async () => false }));
 vi.mock('$lib/server/cloud/visitor-db', async () => {
   const { fakeDb } = await import('$lib/server/cloud/testing/fake-db');
   const db = fakeDb({
-    share_sessions: [{ id: 'abcdefghij', org_id: 'org-1', project_id: 'p1', host_user_id: 'owner-1', project_name: 'Landing', visitor_role: 'editor', visibility: 'org', status: 'live', started_at: '2026-12-23T16:36:34Z', closed_at: null, expires_at: '2026-12-24T04:36:34Z', snapshot_path: null }]
+    share_sessions: [{ id: 'abcdefghij', org_id: 'org-1', project_id: 'p1', host_user_id: 'owner-1', project_name: 'Landing', visitor_role: 'editor', visibility: 'org', status: 'live', started_at: '2026-12-23T16:36:34Z', closed_at: null, expires_at: '2026-12-24T04:36:34Z', snapshot_path: null, team_project_id: 'tp1' },
+      { id: 'klmnopqrst', org_id: 'org-1', project_id: 'p1', host_user_id: 'owner-1', project_name: 'Landing', visitor_role: 'editor', visibility: 'org', status: 'closed', started_at: '2026-12-23T16:00:00Z', closed_at: '2026-12-23T16:30:00Z', expires_at: '2026-12-24T04:00:00Z', snapshot_path: null, team_project_id: 'tp1' }]
   });
 
   return { visitorDb: () => db };
@@ -33,10 +34,10 @@ class Jar {
   delete = (name: string) => void this.values.delete(name);
 }
 
-const arrive = (jar: Jar, search = '') =>
+const arrive = (jar: Jar, search = '', sid = SID) =>
   (load as never as (event: unknown) => Promise<unknown>)({
-    params: { id: SID },
-    url: new URL(`https://oh.feega.test/s/${SID}${search}`),
+    params: { id: sid },
+    url: new URL(`https://oh.feega.test/s/${sid}${search}`),
     cookies: jar,
     getClientAddress: () => '203.0.113.7',
     locals: { safeGetSession: async () => ({ user: { id: 'owner-1' } }), db: async () => ({}) }
@@ -83,5 +84,13 @@ describe('the session page when the relay sends the browser straight back', () =
     const later = await redirectOf(arrive(jar));
 
     expect(later?.location.startsWith(RELAY_PREFIX)).toBe(true);
+  });
+});
+
+describe('the session page of a link whose host restarted on a new session', () => {
+  it('sends people in the old link to the live session of the same project', async () => {
+    const followed = await redirectOf(arrive(new Jar(), '', 'klmnopqrst'));
+
+    expect(followed).toEqual(expect.objectContaining({ status: SEE_OTHER, location: `/s/${SID}` }));
   });
 });
