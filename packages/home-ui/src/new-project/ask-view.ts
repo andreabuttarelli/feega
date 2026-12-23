@@ -139,6 +139,7 @@ const optionsPanel = (state: State, on: AskHandlers) => {
     row('Built with', frameworks),
     row('Name', name),
     row('Folder', el('button', { class: 'np-folder', text: state.options.folder.replace(/^\/Users\/[^/]+/, '~'), on: on.pickFolder })),
+    el('button', { class: 'np-link-action', text: 'Start from a template', on: () => on.useTemplate(TEMPLATE_CHOICES[0]) }),
     el('p', { class: 'np-panel-note', text: 'We pick these from your request. Change them any time.' })
   );
 };
