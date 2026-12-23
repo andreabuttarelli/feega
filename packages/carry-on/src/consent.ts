@@ -1,11 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Consent } from './choice';
 
-export enum Consent {
-  Unasked = 'unasked',
-  On = 'on',
-  Off = 'off'
-}
+export { Consent };
 
 export enum Repo {
   Private = 'private',
@@ -17,7 +14,7 @@ export type ConsentStore = { read: () => Consent; write: (consent: Consent) => v
 
 export const FIRST_TIME_SENTENCE: Record<Repo, string> = {
   [Repo.Private]: 'Feega can keep a copy of your unsaved work in your own GitHub repository, so you can pick it up in Cloud or on your phone. Your files are never touched, and files with secrets stay on this computer.',
-  [Repo.Unknown]: 'Feega keeps a copy of your work, on your GitHub for a private repository and with Feega for a public one, so you can carry on from Cloud or your phone. Your files are never touched, and files with secrets stay on this computer.',
+  [Repo.Unknown]: 'Feega can keep a copy of your work, on your GitHub for a private repository and with Feega for a public one, so you can carry on from Cloud or your phone. Your files are never touched, and files with secrets stay on this computer.',
   [Repo.Public]: 'Feega can keep a copy of your unsaved work with Feega, so you can pick it up in Cloud or on your phone. It is not published on GitHub. Your files are never touched, and files with secrets stay on this computer.'
 };
 

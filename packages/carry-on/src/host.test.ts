@@ -4,10 +4,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { SendResult } from './answer';
 import { Sent } from './carry';
 import { Consent, type ConsentStore } from './consent';
-import { carryHost, summaryOf, whenOf, type CarryApi, type NewerWire } from './host';
+import { carryHost, clockOf, summaryOf, whenOf, type CarryApi, type NewerWire } from './host';
 import { realRepo, type RealRepo } from './testing/real-repo';
 
 const NOW = Date.UTC(2026, 11, 23, 12, 0, 0);
+const CLOCK = /^(today|[A-Z][a-z]+|\d+ [A-Z][a-z]+) \d\d:\d\d$/;
 const TUESDAY = Date.UTC(2026, 11, 22, 12, 0, 0);
 const BOARD = '.feega/boards/home/board.json';
 const repos: RealRepo[] = [];
@@ -110,7 +111,7 @@ describe('telling a computer about work done elsewhere', () => {
 
     expect(readFileSync(join(repo.dir, 'a.txt'), 'utf8')).toBe('here\n');
     expect(readFileSync(join(repo.dir, 'a.from-cloud.txt'), 'utf8')).toBe('cloud\n');
-    expect(brought?.clashes).toEqual([{ path: 'a.txt', copy: 'a.from-cloud.txt' }]);
+    expect(brought?.clashes).toEqual([{ path: 'a.txt', copy: 'a.from-cloud.txt', name: 'a.txt', here: { at: expect.stringMatching(CLOCK), lines: ['here'] }, there: { at: expect.stringMatching(CLOCK), lines: ['cloud'] } }]);
   });
 
   it('brings nothing in when there is no offer', async () => {
@@ -126,6 +127,8 @@ describe('the words about work done elsewhere', () => {
 
   it('says the day within a week and the date after that', () => {
     expect(whenOf(TUESDAY, NOW)).toBe('Tuesday');
+    expect(clockOf(NOW - 60_000, NOW)).toMatch(/^today \d\d:\d\d$/);
+    expect(clockOf(TUESDAY, NOW)).toMatch(/^Tuesday \d\d:\d\d$/);
     expect(whenOf(Date.UTC(2026, 10, 1, 12), NOW)).toBe('1 Nov');
   });
 });

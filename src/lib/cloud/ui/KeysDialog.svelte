@@ -48,6 +48,7 @@
   let cancelled = $state(false);
   let secretsOpen = $state(false);
   let edits = $state<Edit[]>([]);
+  let agentCode = $state<string | null>(null);
   let filter = $state('');
   let atEnd = $state(true);
   let picker: HTMLInputElement | undefined = $state();
@@ -76,7 +77,7 @@
   const lead = $derived(screen === Screen.Replace ? replaceLine(replaced) : screen === Screen.Ready && crowded ? `${rows.length} keys. ${heading.lead}` : heading.lead);
   const canStart = $derived(screen === Screen.Manage ? plan.restarts : screen === Screen.Replace ? entries.length > 0 : left === 0 && entries.length > 0);
   const listed = $derived(screen === Screen.Ready || screen === Screen.Replace);
-  const prompt = $derived(agentPrompt(projectName));
+  const prompt = $derived(agentPrompt(projectName, agentCode));
   const typedNames = $derived(screen === Screen.Typing ? needed : screen === Screen.Left ? missing : []);
   const busy = $derived(saving || starting);
   const folded = $derived(secrets.length > 0 && (screen === Screen.Ready || screen === Screen.Left || screen === Screen.Replace));
@@ -197,9 +198,17 @@
     then();
   }
 
+  async function mintCode() {
+    const minted = await apiCall<{ code?: string }>(`${envPath}/send-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ names: needed }) });
+    agentCode = minted.status === HTTP_OK ? (minted.body.code ?? null) : null;
+  }
+
   function show(next: Extra | null) {
     view = next;
     copied = false;
+    if (next === Screen.Agent) {
+      void mintCode();
+    }
   }
 
   function flip(name: string) {

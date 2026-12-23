@@ -1,16 +1,19 @@
 <script lang="ts">
   import { DropdownMenu } from 'bits-ui';
   import Share2 from '@lucide/svelte/icons/share-2';
+  import ShareUp from '@lucide/svelte/icons/share';
   import { SHARE_ITEM_LABEL, ShareItem, ShareLook } from './share-menu';
 
   type Props = { items: ShareItem[]; onpick: (item: ShareItem) => void; anchor?: HTMLElement | null; look?: ShareLook };
+
+  const TRIGGER_CLASS: Record<ShareLook, string> = { [ShareLook.Label]: 'review-trigger', [ShareLook.Icon]: 'rail-share', [ShareLook.Round]: 'phone-share' };
 
   let { items, onpick, anchor = $bindable(null), look = ShareLook.Label }: Props = $props();
 </script>
 
 {#if items.length}
   <DropdownMenu.Root>
-    <DropdownMenu.Trigger class={look === ShareLook.Icon ? 'rail-share' : 'review-trigger'} title={look === ShareLook.Icon ? undefined : "Share project"} aria-label="Share project" data-testid="share-button" bind:ref={anchor}>{#if look === ShareLook.Icon}<Share2 size={16} />{:else}Share{/if}</DropdownMenu.Trigger>
+    <DropdownMenu.Trigger class={TRIGGER_CLASS[look]} title={look === ShareLook.Label ? "Share project" : undefined} aria-label="Share project" data-testid="share-button" bind:ref={anchor}>{#if look === ShareLook.Icon}<Share2 size={16} />{:else if look === ShareLook.Round}<ShareUp size={22} />{:else}Share{/if}</DropdownMenu.Trigger>
     <DropdownMenu.Portal>
       <DropdownMenu.Content class="dropdown-menu" side={look === ShareLook.Icon ? 'right' : 'bottom'} sideOffset={8} align="end" onCloseAutoFocus={(event) => event.preventDefault()}>
         {#each items as item (item)}
@@ -22,6 +25,19 @@
 {/if}
 
 <style>
+  :global(.phone-share) {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
+    color: var(--ui-text);
+  }
+
   :global(.rail-share) {
     display: grid;
     place-items: center;

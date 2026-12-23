@@ -2931,6 +2931,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.CarryBring]: carry.bring,
     [ToHost.CarryLater]: carry.later,
     [ToHost.CarryUndo]: carry.undo,
+    [ToHost.CarryKeep]: (m) => carry.keep(m.path, m.copy, m.keep),
     [ToHost.CarryDismiss]: carry.dismiss,
     [ToHost.ProfileAnswer]: (m) => profile.answer({ role: m.role, setting: m.setting, teamSize: m.teamSize, foundVia: m.foundVia }),
     [ToHost.ProfileSkip]: profile.skip,
