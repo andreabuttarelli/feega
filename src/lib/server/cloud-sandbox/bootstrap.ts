@@ -112,10 +112,12 @@ export function browserInstall(): string {
   ].join('\n');
 }
 
+const OPENCODE_PACKAGE = 'opencode-ai@1.19.6';
+
 export function baseSetupScript(hostPackage: string): string {
   const pack = plain(PINNED_HOST, hostPackage, 'host package');
 
-  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', 'corepack enable', adapterInstall(), browserInstall()].join('\n');
+  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', `npm i -g ${OPENCODE_PACKAGE}`, 'corepack enable', adapterInstall(), browserInstall()].join('\n');
 }
 
 const ROOT_CHOICE = '.';

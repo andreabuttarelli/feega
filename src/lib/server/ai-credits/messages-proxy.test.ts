@@ -82,7 +82,8 @@ function setup(reply: () => Response | Promise<Response> = upstreamReply) {
     buyUrl: 'https://oh.test/app/settings/billing',
     user: USER,
     wait: async () => undefined,
-    full: async () => false
+    full: async () => false,
+    catalogue: async () => undefined
   };
 
   return { deps, send, ledger };

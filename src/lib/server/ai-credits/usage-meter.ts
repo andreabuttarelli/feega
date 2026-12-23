@@ -1,5 +1,10 @@
 import type { TokenUsage } from './model-prices';
 
+export enum Wire {
+  Anthropic = 'anthropic',
+  OpenAI = 'openai'
+}
+
 export type Metered = { model: string; usage: TokenUsage };
 
 export type MeterHooks = {
@@ -15,6 +20,21 @@ type RawUsage = {
   cache_creation_input_tokens?: number;
   cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number };
 };
+
+type OpenAIUsage = { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
+
+type OpenAIChunk = { model?: string; usage?: OpenAIUsage | null; choices?: { delta?: { content?: string | null; tool_calls?: { function?: { arguments?: string } }[] } }[] };
+
+const DONE_MARK = '[DONE]';
+
+const openaiUsageOf = (raw: OpenAIUsage = {}): TokenUsage => {
+  const cached = raw.prompt_tokens_details?.cached_tokens ?? 0;
+
+  return { input: Math.max(0, (raw.prompt_tokens ?? 0) - cached), output: raw.completion_tokens ?? 0, cacheRead: cached, cacheWrite5m: 0, cacheWrite1h: 0 };
+};
+
+const openaiCharsOf = (chunk: OpenAIChunk): number =>
+  (chunk.choices ?? []).reduce((sum, choice) => sum + (choice.delta?.content?.length ?? 0) + (choice.delta?.tool_calls ?? []).reduce((inner, call) => inner + (call.function?.arguments?.length ?? 0), 0), 0);
 
 type StreamEvent = { type?: string; message?: { model?: string; usage?: RawUsage }; usage?: RawUsage; delta?: { text?: string; thinking?: string; partial_json?: string } };
 
@@ -65,11 +85,11 @@ const bodyOf = (text: string): { model?: string; usage?: RawUsage } => {
   }
 };
 
-async function meterJson(reply: Response, hooks: MeterHooks): Promise<Response> {
+async function meterJson(reply: Response, hooks: MeterHooks, wire: Wire): Promise<Response> {
   const text = await reply.text();
   const body = bodyOf(text);
   if (body.model && body.usage) {
-    await hooks.done({ model: body.model, usage: usageOf(body.usage) });
+    await hooks.done({ model: body.model, usage: wire === Wire.OpenAI ? openaiUsageOf(body.usage as OpenAIUsage) : usageOf(body.usage) });
   }
 
   return new Response(text, { status: reply.status, headers: passedOn(reply) });
@@ -77,7 +97,7 @@ async function meterJson(reply: Response, hooks: MeterHooks): Promise<Response> 
 
 const textOf = (event: StreamEvent): string => event.delta?.text ?? event.delta?.thinking ?? event.delta?.partial_json ?? '';
 
-function meterStream(reply: Response, hooks: MeterHooks): Response {
+function meterStream(reply: Response, hooks: MeterHooks, wire: Wire): Response {
   const decoder = new TextDecoder();
   const upstream = reply.body!.getReader();
   let pending = '';
@@ -87,7 +107,22 @@ function meterStream(reply: Response, hooks: MeterHooks): Response {
   let finished = false;
   let settled = false;
 
+  const readOpenAI = (chunk: OpenAIChunk) => {
+    if (chunk.model && !model) {
+      model = chunk.model;
+      usage = openaiUsageOf();
+    }
+    streamedChars += openaiCharsOf(chunk);
+    if (chunk.usage) {
+      usage = openaiUsageOf(chunk.usage);
+      finished = true;
+    }
+  };
+
   const read = (event: StreamEvent) => {
+    if (wire === Wire.OpenAI) {
+      return readOpenAI(event as unknown as OpenAIChunk);
+    }
     if (event.type === 'message_start' && event.message) {
       model = event.message.model ?? '';
       usage = usageOf(event.message.usage);
@@ -161,13 +196,13 @@ function meterStream(reply: Response, hooks: MeterHooks): Response {
   return new Response(body, { status: reply.status, headers: passedOn(reply) });
 }
 
-export async function metered(reply: Response, hooks: MeterHooks): Promise<Response> {
+export async function metered(reply: Response, hooks: MeterHooks, wire: Wire = Wire.Anthropic): Promise<Response> {
   if (!reply.ok || !reply.body) {
     return reply;
   }
   if (reply.headers.get('content-type')?.includes(STREAM_TYPE)) {
-    return meterStream(reply, hooks);
+    return meterStream(reply, hooks, wire);
   }
 
-  return meterJson(reply, hooks);
+  return meterJson(reply, hooks, wire);
 }

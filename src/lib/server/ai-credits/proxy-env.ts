@@ -1,7 +1,7 @@
 import { env } from '$env/dynamic/private';
 import { appOrigin } from '$lib/server/app-url';
 import { BILLING_PATH } from '$lib/billing-path';
-import { aiOffered } from './abuse-policy';
+import { aiOffered, modelsOffered } from './abuse-policy';
 import { alertOwner, AlertKind } from '$lib/server/spend/owner-alert';
 import { ownerAlertPort } from '$lib/server/spend/global-gate-db';
 import { upstreamOf } from './upstream';
@@ -9,10 +9,16 @@ import { Standing } from '$lib/server/spend/global-cap';
 import { globalGate } from '$lib/server/spend/global-gate-db';
 import { creditLedger } from './ledger-db';
 import type { ProxyDeps } from './messages-proxy';
+import { Agent, FEEGA_MODELS } from '$lib/ai-models';
+import { priceBook } from './gateway-prices';
 
 const OIDC_HEADER = 'x-vercel-oidc-token';
 const OIDC_ENV = 'VERCEL_OIDC_TOKEN';
 const HTTP_NOT_FOUND = 404;
+
+const otherMakers = FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode).map((model) => model.gateway);
+
+const book = priceBook({ send: fetch, ids: otherMakers, now: Date.now });
 
 export const offered = (): boolean => aiOffered(env);
 
@@ -27,5 +33,6 @@ export const proxyDeps = (request: Request, url: URL, user: string | null): Prox
   buyUrl: `${appOrigin(url)}${BILLING_PATH}`,
   user,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  full: async () => (await globalGate().read()).standing === Standing.Full
+  full: async () => (await globalGate().read()).standing === Standing.Full,
+  catalogue: async (model) => (modelsOffered(env) ? book.priceOf(model) : undefined)
 });

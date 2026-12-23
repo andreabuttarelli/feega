@@ -141,6 +141,15 @@ describe('the credits relay', () => {
     expect(sent[0].url).toBe(`${GATEWAY}/v1/messages/count_tokens`);
   });
 
+  it('passes chat completions on, for the agent that speaks that format', async () => {
+    const { relay, sent } = setup();
+    const lease = await relay.lease('chat-1');
+
+    await post(lease, '/v1/chat/completions');
+
+    expect(sent[0].url).toBe(`${GATEWAY}/v1/chat/completions`);
+  });
+
   it('tells the agent to sign in when the account has no token', async () => {
     const { relay, sent } = setup([null]);
     const lease = await relay.lease('chat-1');

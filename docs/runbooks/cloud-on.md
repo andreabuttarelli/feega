@@ -344,3 +344,9 @@ With `FEEGA_AI_ENABLED` on and no credits: a Feega AI chat gets 402 "Out of Feeg
 `FREE_CLOUD_UNTIL` unset means 2027-02-11 (`free-window.ts`). Today it gives every team the free team state: unlimited editors and seats, share links, team sharing and client previews, paid features on. It gives no machine and no AI. To close it, set `FREE_CLOUD_UNTIL` to an empty value (or a past date) on Vercel and redeploy: teams then fall back to one free editor, or unpaid when they have several; Pro subscriptions are read from the subscription, not from this date, so they do not change.
 
 With credits on, a team with no purchased credits opens no machine, Pro included. The one hour grace is only for a machine already running when credits end. Nothing is free: no store trial (a TRIAL event grants 0 and logs `store_trial_ignored`), no signup or promo credits, no monthly credits in Pro. The one exception is `PRO_TRY_HOURS` (5): a Pro team gets 5 machine hours once, as machine-only trial credits under `pro-try:<org>`, never for AI. Old ledger rows before 2026-12-01 count for nothing (migration `20261226100000_credits_new_product_only.sql`).
+
+## Models of other makers (off by default)
+
+`FEEGA_AI_MODELS=all` (with credits on) lets the proxy sell the GPT and Gemini models of `src/lib/ai-models.ts` on `/api/v1/ai/v1/chat/completions`, priced from the gateway catalogue plus 15 percent. A model with no price, or a price that moved more than 2x, is not sold. Unset, nothing changes. The host side (OpenCode launch, picker) is not wired yet.
+
+Base image: it now also installs `opencode-ai@1.19.6` (MIT). To rebuild, the same command as for the adapters in the steps above, run by the owner: `npx tsx scripts/sandbox-base.ts`.
