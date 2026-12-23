@@ -5,7 +5,7 @@ import { ALLOWED_FONTS } from './look-fonts';
 
 const CONTRACT = `Reply with one JSON object and nothing else. Do not use tools. Keys:
 name (1 to 3 words), mood (a short phrase), brand (the name of the thing, from the request),
-palette {page, surface, ink, muted, accent, onAccent, line, spot} (each #rrggbb, ink readable on page, onAccent readable on accent),
+palette {page, surface, ink, muted, accent, onAccent, line, spot} (each #rrggbb, ink readable on page, onAccent readable on accent; no purple or violet unless the request names it),
 display and body (font names from: ${ALLOWED_FONTS.join(', ')}),
 displayWeight (integer 300 to 900), displayTracking (em value such as -0.04em), displayCase ("none" or "uppercase"),
 radius (integer pixels, 0 to 28),

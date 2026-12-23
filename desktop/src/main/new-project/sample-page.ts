@@ -1,7 +1,7 @@
 import { Stack } from '../../../../cli/lib/scaffold/stacks';
 import { SampleShape, type Look } from '../../../../packages/home-ui/src/new-project/model';
 
-export type Tone = { page: string; ink: string; surface: string; muted: string; accent: string; onAccent: string; line: string };
+export type Tone = { page: string; ink: string; surface: string; muted: string; accent: string; onAccent: string; line: string; spot: string };
 
 export type Part = { name: string; node: Node };
 
@@ -117,7 +117,7 @@ const SIZES = { small: 28, regular: 36, large: 52 };
 const BAR_STEPS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
 export const pageCss = (look: Look, tone: Tone): string => {
-  const { page: bg, ink, surface, muted, accent, onAccent, line } = tone;
+  const { page: bg, ink, surface, muted, accent, onAccent, line, spot } = tone;
   const var_ = (name: string) => `var(${name})`;
   const gaps = Object.entries(GAPS).map(([name, [gap, pad]]) => `.dn-${name} { --gap: ${gap}px; --pad: ${pad}px; }`);
   const sizes = Object.entries(SIZES).map(([name, size]) => `.sc-${name} { --h: ${size}px; }`);
@@ -157,16 +157,16 @@ ${sizes.join('\n')}
 .pg-stat-value { font-family: var(--font-display); font-size: 26px; margin-bottom: 4px; }
 .pg-chart { grid-area: chart; display: flex; flex-direction: column; }
 .pg-bars { display: flex; align-items: flex-end; gap: 10px; flex: 1; min-height: 220px; }
-.pg-bar { flex: 1; background: ${var_(accent)}; border-radius: calc(var(--radius) / 2); }
+.pg-bar { flex: 1; background: ${var_(spot)}; border-radius: calc(var(--radius) / 2); }
 ${bars.join('\n')}
 .pg-table { grid-area: table; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 .pg-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); padding: 6px 0; border-bottom: 1px solid ${var_(line)}; font-size: 14px; }
 .pg-row.head { color: ${var_(muted)}; }
 .pg-row.body:last-child { border-bottom: 0; }
-.c-second.pg-dashboard { grid-template-columns: 1fr; grid-template-areas: 'side' 'top' 'stats' 'chart'; grid-template-rows: auto auto auto 1fr; }
+.c-second.pg-dashboard { grid-template-columns: 1fr; grid-template-areas: 'side' 'top' 'stats' 'chart' 'table'; grid-template-rows: auto auto auto auto 1fr; }
 .c-second .pg-side { flex-direction: row; align-items: center; gap: 18px; padding: 0 0 var(--pad); border-right: 0; border-bottom: 1px solid ${var_(line)}; }
 .c-second .pg-side .pg-brand { margin-right: auto; }
-.c-second .pg-table, .c-second .pg-stat:not(:first-child) { display: none; }
+.c-second .pg-stat:not(:first-child) { display: none; }
 .c-second .pg-stats { grid-template-columns: 1fr; }
 .c-second .pg-stat-value { font-size: calc(var(--h) * 1.8); }
 .c-third.pg-dashboard { grid-template-columns: 1fr 1fr; grid-template-areas: 'top top' 'stats stats' 'chart table'; grid-template-rows: auto auto 1fr; }

@@ -13,11 +13,11 @@ type Row = { sheet: string; tokens: (look: Look) => Record<string, string>; nami
 const FONTSOURCE = '@fontsource';
 const FONTSOURCE_RANGE = '^5.0.0';
 const BODY_WEIGHT = 400;
-const SHADCN: Naming = { page: '--background', ink: '--foreground', surface: '--card', muted: '--muted-foreground', accent: '--primary', onAccent: '--primary-foreground', line: '--border' };
-const PLAIN: Naming = { page: '--color-page', ink: '--color-ink', surface: '--color-surface', muted: '--color-muted', accent: '--color-accent', onAccent: '--color-on-accent', line: '--color-line' };
+const SHADCN: Naming = { page: '--background', ink: '--foreground', surface: '--card', muted: '--muted-foreground', accent: '--primary', onAccent: '--primary-foreground', line: '--border', spot: '--chart-1' };
+const PLAIN: Naming = { page: '--color-page', ink: '--color-ink', surface: '--color-surface', muted: '--color-muted', accent: '--color-accent', onAccent: '--color-on-accent', line: '--color-line', spot: '--color-spot' };
 
 const plainTokens = (look: Look): Record<string, string> => {
-  const { page, surface, ink, muted, accent, onAccent, line } = look.palette;
+  const { page, surface, ink, muted, accent, onAccent, line, spot } = look.palette;
 
   return {
     '--color-page': page,
@@ -27,6 +27,7 @@ const plainTokens = (look: Look): Record<string, string> => {
     '--color-accent': accent,
     '--color-on-accent': onAccent,
     '--color-line': line,
+    '--color-spot': spot,
     '--radius': `${look.radius}px`
   };
 };

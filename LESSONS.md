@@ -2626,3 +2626,9 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 ## A reopened machine read the last run as this start
 **Signal:** a stopped Agent37 machine started again, the person was sent to `/s/<sid>` while the host was still starting and got "Host offline". **Cause:** the disk kept the last run's stage file, `feega.log` with its share line and the pid, and the row moved to starting before anything cleared them, so the first status read said ready. **Move:** a reopen wipes stage, log and pid right after the machine runs and before the row moves; ready counts only when the relay has the host of this session (`hostUp`); a running machine whose host is missing is reported as starting, and a member on an old `/s/` link goes to the opening screen, which starts the project by itself.
 
+
+## A Next dev server hung forever under the OS temp dir, and the app stayed black
+**Signal:** a Next project made by an e2e or a harness never compiled `/` (99% CPU, no answer) while the same copy under `~/Documents` answered in 3 s; the canvas frame stayed black. **Cause:** Next 15 dev inside `/private/var/folders/.../T`. Not the Feega preload, the next.config wrapper, the host flag or `.next`. **Move:** tests and harnesses keep their projects under the home directory (`SCRATCH_ROOT` in `desktop/test/new-project-host.mts`), never `tmpdir()`.
+
+## A desktop e2e ran a stale host for hours
+**Signal:** host fixes (`session.ts`, `ai-chat.ts`) change nothing in the e2e, a debug line never prints. **Cause:** the try-app takes the editor host and webview from its own `npx/dist`, not from `desktop/dist`; copying only `desktop/dist` leaves the old host. **Move:** after `node build.mjs` copy both `desktop/dist` and `npx/dist` into the try-app, and grep the built `cli.cjs` for the new code before believing a result.

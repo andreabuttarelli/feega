@@ -248,6 +248,8 @@ const run: Record<string, () => Promise<void>> = {
     assert.doesNotMatch(await shell.locator('.np-cols, .np-col').first().evaluate((node) => node.parentElement!.innerText), /Alpha|Beta|Gamma/);
     await shell.locator('.np-col').nth(1).click();
     await shell.locator('.np-desktop').waitFor();
+    const previewBars = await shell.locator('.np-desktop .s-bars i').first().evaluate((bar) => getComputedStyle(bar).backgroundColor);
+    const previewTable = await shell.locator('.np-desktop .s-table').first().isVisible();
     await shot(shell, '03-one-look-open');
     await shell.getByText('Use this look').first().click();
     await sleep(800);
@@ -282,6 +284,8 @@ const run: Record<string, () => Promise<void>> = {
       return count === 2 && texts.every((text) => text.includes(SAMPLE_HEADLINE));
     }, FRAMES_WAIT_MS);
     assert.equal(await chosenFrames.first().contentFrame().locator('body').evaluate((body) => getComputedStyle(body).backgroundColor), PAPER_PAGE);
+    assert.equal(await chosenFrames.first().contentFrame().locator('.pg-bar').first().evaluate((bar) => getComputedStyle(bar).backgroundColor), previewBars);
+    assert.equal(await chosenFrames.first().contentFrame().locator('.pg-table').first().isVisible(), previewTable);
     assert.equal(await chosenFrames.first().contentFrame().locator('h1').evaluate((h1) => getComputedStyle(h1).fontFamily.split(',')[0].replace(/['"]/g, '')), 'Fraunces');
     assert.equal(existsSync(join(dir, 'src/App.tsx')) && readFileSync(join(dir, 'src/App.tsx'), 'utf8').includes('np-headline'), false);
     const sampleText = await chosenFrames.first().contentFrame().locator('body').innerText();
@@ -305,16 +309,15 @@ const run: Record<string, () => Promise<void>> = {
     await shot(page, '06-editor');
     assert.doesNotMatch(await page.locator('body').innerText(), /With problems|(?:[2-9]|\d\d) to fix/);
     let thread = '';
-    await until('the chat shows the request and next step', async () => (thread = await page.locator('[data-testid=chat-windows]').innerText()).includes('Next:') && thread.includes('orders of my bakery'), EDITOR_WAIT_MS).catch(async (error) => {
-      await shot(page, '06-chat-stuck');
-      throw error;
-    });
+    await until('the chat shows the request and next step', async () => (thread = await page.locator('[data-testid=chat-windows]').innerText()).includes('Next:') && thread.includes('orders of my bakery'), EDITOR_WAIT_MS);
     console.log('thread', thread.slice(0, 500));
     assert.match(thread, /dashboard to follow the orders of my bakery/);
     assert.match(thread, /Next:/);
     const everything = await page.locator('body').innerText();
     assert.doesNotMatch(everything, /I'm Feego|What do you want to do first/);
     assert.equal(existsSync(join(dir, '.feega', 'first-request.json')), false);
+    await page.reload();
+    await until('the thread back after a reload', async () => (thread = await page.locator('[data-testid=chat-windows]').innerText()).includes('orders of my bakery'), CHAT_WAIT_MS);
     const colour = await frames.first().contentFrame().locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
     assert.equal(colour, PAPER_PAGE);
     assert.equal(await page.locator('[data-testid=canvas-frame]').count(), 2);
