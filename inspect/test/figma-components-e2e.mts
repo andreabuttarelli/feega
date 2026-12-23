@@ -76,7 +76,7 @@ cpSync(SOURCE, project, { recursive: true });
 symlinkSync(MODULES, join(project, 'node_modules'));
 writeFileSync(join(project, '.gitignore'), 'node_modules\n');
 mkdirSync(join(project, '.feega'), { recursive: true });
-writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({ 'feegaInspect.figmaComponents': true, 'feegaInspect.penpot': true }));
+writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({}));
 writeFileSync(
   join(project, 'src/lib/Action.svelte'),
   `<script lang="ts">\n  let { intent = "main", text = "Go" }: { intent?: "main" | "calm"; text?: string } = $props();\n</script>\n\n<button class="action {intent}">{text}</button>\n`

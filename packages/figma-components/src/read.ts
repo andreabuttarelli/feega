@@ -4,6 +4,7 @@ import { imagePaints, imageRefOf, type ImageUrls } from './images';
 import { OverrideKind, claimKey, overridesOf, valueAt, type Override, type Overrides } from './overrides';
 import { camel, slug } from './safe';
 import { isStateName } from './states';
+import { strokeSignature } from './stroke-decls';
 import { runsOf, type TextRun } from './text-runs';
 import { absoluteDecls, boxDecls, ownSize, Layout, textDecls, type Frame, type StyleSources } from './style-decls';
 import { NodeKind, PropKind, type Decl, type Value, type BoxNode, type InstanceNode, type VectorNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from './tree';
@@ -76,6 +77,26 @@ function sharedMastersAdded(file: FigmaFile, shared: [string, FigmaNode[]][]): F
   });
 
   return { ...file, components, document: { ...file.document, children: [...(file.document.children ?? []), { id: `${SHARED_PAGE}`, name: SHARED_PAGE, type: 'CANVAS', children: masters }] } };
+}
+
+const masterIndexes = new WeakMap<FigmaFile, Map<string, FigmaNode>>();
+
+function masterOf(file: FigmaFile, id: string): FigmaNode | undefined {
+  const known = masterIndexes.get(file);
+  if (known) {
+    return known.get(id);
+  }
+  const index = new Map<string, FigmaNode>();
+  walk(file.document, (node) => node.type === COMPONENT && index.set(node.id, node));
+  masterIndexes.set(file, index);
+
+  return index.get(id);
+}
+
+function repaintsStroke(instance: FigmaNode, file: FigmaFile): boolean {
+  const master = masterOf(file, instance.componentId!);
+
+  return master !== undefined && strokeSignature(master) !== strokeSignature(instance);
 }
 
 function propsOf(definitions: Record<string, FigmaPropertyDefinition>, keys: Map<string, string>): PropDef[] {
@@ -175,7 +196,7 @@ function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode |
       return { kind: NodeKind.Slot, name, shownBy, prop };
     }
   }
-  if (node.type === INSTANCE && node.componentId && context.names.has(node.componentId)) {
+  if (node.type === INSTANCE && node.componentId && context.names.has(node.componentId) && !repaintsStroke(node, context.sources.file)) {
     return { kind: NodeKind.Instance, name, shownBy, componentId: setOf(node.componentId, context), ...instanceProps(node, context), decls: [...placed, ...boxDecls(node, parent, context.sources).filter(([property]) => property === 'flex' || property === 'align-self')] };
   }
 
@@ -306,7 +327,7 @@ function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys
       continue;
     }
     seen.add(identity);
-    variants.push({ values, root: rootOf(member, context) });
+    variants.push({ values, root: rootOf(member, context), sourceId: member.id });
   }
 
   const defaults = JSON.stringify(Object.fromEntries([...axes].map(([key, axis]) => [key, String(axis.fallback)])));

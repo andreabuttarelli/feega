@@ -192,15 +192,15 @@ export const SETTINGS: SettingRow[] = [
   },
   {
     key: SettingKey.FigmaComponents, group: SettingGroup.General,
-    label: 'Figma components (experimental)',
+    label: 'Figma components',
     hint: 'Import Figma components, with their variants and properties, as React or Svelte components, or link them to the ones your project already has.',
-    fallback: false
+    fallback: true
   },
   {
     key: SettingKey.Penpot, group: SettingGroup.General,
-    label: 'Penpot import (experimental)',
+    label: 'Penpot import',
     hint: 'Offer Penpot next to Figma when importing a design.',
-    fallback: false
+    fallback: true
   }
 ];
 

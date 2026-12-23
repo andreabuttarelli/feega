@@ -61,6 +61,10 @@ export type FigmaNode = {
   strokeCap?: string;
   strokeCenterline?: boolean;
   strokeAlign?: string;
+  strokeDashes?: number[];
+  strokeJoin?: string;
+  individualStrokeWeights?: { top?: number; right?: number; bottom?: number; left?: number };
+  rectangleCornerRadii?: number[];
   effects?: FigmaEffect[];
   opacity?: number;
   style?: FigmaTextStyle;
