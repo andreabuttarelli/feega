@@ -9,10 +9,9 @@
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "app.feega.mobile",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "buildNumber": "1",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false,
         "NSLocalNetworkUsageDescription": "Feega connects to your computer on this network to chat with your agents."
       },
       "privacyManifests": {
