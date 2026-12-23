@@ -24,6 +24,14 @@ const STUBS = `
   create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
   create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
   create function storage.foldername(name text) returns text[] language sql immutable as $$ select string_to_array(name, '/') $$;
+  create function storage.protect_delete() returns trigger language plpgsql as $$
+  begin
+    if coalesce(current_setting('storage.allow_delete_query', true), 'false') <> 'true' then
+      raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.' using errcode = '42501';
+    end if;
+    return null;
+  end $$;
+  create trigger protect_objects_delete before delete on storage.objects for each statement execute function storage.protect_delete();
   alter table storage.objects enable row level security;
   grant usage on schema auth, storage, public to authenticated;
   grant select, insert, update on storage.objects to authenticated;
@@ -92,17 +100,11 @@ describe('project pictures migration', () => {
     await expect(as(OWNER, `insert into storage.objects (bucket_id, name) values ('project-pictures', '${OTHER_ORG}/new.webp')`)).rejects.toThrow();
   });
 
-  it('removes the picture with the project', async () => {
-    await db.exec(`delete from public.team_projects where id = '${PROJECT}'`);
-    const { rows } = await db.query(`select 1 from storage.objects where name = '${OBJECT}'`);
-
-    expect(rows).toHaveLength(0);
+  it('lets a project be deleted while storage protects its objects', async () => {
+    await expect(db.exec(`delete from public.team_projects where id = '${PROJECT}'`)).resolves.not.toThrow();
   });
 
-  it('removes the pictures with the team', async () => {
-    await db.exec(`delete from public.orgs where id = '${ORG}'`);
-    const { rows } = await db.query(`select 1 from storage.objects where name = '${OBJECT}'`);
-
-    expect(rows).toHaveLength(0);
+  it('lets a team be deleted while storage protects its objects', async () => {
+    await expect(db.exec(`delete from public.orgs where id = '${ORG}'`)).resolves.not.toThrow();
   });
 });

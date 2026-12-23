@@ -16,7 +16,7 @@ const NO_ANSWER = 'the page did not answer the capture';
 
 type RawBranch = Omit<BranchSnap, 'url'> & { png: string };
 
-type Answer = { inner?: { selector: string; top: number; left: number }[]; origin?: string; branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; geometry?: Geometry; ok?: boolean; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
+type Answer = { inner?: { selector: string; top: number; left: number }[]; origin?: string; branches?: RawBranch[]; png?: string; height?: number; capped?: boolean; anchors?: SnapAnchor[]; hits?: number; geometry?: Geometry; private?: boolean; ok?: boolean; url?: string; error?: string; rect?: PageRect; hit?: PageRect; toggle?: Toggle; scrollY?: number; title?: string; text?: string; elements?: unknown[] };
 
 export type FullShotAsk = { scale: number; maxHeight: number; sources?: string[]; paths?: string[]; bare?: boolean };
 
@@ -80,7 +80,7 @@ export async function fullShotOf(frame: HTMLIFrameElement, { scale, maxHeight, s
     return { reason: answer.error ?? 'the page returned no picture' };
   }
 
-  return { snap: { url: `${PNG_PREFIX}${answer.png}`, height: answer.height ?? 0, capped: answer.capped ?? false, anchors: answer.anchors ?? [], hits: answer.hits ?? 0, geometry: answer.geometry } };
+  return { snap: { url: `${PNG_PREFIX}${answer.png}`, height: answer.height ?? 0, capped: answer.capped ?? false, anchors: answer.anchors ?? [], hits: answer.hits ?? 0, geometry: answer.geometry, private: answer.private } };
 }
 
 export async function branchesOfFrame(frame: HTMLIFrameElement, { scale, maxHeight }: FullShotAsk): Promise<BranchSnap[]> {

@@ -2592,3 +2592,18 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 
 ## Picking an app restarts the host on a share the old host closes
 **Signal:** the host, restarted on the same sid after an app was picked, is refused with 410. **Cause:** a stopping host sends Close and the relay keeps a closed session closed for good (`relay.test.ts`, "stays closed when the host connects again"). Locally the Close did not land on five SIGTERM restarts against the current relay and the 2026-12-15 build, so the race is timing-dependent. **Move:** every host restart (`switchApp`, `reshare`) starts a new share session, stores its sid on the row, closes the old one; `/s/<old>` sends people to the live session of the same project (`successor.ts`). A project whose name is a folder with a `package.json` starts that app without asking.
+
+## Un test su PGlite non vede i trigger che Supabase aggiunge a storage
+
+**Segnale.** Una migration che fa `delete from storage.objects` (un trigger, una funzione) passa
+tutti i test PGlite. In produzione ogni `delete` della tabella che la innesca fallisce con 42501
+«Direct deletion from storage tables is not allowed. Use the Storage API instead».
+
+**Cosa succede.** `storage.objects` ha un trigger di statement, `protect_objects_delete`, che rifiuta
+ogni delete diretto a meno che `storage.allow_delete_query` valga `'true'`. PGlite crea `storage` da
+uno stub e il trigger non c'è. Il trigger `team_projects_drop_picture` avrebbe bloccato la
+cancellazione di ogni progetto, team e account.
+
+**La mossa.** Mai SQL che cancella da `storage.objects`: si cancella dal codice server con
+`db.storage.from(bucket).remove(...)`. Lo stub dei test porta il trigger vero, così il difetto
+torna rosso. Prima di applicare una migration che tocca `storage`, cerca `delete from storage`.

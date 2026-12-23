@@ -20,7 +20,7 @@ export type SnapAnchor = { src: string; tag: string; x: number; y: number; w: nu
 
 export type BranchSnap = { id: string; parent: string | null; label: string; kind: string; src: string | null; step: PathStep | null; x: number; y: number; w: number; h: number; url: string; height: number; capped: boolean };
 
-export type Snap = { url: string; height: number; capped: boolean; anchors?: SnapAnchor[]; branches?: BranchSnap[]; hits?: number; geometry?: Geometry };
+export type Snap = { url: string; height: number; capped: boolean; anchors?: SnapAnchor[]; branches?: BranchSnap[]; hits?: number; geometry?: Geometry; private?: boolean };
 
 export type StoredSnap = Snap & { target: string; device?: Viewport };
 

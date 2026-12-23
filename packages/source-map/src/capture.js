@@ -1,6 +1,7 @@
 import { MARK_ATTR, SOURCE_ATTR } from './runtime.js';
 import { geometryOf } from './paint-signal.js';
 import { withSharpPosts } from './post-shader.js';
+import { showsPrivateForm } from './form-privacy.js';
 
 export const CAPTURE = 'feega:capture';
 export const CAPTURED = 'feega:captured';
@@ -143,5 +144,5 @@ export async function captureFull(win, request, render) {
   const options = { filter: cloneable, width: win.innerWidth, height, scale: request.scale, backgroundColor: backdropOf(win), style: { width: `${doc.documentElement.clientWidth}px` } };
   const url = request.bare ? '' : await withSharpPosts(doc, request.scale ?? NATURAL_SCALE, () => withLoadedMedia(doc, () => render(doc.documentElement, { timeout: MEDIA_WAIT_MS, ...options })));
 
-  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win) };
+  return { png: url.startsWith(PNG_PREFIX) ? url.slice(PNG_PREFIX.length) : url, height, capped: document > height, anchors: linkAnchors(win, request.sources, request.paths), hits: win.__feegaData?.hits ?? 0, geometry: geometryOf(win), private: showsPrivateForm(doc) };
 }

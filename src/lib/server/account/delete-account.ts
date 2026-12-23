@@ -23,7 +23,7 @@ export type AccountDeps = {
 
 const OWNER = 'owner';
 const USER_BUCKETS = ['brand-knowledge', 'media'] as const;
-const ORG_BUCKETS = ['canvas-assets', 'influencers'] as const;
+const ORG_BUCKETS = ['canvas-assets', 'influencers', 'project-pictures'] as const;
 const STORAGE_ATTEMPTS = 3;
 
 export function planDeletion(userId: string, members: Membership[]) {

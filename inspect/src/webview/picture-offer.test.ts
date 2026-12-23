@@ -1,89 +1,91 @@
 import type { CachedSnap } from '../host/flows-cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pictureOffer, QUIET_MS, REPEAT_MS } from './picture-offer';
+import { FIRST_MS, PAUSE_MS, pictureOffer } from './picture-offer';
 
-const entry = (key: string, url = `data:image/png;base64,${key}`) => ({ key, target: key, files: [], snap: { url, height: 900, capped: false } }) as unknown as CachedSnap;
+const entry = (key: string) => ({ key, target: key, files: [], snap: { url: `data:image/png;base64,${key}`, height: 900, capped: false } }) as unknown as CachedSnap;
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function setup() {
+function setup({ last = null as string | null, today = '2026-12-27', allowed = true } = {}) {
+  let taken = last;
   const send = vi.fn(async () => undefined);
   const encode = vi.fn(async (url: string) => ({ data: url, mime: 'image/webp', kind: 'page' as const, hash: url }));
-  const offer = pictureOffer({ source: async (e) => e.snap.url, encode, send });
+  const offer = pictureOffer({ source: async (e) => e.snap.url, encode, send, allowed: () => allowed, today: () => today, lastDay: () => taken, markDay: (day) => (taken = day) });
 
-  return { offer, send, encode };
+  return { offer, send, encode, taken: () => taken };
 }
 
-describe('pictureOffer', () => {
-  it('waits for the edits to settle before it captures', async () => {
+describe('the first picture of a project', () => {
+  it('is taken once a page works', async () => {
+    const { offer, send, taken } = setup();
+
+    offer.snaps([entry('/::desktop')]);
+    await vi.advanceTimersByTimeAsync(FIRST_MS + 1);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(taken()).toBe('2026-12-27');
+  });
+
+  it('prefers the home page', async () => {
     const { offer, encode } = setup();
 
-    offer.snaps([entry('a')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS - 1);
+    offer.snaps([entry('/theme::desktop'), entry('/::desktop')]);
+    await vi.advanceTimersByTimeAsync(FIRST_MS + 1);
 
-    expect(encode).not.toHaveBeenCalled();
+    expect(encode).toHaveBeenCalledWith('data:image/png;base64,/::desktop', 'page');
+  });
+});
+
+describe('the pictures after the first', () => {
+  it('wait for the person to leave the project', async () => {
+    const { offer, send } = setup({ last: '2026-12-26' });
+
+    offer.snaps([entry('/::desktop')]);
+    await offer.leave();
+
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('are taken after five minutes without edits', async () => {
+    const { offer, send } = setup({ last: '2026-12-26' });
+
+    offer.snaps([entry('/::desktop')]);
+    await vi.advanceTimersByTimeAsync(PAUSE_MS - 1);
+
+    expect(send).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(2);
 
-    expect(encode).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('takes the page changed last', async () => {
-    const { offer, encode } = setup();
+  it('are at most one a day', async () => {
+    const { offer, send } = setup({ last: '2026-12-27' });
 
-    offer.snaps([entry('a')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS / 2);
-    offer.snaps([entry('b')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
-
-    expect(encode).toHaveBeenCalledTimes(1);
-    expect(encode).toHaveBeenCalledWith('data:image/png;base64,b', 'page');
-  });
-
-  it('holds a newer page until the gap has passed, then captures it', async () => {
-    const { offer, encode } = setup();
-
-    offer.snaps([entry('a')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
-    offer.snaps([entry('b')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
-
-    expect(encode).toHaveBeenCalledTimes(1);
-
-    await vi.advanceTimersByTimeAsync(REPEAT_MS);
-
-    expect(encode).toHaveBeenCalledTimes(2);
-    expect(encode).toHaveBeenLastCalledWith('data:image/png;base64,b', 'page');
-  });
-
-  it('sends nothing when the picture does not fit the budget', async () => {
-    const { offer, send, encode } = setup();
-    encode.mockResolvedValueOnce(null as never);
-
-    offer.snaps([entry('a')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
+    offer.snaps([entry('/::desktop')]);
+    await offer.leave();
 
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('takes the home page when a whole batch of pages arrives', async () => {
-    const { offer, encode } = setup();
+  it('need something edited that day', async () => {
+    const { offer, send } = setup({ last: '2026-12-26' });
 
-    offer.snaps([entry('/about::desktop'), entry('/::desktop'), entry('/pricing::desktop')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
+    await offer.leave();
 
-    expect(encode).toHaveBeenCalledWith('data:image/png;base64,/::desktop', 'page');
+    expect(send).not.toHaveBeenCalled();
   });
+});
 
-  it('takes the home page when pages arrive one by one', async () => {
-    const { offer, encode } = setup();
+describe('a picture that cannot be taken', () => {
+  it('keeps the previous one and tries again later', async () => {
+    const { offer, send, taken } = setup({ last: '2026-12-26', allowed: false });
 
     offer.snaps([entry('/::desktop')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS / 2);
-    offer.snaps([entry('/theme::desktop')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
+    await offer.leave();
 
-    expect(encode).toHaveBeenCalledWith('data:image/png;base64,/::desktop', 'page');
+    expect(send).not.toHaveBeenCalled();
+    expect(taken()).toBe('2026-12-26');
   });
 });

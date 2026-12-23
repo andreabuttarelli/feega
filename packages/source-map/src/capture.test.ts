@@ -143,7 +143,7 @@ describe('capturing the whole document', () => {
 
     const shot = await captureFull(win, { full: true, scale: 0.5, maxHeight: 15000 }, render);
 
-    expect(shot).toEqual({ png: PNG, height: 4200, capped: false, anchors: [], hits: 0, geometry: { width: 1440, height: 900, dpr: 1, scrollY: 300, scheme: 'light' } });
+    expect(shot).toEqual({ png: PNG, height: 4200, capped: false, anchors: [], hits: 0, geometry: { width: 1440, height: 900, dpr: 1, scrollY: 300, scheme: 'light' }, private: false });
     expect(drawn[0].node).toBe(win.document.documentElement);
     expect(drawn[0].options).toMatchObject({ width: 1440, height: 4200, scale: 0.5 });
     expect(drawn[0].options.style).toEqual({ width: '1440px' });

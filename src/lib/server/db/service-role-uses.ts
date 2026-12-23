@@ -219,6 +219,11 @@ export const SERVICE_ROLE_USES: readonly ServiceRoleUse[] = [
     tables: ['hosts']
   },
   {
+    path: 'src/lib/server/project-pictures/sweep.ts — sweepDb (cron /api/v1/hosts/reap)',
+    why: 'Pictures of projects and teams that no longer exist are removed by a cron with no user and no JWT. The route checks the CRON_SECRET bearer first. It lists the private bucket project-pictures, asks team_projects which of the listed projects still exist, and removes the files of the others through the Storage API. It takes no request value.',
+    tables: ['team_projects', 'storage.objects']
+  },
+  {
     path: 'src/lib/server/telemetry/retention-handler.ts — purgeDb (cron /api/v1/telemetry/retention)',
     why: 'Anonymous usage rows older than the retention period are deleted by a cron with no user and no JWT, and usage_events grants nothing to anon/authenticated. The route checks the CRON_SECRET bearer and does nothing unless USAGE_RETENTION_PURGE is on. It only calls purge_usage_events with a cutoff computed on the server and a fixed batch size, which deletes the oldest rows below the cutoff and returns the count. It reads nothing and takes no request value.',
     tables: ['usage_events']

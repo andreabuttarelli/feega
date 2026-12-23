@@ -43,7 +43,11 @@
   import type { CachedSnap } from '../host/flows-cache';
   import { emptyFlowsView, prunedView, type FlowsViewState } from './flows-view-state';
   import { retakeNeeded, type Geometry } from './canvas-geometry';
-  import { desktopShell } from './host';
+  import { desktopShell, inCloud } from './host';
+  import { pictureSkip } from './picture-gate';
+  import { machineAllows } from './picture-machine';
+  import { pictureDays } from './picture-day';
+  import { Layout as ViewLayout, layoutOf as viewLayoutOf } from './phone';
   import { encodePicture } from './picture-encode';
   import { pictureOffer } from './picture-offer';
   import { SNAP_CONCURRENCY, StateWay, snapFor, snapQueue, type BranchSnap, type SnapAnchor, type SnapJob } from './canvas-snaps';
@@ -190,18 +194,22 @@
   async function pictureSource(entry: CachedSnap): Promise<string | null> {
     const homeKey = entry.key.replace(/^.*::/, '/::');
     const f = layout.frames.find((one) => one.key === homeKey) ?? layout.frames.find((one) => one.key === entry.key);
-    if (!f || f.target === null || cards.needsSignIn(f) || !SIZES[f.size].width) {
+    if (!f || pictureSkip({ inCloud, phone: viewLayoutOf(window.innerWidth) === ViewLayout.Phone, needsSignIn: cards.needsSignIn(f), hasTarget: f.target !== null, hasWidth: Boolean(SIZES[f.size].width) }) !== null) {
       return null;
+    }
+    const native = desktopShell?.snapPage;
+    if (!native) {
+      return entry.snap.url;
     }
     await idle();
     const preset = presetOf(f.size);
     const device = { w: preset.w * PICTURE_DENSITY, h: preset.h * PICTURE_DENSITY };
-    const snap = await capturer(base, appearance, desktopShell?.snapPage)({ ...jobOf(f), device, branches: false, scale: PICTURE_SCALE, maxHeight: preset.h * PICTURE_PAGES });
+    const snap = await capturer(base, appearance, native)({ ...jobOf(f), device, branches: false, scale: PICTURE_SCALE, maxHeight: preset.h * PICTURE_PAGES });
 
-    return snap?.url ?? null;
+    return snap && !snap.private ? snap.url : null;
   }
 
-  const projectPicture = pictureOffer({ source: pictureSource, encode: encodePicture, send: (picture) => voice?.({ kind: ToHost.ProjectPicture, picture }) });
+  const projectPicture = pictureOffer({ source: pictureSource, encode: encodePicture, allowed: machineAllows, send: (picture) => voice?.({ kind: ToHost.ProjectPicture, picture }), ...pictureDays(base) });
 
   const sendSnaps = () => {
     const entries = unsavedSnaps(queue.snaps, filesOfKey);
@@ -362,7 +370,7 @@
   }
 
   onDestroy(() => {
-    projectPicture.close();
+    void projectPicture.leave();
     retakeTimers.forEach(clearTimeout);
     clearTimeout(invalidTimer);
   });

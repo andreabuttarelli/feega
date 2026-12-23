@@ -47,23 +47,4 @@ create policy project_pictures_update on storage.objects for update to authentic
     and (storage.foldername(name))[1] in (select org::text from public.auth_picture_writer_org_ids() org)
   );
 
-create or replace function public.team_projects_drop_picture() returns trigger
-language plpgsql
-security definer
-set search_path = public, storage
-as $$
-begin
-  delete from storage.objects
-  where bucket_id = 'project-pictures'
-    and name like old.org_id::text || '/' || old.id::text || '.%';
-  return old;
-end $$;
-
-revoke execute on function public.team_projects_drop_picture() from public, anon, authenticated;
-
-drop trigger if exists team_projects_drop_picture on public.team_projects;
-create trigger team_projects_drop_picture
-  after delete on public.team_projects
-  for each row execute function public.team_projects_drop_picture();
-
 commit;
