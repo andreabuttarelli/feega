@@ -53,6 +53,47 @@ describe('opening the editor session', () => {
   });
 });
 
+describe('when the one-time link is not available on the server', () => {
+  const answers = (code: ReturnType<typeof reply> | Error, attach: ReturnType<typeof reply> | Error) => {
+    const calls: string[] = [];
+    const api: Api = {
+      base: 'https://oh.feega.app',
+      token: 'jwt-1',
+      send: async (url) => {
+        calls.push(url);
+        const answer = url.endsWith('/mobile/session') ? code : attach;
+        if (answer instanceof Error) {
+          throw answer;
+        }
+
+        return answer;
+      }
+    };
+
+    return { api, calls };
+  };
+
+  it('signs the person in with the relay ticket, never a sign-in page', async () => {
+    const { api, calls } = answers(reply(503, { error: 'mobile_unavailable' }), reply(200, { url: 'https://abcdefghij.feega.cloud/__feega/auth?token=t1&next=%2F' }));
+
+    expect(await openEditorSession(api, 'abcdefghij')).toEqual({ ok: true, url: 'https://abcdefghij.feega.cloud/__feega/auth?token=t1&next=%2F', editorOrigin: 'https://abcdefghij.feega.cloud' });
+    expect(calls).toEqual(['https://oh.feega.app/api/v1/mobile/session', 'https://oh.feega.app/api/v1/hosts/abcdefghij/attach']);
+  });
+
+  it('fails plainly when the ticket is not available either', async () => {
+    const { api } = answers(reply(500, {}), reply(500, {}));
+
+    expect(await openEditorSession(api, 'abcdefghij')).toEqual({ ok: false, failure: SessionFailure.Server });
+  });
+
+  it('does not use the ticket when the person is refused', async () => {
+    const { api, calls } = answers(reply(404, { error: 'host_not_found' }), reply(200, { url: 'https://abcdefghij.feega.cloud/__feega/auth?token=t1&next=%2F' }));
+
+    expect(await openEditorSession(api, 'abcdefghij')).toEqual({ ok: false, failure: SessionFailure.Refused });
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('which origins load inside', () => {
   it('is the app server and the editor of this project', () => {
     expect(allowedOrigins('https://oh.feega.app/', 'https://abcdefghij.feega.cloud')).toEqual(['https://oh.feega.app', 'https://abcdefghij.feega.cloud']);
