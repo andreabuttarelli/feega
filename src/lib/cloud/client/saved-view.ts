@@ -13,15 +13,55 @@ const FAILURES_BEFORE_BAR = 3;
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
-type Bar = { text: (summary: SavedSummary) => string; label: string; action: BarAction };
+enum Copy {
+  Append = 'append',
+  Own = 'own'
+}
+
+type Bar = { text: (summary: SavedSummary, nowMs: number) => string; label: string; action: BarAction; copy: Copy };
 
 const timeOf = (ms: number): string => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 
-const BARS: { when: (summary: SavedSummary) => boolean; bar: Bar }[] = [
-  { when: (summary) => summary.error === NOT_CONNECTED, bar: { text: () => "GitHub isn't connected. Your work isn't saved outside this machine.", label: 'Connect GitHub', action: BarAction.Connect } },
-  { when: (summary) => summary.error === NO_WRITE, bar: { text: () => "Feega can't write to this repository.", label: 'Allow access', action: BarAction.Allow } },
-  { when: (summary) => summary.failures >= FAILURES_BEFORE_BAR, bar: { text: (summary) => (summary.savedAtMs ? `Not saved since ${timeOf(summary.savedAtMs)}.` : 'Not saved yet.'), label: 'Try again', action: BarAction.Retry } }
-];
+const daysOf = (untilMs: number, nowMs: number): string => {
+  const days = Math.ceil((untilMs - nowMs) / DAY_MS);
+
+  return `${days} day${days === 1 ? '' : 's'}`;
+};
+
+const safetyOf = (summary: SavedSummary, nowMs: number): string => {
+  if (!summary.hasCopy) {
+    return 'Your work is only on this machine.';
+  }
+
+  return summary.copyUntilMs && summary.copyUntilMs > nowMs ? `Your work is safe with us for ${daysOf(summary.copyUntilMs, nowMs)}.` : 'Your work is safe with us for now.';
+};
+
+const refused = (reason: string, label = 'Try again', action = BarAction.Retry): Bar => ({ text: (summary, nowMs) => `${reason} ${safetyOf(summary, nowMs)}`, label, action, copy: Copy.Own });
+
+const CONNECT: Bar = { text: () => "GitHub isn't connected. Your work isn't saved outside this machine.", label: 'Connect GitHub', action: BarAction.Connect, copy: Copy.Append };
+
+const FAILING: Bar = { text: (summary) => (summary.savedAtMs ? `Not saved since ${timeOf(summary.savedAtMs)}.` : 'Not saved yet.'), label: 'Try again', action: BarAction.Retry, copy: Copy.Append };
+
+const REFUSALS: Record<string, Bar> = {
+  [NO_WRITE]: refused("GitHub won't let Feega save this project yet.", 'Allow it on GitHub', BarAction.Allow),
+  protected: refused("GitHub's branch rules block Feega's branch. Allow branches named feega/*."),
+  moved: refused('The saved branch changed on GitHub, so Feega did not overwrite it.'),
+  'too-big': refused('Some files are too big to save to GitHub from here. Remove them or add them to .gitignore.'),
+  failed: refused('GitHub did not accept the save.')
+};
+
+function barOf(summary: SavedSummary): Bar | null {
+  if (summary.error === NOT_CONNECTED) {
+    return CONNECT;
+  }
+
+  const refusal = summary.error ? REFUSALS[summary.error.split(':')[0]] : undefined;
+  if (refusal) {
+    return refusal;
+  }
+
+  return summary.failures >= FAILURES_BEFORE_BAR ? FAILING : null;
+}
 
 const agoOf = (nowMs: number, savedAtMs: number): string => {
   const minutes = Math.floor((nowMs - savedAtMs) / MINUTE_MS);
@@ -37,9 +77,7 @@ const copySentence = (summary: SavedSummary, nowMs: number): string => {
     return ' A private copy is still kept.';
   }
 
-  const days = Math.ceil((summary.copyUntilMs - nowMs) / DAY_MS);
-
-  return ` A private copy is kept for ${days} day${days === 1 ? '' : 's'}.`;
+  return ` A private copy is kept for ${daysOf(summary.copyUntilMs, nowMs)}.`;
 };
 
 export function savedViewOf(summary: SavedSummary | null, ask: { nowMs: number; member: boolean }): SavedView | null {
@@ -54,9 +92,11 @@ function lineOf(summary: SavedSummary | null, { nowMs, member }: { nowMs: number
     return null;
   }
 
-  const found = BARS.find((entry) => entry.when(summary))?.bar;
-  if (found) {
-    return { kind: 'bar', text: `${found.text(summary)}${copySentence(summary, nowMs)}`, button: member ? { label: found.label, action: found.action } : null, extra: member && summary.hasCopy ? { label: 'Download the copy', action: BarAction.Download } : null };
+  const bar = barOf(summary);
+  if (bar) {
+    const text = `${bar.text(summary, nowMs)}${bar.copy === Copy.Append ? copySentence(summary, nowMs) : ''}`;
+
+    return { kind: 'bar', text, button: member ? { label: bar.label, action: bar.action } : null, extra: member && summary.hasCopy ? { label: 'Download the copy', action: BarAction.Download } : null };
   }
 
   return summary.savedAtMs ? { kind: 'saved', text: `Saved to GitHub, ${agoOf(nowMs, summary.savedAtMs)}`, href: summary.linkUrl } : null;

@@ -23,7 +23,9 @@ async function markNoGithub(saved: SavedStore, row: SandboxRow, nowMs: number): 
   await saved.put(row.projectId, { ...base, lastError: NO_GITHUB });
 }
 
-export async function autosaveMachine(deps: AutosaveDeps, row: SandboxRow, urgency: Urgency): Promise<Verdict | null> {
+export type MachineDeps = Pick<AutosaveDeps, 'provider' | 'saved' | 'github' | 'nowMs'>;
+
+export async function autosaveMachine(deps: MachineDeps, row: SandboxRow, urgency: Urgency): Promise<Verdict | null> {
   if (!deps.saved) {
     return null;
   }
