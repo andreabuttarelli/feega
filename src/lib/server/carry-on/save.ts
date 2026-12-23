@@ -12,7 +12,7 @@ export enum CarryRefusal {
   Failed = 'failed'
 }
 
-export type CarryGithub = Pick<GithubSave, 'blob' | 'baseTree' | 'tree' | 'commit' | 'moveRef' | 'visibility'>;
+export type CarryGithub = Pick<GithubSave, 'blob' | 'baseTree' | 'tree' | 'commit' | 'moveRef' | 'visibility' | 'baseEntries' | 'matchingRefs' | 'commitInfo' | 'readBlob'>;
 
 export type CarryAsk = { repo: string; ref: string; body: SnapshotBody };
 

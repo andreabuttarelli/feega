@@ -14,6 +14,7 @@ export type GithubSave = GithubWrite & {
   visibility?: (repo: string) => Promise<Visibility>;
   matchingRefs?: (repo: string, prefix: string) => Promise<RefAt[]>;
   commitInfo?: (repo: string, sha: string) => Promise<CommitInfo>;
+  readBlob?: (repo: string, sha: string) => Promise<string>;
 };
 
 enum Http {
@@ -110,6 +111,7 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
 
       return (found as unknown as { ref: string; object: { sha: string } }[]).map((entry) => ({ ref: entry.ref, sha: entry.object.sha }));
     },
+    readBlob: async (repo, sha) => String((await call('GET', `/repos/${repo}/git/blobs/${sha}`)).content).replace(/\n/g, ''),
     commitInfo: async (repo, sha) => {
       const commit = await call('GET', `/repos/${repo}/git/commits/${sha}`);
 

@@ -14,7 +14,7 @@ export type CarryPorts = {
   cwd: string;
   gitDir: string;
   launch: string[];
-  project: string;
+  project: () => string | null;
   place: string;
   consent: () => Consent;
   base: () => Promise<string | null>;
@@ -31,7 +31,12 @@ export function startCarry(ports: CarryPorts): CarryScheduler {
       return;
     }
 
-    const answer = await runWorker(ports.launch, { cwd: ports.cwd, base: await ports.base(), project: ports.project, place: ports.place, previousTree: seenTree }, signal);
+    const project = ports.project();
+    if (!project) {
+      return;
+    }
+
+    const answer = await runWorker(ports.launch, { cwd: ports.cwd, base: await ports.base(), project, place: ports.place, previousTree: seenTree }, signal);
     if (!answer.body) {
       return;
     }

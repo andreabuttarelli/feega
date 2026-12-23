@@ -3,6 +3,7 @@ import { carryOnEnabled } from '../../../../packages/carry-on/src/flag';
 import { allows, planOf } from '../cloud/plan';
 import { supabaseCopies } from '../cloud-sandbox/copy';
 import { githubWrite } from '../cloud-sandbox/github-write';
+import { sandboxDeps } from '../cloud-sandbox/deps';
 import { sandboxDb } from '../cloud-sandbox/service-db';
 import { teamInstallationUrl } from '../github-account/team-live';
 import { hubForOrg } from '../site-edit/live-hub';
@@ -24,6 +25,7 @@ export function liveCarry(): CarryServer {
     enabled,
     hubFor,
     copies: enabled ? supabaseCopies(sandboxDb()) : null,
+    saved: async (projectId) => (await sandboxDeps()?.saved?.get(projectId)) ?? null,
     allowed: async ({ supabase, project, role }, action) => allows(await planOf(supabase, project.orgId), action, role),
     installUrl: teamInstallationUrl
   };

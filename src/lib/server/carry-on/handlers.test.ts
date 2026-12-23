@@ -14,7 +14,7 @@ import { memoryCopies } from '../cloud-sandbox/copy';
 import { gitGithub, type GitHub } from '../cloud-sandbox/testing/git-github';
 import { Visibility } from '../cloud-sandbox/visibility';
 import type { Installation } from '../cloud-sandbox/write-access';
-import { MESSAGE_OF, snapshotHandler, type CarryServer } from './handlers';
+import { MESSAGE_OF, newerHandler, snapshotHandler, type CarryServer } from './handlers';
 import { carryCopyPath } from '../../../../packages/carry-on/src/copy-path';
 import { CarryRefusal } from './save';
 
@@ -45,6 +45,7 @@ function world(options: { role?: string; enabled?: boolean; visibility?: Visibil
     enabled,
     hubFor: async () => (connected ? { gh: { ...hub, visibility: async () => visibility }, port: { installations: async () => installations, repos: async () => [] } } : null),
     copies,
+    saved: async () => null,
     allowed: async (_opened, action) => allowed(action),
     installUrl: async () => FIX_URL
   };
@@ -192,3 +193,48 @@ describe('the route that receives a snapshot', () => {
     expect(answer.held).toEqual([{ path: '.env', reason: 'env-file' }]);
   });
 });
+
+describe('the route that tells a computer about newer work', () => {
+  const OTHER_PLACE = 'desktop-0002';
+
+  async function otherComputerWorked(hub: GitHub, base: string) {
+    const blob = await hub.blob('acme/shop', Buffer.from('desktop\n').toString('base64'));
+    const tree = await hub.tree('acme/shop', await hub.baseTree('acme/shop', base), [{ path: 'b.txt', mode: '100644', type: 'blob', sha: blob }]);
+    await hub.moveRef('acme/shop', carryRefOf({ person: mocks.user.id, place: OTHER_PLACE }), await hub.commit('acme/shop', { message: 'work', tree, parent: base }));
+  }
+
+  const ask = async (raw: Record<string, unknown>, server: CarryServer) => {
+    const response = await newerHandler({ sessionToken: 'jwt' }, raw, server);
+
+    return { status: response.status, body: (await response.json()) as { newer: { from: string; files: { path: string }[] } | null } };
+  };
+
+  it('tells what another computer of the person carried', async () => {
+    const { hub, base, serverOf } = worldWithServer();
+    await otherComputerWorked(hub, base);
+
+    const { status, body } = await ask({ project: PROJECT, place: PLACE }, serverOf());
+
+    expect(status).toBe(200);
+    expect(body.newer).toMatchObject({ from: 'another computer' });
+    expect(body.newer?.files.map((file) => file.path)).toEqual(['b.txt']);
+  });
+
+  it('says nothing is newer when nothing is', async () => {
+    const { serverOf } = worldWithServer();
+
+    expect((await ask({ project: PROJECT, place: PLACE }, serverOf())).body.newer).toBeNull();
+  });
+
+  it('does not exist while the flag is off', async () => {
+    const { serverOf } = worldWithServer();
+
+    expect((await ask({ project: PROJECT, place: PLACE }, { ...serverOf(), enabled: false })).status).toBe(404);
+  });
+});
+
+function worldWithServer() {
+  const made = world();
+
+  return { ...made, serverOf: (): CarryServer => ({ enabled: true, hubFor: async () => ({ gh: { ...made.hub, visibility: async () => Visibility.Private }, port: null }), copies: made.copies, saved: async () => null, allowed: async () => true, installUrl: async () => FIX_URL }) };
+}

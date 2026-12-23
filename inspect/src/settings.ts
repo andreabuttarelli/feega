@@ -11,6 +11,7 @@ export enum SettingKey {
   DefaultSize = 'feegaInspect.defaultSize',
   KeepServerAlive = 'feegaInspect.keepServerAlive',
   SyncSelection = 'feegaInspect.syncSelection',
+  CarryOn = 'feegaInspect.carryOn',
   PreviewUnknown = 'feegaInspect.previewUnknown',
   AiPermissions = 'feegaInspect.aiPermissions',
   Notifications = 'feegaInspect.notifications',
@@ -108,6 +109,12 @@ export const SETTINGS: SettingRow[] = [
     label: 'Show the selection in the editor',
     hint: 'Selecting an element reveals its source beside Feega with the line selected, so coding agents that read the editor selection see it.',
     fallback: true
+  },
+  {
+    key: SettingKey.CarryOn, group: SettingGroup.General,
+    label: 'Carry my work to Cloud and my other computers',
+    hint: 'Keeps a copy of your unsaved work on GitHub, or with Feega for a public repo, so you can carry on from Cloud, your phone or another computer. Your files are never touched, and files with secrets stay here. Each project asks once.',
+    fallback: false
   },
   {
     key: SettingKey.PreviewUnknown, group: SettingGroup.General,
