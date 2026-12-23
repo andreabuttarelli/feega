@@ -236,7 +236,7 @@
 {/if}
 
 {#if panelOpen && keysAlert}
-  <KeysPanel project={data.project} names={keysAlert.names} onsaved={keysSaved} onclose={() => (panelOpen = false)} />
+  <KeysPanel project={data.project} names={keysAlert.names} stopping={keysAlert.stopping} onsaved={keysSaved} onclose={() => (panelOpen = false)} />
 {/if}
 
 {#if savedView?.kind === 'bar'}

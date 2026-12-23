@@ -45,6 +45,11 @@
     border-radius: 16px;
     background: rgb(30 30 30 / 0.96);
     color: #fff;
+    font-family: var(--sans);
+  }
+
+  .alert button {
+    font: inherit;
   }
 
   .alert.blocking {

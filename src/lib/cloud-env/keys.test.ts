@@ -38,6 +38,7 @@ describe('the plain hint of a well known key', () => {
     expect(hintOf('PUBLIC_SUPABASE_URL')).toMatch(/Supabase/);
     expect(hintOf('PUBLIC_SUPABASE_ANON_KEY')).toMatch(/Project Settings/);
     expect(hintOf('SUPABASE_SERVICE_ROLE_KEY')).toMatch(/Supabase/);
+    expect(hintOf('SUPABASE_SERVICE_ROLE_KEY')).toMatch(/leave this empty/);
     expect(hintOf('STRIPE_SECRET_KEY')).toMatch(/Stripe/);
   });
 
