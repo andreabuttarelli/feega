@@ -691,6 +691,7 @@ describe('the adapter in the chat', () => {
       const first = () => setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: offer });
       const configEvents = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Config ? [e.options] : []));
       const modelValues = (t: ReturnType<typeof setup>) => configEvents(t).at(-1)!.find((c) => c.id === 'model')!.values;
+      const notes = (t: ReturnType<typeof setup>) => t.snapshot()!.items.flatMap((i) => (i.kind === ItemKind.Note ? [i.text] : []));
 
       it('lists the models grouped by maker with what an edit costs', async () => {
         const t = first();
@@ -700,6 +701,72 @@ describe('the adapter in the chat', () => {
 
         expect(modelValues(t).map((value) => value.group)).toEqual(['Anthropic', 'Anthropic', 'OpenAI', 'OpenAI', 'Google']);
         expect(modelValues(t).find((value) => value.id === 'openai/gpt-6.2-sol')?.description).toBe('about 5 credits an edit');
+        t.chat.close();
+      });
+
+      it('moves to a fresh session on the other maker, hands it the earlier talk as text and says so in one line', async () => {
+        const t = first();
+        await t.chat.start(AcpId.Feega);
+        await t.chat.send('make the title shorter', null);
+        await done(t, 1);
+        const before = t.launched.length;
+
+        await t.chat.setConfig('model', 'openai/gpt-6.2-sol');
+        await t.chat.send('echo', null);
+        await done(t, 2);
+
+        expect(t.launched).toHaveLength(before + 1);
+        expect(t.launched.at(-1)!.command).toBe('opencode');
+        expect(notes(t)).toEqual(['Switched to GPT-6.2 Sol']);
+        expect(t.opened.at(-1)).toBeNull();
+        const reply = t.events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('');
+        expect(reply).toContain('make the title shorter');
+        expect(t.saved()[0].chosen.model).toBe('openai/gpt-6.2-sol');
+        t.chat.close();
+      });
+
+      it('stays in the same session between two models of one maker', async () => {
+        const t = first();
+        await t.chat.start(AcpId.Feega);
+        await t.chat.setConfig('model', 'openai/gpt-6.2-sol');
+        await eventually(() => t.launched.length === 1 || t.launched.length === 2);
+        const before = t.launched.length;
+
+        await t.chat.setConfig('model', 'openai/gpt-6.3-astra');
+
+        expect(t.launched).toHaveLength(before);
+        expect(notes(t).filter((text) => text.includes('Astra'))).toEqual([]);
+        expect(t.saved()[0].chosen.model).toBe('openai/gpt-6.3-astra');
+        t.chat.close();
+      });
+
+      it('goes back to Claude through a fresh session on the adapter', async () => {
+        const t = first();
+        await t.chat.start(AcpId.Feega);
+        await t.chat.send('make the title shorter', null);
+        await done(t, 1);
+        await t.chat.setConfig('model', 'openai/gpt-6.2-sol');
+        await t.chat.send('echo', null);
+        await done(t, 2);
+
+        await t.chat.setConfig('model', 'sonnet');
+
+        expect(t.launched.at(-1)!.env).toMatchObject({ ANTHROPIC_MODEL: 'claude-sonnet-5-6' });
+        expect(notes(t).at(-1)).toBe('Switched to Claude');
+        t.chat.close();
+      });
+
+      it('refuses to switch while an answer is coming', async () => {
+        const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: offer });
+        await t.chat.start(AcpId.Feega);
+        void t.chat.send('wait', null);
+        await eventually(() => t.sent.some((m) => m.kind === ToView.AiState && m.state === AiState.Busy));
+        const before = t.launched.length;
+
+        await t.chat.setConfig('model', 'openai/gpt-6.2-sol');
+
+        expect(t.launched).toHaveLength(before);
+        await t.chat.cancel();
         t.chat.close();
       });
     });

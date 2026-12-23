@@ -7,8 +7,8 @@ import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type Adapter
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, launchOf, usesGateway } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
-import { openCodeEnv } from './opencode-config';
-import { otherMakerOf, soldConfigs, withoutModel } from './sold-models';
+import { openCodeEnv, openCodeModelOf } from './opencode-config';
+import { MODEL_CONFIG, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
 import type { FeegaModel } from '../../../../src/lib/ai-models';
 
 export type { GatewayAccess };
@@ -25,7 +25,7 @@ import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 import { setupRefusal } from '../../welcome/setup-guard';
-import { AgentEventKind, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, ConfigCategory, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
@@ -47,6 +47,8 @@ const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
 const FEEGA_CUT_OFF = 'Feega stopped when the editor closed. Its relay on this computer went with it, so the turn could not go on. Send your message again to continue.';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
+
+const SWITCH_WHEN_DONE = 'Wait for the answer to finish, then switch the model.';
 
 const OFFERS_FRESH_MS = 60_000;
 const HOST_RESTARTED_NOTE = 'Interrupted: the host restarted while the agent was working. The turn was not started again.';
@@ -1496,13 +1498,47 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
+  async function switchMaker(chat: Chat, value: string): Promise<string | null> {
+    const { record } = chat;
+    if (chat.busy || chat.opening) {
+      return SWITCH_WHEN_DONE;
+    }
+    const earlier = labelOfValue(record.chosen[MODEL_CONFIG] ?? '');
+    await halt(chat);
+    Object.assign(record, { sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...record.chosen, [MODEL_CONFIG]: value }, updatedAt: deps.now() });
+    if (record.items.length) {
+      record.handoff = earlier;
+      record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(labelOfValue(value)) }];
+    }
+    snapshot(chat);
+    await connect(chat);
+    persist();
+    snapshot(chat);
+    state(chat);
+    deps.configured(ConfigCategory.Model, value);
+
+    return null;
+  }
+
+  const sessionValueOf = (id: string, value: string): string => {
+    const model = id === MODEL_CONFIG ? elsewhereOf({ [MODEL_CONFIG]: value }) : null;
+
+    return model ? openCodeModelOf(model) : value;
+  };
+
+  const changesMaker = (chat: Chat, id: string, value: string): boolean =>
+    id === MODEL_CONFIG && usesGateway(chat.record.agent) && Object.keys(offers).length > 0 && makerOfValue(value) !== makerOfValue(chat.record.chosen[MODEL_CONFIG] ?? '');
+
   async function changeConfig(chat: Chat | undefined, id: string, value: string): Promise<string | null> {
     const option = chat?.record.configs.find((o) => o.id === id);
     if (!chat?.live || !option) {
       return NOT_STARTED;
     }
+    if (changesMaker(chat, id, value)) {
+      return switchMaker(chat, value);
+    }
     try {
-      await chat.live.setConfig(id, value);
+      await chat.live.setConfig(id, sessionValueOf(id, value));
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }
