@@ -205,7 +205,7 @@ describe('Penpot import through the session', () => {
     await send(open);
     expect(last()).toEqual({ step: PenpotStep.File, instance: base, url: link(), keyFrom: KeySource.Env });
 
-    await send(read());
+    await send(read(EnvConsent.Granted));
     expect(last().step).toBe(PenpotStep.Choose);
     expect(savedKeys()).not.toContain(KEY);
   });
@@ -213,21 +213,33 @@ describe('Penpot import through the session', () => {
   it('says a refused token came from .env and keeps it out of the saved keys', async () => {
     const { last, send } = setup('PENPOT_TOKEN=bad-key\n');
 
-    await send(read());
+    await send(read(EnvConsent.Granted));
 
     expect(last()).toMatchObject({ step: PenpotStep.Key, instance: base, keyFrom: KeySource.Env, error: expect.stringContaining('refused') });
     expect(savedKeys()).not.toContain('bad-key');
   });
 
-  it('asks before sending the .env token to another instance than PENPOT_URL', async () => {
-    const { last, send } = setup(`PENPOT_TOKEN=${KEY}\nPENPOT_URL=https://penpot.elsewhere.test\n`);
+  it('asks once before sending the .env token to a host it does not know, even the one PENPOT_URL names', async () => {
+    const { last, send } = setup(`PENPOT_TOKEN=${KEY}\nPENPOT_URL=${link()}\n`);
 
     await send(read());
-    expect(last()).toEqual({ step: PenpotStep.File, instance: base, keyFrom: KeySource.Env, envFor: 'https://penpot.elsewhere.test' });
+    expect(last()).toEqual({ step: PenpotStep.File, instance: base, keyFrom: KeySource.Env, envFor: base });
     expect(asked).toEqual([]);
 
     await send(read(EnvConsent.Granted));
     expect(last().step).toBe(PenpotStep.Choose);
+
+    await send(read());
+    expect(last().step).toBe(PenpotStep.Choose);
+  });
+
+  it('does not send the .env token over plain http to a public host', async () => {
+    const { last, send } = setup(`PENPOT_TOKEN=${KEY}\n`);
+
+    await send({ kind: ToHost.PenpotRead, file: `http://penpot.acme.test/workspace?file-id=${FILE}`, consent: EnvConsent.Granted });
+
+    expect(last()).toMatchObject({ step: PenpotStep.File, error: expect.stringContaining('https') });
+    expect(asked).toEqual([]);
   });
 
   it('never stores a refused token, and forgets one that stops working', async () => {
@@ -335,7 +347,7 @@ describe('Penpot import through the session', () => {
       await send(open);
       expect(last()).toEqual({ step: PenpotStep.File, instance: base, url: link(), keyFrom: KeySource.Env });
 
-      await send(read());
+      await send(read(EnvConsent.Granted));
       expect(last().step).toBe(PenpotStep.Choose);
       expect(savedKeys()).not.toContain(KEY);
     });
@@ -344,7 +356,7 @@ describe('Penpot import through the session', () => {
       inCloud({ PENPOT_TOKEN: KEY });
       const { last, send } = setup();
 
-      await send({ kind: ToHost.PenpotRead, file: `http://127.0.0.1:1/workspace?file-id=${FILE}` });
+      await send({ kind: ToHost.PenpotRead, file: `http://127.0.0.1:1/workspace?file-id=${FILE}`, consent: EnvConsent.Granted });
 
       expect(last()).toMatchObject({ step: PenpotStep.File, error: expect.stringContaining('npx feega') });
     });

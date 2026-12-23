@@ -8,6 +8,7 @@ import { matchComponents, Proposal, type ExistingComponent, type Match } from '.
 import { planOf } from './plan';
 import { readFigmaFile } from './read';
 import type { ProjectToken } from './tokens';
+import type { DesignFile } from './tree';
 
 export enum Framework {
   React = 'react',
@@ -27,6 +28,8 @@ export type ImportRequest = {
   mappings?: Record<string, PropLink[]>;
 };
 
+export type DesignRequest = Omit<ImportRequest, 'file' | 'variables'> & { design: DesignFile };
+
 export type ImportPlan = { matches: Match[]; files: EmittedFile[]; links: Links; warnings: string[] };
 
 const generatedRef = (name: string, framework: Framework): ComponentRef =>
@@ -34,9 +37,10 @@ const generatedRef = (name: string, framework: Framework): ComponentRef =>
 
 const withoutProps = ({ name, path, named, mapping }: ExistingComponent): ComponentRef => ({ name, path, named, ...(mapping ? { mapping } : {}) });
 
-export function planImport(request: ImportRequest): ImportPlan {
-  const { file, framework, styling, tokens, directory } = request;
-  const design = readFigmaFile(file, request.variables);
+export const planImport = ({ file, variables, ...rest }: ImportRequest): ImportPlan => planDesign({ ...rest, design: readFigmaFile(file, variables) });
+
+export function planDesign(request: DesignRequest): ImportPlan {
+  const { design, framework, styling, tokens, directory } = request;
   const proposed = matchComponents(design.components, request.existing, request.links);
   const matches = proposed.map((match): Match => {
     const action = request.decisions?.[match.component.id] ?? match.action;

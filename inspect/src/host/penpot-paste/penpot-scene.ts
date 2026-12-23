@@ -3,6 +3,11 @@ import { GradientKind, NodeKind, type Decl, type DesignNode, type SvgGradient } 
 
 import { pathData } from './penpot-path';
 
+export enum Naming {
+  Scoped = 'scoped',
+  Plain = 'plain'
+}
+
 export type PenpotScene = { nodes: DesignNode[]; leftOut: number; sheetId: string };
 
 type Json = Record<string, unknown>;
@@ -351,7 +356,7 @@ const pathOf = (shape: Json): string => pathData(shape.content, { x: numberOf(sh
 
 type Walk = { objects: Json; leftOut: number; scope: string };
 
-const nameOf = (shape: Json, walk: Walk): string => `${textOf(shape.name) || UNNAMED} ${walk.scope}`;
+const nameOf = (shape: Json, walk: Walk): string => `${textOf(shape.name) || UNNAMED} ${walk.scope}`.trim();
 
 function boxed(shape: Json): Json {
   const bounds = objectOf(shape.selrect);
@@ -413,14 +418,14 @@ function objectsWith(file: unknown, boardId: string): Json | null {
   return page ?? null;
 }
 
-export function penpotScene(file: unknown, boardId: string): PenpotScene | null {
+export function penpotScene(file: unknown, boardId: string, naming: Naming = Naming.Scoped): PenpotScene | null {
   const objects = objectsWith(file, boardId);
   if (!objects) {
     return null;
   }
 
   const sheetId = idOf(boardId);
-  const walk: Walk = { objects, leftOut: 0, scope: sheetId.slice(-SCOPE_LENGTH) };
+  const walk: Walk = { objects, leftOut: 0, scope: naming === Naming.Scoped ? sheetId.slice(-SCOPE_LENGTH) : '' };
   const board = nodeOf(boardId, Layout.Root, {}, walk);
   const visible = board.some((node) => node.kind !== NodeKind.Box || node.children.length > 0);
   return { nodes: visible ? board : [], leftOut: walk.leftOut, sheetId };

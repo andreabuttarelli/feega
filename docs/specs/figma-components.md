@@ -53,8 +53,17 @@ layers) as proposed edits the user accepts. The agent never writes without the r
 4. Boards component frames.
 5. Agent tools for names and clean up. 6. Penpot reader, after #4361 lands.
 
-## What the Penpot PR must provide
+## Penpot
 
-A reader producing `DesignFile` (`src/tree.ts`): components with props, variants as axis values plus a
-root `BoxNode`, instances with props and swaps, `Value` literals with an optional token `ref`, vector
-paths as SVG path data. Whatever Penpot lacks becomes a warning.
+Reader: `inspect/src/host/penpot/penpot-components.ts` turns the `data.components` of a Penpot file
+into a `DesignFile`. Components sharing a `variantId` become one component, each `variantProperties`
+name an axis. Each main board is drawn by `penpot-scene` (the same CSS the board paste writes), then
+mapped to the tree. `planDesign` in `import-plan.ts` takes a `DesignFile`, so Figma and Penpot share
+the emitters, matching and links. Behind the same flag, not yet reachable from the UI.
+
+- Token refs: Penpot values link to project tokens by value, as a Figma value without a variable does.
+- Not yet: instances of other components (drawn inline), boolean, text and swap props, `appliedTokens`.
+- The variant fields are read as Penpot's component schema names them (`variantId`,
+  `variantProperties`); not yet checked against a real Penpot with variants.
+- UI join: after the redesigned import dialog lands, a Penpot Components tab calls
+  `proposePenpotComponents` and `applyComponents` with the file the Penpot host has open.
