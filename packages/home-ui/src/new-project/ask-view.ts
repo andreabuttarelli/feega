@@ -25,8 +25,7 @@ const GEAR = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-
 const PLACEHOLDER_MS = 3600;
 const SOURCES: [Source, string][] = [
   [Source.NewLook, 'A new look'],
-  [Source.Figma, 'Figma'],
-  [Source.Penpot, 'Penpot']
+  [Source.Figma, 'Figma']
 ];
 const LINK_PLACEHOLDER: Record<Source.Figma | Source.Penpot, string> = { [Source.Figma]: 'Paste a Figma link', [Source.Penpot]: 'Paste a Penpot link' };
 const CONNECTABLE = [
