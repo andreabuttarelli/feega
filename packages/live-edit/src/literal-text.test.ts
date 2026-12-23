@@ -128,3 +128,37 @@ describe('literalText', () => {
     expect(out.ok && out.changes[0].after).toBe(`<h1>Fish only</h1>\n`);
   });
 });
+
+describe('React Native elements', () => {
+  const SCREEN = `import { Pressable, StyleSheet, Text } from 'react-native';
+
+export default function Paywall() {
+  return (
+    <Pressable onPress={go}>
+      <Text style={styles.title}>Your agents, always on</Text>
+      <Text style={styles.hint}>{hint}</Text>
+    </Pressable>
+  );
+}
+`;
+
+  it('rewrites the literal text of a Text, keeping its props', async () => {
+    const out = await literalText(async () => SCREEN, { file: 'app/paywall.tsx', line: 6, col: 7 }, 'Your agents, all night');
+
+    expect(out.ok && out.changes[0].after).toBe(SCREEN.replace('always on', 'all night'));
+  });
+
+  it('refuses a Text that shows an expression and says where it is', async () => {
+    const out = await literalText(async () => SCREEN, { file: 'app/paywall.tsx', line: 7, col: 7 }, 'x');
+
+    expect(out.ok).toBe(false);
+    expect(out.ok ? '' : out.reason).toContain('{hint}');
+  });
+
+  it('rewrites the text of a component written over several lines', async () => {
+    const page = `export default function Home() {\n  return (\n    <ThemedText type="code" style={styles.code}>\n      get started\n    </ThemedText>\n  );\n}\n`;
+    const out = await literalText(async () => page, { file: 'src/app/index.tsx', line: 3, col: 5 }, 'start here');
+
+    expect(out.ok && out.changes[0].after).toBe(page.replace('get started', 'start here'));
+  });
+});

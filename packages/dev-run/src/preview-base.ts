@@ -19,6 +19,7 @@ export const PREVIEW_BASE: Record<Framework, PreviewBase> = {
   [Framework.Gatsby]: PreviewBase.None,
   [Framework.Angular]: PreviewBase.None,
   [Framework.Cra]: PreviewBase.None,
+  [Framework.Expo]: PreviewBase.None,
   [Framework.Generic]: PreviewBase.None
 };
 

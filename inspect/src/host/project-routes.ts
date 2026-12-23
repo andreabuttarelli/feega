@@ -1,6 +1,6 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pageOfFile, type PageRoute } from './page-route';
+import { pageOfFile, Router, type PageRoute } from './page-route';
 import { SKIPPED_DIRS } from './project-scan';
 import { withSourced } from './route-examples';
 import { withLinks } from './route-flows';
@@ -16,10 +16,10 @@ const byRoute = (a: PageRoute, b: PageRoute) => {
   return a.route < b.route ? -1 : 1;
 };
 
-export function routesOf(files: string[]): PageRoute[] {
+export function routesOf(files: string[], router = Router.Web): PageRoute[] {
   const found = new Map<string, PageRoute>();
   for (const file of files) {
-    const page = pageOfFile(file);
+    const page = pageOfFile(file, router);
     if (!page || API_ROUTE.test(page.route)) {
       continue;
     }
@@ -41,11 +41,43 @@ export async function listedFiles(appRoot: string): Promise<string[]> {
   return listed.flat();
 }
 
+const EXPO_ROUTER = 'expo-router';
+const EXPO_ROUTE_DIRS = ['src/app', 'app'];
+
+async function routerOf(appRoot: string): Promise<Router> {
+  const manifest = await readFile(join(appRoot, 'package.json'), 'utf8').catch(() => '{}');
+  try {
+    const { dependencies, devDependencies } = JSON.parse(manifest) as { dependencies?: object; devDependencies?: object };
+
+    return EXPO_ROUTER in { ...dependencies, ...devDependencies } ? Router.Expo : Router.Web;
+  } catch {
+    return Router.Web;
+  }
+}
+
+async function expoFiles(appRoot: string): Promise<string[]> {
+  const files = await listedFiles(appRoot);
+  const routeDir = EXPO_ROUTE_DIRS.find((dir) => files.some((file) => file.startsWith(`${dir}/`)));
+
+  return files.filter((file) => file.startsWith(`${routeDir}/`));
+}
+
+const withFile = (files: string[]) => (page: PageRoute): PageRoute => ({ ...page, file: files.find((file) => pageOfFile(file, Router.Expo)?.route === page.route) });
+
+async function expoRoutes(appRoot: string): Promise<PageRoute[]> {
+  const files = await expoFiles(appRoot);
+
+  return routesOf(files, Router.Expo).map(withFile(files));
+}
+
 export async function listRoutesFast(appRoot: string): Promise<PageRoute[]> {
-  return routesOf(await listedFiles(appRoot));
+  return (await routerOf(appRoot)) === Router.Expo ? expoRoutes(appRoot) : routesOf(await listedFiles(appRoot));
 }
 
 export async function listRoutes(appRoot: string): Promise<PageRoute[]> {
+  if ((await routerOf(appRoot)) === Router.Expo) {
+    return expoRoutes(appRoot);
+  }
   const files = await listedFiles(appRoot);
 
   return withLinks(appRoot, files, await withSourced(appRoot, files, routesOf(files)));

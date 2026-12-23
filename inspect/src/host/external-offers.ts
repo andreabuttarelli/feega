@@ -18,6 +18,7 @@ const FRAMEWORK_PORTS: Record<Framework, number> = {
   [Framework.Gatsby]: 8000,
   [Framework.Angular]: 4200,
   [Framework.Cra]: 3000,
+  [Framework.Expo]: 8081,
   [Framework.Vite]: 5173,
   [Framework.Generic]: 3000
 };
