@@ -83,6 +83,18 @@ describe('a line has no thickness of its own', () => {
   });
 });
 
+describe('a path drawn along its centre line', () => {
+  it('is stroked with the weight and the round ends it asks for', () => {
+    const check = shape('2:2', 'VECTOR', 'M0 0L10 5L20 0', { fills: [], fillGeometry: [], strokeGeometry: [{ path: 'M0 0L10 5L20 0' }], strokeCenterline: true, strokes: [solid(RED)], strokeWeight: 2, strokeCap: 'ROUND' });
+    const page = pageOf(check);
+
+    expect(page).toContain('fill="none"');
+    expect(page).toContain(`stroke="${RED}"`);
+    expect(page).toContain('stroke-width="2"');
+    expect(page).toContain('stroke-linecap="round"');
+  });
+});
+
 describe('a translucent paint', () => {
   it('keeps its colour and becomes an opacity, for fills and strokes alike', () => {
     const ring = shape('2:2', 'ELLIPSE', 'M5 0A5 5 0 1 1 0 5Z', { fills: [solid('#ffffff', 0.9)], strokes: [solid(RED, 0.5)], strokeGeometry: [{ path: 'M5 -1A6 6 0 1 1 -1 5Z' }] });

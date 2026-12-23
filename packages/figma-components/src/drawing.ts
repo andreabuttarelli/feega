@@ -73,7 +73,10 @@ function leafShapes(node: FigmaNode, matrix: Matrix, opacity: number): VectorPat
     return { fill: paint.fill, ...(transform && { transform }), ...(shown < OPAQUE && { opacity: shown }) };
   };
   const filled = node.fills === undefined || hasPaint(node.fills) ? geometryOf(node.fillGeometry).map((shape) => ({ ...shape, ...styled(paintOf(node)) })) : [];
-  const stroked = hasPaint(node.strokes) ? geometryOf(node.strokeGeometry).map((shape) => ({ ...shape, ...styled(paintOf({ ...node, fills: node.strokes })) })) : [];
+  const strokePaint = paintOf({ ...node, fills: node.strokes });
+  const outlined = (shape: { d: string; evenOdd: boolean }) => ({ ...shape, ...styled(strokePaint) });
+  const along = (shape: { d: string; evenOdd: boolean }) => ({ ...shape, fill: 'none', stroke: { colour: strokePaint.fill, width: Number.isFinite(Number(node.strokeWeight)) && Number(node.strokeWeight) > 0 ? Number(node.strokeWeight) : 1, round: node.strokeCap === 'ROUND' }, ...styled({ fill: 'none', alpha: strokePaint.alpha }) });
+  const stroked = hasPaint(node.strokes) ? geometryOf(node.strokeGeometry).map(node.strokeCenterline ? along : outlined) : [];
 
   return [...filled, ...stroked];
 }

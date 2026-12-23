@@ -57,6 +57,8 @@ export type FigmaNode = {
   fills?: FigmaPaint[];
   strokes?: FigmaPaint[];
   strokeWeight?: number;
+  strokeCap?: string;
+  strokeCenterline?: boolean;
   strokeAlign?: string;
   effects?: FigmaEffect[];
   opacity?: number;

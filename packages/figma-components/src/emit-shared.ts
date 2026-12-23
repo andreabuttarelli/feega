@@ -71,8 +71,11 @@ function shapeLine(path: VectorPath, fallback: string, dialect: Dialect): string
   const rule = path.evenOdd ? ` ${dialect.evenOdd}="evenodd"` : '';
   const placed = `${path.transform ? ` transform="${path.transform}"` : ''}${path.opacity === undefined ? '' : ` opacity="${Math.round(path.opacity * 1000) / 1000}"`}`;
   const clipped = path.clip ? ` ${dialect.clipPath}="url(#${clipId(path.clip)})"` : '';
+  const react = dialect.classAttr === 'className';
+  const name = (kebab: string) => (react ? kebab.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()) : kebab);
+  const stroked = path.stroke ? ` stroke="${path.stroke.colour}" ${name('stroke-width')}="${path.stroke.width}"${path.stroke.round ? ` ${name('stroke-linecap')}="round" ${name('stroke-linejoin')}="round"` : ''}` : '';
 
-  return `<path d="${path.d}" fill="${path.fill ?? fallback}"${rule}${placed}${clipped} />`;
+  return `<path d="${path.d}" fill="${path.fill ?? fallback}"${stroked}${rule}${placed}${clipped} />`;
 }
 
 export const shapeLines = (node: VectorNode, dialect: Dialect): string[] => [...clipLines(node.paths), ...node.paths.map((path) => shapeLine(path, node.fill, dialect))];
