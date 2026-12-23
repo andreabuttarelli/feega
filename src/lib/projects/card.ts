@@ -20,7 +20,6 @@ export type Presence =
 export type ProjectCard = {
   id: string;
   name: string;
-  framework: string | null;
   repo: string | null;
   branch: string | null;
   presence: Presence[];

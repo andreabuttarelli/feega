@@ -33,7 +33,6 @@ export function cardOf(entry: ProjectEntry): ProjectCard {
   return {
     id: entry.id,
     name: entry.name,
-    framework: entry.framework,
     repo: entry.repo,
     branch: entry.branch,
     presence: presenceOf(entry),

@@ -54,15 +54,15 @@ const since = (at: number, now: number) => {
   return `${Math.floor(age / DAY_MS)}d ago`;
 };
 
-const presenceLine = (who: Presence) => (who.surface === 'local' ? `${who.name} · running on ${who.device ?? 'a device'}` : `${who.name} · editing in Cloud`);
+const presenceLine = (who: Presence) => `${who.name} · working now`;
 
 export function presenceLines(project: AccountProject, now: number): string[] {
   const lines = project.presence.map(presenceLine);
   if (project.links.live > 0) {
-    lines.push(`Live link · ${project.links.viewers} viewing`);
+    lines.push(`Shared · ${project.links.viewers} watching`);
   }
   if (lines.length === 0 && project.lastEditedAt !== null && project.lastEditedBy) {
-    lines.push(`Last edited ${since(Date.parse(project.lastEditedAt), now)} by ${project.lastEditedBy.name}`);
+    lines.push(`edited ${since(Date.parse(project.lastEditedAt), now)} by ${project.lastEditedBy.name}`);
   }
   return lines;
 }
@@ -71,7 +71,6 @@ const isActive = (project: AccountProject) => project.presence.length > 0 || pro
 
 const localRow = (recent: LocalRecent, match: AccountProject | undefined, now: number): HomeRow => ({
   name: recent.name,
-  framework: recent.framework,
   dir: recent.dir,
   at: recent.at,
   projectId: match?.id ?? null,
@@ -84,7 +83,6 @@ const localRow = (recent: LocalRecent, match: AccountProject | undefined, now: n
 
 const accountRow = (project: AccountProject, now: number): HomeRow => ({
   name: project.name,
-  framework: project.framework ?? '',
   dir: null,
   at: project.lastEditedAt ? Date.parse(project.lastEditedAt) : 0,
   projectId: project.id,

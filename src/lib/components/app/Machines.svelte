@@ -57,14 +57,16 @@
     </div>
   </form>
 
+  <details class="advanced">
+  <summary>{$_('app.machines.relayTitle')}</summary>
   <form class="pair" data-testid="machines-relay" onsubmit={openRelay}>
-    <strong>{$_('app.machines.relayTitle')}</strong>
     <span class="seen">{$_('app.machines.relayHint')}</span>
     <div class="pair-row">
       <input class="name-input" name="relayLink" bind:value={relayLink} placeholder="https://abcdefghij.relay.example.com/__feega/auth?token=…" autocomplete="off" required aria-label={$_('app.machines.relayLabel')} />
       <button type="submit" class="fd-pill compact" disabled={!isRelayLink(relayLink.trim())}>{$_('app.machines.relayOpen')}</button>
     </div>
   </form>
+  </details>
 
   {#if !machines.length}
     <div class="empty" data-testid="machines-empty">
@@ -330,6 +332,13 @@
 
   .empty p {
     margin: 0;
+  }
+
+  .advanced summary {
+    margin-bottom: var(--sx-s2);
+    font-size: 13px;
+    color: var(--sx-ink-3);
+    cursor: pointer;
   }
 
   .pair {
