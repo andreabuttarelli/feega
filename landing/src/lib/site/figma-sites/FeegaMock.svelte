@@ -3,7 +3,7 @@
 </script>
 
 <div class="stack">
-  <img class="code" src="/img/figma-sites/code.webp" alt="The imported index.astro file open in a code editor" width="1520" height="1980" />
+  <img class="code" src="/img/figma-sites/code.webp" alt="The index.astro file open in a code editor" width="1520" height="1980" />
   <img class="app" src="/site/hero/design.webp" alt={FIGMA_SITES_COMPARE.alt} width="2560" height="1680" />
 </div>
 

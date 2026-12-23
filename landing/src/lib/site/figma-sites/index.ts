@@ -4,34 +4,28 @@ export const FIGMA_SITES_PATH = '/figma-sites';
 
 export const IMPORT_SHIPPED = true;
 
-export const IMPORT_COMMAND = 'npx feega import';
-
 export const FIGMA_SITES_META = {
-  title: 'Import your Figma Sites site as real code',
-  description: 'Figma Sites ends Feb 1, 2027 and has no code export. Feega imports every page, animations included, as an Astro project on your machine. Free.'
+  title: 'Move your Figma Sites site to real code',
+  description: 'Figma Sites ends Feb 1, 2027 and has no code export. Open your own code in Feega, bring your Figma colours, text styles and shadows, and keep designing visually. Free.'
 } as const;
 
 export const FIGMA_SITES_HERO = {
   heading: 'your Figma site, as real code',
-  lead: 'Figma Sites projects are shutting down and Figma offers no code export. Feega imports the whole site to real code on your machine. Every page, animations included, near identical.'
+  lead: 'Figma Sites projects are shutting down and Figma offers no code export. Open your own code in Feega, bring your colours, text styles and shadows from Figma, and keep designing visually.'
 } as const;
-
-export const FIGMA_SITES_HOME_HINT = 'or use migrate from Figma Sites in the Feega home';
-
-export const FIGMA_SITES_DEV = 'developer? run it from the terminal';
 
 export const FIGMA_SITES_FINE = 'Free and open source. Runs on your machine. No sign-up.';
 
 export const FIGMA_SITES_COMPARE = {
-  original: 'on Figma Sites',
-  imported: 'imported as code',
-  alt: 'A portfolio home page, before and after the import'
+  original: 'in Figma',
+  imported: 'in your code',
+  alt: 'A portfolio home page in Figma and in code'
 } as const;
 
 export const FIGMA_SITES_STEPS = [
-  { icon: PixelIcon.Cursor, title: 'point it at your site' },
-  { icon: PixelIcon.Stack, title: 'get an astro project' },
-  { icon: PixelIcon.Editing, title: 'keep designing in code' }
+  { icon: PixelIcon.Cursor, title: 'open your code in Feega' },
+  { icon: PixelIcon.Stack, title: 'bring colours and type from Figma' },
+  { icon: PixelIcon.Editing, title: 'paste layers, edit visually' }
 ] as const;
 
 export const FIGMA_SITES_ROUTES = ['/', '/work', '/work/thrive-global-for-applications', '/work/15five-1-on-1s', '/about'] as const;
@@ -39,50 +33,46 @@ export const FIGMA_SITES_ROUTES = ['/', '/work', '/work/thrive-global-for-applic
 export const FIGMA_SITES_KEPT = { heading: 'what comes with you' } as const;
 
 export const FIGMA_SITES_REASONS = [
-  { id: 'pages', title: 'every page and its address', body: 'Each page lands as a file at the same route, so every link keeps working.' },
-  { id: 'responsive', title: 'responsive, as designed', body: 'Desktop, tablet and phone layouts come over with their breakpoints.' },
+  { id: 'pages', title: 'every page is a file', body: 'Each page is a file at its route, so every link keeps working.' },
+  { id: 'responsive', title: 'responsive, as designed', body: 'Design desktop, tablet and phone layouts with their breakpoints.' },
   { id: 'edit', title: 'click to edit', body: 'Select any text or image in Feega and the change is written to the file.' },
-  { id: 'motion', title: 'animations kept', body: 'Entrances, easing and timing move with the page they belong to.' },
+  { id: 'motion', title: 'motion in code', body: 'Entrances, easing and timing live in the page they belong to.' },
   { id: 'agents', title: 'your agent alongside', body: 'Claude Code, Codex, Cursor or VS Code work on the same files.' },
-  { id: 'deploy', title: 'deploy anywhere', body: 'A normal Astro project. Host it on Vercel, Netlify or Cloudflare.' }
+  { id: 'deploy', title: 'deploy anywhere', body: 'A normal project. Host it on Vercel, Netlify or Cloudflare.' }
 ] as const;
 
 export const FIGMA_SITES_FAQ = [
   {
     q: 'When does Figma Sites end?',
-    a: 'Figma says the Figma Sites beta ends on Feb 1, 2027. See Publish, update, or unpublish a site in the Figma Help Center. Import before then.'
+    a: 'Figma says the Figma Sites beta ends on Feb 1, 2027. See Publish, update, or unpublish a site in the Figma Help Center.'
   },
   {
     q: 'Can I export code from Figma Sites?',
-    a: 'Not from Figma. It has no code export. Feega reads your published site and rebuilds it as code.'
+    a: 'Not from Figma. It has no code export. Feega works on your own code, so rebuild the site as code and keep designing in Feega.'
   },
   {
-    q: 'What is kept?',
-    a: 'Every page, the layout, type, colors, images and the animations. The result is near identical to the live site.'
+    q: 'What can I bring from Figma?',
+    a: 'Colours, text styles and shadows, and layers pasted from Figma as code.'
   },
   {
-    q: 'Are animations imported?',
-    a: 'Yes. Animations come over with the page they belong to, so the site moves the way it did.'
+    q: 'How do I edit visually?',
+    a: 'Select any text or image on your running page in Feega and the change is written to the file.'
   },
   {
     q: 'What about a CMS?',
-    a: 'Content is imported as text in your files. If you need editors without code, Feega Studio lets them edit the live site and commits to your repo.'
+    a: 'Content lives as text in your files. If you need editors without code, Feega Studio lets them edit the live site and commits to your repo.'
   },
   {
-    q: 'Where do I host it after the import?',
-    a: 'Anywhere that serves Astro, such as Vercel, Netlify or Cloudflare. The project has no Figma dependency.'
+    q: 'Where do I host it?',
+    a: 'Anywhere that serves your framework, such as Vercel, Netlify or Cloudflare. The project has no Figma dependency.'
   },
   {
-    q: 'How much does the import cost?',
-    a: 'Nothing. It is free and open source.'
-  },
-  {
-    q: 'How do I run it?',
-    a: 'Run npx feega import in your terminal, or choose migrate from Figma Sites in the Feega home.'
+    q: 'How much does Feega cost?',
+    a: 'The editor is free and open source.'
   }
 ] as const;
 
 export const FIGMA_SITES_CTA = {
   heading: 'move it before it goes',
-  text: 'Download Feega and choose migrate from Figma Sites in the home.'
+  text: 'Download Feega and open your code.'
 } as const;
