@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { ToHost, ToView, type HostMessage, type ViewMessage } from '../../inspect/src/messages';
+import type { LeaseHost } from '../../inspect/src/lease/host';
+import type { Transport } from '../../inspect/src/host/platform';
+import { leasedTransport } from './lease';
+
+function rig() {
+  const events: string[] = [];
+  const sent: ViewMessage[] = [];
+  let handler: (message: HostMessage) => unknown = () => undefined;
+  const received: HostMessage[] = [];
+  const base: Transport = { send: (message) => void sent.push(message), receive: (handle) => void (handler = handle) };
+  const host: LeaseHost = { use: () => void events.push('use'), stay: async () => void events.push('stay'), tick: async () => undefined };
+  const transport = leasedTransport(base, host);
+  transport.receive((message) => void received.push(message));
+
+  return { events, sent, received, transport, hear: (message: HostMessage) => handler(message) };
+}
+
+describe('the editor channel seen by the machine lease', () => {
+  it.each([
+    [{ kind: ToHost.Active } as HostMessage],
+    [{ kind: ToHost.AiSend, text: 'hi', context: null, images: [] } as HostMessage],
+    [{ kind: ToHost.AgentRunApprove, id: 'r1' } as HostMessage],
+    [{ kind: ToHost.Selected } as unknown as HostMessage],
+    [{ kind: ToHost.View } as unknown as HostMessage]
+  ])('counts %j from the person as use', (message) => {
+    const { events, hear } = rig();
+
+    hear(message);
+
+    expect(events).toEqual(['use']);
+  });
+
+  it('counts an agent working as use', () => {
+    const { events, transport } = rig();
+
+    transport.send({ kind: ToView.AgentPause, paused: false } as ViewMessage);
+    transport.send({ kind: ToView.AgentStep, entry: {} } as unknown as ViewMessage);
+
+    expect(events).toEqual(['use']);
+  });
+
+  it('does not count idle traffic', () => {
+    const { events, hear, transport } = rig();
+
+    hear({ kind: ToHost.Ready } as HostMessage);
+    transport.send({ kind: ToView.AiList } as unknown as ViewMessage);
+
+    expect(events).toEqual([]);
+  });
+
+  it('keeps the lease messages to itself and passes the rest on', () => {
+    const { received, hear } = rig();
+
+    hear({ kind: ToHost.Active });
+    hear({ kind: ToHost.Stay });
+    hear({ kind: ToHost.Ready } as HostMessage);
+
+    expect(received).toEqual([{ kind: ToHost.Ready }]);
+  });
+
+  it('one click on stay renews the lease', () => {
+    const { events, hear } = rig();
+
+    hear({ kind: ToHost.Stay });
+
+    expect(events).toEqual(['stay']);
+  });
+
+  it('passes what the host sends through unchanged', () => {
+    const { sent, transport } = rig();
+
+    transport.send({ kind: ToView.AgentPause, paused: true });
+
+    expect(sent).toEqual([{ kind: ToView.AgentPause, paused: true }]);
+  });
+});

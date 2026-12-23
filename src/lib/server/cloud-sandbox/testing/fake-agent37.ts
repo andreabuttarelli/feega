@@ -2,7 +2,7 @@ import type { Http } from '../agent37-provider';
 
 export type Seen = { method: string; url: string; headers: Record<string, string>; body: Record<string, unknown> | null };
 
-type Box = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { cpu: number; memory: number; disk: number }; network: unknown };
+type Box = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { cpu: number; memory: number; disk: number }; network: unknown; idle_timeout_seconds?: number };
 
 export type FakeAgent37 = {
   http: Http;

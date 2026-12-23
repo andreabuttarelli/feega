@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
-import { ProviderKind, RunState } from './provider';
+import { Denial } from './abuse';
+import { NoRoom, ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
 import { CREDENTIAL_FILE } from './credential-delivery';
@@ -163,7 +164,7 @@ describe('opening a sandbox', () => {
     const opened = await openSandbox(deps, input());
 
     expect(opened.outcome).toBe(Outcome.Started);
-    expect(provider.boxes.get(nameOf(ORG, PROJECT))?.state).toBe(RunState.Running);
+    expect(provider.boxes.get((await store.byProject(PROJECT))!.providerName)?.state).toBe(RunState.Running);
   });
 
   it('is idempotent: two opens at once create the sandbox once', async () => {
@@ -412,14 +413,14 @@ describe('opening a stopped sandbox', () => {
     expect(db.tables.cloud_sandboxes[0].charged_minutes).toBe(0);
   });
 
-  it('removes what is left, then creates fresh from the base snapshot: nothing is resumed', async () => {
+  it('creates fresh from the base snapshot, then removes what is left: nothing is resumed', async () => {
     const { deps, provider } = await asleep();
     deps.baseSnapshotId = 'snap_base';
 
     const opened = await openSandbox(deps, input({ githubToken: 'ghs_2' }));
 
     expect(opened).toEqual({ outcome: Outcome.Started, sid: 'sid2', state: SandboxState.Installing });
-    expect(provider.calls.map((call) => call.op).filter((op) => ['remove', 'create'].includes(op))).toEqual(['remove', 'create']);
+    expect(provider.calls.map((call) => call.op).filter((op) => ['remove', 'create'].includes(op))).toEqual(['create', 'remove']);
     expect(provider.calls.some((call) => call.op === 'wake')).toBe(false);
     expect(provider.calls.find((call) => call.op === 'create')!.args).toMatchObject({ baseSnapshotId: 'snap_base' });
   });
@@ -919,6 +920,47 @@ describe('the app a sandbox opens', () => {
   });
 });
 
+describe('when every machine of the account is in use', () => {
+  it('refuses in plain words, leaves the project failed and not stuck, and keeps the old disk', async () => {
+    const { deps, provider, store } = setup();
+    await openSandbox(deps, input());
+    const row = (await store.byProject(PROJECT))!;
+    await store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create' });
+    provider.create = async () => {
+      throw new NoRoom();
+    };
+
+    const refused = await openSandbox(deps, input());
+
+    expect(refused).toEqual({ outcome: Outcome.Refused, why: Refusal.NoMachines });
+    expect(provider.boxes.has(row.providerName)).toBe(true);
+    expect((await store.byProject(PROJECT))?.state).toBe(SandboxState.Failed);
+  });
+
+  it('refuses a first open the same way', async () => {
+    const { deps, provider } = setup();
+    provider.create = async () => {
+      throw new NoRoom();
+    };
+
+    expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.NoMachines });
+  });
+});
+
+describe('a team that is not on the Cloud plan, with every team allowed', () => {
+  it('still cannot open a machine, and a team on the plan can', async () => {
+    const free = setup({ ...READY_ENV, SANDBOX_ORG_IDS: '*' });
+    const paid = setup({ ...READY_ENV, SANDBOX_ORG_IDS: '*' });
+
+    const refused = await openSandbox(free.deps, input({ allowance: { ...ROOMY_ALLOWANCE, onCloudPlan: false } }));
+    const opened = await openSandbox(paid.deps, input({ allowance: { ...ROOMY_ALLOWANCE, onCloudPlan: true } }));
+
+    expect(refused).toMatchObject({ outcome: Outcome.Refused, why: Denial.NeedsPlan });
+    expect(free.provider.calls.filter((call) => call.op === 'create')).toEqual([]);
+    expect(opened.outcome).toBe(Outcome.Started);
+  });
+});
+
 describe('starting again after a failed start', () => {
   const failedOnce = async () => {
     const world = setup();
@@ -929,27 +971,71 @@ describe('starting again after a failed start', () => {
     return world;
   };
 
-  it('removes the machine the failure left behind before it creates the next one', async () => {
-    const { deps, provider } = await failedOnce();
+  it('creates the next machine first, and removes the old one once the new one holds the work', async () => {
+    const { deps, provider, store } = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
     provider.calls.length = 0;
 
     await openSandbox(deps, input());
 
-    const ops = provider.calls.map((call) => call.op).filter((op) => op === 'remove' || op === 'create');
-    expect(ops).toEqual(['remove', 'create']);
+    const row = (await store.byProject(PROJECT))!;
+    expect(provider.calls.map((call) => call.op).filter((op) => op === 'remove' || op === 'create')).toEqual(['create', 'remove']);
+    expect(row.providerName).not.toBe(old);
+    expect(provider.boxes.has(old)).toBe(false);
+    expect(provider.boxes.get(row.providerName)?.state).toBe(RunState.Running);
   });
 
-  it('creates nothing when the old machine cannot be removed, and stays failed', async () => {
+  it('keeps the old machine and its disk when the new one cannot be created', async () => {
     const { deps, provider, store } = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    provider.failCreate();
     provider.calls.length = 0;
-    provider.remove = async () => {
-      throw new Error('provider unreachable');
-    };
 
-    await expect(openSandbox(deps, input())).rejects.toThrow('provider unreachable');
+    await expect(openSandbox(deps, input())).rejects.toThrow('instance limit reached');
 
-    expect(provider.calls.filter((call) => call.op === 'create')).toEqual([]);
-    expect((await store.byProject(PROJECT))?.state).toBe(SandboxState.Failed);
+    expect(provider.boxes.has(old)).toBe(true);
+    expect(provider.calls.filter((call) => call.op === 'remove')).toEqual([]);
+    expect(await store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Failed, providerName: old });
+  });
+
+  it('keeps the old machine and drops the new one when the new one does not hold the work', async () => {
+    const { deps, provider, store } = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    provider.emptyDisks();
+    provider.calls.length = 0;
+
+    await expect(openSandbox(deps, input())).rejects.toThrow();
+
+    expect(provider.boxes.has(old)).toBe(true);
+    expect(provider.calls.filter((call) => call.op === 'remove').map((call) => call.name)).toEqual([`${old}-b`]);
+    expect(provider.boxes.has(`${old}-b`)).toBe(false);
+    expect(await store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Failed, providerName: old });
+  });
+
+  it('clears a half-made successor left by an earlier attempt, and goes on', async () => {
+    const { deps, provider, store } = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    await provider.create({ name: `${old}-b`, tags: {}, timeoutMs: 1000, networkPolicy: 'deny-all' });
+
+    await openSandbox(deps, input());
+
+    expect((await store.byProject(PROJECT))?.providerName).toBe(`${old}-b`);
+    expect(provider.boxes.has(old)).toBe(false);
+  });
+
+  it('goes back to the first name on the next rebuild', async () => {
+    const { deps, provider, store } = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    await openSandbox(deps, input());
+    const current = (await store.byProject(PROJECT))!;
+    await store.move(current.id, [current.state], SandboxState.Failed, { failedStage: 'starting', stoppedAtMs: NOW + 30 * MINUTE });
+    deps.nowMs = () => NOW + 2 * 60 * MINUTE;
+    provider.clock.nowMs = NOW + 2 * 60 * MINUTE;
+
+    await openSandbox(deps, input());
+
+    expect((await store.byProject(PROJECT))?.providerName).toBe(old);
+    expect(provider.boxes.has(`${old}-b`)).toBe(false);
   });
 
   it('is refused after three starts of the same project inside the retry window, whoever asks', async () => {
@@ -1117,6 +1203,110 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
   });
 
+  describe('when GitHub moved on since the machine was stopped', () => {
+    const MOVED = 'fff999';
+    const archive = (issued: unknown[]): Deps['archive'] => ({ url: 'https://oh.feega.app/api/v1/cloud/sandbox/tarball', issue: async (ask) => (issued.push(ask), 'tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx') });
+    const report = (over: Record<string, unknown> = {}) => ({ exitCode: 0, stdout: `feega-update:${JSON.stringify({ clashes: [], installDirs: [], written: [], removed: [], ...over })}\n`, stderr: '' });
+    const scripts = (calls: { op: string; args?: unknown }[]) => calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+
+    it('keeps the disk and brings only the changed files in, fetching the old and the new commit', async () => {
+      const { deps, provider, store, name } = await stopped(ProviderKind.Agent37);
+      const issued: unknown[] = [];
+      deps.archive = archive(issued);
+      provider.answer('update-old.tgz', report());
+
+      const opened = await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(ops(provider.calls)).not.toContain('create');
+      expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
+      expect(issued).toEqual(expect.arrayContaining([{ orgId: ORG, repo: 'acme/shop', sha: 'abc123' }, { orgId: ORG, repo: 'acme/shop', sha: MOVED }]));
+      expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
+    });
+
+    it('starts the host only after the files are in', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      provider.answer('update-old.tgz', report());
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      const run = scripts(provider.calls);
+      expect(run.findIndex((script) => script.includes('update-old.tgz'))).toBeLessThan(run.findIndex((script) => script.includes('nohup node')));
+    });
+
+    it('tells the person what kept both versions, and keeps the unsaved work notes it had', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.saved = await savedWith({ baseSha: 'abc123', lastSha: null });
+      provider.answer('update-old.tgz', report({ clashes: [{ path: 'src/a.ts', copy: 'src/a.from-github.ts', what: 'both-changed' }] }));
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      const saved = (await deps.saved.get(PROJECT))!;
+      expect(saved.clashes).toEqual([{ path: 'src/a.ts', copy: 'src/a.from-github.ts', what: 'both-changed' }]);
+      expect(saved.baseSha).toBe(MOVED);
+    });
+
+    it('opens on the old version and says so when the new one cannot be fetched', async () => {
+      const { deps, provider, store, name } = await stopped(ProviderKind.Agent37);
+      deps.saved = await savedWith({ baseSha: 'abc123', lastSha: null });
+      provider.answer('update-old.tgz', { exitCode: 3, stdout: '', stderr: '' });
+
+      const opened = await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
+      expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
+      expect((await deps.saved.get(PROJECT))!.clashes).toEqual([{ path: '', copy: null, what: 'behind' }]);
+    });
+
+    it('installs again, in place, only when a lockfile or a package.json changed', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      provider.answer('update-old.tgz', report({ installDirs: ['apps/web'] }));
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      const host = scripts(provider.calls).find((script) => script.includes('nohup node'))!;
+      expect(host).toContain('/vercel/app/apps/web');
+      expect(host.indexOf('install')).toBeLessThan(host.indexOf('nohup node'));
+    });
+
+    it('does not install when only source files changed', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      provider.answer('update-old.tgz', report({ written: ['src/a.ts'] }));
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(scripts(provider.calls).find((script) => script.includes('nohup node'))).not.toContain('npm install');
+    });
+  });
+
+  describe('the host package written on the row', () => {
+    const TARBALL = '/vercel/feega-host-0.9.1-g.tgz';
+
+    it('is updated when a stopped machine starts again, so a stale marker shows', async () => {
+      const { deps, provider, name, store } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      provider.boxes.get(name)!.files.set(TARBALL, 'tgz');
+      const row = (await store.byProject(PROJECT))!;
+      await store.patch(row.id, [SandboxState.Stopped], { hostVersion: 'feega@0.6.6' });
+
+      await openSandbox(deps, input());
+
+      expect((await store.byProject(PROJECT))?.hostVersion).toBe(TARBALL);
+    });
+
+    it('is updated when a machine is made new', async () => {
+      const { deps, store } = setup();
+      deps.host = { spec: TARBALL };
+
+      await openSandbox(deps, input());
+
+      expect((await store.byProject(PROJECT))?.hostVersion).toBe(TARBALL);
+    });
+  });
+
   describe('with a host package that is a tarball of the template image', () => {
     const TARBALL = '/vercel/feega-host-0.9.1-c.tgz';
 
@@ -1132,7 +1322,7 @@ describe('reopening a stopped machine that kept its disk', () => {
     });
 
     it('rebuilds from the saved work instead of running the old host when an older machine does not have it', async () => {
-      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      const { deps, provider, name } = await stopped(ProviderKind.Agent37);
       deps.host = { spec: TARBALL };
       deps.baseSnapshotId = 'snap_base';
 
@@ -1140,7 +1330,7 @@ describe('reopening a stopped machine that kept its disk', () => {
 
       expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'remove', 'create']));
       expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Installing });
-      expect(provider.calls.some((call) => call.op === 'run' && JSON.stringify(call.args).includes('nohup node') && ops(provider.calls).indexOf('remove') > provider.calls.indexOf(call))).toBe(false);
+      expect(provider.calls.some((call) => call.op === 'run' && JSON.stringify(call.args).includes('nohup node') && call.name === name)).toBe(false);
     });
   });
 
@@ -1159,15 +1349,6 @@ describe('reopening a stopped machine that kept its disk', () => {
     const { deps, provider } = await stopped(ProviderKind.Vercel);
 
     await openSandbox(deps, input());
-
-    expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
-    expect(ops(provider.calls)).not.toContain('start');
-  });
-
-  it('removes and creates again when the repository has a newer commit, so the new work is brought in', async () => {
-    const { deps, provider } = await stopped(ProviderKind.Agent37);
-
-    await openSandbox(deps, input({ sha: 'fff999' }));
 
     expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
     expect(ops(provider.calls)).not.toContain('start');

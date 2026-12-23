@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { StepId, StepState, progressOf } from '../../../../packages/opening-progress/src';
+import { stepsOfState } from './opening-steps';
+
+const SINCE = 1000;
+const idle = { appState: null, usable: false, sinceMs: SINCE };
+const states = (list: ReturnType<typeof stepsOfState>) => list.map((step) => `${step.id}:${step.state}`);
+
+describe('steps from the states the page reads', () => {
+  it('walks creating, installing, starting, ready without going back', () => {
+    const fractions = ['creating', 'installing', 'starting'].map((state) => progressOf({ steps: stepsOfState({ ...idle, state }), nowMs: SINCE, memory: null }).fraction);
+
+    expect(fractions).toEqual([...fractions].sort((a, b) => a - b));
+    expect(new Set(fractions).size).toBe(3);
+  });
+
+  it('marks earlier steps done and the present one active', () => {
+    expect(states(stepsOfState({ ...idle, state: 'installing' }))).toEqual([`${StepId.Waking}:${StepState.Done}`, `${StepId.Files}:${StepState.Active}`, `${StepId.Starting}:${StepState.Todo}`, `${StepId.Ready}:${StepState.Todo}`]);
+  });
+
+  it('reads the app starting inside a running machine as starting', () => {
+    expect(stepsOfState({ ...idle, state: 'running', appState: 'starting' }).find((step) => step.state === StepState.Active)?.id).toBe(StepId.Starting);
+  });
+
+  it('is ready only when the project is usable', () => {
+    expect(stepsOfState({ ...idle, state: 'running', usable: true }).every((step) => step.state === StepState.Done)).toBe(true);
+  });
+});

@@ -83,7 +83,7 @@ describe('project env vars reach the sandbox', () => {
     const woke = await openSandbox(deps, input());
 
     expect(woke.outcome).toBe(Outcome.Started);
-    expect(runs(provider).at(-1)!.env).toMatchObject(VARS);
+    expect(runs(provider).filter((run) => run.env).at(-1)!.env).toMatchObject(VARS);
   });
 
   it('never lets a project var replace a share variable', async () => {

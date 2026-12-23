@@ -6,6 +6,8 @@ const PINNED = /^feega@(\d+)\.(\d+)\.(\d+)$/;
 const HEADING = /^## (\d+\.\d+\.\d+)\s*$/m;
 const PARTS = 3;
 
+export const isImageTarball = (pinned: string | undefined): boolean => IMAGE_TARBALL.test(pinned ?? '');
+
 export const deployedVersionOf = (text: string): string => HEADING.exec(text)?.[1] ?? '';
 
 export const deployedVersion = (): string => deployedVersionOf(changelog);
@@ -23,7 +25,7 @@ function isOlder(pinned: number[], deployed: number[]): boolean {
 }
 
 export function hostPackageOf(pinned: string | undefined, deployed: string): string {
-  if (pinned && IMAGE_TARBALL.test(pinned)) {
+  if (pinned && isImageTarball(pinned)) {
     return pinned;
   }
 

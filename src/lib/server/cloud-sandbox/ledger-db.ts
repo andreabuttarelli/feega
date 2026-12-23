@@ -38,7 +38,7 @@ export type SandboxRow = {
 
 export type NewSandbox = { orgId: string; projectId: string; provider?: ProviderKind; providerName: string; region: string; repo: string; shareSessionId: string | null; hostVersion: string; createdBy: string; baseSha: string | null };
 
-export type Patch = Partial<Pick<SandboxRow, 'provider' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'shareSessionId' | 'hostVersion'>> & { chargedMinutes?: number };
+export type Patch = Partial<Pick<SandboxRow, 'provider' | 'failedStage' | 'baseSha' | 'lockHash' | 'providerSessionId' | 'startedAtMs' | 'stoppedAtMs' | 'deadlineAtMs' | 'snapshotBytes' | 'creditsOutAtMs' | 'shareSessionId' | 'hostVersion' | 'providerName'>> & { chargedMinutes?: number };
 
 export type FlagRow = { id: string; subject: Subject; subjectId: string; reason: string; createdAtMs: number };
 
@@ -72,6 +72,7 @@ export interface SandboxStore {
   extend(id: string, extension: Extension): Promise<SandboxRow | null>;
   live(): Promise<SandboxRow[]>;
   byName(providerName: string): Promise<SandboxRow | null>;
+  projectIdsOf(orgId: string): Promise<string[]>;
   idle(beforeMs: number): Promise<SandboxRow[]>;
   book(session: SessionRecord): Promise<void>;
   sessionsSince(orgId: string, sinceMs: number): Promise<SessionRecord[]>;
@@ -111,6 +112,7 @@ const COLUMNS_OF_PATCH: Record<keyof Patch, string> = {
   creditsOutAtMs: 'credits_out_at',
   shareSessionId: 'share_session_id',
   hostVersion: 'host_version',
+  providerName: 'provider_name',
   chargedMinutes: 'charged_minutes'
 };
 
@@ -287,6 +289,12 @@ export function sandboxStore(db: SupabaseClient): SandboxStore {
     },
 
     byName: (providerName) => one(sandboxes().select('*').eq('provider_name', providerName).maybeSingle()),
+
+    async projectIdsOf(orgId) {
+      const rows = await many(db.from('team_projects').select('id').eq('org_id', orgId));
+
+      return rows.map((row) => String(row.id));
+    },
 
     async idle(beforeMs) {
       const rows = await many(sandboxes().select('*').eq('state', SandboxState.Stopped).lt('stopped_at', iso(beforeMs)));

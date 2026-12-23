@@ -1,7 +1,7 @@
 import { AcpId, adapterOf } from '../../../../inspect/src/host/ai/acp-agents';
 import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
-import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
+import { EDITOR_FIRST, SHARE_FAILED, SHARE_LIVE, SITE_SETTLED } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
 import { findPrunes } from './project-paths';
 
@@ -49,7 +49,9 @@ const PLAYWRIGHT = 'playwright-core@1.65.2';
 const BROWSER_PACKAGES = ['libglib2.0-0t64', 'libnspr4', 'libnss3', 'libatk1.0-0t64', 'libatk-bridge2.0-0t64', 'libdbus-1-3', 'libx11-6', 'libxcomposite1', 'libxdamage1', 'libxext6', 'libxfixes3', 'libxrandr2', 'libgbm1', 'libxcb1', 'libxkbcommon0', 'libasound2t64', 'libatspi2.0-0t64', 'fontconfig', 'fonts-liberation', 'fonts-noto-color-emoji'];
 const NATIVE_BUILD_PACKAGES = ['python3', 'make', 'g++'];
 const EDITOR_PORT = 4701;
-const READY_WAIT_SECONDS = 300;
+const READY_POLL_SECONDS = 0.2;
+const READY_WAIT_POLLS = 1500;
+const LOCKFILE_NAMES = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'];
 
 const FAILED_PREFIX = `${Stage.Failed}:`;
 const STAGE_BOOTSTRAP = 'bootstrap';
@@ -64,7 +66,7 @@ enum Step {
   Share = 'share'
 }
 
-const NOT_A_REASON = ['feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of', APPS_LINE];
+const NOT_A_REASON = [EDITOR_FIRST, SITE_SETTLED, 'feega: editing', 'feega: starting its dev server', 'feega: editor ready', SHARE_LIVE, 'feega: Installing dependencies', 'feega: dependencies installed', 'feega: still installing', 'feega: preview of', APPS_LINE];
 
 const REPO = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/;
 const SHA = /^[0-9a-f]{6,64}$/;
@@ -209,7 +211,7 @@ export function bunInstall(): string {
   return `command -v bun > /dev/null || if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
 }
 
-function fetchLine(repo: string, sha: string, archive: Archive | null, file: string = REPO_ARCHIVE): string {
+export function fetchLine(repo: string, sha: string, archive: Archive | null, file: string = REPO_ARCHIVE): string {
   if (!archive) {
     return `curl -fsSL -o ${file} https://api.github.com/repos/${repo}/tarball/${sha}`;
   }
@@ -346,10 +348,11 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
     hostScript(appDir, appHint),
-    `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 1; done`,
+    `for i in $(seq 1 ${READY_WAIT_POLLS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep ${READY_POLL_SECONDS}; done`,
     `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
     `( ${machineMadeScript()} )`,
-    `${readyStage()} > ${STAGE_FILE}`
+    `${readyStage()} > ${STAGE_FILE}`,
+    `( trap '' HUP; ${lockfilesMadeScript()} ) > /dev/null 2>&1 &`
   ].join('\n');
 }
 
@@ -375,6 +378,7 @@ export function appProbe(): string {
   return [
     `${APP_PROBE}() {`,
     `  if ! grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
+    `  if grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null && ! grep -q '${SITE_SETTLED}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
     `  local names=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null)`,
     `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
@@ -433,6 +437,8 @@ export function appOf(output: string): AppStatus | null {
   return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
+export const holdsWorkProbe = (): string => `git -C ${APP_DIR} rev-parse --is-inside-work-tree`;
+
 export function changesProbe(): string {
   const pruned = findPrunes(APP_DIR);
 
@@ -456,6 +462,20 @@ export function machineMadeScript(): string {
     `  rel="\${file#${APP_DIR}/}"`,
     `  grep -qxF "$rel" ${RESTORED_FILE} 2>/dev/null || echo "$(git hash-object "$file") $rel"`,
     `done > ${MACHINE_MADE_FILE}`
+  ].join('\n');
+}
+
+export function lockfilesMadeScript(): string {
+  const pruned = findPrunes(APP_DIR);
+  const names = LOCKFILE_NAMES.map((name) => `-name '${name}'`).join(' -o ');
+
+  return [
+    `grep -q '${EDITOR_FIRST}' ${HOST_LOG} 2>/dev/null || exit 0`,
+    `for i in $(seq 1 ${READY_WAIT_POLLS}); do grep -q '${SITE_SETTLED}' ${HOST_LOG} && break; sleep ${READY_POLL_SECONDS}; done`,
+    `cd ${APP_DIR}`,
+    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f \\( ${names} \\) -newer ${BASELINE_FILE} -print | while read -r file; do`,
+    `  echo "$(git hash-object "$file") \${file#${APP_DIR}/}" >> ${MACHINE_MADE_FILE}`,
+    'done'
   ].join('\n');
 }
 

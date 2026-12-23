@@ -7,11 +7,36 @@ import { createServer, type Server } from 'node:net';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { ADAPTER_DIR, BROWSERS_DIR, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
+import { ADAPTER_DIR, BROWSERS_DIR, lockfilesMadeScript, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
 const runAsync = async (script: string, dir: string): Promise<string> => (await promisify(execFile)('bash', ['-c', inTmp(script, dir)])).stdout;
+
+describe('the host package already on the template image', () => {
+  const PACK = '/vercel/feega-host-0.9.1-g.tgz';
+  const calledAfter = (marker: string): boolean => {
+    const dir = mkdtempSync(join(tmpdir(), 'host-marker-'));
+    mkdirSync(join(dir, 'feegahost'));
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'feegahost', '.package'), `${inTmp(marker, dir)}\n`);
+    writeFileSync(join(dir, 'feega-host-0.9.1-g.tgz'), 'tgz');
+    writeFileSync(join(dir, 'bin', 'npm'), `#!/bin/sh\ntouch ${join(dir, 'npm-called')}\n`, { mode: 0o755 });
+    execFileSync('bash', ['-c', inTmp(hostUpgradeScript(PACK), dir)], { env: { PATH: `${join(dir, 'bin')}:/usr/bin:/bin` } });
+    const called = existsSync(join(dir, 'npm-called'));
+    rmSync(dir, { recursive: true, force: true });
+
+    return called;
+  };
+
+  it('is not installed again when the marker on the image is the package the server asks for', () => {
+    expect(calledAfter(PACK)).toBe(false);
+  });
+
+  it('is installed when the marker is another package, an old host from npm included', () => {
+    expect(calledAfter('feega@0.6.6')).toBe(true);
+  });
+});
 
 describe('readiness', () => {
   it('means the host is live on the relay: the bootstrap waits for the share-live line, not for the editor port', () => {
@@ -573,6 +598,42 @@ describe('seeding the environment from the example file', () => {
   });
 });
 
+describe('a lockfile the install rewrites after the editor is live', () => {
+  const machine = (log: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'lock-'));
+    mkdirSync(join(dir, 'app'), { recursive: true });
+    writeFileSync(join(dir, 'feega.log'), log);
+    writeFileSync(join(dir, '.feega-baseline'), '');
+    writeFileSync(join(dir, '.feega-machine-made'), '');
+    execFileSync('git', ['init', '-q'], { cwd: join(dir, 'app') });
+
+    return dir;
+  };
+  const made = (dir: string) => readFileSync(join(dir, '.feega-machine-made'), 'utf8');
+
+  it('is counted as the machine own work once the site settled, and the person edits are not', async () => {
+    const dir = machine('feega: editor first\nfeega: site settled\nfeega: share live\n');
+    execFileSync('sleep', ['1']);
+    writeFileSync(join(dir, 'app', 'package-lock.json'), '{}');
+    writeFileSync(join(dir, 'app', 'index.html'), 'mine');
+
+    await runAsync(lockfilesMadeScript(), dir);
+
+    expect(made(dir)).toContain(' package-lock.json');
+    expect(made(dir)).not.toContain('index.html');
+  });
+
+  it('does nothing for a host that does not start the editor first', async () => {
+    const dir = machine('feega: share live\n');
+    execFileSync('sleep', ['1']);
+    writeFileSync(join(dir, 'app', 'package-lock.json'), '{}');
+
+    await runAsync(lockfilesMadeScript(), dir);
+
+    expect(made(dir)).toBe('');
+  });
+});
+
 describe('the app probe against a real host log', () => {
   const probeOn = (log: string) => {
     const dir = mkdtempSync(join(tmpdir(), 'app-'));
@@ -585,6 +646,24 @@ describe('the app probe against a real host log', () => {
     const out = probeOn('feega: this repository holds 2 apps: choose one\nfeega: apps: apps/web:next,apps/docs:astro\nfeega: share live\n');
 
     expect(appOf(out)).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '', answer: null });
+  });
+
+  it('says the site is starting while the editor is already live and the host has not settled the site', () => {
+    const out = probeOn('feega: editor first\nfeega: starting its dev server…\nfeega: share live\n');
+
+    expect(appOf(out)).toMatchObject({ state: 'starting' });
+  });
+
+  it('reports the site as down once the host settled it with a refusal', () => {
+    const out = probeOn('feega: editor first\nfeega: No dev script\nfeega: site settled\nfeega: share live\n');
+
+    expect(appOf(out)).toMatchObject({ state: 'down', reason: 'feega: No dev script' });
+  });
+
+  it('keeps reading a host that has no editor first line the way it always did', () => {
+    const out = probeOn('feega: No dev script\nfeega: share live\n');
+
+    expect(appOf(out)).toMatchObject({ state: 'down', reason: 'feega: No dev script' });
   });
 
   it('lists the variables left empty, for the page to say', () => {

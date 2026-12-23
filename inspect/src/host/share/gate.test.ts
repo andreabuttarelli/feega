@@ -39,6 +39,16 @@ describe('editGate', () => {
     }
   });
 
+  it('lets a signed-in person tell the machine they are working or still there, and no guest', () => {
+    const gate = editGate();
+    const guest = { userId: 'guest:abc', name: 'Guest', role: 'editor' as const };
+
+    for (const kind of [ToHost.Active, ToHost.Stay]) {
+      [viewer, ada].forEach((visitor) => expect(gate.check(visitor, { kind }), `${kind} by ${visitor.role}`).toEqual({ ok: true }));
+      expect(gate.check(guest, { kind }).ok).toBe(false);
+    }
+  });
+
   it('knows only the kinds it lists, never the names every object has', () => {
     const gate = editGate();
 

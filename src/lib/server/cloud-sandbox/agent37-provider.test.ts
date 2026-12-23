@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Agent37Error, Agent37Region, CannotBroker, Unsupported, agent37Provider, commandLine, networkOf } from './agent37-provider';
 import { networkPolicyOf } from './policy';
-import { NotRunning, RunState, type CreateSpec } from './provider';
+import { NoRoom, NotRunning, RunState, type CreateSpec } from './provider';
+import { AGENT37_IDLE_SECONDS } from './limits';
 import { fakeAgent37 } from './testing/fake-agent37';
 
 const KEY = 'sk_live_test';
@@ -19,6 +20,20 @@ const open = () => {
 const spec = (over: Partial<CreateSpec> = {}): CreateSpec => ({ name: 'fs-a', tags: TAGS, timeoutMs: TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: null }), ...over });
 
 describe('the Agent37 provider, create', () => {
+  it('says there is no room when Agent37 refuses another machine for its memory limit', async () => {
+    const { fake, provider } = open();
+    fake.failNext = { status: 409, code: 'instance_limit_reached' };
+
+    await expect(provider.create(spec())).rejects.toBeInstanceOf(NoRoom);
+  });
+
+  it('keeps any other failure of create as it is', async () => {
+    const { fake, provider } = open();
+    fake.failNext = { status: 500, code: 'internal' };
+
+    await expect(provider.create(spec())).rejects.toBeInstanceOf(Agent37Error);
+  });
+
   it('blanks the platform managed token, so the agent user cannot read a credential that spends our wallet', async () => {
     const { fake, provider } = open();
 
@@ -35,7 +50,7 @@ describe('the Agent37 provider, create', () => {
     const call = fake.seen[0];
     expect(call.url).toBe('https://api.agent37.com/v1/instances');
     expect(call.headers).toMatchObject({ Authorization: `Bearer ${KEY}`, 'Idempotency-Key': 'fs-a' });
-    expect(call.body).toMatchObject({ type: 'vm', region: 'eu', name: 'fs-a', template: 'agent37-base', resources: { cpu: 2, memory: 4, disk: 10 }, network: 'allow-all', auto_sleep: true, idle_timeout_seconds: 300 });
+    expect(call.body).toMatchObject({ type: 'vm', region: 'eu', name: 'fs-a', template: 'agent37-base', resources: { cpu: 2, memory: 4, disk: 10 }, network: 'allow-all', auto_sleep: true, idle_timeout_seconds: AGENT37_IDLE_SECONDS });
     expect(view).toMatchObject({ name: 'fs-a', state: RunState.Running, deadlineMs: fake.clock.nowMs + TIMEOUT_MS });
   });
 
@@ -164,6 +179,16 @@ describe('the Agent37 provider, lifecycle', () => {
     expect(view.deadlineMs).toBe(fake.clock.nowMs + TIMEOUT_MS);
     expect(fake.execs.at(-1)?.command).toBe('true');
     expect([...fake.boxes.values()][0].metadata).toMatchObject({ ...TAGS, feega_deadline_ms: String(fake.clock.nowMs + TIMEOUT_MS) });
+  });
+
+  it('keeps its own idle sleep far beyond the lease, because a person working through the relay moves no bytes on the instance URLs', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+    [...fake.boxes.values()][0].idle_timeout_seconds = 300;
+
+    await provider.extend('fs-a', TIMEOUT_MS);
+
+    expect([...fake.boxes.values()][0].idle_timeout_seconds).toBe(AGENT37_IDLE_SECONDS);
   });
 
   it('refuses to extend, run or write on an instance that is not running, without waking it', async () => {

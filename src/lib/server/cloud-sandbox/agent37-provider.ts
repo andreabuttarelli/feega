@@ -1,5 +1,5 @@
-import { AGENT37_BASE_TEMPLATE, AGENT37_DISK_GB, BYTES_PER_GB, MEMORY_GB, VCPUS } from './limits';
-import { NotRunning, RunState, type Command, type CreateSpec, type NetworkPolicy, type ProviderSandbox, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from './provider';
+import { AGENT37_BASE_TEMPLATE, AGENT37_DISK_GB, AGENT37_IDLE_SECONDS, BYTES_PER_GB, MEMORY_GB, VCPUS } from './limits';
+import { NoRoom, NotRunning, RunState, type Command, type CreateSpec, type NetworkPolicy, type ProviderSandbox, type ProviderSession, type ProviderView, type RunResult, type SandboxProvider } from './provider';
 
 export type Reply = { status: number; json: () => Promise<unknown> };
 
@@ -21,6 +21,8 @@ enum Plane {
   Api = 'api',
   Machine = 'machine'
 }
+
+const INSTANCE_LIMIT = 'instance_limit_reached';
 
 export class Agent37Error extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -45,7 +47,6 @@ const AUTH: Record<Plane, (key: string) => Record<string, string>> = {
 
 const NOT_FOUND = 404;
 const FAILED_REQUEST = 400;
-const MIN_IDLE_SECONDS = 300;
 const SECOND_MS = 1000;
 const BILLED_MINUTE_MS = 60 * SECOND_MS;
 const DEADLINE_KEY = 'feega_deadline_ms';
@@ -179,7 +180,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
     const error = payload?.error;
     const code = typeof error === 'string' ? error : (error?.code ?? 'unknown');
     const message = typeof error === 'string' ? error : (error?.message ?? '');
-    throw new Agent37Error(reply.status, code, message);
+    throw code === INSTANCE_LIMIT ? new NoRoom() : new Agent37Error(reply.status, code, message);
   };
 
   const missing = (error: unknown) => error instanceof Agent37Error && error.status === NOT_FOUND;
@@ -219,7 +220,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
 
   const exec = (id: string, body: Record<string, unknown>) => call<{ exit_code?: number; stdout?: string; stderr?: string; pid?: number }>(Plane.Machine, 'POST', `/instances/${id}/exec`, body);
 
-  const patchMetadata = (box: Instance, extra: Record<string, string>) => call<Instance>(Plane.Api, 'PATCH', `/instances/${box.id}`, { metadata: { ...box.metadata, ...extra } });
+  const patchMetadata = (box: Instance, extra: Record<string, string>, more: Record<string, unknown> = {}) => call<Instance>(Plane.Api, 'PATCH', `/instances/${box.id}`, { metadata: { ...box.metadata, ...extra }, ...more });
 
   return {
     async view(name) {
@@ -239,7 +240,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
         metadata: { ...spec.tags, [DEADLINE_KEY]: String(deadline) },
         network: networkOf(spec.networkPolicy),
         auto_sleep: true,
-        idle_timeout_seconds: Math.max(MIN_IDLE_SECONDS, Math.ceil(spec.timeoutMs / SECOND_MS))
+        idle_timeout_seconds: AGENT37_IDLE_SECONDS
       };
       const box = await call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, { 'Idempotency-Key': spec.name });
       ids.set(spec.name, box.id);
@@ -288,7 +289,7 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       const box = await running(name);
       const deadline = nowMs() + ms;
 
-      await patchMetadata(box, { [DEADLINE_KEY]: String(deadline) });
+      await patchMetadata(box, { [DEADLINE_KEY]: String(deadline) }, { idle_timeout_seconds: AGENT37_IDLE_SECONDS });
       await exec(box.id, { command: 'true' });
 
       return { name, state: RunState.Running, sessionId: box.id, deadlineMs: deadline };

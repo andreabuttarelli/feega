@@ -24,10 +24,12 @@ import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
+import { keysSend } from './keys-send-cli';
+import { sandboxLeased } from './lease';
 import { sandboxChooser, startAppOf } from './sandbox-apps';
 import { ProjectChoice } from '../../inspect/src/host/platform';
 import { appChoicesIn } from '../../packages/dev-run/src/run-plan';
-import { SHARE_LIVE } from '../../packages/share-protocol/src/live';
+import { EDITOR_FIRST, SHARE_LIVE, SITE_SETTLED } from '../../packages/share-protocol/src/live';
 import { serveMcp } from './mcp/run';
 import { connect } from './connect/run';
 import { printReviewLink } from './review-link';
@@ -373,6 +375,9 @@ async function main(): Promise<number> {
   if (args.run === Run.ReviewLink) {
     return printReviewLink({ mode: args.mode, cwd: args.dir, base: cloudUrlOf(process.env), git: execGit, session: () => sessionAt(args.dir), say });
   }
+  if (args.run === Run.KeysSend) {
+    return keysSend({ code: args.code, include: args.include }, { cloud: cloudApiOf(process.env, accountStoreOf(process.env)), dir: args.dir, say });
+  }
   if (args.run === Run.PrComment) {
     return runPrComment({ file: args.file, flags: args, env: process.env, gh: ghRun, say });
   }
@@ -422,9 +427,10 @@ async function main(): Promise<number> {
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow());
-  const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
+  const wired = wiring.transport(editor.transport);
+  const transport = hostMode.mode === HostMode.Sandbox ? sandboxLeased(wired, accountApi) : wired;
   const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv) });
   let session: ReturnType<typeof inspectSession> | null = null;
 
@@ -438,6 +444,8 @@ async function main(): Promise<number> {
     session = editing;
 
     say(`feega: editing ${root}`);
+    sandboxed && say(EDITOR_FIRST);
+    const sharing = sandboxed ? editing.share(basename(root)) : null;
     say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
     const started = await (args.url ? editing.attachUrl(args.url) : editing.start());
     if ('refused' in started && started.attachRefused) {
@@ -450,6 +458,7 @@ async function main(): Promise<number> {
       say(started.attached ? `feega: attached to a dev server Feega did not start (${started.command}); app on ${started.url}` : `feega: started the dev server (${started.command}); app on ${started.url}`);
       say(`feega: preview of ${started.upstream} on ${started.url}`);
     }
+    sandboxed && say(SITE_SETTLED);
     say(readyLine(editor.url));
     if (await noticeOnce({ platform, surface: NoticeSurface.Terminal, env: process.env })) {
       say(TERMINAL_NOTICE);
@@ -458,8 +467,8 @@ async function main(): Promise<number> {
     if (tip) {
       say(tip);
     }
-    if (hostMode.mode === HostMode.Sandbox) {
-      const shared = await editing.share(basename(root));
+    if (sharing) {
+      const shared = await sharing;
       say(shared.live ? SHARE_LIVE : `feega: share failed: ${shared.reason}`);
     }
     say(`\nOpen Feega → ${editor.url}`);

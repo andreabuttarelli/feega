@@ -111,6 +111,7 @@ const BY_REFUSAL: Record<string, Entry> = {
   unconfigured: blocked('Feega Cloud sandboxes are not set up yet, so none can start.'),
   cap_daily: blocked('Your team reached its daily sandbox limit. Try again tomorrow.'),
   cloud_full: blocked('Cloud is full for today.'),
+  no_machines: blocked('Every Cloud machine is in use right now. Your work is saved. Try again in a few minutes.'),
   cap_monthly: blocked('Your team reached its monthly sandbox limit.'),
   email_unconfirmed: blocked('Confirm your email to open a sandbox.'),
   account_too_new: blocked('Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.'),
@@ -125,7 +126,7 @@ const BY_REFUSAL: Record<string, Entry> = {
 
 const unknownRefusal = (why: string): Entry => blocked(`Not available right now (${why.replace('_', ' ')}).`);
 const UNKNOWN_CLIENT_ERROR = blocked('This request was refused.', Action.Dashboard);
-const TRANSIENT: Entry = { message: 'Something went wrong', action: Action.Retry };
+const TRANSIENT: Entry = { message: 'That did not work.', action: Action.Retry };
 
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
@@ -140,7 +141,7 @@ function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAg
     return { phase: Phase.Opening, message: OPENING_MESSAGE, action: Action.None };
   }
   if (state === 'failed') {
-    return { phase: Phase.Failed, message: failure ? failureText(failure) : 'The sandbox could not start.', action: member ? Action.Retry : Action.None };
+    return { phase: Phase.Failed, message: failure ? failureText(failure) : 'This did not open.', action: member ? Action.Retry : Action.None };
   }
   if (state !== null && SERVING.has(state) && warnInMs !== null) {
     return { phase: Phase.Warning, message: `Stops in ${Math.ceil(warnInMs / MS_PER_SECOND)} s`, action: member ? Action.Stay : Action.None };
@@ -255,7 +256,7 @@ const TITLE_OF: Partial<Record<Phase, string>> = {
   [Phase.Asleep]: 'Paused'
 };
 
-const RETRY_LABEL: Partial<Record<Action, string>> = { [Action.Retry]: 'Retry', [Action.Wake]: 'Wake' };
+const RETRY_LABEL: Partial<Record<Action, string>> = { [Action.Retry]: 'Try again', [Action.Wake]: 'Wake' };
 
 function actionOf(view: View, waitMs: number): Problem['action'] {
   if (view.action === Action.OpenEditor && view.href) {
@@ -285,7 +286,7 @@ function actionOf(view: View, waitMs: number): Problem['action'] {
 
   const waiting = view.action === Action.Retry && waitMs > 0;
 
-  return { kind: ProblemKind.Retry, label: waiting ? `Retry in ${Math.ceil(waitMs / MS_PER_SECOND)} s` : label, disabled: waiting };
+  return { kind: ProblemKind.Retry, label: waiting ? `Try again in ${Math.ceil(waitMs / MS_PER_SECOND)} s` : label, disabled: waiting };
 }
 
 const UPGRADE_TITLE = 'Open any GitHub repo instantly, no computer needed';
