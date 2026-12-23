@@ -72,7 +72,9 @@ export const isOnMachine = (path: string): boolean => {
   return parts.some((part) => GENERATED_DIRS.includes(part)) || (first === FEEGA_DIR && second !== undefined && placeOfName(second) === Place.Machine);
 };
 
-export const pathspecExcludes = (): string => [...GENERATED_DIRS.flatMap((dir) => [`':(exclude)**/${dir}'`, `':(exclude)${dir}'`]), ...FEEGA_ON_MACHINE.map((name) => `':(exclude)${FEEGA_DIR}/${name}'`)].join(' ');
+export const pathspecList = (): string[] => [...GENERATED_DIRS.flatMap((dir) => [`:(exclude)**/${dir}`, `:(exclude)${dir}`]), ...FEEGA_ON_MACHINE.map((name) => `:(exclude)${FEEGA_DIR}/${name}`)];
+
+export const pathspecExcludes = (): string => pathspecList().map((spec) => `'${spec}'`).join(' ');
 
 export const findPrunes = (root: string): string =>
   [...GENERATED_DIRS.map((dir) => `-name '${dir}'`), ...FEEGA_ON_MACHINE.map((name) => `-path '${root}/${FEEGA_DIR}/${name}'`)].join(' -o ');
