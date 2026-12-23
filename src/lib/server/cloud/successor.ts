@@ -18,3 +18,9 @@ export async function successorOf(db: SupabaseClient, sid: string, now: Date): P
 
   return live.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))[0]?.id ?? null;
 }
+
+export async function cloudProjectOf(db: SupabaseClient, sid: string): Promise<string | null> {
+  const session = await sessionById(db, sid);
+
+  return (session as Owned | null)?.team_project_id ?? null;
+}

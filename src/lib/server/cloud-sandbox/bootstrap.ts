@@ -77,7 +77,7 @@ export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir
 
 export type Failure = { stage: string; reason: string };
 
-export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string };
+export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string; answer: number | null };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string; project: string };
 
@@ -262,6 +262,9 @@ const APPS_PREFIX = 'apps:';
 const ENV_PREFIX = 'env:';
 const NAMED_PREFIX = 'named:';
 const OUTPUT_PREFIX = 'output:';
+const ANSWER_PREFIX = 'answer:';
+const OUTPUT_LINE_BREAK = '|';
+const ANSWER_TIMEOUT_S = 3;
 const OUTPUT_CHARS = 300;
 const MISSING_WORDS = 'undefined|not configured|not set|missing|required|non configurata';
 const STARTING = 'starting';
@@ -279,7 +282,7 @@ export function appProbe(): string {
     `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local env=$(echo "$named,$others" | sed 's/^,//; s/,$//; s/,,/,/')`,
-    `  local out=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -iE '${MISSING_WORDS}' | tail -n 3 | tr '\\n' ' ' | tr -d '\\r' | cut -c1-${OUTPUT_CHARS})`,
+    `  local out=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -iE '${MISSING_WORDS}' | tail -n 3 | tr '\\n' '${OUTPUT_LINE_BREAK}' | tr -d '\\r' | cut -c1-${OUTPUT_CHARS})`,
     `  local line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
     '  if [ -n "$line" ]; then',
     "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)",
@@ -290,6 +293,7 @@ export function appProbe(): string {
     `    if [ -n "$env" ]; then echo "${ENV_PREFIX}$env"; fi`,
     `    if [ -n "$named" ]; then echo "${NAMED_PREFIX}$named"; fi`,
     `    if [ -n "$out" ]; then echo "${OUTPUT_PREFIX}$out"; fi`,
+    `    echo "${ANSWER_PREFIX}$(curl -s -o /dev/null -w '%{http_code}' --max-time ${ANSWER_TIMEOUT_S} http://127.0.0.1:$port/ 2>/dev/null)"`,
     '    return',
     '  fi',
     `  local why=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
@@ -305,20 +309,25 @@ export function appProbe(): string {
 }
 
 function readyStage(): string {
-  return `if [ "$(${appProbe()})" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
+  return `if [ "$(${appProbe()} | head -n 1)" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
+}
+
+export function stageProbe(): string {
+  return [`stage=$(cat ${STAGE_FILE} 2>/dev/null)`, `case "$stage" in ${Stage.Ready}|${Stage.ReadyNoApp}) ${readyStage()};; *) echo "$stage";; esac`].join('\n');
 }
 
 export function appOf(output: string): AppStatus | null {
   const [first, ...rest] = output.trim().split('\n');
   const valueOf = (prefix: string) => rest.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? '';
   const listOf = (prefix: string) => valueOf(prefix).split(',').filter(Boolean);
-  const keys = () => ({ env: listOf(ENV_PREFIX), named: listOf(NAMED_PREFIX), output: valueOf(OUTPUT_PREFIX) });
+  const answerOf = () => Number(valueOf(ANSWER_PREFIX)) || null;
+  const keys = () => ({ env: listOf(ENV_PREFIX), named: listOf(NAMED_PREFIX), output: valueOf(OUTPUT_PREFIX), answer: answerOf() });
 
   if (first === 'up') {
     return { state: first, reason: null, apps: [], ...keys() };
   }
   if (first === STARTING) {
-    return { state: first, reason: null, apps: [], env: [], named: [], output: '' };
+    return { state: first, reason: null, apps: [], env: [], named: [], output: '', answer: null };
   }
   if (!first.startsWith(DOWN_PREFIX)) {
     return null;
