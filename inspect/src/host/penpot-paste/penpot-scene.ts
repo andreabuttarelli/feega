@@ -315,7 +315,7 @@ function weightOf(value: unknown): number {
 function typeOf(shape: Json): Decl[] {
   const paragraph = paragraphsOf(shape.content)[0] ?? {};
   const first = leavesOf(shape.content).find((leaf) => typeof leaf.text === 'string') ?? {};
-  const decls: Decl[] = [];
+  const decls: Decl[] = WIDTH_HUGS.has(textOf(shape.growType)) ? [['white-space', 'nowrap']] : [];
   const colour = solidOf(first.fills);
   if (colour) {
     decls.push(['color', colour]);

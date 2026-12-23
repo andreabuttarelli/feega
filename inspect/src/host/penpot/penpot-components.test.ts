@@ -202,3 +202,17 @@ describe('two pages that hold a board with the same id', () => {
     expect(colours.find(([name]) => name === 'Night')![1]).toContain('#141416');
   });
 });
+
+const borderedPage = (alignment: string) => ({ id: 'p', name: 'Edge', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['card'] }, card: { id: 'card', type: 'frame', name: 'Card', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, fills: fill('#ffffff'), strokes: [{ strokeColor: '#353945', strokeOpacity: 1, strokeWidth: 2, strokeAlignment: alignment }], shapes: ['card-title'] }, 'card-title': { id: 'card-title', type: 'text', name: 'Title', parentId: 'card', x: 0, y: 0, width: 200, height: 40, growType: 'auto-width', content: content(leaf('Edge')) } } });
+
+describe('a Penpot board with a border', () => {
+  it.each([['inner', '-2px'], ['center', '-1px'], ['outer', '0px']])('draws the %s border in the page', (alignment, offset) => {
+    const file = { name: 'Edge', data: { pages: ['p'], pagesIndex: { p: borderedPage(alignment) }, components: {} } };
+    const [screen] = penpotScreens(file);
+    const plan = planDesign({ design: penpotDesignFile(file), screens: [screen!], tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/components', pages: { picks: [{ id: screen!.id, mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+    const page = plan.files.find((file) => file.path.endsWith('+page.svelte'))!.content;
+
+    expect(page).toContain('outline: 2px solid #353945');
+    expect(page).toContain(`outline-offset: ${offset}`);
+  });
+});
