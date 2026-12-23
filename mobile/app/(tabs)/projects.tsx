@@ -6,7 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import { LOGO_PATHS, type Logo } from '../../../packages/desktop-ui/src/logos';
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
-import { Home, listProjects, noteOf, type ProjectRow } from '../../src/projects';
+import { EmptyAction, Home, emptyActionOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
 import { cardOfProject, machineOfProject, statusLine } from '../../src/state/project-cards';
 import type { Proposal, Thread } from '../../src/transport/types';
 import { Column } from '../../src/layout';
@@ -54,6 +54,16 @@ function Tile({ framework }: { framework: string | null }) {
 function Empty({ load, note, retry }: { load: Load; note: string; retry: () => void }) {
   if (load === Load.Loading) {
     return <ActivityIndicator accessibilityLabel="loading projects" color={color.primary} style={styles.empty} />;
+  }
+
+  if (load === Load.Failed && emptyActionOf(note) === EmptyAction.SignIn) {
+    return (
+      <View style={styles.empty}>
+        <Text style={styles.emptyText}>{note}</Text>
+        <Button label="Sign in" onPress={() => router.push('/login')} />
+        <Button label="Use your own computer" look={ButtonLook.Secondary} onPress={() => router.push('/connect')} />
+      </View>
+    );
   }
 
   if (load === Load.Failed) {

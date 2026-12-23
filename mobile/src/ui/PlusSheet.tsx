@@ -121,9 +121,7 @@ export function PlusSheet({ chips, photoRows, onPick, onPhotos, onClose, onOpenC
                 selected={chips.some((chip) => chip.kind === Chip.Page)}
                 onPress={() => pickAndClose({ kind: Chip.Page, title: page.title, route: routeOf(page.url) })}
               />
-            ) : (
-              <SheetRow title="This page" note="Open a page in the Page tab to add it here" disabled onPress={() => undefined} />
-            )}
+            ) : null}
             <SheetRow lead={<FileText size={ICON} color={color.text2} />} title="Files from the project" chevron onPress={() => setScreen(Screen.Files)} />
             <SheetRow lead={<LayoutGrid size={ICON} color={color.text2} />} title="A board or board item" chevron onPress={() => setScreen(Screen.Boards)} />
           </SheetGroup>
