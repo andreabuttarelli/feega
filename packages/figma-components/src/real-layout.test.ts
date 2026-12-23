@@ -55,3 +55,27 @@ describe('free positioned containers as Figma really sends them', () => {
     expect(page).toMatch(/top: 60px/);
   });
 });
+
+const libraryBar = (id: string, componentId: string, label: string): FigmaNode => ({ ...frame(id, 'Bar', { type: 'INSTANCE', componentId, layoutMode: 'HORIZONTAL', absoluteBoundingBox: { x: 0, y: 0, width: 200, height: 40 } }), children: [{ id: `${id}:t`, name: 'Label', type: 'TEXT', characters: label, style: { fontFamily: 'Inter', fontSize: 14 }, fills: [solid(BLUE)] }] });
+
+const withLibrary = (...children: FigmaNode[]): FigmaFile => ({
+  ...fileWith(...children),
+  components: { 'L:1': { name: 'Style=Plain', componentSetId: 'L:0' }, 'L:2': { name: 'Style=Solo' } },
+  componentSets: { 'L:0': { name: 'Library bar' } }
+});
+
+describe('instances of a library component the file does not hold', () => {
+  it('draws a lone instance as content, with its own text', () => {
+    const page = pageOf(withLibrary(libraryBar('2:1', 'L:2', 'Only here')));
+
+    expect(page).toContain('Only here');
+  });
+
+  it('makes one component of an instance repeated across the file', () => {
+    const { files } = planImport({ file: withLibrary(libraryBar('2:1', 'L:1', 'Shown'), libraryBar('2:2', 'L:1', 'Shown')), images: {}, tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/lib/components', pages: { picks: [{ id: 'screen-home', mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+    const page = files.find((one) => /home\/\+page\.svelte$/.test(one.path))!.content;
+
+    expect(files.some((one) => one.path === 'src/lib/components/LibraryBar.svelte')).toBe(true);
+    expect(page.match(/<LibraryBar/g)).toHaveLength(2);
+  });
+});

@@ -40,6 +40,41 @@ function walk(node: FigmaNode, visit: (node: FigmaNode, insideSet: boolean) => v
   }
 }
 
+const SHARED_PAGE = 'Shared library components';
+const SHARED_MIN_USES = 2;
+const sharedFiles = new WeakMap<FigmaFile, FigmaFile>();
+
+function withSharedMasters(file: FigmaFile): FigmaFile {
+  const cached = sharedFiles.get(file);
+  if (cached) {
+    return cached;
+  }
+  const held = new Set<string>();
+  const uses = new Map<string, FigmaNode[]>();
+  walk(file.document, (node) => {
+    node.type === COMPONENT && held.add(node.id);
+    node.type === INSTANCE && node.componentId && uses.set(node.componentId, [...(uses.get(node.componentId) ?? []), node]);
+  });
+  const shared = [...uses].filter(([id, nodes]) => !held.has(id) && nodes.length >= SHARED_MIN_USES);
+  const result = shared.length === 0 ? file : sharedMastersAdded(file, shared);
+  sharedFiles.set(file, result);
+
+  return result;
+}
+
+function sharedMastersAdded(file: FigmaFile, shared: [string, FigmaNode[]][]): FigmaFile {
+  const components = { ...file.components };
+  const masters = shared.map(([id, [first]]): FigmaNode => {
+    const meta = components[id];
+    const group = meta?.componentSetId ? file.componentSets?.[meta.componentSetId] : undefined;
+    components[id] = { ...(meta ?? { name: first!.name }), componentSetId: undefined };
+
+    return { ...first!, type: COMPONENT, id, name: group?.name ?? meta?.name ?? first!.name, componentId: undefined };
+  });
+
+  return { ...file, components, document: { ...file.document, children: [...(file.document.children ?? []), { id: `${SHARED_PAGE}`, name: SHARED_PAGE, type: 'CANVAS', children: masters }] } };
+}
+
 function propsOf(definitions: Record<string, FigmaPropertyDefinition>, keys: Map<string, string>): PropDef[] {
   const used = new Set<string>();
 
@@ -264,15 +299,18 @@ function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys
   return { id: set.id, name: set.name, description, props, variants, warnings: context.warnings };
 }
 
-function baseOf(file: FigmaFile, variables: VariableNames, images: ImageUrls): Omit<Context, 'keys' | 'warnings' | 'claims' | 'trail'> {
+function baseOf(whole: FigmaFile, variables: VariableNames, images: ImageUrls): Omit<Context, 'keys' | 'warnings' | 'claims' | 'trail'> {
+  const file = withSharedMasters(whole);
   const sources: StyleSources = { file, variables, images };
-  const names = new Set(Object.keys(file.components ?? {}));
+  const held = new Set<string>();
   const known = new Set<string>();
   walk(file.document, (node, insideSet) => {
+    node.type === COMPONENT && held.add(node.id);
     if (node.type === COMPONENT_SET || (node.type === COMPONENT && !insideSet)) {
       known.add(node.name.toLowerCase());
     }
   });
+  const names = new Set(Object.keys(file.components ?? {}).filter((id) => held.has(id)));
 
   return { sources, names, known, overrides: overridesOf(file), keepHidden: false };
 }
@@ -283,7 +321,8 @@ export function readFrame(file: FigmaFile, node: FigmaNode, variables: VariableN
   return { root: rootOf(node, context), warnings: context.warnings };
 }
 
-export function readFigmaFile(file: FigmaFile, variables: VariableNames = {}, images: ImageUrls = {}): DesignFile {
+export function readFigmaFile(whole: FigmaFile, variables: VariableNames = {}, images: ImageUrls = {}): DesignFile {
+  const file = withSharedMasters(whole);
   const components: DesignComponent[] = [];
   const base = baseOf(file, variables, images);
 
