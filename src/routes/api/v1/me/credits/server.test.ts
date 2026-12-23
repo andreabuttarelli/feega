@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const rpc = vi.fn();
 const ofOrg = vi.fn();
+const soldEdits = vi.hoisted(() => vi.fn());
 
 const privateEnv = vi.hoisted(() => ({}) as Record<string, string>);
 
 vi.mock('$env/dynamic/private', () => ({ env: privateEnv }));
 vi.mock('$lib/server/cli-auth', () => ({ openOrg: vi.fn() }));
 vi.mock('$lib/server/app-url', () => ({ appOrigin: () => 'https://feega.test' }));
+vi.mock('$lib/server/ai-credits/proxy-env', () => ({ soldEdits }));
 vi.mock('$lib/server/ai-credits/addon-store', () => ({ addOnStore: () => ({ ofOrg }) }));
 
 import { GET } from './+server';
@@ -25,6 +27,7 @@ beforeEach(() => {
   Object.keys(privateEnv).forEach((key) => delete privateEnv[key]);
   vi.mocked(openOrg).mockResolvedValue({ call: { supabase: { rpc }, user: { id: 'user-1' }, orgId: 'org-1', apiKey: undefined } } as never);
   ofOrg.mockResolvedValue(null);
+  soldEdits.mockResolvedValue(null);
 });
 
 const buckets = (monthly: number, extra: number, endsAt: string | null = null) => ({ data: [{ monthly, extra, monthly_ends_at: endsAt }], error: null });
@@ -92,6 +95,19 @@ describe('GET /api/v1/me/credits', () => {
     rpc.mockResolvedValue(buckets(0, 1));
 
     expect(await (await call()).json()).toMatchObject({ enabled: true });
+  });
+
+  it('tells what an edit costs per model when more than Claude is sold', async () => {
+    rpc.mockResolvedValue(buckets(0, 1));
+    soldEdits.mockResolvedValue({ 'openai/gpt-6.2-sol': 5 });
+
+    expect(await (await call()).json()).toMatchObject({ edits: { 'openai/gpt-6.2-sol': 5 } });
+  });
+
+  it('says nothing of it when only Claude is sold', async () => {
+    rpc.mockResolvedValue(buckets(0, 1));
+
+    expect('edits' in (await (await call()).json())).toBe(false);
   });
 
   it('turns away a caller without a valid token', async () => {

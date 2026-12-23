@@ -59,9 +59,9 @@ export function TabBar({ routes, index, onPick, waiting }: Props) {
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', backgroundColor: color.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
+  bar: { flexDirection: 'row', backgroundColor: color.panel },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.s1 },
   pressed: { opacity: PRESSED_OPACITY },
-  badge: { position: 'absolute', top: -space.s1, right: -space.s3, minWidth: BADGE, height: BADGE, borderRadius: radius.full, paddingHorizontal: space.s1, alignItems: 'center', justifyContent: 'center', backgroundColor: color.online },
+  badge: { position: 'absolute', top: -space.s1, right: -space.s3, minWidth: BADGE, height: BADGE, borderRadius: radius.full, paddingHorizontal: space.s1, alignItems: 'center', justifyContent: 'center', backgroundColor: color.accent },
   badgeText: { ...type.small, color: color.primaryInk, lineHeight: BADGE }
 });

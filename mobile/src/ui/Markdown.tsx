@@ -9,7 +9,7 @@ import { sameBlock } from '../state/stream';
 import { FileSheet } from './FileSheet';
 import { useRow } from './rows/env';
 import { Sheet } from './Sheet';
-import { MONO, color, font, leading, radius, space } from '../theme';
+import { MONO, color, face, font, leading, radius, space } from '../theme';
 
 type Open = (what: Chip | FileAt) => void;
 
@@ -30,7 +30,7 @@ function CopyCode({ text }: { text: string }) {
 
   return (
     <Pressable style={styles.copy} onPress={copy} accessibilityRole="button" accessibilityLabel={copied ? 'Copied' : 'Copy code'}>
-      {copied ? <Check size={14} color={color.online} /> : <Copy size={14} color={color.text2} />}
+      {copied ? <Check size={14} color={color.accent} /> : <Copy size={14} color={color.text2} />}
       <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
     </Pressable>
   );
@@ -159,9 +159,9 @@ export function Markdown({ source }: { source: string }) {
 
 const styles = StyleSheet.create({
   root: { gap: space.s2 },
-  body: { color: color.text, fontSize: font.body, lineHeight: leading.t },
-  heading: { color: color.text, fontSize: font.body + 2, lineHeight: leading.t, fontWeight: '600' },
-  bold: { fontWeight: '700' },
+  body: { color: color.text, fontFamily: face.body, fontSize: font.body, lineHeight: leading.t },
+  heading: { color: color.text, fontSize: font.body + 2, lineHeight: leading.t, fontFamily: face.strong },
+  bold: { fontFamily: face.strong },
   italic: { fontStyle: 'italic' },
   link: { color: color.accent, textDecorationLine: 'underline' },
   code: { fontFamily: MONO, fontSize: font.label, backgroundColor: color.tile },
@@ -170,23 +170,23 @@ const styles = StyleSheet.create({
   item: { flexDirection: 'row', gap: space.s2 },
   itemText: { flex: 1 },
   quote: { paddingLeft: space.s3 },
-  quoteText: { color: color.text2, fontSize: font.body, lineHeight: leading.t },
+  quoteText: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.t },
   rule: { height: 1, backgroundColor: color.divider, marginVertical: space.s2 },
   codeWrap: { overflow: 'hidden', borderRadius: radius.sm, backgroundColor: color.input },
   codeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.s3, borderBottomWidth: 1, borderBottomColor: color.divider },
   codeLang: { color: color.text3, fontFamily: MONO, fontSize: font.small },
   copy: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3 },
-  copyText: { color: color.text2, fontSize: font.small },
+  copyText: { color: color.text2, fontFamily: face.body, fontSize: font.small },
   block: { padding: space.s3 },
   chip: { fontFamily: MONO, fontSize: font.label, color: color.accent, backgroundColor: color.accentSoft },
   chipPlain: { fontFamily: MONO, fontSize: font.label, color: color.accent },
-  sheetText: { color: color.text2, fontSize: font.body, lineHeight: leading.b },
+  sheetText: { color: color.text2, fontFamily: face.body, fontSize: font.body, lineHeight: leading.b },
   sheetPath: { color: color.text, fontFamily: MONO, fontSize: font.label },
   sheetButton: { height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.tile },
-  sheetButtonText: { color: color.text, fontSize: font.body, fontWeight: '600' },
+  sheetButtonText: { color: color.text, fontSize: font.body, fontFamily: face.strong },
   blockText: { color: color.text, fontFamily: MONO, fontSize: font.label, lineHeight: leading.m },
   table: { borderWidth: 1, borderColor: color.divider, borderRadius: radius.sm },
   tr: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: color.divider },
   th: { borderTopWidth: 0, backgroundColor: color.input },
-  td: { minWidth: 90, padding: space.s2, color: color.text, fontSize: font.label }
+  td: { minWidth: 90, padding: space.s2, color: color.text, fontFamily: face.body, fontSize: font.label }
 });

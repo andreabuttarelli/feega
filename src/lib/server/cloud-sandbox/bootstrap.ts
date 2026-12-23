@@ -1,3 +1,4 @@
+import { AcpId, adapterOf } from '../../../../inspect/src/host/ai/acp-agents';
 import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages/dev-run/src/run-plan';
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
@@ -10,6 +11,10 @@ export enum Stage {
   ReadyNoApp = 'ready-no-app',
   Failed = 'failed'
 }
+
+export const ADAPTER_DIR = '/vercel/feega-adapters';
+
+export const CREDENTIAL_FILE = '/vercel/.feega-credential';
 
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
@@ -88,6 +93,14 @@ export function hostInstall(pack: string): string {
   return `if [ "$(cat ${HOST_MARK} 2>/dev/null)" != "${pack}" ]; then npm install --prefix ${HOST_DIR} --no-audit --no-fund --loglevel=error ${pack} && echo "${pack}" > ${HOST_MARK}; fi`;
 }
 
+export function adapterInstall(): string {
+  const { pkg, version, overrides } = adapterOf(AcpId.Feega)!;
+  const folder = `${ADAPTER_DIR}/${pkg.replace('/', '__')}@${version}${Object.values(overrides ?? {}).map((pin) => `+${pin}`).join('')}`;
+  const manifest = JSON.stringify({ name: 'feega-adapter', private: true, dependencies: { [pkg]: version }, overrides });
+
+  return [`mkdir -p ${folder}`, `echo '${manifest}' > ${folder}/package.json`, `npm install --prefix ${folder} --no-audit --no-fund --loglevel=error`, `echo full > ${folder}/.feega-ready`].join('\n');
+}
+
 export function browserInstall(): string {
   return [
     `PLAYWRIGHT_BROWSERS_PATH=${BROWSERS_DIR} npx --yes ${PLAYWRIGHT} install chromium-headless-shell`,
@@ -99,10 +112,12 @@ export function browserInstall(): string {
   ].join('\n');
 }
 
+const OPENCODE_PACKAGE = 'opencode-ai@1.19.6';
+
 export function baseSetupScript(hostPackage: string): string {
   const pack = plain(PINNED_HOST, hostPackage, 'host package');
 
-  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', 'corepack enable', browserInstall()].join('\n');
+  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack), 'npm i -g bun', `npm i -g ${OPENCODE_PACKAGE}`, 'corepack enable', adapterInstall(), browserInstall()].join('\n');
 }
 
 const ROOT_CHOICE = '.';
@@ -302,7 +317,7 @@ export function hostUpgradeScript(hostPackage: string): string {
 }
 
 export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare): Record<string, string> {
-  return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt, FEEGA_CLOUD_PROJECT: project, [HOST_ENV]: CLOUD_SANDBOX_HOST };
+  return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt, FEEGA_CLOUD_PROJECT: project, FEEGA_MACHINE_CREDENTIAL: CREDENTIAL_FILE, FEEGA_ADAPTER_DIR: ADAPTER_DIR, [HOST_ENV]: CLOUD_SANDBOX_HOST };
 }
 
 export function failureOf(output: string): Failure | null {

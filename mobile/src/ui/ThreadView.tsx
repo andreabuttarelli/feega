@@ -22,7 +22,7 @@ import { sendMessage } from '../transport/send-message';
 import { useTransport } from '../transport/context';
 import type { Choice } from '../state/new-chat';
 import { EventKind, ItemKind, type Attach, type Item, type Queued, type SendPicture, type Thread } from '../transport/types';
-import { color, font, radius, space } from '../theme';
+import { color, face, font, radius, space } from '../theme';
 import { useApp } from '../app-state';
 import { consentNeeded } from '../state/ai-consent';
 import { AgentsSheet } from './AgentsSheet';
@@ -88,7 +88,6 @@ type Props = { id: string; onThread?: (thread: Thread) => void; onStatus?: (stat
 
 export function ThreadView({ id, onThread, onStatus }: Props) {
   const transport = useTransport();
-  const { demo } = useApp();
   const consent = useAiConsent();
   const [consenting, setConsenting] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -287,7 +286,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
   const chatProvider = (id === NEW_CHAT ? target?.target.provider : info?.agent) ?? '';
 
   const send = async (text: string) => {
-    if (consentNeeded({ provider: chatProvider, granted: consent.granted, demo })) {
+    if (consentNeeded({ provider: chatProvider, granted: consent.granted })) {
       setConsenting(text);
 
       return;
@@ -354,7 +353,7 @@ export function ThreadView({ id, onThread, onStatus }: Props) {
           data={rows}
           keyExtractor={(row) => row.key}
           contentContainerStyle={styles.list}
-          ItemSeparatorComponent={() => <View style={{ height: space.s3 }} />}
+          ItemSeparatorComponent={() => <View style={{ height: space.s4 }} />}
           renderItem={({ item: row }) => (
             <View style={styles.entry}>
               <ItemRow item={row.item} rowKey={row.key} />
@@ -451,6 +450,6 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: space.gutter, paddingVertical: space.s4 },
   gutter: { paddingHorizontal: space.gutter },
   entry: { gap: space.s2 },
-  jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile, borderWidth: 1, borderColor: color.lineStrong },
-  working: { paddingTop: space.s3, color: color.text3, fontSize: font.label },
+  jump: { position: 'absolute', right: space.s4, bottom: space.s3, width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.tile },
+  working: { paddingTop: space.s3, color: color.text3, fontFamily: face.body, fontSize: font.label },
 });

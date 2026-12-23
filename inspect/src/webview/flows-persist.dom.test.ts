@@ -50,7 +50,7 @@ const world = () => document.querySelector<HTMLElement>('[data-testid=pages-canv
 const canvas = () => document.querySelector<HTMLElement>('[data-testid=pages-canvas]')!;
 const frame = (key: string) => document.querySelector(`[data-testid=canvas-frame][data-key="${key}"]`)!;
 
-const saved: FlowsViewState = { v: FLOWS_VIEW_VERSION, view: { scale: 0.37, x: -812, y: 144 }, devices: { '/about': [Size.Phone] }, open: [], navOpen: [] };
+const saved: FlowsViewState = { v: FLOWS_VIEW_VERSION, view: { scale: 0.37, x: 60, y: 144 }, devices: { '/about': [Size.Phone] }, open: [], navOpen: [] };
 
 describe('the Flows canvas when it is opened again', () => {
   it('lands where the user left it', async () => {
@@ -58,7 +58,7 @@ describe('the Flows canvas when it is opened again', () => {
     await wait(50);
     flushSync();
 
-    expect(world()).toBe('translate3d(-812px,144px,0) scale(0.37)');
+    expect(world()).toBe('translate3d(60px,144px,0) scale(0.37)');
     expect(canvas().getAttribute('data-scale')).toBe('0.37');
   });
 });
@@ -123,7 +123,7 @@ describe('the Flows canvas while it is used', () => {
 
   it('saves no camera before the user moved it, so the next open still fits', async () => {
     const onstate = vi.fn();
-    open({ restored: emptyFlowsView(), onstate });
+    open({ restored: emptyFlowsView(), onstate, base: 'http://127.0.0.1:10' });
     await wait(SAVE_WAIT_MS);
 
     expect(onstate.mock.calls.at(-1)?.[0].view).toBeNull();

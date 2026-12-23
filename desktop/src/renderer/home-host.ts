@@ -14,7 +14,6 @@ export type HomeBridge = {
   createProject: HomeHost['create'];
   openInBrowser: HomeHost['openInBrowser'];
   cloneProject: HomeHost['clone'];
-  migrateSite: HomeHost['migrate'];
 };
 
 export const desktopHost = (bridge: HomeBridge, platform: string): HomeHost => ({
@@ -24,6 +23,5 @@ export const desktopHost = (bridge: HomeBridge, platform: string): HomeHost => (
   pickParent: () => bridge.pickParent(),
   create: (ask) => bridge.createProject(ask),
   openInBrowser: (id) => bridge.openInBrowser(id),
-  clone: (id) => bridge.cloneProject(id),
-  migrate: (ask) => bridge.migrateSite(ask)
+  clone: (id) => bridge.cloneProject(id)
 });

@@ -132,6 +132,7 @@ import type { FramerMotion, MotionField } from '@feega/live-edit/framer-motion';
 import type { VariantAxis } from '@feega/live-edit/variant-axes';
 import type { MotionModel } from '@feega/live-edit/motion-model';
 import type { PhoneFileReply } from './host/phone/phone-file';
+import type { AppShell } from './app-shell';
 import type { ReportFacts, SettingKey, SettingValue, Settings } from './settings';
 
 export enum IconSource {
@@ -914,7 +915,7 @@ export enum AdapterState {
   Failed = 'failed'
 }
 
-export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string };
+export type AiCredits = { balance: number; buyUrl: string; enabled: boolean; monthly?: number; plan?: boolean; planUrl?: string; machinesStopAt?: string; edits?: Record<string, number> };
 
 export type AdapterRow = { agent: AcpId; label: string; state: AdapterState; reason?: string };
 
@@ -1544,7 +1545,7 @@ export type ViewMessage =
   | { kind: ToView.Server; state: ServerState; reason?: string; info?: ServerInfo; reach?: ServerReach }
   | { kind: ToView.Logs; lines: LogLine[]; mode: LogsMode }
   | { kind: ToView.Phase; text: string | null }
-  | { kind: ToView.Settings; values: Settings; facts: ReportFacts }
+  | { kind: ToView.Settings; values: Settings; facts: ReportFacts; shell: AppShell }
   | { kind: ToView.RevertNeeds; id: number; count: number; shown: LaterEdit[]; more: number }
   | { kind: ToView.History; changes: ChangeRow[]; canUndo: boolean; canRedo: boolean }
   | { kind: ToView.Session; view: SessionView }

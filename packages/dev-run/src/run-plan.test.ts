@@ -327,6 +327,12 @@ describe('a root that holds no app of its own', () => {
     expect(runPlan(one, null, SANDBOX)).toMatchObject({ ok: true, appDir: 'templates/basic', framework: Framework.Vite });
   });
 
+  it('runs the renderer of an electron-vite app as a Vite app, never the electron script', () => {
+    const shell = repo({ 'package.json': { scripts: { dev: 'electron-vite dev' }, devDependencies: { 'electron-vite': '6', electron: '41' } } }, ['package-lock.json', 'electron.vite.config.ts']);
+
+    expect(runPlan(shell, null, SANDBOX)).toMatchObject({ ok: true, framework: Framework.Vite });
+  });
+
   it('still plans the root when the root has a dev script of its own', () => {
     const rooted = repo({ 'package.json': { scripts: { dev: 'node server.js' } }, 'examples/web/package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } } }, ['package-lock.json']);
 
@@ -450,5 +456,44 @@ describe('frameworkName', () => {
     expect(frameworkName('generic')).toBeNull();
     expect(frameworkName('whatever')).toBeNull();
     expect(frameworkName(undefined)).toBeNull();
+  });
+});
+
+describe('an Expo project', () => {
+  const WEB_PACKAGES = { 'react-dom': '19.1.0', 'react-native-web': '~0.21.0', '@expo/metro-runtime': '~6.1.2' };
+  const expo = (dependencies: Record<string, string>, names: string[] = ['app.json', 'package-lock.json']) => repo({ 'package.json': { name: 'mobile', main: 'expo-router/entry', scripts: { start: 'expo start', ios: 'expo run:ios' }, dependencies: { expo: '~54.0.0', ...dependencies } } }, names);
+
+  it('runs Expo web on the port Feega gives it, with no browser and no script of the project', () => {
+    expect(runPlan(expo(WEB_PACKAGES), null, LOOPBACK)).toMatchObject({
+      ok: true,
+      framework: Framework.Expo,
+      dev: ['npm', 'exec', '--', 'expo', 'start', '--web', '--port', '51234', '--localhost'],
+      port: 51234,
+      env: expect.objectContaining({ BROWSER: 'none' })
+    });
+  });
+
+  it('is Expo with an app.config file too', () => {
+    expect(runPlan(expo(WEB_PACKAGES, ['app.config.ts']), null, LOOPBACK)).toMatchObject({ ok: true, framework: Framework.Expo });
+  });
+
+  it('is not Expo without app.json or app.config', () => {
+    expect(runPlan(expo(WEB_PACKAGES, ['package-lock.json']), null, LOOPBACK)).toMatchObject({ ok: true, framework: Framework.Generic, dev: ['npm', 'run', 'start'] });
+  });
+
+  it('names the exact command when the web packages are missing, and installs nothing', () => {
+    expect(runPlan(expo({ 'react-dom': '19.1.0' }), null, LOOPBACK)).toMatchObject({
+      ok: false,
+      refusal: PlanRefusal.MissingPackages,
+      reason: 'Expo web needs react-native-web and @expo/metro-runtime. Run: npx expo install react-native-web @expo/metro-runtime'
+    });
+  });
+
+  it('does not ask for the metro runtime when Expo Router brings it', () => {
+    expect(runPlan(expo({ 'react-dom': '19.1.0', 'react-native-web': '~0.21.0', 'expo-router': '~6.0.0' }), null, LOOPBACK)).toMatchObject({ ok: true, framework: Framework.Expo });
+  });
+
+  it('is called Expo', () => {
+    expect(frameworkName(Framework.Expo)).toBe('Expo');
   });
 });

@@ -69,11 +69,6 @@
         "category": "Feega"
       },
       {
-        "command": "feegaInspect.importFigmaSites",
-        "title": "Import from Figma Sites",
-        "category": "Feega"
-      },
-      {
         "command": "feegaInspect.openDashboard",
         "title": "Open dashboard",
         "category": "Feega"
@@ -254,6 +249,11 @@
           "type": "boolean",
           "default": false,
           "description": "Experimental. Show a motion timeline for the animations and transitions of the page, and write changes back to CSS or Tailwind classes."
+        },
+        "feegaInspect.figmaComponents": {
+          "type": "boolean",
+          "default": false,
+          "description": "Experimental. Import Figma components, with their variants and properties, as React or Svelte components, or link them to the ones your project already has."
         },
         "feegaInspect.syncSelection": {
           "type": "boolean",

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { Router } from './page-route';
 import { listRoutes, routesOf } from './project-routes';
 
 describe('routesOf', () => {
@@ -89,5 +90,83 @@ describe('listRoutes', () => {
 
   it('is empty when the project has no file-based routes', async () => {
     expect(await listRoutes(project(['src/main.tsx']))).toEqual([]);
+  });
+});
+
+describe('routesOf for Expo Router', () => {
+  const expo = (files: string[]) => routesOf(files, Router.Expo);
+
+  it('lists index files as their folder and groups as nothing', () => {
+    expect(expo(['app/index.tsx', 'app/(tabs)/index.tsx', 'app/(tabs)/projects.tsx', 'app/settings/index.tsx', 'app/(shop)/(sale)/cart.tsx'])).toEqual([
+      { route: '/', dynamic: false },
+      { route: '/cart', dynamic: false },
+      { route: '/projects', dynamic: false },
+      { route: '/settings', dynamic: false }
+    ]);
+  });
+
+  it('keeps parameters and catch-all routes, marked dynamic', () => {
+    expect(expo(['app/thread/[id].tsx', 'app/docs/[...rest].tsx'])).toEqual([
+      { route: '/docs/[...rest]', dynamic: true },
+      { route: '/thread/[id]', dynamic: true }
+    ]);
+  });
+
+  it('leaves out layouts and every file with a plus sign', () => {
+    expect(expo(['app/_layout.tsx', 'app/(tabs)/_layout.tsx', 'app/+not-found.tsx', 'app/+html.tsx', 'app/+native-intent.ts', 'app/hello+api.ts', 'app/about.tsx'])).toEqual([{ route: '/about', dynamic: false }]);
+  });
+
+  it('counts a platform file as the route of its universal file', () => {
+    expect(expo(['app/about.tsx', 'app/about.web.tsx', 'app/_layout.web.tsx', 'app/index.ios.tsx'])).toEqual([
+      { route: '/', dynamic: false },
+      { route: '/about', dynamic: false }
+    ]);
+  });
+
+  it('reads a file named page as the route page, not as Next does', () => {
+    expect(expo(['app/page.tsx'])).toEqual([{ route: '/page', dynamic: false }]);
+  });
+
+  it('leaves out files that are not code', () => {
+    expect(expo(['app/about.tsx', 'app/styles.css'])).toEqual([{ route: '/about', dynamic: false }]);
+  });
+});
+
+describe('listRoutes in an Expo Router project', () => {
+  const expoProject = (files: string[], dependencies: object) => {
+    const root = project(files);
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies }));
+
+    return root;
+  };
+
+  it('lists the routes of src/app with the file of each', async () => {
+    const root = expoProject(['src/app/_layout.tsx', 'src/app/index.tsx', 'src/app/explore.tsx', 'src/components/Hero.tsx'], { expo: '~58.0.0', 'expo-router': '~58.0.0' });
+
+    expect(await listRoutes(root)).toEqual([
+      { route: '/', dynamic: false, file: 'src/app/index.tsx' },
+      { route: '/explore', dynamic: false, file: 'src/app/explore.tsx' }
+    ]);
+  });
+
+  it('reads app when there is no src/app', async () => {
+    const root = expoProject(['app/(tabs)/index.tsx', 'app/run/[id].tsx', 'app/_layout.tsx'], { 'expo-router': '~58.0.0' });
+
+    expect(await listRoutes(root)).toEqual([
+      { route: '/', dynamic: false, file: 'app/(tabs)/index.tsx' },
+      { route: '/run/[id]', dynamic: true, file: 'app/run/[id].tsx' }
+    ]);
+  });
+
+  it('reads src/app only when both exist, as Expo does', async () => {
+    const root = expoProject(['src/app/index.tsx', 'app/other.tsx'], { 'expo-router': '~58.0.0' });
+
+    expect((await listRoutes(root)).map((r) => r.route)).toEqual(['/']);
+  });
+
+  it('keeps the Next reading when expo-router is not a dependency', async () => {
+    const root = expoProject(['app/team/page.tsx'], { next: '15.0.0' });
+
+    expect((await listRoutes(root)).map((r) => r.route)).toEqual(['/team']);
   });
 });

@@ -24,7 +24,7 @@ export function Sheet({ title, onClose, onBack, size = SheetSize.Short, children
           <View style={styles.grabber} />
           <View style={styles.head}>
             {onBack && (
-              <Pressable style={styles.close} onPress={onBack} accessibilityRole="button" accessibilityLabel="Back">
+              <Pressable style={[styles.close, styles.back]} onPress={onBack} accessibilityRole="button" accessibilityLabel="Back">
                 <ChevronLeft size={20} color={color.text2} />
               </Pressable>
             )}
@@ -52,5 +52,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.gutter, paddingRight: space.s2 },
   title: { ...type.title, flex: 1, paddingVertical: space.s3 },
   close: { width: TAP, height: TAP, alignItems: 'center', justifyContent: 'center' },
+  back: { marginLeft: -space.s3 },
   body: { paddingHorizontal: space.gutter, paddingBottom: space.s4 }
 });

@@ -1,6 +1,6 @@
-import { ed25519 } from '@noble/curves/ed25519.js';
 import { describe, expect, it } from 'vitest';
 import { fromB64url } from '../seal/seal';
+import { sealCrypto } from '../seal/seal-crypto';
 import { forgetDeviceKey, loadDeviceKey, type SecretStore } from './device-key';
 
 const memory = (): SecretStore & { rows: Map<string, string> } => {
@@ -29,8 +29,8 @@ describe('the device key', () => {
     const signature = fromB64url(key.sign('challenge'))!;
     const pub = fromB64url(key.publicKey)!;
 
-    expect(ed25519.verify(signature, new TextEncoder().encode('challenge'), pub)).toBe(true);
-    expect(ed25519.verify(signature, new TextEncoder().encode('other'), pub)).toBe(false);
+    expect(sealCrypto.ed25519Verify(pub, signature, new TextEncoder().encode('challenge'))).toBe(true);
+    expect(sealCrypto.ed25519Verify(pub, signature, new TextEncoder().encode('other'))).toBe(false);
   });
 
   it('keeps the private key in the secret store and never in the public key', async () => {

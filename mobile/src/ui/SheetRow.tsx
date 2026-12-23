@@ -34,11 +34,11 @@ const ROW_HEIGHT = TAP + space.s2;
 const styles = StyleSheet.create({
   group: { gap: 0 },
   empty: { ...type.small, color: color.text3, paddingVertical: space.s4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: ROW_HEIGHT, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.divider },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s3, minHeight: ROW_HEIGHT },
   pressed: { opacity: 0.6 },
   disabled: { opacity: 0.5 },
   text: { flex: 1, paddingVertical: space.s3, gap: space.s1 },
   title: type.body,
-  note: { ...type.label, color: color.text3 },
-  label: { ...type.label, color: color.text2, paddingTop: space.s6, paddingBottom: space.s2 }
+  note: { ...type.small, color: color.text3 },
+  label: { ...type.small, color: color.text3, paddingTop: space.s6, paddingBottom: space.s2 }
 });

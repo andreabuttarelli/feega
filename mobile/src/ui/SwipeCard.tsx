@@ -105,6 +105,7 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
   const lines = proposal ? changeLine(proposal) : null;
   const together = allLabel(model);
   const [roomForBody, setRoom] = useState(0);
+  const [filesHeight, setFilesHeight] = useState(0);
   const [artifactRoom, setArtifactRoom] = useState<number | null>(null);
   const [tight, setTight] = useState(false);
   const measureArtifact = (event: LayoutChangeEvent) => {
@@ -113,7 +114,7 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
     room < USEFUL_ARTIFACT_PX + leading.l && setTight(true);
   };
   const showArtifact = artifactRoom === null || artifactRoom >= USEFUL_ARTIFACT_PX;
-  const bodyLines = Math.max(MIN_NOTE_LINES, Math.floor(roomForBody / leading.b));
+  const bodyLines = Math.max(MIN_NOTE_LINES, Math.floor((roomForBody - filesHeight) / leading.b));
   const measureBody = (event: LayoutChangeEvent) => setRoom(event.nativeEvent.layout.height);
 
   return (
@@ -137,12 +138,12 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
               </View>
               <View style={styles.noteRoom} onLayout={measureBody}>
                 <Text style={styles.noteBody} numberOfLines={bodyLines}>{proposal.note}</Text>
-              </View>
-              <View style={styles.files}>
-                {shownFiles.map((path) => (
-                  <Text key={path} style={styles.file} numberOfLines={1}>{path}</Text>
-                ))}
-                {moreFiles > 0 ? <Text style={[styles.file, styles.more]}>+{moreFiles} more</Text> : null}
+                <View style={styles.files} onLayout={(event) => setFilesHeight(event.nativeEvent.layout.height)}>
+                  {shownFiles.map((path) => (
+                    <Text key={path} style={styles.file} numberOfLines={1}>{path}</Text>
+                  ))}
+                  {moreFiles > 0 ? <Text style={[styles.file, styles.more]}>+{moreFiles} more</Text> : null}
+                </View>
               </View>
             </View>
           ) : null}
@@ -159,7 +160,7 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
           <Text style={[styles.stampText, { color: color.accent }]}>Yes</Text>
         </Animated.View>
         <Animated.View style={[styles.stamp, no]} pointerEvents="none">
-          <Text style={[styles.stampText, { color: color.orange }]}>No</Text>
+          <Text style={[styles.stampText, { color: color.statusInk }]}>No</Text>
         </Animated.View>
         <Animated.View style={[styles.stamp, change]} pointerEvents="none">
           <Text style={[styles.stampText, { color: color.accent }]}>Change</Text>
@@ -173,22 +174,22 @@ export function SwipeCard({ card: model, proposal, onDecide, ref }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { flex: 1, gap: space.s4, padding: space.gutter, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: 1, borderColor: color.divider },
+  card: { flex: 1, gap: space.s4, padding: space.gutter, borderRadius: radius.lg, backgroundColor: color.card },
   head: { gap: space.s2, flexShrink: 0 },
   title: type.large,
   why: { ...type.body, color: color.text2 },
   link: { color: color.accent },
   added: { color: color.accent },
-  removed: { color: color.orange },
-  artifact: { flex: 1, overflow: 'hidden', borderRadius: radius.lg, backgroundColor: color.backdrop },
-  note: { flex: 1, gap: space.s3, padding: space.s4 },
-  noteRoom: { flex: 1, minHeight: leading.b, overflow: 'hidden' },
-  noteHead: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingBottom: space.s3, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.divider },
+  removed: { color: color.statusInk },
+  artifact: { flex: 1, overflow: 'hidden', borderRadius: radius.md },
+  note: { flex: 1, gap: space.s3 },
+  noteRoom: { flex: 1, minHeight: leading.b, overflow: 'hidden', gap: space.s3 },
+  noteHead: { flexDirection: 'row', alignItems: 'center', gap: space.s2, paddingTop: space.s2 },
   noteAgent: type.label,
   noteMeta: { ...type.small, marginLeft: 'auto', color: color.text3 },
   noteBody: type.body,
-  files: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2, paddingTop: space.s3, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider },
-  file: { ...type.mono, maxWidth: '100%', overflow: 'hidden', paddingHorizontal: space.s2, paddingVertical: space.s1, borderRadius: radius.sm, backgroundColor: color.panel, color: color.text2 },
+  files: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 },
+  file: { ...type.mono, maxWidth: '100%', overflow: 'hidden', paddingHorizontal: space.s2, paddingVertical: space.s1, borderRadius: radius.sm, backgroundColor: color.tile, color: color.text2 },
   review: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: TAP, flexShrink: 0 },
   reviewText: type.label,
   more: { color: color.text3, backgroundColor: 'transparent' },

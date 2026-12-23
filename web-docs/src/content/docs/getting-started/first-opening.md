@@ -29,6 +29,14 @@ Feega leaves out what cannot work yet. An app that is not running gets no map.
 
 **Not now** closes the question. It does not come back.
 
+## Do you already have a design somewhere?
+
+After you pick, Feego asks a second question when it can help: **Figma** or **Just the code**. It does not ask when tokens from Figma are already in the project, when the project has an agent team in `.feega/agents`, or when you answered it once. **Skip** goes on without answering.
+
+**Figma** opens **Import from Figma**. Sign in if you are signed out, connect Figma for the team, paste the file link, review the table and apply. When the tokens are written, Feego says how many came in and offers **Build it with them**, which carries on with what you picked. **Cancel** takes you back to the question. Your colours and fonts from Figma are then used for the board and the rest of the setup.
+
+**Just the code** carries on with your first answer.
+
 ## The first board
 
 The board opens with three or four large posts. The words come from your app, the colours from your brand, and each has a moving picture: a planet, a sunset, contour lines, a flower, ribbons or tiles. Your colours, your font and one of your components sit in a row below.

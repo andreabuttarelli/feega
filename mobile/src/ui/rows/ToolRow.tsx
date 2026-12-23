@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DETAIL_RULES, ToolRows } from '../../state/detail';
 import { ItemKind, ToolState } from '../../transport/types';
-import { MONO, color, font, radius, space } from '../../theme';
+import { MONO, color, face, font, radius, space } from '../../theme';
 import { DiffView } from '../DiffView';
 import { Sheet, SheetSize } from '../Sheet';
 import { Spin } from '../Spin';
@@ -15,8 +15,8 @@ const ICON: Record<ToolState, () => React.ReactNode> = {
       <LoaderCircle size={13} color={color.text2} />
     </Spin>
   ),
-  [ToolState.Done]: () => <Check size={13} color={color.done} />,
-  [ToolState.Failed]: () => <CircleAlert size={13} color={color.orange} />
+  [ToolState.Done]: () => <Check size={13} color={color.text2} />,
+  [ToolState.Failed]: () => <CircleAlert size={13} color={color.statusInk} />
 };
 
 const NESTED_INDENT = space.gutter;
@@ -58,10 +58,10 @@ export function ToolRow({ item, rowKey }: RowProps<ItemKind.Tool>) {
 
 const styles = StyleSheet.create({
   wrap: { gap: space.s2 },
-  tool: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3, borderRadius: radius.sm, backgroundColor: color.input },
-  steps: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingHorizontal: space.s3 },
-  stepsText: { color: color.text3, fontSize: font.label },
+  tool: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44 },
+  steps: { flexDirection: 'row', alignItems: 'center', gap: space.s2, minHeight: 44, paddingLeft: space.gutter },
+  stepsText: { color: color.text3, fontFamily: face.body, fontSize: font.label },
   status: { width: 14, alignItems: 'center' },
-  title: { flex: 1, color: color.text2, fontSize: font.label },
-  command: { padding: space.s2, borderRadius: radius.sm, backgroundColor: color.panel, color: color.text2, fontFamily: MONO, fontSize: font.small }
+  title: { flex: 1, color: color.text2, fontFamily: face.body, fontSize: font.label },
+  command: { padding: space.s3, borderRadius: radius.md, backgroundColor: color.card, color: color.text2, fontFamily: MONO, fontSize: font.small }
 });

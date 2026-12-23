@@ -54,7 +54,8 @@ export enum Stored {
   ViewActions = 'feegaInspect.viewActions',
   ViewFunctions = 'feegaInspect.viewFunctions',
   Welcome = 'feegaInspect.welcome',
-  Team = 'feegaInspect.team'
+  Team = 'feegaInspect.team',
+  FigmaTokens = 'feegaInspect.figmaTokens'
 }
 
 import type { EditTrees } from './edit-destination/trees';

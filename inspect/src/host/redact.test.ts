@@ -54,4 +54,10 @@ describe('redactorOf', () => {
   it('ignores a listed name that has no value', () => {
     expect(redactorOf({ FEEGA_APP_ENV_NAMES: 'GONE' })('GONE')).toBe('GONE');
   });
+
+  it('hides a machine credential wherever it shows, with no name listed', () => {
+    const shown = redactorOf({})('curl -H "Authorization: Bearer fmc_eyJzYngiOiJhIn0.c2ln_-x" and fmc_ab.cd');
+
+    expect(shown).toBe('curl -H "Authorization: Bearer [hidden]" and [hidden]');
+  });
 });

@@ -2,3 +2,6 @@ ios/
 android/
 .expo/
 node_modules/
+!modules/*/ios/
+modules/*/.swiftpm/
+modules/*/.build/

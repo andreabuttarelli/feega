@@ -89,7 +89,7 @@ const modifiedAt = (path: string): number => {
 
 const cacheRoot = (env: NodeJS.ProcessEnv) => join(env.XDG_CACHE_HOME || join(feegaHome(env), '.cache'), CACHE_DIR);
 
-export const adapterDirOf = (env: NodeJS.ProcessEnv): string => join(cacheRoot(env), ADAPTERS_DIR);
+export const adapterDirOf = (env: NodeJS.ProcessEnv): string => env.FEEGA_ADAPTER_DIR || join(cacheRoot(env), ADAPTERS_DIR);
 
 const EDIT_JOURNAL_FILE = 'edits.json';
 

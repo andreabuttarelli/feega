@@ -167,6 +167,7 @@ import { Layout, type Workspace } from './workspace-model';
 import { forget, remember, type Memo } from './orphans';
 import { ProjectChoice, Stored, type Platform } from './platform';
 import { stylingOf } from './styling';
+import { shellOf } from '../app-shell';
 import { textStyleOf } from './text-style';
 import { breakpointsOf } from './breakpoints';
 import { scalesOf } from './scales';
@@ -279,6 +280,7 @@ import { profileHost } from './onboarding-profile';
 import { welcomeHost, type SavedWelcome } from './welcome-host';
 import { Phase as WelcomePhase } from '../welcome/welcome';
 import { projectClues } from './welcome-clues';
+import { knownOf } from './welcome-known';
 import { inventoryOf } from './welcome-inventory';
 import { teamOf, usesAgents } from './team-choice';
 import { dataFacts } from './data/data-agent-host';
@@ -434,6 +436,7 @@ enum SignedVia {
 const START_FAILURES: Record<StartCause, UsageKind> = {
   [StartCause.NoPackage]: UsageKind.NoProject,
   [StartCause.NoScript]: UsageKind.FrameworkUnsupported,
+  [StartCause.MissingPackages]: UsageKind.DevServerFailed,
   [StartCause.InstallFailed]: UsageKind.DevServerFailed,
   [StartCause.InstallCancelled]: UsageKind.DevServerFailed,
   [StartCause.InstallSkipped]: UsageKind.DevServerFailed,
@@ -858,6 +861,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   let welcomePhase: WelcomePhase | null = null;
   usage?.begin();
 
+  const shellAt = async (dir: string) => shellOf(await readFile(join(dir, 'package.json'), 'utf8').catch(() => ''), await readdir(dir).catch(() => []));
+
   async function postSettings() {
     const framework = running?.plan.framework ?? 'unknown';
     const styling = await stylingOf(root, stylingChoice());
@@ -866,7 +871,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       usage?.track(UsageKind.ProjectDetected, { styling: styling === Styling.Tailwind ? 'tailwind' : 'plain_css' });
     }
     awake.poke();
-    await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling } });
+    await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling }, shell: await shellAt(join(root, running?.plan.appDir ?? '')) });
   }
 
   async function postSession() {
@@ -1845,6 +1850,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     store: { load: () => platform.stored<SavedWelcome>(Stored.Welcome), save: (saved) => platform.store(Stored.Welcome, saved) },
     inventory: () => inventoryOf(root),
     clues: () => projectClues(root, workspace),
+    known: async () => knownOf({ root, figmaTokens: platform.stored<boolean>(Stored.FigmaTokens) }),
     dataFiles: async () => (await dataFacts(root).candidates()).filter(({ format }) => format !== 'markdown').map(({ path }) => path),
     components: async () => (await listComponents(root, async () => [])).map(({ name, file }) => ({ name, file })),
     talked: () => ai.talked(),
@@ -2130,6 +2136,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       const { written, skipped } = await edits.tokensImport(rows);
       await edited(written, null);
       await showDesign();
+      written.ok && (await platform.store(Stored.FigmaTokens, true));
 
       return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
     }

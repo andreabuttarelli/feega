@@ -31,6 +31,7 @@ const SUPPORTED: Record<Framework, boolean> = {
   [Framework.Gatsby]: false,
   [Framework.Angular]: false,
   [Framework.Cra]: false,
+  [Framework.Expo]: false,
   [Framework.Generic]: false
 };
 

@@ -101,7 +101,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write }: F
       await shown({ ...base(), step: FigmaStep.Diff, rows: offered, error: out.reason });
       return;
     }
-    await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, skipped: out.skipped } });
+    await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, kinds: rows.map(({ kind }) => kind), skipped: out.skipped } });
   }
 
   return { status, connect, diff, apply };

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChatDetail, DETAIL_RULES } from '../state/detail';
 import { reportLink } from '../state/report-problem';
-import { color, font, leading, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 import { Sheet } from './Sheet';
 import { useDetail } from './use-detail';
 
@@ -49,9 +49,9 @@ const styles = StyleSheet.create({
   segments: { flexDirection: 'row', padding: space.s1, borderRadius: radius.lg, backgroundColor: color.panel },
   segment: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   active: { backgroundColor: color.tile },
-  segmentText: { color: color.text2, fontSize: font.label },
-  activeText: { color: color.text, fontWeight: '600' },
+  segmentText: { color: color.text2, fontFamily: face.body, fontSize: font.label },
+  activeText: { color: color.text, fontFamily: face.strong },
   report: { height: 44, justifyContent: 'center' },
-  reportText: { color: color.text, fontSize: font.label, textDecorationLine: 'underline' },
-  hint: { color: color.text3, fontSize: font.label, lineHeight: leading.b, paddingBottom: space.s2 }
+  reportText: { color: color.text, fontFamily: face.body, fontSize: font.label, textDecorationLine: 'underline' },
+  hint: { color: color.text3, fontFamily: face.body, fontSize: font.label, lineHeight: leading.b, paddingBottom: space.s2 }
 });

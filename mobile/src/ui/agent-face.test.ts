@@ -9,7 +9,7 @@ describe('agent face', () => {
 
   it('paints only in the brand colours', () => {
     const fills = ['claude', 'codex', 'gemini', 'cursor', 'a', 'b', 'c'].map((seed) => lookOf(seed).fill);
-    fills.forEach((fill) => expect([color.primary, color.online]).toContain(fill));
+    fills.forEach((fill) => expect([color.primary, color.agentBlue]).toContain(fill));
   });
 
   it('centres a decal that sits on the middle of the ball', () => {

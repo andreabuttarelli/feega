@@ -36,7 +36,7 @@ function Action({ label, text, onPress }: { label: string; text: string; onPress
 }
 
 export default function Settings() {
-  const { session, account, linked, demo, drop, signOut } = useApp();
+  const { session, account, linked, drop, signOut } = useApp();
   const router = useRouter();
   const { view } = useBilling();
   const known = account?.reach === Reach.Ok ? account.account : null;
@@ -47,15 +47,12 @@ export default function Settings() {
   return (
     <Screen title="settings">
       <Centered width={Column.Form} style={styles.column}>
-        {demo ? null : (
-          <Section title="Account">
-            <Row title={known?.name ?? session?.user.email ?? 'Signed out'} note={known?.email ?? accountNote} />
-            {known ? <Row title={known.org} value={known.role} label={`Workspace ${known.org}, ${known.role}`} /> : null}
-          </Section>
-        )}
+        <Section title="Account">
+          <Row title={known?.name ?? session?.user.email ?? 'Signed out'} note={known?.email ?? accountNote} />
+          {known ? <Row title={known.org} value={known.role} label={`Workspace ${known.org}, ${known.role}`} /> : null}
+        </Section>
 
-        <Section title="Computers">
-          {demo ? <Row title="Demo computer" note="Sample chats, nothing is saved" /> : null}
+        <Section title="Where Feega runs">
           {linked.map((link) => (
             <Row
               key={link.id}
@@ -64,8 +61,8 @@ export default function Settings() {
               trail={<Action label={`${link.paired ? 'Remove' : 'Disconnect'} ${link.label}`} text={link.paired ? 'Remove' : 'Disconnect'} onPress={() => void drop(link.id)} />}
             />
           ))}
-          {linked.length || demo ? <Row title="Agents" chevron onPress={() => setAgents(true)} /> : null}
-          <Row title="Connect a computer" note="Scan a code or paste a pairing link" chevron onPress={() => router.push({ pathname: '/connect', params: { paste: '1' } })} />
+          {linked.length ? <Row title="Agents" chevron onPress={() => setAgents(true)} /> : null}
+          <Row title="Add a place to run" note="Feega Cloud or your own computer" chevron onPress={() => router.push('/connect')} />
         </Section>
 
         {consent.granted.length ? (
@@ -89,12 +86,13 @@ export default function Settings() {
 
         <Section title="Help">
           <Row title="Terms" chevron onPress={open(LEGAL.terms)} />
+          <Row title="Terms of Use (EULA)" chevron onPress={open(LEGAL.eula)} />
           <Row title="Privacy" chevron onPress={open(LEGAL.privacy)} />
           <Row title="Support" chevron onPress={open(LEGAL.support)} />
         </Section>
 
         <Section>
-          <Row title={demo ? 'Leave the demo' : 'Sign out'} onPress={() => void signOut()} />
+          <Row title={'Sign out'} onPress={() => void signOut()} />
           {known ? <Row title="Delete account" tone={Tone.Danger} onPress={() => router.push('/delete-account')} /> : null}
         </Section>
       </Centered>

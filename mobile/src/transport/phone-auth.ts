@@ -24,7 +24,8 @@ const REFUSAL: Record<string, string> = {
   'bad-proof': 'This computer did not accept this phone. Scan its code again.',
   'bad-token': 'This code expired. A code works once, for two minutes. On your computer, open Feega, go to Phone and show a new code.',
   'bad-key': 'This phone could not make a key. Scan the code again.',
-  'host-changed': "This computer's identity changed. Scan its code again."
+  'host-changed': "This computer's identity changed. Scan its code again.",
+  'host-too-old': 'Update Feega on your computer.'
 };
 
 const UNKNOWN_REFUSAL = 'The computer refused this phone. Scan its code again.';

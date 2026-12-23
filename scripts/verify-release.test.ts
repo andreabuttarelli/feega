@@ -64,4 +64,11 @@ describe('verifying a release', () => {
 
     expect(call('npx_answers', dir).status).toBe(0);
   });
+
+  it('waits 15 minutes for a slow npm', () => {
+    const dir = stubs({});
+    const seconds = call('echo $((POLL_SECONDS * POLL_ROUNDS))', dir).stdout.trim();
+
+    expect(Number(seconds)).toBe(900);
+  });
 });

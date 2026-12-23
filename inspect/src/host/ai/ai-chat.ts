@@ -7,6 +7,9 @@ import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type Adapter
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, launchOf, usesGateway } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
+import { openCodeEnv } from './opencode-config';
+import { otherMakerOf, withoutModel } from './sold-models';
+import type { FeegaModel } from '../../../../src/lib/ai-models';
 
 export type { GatewayAccess };
 import type { Adapters } from './adapters';
@@ -176,6 +179,8 @@ export type AiChatDeps = {
 };
 
 const GATEWAY_ENV = { url: 'ANTHROPIC_BASE_URL', token: 'ANTHROPIC_AUTH_TOKEN' } as const;
+
+const SOLD_MODELS = { ANTHROPIC_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-6', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5', ANTHROPIC_SMALL_FAST_MODEL: 'claude-haiku-5-5', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '64000' } as const;
 
 const SIGN_IN_FOR_FEEGA = 'Sign in to Feega to use Feega credits.';
 
@@ -573,7 +578,13 @@ export function aiChat(deps: AiChatDeps) {
     return chat.confined || deps.settingUp?.(chat.record.slug ?? null) ? { ...rulesOf(stance), confined: true } : stance;
   }
 
-  async function launchFor(id: AcpId, adapted: boolean, chat: string): Promise<Launch | null> {
+  async function soldElsewhere(id: AcpId, chosen: Record<string, string>): Promise<FeegaModel | null> {
+    const model = usesGateway(id) ? otherMakerOf(chosen) : null;
+
+    return model && (await deps.credits?.())?.edits?.[model.id] !== undefined ? model : null;
+  }
+
+  async function launchFor(id: AcpId, adapted: boolean, chat: string, elsewhere: FeegaModel | null): Promise<Launch | null> {
     const launch = adapted ? deps.adapters.launch(id) : launchOf(id)!;
     if (!usesGateway(id)) {
       return launch;
@@ -583,8 +594,11 @@ export function aiChat(deps: AiChatDeps) {
     }
 
     const lease = await relay.lease(chat);
+    if (elsewhere) {
+      return { ...launchOf(AcpId.OpenCode)!, env: openCodeEnv(lease, elsewhere) };
+    }
 
-    return { ...launch, env: { ...launch.env, [GATEWAY_ENV.url]: lease.url, [GATEWAY_ENV.token]: lease.secret } };
+    return { ...launch, env: { ...launch.env, ...SOLD_MODELS, [GATEWAY_ENV.url]: lease.url, [GATEWAY_ENV.token]: lease.secret } };
   }
 
   async function connect(chat: Chat): Promise<boolean> {
@@ -607,12 +621,13 @@ export function aiChat(deps: AiChatDeps) {
     chat.opening = true;
     state(chat);
     try {
-      const launch = await launchFor(agent.id, agent.adapter, record.id);
+      const elsewhere = await soldElsewhere(agent.id, record.chosen);
+      const launch = await launchFor(agent.id, agent.adapter, record.id, elsewhere);
       if (!launch) {
         failed(SIGN_IN_FOR_FEEGA, record.id);
         return false;
       }
-      const session = await deps.open(launch, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
+      const session = await deps.open(launch, { chat: record.id, from: record.logSeen ?? 0, cwd: rootOf(chat), resume: record.sessionId, fork: record.forkOf ?? null, preferred: elsewhere ? withoutModel(record.chosen) : record.chosen, mcp: await deps.mcp(record.id, record.agent, chat.confined), directories: await otherProjects(), ...(chat.confined && { denied: DENIED_TOOLS }), files: files(chat, () => agent.label, () => chat.watch), policy: () => stanceOf(chat), leftRulesOff: () => (deps.policy.runnerAuto?.(), post({ kind: ToView.AiPolicy, policy: deps.policy.get() })), lost: () => ((chat.live = null), state(chat)), emit: (event, at) => heard(chat, event, at) });
       chat.live = session;
       const listedModel = listedSwitch(record.configs, deps.listed?.(record.agent) ?? null);
       if (listedModel) {

@@ -6,6 +6,10 @@ import type { AppStatus } from './bootstrap';
 import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
+import { deliverCredential } from './credential-delivery';
+import { Standing } from '../spend/global-cap';
+import type { SpendGate } from '../spend/global-gate';
+import { AlertKind } from '../spend/owner-alert';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
@@ -52,6 +56,9 @@ export type Deps = {
   installUrl?: (orgId: string, repo: string) => Promise<string | null>;
   alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
   github?: (orgId: string) => Promise<GithubSave | null>;
+  spend?: SpendGate;
+  credential?: (row: SandboxRow) => Promise<{ token: string; expiresAtMs: number }>;
+  ownerAlert?: (kind: AlertKind, text: string) => Promise<void>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
@@ -72,6 +79,7 @@ export enum Refusal {
   NotReady = 'not_ready',
   CapDaily = 'cap_daily',
   CapMonthly = 'cap_monthly',
+  CloudFull = 'cloud_full',
   NoCommit = 'no_commit',
   UnsavedChanges = 'unsaved_changes',
   EnvUnreadable = 'env_unreadable'
@@ -126,6 +134,10 @@ type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 const refused = (why: Refusal | Denial, retryAtMs?: number | null, rival?: string): Opened => ({ outcome: Outcome.Refused, why, ...(retryAtMs !== undefined && { retryAtMs }), ...(rival && { rival }) });
 
 const opened = (outcome: Exclude<Outcome, Outcome.Refused>, row: SandboxRow | null, sid: string | null = row?.shareSessionId ?? null): Started => ({ outcome, sid, state: row?.state ?? null });
+
+export async function cloudFull(deps: Deps): Promise<boolean> {
+  return deps.spend ? (await deps.spend.read()).standing === Standing.Full : false;
+}
 
 export async function headroom(deps: Deps, orgId: string): Promise<CapHit | null> {
   const nowMs = deps.nowMs();
@@ -252,6 +264,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     ]);
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
+    await deliverCredential(deps, moved ?? claimed);
     await bootstrap(deps, name, share, input);
 
     return opened(Outcome.Started, moved, share.sid);
@@ -328,8 +341,14 @@ async function open(deps: Deps, input: OpenInput): Promise<Opened> {
     return pass.refusal;
   }
 
+  if (await cloudFull(deps)) {
+    return refused(Refusal.CloudFull);
+  }
+
   const hit = await headroom(deps, input.orgId);
   if (hit) {
+    await deps.ownerAlert?.(AlertKind.TeamCap, `Team ${input.orgId} reached its ${hit} Cloud cap and was refused a machine.`);
+
     return refused(CAP_REFUSAL[hit]);
   }
   if (!input.sha) {

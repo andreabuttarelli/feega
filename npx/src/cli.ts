@@ -40,8 +40,6 @@ import { runScore } from './score/command';
 import { runWake, runWakeSettings } from './wake-cli';
 import { Os, disclosureOf, install as installJob, jobOf, uninstall as uninstallJob, type Exec } from '../../inspect/src/host/wake/scheduler';
 import { settingsStore, wakeOnce } from '../../inspect/src/host/wake/wake-host';
-import { runImportCommand } from './import-command';
-import { homeMigration, runImport } from '../../cli/lib/figma-sites/run-import';
 import { printDeviceId } from './device-id-cli';
 import { cloudUrlOf, execGit } from '../../inspect/src/host/review-link';
 import { editorFor, editorRegistry } from '../../inspect/src/host/local-bridge/editors';
@@ -390,9 +388,6 @@ async function main(): Promise<number> {
   if (args.run === Run.WakeSettings) {
     return runWakeSettings({ dir: args.dir, edit: args.edit, find: rootOf, store: settingsStore, now: Date.now, say });
   }
-  if (args.run === Run.Import) {
-    return runImportCommand({ url: args.url, dir: args.dir, cwd: process.cwd(), check: args.check, say, run: runImport });
-  }
   if (args.run === Run.Plugin) {
     return runPlugin(terminalIo(pluginsRoot(), say), args.action, args.value);
   }
@@ -425,7 +420,7 @@ async function main(): Promise<number> {
   const hostMode = hostModeOf(process.env);
   const hostEnv = claimHostEnv(process.env);
   const wiring = editorWiring(hostMode);
-  const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere, migrate: homeMigration(args.dir) }) : null;
+  const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow());
   const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);

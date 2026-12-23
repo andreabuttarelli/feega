@@ -4,6 +4,8 @@ const MIN_VALUE_CHARS = 4;
 const MIN_LINE_CHARS = 6;
 const URL_PASSWORD = /^[a-z][a-z0-9+.-]*:\/\/[^:@/\s]*:([^@/]+)@/i;
 
+const MACHINE_CREDENTIAL = /fmc_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g;
+
 export type Redactor = (text: string) => string;
 
 function formsOf(value: string): string[] {
@@ -24,5 +26,5 @@ export function redactorOf(env: Record<string, string | undefined>): Redactor {
   const values = names.map((name) => env[name]).filter((value): value is string => Boolean(value) && value!.length >= MIN_VALUE_CHARS);
   const secrets = [...new Set(values.flatMap(formsOf))].filter((form) => form.length >= MIN_VALUE_CHARS).sort((a, b) => b.length - a.length);
 
-  return (text) => secrets.reduce((shown, secret) => shown.split(secret).join(HIDDEN), text);
+  return (text) => secrets.reduce((shown, secret) => shown.split(secret).join(HIDDEN), text).replace(MACHINE_CREDENTIAL, HIDDEN);
 }

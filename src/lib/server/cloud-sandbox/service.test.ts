@@ -5,6 +5,9 @@ import { sandboxStore } from './ledger-db';
 import { ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
+import { CREDENTIAL_FILE } from './credential-delivery';
+import { Standing } from '../spend/global-cap';
+import { AlertKind } from '../spend/owner-alert';
 import { fakeProvider } from './testing/fake-provider';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
@@ -171,6 +174,45 @@ describe('opening a sandbox', () => {
 
     expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.CapDaily });
     expect(provider.calls).toEqual([]);
+  });
+
+  it('is refused with Cloud full when the global cap is reached, with no provider call', async () => {
+    const { deps, provider } = setup();
+    deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full, paidDayMicros: 0 }) };
+
+    expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.CloudFull });
+    expect(provider.calls).toEqual([]);
+  });
+
+  it('gives the new machine its credential before the host starts', async () => {
+    const { deps, provider } = setup();
+    deps.credential = async (row) => ({ token: `fmc_${row.id}`, expiresAtMs: NOW + 1_200_000 });
+
+    await openSandbox(deps, input());
+
+    const ops = provider.calls.map((call) => `${call.op}:${call.args === CREDENTIAL_FILE ? 'credential' : ''}`);
+    expect(ops).toContain('write:credential');
+    expect(ops.indexOf('write:credential')).toBeLessThan(ops.findLastIndex((op) => op.startsWith('run:')));
+  });
+
+  it('writes no credential while credits are off', async () => {
+    const { deps, provider } = setup();
+
+    await openSandbox(deps, input());
+
+    expect(provider.calls.some((call) => call.op === 'write' && call.args === CREDENTIAL_FILE)).toBe(false);
+  });
+
+  it('tells the owner when a team cap refuses an open', async () => {
+    const { deps, store } = setup({ ...READY_ENV, SANDBOX_DAILY_CAP_USD: '0.01' });
+    const told: string[] = [];
+    deps.ownerAlert = async (kind) => void told.push(kind);
+    const row = (await store.insert({ orgId: ORG, projectId: 'other', providerName: 'fs-x', region: 'fra1', repo: 'a/b', shareSessionId: null, hostVersion: '1', createdBy: 'ada', baseSha: null }, NOW))!;
+    await store.book({ providerSessionId: 's', sandboxId: row.id, orgId: ORG, projectId: 'other', startedAtMs: NOW - MINUTE, stoppedAtMs: NOW, stopReason: 'requested', durationMs: MINUTE, activeCpuMs: 0, ingressBytes: 0, egressBytes: 0, costMicros: 20_000, costIsWorstCase: false, reconciledAtMs: NOW });
+
+    await openSandbox(deps, input());
+
+    expect(told).toEqual([AlertKind.TeamCap]);
   });
 
   it('degrades to a refusal before the migration is applied', async () => {

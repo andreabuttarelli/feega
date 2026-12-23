@@ -1,5 +1,6 @@
 process.env.FEEGA_NO_AUTO_SETUP = '1';
 import { insideFrame } from '../../npx/test/aim.mjs';
+import { shellOf } from '../src/app-shell.ts';
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
 import { loadFlows } from '../src/host/flow-files.ts';
@@ -18,7 +19,7 @@ import { externalPages } from '../src/host/external-pages.ts';
 import { externalFront } from '../src/host/external-front.ts';
 import type { Attached } from '../src/attachments.ts';
 import { placeFiles } from '../src/host/ai/attachment-files.ts';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -161,7 +162,7 @@ const WEB = 'https://www.feega.app';
 const shownFiles = new Set<string>();
 
 export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsCloud, aiOverride?: AiOverride, options: PanelOptions = {}) {
-  const running = options.attach ? await attachDev(appRoot, launcher, options.attach, null) : await startDev(appRoot, launcher, { log: () => undefined, installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
+  const running = options.attach ? await attachDev(appRoot, launcher, options.attach, null) : await startDev(appRoot, launcher, { log: (text: string) => void (process.env.PROBE && process.stdout.write(text)), installing: () => undefined, waiting: () => undefined, install: InstallPolicy.Auto, spawned: () => undefined, signal: new AbortController().signal }, '', Attach.Never);
   if ('refused' in running) {
     throw new Error(running.refused);
   }
@@ -255,7 +256,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     shown: async (routes) => void reply({ kind: ToView.Routes, routes })
   });
   const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback]));
-  const settingsShown = () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
+  const settingsShown = async () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling }, shell: shellOf(await readFile(join(appRoot, 'package.json'), 'utf8').catch(() => ''), await readdir(appRoot).catch(() => [])) });
   let closed = false;
   void watchServer({ started: running, restarts: new RestartWatch(), current: () => !closed, act: (step) => shownFor(step, { info: undefined, output: '', exit: null, upstream: running.upstream, attached: false }).forEach(reply) });
   const picks = new Map<number, (p: Pick | null) => void>();

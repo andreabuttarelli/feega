@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { nextIndex, pictureAt, shouldClose, type Artifact } from '../state/artifacts';
 import { pictureHtml } from '../state/safe-html';
 import { FileShape } from '../transport/types';
-import { color, font, leading, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 import { useApp } from '../app-state';
 import { troubleOf } from './status-banner';
 import { SafeFrame, Scroll } from './SafeFrame';
@@ -133,19 +133,19 @@ export function Viewer({ chat, pictures, start, onClose }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1, backgroundColor: color.black },
   page: { alignItems: 'center', justifyContent: 'center', padding: space.s6, gap: space.s3 },
   zoom: { alignItems: 'center', justifyContent: 'center' },
   top: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingHorizontal: space.s4 },
   caption: { flex: 1 },
-  name: { color: color.text, fontSize: font.body, fontWeight: '600' },
-  count: { color: color.text2, fontSize: font.small },
-  round: { width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(40,40,40,0.85)' },
+  name: { color: color.text, fontSize: font.body, fontFamily: face.strong },
+  count: { color: color.text2, fontFamily: face.body, fontSize: font.small },
+  round: { width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: color.float },
   off: { opacity: 0.35 },
   arrows: { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.s4 },
   offline: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: space.s4 },
-  offlineText: { overflow: 'hidden', paddingHorizontal: space.s4, paddingVertical: space.s3, borderRadius: radius.lg, backgroundColor: 'rgba(40,40,40,0.92)', color: color.statusInk, fontSize: font.label, textAlign: 'center' },
-  reason: { color: color.text, fontSize: font.body, textAlign: 'center', lineHeight: leading.b },
+  offlineText: { overflow: 'hidden', paddingHorizontal: space.s4, paddingVertical: space.s3, borderRadius: radius.lg, backgroundColor: color.float, color: color.statusInk, fontFamily: face.body, fontSize: font.label, textAlign: 'center' },
+  reason: { color: color.text, fontFamily: face.body, fontSize: font.body, textAlign: 'center', lineHeight: leading.b },
   retry: { minHeight: 44, paddingHorizontal: space.gutter, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.tile },
-  retryText: { color: color.text, fontSize: font.body, fontWeight: '600' }
+  retryText: { color: color.text, fontSize: font.body, fontFamily: face.strong }
 });

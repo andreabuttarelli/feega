@@ -57,7 +57,7 @@ export function Section({ title, children }: { title?: string; children: ReactNo
       {title ? <Text style={styles.sectionTitle}>{title}</Text> : null}
       <View>
         {rows.map((row, at) => (
-          <View key={at} style={at > 0 && styles.divided}>{row}</View>
+          <View key={at}>{row}</View>
         ))}
       </View>
     </View>
@@ -71,7 +71,6 @@ const styles = StyleSheet.create({
   note: { ...type.small, color: color.text3 },
   value: { ...type.body, color: color.text2, flexShrink: 1 },
   danger: { color: color.statusInk },
-  section: { gap: space.s3 },
-  sectionTitle: { ...type.label, color: color.text2 },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.divider }
+  section: { gap: space.s1 },
+  sectionTitle: { ...type.small, color: color.text3 }
 });

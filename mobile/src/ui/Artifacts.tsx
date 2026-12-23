@@ -5,7 +5,7 @@ import { ArtifactKind, artifactsOf, previewOf, type Artifact } from '../state/ar
 import { pageHtml, pictureHtml } from '../state/safe-html';
 import { useTransport } from '../transport/context';
 import { FileShape } from '../transport/types';
-import { color, font, leading, radius, space } from '../theme';
+import { color, face, font, leading, radius, space } from '../theme';
 import { Markdown } from './Markdown';
 import { SafeFrame } from './SafeFrame';
 import { Sheet, SheetSize } from './Sheet';
@@ -148,14 +148,14 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s2, alignItems: 'center' },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.lg, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: space.s1, padding: space.s1, backgroundColor: color.input },
   fill: { width: '100%', height: '100%' },
-  missing: { color: color.text3, fontSize: font.small, textAlign: 'center' },
-  more: { color: color.text2, fontSize: font.body, paddingHorizontal: space.s2 },
+  missing: { color: color.text3, fontFamily: face.body, fontSize: font.small, textAlign: 'center' },
+  more: { color: color.text2, fontFamily: face.body, fontSize: font.body, paddingHorizontal: space.s2 },
   card: { gap: space.s2, padding: space.s3, minHeight: 44, borderRadius: radius.lg, backgroundColor: color.input },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
-  cardTitle: { flex: 1, color: color.text, fontSize: font.body, fontWeight: '600' },
-  cardBody: { color: color.text2, fontSize: font.label, lineHeight: leading.m },
-  cardFile: { color: color.text3, fontSize: font.small },
+  cardTitle: { flex: 1, color: color.text, fontSize: font.body, fontFamily: face.strong },
+  cardBody: { color: color.text2, fontFamily: face.body, fontSize: font.label, lineHeight: leading.m },
+  cardFile: { color: color.text3, fontFamily: face.body, fontSize: font.small },
   frame: { height: 420, borderRadius: radius.sm, overflow: 'hidden' },
   action: { height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: color.tile },
-  actionText: { color: color.text, fontSize: font.body, fontWeight: '600' }
+  actionText: { color: color.text, fontSize: font.body, fontFamily: face.strong }
 });

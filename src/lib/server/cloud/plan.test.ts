@@ -268,3 +268,48 @@ describe('paidSeats', () => {
     expect(paidSeats({ state: PlanState.SoloFree, editors: 1, seats: 0 })).toBe(0);
   });
 });
+
+describe('machine allowance by what the team pays', async () => {
+  const { allowanceOf, PlanState, TrialMode } = await import('./plan');
+
+  it('a paid credit plan opens machines with no Pro seat and passes the age check', () => {
+    const allowance = allowanceOf(PlanState.SoloFree, TrialMode.Paid);
+
+    expect(allowance.onCloudPlan).toBe(true);
+    expect(allowance.skipsAccountAge).toBe(true);
+  });
+
+  it('Pro keeps its own allowance whatever the credits say', () => {
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Paid)).toBe(allowanceOf(PlanState.TeamPaid, TrialMode.Off));
+  });
+
+  it('neither Pro nor a paid plan: free use keeps the plan and age checks', () => {
+    const allowance = allowanceOf(PlanState.SoloFree, TrialMode.Off);
+
+    expect(allowance.onCloudPlan).toBe(false);
+    expect(allowance.skipsAccountAge).toBe(false);
+  });
+});
+
+describe('with credits on, no balance means no machine', async () => {
+  const { allowanceOf, PlanState, TrialMode, CreditsSwitch } = await import('./plan');
+
+  it('a Pro seat with no credits is sent to the plans', () => {
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off, CreditsSwitch.On).onCloudPlan).toBe(false);
+  });
+
+  it('a Pro seat with credits or trial credits opens as before', () => {
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Paid, CreditsSwitch.On).onCloudPlan).toBe(true);
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.On, CreditsSwitch.On).onCloudPlan).toBe(true);
+  });
+
+  it('keeps the owner teams outside the rule', () => {
+    expect(allowanceOf(PlanState.Bypass, TrialMode.Off, CreditsSwitch.On).onCloudPlan).toBe(true);
+  });
+
+  it('changes nothing while credits are off', () => {
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off, CreditsSwitch.Off).onCloudPlan).toBe(true);
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off).onCloudPlan).toBe(true);
+  });
+});
+

@@ -3,6 +3,7 @@ import { LIMITS, MAX_OUTPUT_TOKENS } from './abuse-policy';
 import { Reserve, type Hold, type Ledger } from './ledger';
 import { forwardCountTokens, forwardMessages, type ProxyDeps } from './messages-proxy';
 import { millicreditsFor } from './model-prices';
+import { UpstreamKind } from './upstream';
 
 const ORG = 'org-1';
 const USER = 'user-1';
@@ -72,14 +73,17 @@ function setup(reply: () => Response | Promise<Response> = upstreamReply) {
   const deps: ProxyDeps = {
     ledger,
     send: send as unknown as typeof fetch,
-    upstream: { url: 'https://upstream.test', key: UPSTREAM_KEY },
+    upstream: { kind: UpstreamKind.Anthropic, url: 'https://upstream.test', key: UPSTREAM_KEY },
+    alert: async () => undefined,
     newId: (() => {
       let n = 0;
       return () => `req-${++n}`;
     })(),
     buyUrl: 'https://oh.test/app/settings/billing',
     user: USER,
-    wait: async () => undefined
+    wait: async () => undefined,
+    full: async () => false,
+    catalogue: async () => undefined
   };
 
   return { deps, send, ledger };
@@ -102,6 +106,19 @@ describe('refusing before anything is spent', () => {
     expect(response.status).toBe(402);
     expect(await response.json()).toMatchObject({ type: 'error', error: { type: 'insufficient_credits', buy_url: 'https://oh.test/app/settings/billing' } });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 Cloud is full and reserves nothing when the global cap is reached', async () => {
+    const { deps, send, ledger } = setup();
+    deps.full = async () => true;
+    ledger.outcome = Reserve.Ok;
+
+    const response = await forwardMessages(messages(), ORG, deps);
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ type: 'error', error: { message: 'Cloud is full for today.' } });
+    expect(send).not.toHaveBeenCalled();
+    expect(ledger.calls).not.toContain('reserve');
   });
 
   it('answers 402 that trial credits do not pay for AI, and never calls the upstream', async () => {
@@ -363,5 +380,98 @@ describe('count_tokens', () => {
     const { deps } = setup();
 
     expect((await forwardCountTokens(count(), { ...deps, upstream: { ...deps.upstream, key: '' } })).status).toBe(503);
+  });
+});
+
+describe('through the Vercel AI Gateway', () => {
+  const gateway = (reply?: () => Response | Promise<Response>) => {
+    const world = setup(reply);
+    const alerts: string[] = [];
+    world.deps.upstream = { kind: UpstreamKind.Gateway, url: 'https://gateway.test', key: 'oidc-now' };
+    world.deps.alert = async (why) => void alerts.push(why);
+
+    return { ...world, alerts };
+  };
+
+  it('sends the Bearer token, the gateway model id and the pinned provider options', async () => {
+    const { deps, send } = gateway();
+
+    await drained(await forwardMessages(messages(body(), { 'anthropic-beta': 'claude-code-20250219' }), ORG, deps));
+
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    const headers = new Headers(init.headers);
+    const sent = JSON.parse(String(init.body));
+    expect(url).toBe('https://gateway.test/v1/messages');
+    expect(headers.get('authorization')).toBe('Bearer oidc-now');
+    expect(headers.get('x-api-key')).toBeNull();
+    expect(headers.get('anthropic-beta')).toBe('claude-code-20250219');
+    expect(sent.model).toBe('anthropic/claude-sonnet-5.6');
+    expect(sent.providerOptions.gateway.only).toEqual(['anthropic']);
+  });
+
+  it('prices by the model the person asked for when the gateway answers with its own id', async () => {
+    const { deps, ledger } = gateway(() => upstreamReply({ input_tokens: 1000, output_tokens: 500, cache_read_input_tokens: 2000, cache_creation_input_tokens: 400 }));
+
+    await drained(await forwardMessages(messages(), ORG, deps));
+
+    const usage = { input: 1000, output: 500, cacheRead: 2000, cacheWrite5m: 400, cacheWrite1h: 0 };
+    expect([...ledger.settled.values()]).toEqual([millicreditsFor(SONNET, usage)]);
+  });
+
+  it.each([402, 429])('answers a gateway %i as Feega AI full for today, releases the hold and tells the owner', async (status) => {
+    const { deps, ledger, alerts } = gateway(() => new Response('{"error":"credits"}', { status }));
+
+    const response = await forwardMessages(messages(), ORG, deps);
+
+    expect(response.status).toBe(503);
+    expect(JSON.stringify(await response.json())).toContain("Feega's AI is full for today");
+    expect(ledger.calls).toContain('release');
+    expect(ledger.settled.size).toBe(0);
+    expect(alerts).toHaveLength(1);
+  });
+
+  it('answers a gateway 403 about the free tier as Feega AI full, never with its text', async () => {
+    const { deps, ledger, alerts } = gateway(() => new Response('{"error":{"message":"Free tier users do not have access to this model"}}', { status: 403 }));
+
+    const response = await forwardMessages(messages(), ORG, deps);
+    const text = JSON.stringify(await response.json());
+
+    expect(response.status).toBe(503);
+    expect(text).toContain("Feega's AI is full for today");
+    expect(text).not.toContain('Free tier');
+    expect(ledger.calls).toContain('release');
+    expect(alerts).toHaveLength(1);
+  });
+
+  it('passes another gateway 403 on and does not alert', async () => {
+    const { deps, alerts } = gateway(() => new Response('{"error":"forbidden"}', { status: 403 }));
+
+    expect((await forwardMessages(messages(), ORG, deps)).status).toBe(403);
+    expect(alerts).toHaveLength(0);
+  });
+
+  it('passes other gateway errors on and does not alert', async () => {
+    const { deps, alerts } = gateway(() => new Response('{"error":"bad"}', { status: 400 }));
+
+    expect((await forwardMessages(messages(), ORG, deps)).status).toBe(400);
+    expect(alerts).toHaveLength(0);
+  });
+
+  it('counts tokens with the gateway model id', async () => {
+    const { deps, send } = gateway(() => new Response('{"input_tokens":5}'));
+
+    await forwardCountTokens(new Request('https://oh.test/x', { method: 'POST', body: JSON.stringify({ model: SONNET, messages: [] }) }), deps);
+
+    const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://gateway.test/v1/messages/count_tokens');
+    expect(JSON.parse(String(init.body)).model).toBe('anthropic/claude-sonnet-5.6');
+  });
+
+  it('refuses before reserving when no token reached it', async () => {
+    const { deps, ledger } = gateway();
+    deps.upstream = { ...deps.upstream, key: '' };
+
+    expect((await forwardMessages(messages(), ORG, deps)).status).toBe(503);
+    expect(ledger.calls).not.toContain('reserve');
   });
 });

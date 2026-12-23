@@ -17,6 +17,8 @@ Apply with `lock_timeout` and `statement_timeout` set; check `pg_stat_activity` 
 | 5 | `20261223140000_feega_machine_charges.sql` | `charged_minutes`, `credits_out_at` on `cloud_sandboxes` |
 | 6 | `20261224100000_credits_by_period.sql` | `period_key` on grants; Pro credits are owed per billing period, not per invoice |
 | 7 | `20261224110000_store_credits_by_period.sql` | `grant_store_credits`: App Store upgrades grant the difference, renewals in full |
+| 8 | `20261225100000_store_trial_credits.sql` | `grant_store_trial_credits`: one trial grant per team |
+| 9 | `20261225110000_trial_credits_machine_only.sql` | trial credits pay machines only; `org_trial_state`, `machine_spendable` |
 
 Then `node scripts/schema-drift-check.mjs`.
 
@@ -36,6 +38,9 @@ A live key needs `--live`. The script creates the `feega_ai_credits` product and
 |---|---|
 | `FEEGA_AI_ENABLED` | Turns on credit plans, machine charging, the grace period and the stop |
 | `SANDBOX_SAVE_OUT` | `1` saves work out before a machine stops; credits-out stops wait for it |
+| `SPEND_DAILY_CAP_USD`, `SPEND_MONTHLY_CAP_USD` | Global cap in dollars for machines and AI together; unset means nothing starts |
+| `OWNER_ALERT_EMAIL` | Where cap and spend alerts go; unset sends none |
+| `CREDITS_SANDBOX_ORG_IDS` | Teams that receive credits from App Store sandbox and TestFlight purchases |
 | `SANDBOX_PROVIDER` | Machine rate: Vercel 20 credits an hour, Agent37 5 |
 
 ## 4. Check

@@ -25,8 +25,11 @@ const HTML = /text\/html|application\/xhtml\+xml/;
 const BRIDGE_FILES = new Set<string>(bridgeFiles);
 const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
 const DROPPED = ['content-length', 'content-encoding', 'transfer-encoding', 'content-security-policy', 'content-security-policy-report-only', 'x-frame-options'];
+const REWRITTEN_PAGE_VALIDATORS = ['etag', 'last-modified', 'expires', 'age'];
+const PAGE_CONDITIONS = ['if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since', 'if-range'];
 const HTTPS_PORT = 443;
 const HTTP_PORT = 80;
+const NOSCRIPT = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 const POLICY_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi;
 
 export type LoginListener = (path: string) => void;
@@ -77,7 +80,7 @@ const PLACEMENTS: { find: RegExp; place: (found: string) => string }[] = [
 ];
 
 export function withBridge(html: string): string {
-  const page = html.replace(POLICY_META, '');
+  const page = html.replace(POLICY_META, '').replace(NOSCRIPT, '');
   const placement = PLACEMENTS.find(({ find }) => find.test(page));
 
   return placement ? page.replace(placement.find, placement.place) : `${SCRIPT}${page}`;
@@ -553,6 +556,7 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
   const requestPath = new URL(req.url ?? '/', target).pathname;
   const remote = remoteVisitor(req.headers);
   const inbound = withoutLane(requestHeaders(req.headers, origins));
+  isPageLoad(req.headers) && PAGE_CONDITIONS.forEach((name) => delete inbound[name]);
   const base = { ...(remote ? inbound : senderOf(options, target, req.url, inbound)), host: target.host, 'accept-encoding': 'identity', ...(options.variant ? { [VARIANT_HEADER]: options.variant } : {}) };
   const cookie = remote || !synced ? undefined : withCarried(carried, jar.header(typeof base.cookie === 'string' ? base.cookie : undefined, requestPath), requestPath);
   const headers = cookie ? { ...base, cookie } : base;
@@ -586,8 +590,8 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
     reply.on('data', (c: Buffer) => chunks.push(c));
     reply.on('end', async () => {
       const policy = remote ? reply.headers['content-security-policy'] : undefined;
-      const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...(policy && { 'content-security-policy': visitorPolicy(String(policy)) }), ...feegaHeaders(FeegaServer.Proxy) };
-      const page = Buffer.concat(chunks).toString('utf8');
+      const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k) && !REWRITTEN_PAGE_VALIDATORS.includes(k))), 'cache-control': 'no-store', ...(policy && { 'content-security-policy': visitorPolicy(String(policy)) }), ...feegaHeaders(FeegaServer.Proxy) };
+      const page = Buffer.concat(chunks).toString('utf8').replace(NOSCRIPT, '');
       const stamped = linksInPreview(pageInProxy(await stamp(page).catch(() => page), externals), origins);
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
     });

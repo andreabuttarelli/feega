@@ -10,6 +10,7 @@ import { Decision } from '../../../packages/swipe-model/src';
 import { color, radius, space, type } from '../../src/theme';
 import { Avatar } from '../../src/ui/Avatar';
 import { Centered } from '../../src/ui/Centered';
+import { AccountPill } from '../../src/ui/AccountPill';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { HeaderAction, Lead } from '../../src/ui/kit/Header';
 import { EmptyState } from '../../src/ui/kit/States';
@@ -51,7 +52,7 @@ export default function Swipes() {
   ];
 
   return (
-    <Screen title="swipes" lead={Lead.None} actions={top ? actions : []} body={Body.Fixed}>
+    <Screen title="swipes" lead={Lead.None} actions={top ? [...actions, <AccountPill key="account" />] : [<AccountPill key="account" />]} body={Body.Fixed}>
       <Centered width={Column.Form} style={styles.screen}>
         {top ? (
           <>
@@ -95,7 +96,7 @@ export default function Swipes() {
           <EmptyState
             title="Nothing new right now"
             note="Proposals and agent runs waiting for your review show up here."
-            action={connected ? undefined : { label: 'Connect a computer', onPress: () => router.push('/connect') }}
+            action={connected ? undefined : { label: 'Get started', onPress: () => router.push('/connect') }}
           />
         )}
         {deck.trouble ? (

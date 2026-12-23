@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 
-const MIGRATIONS = ['20261220120000_feega_ai_credits.sql', '20261222145000_feega_ai_credit_holds.sql', '20261223120000_feega_monthly_credits.sql', '20261224100000_credits_by_period.sql', '20261224110000_store_credits_by_period.sql', '20261225100000_store_trial_credits.sql', '20261225110000_trial_credits_machine_only.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
+const MIGRATIONS = ['20261220120000_feega_ai_credits.sql', '20261222145000_feega_ai_credit_holds.sql', '20261223120000_feega_monthly_credits.sql', '20261224100000_credits_by_period.sql', '20261224110000_store_credits_by_period.sql', '20261225100000_store_trial_credits.sql', '20261225110000_trial_credits_machine_only.sql', '20261226100000_credits_new_product_only.sql'].map((name) => join(process.cwd(), 'supabase/migrations', name));
 
 export const ORG = '11111111-1111-4111-8111-111111111111';
 

@@ -26,7 +26,7 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_METHOD_NOT_ALLOWED = 405;
 const HTTP_TOO_LARGE = 413;
 const HTTP_BAD_GATEWAY = 502;
-const ALLOWED_PATHS = ['/v1/messages', '/v1/messages/count_tokens'];
+const ALLOWED_PATHS = ['/v1/messages', '/v1/messages/count_tokens', '/v1/chat/completions'];
 const PASSED_HEADERS = ['anthropic-version', 'anthropic-beta', 'content-type', 'accept'];
 const NOT_REPLAYED = ['content-length', 'content-encoding', 'transfer-encoding', 'connection'];
 const SIGN_IN_MESSAGE = 'Sign in to Feega to use Feega credits.';
@@ -101,7 +101,7 @@ export function creditsRelay({ gateway, send = fetch }: RelayDeps): Relay {
     const abort = new AbortController();
     res.on('close', () => !res.writableEnded && abort.abort());
 
-    const reply = await send(`${access.url}${path}`, { method: 'POST', headers, body, signal: abort.signal }).catch(() => null);
+    const reply = await send(`${access.url}${path}`, { method: 'POST', headers, body: body as unknown as BodyInit, signal: abort.signal }).catch(() => null);
     if (!reply) {
       return refuse(res, HTTP_BAD_GATEWAY, 'Could not reach Feega.');
     }

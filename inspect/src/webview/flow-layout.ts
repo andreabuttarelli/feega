@@ -51,6 +51,27 @@ export function toggleDevice(devices: Devices, route: string, size: Size): Devic
   return { ...devices, [route]: now.includes(size) ? now.filter((one) => one !== size) : [...now, size] };
 }
 
+export function leadFirst<T extends { route: string; size: Size; x: number; y: number; width: number; variant?: unknown }>(frames: T[], lead: Size): T[] {
+  if (lead === Size.Desktop) {
+    return frames;
+  }
+  const rows = new Map<string, T[]>();
+  for (const frame of frames.filter((f) => !f.variant)) {
+    rows.set(`${frame.route}|${frame.y}`, [...(rows.get(`${frame.route}|${frame.y}`) ?? []), frame]);
+  }
+  const moved = new Map<T, number>();
+  for (const row of rows.values()) {
+    const ordered = [...row].sort((a, b) => Number(b.size === lead) - Number(a.size === lead) || a.x - b.x);
+    let left = Math.min(...row.map((f) => f.x));
+    for (const frame of ordered) {
+      moved.set(frame, left);
+      left += frame.width + COLUMN_GAP;
+    }
+  }
+
+  return frames.map((frame) => (moved.has(frame) ? { ...frame, x: moved.get(frame)! } : frame));
+}
+
 export type Tree = Record<string, TreeNode[]>;
 
 const childHeight = (node: TreeNode, heights: Heights) => Math.min(heights[node.key] ?? node.height ?? COMPACT_HEIGHT, HEIGHT_CAP_FACTOR * SIZES[Size.Desktop].height!);

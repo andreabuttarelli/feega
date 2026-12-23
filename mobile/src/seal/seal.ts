@@ -1,23 +1,39 @@
-import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
-import { randomBytes } from '@noble/ciphers/utils.js';
-import { ed25519, x25519 } from '@noble/curves/ed25519.js';
-import { hkdf } from '@noble/hashes/hkdf.js';
-import { sha256 } from '@noble/hashes/sha2.js';
+import { sealCrypto } from './seal-crypto';
 
-export const SEALED_PREFIX = 's1.';
+export const SEALED_PREFIX = 's2.';
 export const HELLO_KIND = 'e2ee';
+export const PROTOCOL_VERSION = 2;
+export const COUNTER_BYTES = 8;
+export const MESSAGE_LIMIT = 2n ** 32n;
 
-const PROTOCOL = 'feega-e2ee-v1';
+const TAG_BYTES = 16;
+export const SEALED_OVERHEAD_BYTES = COUNTER_BYTES + TAG_BYTES;
+
+const PROTOCOL = `feega-e2ee-v${PROTOCOL_VERSION}`;
+const OLD_PROTOCOL = 'feega-e2ee-v1';
 const KEY_BYTES = 32;
-const NONCE_BYTES = 24;
-const COUNTER_BYTES = 8;
-const SIDE_CLIENT = 0;
-const SIDE_HOST = 1;
+const NONCE_BYTES = 12;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-export type Welcome = { eph: string; sig: string };
-export type ClientStart = { hello: { eph: string }; secret: Uint8Array };
+export enum Side {
+  Client = 0,
+  Host = 1
+}
+
+export enum Refusal {
+  HostChanged = 'host-changed',
+  HostTooOld = 'host-too-old'
+}
+
+const DIRECTION: Record<Side, string> = {
+  [Side.Client]: 'client-to-host',
+  [Side.Host]: 'host-to-client'
+};
+
+export type Hello = { eph: string; v: number };
+export type Welcome = { eph: string; sig: string; v?: number };
+export type ClientStart = { hello: Hello; secret: Uint8Array };
 
 export function b64url(bytes: Uint8Array): string {
   let text = '';
@@ -42,48 +58,68 @@ const keyOf = (value: string): Uint8Array | null => {
   return bytes?.length === KEY_BYTES ? bytes : null;
 };
 
+const transcriptOf = (protocol: string, hostId: string, clientEph: string, hostEph: string) => `${protocol}\n${hostId}\n${clientEph}\n${hostEph}`;
+
+const isAllZero = (bytes: Uint8Array): boolean => bytes.every((byte) => byte === 0);
+
+const counterBytes = (number: bigint): Uint8Array => {
+  const counter = new Uint8Array(COUNTER_BYTES);
+  new DataView(counter.buffer).setBigUint64(0, number);
+
+  return counter;
+};
+
+const nonceOf = (counter: Uint8Array): Uint8Array => Uint8Array.from([...new Uint8Array(NONCE_BYTES - COUNTER_BYTES), ...counter]);
+
+const aadOf = (side: Side, counter: Uint8Array): Uint8Array => Uint8Array.from([PROTOCOL_VERSION, side, ...counter]);
+
 export class Channel {
   private sent = 0n;
   private seen = 0n;
 
   constructor(
+    private readonly own: Side,
     private readonly sendKey: Uint8Array,
-    private readonly receiveKey: Uint8Array
+    private readonly receiveKey: Uint8Array,
+    private readonly limit: bigint = MESSAGE_LIMIT
   ) {}
 
-  private seal(plain: Uint8Array): Uint8Array {
-    this.sent += 1n;
-    const counter = new Uint8Array(COUNTER_BYTES);
-    new DataView(counter.buffer).setBigUint64(0, this.sent);
-    const nonce = randomBytes(NONCE_BYTES);
-    const sealed = xchacha20poly1305(this.sendKey, nonce, Uint8Array.from([SIDE_CLIENT, ...counter])).encrypt(plain);
+  private seal(plain: Uint8Array): Uint8Array | null {
+    if (this.sent >= this.limit) {
+      return null;
+    }
 
-    return Uint8Array.from([...counter, ...nonce, ...sealed]);
+    this.sent += 1n;
+    const counter = counterBytes(this.sent);
+    const sealed = sealCrypto.aeadSeal(this.sendKey, nonceOf(counter), aadOf(this.own, counter), plain);
+
+    return Uint8Array.from([...counter, ...sealed]);
   }
 
   private open(message: Uint8Array): Uint8Array | null {
-    if (message.length <= COUNTER_BYTES + NONCE_BYTES) {
+    if (message.length < SEALED_OVERHEAD_BYTES) {
       return null;
     }
 
     const counter = message.slice(0, COUNTER_BYTES);
     const number = new DataView(counter.buffer).getBigUint64(0);
-    if (number <= this.seen) {
+    if (number <= this.seen || number > this.limit) {
       return null;
     }
 
-    try {
-      const plain = xchacha20poly1305(this.receiveKey, message.slice(COUNTER_BYTES, COUNTER_BYTES + NONCE_BYTES), Uint8Array.from([SIDE_HOST, ...counter])).decrypt(message.slice(COUNTER_BYTES + NONCE_BYTES));
+    const other = this.own === Side.Client ? Side.Host : Side.Client;
+    const plain = sealCrypto.aeadOpen(this.receiveKey, nonceOf(counter), aadOf(other, counter), message.slice(COUNTER_BYTES));
+    if (plain) {
       this.seen = number;
-
-      return plain;
-    } catch {
-      return null;
     }
+
+    return plain;
   }
 
-  sealText(text: string): string {
-    return `${SEALED_PREFIX}${b64url(this.seal(encoder.encode(text)))}`;
+  sealText(text: string): string | null {
+    const sealed = this.seal(encoder.encode(text));
+
+    return sealed && `${SEALED_PREFIX}${b64url(sealed)}`;
   }
 
   openText(wire: string): string | null {
@@ -101,30 +137,42 @@ export class Channel {
   }
 }
 
-export function clientStart(): ClientStart {
-  const { secretKey, publicKey } = x25519.keygen();
+const keyFor = (shared: Uint8Array, transcript: string, side: Side): Uint8Array =>
+  sealCrypto.hkdfSha256(shared, sealCrypto.sha256(encoder.encode(transcript)), encoder.encode(`${PROTOCOL}\n${DIRECTION[side]}`), KEY_BYTES);
 
-  return { hello: { eph: b64url(publicKey) }, secret: secretKey };
+export function clientStart(): ClientStart {
+  const secret = sealCrypto.x25519Secret();
+
+  return { hello: { eph: b64url(sealCrypto.x25519Public(secret)), v: PROTOCOL_VERSION }, secret };
 }
 
-export function clientFinish(hostPublicKey: string, hostId: string, start: ClientStart, welcome: Welcome): Channel | null {
+const signedBy = (host: Uint8Array, signature: Uint8Array, text: string): boolean => sealCrypto.ed25519Verify(host, signature, encoder.encode(text));
+
+export function clientFinish(hostPublicKey: string, hostId: string, start: ClientStart, welcome: Welcome): Channel | Refusal {
   const peer = keyOf(welcome.eph);
   const host = keyOf(hostPublicKey);
   const signature = fromB64url(welcome.sig);
-  const transcript = `${PROTOCOL}\n${hostId}\n${start.hello.eph}\n${welcome.eph}`;
   if (!peer || !host || !signature) {
-    return null;
+    return Refusal.HostChanged;
+  }
+
+  if (welcome.v === undefined) {
+    return signedBy(host, signature, transcriptOf(OLD_PROTOCOL, hostId, start.hello.eph, welcome.eph)) ? Refusal.HostTooOld : Refusal.HostChanged;
+  }
+
+  const transcript = transcriptOf(PROTOCOL, hostId, start.hello.eph, welcome.eph);
+  if (welcome.v !== PROTOCOL_VERSION || !signedBy(host, signature, transcript)) {
+    return Refusal.HostChanged;
   }
 
   try {
-    if (!ed25519.verify(signature, encoder.encode(transcript), host)) {
-      return null;
+    const shared = sealCrypto.x25519Shared(start.secret, peer);
+    if (isAllZero(shared)) {
+      return Refusal.HostChanged;
     }
 
-    const keys = hkdf(sha256, x25519.getSharedSecret(start.secret, peer), sha256(encoder.encode(transcript)), encoder.encode(PROTOCOL), KEY_BYTES * 2);
-
-    return new Channel(keys.slice(0, KEY_BYTES), keys.slice(KEY_BYTES));
+    return new Channel(Side.Client, keyFor(shared, transcript, Side.Client), keyFor(shared, transcript, Side.Host));
   } catch {
-    return null;
+    return Refusal.HostChanged;
   }
 }

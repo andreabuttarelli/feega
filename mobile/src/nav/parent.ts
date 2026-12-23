@@ -4,27 +4,31 @@ export enum Back {
   Stay = 'stay'
 }
 
-type Facts = { inApp: boolean };
+type Facts = { inApp: boolean; signedIn: boolean };
 
 type Parent = string | null | ((facts: Facts) => string | null);
 
 const HOME = '/';
 const SETTINGS = '/settings';
+const LOGIN = '/login';
+const CONNECT = '/connect';
 
 const PARENTS: Record<string, Parent> = {
   '': null,
   swipes: null,
   projects: null,
-  login: null,
+  login: ({ inApp }) => (inApp ? HOME : null),
+  email: LOGIN,
+  'new-password': null,
   onboarding: null,
   auth: null,
   settings: HOME,
   thread: HOME,
   run: HOME,
   page: HOME,
-  paywall: SETTINGS,
+  paywall: ({ inApp }) => (inApp ? SETTINGS : CONNECT),
   'delete-account': SETTINGS,
-  connect: ({ inApp }) => (inApp ? SETTINGS : null)
+  connect: ({ inApp, signedIn }) => (inApp ? SETTINGS : signedIn ? null : LOGIN)
 };
 
 const segmentOf = (path: string) => path.split('/').filter(Boolean)[0] ?? '';
