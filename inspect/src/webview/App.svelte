@@ -165,6 +165,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import ModeSwitch from './ModeSwitch.svelte';
   import PhoneSheet from './PhoneSheet.svelte';
+  import PhoneFeego from './PhoneFeego.svelte';
   import PhoneTop from './PhoneTop.svelte';
   import PhoneNav from './PhoneNav.svelte';
   import { Life } from './glance';
@@ -751,6 +752,8 @@ import { canvasSurface } from './canvas-surface';
   const backGesture = sheetBack({ push: () => window.history.pushState({ feegaSheet: true }, ''), go: (steps) => window.history.go(steps) });
   const sheetsClose = () => (sheets = closeTop(sheets));
   const sheetsOpen = (kind: SheetKind) => (sheets = openSheet(sheets, kind));
+  let feegoSeen = $state(false);
+  const showFeego = () => ((feegoSeen = true), sheetsOpen(SheetKind.Feego));
 
   $effect(() => backGesture.sync(sheets.length));
   let phoneStarted = false;
@@ -3630,6 +3633,7 @@ import { canvasSurface } from './canvas-surface';
     agentFocus.slug = def.slug;
     settingsSlug = null;
     wins.deliver(def, deliver);
+    phone && showFeego();
   }
 
   let chatAsk = $state<string | null>(null);
@@ -3685,7 +3689,7 @@ import { canvasSurface } from './canvas-surface';
     [NavTab.Pages]: () => ((projectTab = NavTab.Pages), sheetsOpen(SheetKind.Project)),
     [NavTab.Boards]: () => ((projectTab = NavTab.Boards), sheetsOpen(SheetKind.Project)),
     [NavTab.Flows]: () => ((projectTab = NavTab.Flows), sheetsOpen(SheetKind.Project)),
-    [NavTab.Feego]: () => ((sheets = []), openAgents()),
+    [NavTab.Feego]: () => ((sheets = []), openAgents(), showFeego()),
     [NavTab.More]: () => sheetsOpen(SheetKind.More)
   };
 
@@ -5582,6 +5586,10 @@ import { canvasSurface } from './canvas-surface';
     {/if}
     {#if phone && sheetOn === SheetKind.More}
       <PhoneSheet {route} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
+    {/if}
+    {#if phone && feegoSeen}
+      {@const def = chatDef()}
+      <PhoneFeego open={sheetOn === SheetKind.Feego} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
     {#if translationsOpen && translationsTable}<TranslationsPanel table={translationsTable} selected={translation ? { file: translation.file, key: translation.key } : null} onwrite={writeCell} onclose={() => (translationsOpen = false)} />{/if}
     {#snippet structureMenu()}
