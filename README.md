@@ -76,6 +76,7 @@ If Feega saves you a trip to the code, a star helps others find it.
 Thanks to everyone who has shipped a fix or a feature:
 
 - [@Francesco215](https://github.com/Francesco215): `.deb` package so the desktop app starts on Ubuntu 24.04 ([#3183](https://github.com/andreabuttarelli/feega/pull/3183))
+- [@ElGaleon](https://github.com/ElGaleon): the first Penpot import ([#4361](https://github.com/andreabuttarelli/feega/pull/4361))
 - [@Jacky-Yeeo](https://github.com/Jacky-Yeeo): Orca plugin on Windows and in Simplified Chinese ([#3238](https://github.com/andreabuttarelli/feega/pull/3238), [#3239](https://github.com/andreabuttarelli/feega/pull/3239))
 
 And to the people whose feedback shaped Feega:

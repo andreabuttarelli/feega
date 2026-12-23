@@ -34,7 +34,7 @@ cpSync(SOURCE, project, { recursive: true });
 symlinkSync(MODULES, join(project, 'node_modules'));
 writeFileSync(join(project, '.gitignore'), 'node_modules\n');
 mkdirSync(join(project, '.feega'), { recursive: true });
-writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({ 'feegaInspect.figmaComponents': true, 'feegaInspect.penpot': false }));
+writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({}));
 const home = mkdtempSync(join(tmpdir(), 'figma-screens-home-'));
 mkdirSync(join(home, '.config/feega'), { recursive: true });
 writeFileSync(join(home, '.config/feega/session.json'), JSON.stringify({ access_token: 'fake', refresh_token: 'fake', expires_at: Math.floor(Date.now() / SECONDS) + 86400, user: { id: 'u1', email: 'ada@example.com' } }));
