@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, busyProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -13,7 +13,7 @@ import { AlertKind } from '../spend/owner-alert';
 import { Availability, availabilityOf, capsOf, type Env } from './config';
 import { bookSession } from './cost';
 import { LeaseMove, leaseOf, warningIn } from './lease';
-import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, BOOT_STALL_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
@@ -120,6 +120,8 @@ const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_TIMEOUT = 'timeout';
+const FAILED_STAGE_STALLED = 'stalled';
+const STALLED_REASON = 'The machine stopped making progress. Try again.';
 const ERROR_CHARS = 300;
 const STAGE_STOP_FAILED = 'stop_failed';
 const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
@@ -905,6 +907,16 @@ async function hostMissing(deps: Deps, row: SandboxRow): Promise<boolean> {
   return !(await deps.shares.hostUp(row.shareSessionId));
 }
 
+async function stalled(deps: Deps, row: SandboxRow): Promise<boolean> {
+  if (deps.nowMs() - (row.startedAtMs ?? row.createdAtMs) <= BOOT_STALL_MS) {
+    return false;
+  }
+
+  const answer = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', busyProbe()] }).catch(() => null);
+
+  return answer?.stdout.trim() !== 'busy';
+}
+
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const output = await readStage(deps, row);
   const stage = output === null ? null : stageOf(output);
@@ -912,6 +924,11 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   if (stage === Stage.Failed && failure) {
     const reason = failure.reason ? hide(failure.reason, await secretsOf(deps, row.projectId)) : failure.reason;
     await fail(deps, row, storeFailure({ ...failure, reason }));
+
+    return (await deps.store.byProject(row.projectId)) ?? row;
+  }
+  if (!READY_STAGES.has(stage) && (await stalled(deps, row))) {
+    await fail(deps, row, storeFailure({ stage: FAILED_STAGE_STALLED, reason: STALLED_REASON }));
 
     return (await deps.store.byProject(row.projectId)) ?? row;
   }
