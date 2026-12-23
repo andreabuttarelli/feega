@@ -174,6 +174,7 @@ const noted = (ask: HandoffAsk): Pick<Change, 'was' | 'selector' | 'page' | 'vie
 
 const NOTHING_TO_UNDO = 'nothing to undo';
 const NOTHING_TO_REDO = 'nothing to redo';
+const BOARD_LAYOUT = /^\.feega\/boards\/[^/]+\/board\.json$/;
 const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
@@ -753,7 +754,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
       return { ok: false, reason: empty };
     }
     const now = await Promise.all(step.map(readStep));
-    if (now.some((text, i) => text !== step[i][expect])) {
+    if (now.some((text, i) => text !== step[i][expect] && !BOARD_LAYOUT.test(relative(root, step[i].full)))) {
       return { ok: false, reason: CHANGED_SINCE };
     }
     from.pop();
