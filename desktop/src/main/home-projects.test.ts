@@ -26,26 +26,26 @@ describe('repoOfRemote', () => {
 });
 
 describe('presenceLines', () => {
-  it('names who runs the project on which device', () => {
+  it('says who is working now', () => {
     const lines = presenceLines(project({ presence: [line('Andrea', 'local', 'MacBook')] }), NOW);
 
-    expect(lines).toEqual(['Andrea · running on MacBook']);
+    expect(lines).toEqual(['Andrea · working now']);
   });
 
-  it('names who edits in Cloud', () => {
+  it('says who is working now in Cloud', () => {
     const lines = presenceLines(project({ presence: [line('Marco', 'cloud', null)] }), NOW);
 
-    expect(lines).toEqual(['Marco · editing in Cloud']);
+    expect(lines).toEqual(['Marco · working now']);
   });
 
-  it('counts the people on a Live link', () => {
-    expect(presenceLines(project({ links: { live: 1, viewers: 2 } }), NOW)).toEqual(['Live link · 2 viewing']);
+  it('counts the people watching a shared link', () => {
+    expect(presenceLines(project({ links: { live: 1, viewers: 2 } }), NOW)).toEqual(['Shared · 2 watching']);
   });
 
   it('falls back to the last edit when nobody is on it', () => {
     const lines = presenceLines(project({ lastEditedBy: { id: 'a', name: 'Andrea' }, lastEditedAt: iso(NOW - 2 * HOUR) }), NOW);
 
-    expect(lines).toEqual(['Last edited 2h ago by Andrea']);
+    expect(lines).toEqual(['edited 2h ago by Andrea']);
   });
 
   it('is empty when there is nothing to say', () => {

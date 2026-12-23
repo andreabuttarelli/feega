@@ -57,14 +57,16 @@
     </div>
   </form>
 
+  <details class="advanced">
+  <summary>{$_('app.machines.relayTitle')}</summary>
   <form class="pair" data-testid="machines-relay" onsubmit={openRelay}>
-    <strong>{$_('app.machines.relayTitle')}</strong>
     <span class="seen">{$_('app.machines.relayHint')}</span>
     <div class="pair-row">
       <input class="name-input" name="relayLink" bind:value={relayLink} placeholder="https://abcdefghij.relay.example.com/__feega/auth?token=…" autocomplete="off" required aria-label={$_('app.machines.relayLabel')} />
       <button type="submit" class="fd-pill compact" disabled={!isRelayLink(relayLink.trim())}>{$_('app.machines.relayOpen')}</button>
     </div>
   </form>
+  </details>
 
   {#if !machines.length}
     <div class="empty" data-testid="machines-empty">
@@ -200,13 +202,14 @@
 
   .top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sx-s3);
   }
 
   .info {
     display: flex;
-    flex: 1;
+    flex: 1 1 200px;
     flex-direction: column;
     gap: 4px;
     min-width: 0;
@@ -255,12 +258,13 @@
   }
 
   .status.live {
-    color: var(--sx-blue);
+    color: #7aa2ff;
   }
 
   .actions,
   .rename {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sx-s2);
   }
@@ -332,6 +336,13 @@
     margin: 0;
   }
 
+  .advanced summary {
+    margin-bottom: var(--sx-s2);
+    font-size: 13px;
+    color: var(--sx-ink-3);
+    cursor: pointer;
+  }
+
   .pair {
     display: flex;
     flex-direction: column;
@@ -359,6 +370,10 @@
   }
 
   @media (max-width: 767px) {
+    .pair-row .name-input {
+      flex: 1 1 100%;
+    }
+
     li {
       padding: 16px 18px;
     }

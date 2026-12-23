@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { AppReport } from '$lib/cloud/client/sandbox-failure';
   import { BarAction, savedViewOf } from '$lib/cloud/client/saved-view';
   import type { SavedSummary } from '$lib/cloud/saved-summary';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
+  import { Step, nextStepOf, opensOnArrival } from '$lib/cloud/client/sandbox-open';
   import { Action, Phase, backoffMs, bootOf, branchOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
@@ -26,8 +27,14 @@
   let failures = $state(0);
   let retryAt = $state(0);
   let now = $state(Date.now());
+  let settled = $state(false);
+  let tryingAgain = $state(false);
+  let retries = $state(0);
+  let startedHere = $state(false);
+  let phaseSince = $state(Date.now());
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
+  const view = $derived(problem && !opening ? problem : viewOf({ state: status.state, warnInMs: status.warnInMs, member: data.member, opening, settled, tryingAgain, phaseMs: now - phaseSince, failure: { stage: status.failedStage ?? null, reason: status.failedReason ?? null }, app: status.app ?? null, sid: status.sid }));
   const savedView = $derived(savedViewOf(status.saved ?? null, { nowMs: now, member: data.member }));
   const BAR_PATHS: Record<BarAction, string> = { [BarAction.Connect]: `/api/cloud/github?next=${encodeURIComponent(location.pathname)}`, [BarAction.Allow]: status.saved?.allowUrl ?? 'https://github.com/settings/installations', [BarAction.Retry]: '', [BarAction.Download]: '' };
 
@@ -53,6 +60,38 @@
   const toast = $derived(view.phase === Phase.Warning ? view : null);
   const EDITOR_LOADER = 'opening the editor';
 
+  const phaseKey = $derived(`${status.state}:${status.app?.state ?? ''}:${opening}`);
+
+  $effect(() => {
+    void phaseKey;
+    untrack(() => (phaseSince = Date.now()));
+  });
+
+  $effect(() => {
+    const next = nextStepOf({ view, member: data.member, retries, startedHere });
+    untrack(() => {
+      if (next.step !== Step.Retry || retryTimer) {
+        return;
+      }
+
+      tryingAgain = true;
+      retryTimer = setTimeout(retryNow, next.waitMs);
+    });
+  });
+
+  $effect(() => {
+    if (status.state === 'running' && settled) {
+      untrack(() => ((startedHere = false), (retries = 0)));
+    }
+  });
+
+  async function retryNow() {
+    retryTimer = null;
+    retries += 1;
+    await open();
+    tryingAgain = false;
+  }
+
   $effect(() => {
     enterEditor({ view, sid: status.sid, replace: (href) => location.replace(href) });
   });
@@ -74,6 +113,7 @@
   }
 
   async function open() {
+    startedHere = true;
     opening = true;
     problem = null;
     const response = await post('open').catch(() => null);
@@ -111,6 +151,10 @@
       await post('stay');
     }
     if (action === Action.Wake || action === Action.Retry) {
+      retries = 0;
+      if (view.phase === Phase.Slow) {
+        await post('stop');
+      }
       await open();
     }
     await poll();
@@ -118,9 +162,10 @@
 
   onMount(() => {
     void poll().then(async () => {
-      if (!problem && (status.state === null || status.state === 'stopped') && data.member) {
+      if (!problem && opensOnArrival({ state: status.state, member: data.member })) {
         await open();
       }
+      settled = true;
     });
     const ticker = setInterval(() => (now = Date.now()), TICK_MS);
 

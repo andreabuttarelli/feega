@@ -16,4 +16,10 @@ describe('invite expiry', () => {
     expect(expiryOf('2026-12-10T11:00:00Z', NOW)).toEqual({ kind: Expiry.Days, days: 7 });
     expect(expiryOf('2026-12-05T13:00:00Z', NOW)).toEqual({ kind: Expiry.Days, days: 3 });
   });
+
+  it('shows nothing when the invite has no expiry', () => {
+    expect(expiryOf(undefined, NOW)).toEqual({ kind: Expiry.None, days: 0 });
+    expect(expiryOf(null, NOW)).toEqual({ kind: Expiry.None, days: 0 });
+    expect(expiryOf('not a date', NOW)).toEqual({ kind: Expiry.None, days: 0 });
+  });
 });

@@ -15,7 +15,7 @@ vi.mock('$lib/server/cloud/plan', async (importActual) => ({
 
 vi.mock('$lib/server/ai-credits/trial-state', async (importActual) => ({
   ...(await importActual<typeof import('$lib/server/ai-credits/trial-state')>()),
-  trialStateOf: async () => ({ creditsLeft: mocks.trialCredits, endsAt: null, paid: false })
+  trialModeFor: async () => (mocks.trialCredits > 0 ? 'on' : 'off')
 }));
 
 vi.mock('./deps', () => ({ sandboxDeps: () => mocks.deps }));

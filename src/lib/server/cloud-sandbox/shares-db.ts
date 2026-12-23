@@ -3,6 +3,7 @@ import { isFresh } from '$lib/cloud/links';
 import { visitorOrigin } from '$lib/server/cloud/hosts';
 import { sessionById, startSession, Visibility, type SessionRow } from '$lib/server/cloud/sessions';
 import { Audience, signToken } from '$lib/server/cloud/token';
+import { RelayView, relayViewOf } from '$lib/server/cloud/relay-probe';
 import type { SharePort } from './service';
 
 const MS_PER_SECOND = 1000;
@@ -53,6 +54,10 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
       if (row) {
         await closeRelay(row, now).catch(() => undefined);
       }
+    },
+
+    async closed(sid) {
+      return (await relayViewOf({ sid, origin: visitorOrigin(sid), secret, now: new Date(), fetch })) === RelayView.Closed;
     },
 
     hostToken: ({ sid, orgId, hostId, expMs }) => signToken({ sid, role: 'host', sub: hostId, org: orgId, exp: Math.floor(expMs / MS_PER_SECOND), aud: Audience.Host }, secret)

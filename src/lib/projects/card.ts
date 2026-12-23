@@ -1,3 +1,5 @@
+import type { ProjectPicture } from '../../../packages/home-ui/src/project-picture';
+
 export enum PresenceKind {
   Local = 'local',
   Cloud = 'cloud',
@@ -20,10 +22,10 @@ export type Presence =
 export type ProjectCard = {
   id: string;
   name: string;
-  framework: string | null;
   repo: string | null;
   branch: string | null;
   presence: Presence[];
   liveLinkId: string | null;
   at: string;
+  picture?: ProjectPicture | null;
 };

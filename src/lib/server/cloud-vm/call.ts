@@ -25,6 +25,8 @@ import { previewStoreOf } from './previews';
 import { roomGate } from './room-gate';
 import { roomTokenMinter } from './room-token';
 import { chooseOrg, ORG_COOKIE } from '$lib/server/tenancy/context';
+import { bearerEvent, bearerOf } from '$lib/server/api/bearer-page';
+import { carriesBearer } from '$lib/server/csrf';
 
 enum Http {
   NoContent = 204,
@@ -144,6 +146,21 @@ async function openCloud(event: RequestEvent, action: OrgAction, standing: Stand
 
 const bodyOf = async (request: Request) => (request.method === 'GET' || request.method === 'DELETE' ? {} : ((await request.json().catch(() => ({}))) as Record<string, unknown>));
 
+async function asBearerEvent(event: RequestEvent): Promise<RequestEvent | Response> {
+  if (!carriesBearer(event.request)) {
+    return event;
+  }
+
+  const bearer = await bearerOf(event.request);
+  if (bearer instanceof Response) {
+    return bearer;
+  }
+
+  const { locals, cookies } = bearerEvent(bearer, event.request, event.url, event.url.pathname);
+
+  return { ...event, locals: { ...event.locals, ...locals }, cookies } as unknown as RequestEvent;
+}
+
 export function cloudRoute(handler: Handler, action: OrgAction = OrgAction.Edit, standing: Standing = Standing.Enforced): RequestHandler {
   return async (event) => {
     const call = await openCloud(event, action, standing);
@@ -152,6 +169,16 @@ export function cloudRoute(handler: Handler, action: OrgAction = OrgAction.Edit,
     }
 
     return Promise.resolve(handler(call, event.url, await bodyOf(event.request))).catch(failed);
+  };
+}
+
+export function phoneCloudRoute(handler: Handler, action: OrgAction = OrgAction.Edit, standing: Standing = Standing.Enforced): RequestHandler {
+  const served = cloudRoute(handler, action, standing);
+
+  return async (signed) => {
+    const event = await asBearerEvent(signed);
+
+    return event instanceof Response ? event : served(event);
   };
 }
 

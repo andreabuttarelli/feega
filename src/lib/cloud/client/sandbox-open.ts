@@ -1,0 +1,25 @@
+import { Phase, type View } from './sandbox-view';
+
+export const AUTO_RETRIES = 2;
+export const RETRY_WAIT_MS = 4000;
+
+const STARTS_FROM: ReadonlySet<string | null> = new Set([null, 'stopped', 'failed', 'deleted']);
+
+const SERVING_STATES: ReadonlySet<string | null> = new Set(['running', 'warning']);
+
+export enum Step {
+  Show = 'show',
+  Retry = 'retry'
+}
+
+export type Next = { step: Step; waitMs: number };
+
+export const startsByItself = ({ state, member }: { state: string | null; member: boolean }): boolean => member && STARTS_FROM.has(state);
+
+export function nextStepOf({ view, member, retries, startedHere }: { view: View; member: boolean; retries: number; startedHere: boolean }): Next {
+  const retryable = member && startedHere && view.phase === Phase.Failed && retries < AUTO_RETRIES;
+
+  return retryable ? { step: Step.Retry, waitMs: RETRY_WAIT_MS } : { step: Step.Show, waitMs: 0 };
+}
+
+export const opensOnArrival = (input: { state: string | null; member: boolean }): boolean => startsByItself(input) || (input.member && SERVING_STATES.has(input.state));

@@ -41,3 +41,10 @@ export function machineOfProject(project: string, listed: { id: string; project:
 
   return computer ? { label: computer.label, online: computer.online } : null;
 }
+
+export enum Tap {
+  Here = 'here',
+  Cloud = 'cloud'
+}
+
+export const tapOf = (project: string, listed: { project: string }[]): Tap => (listed.some((item) => item.project === project) ? Tap.Here : Tap.Cloud);

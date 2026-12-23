@@ -1226,10 +1226,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await proposalsShown(out.ok ? undefined : out.reason);
   };
   const proposalDiscarded = async (id: string) => {
-    await proposalsNow.discard(id);
+    const out = await proposalsNow.discard(id);
     await showApp();
     await pageVariantsShown();
-    await proposalsShown();
+    await proposalsShown(out.ok ? undefined : out.reason);
   };
   const picturesOfProposal = proposalPictures({
     ready: () => proposalsNow.ready(),
@@ -1295,10 +1295,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
         return out;
       },
       discard: async (id) => {
-        await proposalsNow.discard(id);
+        const out = await proposalsNow.discard(id);
         await showApp();
         await pageVariantsShown();
         await proposalsShown();
+
+        return out;
       },
       undo: async (id) => {
         const out = await proposalsNow.undo(id);

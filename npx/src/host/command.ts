@@ -7,7 +7,7 @@ import type { HostConfig, HostFiles } from './files';
 import { LinkEnd } from './link';
 import { serviceOf, type ServiceJob } from './service';
 
-export enum HostMode {
+export enum HostAuth {
   Account = 'account',
   Operator = 'operator'
 }
@@ -18,7 +18,7 @@ export type Opening = { config: HostConfig; privateKey: string; publicKey: strin
 
 export type HostCommandDeps = {
   command: HostCommand;
-  mode: HostMode;
+  mode: HostAuth;
   options: HostOptions;
   files: HostFiles;
   api: HostApi;
@@ -67,7 +67,7 @@ async function operated(deps: HostCommandDeps): Promise<HostConfig | null> {
 }
 
 async function paired(deps: HostCommandDeps): Promise<HostConfig | null> {
-  if (deps.mode === HostMode.Operator) {
+  if (deps.mode === HostAuth.Operator) {
     return operated(deps);
   }
 
@@ -138,7 +138,7 @@ async function revoke(deps: HostCommandDeps): Promise<number> {
     return OK;
   }
 
-  if (deps.mode === HostMode.Operator) {
+  if (deps.mode === HostAuth.Operator) {
     await deps.service.uninstall(serviceOf({ roots: config.roots }, process.env)).catch(() => undefined);
     await deps.files.forget();
     deps.say('feega host: removed from this computer. To close it on the relay for good, change the relay signing key.');
@@ -177,7 +177,7 @@ async function status(deps: HostCommandDeps): Promise<number> {
     return FAILED;
   }
 
-  if (deps.mode === HostMode.Operator) {
+  if (deps.mode === HostAuth.Operator) {
     deps.say(`feega host: ${config.name} (${config.id}) on ${config.relay}, signed with your own relay key`);
 
     return OK;

@@ -7,6 +7,7 @@ import { appNotice, failureText, type AppReport, type Failure } from './sandbox-
 
 export enum Phase {
   Opening = 'opening',
+  Slow = 'slow',
   Ready = 'ready',
   NoApp = 'ready-no-app',
   Warning = 'warning',
@@ -28,7 +29,7 @@ export enum Action {
   Upgrade = 'upgrade'
 }
 
-export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; failure?: Failure; app?: AppReport; sid?: string | null };
+export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; settled?: boolean; tryingAgain?: boolean; phaseMs?: number; failure?: Failure; app?: AppReport; sid?: string | null };
 
 export type CreditsInput = { state: string | null; creditsOutUntilMs: number | null; nowMs: number; savedBranch?: string | null };
 
@@ -71,6 +72,8 @@ const DOWNLOAD_URL = 'https://www.feega.app/download';
 const BACKOFF_BASE_MS = 2000;
 const BACKOFF_MAX_MS = 30_000;
 
+export const SLOW_PHASE_MS = 90 * MS_PER_SECOND;
+const TRYING_AGAIN = 'trying again';
 const BOOT_POLL_MS = 1500;
 const STEADY_POLL_MS = 4000;
 
@@ -109,6 +112,9 @@ const BY_REFUSAL: Record<string, Entry> = {
   cap_monthly: blocked('Your team reached its monthly sandbox limit.'),
   email_unconfirmed: blocked('Confirm your email to open a sandbox.'),
   account_too_new: blocked('Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.'),
+  too_many_starts: blocked('This project failed to start three times in a row. Try again in a few minutes.'),
+  unsaved_changes: blocked('Another sandbox has unsaved changes. Save them, then try again.'),
+  no_commit: blocked('This project has no commit to open yet.'),
   paused_review: blocked('Sandboxes are paused for your account while we review its use.'),
   limit_concurrent: blocked('You have reached the number of sandboxes that can run at once. Stop one first.'),
   limit_daily: blocked('You used your sandbox hours for today. Try again later.'),
@@ -121,11 +127,14 @@ const TRANSIENT: Entry = { message: 'Something went wrong', action: Action.Retry
 
 const asleep = (member: boolean): View => (member ? { phase: Phase.Asleep, message: 'Paused to save resources. Wake it to keep editing.', action: Action.Wake } : { phase: Phase.Asleep, message: HOST_OFFLINE, action: Action.None });
 
-export function viewOf({ state, warnInMs, member, opening, failure, app = null, sid = null }: ViewInput): View {
+function baseViewOf({ state, warnInMs, member, opening, settled = true, tryingAgain, failure, app = null, sid = null }: ViewInput): View {
   if (state !== null && state in STAGE_MESSAGE) {
     return { phase: Phase.Opening, message: STAGE_MESSAGE[state], action: Action.None };
   }
-  if (opening) {
+  if (tryingAgain) {
+    return { phase: Phase.Opening, message: TRYING_AGAIN, action: Action.None };
+  }
+  if (opening || !settled) {
     return { phase: Phase.Opening, message: OPENING_MESSAGE, action: Action.None };
   }
   if (state === 'failed') {
@@ -147,6 +156,15 @@ export function viewOf({ state, warnInMs, member, opening, failure, app = null, 
   }
 
   return asleep(member);
+}
+
+export function viewOf(input: ViewInput): View {
+  const view = baseViewOf(input);
+  if (view.phase !== Phase.Opening || view.message === TRYING_AGAIN || (input.phaseMs ?? 0) <= SLOW_PHASE_MS) {
+    return view;
+  }
+
+  return { phase: Phase.Slow, message: `Still ${view.message}. This is taking longer than usual.`, action: input.member ? Action.Retry : Action.None };
 }
 
 function blockedView(entry: Entry, projectId: string, detail = ''): View {
@@ -228,6 +246,7 @@ const EDITOR_LABEL = 'Open the editor anyway';
 const TITLE_OF: Partial<Record<Phase, string>> = {
   [Phase.NoApp]: 'The app is not running',
   [Phase.Failed]: 'Could not start',
+  [Phase.Slow]: 'Taking longer than usual',
   [Phase.Blocked]: 'Cannot open',
   [Phase.Asleep]: 'Paused'
 };

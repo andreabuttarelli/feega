@@ -7,7 +7,7 @@ import { allowanceOf, CreditsSwitch, creditsSwitchOf, PlanState, planOf } from '
 import { env } from '$env/dynamic/private';
 import { grantProTry } from '$lib/server/subscription/pro-credits';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
-import { trialModeOf, trialStateOf } from '$lib/server/ai-credits/trial-state';
+import { trialModeFor } from '$lib/server/ai-credits/trial-state';
 import type { CloudCall } from '$lib/server/cloud-vm/api';
 import { asBearer } from '$lib/server/projects/handlers';
 import { isProjectId } from '$lib/server/projects/validate';
@@ -112,7 +112,7 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     resumeSha: saved?.lastSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
-    allowance: allowanceOf(state, trialModeOf(await trialStateOf(supabase as unknown as LedgerRpc, project.orgId)), creditsSwitchOf(env))
+    allowance: allowanceOf(state, await trialModeFor(supabase as unknown as LedgerRpc, project.orgId, creditsSwitchOf(env)), creditsSwitchOf(env))
   });
 
   return json(await withNames(supabase, opened));
@@ -131,7 +131,7 @@ export async function appHandler(call: Call, body: Record<string, unknown>): Pro
   }
 
   const { deps, project, userId } = found;
-  const switched = await switchApp(deps, { projectId: project.id, orgId: project.orgId, userId, appDir });
+  const switched = await switchApp(deps, { projectId: project.id, projectName: project.name, orgId: project.orgId, userId, appDir });
 
   return switched === Switched.Restarted ? json({ outcome: switched }) : reject('not_running', Http.Conflict);
 }

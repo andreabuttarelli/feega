@@ -1,12 +1,13 @@
 import { STACKS, Stack } from '../../../cli/lib/scaffold/stacks';
 import { TEMPLATES, TEMPLATE_LABELS, Template } from '../../../cli/lib/scaffold/templates';
 import { agoAt } from '../../desktop-ui/src/ago';
-import { frameworkIconPath } from '../../desktop-ui/src/framework-logo';
 import { LOGO_PATHS, type Logo } from '../../desktop-ui/src/logos';
 import { el, pill, run, type View } from './dom';
 import { FolderEntry, HomeAction, type HomeHost, type HomeModel, type HomeRow, type NewProjectAsk } from './host';
 import { mark } from './mark';
 import { PIXELS, pixelSvg } from './pixel';
+import { splitPresence } from './presence-split';
+import { initialOf, positionOf, tintOf } from './project-picture';
 
 export type HomeNav = { newProject: () => void; home: () => void };
 
@@ -22,52 +23,101 @@ export type Draft = { stack: Stack; template: Template; name: string; parent: st
 export const emptyDraft = (): Draft => ({ stack: Stack.ReactVite, template: Template.Landing, name: '', parent: '' });
 
 const STAGGER_MS = 50;
-const PUSH_NOTE = 'Push to GitHub to open in browser';
+const PUSH_NOTE = 'Not online yet';
 const OPEN_HINT = 'open a web app folder. feega starts its dev server and opens the editor.';
 const OPEN_HINT_SHORT = 'pick a web app on your machine';
 const TYPED_HINT = 'type the path of a web app. feega starts its dev server and opens the editor.';
 const PATH_PLACEHOLDER = '~/code/my-app';
 const HOME_PREFIX = /^(\/(Users|home)\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)/;
-const NEW_PROJECT_LOGOS: Logo[] = ['Next', 'Nuxt', 'Svelte', 'Astro', 'React', 'Vue'];
 
 export const tidyPath = (dir: string) => dir.replace(HOME_PREFIX, '~');
 
 export const art = (name: string, size: number, extra = '') => el('span', { class: `art ${extra}`.trim(), html: pixelSvg(PIXELS[name], size) });
 
-export const badge = (framework: string) => {
-  const path = frameworkIconPath(framework);
-  const icon = path ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg>` : '';
-  return el('span', { class: 'badge', html: `${icon}<span>${framework}</span>` });
-};
-
 const ago = (at: number) => agoAt(at, Date.now());
 
-const presenceBlock = (row: HomeRow) => el('div', { class: `presence${row.active ? ' on' : ''}` }, ...row.lines.map((line) => el('div', { class: 'presence-line', text: line })));
+const presenceLine = (line: string) => {
+  const { lead, tail } = splitPresence(line);
 
-const rowActions = (host: HomeHost, row: HomeRow) => {
-  if (row.action === HomeAction.PushToGitHub) {
-    return [el('span', { class: 'note', text: PUSH_NOTE })];
-  }
-  const id = row.projectId ?? '';
-
-  return [el('button', { class: 'row-action', text: 'Open in browser', on: run(() => host.openInBrowser(id)) }), el('button', { class: 'row-action', text: 'Clone', on: run(() => host.clone(id)) })];
+  return el('div', { class: 'presence-line', title: line }, el('span', { class: 'presence-lead', text: lead }), el('span', { class: 'presence-tail', text: tail }));
 };
+
+const presenceBlock = (row: HomeRow) => el('div', { class: `presence${row.active ? ' on' : ''}` }, ...row.lines.map(presenceLine));
+
+const cardLine = (row: HomeRow, fallback: string) => presenceBlock({ ...row, lines: row.lines.slice(0, 1).length ? row.lines.slice(0, 1) : [fallback] });
+
+const initialBlock = (row: HomeRow) => el('span', { class: 'initial', text: initialOf(row.name) });
+
+const shot = (row: HomeRow) => {
+  const block = el('div', { class: 'shot' });
+  block.dataset.tint = tintOf(row.projectId ?? row.dir ?? row.name);
+  block.dataset.testid = 'card-picture';
+  if (!row.picture) {
+    block.append(initialBlock(row));
+
+    return block;
+  }
+
+  const img = document.createElement('img');
+  img.src = row.picture.url;
+  img.alt = row.name;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.style.objectPosition = positionOf(row.picture.kind);
+  img.addEventListener('error', () => img.replaceWith(initialBlock(row)));
+  block.append(img);
+
+  return block;
+};
+
+const openAccountProject = (host: HomeHost, row: HomeRow) => (row.action === HomeAction.PushToGitHub ? Promise.resolve() : host.openInBrowser(row.projectId ?? ''));
+
+const cornerMenu = (host: HomeHost, row: HomeRow) => {
+  const corner = el('div', { class: 'corner-wrap' });
+  const toggle = el('button', { class: 'corner', text: '...', title: 'more' });
+  toggle.setAttribute('aria-label', 'more');
+  toggle.addEventListener('click', () => {
+    const open = corner.querySelector('.pop');
+    if (open) {
+      open.remove();
+
+      return;
+    }
+    corner.append(el('div', { class: 'pop' }, el('button', { text: 'get a copy', on: () => void host.clone(row.projectId ?? '') })));
+  });
+  corner.append(toggle);
+  corner.addEventListener('click', (event) => event.stopPropagation());
+
+  return corner;
+};
+
+const cloneCorner = (host: HomeHost, row: HomeRow) => (row.action === HomeAction.PushToGitHub ? [] : [cornerMenu(host, row)]);
 
 const localCard = (host: HomeHost, row: HomeRow) =>
   el(
     'button',
-    { class: 'card', on: run(() => host.open(row.dir ?? '')) },
-    el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: tidyPath(row.dir ?? '') }), presenceBlock(row)),
-    el('div', { class: 'meta' }, badge(row.framework), el('span', { text: ago(row.at) }))
+    { class: 'card pictured', on: run(() => host.open(row.dir ?? '')) },
+    shot(row),
+    el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: tidyPath(row.dir ?? '') }), cardLine(row, `edited ${ago(row.at)}`))
   );
 
-const accountCard = (host: HomeHost, row: HomeRow) =>
-  el(
+const accountCard = (host: HomeHost, row: HomeRow) => {
+  const card = el(
     'div',
-    { class: 'card account' },
-    el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: 'not on this computer' }), presenceBlock(row), el('div', { class: 'row-actions' }, ...rowActions(host, row))),
-    el('div', { class: 'meta' }, badge(row.framework), el('span', { text: ago(row.at) }))
+    { class: 'card account pictured', role: 'link', on: run(() => openAccountProject(host, row)) },
+    shot(row),
+    el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: 'not on this computer' }), cardLine(row, row.action === HomeAction.PushToGitHub ? PUSH_NOTE : `edited ${ago(row.at)}`)),
+    ...cloneCorner(host, row)
   );
+  card.tabIndex = 0;
+  card.addEventListener('keydown', (event) => {
+    if (event.target === card && event.key === 'Enter') {
+      void openAccountProject(host, row);
+    }
+  });
+
+  return card;
+};
 
 const homeCard = (host: HomeHost) => (row: HomeRow, index: number) => {
   const card = row.dir ? localCard(host, row) : accountCard(host, row);
@@ -78,14 +128,12 @@ const homeCard = (host: HomeHost) => (row: HomeRow, index: number) => {
 
 export const logoSvg = (logo: Logo) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${LOGO_PATHS[logo]}"/></svg>`;
 
-const logoRow = () => el('span', { class: 'logos', html: NEW_PROJECT_LOGOS.map(logoSvg).join('') });
-
 const newProjectCard = (nav: HomeNav, alone: boolean) =>
   el(
     'button',
     { class: `card open new${alone ? ' wide' : ''}`, on: nav.newProject },
-    logoRow(),
-    el('div', {}, el('div', { class: 'name', text: 'new project' }), el('div', { class: 'hint', text: 'pick a framework and a template. feega sets it up and opens the editor.' }))
+    art('stack', alone ? 10 : 6),
+    el('div', {}, el('div', { class: 'name', text: 'new project' }), el('div', { class: 'hint', text: 'pick a starting point. feega sets it up and opens the editor.' }))
   );
 
 const typedField = (placeholder: string, field: string) => {
