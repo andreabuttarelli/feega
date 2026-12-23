@@ -18,7 +18,7 @@ const many = (count: number) => Array.from({ length: count }, (_, at) => item(`p
 function shown(pages: ProjectItem[], tab: NavTab = NavTab.Pages) {
   const onnew = vi.fn();
   const onopen = vi.fn();
-  mounted = mount(PhoneProject, { target: document.body, props: { tab, pages, boards: [], flows: [], ontab: vi.fn(), onopen, onnew } });
+  mounted = mount(PhoneProject, { target: document.body, props: { tone: { bg: null, ink: '#fff' }, tab, pages, boards: [], flows: [], ontab: vi.fn(), onopen, onnew } });
   flushSync();
 
   return { onnew, onopen };
@@ -50,6 +50,7 @@ describe('your project sheet', () => {
     shown([item('a', 'data:image/png;base64,x'), item('b')]);
 
     expect(document.querySelectorAll('img')).toHaveLength(1);
+    expect(document.querySelector('.title')?.textContent).toBe('b');
   });
 
   it('opens an item', () => {

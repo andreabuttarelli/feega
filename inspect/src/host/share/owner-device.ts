@@ -1,7 +1,11 @@
 export enum OwnerKind {
   Hello = 'owner-hello',
   Ready = 'owner-ready',
-  Refused = 'owner-refused'
+  Refused = 'owner-refused',
+  Enroll = 'owner-enroll',
+  Enrolled = 'owner-enrolled',
+  Challenge = 'owner-challenge',
+  Proof = 'owner-proof'
 }
 
 export enum OwnerReply {

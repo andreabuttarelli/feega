@@ -5,14 +5,16 @@ import { can, OrgAction } from '$lib/org-roles';
 import { openOrg } from '$lib/server/cli-auth';
 import { bodyOf, Http, orgRoleOf, reject } from '$lib/server/cloud/access';
 import { isProjectId } from '$lib/server/projects/validate';
-import { isNames, mintSend, readSend, SEND_TTL_MS } from './send';
+import type { TicketStore } from '$lib/server/cloud-sandbox/tarball-ticket';
+import { TicketRefusal } from '$lib/server/cloud-sandbox/tarball-ticket';
+import { isNames, issueSend, readSend, spendSend, SEND_TTL_MS } from './send';
 import { listEnv, putEnv, removeEnv } from './store';
 
 export type Context = { db: () => SupabaseClient };
 
-type Opened = { db: SupabaseClient; userId: string; repo: string | null; name: string };
+type Opened = { db: SupabaseClient; userId: string; orgId: string; repo: string | null; name: string };
 
-export type SendContext = Context & { secret: string | undefined; nowMs: () => number };
+export type SendContext = Context & { tickets: () => TicketStore; enabled: boolean; secret: string | undefined; nowMs: () => number };
 
 const KEY = 'key';
 const FULL = 'too_many';
@@ -45,7 +47,7 @@ async function open(request: Request, projectId: string, ctx: Context, action: O
     return reject('view_only', Http.Forbidden);
   }
 
-  return { db: ctx.db(), userId: user.id, repo: row.repo, name: row.name };
+  return { db: ctx.db(), userId: user.id, orgId, repo: row.repo, name: row.name };
 }
 
 const answer = (body: unknown, status = Http.Ok): Response => json(body, { status, headers: NO_STORE });
@@ -98,13 +100,14 @@ const NOT_CONFIGURED = 'not_configured';
 const INVALID_CODE = 'invalid_code';
 const WRONG_PROJECT = 'wrong_project';
 const UNKNOWN_KEY = 'unknown_key';
+const CODE_USED = 'code_used';
 
 export async function mintHandler(request: Request, projectId: string, ctx: SendContext): Promise<Response> {
   const found = await open(request, projectId, ctx, OrgAction.ManageSecrets);
   if (found instanceof Response) {
     return found;
   }
-  if (!ctx.secret) {
+  if (!ctx.secret || !ctx.enabled) {
     return answer({ error: NOT_CONFIGURED }, Http.Unavailable);
   }
 
@@ -115,12 +118,12 @@ export async function mintHandler(request: Request, projectId: string, ctx: Send
 
   const now = ctx.nowMs();
 
-  return answer({ code: await mintSend({ project: projectId, names }, ctx.secret, now), expiresAtMs: now + SEND_TTL_MS });
+  return answer({ code: await issueSend(ctx.tickets(), { claims: { project: projectId, names }, orgId: found.orgId }, ctx.secret, now), expiresAtMs: now + SEND_TTL_MS });
 }
 
 export async function sendHandler(request: Request, ctx: SendContext): Promise<Response> {
   const body = await bodyOf(request);
-  const claims = ctx.secret && typeof body.code === 'string' ? await readSend(body.code, ctx.secret, ctx.nowMs()) : null;
+  const claims = ctx.secret && ctx.enabled && typeof body.code === 'string' ? await readSend(body.code, ctx.secret, ctx.nowMs()) : null;
   if (!claims) {
     return answer({ error: INVALID_CODE }, Http.BadRequest);
   }
@@ -144,6 +147,11 @@ export async function sendHandler(request: Request, ctx: SendContext): Promise<R
   const stranger = checked.vars.find(({ key }) => !claims.names.includes(key));
   if (stranger) {
     return answer({ error: UNKNOWN_KEY, key: stranger.key }, Http.BadRequest);
+  }
+
+  const spent = await spendSend(ctx.tickets(), body.code as string, claims.project, ctx.nowMs());
+  if (!spent.ok) {
+    return answer({ error: spent.refusal === TicketRefusal.Used ? CODE_USED : INVALID_CODE }, Http.BadRequest);
   }
 
   const written = await putEnv(found.db, { projectId: claims.project, userId: found.userId }, checked.vars);

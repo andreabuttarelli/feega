@@ -63,6 +63,24 @@ assert.equal(await page.locator('[data-testid="phone-project"]').count(), 0, 'ma
 await tap(page.locator('[data-testid="phone-tab-more"]'));
 await page.locator('[data-testid="phone-sheet"]').waitFor();
 await shot('4-more');
+await page.locator('[data-testid="phone-sheet"] .body').first().evaluate((el) => el.scrollTo(0, 400));
+await shot('4a-more-scrolled');
+await tap(page.locator('[data-testid="more-publish"] button').first());
+await shot('4a2-publish');
+await page.keyboard.press('Escape');
+await tap(page.locator('[data-testid="more-place-design-system"]'));
+await page.waitForTimeout(1500);
+await shot('4b-components');
+await tap(page.locator('[data-testid="phone-tab-more"]'));
+await page.locator('[data-testid="phone-sheet"]').waitFor();
+await tap(page.locator('[data-testid="more-place-data"]'));
+await page.waitForTimeout(1500);
+await shot('4c-data');
+await tap(page.locator('[data-testid="phone-tab-pages"]'));
+await tap(page.locator('[data-testid="project-item"]').first());
+await page.waitForTimeout(1200);
+await tap(page.locator('[data-testid="phone-tab-more"]'));
+await page.locator('[data-testid="phone-sheet"]').waitFor();
 await tap(page.locator('[data-testid="sheet-scrim"]'), { x: 20, y: 60 });
 await page.waitForTimeout(500);
 assert.equal(await page.locator('[data-testid="phone-sheet"]').count(), 0, 'a tap outside closes the sheet');
@@ -76,6 +94,13 @@ await page.waitForTimeout(500);
 const chat = (await page.locator('[data-testid="phone-feego-sheet"]').boundingBox())!;
 assert.equal(Math.round(chat.width), screen.width, 'the chat sheet is as wide as the phone');
 await shot('5-feego');
+await page.evaluate("window.postMessage({kind: 'still-there', seconds: 42}, '*')");
+await page.locator('[data-testid="still-there"]').waitFor();
+await shot('6-still-there');
+const stay = await page.locator('[data-testid="still-there-stay"]').boundingBox();
+if (!stay || stay.height < 44) {
+  throw new Error('Stay button under 44px');
+}
 
 assert.deepEqual(errors, [], 'no page errors');
 await panel.close();

@@ -16,6 +16,7 @@ export type FakeProvider = SandboxProvider & {
   kill: (name: string) => void;
   setChanges: (name: string, count: number) => void;
   failStart: () => void;
+  answer: (when: string, result: RunResult) => void;
 };
 
 const view = (name: string, box: Box): ProviderView => ({ name, state: box.state, sessionId: `sess_${name}_${box.sessionSeq}`, deadlineMs: box.deadlineMs });
@@ -29,6 +30,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
   const shots = new Map<string, Shot>();
 
   let startFails = false;
+  const answers: { when: string; result: RunResult }[] = [];
 
   const log = (op: string, name: string, args?: unknown) => calls.push({ op, name, args });
 
@@ -53,6 +55,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     kill: (name) => void (boxes.get(name)!.state = RunState.Stopped),
     setChanges: (name, count) => void (boxes.get(name)!.changes = count),
     failStart: () => void (startFails = true),
+    answer: (when, result) => void answers.push({ when, result }),
 
     async view(name) {
       log('view', name);
@@ -129,6 +132,10 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const script = command.args?.join(' ') ?? '';
       if (script.includes('rm -f /vercel/.feega-stage')) {
         box.stage = null;
+      }
+      const answered = answers.find((one) => script.includes(one.when));
+      if (answered) {
+        return answered.result;
       }
       const needed = /\[ -f (\/vercel\/[A-Za-z0-9._-]+\.tgz) \] \|\| exit (\d+)/.exec(script);
       if (needed && !box.files.has(needed[1])) {
