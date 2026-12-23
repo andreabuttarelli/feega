@@ -2629,3 +2629,6 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 ## A reopened machine read the last run as this start
 **Signal:** a stopped Agent37 machine started again, the person was sent to `/s/<sid>` while the host was still starting and got "Host offline". **Cause:** the disk kept the last run's stage file, `feega.log` with its share line and the pid, and the row moved to starting before anything cleared them, so the first status read said ready. **Move:** a reopen wipes stage, log and pid right after the machine runs and before the row moves; ready counts only when the relay has the host of this session (`hostUp`); a running machine whose host is missing is reported as starting, and a member on an old `/s/` link goes to the opening screen, which starts the project by itself.
 
+## A resumed machine may not have the host tarball of the new template
+**Signal:** the host package is `/vercel/*.tgz`, a machine made from an older template resumes, and `npm install` of the missing file fails or leaves the old host running. **Cause:** the tarball lives in the template image, and a stopped machine keeps the disk it had. **Move:** the upgrade script exits `HOST_FILE_MISSING` when the file is not there and the reopen rebuilds from the saved work on the current template instead of starting an old host.
+
