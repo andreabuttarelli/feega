@@ -704,7 +704,6 @@ import { canvasSurface } from './canvas-surface';
 
   function askFromSheet(text: string) {
     void askAgentAboutSelection(text);
-    PHONE_TAB[NavTab.Feego]();
   }
 
   let panY: number | null = null;

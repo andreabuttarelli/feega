@@ -162,7 +162,7 @@ describe('bringing what GitHub changed into the disk the machine kept', () => {
 describe('what must be installed again after an update', () => {
   it('names the folder of the lockfile when a lockfile or a package.json changed', () => {
     const m = machine();
-    m.put(m.app, { 'package.json': '{"a":1}', 'package-lock.json': '1', 'apps/web/package.json': '{}', 'apps/web/src/a.ts': 'x', 'other/package.json': '{}', 'other/yarn.lock': '1' });
+    m.put(m.app, { 'package.json': '{"a":1}', 'package-lock.json': '1', 'node_modules/.keep': '', 'apps/web/package.json': '{}', 'apps/web/src/a.ts': 'x', 'other/package.json': '{}', 'other/yarn.lock': '1', 'other/node_modules/.keep': '' });
 
     const { report } = m.update(
       { 'package.json': '{"a":1}', 'package-lock.json': '1', 'apps/web/package.json': '{}', 'apps/web/src/a.ts': 'x', 'other/package.json': '{}', 'other/yarn.lock': '1' },
@@ -170,6 +170,16 @@ describe('what must be installed again after an update', () => {
     );
 
     expect(report?.installDirs.sort()).toEqual(['.', 'other']);
+  });
+
+  it('leaves a folder alone when nothing was ever installed there, as the app does not need it', () => {
+    const m = machine();
+    m.put(m.app, { 'landing/package.json': '{}', 'landing/package-lock.json': '1', 'landing/node_modules/.keep': '', 'inspect/package.json': '{}', 'inspect/package-lock.json': '1', 'package.json': '{}', 'package-lock.json': '1' });
+    const files = { 'landing/package.json': '{}', 'landing/package-lock.json': '1', 'inspect/package.json': '{}', 'inspect/package-lock.json': '1', 'package.json': '{}', 'package-lock.json': '1' };
+
+    const { report } = m.update(files, { ...files, 'landing/package-lock.json': '2', 'inspect/package-lock.json': '2', 'package-lock.json': '2' });
+
+    expect(report?.installDirs).toEqual(['landing']);
   });
 
   it('asks for no install when only source files changed', () => {

@@ -135,7 +135,7 @@ describe('a phase that takes too long', () => {
   it('shows the slow phase with a retry button on the opening screen', () => {
     const boot = bootOf(slow('installing', SLOW_PHASE_MS + SECOND), 0);
 
-    expect(boot?.problem).toMatchObject({ title: 'Taking longer than usual', action: { label: 'Retry' } });
+    expect(boot?.problem).toMatchObject({ title: 'Taking longer than usual', action: { label: 'Try again' } });
   });
 
   it('says the app start is slow too', () => {
