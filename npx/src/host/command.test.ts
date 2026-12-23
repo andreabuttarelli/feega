@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HostCommand } from '../args';
 import { Reply, type HostApi } from './api';
-import { HostMode, runHostCommand, type HostCommandDeps } from './command';
+import { HostAuth, runHostCommand, type HostCommandDeps } from './command';
 import { isSid } from '../../../packages/share-protocol/src/sid';
 import { hostFiles } from './files';
 import { LinkEnd } from './link';
@@ -24,7 +24,7 @@ function rig(over: Partial<HostCommandDeps> = {}, api: Partial<HostApi> = {}) {
 
   const deps: HostCommandDeps = {
     command: HostCommand.Run,
-    mode: HostMode.Account,
+    mode: HostAuth.Account,
     options: { roots: ['/work/web'], name: 'Studio Mac' },
     files,
     api: {
@@ -192,7 +192,7 @@ describe('npx feega host status', () => {
 });
 
 describe('npx feega host on a relay you run', () => {
-  const operator = (over: Partial<HostCommandDeps> = {}) => rig({ mode: HostMode.Operator, options: { roots: ['/work/web'], relay: 'wss://my.relay:8443' }, bearer: async () => null, ...over });
+  const operator = (over: Partial<HostCommandDeps> = {}) => rig({ mode: HostAuth.Operator, options: { roots: ['/work/web'], relay: 'wss://my.relay:8443' }, bearer: async () => null, ...over });
 
   it('needs no account: no sign-in, no pairing code, links under a new host id', async () => {
     const { deps, calls, files, said } = operator();

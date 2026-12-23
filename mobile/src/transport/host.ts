@@ -491,8 +491,8 @@ export class HostTransport implements Transport {
       return this.discardRun(card.id);
     }
 
-    const accepting = verdict === Verdict.Accept && card.kind === CardKind.Proposal;
-    const settled: Promise<Wire> | null = accepting ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
+    const settling = (verdict === Verdict.Accept || verdict === Verdict.Discard) && card.kind === CardKind.Proposal;
+    const settled: Promise<Wire> | null = settling ? this.waitFor<Wire>((message) => (message.kind === 'proposals' && (message.refused || !message.proposals.some((row: Wire) => row.id === card.id)) ? message : undefined), ACCEPT_WAIT_MS, () => ({ kind: 'proposals', proposals: [card], refused: NO_ANSWER })) : null;
     messagesFor(card, verdict, say).forEach((message) => this.link.send(message));
 
     const answer = await settled;

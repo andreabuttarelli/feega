@@ -162,6 +162,33 @@ describe('the held port', () => {
     expect(pending.all()).toEqual([]);
   });
 
+  it('a kill inside the window still delivers the decision at the next start', async () => {
+    const held = { text: null as string | null };
+    const store = { load: async () => held.text, save: async (text: string) => void (held.text = text) };
+    const first = await Pending.open(store);
+    const port = heldPort({ windowMs: WINDOW_MS, pending: first, send: async () => undefined, onTrouble: () => undefined, onChange: () => undefined });
+    await port.run(single(card('a')), Decision.Yes);
+    await first.saved();
+
+    const sent: string[] = [];
+    const next = heldPort({ windowMs: WINDOW_MS, pending: await Pending.open(store), send: async (id) => void sent.push(id), onTrouble: () => undefined, onChange: () => undefined });
+    await next.redeliver(new Set(['a']));
+
+    expect(sent).toEqual(['a']);
+  });
+
+  it('an undo inside the window removes the decision from the store', async () => {
+    const held = { text: null as string | null };
+    const pending = await Pending.open({ load: async () => held.text, save: async (text: string) => void (held.text = text) });
+    const port = heldPort({ windowMs: WINDOW_MS, pending, send: async () => undefined, onTrouble: () => undefined, onChange: () => undefined });
+    const one = single(card('a'));
+    await port.run(one, Decision.Yes);
+    await port.revert(one, Decision.Yes);
+    await pending.saved();
+
+    expect(JSON.parse(held.text ?? '[]')).toEqual([]);
+  });
+
   it('an undo inside the window forgets the decision', async () => {
     const { port, pending } = await setup();
     const held = single(card('a'));

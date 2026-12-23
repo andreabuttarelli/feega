@@ -7,6 +7,7 @@ import { providerKindOf } from './config';
 import { ProviderKind } from './provider';
 import { routedProvider } from './routed-provider';
 import { providersOf } from './runtime';
+import { deployedVersion, hostPackageOf } from './host-package';
 import { githubWrite } from './github-write';
 import { supabaseSaved } from './saved-db';
 import { teamInstallationUrl } from '$lib/server/github-account/team-live';
@@ -26,7 +27,6 @@ import { CREDENTIAL_TTL_MS, mintCredential } from './machine-credential';
 import { globalGate, ownerAlertPort } from '../spend/global-gate-db';
 import { alertOwner } from '../spend/owner-alert';
 
-const DEFAULT_HOST_PACKAGE = 'feega@latest';
 const DEFAULT_REGION = 'fra1';
 const SAVE_OUT_ON = '1';
 const ARCHIVE_ORIGIN = 'https://oh.feega.app';
@@ -51,7 +51,7 @@ export function sandboxDeps(): Deps | null {
     env,
     projectEnv: async (projectId) => envOf(db, projectId),
     nowMs: Date.now,
-    host: { spec: env.SANDBOX_HOST_PACKAGE || DEFAULT_HOST_PACKAGE, ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
+    host: { spec: hostPackageOf(env.SANDBOX_HOST_PACKAGE, deployedVersion()), ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
     region: env.SANDBOX_REGION || DEFAULT_REGION,
     baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null,
     spend: globalGate(),

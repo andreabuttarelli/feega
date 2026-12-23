@@ -16,7 +16,7 @@ function rig(over: Partial<SwipesDeps> = {}) {
   const deps: SwipesDeps = {
     root: () => root,
     now: () => 5,
-    proposals: { ready: async () => [proposal], shapes: async () => ({}), accept: vi.fn(async () => ({ ok: true as const })), discard: vi.fn(async () => undefined), undo: vi.fn(async () => ({ ok: true as const })) },
+    proposals: { ready: async () => [proposal], shapes: async () => ({}), accept: vi.fn(async () => ({ ok: true as const })), discard: vi.fn(async () => ({ ok: true as const })), undo: vi.fn(async () => ({ ok: true as const })) },
     runs: { list: () => [failedRun], approve: vi.fn(async () => undefined), reject: vi.fn(async () => undefined) },
     offers: { pending: async () => [], heard: vi.fn() },
     routines: async () => [],

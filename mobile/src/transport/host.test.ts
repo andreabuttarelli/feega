@@ -182,7 +182,9 @@ describe('HostTransport', () => {
     const applied = transport.decide('r1', Verdict.Accept);
     link.hear({ kind: 'agent-runs', runs: [] });
     await applied;
-    await transport.decide('p1', Verdict.Discard);
+    const thrown = transport.decide('p1', Verdict.Discard);
+    link.hear({ kind: 'proposals', proposals: [] });
+    await thrown;
     const discarded = transport.decide('r1', Verdict.Discard);
     link.hear({ kind: 'agent-runs', runs: [] });
     await discarded;
@@ -197,6 +199,15 @@ describe('HostTransport', () => {
     link.hear({ kind: 'proposals', proposals: [ROW], refused: 'The page changed since the proposal was made.' });
 
     await expect(accepted).rejects.toThrow('The page changed since the proposal was made.');
+  });
+
+  it('fails a discard when the computer refuses it, with its reason', async () => {
+    const link = fakeLink();
+    const { transport } = await deckOf(link);
+    const discarded = transport.decide('p1', Verdict.Discard);
+    link.hear({ kind: 'proposals', proposals: [ROW], refused: 'Disk is read only' });
+
+    await expect(discarded).rejects.toThrow('Disk is read only');
   });
 
   it('keeps waiting through a list that still holds the proposal', async () => {
