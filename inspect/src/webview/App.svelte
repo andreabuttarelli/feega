@@ -1666,9 +1666,9 @@ import { canvasSurface } from './canvas-surface';
   let shareMenu: { reveal: () => void } | undefined = $state();
   let handoffPopover: { reveal: () => void } | undefined = $state();
   let shareAnchor = $state<HTMLElement | null>(null);
-  let phone = $state<Extract<ViewMessage, { kind: ToView.Pair }> | null>(null);
+  let pairing = $state<Extract<ViewMessage, { kind: ToView.Pair }> | null>(null);
   let yourPhoneOpen = $state(false);
-  const shareItems = $derived([...(phone && !account.visitor ? [ShareItem.Phone] : []), ...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff])]);
+  const shareItems = $derived([...(pairing && !account.visitor ? [ShareItem.Phone] : []), ...(canShare(account) ? [ShareItem.Share, ShareItem.Invite] : []), ...(account.visitor ? [] : [ShareItem.Handoff])]);
   const SHARE_ACTION: Record<ShareItem, () => void> = {
     [ShareItem.Share]: () => shareMenu?.reveal(),
     [ShareItem.Invite]: () => shareMenu?.reveal(),
@@ -3547,7 +3547,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.Profile]: (m) => (profileView = m.profile),
     [ToView.TeamInvited]: (m) => (teamInvited = m.results),
     [ToView.Share]: (m) => (share = m),
-    [ToView.Pair]: (m) => (phone = m),
+    [ToView.Pair]: (m) => (pairing = m),
     [ToView.ClientPreview]: (m) => (clientPreview = m),
     [ToView.CloudState]: (m) => (cloudState = m.state),
     [ToView.Peers]: (m) => (peers = share ? strangersOf(m.peers, HOST_PEER) : m.peers),
@@ -5666,7 +5666,7 @@ import { canvasSurface } from './canvas-surface';
 {#snippet shareBlock(look: ShareLook = ShareLook.Label)}
     <ShareMenu {look} bind:anchor={shareAnchor} items={shareItems} onpick={(item) => SHARE_ACTION[item]()} />
     {#if canShare(account)}<SharePopover bind:this={shareMenu} {...sharePopover} anchor={shareAnchor} />{/if}
-    {#if phone && yourPhoneOpen}<PhoneDialog phase={phone.state} link={phone.link} phones={phone.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
+    {#if pairing && yourPhoneOpen}<PhoneDialog phase={pairing.state} link={pairing.link} phones={pairing.phones} onshow={() => toHost({ kind: ToHost.PairShow })} onremove={(id) => toHost({ kind: ToHost.PairRemove, id })} onbrowsersoff={() => toHost({ kind: ToHost.PairBrowsersOff })} onsignin={() => toHost({ kind: ToHost.SignIn })} onclose={() => (yourPhoneOpen = false)} />{/if}
     {#if !account.visitor}<HandoffMenu bind:this={handoffPopover} anchor={shareAnchor} menu={handoffMenu} onshow={() => toHost({ kind: ToHost.HandoffFacts })} onsignin={() => toHost({ kind: ToHost.SignIn })} oninvite={(handoff) => { inviteRequest = { site: handoff.site, emails: parseEmails(handoff.emails).valid, uploadKeys: handoff.uploadKeys }; inviteOpen = true; }} onstudio={() => handoffFacts?.studio && external.link(handoffFacts.studio)} onagent={askAgentToHandoff} oncopy={copyPrompt} ondocs={(url) => external.link(url)} />{/if}
 {/snippet}
 
