@@ -6,17 +6,19 @@ Related: `docs/runbooks/ai-credits-rollout.md` (older, shorter; its migration li
 
 State at the start: the credit and saved-work migrations are applied in production (2026-12-22). 0.9.0 is live. `FEEGA_AI_ENABLED` and `SANDBOX_SAVE_OUT` are not set. Provider is Vercel Sandbox (`SANDBOX_PROVIDER` unset).
 
-## Blockers first
+## Blockers: fixed in code
 
-Do not start section 1 of the order before these are fixed in code. Details in the sections named.
-
-| # | Blocker | Section |
+| # | Was | Now |
 |---|---|---|
-| B1 | The RevenueCat webhook never reads `environment`. A SANDBOX purchase grants the same credits as a real one, to any org, repeatably. Credits are real money: 1,300 to 6,500 credits a month is 65 to 325 machine hours or the equivalent in AI. | 3, 5 |
-| B2 | A phone credit plan does not let anyone open a machine. Paid credits turn the trial allowance off, and an org without a Pro Cloud seat has `onCloudPlan: false`, so the open is refused `needs_plan`. | 3 |
-| B3 | A fresh account (under 24 h or unconfirmed email) is refused `account_too_new` or `email_unconfirmed` on every allowance but a paid seat. App Review creates its account at review time. | 3 |
-| B4 | Nothing tells the owner when a cap, a credits-out stop or an anomaly happens. Caps and flags exist; the only places they show are Vercel logs and `/app/admin/stats/sandboxes`. No push, mail or Telegram. | 5 |
-| B5 | No total ceiling across teams. Caps are per team (`SANDBOX_DAILY_CAP_USD`, `SANDBOX_MONTHLY_CAP_USD`). With `SANDBOX_ORG_IDS=*` the owner's exposure is caps times teams. Fine while the allow list has one team; a code ceiling is needed before `*`. | 5 |
+| B1 | A SANDBOX store event granted real credits. | Only teams in `CREDITS_SANDBOX_ORG_IDS` get credits from a SANDBOX event, at most one Small plan (1,300 credits) a month, under the id `sandbox:<transaction>`. Others are acknowledged, logged `store_sandbox_ignored`, nothing granted. TestFlight purchases are SANDBOX events too. |
+| B2 | A paid credit plan did not open machines. | A paid credit plan gives the paid allowance with no Pro seat; roles are unchanged. Pro keeps its own. |
+| B3 | Fresh accounts refused. | A paid plan or Pro passes the 24 h age check. Free use keeps it. The confirmed email check stays for everyone. |
+| B4 | No alert. | One mail per kind per day to `OWNER_ALERT_EMAIL` (nothing if unset): a team cap, the global cap at 50, 80 and 100 percent, an hour above a quarter of the daily cap. |
+| B5 | No total ceiling. | `SPEND_DAILY_CAP_USD` and `SPEND_MONTHLY_CAP_USD` cap machines and AI together, in dollars. Unset or zero means nothing starts. Checked before a machine opens and before an AI request reserves credits; the reaper saves and stops running machines at the cap. Opens answer "Cloud is full for today." The reading is cached 60 seconds, so the overshoot is at most a minute of spend. AI spend counts one credit as one cent. |
+
+New names, all Production on Vercel: `CREDITS_SANDBOX_ORG_IDS` (comma list of team ids; the App Review demo team and the founder's test team), `SPEND_DAILY_CAP_USD`, `SPEND_MONTHLY_CAP_USD`, `OWNER_ALERT_EMAIL`. The mail goes through `RESEND_API_KEY`.
+
+Still open: the account of an App Review reviewer must be 24 h old unless the team is paid or on a store trial grant; use the aged demo account. Sections 3 and 5 below describe the state before these fixes where they say "today"; the table above wins.
 
 Not blockers but known: the kill switch and `stop-all` do not save work first (section 4); signing in to Claude Code or Codex on a machine is not possible (section 6).
 
@@ -25,7 +27,7 @@ Not blockers but known: the kill switch and `stop-all` do not save work first (s
 | Step | What | Who |
 |---|---|---|
 | 0 | Check the database and the names set on Vercel | agent |
-| 1 | Fix B1, B2, B3 in code, merge to `dev`, release when the founder says | agent |
+| 1 | Release the fixes above to production when the founder says | founder |
 | 2 | Machines for one team, capped, saving on | founder sets, agent checks |
 | 3 | Saved-work real case | agent runs, founder watches |
 | 4 | Stripe live objects | founder |
@@ -257,7 +259,7 @@ To make it work, either seed the machine with a short-lived account token for th
 
 One team (the test team from step 2), smallest amounts, founder present for the whole run. Agent watches and reports; it makes no purchase.
 
-Setup (all already done in steps 2 to 6): `SANDBOX_ORG_IDS` one team, `SANDBOX_DAILY_CAP_USD=1`, `SANDBOX_MONTHLY_CAP_USD=3`, provider key limit 5 dollars, `SANDBOX_SAVE_OUT=1` working, `FEEGA_AI_ENABLED=1` last.
+Setup (all already done in steps 2 to 6): `SPEND_DAILY_CAP_USD=5`, `SPEND_MONTHLY_CAP_USD=20`, `OWNER_ALERT_EMAIL`, `CREDITS_SANDBOX_ORG_IDS` the test team, `SANDBOX_ORG_IDS` one team, `SANDBOX_DAILY_CAP_USD=1`, `SANDBOX_MONTHLY_CAP_USD=3`, provider key limit 5 dollars, `SANDBOX_SAVE_OUT=1` working, `FEEGA_AI_ENABLED=1` last.
 
 | Order | Action | Expect | Look at |
 |---|---|---|---|
