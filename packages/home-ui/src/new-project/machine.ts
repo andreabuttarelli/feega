@@ -1,0 +1,83 @@
+import { SLOTS, Source, type BuildLine, type Imported, type Look, type Options } from './model';
+
+export enum Moment {
+  Ask = 'ask',
+  Looks = 'looks',
+  Building = 'building'
+}
+
+export enum Wait {
+  Working = 'working',
+  Ready = 'ready'
+}
+
+export type Column = { wait: Wait.Working; agent: string; initial: string; doing: string; step: number; steps: number } | { wait: Wait.Ready; look: Look };
+
+export type State = {
+  moment: Moment;
+  request: string;
+  source: Source;
+  options: Options;
+  optionsOpen: boolean;
+  round: number;
+  columns: Record<number, Column>;
+  picked: number | null;
+  imported: Imported | null;
+  lines: BuildLine[];
+  done: boolean;
+};
+
+export type Action =
+  | { kind: 'type'; request: string }
+  | { kind: 'source'; source: Source }
+  | { kind: 'options'; open: boolean }
+  | { kind: 'option'; change: Partial<Options> }
+  | { kind: 'submit' }
+  | { kind: 'column'; slot: number; column: Column }
+  | { kind: 'imported'; imported: Imported }
+  | { kind: 'pick'; slot: number }
+  | { kind: 'more' }
+  | { kind: 'back' }
+  | { kind: 'choose' }
+  | { kind: 'line'; line: BuildLine }
+  | { kind: 'finished' };
+
+type Of<K extends Action['kind']> = Extract<Action, { kind: K }>;
+
+type Reducers = { [K in Action['kind']]: (state: State, action: Of<K>) => State };
+
+export const start = (options: Options): State => ({ moment: Moment.Ask, request: '', source: Source.NewLook, options, optionsOpen: false, round: 0, columns: {}, picked: null, imported: null, lines: [], done: false });
+
+export const canSubmit = (state: State) => state.request.trim().length > 0;
+
+export const chosenLook = (state: State): Look | null => {
+  const column = state.picked === null ? undefined : state.columns[state.picked];
+
+  return column?.wait === Wait.Ready ? column.look : null;
+};
+
+export const allReady = (state: State) => SLOTS.every((slot) => state.columns[slot]?.wait === Wait.Ready);
+
+const toLooks = (state: State): State => ({ ...state, moment: Moment.Looks, columns: {}, picked: null, imported: null });
+
+const fromImport = (state: State, imported: Imported): State => ({ ...state, imported, columns: { 0: { wait: Wait.Ready, look: imported.look } }, picked: 0 });
+
+const inLooks = (state: State, next: State) => (state.moment === Moment.Looks ? next : state);
+
+const REDUCERS: Reducers = {
+  type: (state, { request }) => ({ ...state, request }),
+  source: (state, { source }) => ({ ...state, source }),
+  options: (state, { open }) => ({ ...state, optionsOpen: open }),
+  option: (state, { change }) => ({ ...state, options: { ...state.options, ...change } }),
+  submit: (state) => (canSubmit(state) ? toLooks(state) : state),
+  column: (state, { slot, column }) => inLooks(state, { ...state, columns: { ...state.columns, [slot]: column } }),
+  imported: (state, { imported }) => inLooks(state, fromImport(state, imported)),
+  pick: (state, { slot }) => (state.columns[slot]?.wait === Wait.Ready ? { ...state, picked: slot } : state),
+  more: (state) => ({ ...state, round: state.round + 1, columns: {}, picked: null }),
+  back: (state) => ({ ...state, moment: Moment.Ask, columns: {}, picked: null, imported: null }),
+  choose: (state) => (chosenLook(state) ? { ...state, moment: Moment.Building, lines: [], done: false } : state),
+  line: (state, { line }) => ({ ...state, lines: [...state.lines, line] }),
+  finished: (state) => ({ ...state, done: true })
+};
+
+export const reduce = (state: State, action: Action): State => (REDUCERS[action.kind] as (state: State, action: Action) => State)(state, action);
