@@ -30,7 +30,7 @@ import { QUIET_MS, TICK_MS, autosaveTick, emptySaved, freshAutosave, memorySaved
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
 import { COPY_TTL_MS, memoryCopies } from './copy';
-import { askedHandler, copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
+import { askedHandler, copyHandler, leaveHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
 import { WipPlace } from './visibility';
@@ -406,6 +406,22 @@ describe('the status, activity, stay and stop handlers', () => {
     await statusHandler(call, { project: PROJECT });
 
     expect((await stayHandler(call, { project: PROJECT })).status).toBe(200);
+  });
+
+  it('saves on leave only for a running sandbox, and only for someone who can edit', async () => {
+    await open();
+
+    expect((await leaveHandler(call, { project: PROJECT })).status).toBe(409);
+
+    await statusHandler(call, { project: PROJECT });
+
+    expect(await (await leaveHandler(call, { project: PROJECT })).json()).toEqual({ ok: true, saved: null });
+  });
+
+  it('refuses a leave from a viewer', async () => {
+    world('viewer');
+
+    expect((await leaveHandler(call, { project: PROJECT })).status).toBe(403);
   });
 
   it('answers 502, not ok, when the provider will not stop the sandbox', async () => {
