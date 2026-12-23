@@ -245,6 +245,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   const tally = empty();
   const nowMs = deps.nowMs();
 
+  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
   const seen = await reapLive(deps, tally, nowMs);
   await reapStrays(deps, tally, seen);
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));
@@ -252,7 +253,6 @@ export async function reap(deps: Deps): Promise<Tally> {
   await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));
   await attempt(tally, 'credentials', async () => void (await refreshCredentials(deps, await deps.store.live())));
   await attempt(tally, 'snapshots', () => reapSnapshots(deps, tally, nowMs));
-  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
   tally.flagged = await flagWhereReady(deps);
 
   return tally;

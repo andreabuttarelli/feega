@@ -36,7 +36,7 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
     const response = await send(`${API}${path}`, { method, headers: { ...HEADERS, authorization: `Bearer ${await token()}` }, ...(body && { body: JSON.stringify(body) }) });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new GithubRefused(refusalOf(response.status, String(payload?.message ?? '')));
+      throw new GithubRefused(refusalOf(response.status, String(payload?.message ?? '')), response.status);
     }
 
     return payload;

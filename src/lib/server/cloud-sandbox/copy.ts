@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { APP_DIR, GENERATED_DIRS } from './bootstrap';
+import type { SavedWork } from './autosave';
+import { APP_DIR } from './bootstrap';
 import type { Run } from './collect';
+import { pathspecExcludes } from './project-paths';
 
 export const COPY_BUCKET = 'cloud-work-archives';
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -10,6 +12,16 @@ export const COPY_CHUNK_CHARS = 340_000;
 const ARCHIVE_FILE = '/tmp/feega-copy.tgz';
 const LINK_TTL_S = 7 * 24 * 60 * 60;
 const SECRET_PATHS = '(^|/)\\.env(\\.[^/]+)?$|\\.(pem|key|p12|pfx)$|(^|/)id_(rsa|ed25519|ecdsa)$';
+
+export const copyMadeAtMs = (copy: { expiresAtMs: number }): number => copy.expiresAtMs - COPY_TTL_MS;
+
+export function copyIsNewest(saved: SavedWork): boolean {
+  if (!saved.copy) {
+    return false;
+  }
+
+  return saved.lastSha === null || copyMadeAtMs(saved.copy) > saved.autosave.savedAtMs;
+}
 
 export type CopyStore = {
   put: (path: string, bytes: Uint8Array) => Promise<void>;
@@ -21,10 +33,8 @@ export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: n
 
 export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number };
 
-const excludes = (): string => GENERATED_DIRS.map((dir) => `':(exclude)**/${dir}' ':(exclude)${dir}'`).join(' ');
-
 const buildScript = (): string =>
-  [`cd ${APP_DIR}`, `git add -A -- . ${excludes()} > /dev/null 2>&1 || true`, `git ls-files -z | grep -zvE '${SECRET_PATHS}' | tar czf ${ARCHIVE_FILE} --null -T -`, `stat -c %s ${ARCHIVE_FILE}`].join('\n');
+  [`cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, `git ls-files -z | grep -zvE '${SECRET_PATHS}' | tar czf ${ARCHIVE_FILE} --null -T -`, `stat -c %s ${ARCHIVE_FILE}`].join('\n');
 
 const chunkScript = (index: number): string => `base64 -w0 ${ARCHIVE_FILE} | cut -c${index * COPY_CHUNK_CHARS + 1}-${(index + 1) * COPY_CHUNK_CHARS}`;
 
@@ -66,7 +76,7 @@ export async function copyOut({ run, store, orgId, projectId, nowMs }: CopyAsk):
 export function memoryCopies(): CopyStore & { held: Map<string, Uint8Array> } {
   const held = new Map<string, Uint8Array>();
 
-  return { held, put: async (path, bytes) => void held.set(path, bytes), link: async (path) => `memory://${path}`, remove: async (path) => void held.delete(path) };
+  return { held, put: async (path, bytes) => void held.set(path, bytes), link: async (path) => `https://memory.invalid/${path}`, remove: async (path) => void held.delete(path) };
 }
 
 export function supabaseCopies(supabase: SupabaseClient): CopyStore {

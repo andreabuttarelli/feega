@@ -9,6 +9,7 @@ import { CREDENTIAL_FILE } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import { AlertKind } from '../spend/owner-alert';
 import { fakeProvider } from './testing/fake-provider';
+import { freshAutosave, memorySaved } from './autosave';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -18,6 +19,13 @@ const UNIQUE = { cloud_sandboxes: ['project_id'], cloud_sandbox_sessions: ['prov
 const MINUTE = 60_000;
 
 const READY_ENV = { SANDBOX_ORG_IDS: ORG, VERCEL_SANDBOX_TOKEN: 't', VERCEL_SANDBOX_TEAM_ID: 'team', VERCEL_SANDBOX_PROJECT_ID: 'prj' };
+
+const savedWith = async ({ baseSha, lastSha }: { baseSha: string; lastSha: string | null }) => {
+  const saved = memorySaved();
+  await saved.put(PROJECT, { orgId: ORG, baseSha, autosave: freshAutosave('tree', 0), ref: 'refs/feega/autosave/shop', lastSha, held: [], lastError: null });
+
+  return saved;
+};
 
 const input = (over: Partial<OpenInput> = {}): OpenInput => ({ userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: 'ghs_1', account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE, ...over });
 
@@ -31,6 +39,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
   const started: unknown[] = [];
   const ended = new Set<string>();
   const relayClosed = new Set<string>();
+  const hostMissing = new Set<string>();
   const expiry = { ms: NOW + 12 * 3_600_000 };
   let fresh: string | null = null;
   const deps: Deps = {
@@ -49,11 +58,12 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
       touch: async (sid) => void touched.push(sid),
       close: async (sid) => void closed.push(sid),
       closed: async (sid) => relayClosed.has(sid),
+      hostUp: async (sid) => !hostMissing.has(sid),
       hostToken: async ({ sid, expMs }) => `host-${sid}-${expMs}`
     }
   };
 
-  return { deps, provider, store, db, clock, touched, closed, started, ended, relayClosed, expiry, setFresh: (sid: string | null) => (fresh = sid) };
+  return { deps, provider, store, db, clock, touched, closed, started, ended, relayClosed, hostMissing, expiry, setFresh: (sid: string | null) => (fresh = sid) };
 }
 
 const mutating = (calls: { op: string }[]) => calls.filter((call) => ['create', 'run', 'write', 'extend', 'retarget', 'stop', 'remove'].includes(call.op));
@@ -94,6 +104,15 @@ describe('opening a sandbox', () => {
     await openSandbox({ ...deps, baseSnapshotId: 'snap_base' }, input());
 
     expect(provider.calls.find((call) => call.op === 'create')!.args).toEqual(expect.objectContaining({ baseSnapshotId: 'snap_base' }));
+  });
+
+  it('starts the watcher that tells the server when the work settled', async () => {
+    const { deps, provider } = setup();
+
+    await openSandbox(deps, input());
+
+    const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+    expect(scripts.some((script) => script.includes('/api/v1/cloud/sandbox/settled'))).toBe(true);
   });
 
   it('creates 2 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
@@ -364,12 +383,23 @@ describe('opening a stopped sandbox', () => {
 
   it('reopens from the commit of the last save and keeps the original base for the diff', async () => {
     const { deps, provider, store } = await asleep();
+    deps.saved = await savedWith({ baseSha: 'abc123', lastSha: 'def456' });
 
-    await openSandbox(deps, input({ sha: 'abc123', resumeSha: 'def456' }));
+    await openSandbox(deps, input({ sha: 'abc123' }));
 
     expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).toContain('tarball/def456');
     expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).not.toContain('tarball/abc123');
     expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
+  });
+
+  it('reopens from the newest commit when Cloud saved no change, whatever base a first tick stored', async () => {
+    const { deps, provider, store } = await asleep();
+    deps.saved = await savedWith({ baseSha: 'abc123', lastSha: null });
+
+    await openSandbox(deps, input({ sha: 'fff999' }));
+
+    expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).toContain('tarball/fff999');
+    expect((await store.byProject(PROJECT))!.baseSha).toBe('fff999');
   });
 
   it('a reopened machine is charged from its first minute again, not after the minutes the last session paid', async () => {
@@ -522,14 +552,15 @@ describe('stopping with the save-out function', () => {
     const { deps, store, provider, name } = await running();
     const saved: string[] = [];
     deps.saveOut = async (row) => (saved.push(row.providerName), true);
+    deps.saved = await savedWith({ baseSha: 'abc123', lastSha: 'def456' });
 
     expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, StopCause.Credits)).toBe(StopResult.Stopped);
     expect(saved).toEqual([name]);
     expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
 
-    await openSandbox(deps, input({ sha: 'abc123', resumeSha: 'def456' }));
+    await openSandbox(deps, input({ sha: 'abc123' }));
 
-    expect(JSON.stringify(provider.calls.filter((call) => call.op === 'run').at(-1)!.args)).toContain('tarball/def456');
+    expect(provider.calls.filter((call) => call.op === 'run').some((call) => JSON.stringify(call.args).includes('tarball/def456'))).toBe(true);
   });
 
   it('keeps the machine on when the credits run out and the work could not be saved out', async () => {
@@ -713,6 +744,31 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, app: { state: 'up', reason: null } });
   });
 
+  describe('the keys the app still lacks', () => {
+    const lacking = async (stored: Record<string, string>, probe: string) => {
+      const { deps, provider } = setup();
+      deps.projectEnv = async () => stored;
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'ready');
+      provider.setApp(nameOf(ORG, PROJECT), probe);
+
+      return (await statusOf(deps, { projectId: PROJECT })).app;
+    };
+
+    it('leaves out the ones already saved for the project', async () => {
+      const app = await lacking({ STRIPE_KEY: 'sk_test_1' }, 'up\nenv:AUTH_SECRET,STRIPE_KEY\nnamed:STRIPE_KEY');
+
+      expect(app).toMatchObject({ state: 'up', env: ['AUTH_SECRET'], named: [] });
+    });
+
+    it('never says a saved value in the output the app gave', async () => {
+      const app = await lacking({ OTHER_KEY: 'hunter2hunter2' }, 'up\nenv:AUTH_SECRET\noutput:AUTH_SECRET is required, saw hunter2hunter2');
+
+      expect(JSON.stringify(app)).not.toContain('hunter2hunter2');
+      expect(app?.output).toContain('AUTH_SECRET is required');
+    });
+  });
+
   it('is ready-no-app, not live, when the stage says the share is live but the app is not', async () => {
     const { deps, provider } = setup();
     await openSandbox(deps, input());
@@ -822,6 +878,22 @@ describe('the app a sandbox opens', () => {
     expect(text).not.toContain('host-sid1');
     expect((await store.byProject(PROJECT))!.shareSessionId).toBe('sid2');
     expect(closed).toEqual(['sid1']);
+  });
+
+  it('restarts the host with the values saved for the project since it started, on the machine that is already running', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(deps, { projectId: PROJECT });
+    deps.projectEnv = async () => ({ PUBLIC_SUPABASE_ANON_KEY: 'saved-after-start' });
+    provider.calls.length = 0;
+
+    await switchApp(deps, { projectId: PROJECT, projectName: 'shop', orgId: ORG, userId: 'ada', appDir: null });
+
+    const restart = provider.calls.filter((call) => call.op === 'run').at(-1);
+    expect(JSON.stringify(restart)).toContain('PUBLIC_SUPABASE_ANON_KEY');
+    expect(JSON.stringify(restart)).toContain('/vercel/.feega-app');
+    expect(provider.calls.some((call) => call.op === 'create')).toBe(false);
   });
 
   it('keeps the new session when closing the old one fails', async () => {
@@ -976,5 +1048,147 @@ describe('telling the person their credits are out', () => {
     await store.patch(row.id, [row.state], { creditsOutAtMs: 5_000 });
 
     expect((await statusOf(deps, { projectId: PROJECT })).creditsOutUntilMs).toBe(5_000 + CREDITS_GRACE_MS);
+  });
+});
+
+describe('reopening a stopped machine that kept its disk', () => {
+  async function stopped(kind: ProviderKind) {
+    const world = setup();
+    world.deps.kind = kind;
+    await openSandbox(world.deps, input());
+    const name = nameOf(ORG, PROJECT);
+    const row = (await world.store.byProject(PROJECT))!;
+    await world.store.move(row.id, [SandboxState.Installing], SandboxState.Stopped, { stoppedAtMs: NOW });
+    world.provider.kill(name);
+    world.provider.calls.length = 0;
+
+    return { ...world, name };
+  }
+
+  const ops = (calls: { op: string }[]) => calls.map((call) => call.op);
+
+  it('starts the stopped machine again and removes nothing, so chats and caches are still there', async () => {
+    const { deps, provider, store, name } = await stopped(ProviderKind.Agent37);
+
+    const opened = await openSandbox(deps, input());
+
+    expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+    expect(ops(provider.calls)).toContain('start');
+    expect(ops(provider.calls)).not.toContain('remove');
+    expect(ops(provider.calls)).not.toContain('create');
+    expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
+    expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
+  });
+
+  it('wipes the last run before the row says starting, so its ready stage and share line are never read as this start (production, 23 December 2026)', async () => {
+    const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+    provider.setStage(name, 'ready');
+
+    await openSandbox(deps, input());
+
+    const order = provider.calls.map((call) => call.op);
+    const wipe = provider.calls.findIndex((call) => call.op === 'run' && JSON.stringify(call.args).includes('rm -f /vercel/.feega-stage /vercel/feega.log /vercel/feega.pid'));
+    expect(wipe).toBeGreaterThan(order.indexOf('start'));
+    expect(wipe).toBeLessThan(order.indexOf('extend'));
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+  });
+
+  it('stays starting while the relay does not have the host of this session, even when the machine says ready', async () => {
+    const { deps, provider, name, hostMissing } = await stopped(ProviderKind.Agent37);
+    const opened = await openSandbox(deps, input());
+    hostMissing.add((opened as { sid: string }).sid);
+    provider.setStage(name, 'ready');
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+
+    hostMissing.clear();
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Running);
+  });
+
+  it('reports a running machine as starting for a moment when its host is missing, never as a ready editor', async () => {
+    const { deps, provider, name, hostMissing } = await stopped(ProviderKind.Agent37);
+    const opened = await openSandbox(deps, input());
+    provider.setStage(name, 'ready');
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Running);
+
+    hostMissing.add((opened as { sid: string }).sid);
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+  });
+
+  describe('with a host package that is a tarball of the template image', () => {
+    const TARBALL = '/vercel/feega-host-0.9.1-c.tgz';
+
+    it('resumes when the tarball is on the disk', async () => {
+      const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      provider.boxes.get(name)!.files.set(TARBALL, 'tgz');
+
+      await openSandbox(deps, input());
+
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(ops(provider.calls)).not.toContain('create');
+    });
+
+    it('rebuilds from the saved work instead of running the old host when an older machine does not have it', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      deps.baseSnapshotId = 'snap_base';
+
+      const opened = await openSandbox(deps, input());
+
+      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'remove', 'create']));
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Installing });
+      expect(provider.calls.some((call) => call.op === 'run' && JSON.stringify(call.args).includes('nohup node') && ops(provider.calls).indexOf('remove') > provider.calls.indexOf(call))).toBe(false);
+    });
+  });
+
+  it("gets today's host and a fresh share session on the old disk", async () => {
+    const { deps, provider } = await stopped(ProviderKind.Agent37);
+
+    await openSandbox(deps, input());
+
+    const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+    expect(scripts.some((script) => script.includes('npm install --prefix /vercel/feegahost') && script.includes('feega@0.5.9'))).toBe(true);
+    expect(scripts.some((script) => script.includes('nohup node'))).toBe(true);
+    expect(scripts.some((script) => script.includes('/api/v1/cloud/sandbox/settled'))).toBe(true);
+  });
+
+  it('removes and creates again on a provider whose stop loses the disk', async () => {
+    const { deps, provider } = await stopped(ProviderKind.Vercel);
+
+    await openSandbox(deps, input());
+
+    expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
+    expect(ops(provider.calls)).not.toContain('start');
+  });
+
+  it('removes and creates again when the repository has a newer commit, so the new work is brought in', async () => {
+    const { deps, provider } = await stopped(ProviderKind.Agent37);
+
+    await openSandbox(deps, input({ sha: 'fff999' }));
+
+    expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
+    expect(ops(provider.calls)).not.toContain('start');
+  });
+
+  it('creates again when the provider no longer has the machine', async () => {
+    const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+    provider.boxes.delete(name);
+
+    const opened = await openSandbox(deps, input());
+
+    expect(opened).toMatchObject({ outcome: Outcome.Started });
+    expect(ops(provider.calls)).toContain('create');
+  });
+
+  it('creates again when starting it fails', async () => {
+    const { deps, provider } = await stopped(ProviderKind.Agent37);
+    provider.failStart();
+
+    await openSandbox(deps, input());
+
+    expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'remove', 'create']));
   });
 });

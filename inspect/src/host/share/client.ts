@@ -11,6 +11,8 @@ import { VISITOR_HEADER, decodeVisitor, isGuest } from '../../../../packages/sha
 import { ToHost, ToView } from '../../messages';
 import { authorOf } from '../content/content-role';
 import { editGate } from './gate';
+import { chatLedger } from './chat-ledger';
+import { Place, Standing, standingOf } from './standing';
 import type { HostAnswers } from './host-answers';
 import { localHeaders, localRequest } from './local';
 import { viewForVisitor } from './view-filter';
@@ -66,6 +68,7 @@ export type ShareClientOptions = {
   seal?: SealOptions;
   owner?: OwnerCheck;
   ownerRecheckMs?: number;
+  place?: Place;
   attach?: { limits?: LogLimits; now?: () => number };
 };
 
@@ -131,13 +134,14 @@ const TICKET_SLACK_MS = 5000;
 const TICKET_REFUSALS = new Set([401, 403]);
 
 export function shareClient(options: ShareClientOptions): ShareClient {
-  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, ownerRecheckMs = OWNER_RECHECK_MS, attach: attachOptions } = options;
+  const { relayUrl, hostToken, ticket, ticketLifetimeMs = TICKET_LIFETIME_MS, ticketSlackMs = TICKET_SLACK_MS, editorUrl, visitorOrigin, projectRoot, webUrl = CLOUD_BASE, hostName, onPresence, onAgents, onEnded, answers, peers: runtime, onTransport, sleep = pause, seal, owner, ownerRecheckMs = OWNER_RECHECK_MS, place = Place.Computer, attach: attachOptions } = options;
   const limits = attachOptions?.limits ?? DEFAULT_LIMITS;
   const book = attachBook({ limits, now: attachOptions?.now ?? Date.now, id: () => randomBytes(16).toString('hex'), perUser: DETACHED_PER_USER });
   const legs = new Map<string, Leg>();
   const editor = new URL(editorUrl);
   let app: URL | null = options.appUrl ? new URL(options.appUrl) : null;
   const gate = editGate();
+  const chats = chatLedger();
   const streams = new Map<string, Stream>();
   const sockets = new Map<string, Seat>();
   const grants = grantLedger();
@@ -218,7 +222,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
       leg.lane?.send(bytesFrame(leg.streamId, FrameType.WsBinary, new Uint8Array(data as Buffer)));
       return;
     }
-    const seen = leg.seat.owner ? heardByOwner(String(data)) : viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName);
+    const standing = standingOf(visitor, place);
+    const seen = leg.seat.owner ? heardByOwner(String(data)) : viewForVisitor(String(data), visitorOrigin, visitor, webUrl, hostName, standing);
+    seen.text !== null && standing === Standing.Owner && target === Target.Editor && (seen.text = chats.hears(visitor.userId, seen.text));
     const filtered: { text: string | null; appUrl?: string } = target === Target.Editor ? seen : { text: String(data) };
     filtered.appUrl && (app = new URL(filtered.appUrl));
     filtered.text !== null && told(leg, filtered.text);
@@ -341,7 +347,9 @@ export function shareClient(options: ShareClientOptions): ShareClient {
     if (seat.owner) {
       return fromOwner(lane, streamId, seat, message);
     }
-    const verdict = gate.check(visitor, message);
+    const standing = standingOf(visitor, place);
+    const verdict = gate.check(visitor, message, standing);
+    verdict.ok && standing === Standing.Owner && chats.asked(visitor.userId, message);
     if (verdict.ok && message.kind && Object.hasOwn(SIGNALS, message.kind)) {
       signal(visitor, message as { kind: string; at?: unknown });
       return;

@@ -106,5 +106,11 @@ export enum Channel {
   ManageTeam = 'manage-team',
   TeamOp = 'team-op',
   CreateTeam = 'create-team',
-  AcceptInvite = 'accept-invite'
+  AcceptInvite = 'accept-invite',
+  NewProjectAgents = 'np-agents',
+  NewProjectMake = 'np-make',
+  NewProjectChange = 'np-change',
+  NewProjectBuild = 'np-build',
+  NewProjectCancel = 'np-cancel',
+  NewProjectEvent = 'np-event'
 }

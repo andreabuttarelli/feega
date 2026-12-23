@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, STAGE_FILE, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -16,14 +16,17 @@ import { LeaseMove, leaseOf, warningIn } from './lease';
 import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
-import type { SavedStore } from './autosave';
+import { memorySaved, type SavedStore, type SavedWork } from './autosave';
+import { sentenceOf } from './clash';
+import { settleWatcher } from './settle-watcher';
+import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
-import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
+import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
-import type { CopyStore } from './copy';
+import { copyIsNewest, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
-import { NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
@@ -36,6 +39,7 @@ export type SharePort = {
   touch: (sid: string, nowMs: number) => Promise<void>;
   close: (sid: string, nowMs: number) => Promise<void>;
   closed?: (sid: string) => Promise<boolean>;
+  hostUp?: (sid: string) => Promise<boolean>;
   hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
 };
 
@@ -63,7 +67,9 @@ export type Deps = {
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
-export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; resumeSha?: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
+type Starting = OpenInput & { resumeSha?: string | null; restore?: { link: string; oldSha: string | null } | null };
+
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
 
 export enum Outcome {
   Refused = 'refused',
@@ -124,8 +130,8 @@ const CAP_REFUSAL: Record<CapHit, Refusal> = { [CapHit.Daily]: Refusal.CapDaily,
 const READY_STAGES: ReadonlySet<Stage | null> = new Set([Stage.Ready, Stage.ReadyNoApp]);
 
 const PROBE_OF: Partial<Record<SandboxState, string>> = {
-  [SandboxState.Creating]: `cat ${STAGE_FILE}`,
-  [SandboxState.Installing]: `cat ${STAGE_FILE}`,
+  [SandboxState.Creating]: stageProbe(),
+  [SandboxState.Installing]: stageProbe(),
   [SandboxState.Starting]: wakeProbe()
 };
 
@@ -188,19 +194,21 @@ async function startHost(deps: Deps, name: string, share: SharedSession, input: 
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
 }
 
-async function upgradeHost(deps: Deps, name: string): Promise<void> {
+async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
   if (deps.host.bytes) {
-    return;
+    return true;
   }
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
+  const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
+
+  return exitCode !== HOST_FILE_MISSING;
 }
 
-const fetchShaOf = ({ resumeSha, sha }: OpenInput): string | null => resumeSha ?? sha;
+const fetchShaOf = ({ resumeSha, sha }: Starting): string | null => resumeSha ?? sha;
 
-const brokeringOf = (deps: Deps, input: OpenInput): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string } : null);
+const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string, alsoSha: input.restore?.oldSha ?? null } : null);
 
-async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
+async function bootstrap(deps: Deps, name: string, share: SharedSession, input: Starting): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
 
@@ -208,9 +216,16 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
   }
 
-  const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: fetchShaOf(input) as string }) } : null;
+  const archiveOf = async (sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
+  const archive = await archiveOf(fetchShaOf(input) as string);
+  const restore = input.restore ? { link: input.restore.link, old: input.restore.oldSha ? { sha: input.restore.oldSha, archive: await archiveOf(input.restore.oldSha) } : null } : null;
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive })], env, detached: true });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive, restore })], env, detached: true });
+  await watchSettling(deps, name, env);
+}
+
+async function watchSettling(deps: Deps, name: string, env: Record<string, string>): Promise<void> {
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', settleWatcher()], env }).catch(() => undefined);
 }
 
 export enum Switched {
@@ -256,6 +271,80 @@ export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
 }
 
+async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: NonNullable<SavedWork['copy']>): Promise<Starting> {
+  const head = input.sha ?? saved.baseSha;
+  const link = await (deps.copies as CopyStore).link(copy.path);
+  await deps.saved?.put(input.project.id, { ...saved, baseSha: head, autosave: { ...saved.autosave, savedTree: null, seenTree: null } });
+
+  return { ...input, sha: head, resumeSha: null, restore: { link, oldSha: head === saved.baseSha ? null : saved.baseSha } };
+}
+
+async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
+  const saved = (await deps.saved?.get(input.project.id)) ?? null;
+  if (saved?.copy && deps.copies && copyIsNewest(saved)) {
+    return restoring(deps, input, saved, saved.copy);
+  }
+  const start = await startPointOf({ gh: (await deps.github?.(input.orgId)) ?? null, store: deps.saved ?? memorySaved(), project: { id: input.project.id, repo: input.project.repo }, saved, headSha: input.sha });
+
+  return { ...input, sha: start.sha ?? input.sha, resumeSha: start.resumeSha };
+}
+
+const RESUME_WAIT_ATTEMPTS = 60;
+const RESUME_WAIT_MS = 1000;
+
+async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise<boolean> {
+  const sameKind = row.provider === (deps.kind ?? ProviderKind.Vercel);
+  if (row.state !== SandboxState.Stopped || !sameKind || !KEEPS_DISK[row.provider] || !row.baseSha || row.baseSha !== input.sha) {
+    return false;
+  }
+
+  return (await deps.provider.view(row.providerName).catch(() => null))?.state === RunState.Stopped;
+}
+
+async function runningAgain(deps: Deps, name: string): Promise<boolean> {
+  for (let attempt = 0; attempt < RESUME_WAIT_ATTEMPTS; attempt++) {
+    if ((await deps.provider.view(name)).state === RunState.Running) {
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RESUME_WAIT_MS));
+  }
+
+  return false;
+}
+
+async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: OpenInput): Promise<boolean> {
+  if (!(await resumable(deps, row, input))) {
+    return false;
+  }
+
+  const name = row.providerName;
+  try {
+    await deps.provider.start(name);
+    if (!(await runningAgain(deps, name))) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', lastRunWipe()] });
+  if (!(await upgradeHost(deps, name))) {
+    return false;
+  }
+
+  const nowMs = deps.nowMs();
+  const share = await sharedFor(deps, input);
+  const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
+  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null });
+  await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
+  await deliverCredential(deps, moved ?? claimed);
+  const env = await envOf(deps, share, hostedOf(input));
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null, appHintOf(input.project.name))], env, detached: true });
+  await watchSettling(deps, name, env);
+
+  return true;
+}
+
 async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
   const nowMs = deps.nowMs();
   const name = nameOf(input.orgId, input.project.id);
@@ -267,6 +356,11 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   }
 
   try {
+    if (row && (await resumed(deps, row, claimed, input))) {
+      return opened(Outcome.Started, await deps.store.byProject(input.project.id), (await deps.store.byProject(input.project.id))?.shareSessionId);
+    }
+
+    const starting = await startingFrom(deps, input);
     if (row) {
       await deps.provider.remove(name);
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
@@ -274,12 +368,12 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, input) }), baseSnapshotId: deps.baseSnapshotId })
+      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
-    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await deliverCredential(deps, moved ?? claimed);
-    await bootstrap(deps, name, share, input);
+    await bootstrap(deps, name, share, starting);
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {
@@ -612,16 +706,18 @@ async function readApp(deps: Deps, row: SandboxRow): Promise<AppStatus | null> {
   }
 }
 
-async function secretsOf(deps: Deps, projectId: string): Promise<string[]> {
+async function varsOf(deps: Deps, projectId: string): Promise<Record<string, string>> {
   try {
-    return Object.values(await deps.projectEnv(projectId));
+    return await deps.projectEnv(projectId);
   } catch (error) {
     if (error instanceof EnvProblem) {
-      return [];
+      return {};
     }
     throw error;
   }
 }
+
+const secretsOf = async (deps: Deps, projectId: string): Promise<string[]> => Object.values(await varsOf(deps, projectId));
 
 async function envRefusal(deps: Deps, projectId: string): Promise<Opened | null> {
   try {
@@ -637,16 +733,28 @@ async function envRefusal(deps: Deps, projectId: string): Promise<Opened | null>
 }
 
 async function shown(deps: Deps, projectId: string, app: AppStatus | null): Promise<AppStatus | null> {
-  if (!app?.reason) {
+  if (!app || (!app.reason && !app.output && !app.env.length && !app.named.length)) {
     return app;
   }
 
-  return { ...app, reason: hide(app.reason, await secretsOf(deps, projectId)) };
+  const vars = await varsOf(deps, projectId);
+  const secrets = Object.values(vars);
+  const lacking = (name: string) => !(name in vars);
+
+  return { ...app, reason: app.reason ? hide(app.reason, secrets) : app.reason, output: hide(app.output, secrets), env: app.env.filter(lacking), named: app.named.filter(lacking) };
 }
 
 const readinessOf = (app: AppStatus | null): Readiness => (app?.state === 'down' ? Readiness.NoApp : Readiness.Live);
 
 const overdue = (deps: Deps, row: SandboxRow): boolean => deps.nowMs() - (row.startedAtMs ?? row.createdAtMs) > STUCK_MS;
+
+async function hostMissing(deps: Deps, row: SandboxRow): Promise<boolean> {
+  if (!row.shareSessionId || !deps.shares.hostUp) {
+    return false;
+  }
+
+  return !(await deps.shares.hostUp(row.shareSessionId));
+}
 
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const output = await readStage(deps, row);
@@ -666,7 +774,7 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   if (stage === Stage.Starting && row.state === SandboxState.Installing) {
     return (await deps.store.move(row.id, [SandboxState.Installing], SandboxState.Starting)) ?? row;
   }
-  if (!READY_STAGES.has(stage)) {
+  if (!READY_STAGES.has(stage) || (await hostMissing(deps, row))) {
     return row;
   }
 
@@ -689,9 +797,11 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     savedAtMs: saved.autosave.savedAtMs,
     failures: saved.autosave.failures,
     error: saved.lastError,
-    copyUntilMs: saved.copy?.expiresAtMs ?? null,
+    copyUntilMs: copyIsNewest(saved) ? null : (saved.copy?.expiresAtMs ?? null),
     hasCopy: Boolean(saved.copy),
-    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
+    notes: (saved.clashes ?? []).map(sentenceOf),
+    owner: row.repo.split('/')[0],
+    allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };
 }
 
@@ -703,6 +813,9 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
   const running = row.state === SandboxState.Running;
+  if (running && (await hostMissing(deps, row))) {
+    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
+  }
   if (running && row.shareSessionId) {
     await deps.shares.touch(row.shareSessionId, deps.nowMs());
   }

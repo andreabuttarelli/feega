@@ -1063,7 +1063,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.busy = true;
     workdirOf(chat) && deps.runs?.began(record.id);
     refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, data: images[i]!.data }));
-    if (record.id === active && (resumedFresh || refs.length || peer || by || fromQueue)) {
+    if (record.id === active && (resumedFresh || from === 0 || refs.length || peer || by || fromQueue)) {
       snapshot(chat);
     }
     state(chat);
@@ -1735,6 +1735,7 @@ export function aiChat(deps: AiChatDeps) {
     announce,
     exchange,
     slugOf: (id?: string): string | null => target(id)?.record.slug ?? null,
+    activeId: (): string | undefined => target()?.record.id,
     chatIdOf: (slug: string): string | undefined => latestOf(slug)?.record.id,
     usageOf: (slug: string): number[] => [...chats.values()].filter((chat) => chat.record.slug === slug).flatMap((chat) => (chat.record.usage ? [chat.record.usage.used] : [])),
     reply,

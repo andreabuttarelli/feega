@@ -15,6 +15,7 @@ export type FakeProvider = SandboxProvider & {
   setApp: (name: string, output: string) => void;
   kill: (name: string) => void;
   setChanges: (name: string, count: number) => void;
+  failStart: () => void;
 };
 
 const view = (name: string, box: Box): ProviderView => ({ name, state: box.state, sessionId: `sess_${name}_${box.sessionSeq}`, deadlineMs: box.deadlineMs });
@@ -26,6 +27,8 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
   const created = new Map<string, number>();
   const clock = { nowMs };
   const shots = new Map<string, Shot>();
+
+  let startFails = false;
 
   const log = (op: string, name: string, args?: unknown) => calls.push({ op, name, args });
 
@@ -49,6 +52,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     setApp: (name, output) => void (boxes.get(name)!.app = output),
     kill: (name) => void (boxes.get(name)!.state = RunState.Stopped),
     setChanges: (name, count) => void (boxes.get(name)!.changes = count),
+    failStart: () => void (startFails = true),
 
     async view(name) {
       log('view', name);
@@ -76,6 +80,17 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       if (box?.state === RunState.Running) {
         box.state = RunState.Stopped;
       }
+    },
+
+    async start(name) {
+      log('start', name);
+      const box = boxes.get(name);
+      if (!box || startFails) {
+        throw new NotRunning(name, box?.state ?? RunState.Missing);
+      }
+      box.state = RunState.Running;
+
+      return view(name, box);
     },
 
     async remove(name) {
@@ -112,6 +127,13 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const box = running(name);
       log('run', name, command);
       const script = command.args?.join(' ') ?? '';
+      if (script.includes('rm -f /vercel/.feega-stage')) {
+        box.stage = null;
+      }
+      const needed = /\[ -f (\/vercel\/[A-Za-z0-9._-]+\.tgz) \] \|\| exit (\d+)/.exec(script);
+      if (needed && !box.files.has(needed[1])) {
+        return { exitCode: Number(needed[2]), stdout: '', stderr: '' };
+      }
       const stdout = script.includes('-newer') ? String(box.changes) : script.includes('.feega-stage') || script.includes('feega.pid') ? box.stage : script.includes('app_state') ? box.app : null;
 
       return { exitCode: 0, stdout: stdout ?? '', stderr: '' };

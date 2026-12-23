@@ -1,7 +1,9 @@
-import { APP_DIR, GENERATED_DIRS } from './bootstrap';
+import { APP_DIR } from './bootstrap';
 import { collectChanges, type Run } from './collect';
+import type { Clash } from './clash';
 import type { GithubSave } from './github-write';
-import { AUTOSAVE_REF_PREFIX, GithubRefused, type Entry } from './save-out';
+import { AUTOSAVE_REF_PREFIX, GithubRefused, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
+import { pathspecExcludes } from './project-paths';
 import { holdBack, type Held } from './secrets';
 
 export const QUIET_MS = 60_000;
@@ -18,6 +20,11 @@ export enum Verdict {
   Idle = 'idle',
   Wait = 'wait',
   Save = 'save'
+}
+
+export enum Urgency {
+  Quiet = 'quiet',
+  Now = 'now'
 }
 
 export type Autosave = {
@@ -37,6 +44,7 @@ export type SavedWork = {
   ref: string;
   lastSha: string | null;
   held: Held[];
+  clashes?: Clash[];
   lastError: string | null;
   visible?: { branch: string; sha: string; pullUrl: string | null } | null;
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
@@ -55,12 +63,13 @@ export type TickContext = {
   store: SavedStore;
   busy: Set<string>;
   nowMs: number;
+  urgency?: Urgency;
   project: { id: string; orgId: string; repo: string; baseSha: string; name: string };
 };
 
 export const freshAutosave = (savedTree: string | null, nowMs: number): Autosave => ({ seenTree: savedTree, changedAtMs: nowMs, dirtySinceMs: null, savedTree, savedAtMs: nowMs, failures: 0, retryAtMs: 0 });
 
-export function observe(state: Autosave, tree: string, nowMs: number): { state: Autosave; verdict: Verdict } {
+export function observe(state: Autosave, tree: string, nowMs: number, urgency: Urgency = Urgency.Quiet): { state: Autosave; verdict: Verdict } {
   if (tree === state.savedTree) {
     return { state: { ...state, seenTree: tree, dirtySinceMs: null }, verdict: Verdict.Idle };
   }
@@ -71,7 +80,7 @@ export function observe(state: Autosave, tree: string, nowMs: number): { state: 
     return { state: next, verdict: Verdict.Wait };
   }
 
-  const quiet = nowMs - next.changedAtMs >= QUIET_MS;
+  const quiet = urgency === Urgency.Now || nowMs - next.changedAtMs >= QUIET_MS;
   const overdue = nowMs - (next.dirtySinceMs ?? nowMs) >= MAX_GAP_MS;
 
   return { state: next, verdict: quiet || overdue ? Verdict.Save : Verdict.Wait };
@@ -81,9 +90,7 @@ const saved = (state: Autosave, tree: string, nowMs: number): Autosave => ({ ...
 
 const failed = (state: Autosave, nowMs: number): Autosave => ({ ...state, failures: state.failures + 1, retryAtMs: nowMs + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** state.failures) });
 
-const excludes = (): string => GENERATED_DIRS.map((dir) => `':(exclude)**/${dir}' ':(exclude)${dir}'`).join(' ');
-
-const treeScript = (): string => [`cd ${APP_DIR}`, `git add -A -- . ${excludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
+const treeScript = (): string => [`cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
 
@@ -96,6 +103,8 @@ export function memorySaved(): SavedStore {
 
   return { get: async (id) => held.get(id) ?? null, put: async (id, value) => void held.set(id, value), list: async () => [] };
 }
+
+const stillClashing = (previous: SavedWork | null, sent: Change[]): Clash[] => (previous?.clashes ?? []).filter((clash) => clash.copy !== null && sent.some((change) => change.path === clash.copy));
 
 async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork | null): Promise<SavedWork> {
   const { gh, project, run, nowMs } = ctx;
@@ -111,7 +120,18 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
+}
+
+function errorOf(project: TickContext['project'], error: unknown): string {
+  if (!(error instanceof GithubRefused)) {
+    return error instanceof Error ? error.message : 'save failed';
+  }
+
+  const code = errorCodeOf(notSavedBy(error)) as string;
+  logRefused(project, code);
+
+  return code;
 }
 
 export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
@@ -124,10 +144,10 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
   try {
     const tree = (await run(treeScript())).trim();
     const previous = await store.get(project.id);
-    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs);
+    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs, ctx.urgency);
     const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: state, ref: '', lastSha: null, held: [], lastError: null };
     if (verdict !== Verdict.Save) {
-      await store.put(project.id, { ...base, autosave: state });
+      await store.put(project.id, { ...base, baseSha: project.baseSha, autosave: state });
 
       return verdict;
     }
@@ -135,7 +155,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     try {
       await store.put(project.id, await write(ctx, state, tree, previous));
     } catch (error) {
-      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof GithubRefused ? error.refusal : error instanceof Error ? error.message : 'save failed' });
+      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: errorOf(project, error) });
     }
 
     return Verdict.Save;

@@ -4,8 +4,8 @@ import { ViewKind } from './views';
 import { Tab } from './tabs';
 
 describe('editor mode', () => {
-  it('opens on Flows', () => {
-    expect(DEFAULT_EDITOR_MODE).toBe(EditorMode.Flows);
+  it('opens on the page editor', () => {
+    expect(DEFAULT_EDITOR_MODE).toBe(EditorMode.Design);
   });
 
   it.each(Object.values(EditorMode))('restores a saved %s', (mode) => {
@@ -16,8 +16,8 @@ describe('editor mode', () => {
     expect(editorModeOf(saved)).toBe(EditorMode.Cms);
   });
 
-  it.each([undefined, '', 'navigate', 'Content'])('falls back to Flows for %j', (saved) => {
-    expect(editorModeOf(saved)).toBe(EditorMode.Flows);
+  it.each([undefined, '', 'navigate', 'Content'])('falls back to the page editor for %j', (saved) => {
+    expect(editorModeOf(saved)).toBe(EditorMode.Design);
   });
 });
 

@@ -3,6 +3,7 @@ import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
+import { findPrunes } from './project-paths';
 
 export enum Stage {
   Installing = 'installing',
@@ -18,7 +19,7 @@ export const CREDENTIAL_FILE = '/vercel/.feega-credential';
 
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
-export const GENERATED_DIRS = ['node_modules', '.git', '.next', '.svelte-kit', '.turbo', '.cache', '.vite', '.output', '.nuxt', 'dist', 'build', '.feega'];
+export const MACHINE_MADE_FILE = '/vercel/.feega-machine-made';
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
@@ -30,6 +31,9 @@ const HOST_PID = '/vercel/feega.pid';
 const HOST_LOG = '/vercel/feega.log';
 const BOOT_LOG = '/vercel/boot.log';
 const REPO_ARCHIVE = '/vercel/repo.tgz';
+export const OLD_ARCHIVE = '/vercel/old-base.tgz';
+export const RESTORED_FILE = '/vercel/.feega-restored';
+const RESTORE_DIR = '/vercel/restore';
 export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const APP_ENV = 'FEEGA_APP';
@@ -55,6 +59,7 @@ const NO_COLOR = "sed 's/\\x1b\\[[0-9;]*m//g'";
 enum Step {
   Host = 'host',
   Tarball = 'tarball',
+  Restore = 'restore',
   Start = 'start',
   Share = 'share'
 }
@@ -73,11 +78,13 @@ const STAGES: readonly string[] = Object.values(Stage);
 
 export type Archive = { url: string; ticket: string };
 
-export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; appHint?: string | null; archive?: Archive | null };
+export type Restore = { link: string; old: { sha: string; archive: Archive | null } | null };
+
+export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; appHint?: string | null; archive?: Archive | null; restore?: Restore | null };
 
 export type Failure = { stage: string; reason: string };
 
-export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[] };
+export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string; answer: number | null };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string; project: string };
 
@@ -163,6 +170,8 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
   ].join('\n');
 }
 
+export const lastRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG} ${HOST_PID}`;
+
 export function hostRestart(appDir: string | null, hint: string | null = null): string {
   return [
     `rm -f ${HOST_LOG}`,
@@ -200,15 +209,15 @@ export function bunInstall(): string {
   return `command -v bun > /dev/null || if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
 }
 
-function fetchLine(repo: string, sha: string, archive: Archive | null): string {
+function fetchLine(repo: string, sha: string, archive: Archive | null, file: string = REPO_ARCHIVE): string {
   if (!archive) {
-    return `curl -fsSL -o ${REPO_ARCHIVE} https://api.github.com/repos/${repo}/tarball/${sha}`;
+    return `curl -fsSL -o ${file} https://api.github.com/repos/${repo}/tarball/${sha}`;
   }
 
   const url = plain(ARCHIVE_URL, archive.url, 'archive url');
   const ticket = plain(TICKET, archive.ticket, 'archive ticket');
 
-  return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${REPO_ARCHIVE} "${url}?repo=${repo}&sha=${sha}"`;
+  return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${file} "${url}?repo=${repo}&sha=${sha}"`;
 }
 
 export function dropLoopLinks(dir: string): string {
@@ -217,7 +226,46 @@ export function dropLoopLinks(dir: string): string {
   return `find ${dir} -type l -not -path '*/node_modules/*' -not -path '*/.git/*' | while read -r link; do ${own}; done`;
 }
 
-export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null }: Bootstrap): string {
+const COPY_LINK = /^(https:\/\/|file:\/\/)[A-Za-z0-9._~:/?#@!$&()*+,=%-]+$/;
+
+export function restoreScript(link: string, fetchOld: string | null): string {
+  const url = plain(COPY_LINK, link, 'copy link');
+  const old = fetchOld ? `${RESTORE_DIR}/old` : APP_DIR;
+  const clash = 'case "${f##*/}" in ?*.*) kept="${f%.*}.from-github.${f##*.}";; *) kept="$f.from-github";; esac';
+
+  return [
+    `rm -rf ${RESTORE_DIR}`,
+    `mkdir -p ${RESTORE_DIR}/new ${RESTORE_DIR}/old`,
+    `curl -fsSL "${url}" | tar xzf - -C ${RESTORE_DIR}/new`,
+    ...(fetchOld ? [fetchOld, `tar xzf ${OLD_ARCHIVE} --strip-components=1 -C ${RESTORE_DIR}/old`, `rm -f ${OLD_ARCHIVE}`] : []),
+    `: > ${RESTORED_FILE}`,
+    `( cd ${RESTORE_DIR}/new && find . -type f | sed 's|^\./||' ) | while IFS= read -r f; do`,
+    `  new="${RESTORE_DIR}/new/$f"; cur="${APP_DIR}/$f"; old="${old}/$f"`,
+    '  if [ -f "$old" ] && cmp -s "$new" "$old"; then continue; fi',
+    '  if [ -f "$cur" ] && cmp -s "$new" "$cur"; then continue; fi',
+    '  if [ -f "$cur" ] && { [ ! -f "$old" ] || ! cmp -s "$cur" "$old"; }; then',
+    `    ${clash}`,
+    `    mv "$cur" "${APP_DIR}/$kept"`,
+    '  fi',
+    '  mkdir -p "$(dirname "$cur")"',
+    '  cp "$new" "$cur"',
+    `  echo "$f" >> ${RESTORED_FILE}`,
+    'done',
+    `rm -rf ${RESTORE_DIR}`
+  ].join('\n');
+}
+
+function restoreOf(repo: string, restore: Restore | null | undefined): string[] {
+  if (!restore) {
+    return [];
+  }
+
+  const fetchOld = restore.old ? fetchLine(repo, plain(SHA, restore.old.sha, 'old sha'), restore.old.archive, OLD_ARCHIVE) : null;
+
+  return [`step ${Step.Restore}`, restoreScript(restore.link, fetchOld)];
+}
+
+export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null, restore = null }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
@@ -247,11 +295,13 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     'corepack enable',
     bunInstall(),
     `touch ${BASELINE_FILE}`,
+    ...restoreOf(name, restore),
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
     hostScript(appDir, appHint),
     `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 1; done`,
     `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
+    `( ${machineMadeScript()} )`,
     `${readyStage()} > ${STAGE_FILE}`
   ].join('\n');
 }
@@ -260,6 +310,13 @@ const APP_PROBE = 'app_state';
 const DOWN_PREFIX = 'down:';
 const APPS_PREFIX = 'apps:';
 const ENV_PREFIX = 'env:';
+const NAMED_PREFIX = 'named:';
+const OUTPUT_PREFIX = 'output:';
+const ANSWER_PREFIX = 'answer:';
+const OUTPUT_LINE_BREAK = '|';
+const ANSWER_TIMEOUT_S = 3;
+const OUTPUT_CHARS = 300;
+const MISSING_WORDS = 'undefined|not configured|not set|missing|required|non configurata';
 const STARTING = 'starting';
 const APP_STARTED = 'feega: started the dev server|feega: attached to a dev server';
 const NO_APP_REASON = 'The app did not start';
@@ -271,49 +328,87 @@ export function appProbe(): string {
   return [
     `${APP_PROBE}() {`,
     `  if ! grep -q '${SHARE_LIVE}' ${HOST_LOG} 2>/dev/null; then echo ${STARTING}; return; fi`,
+    `  local names=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null)`,
+    `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
+    `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
+    `  local env=$(echo "$named,$others" | sed 's/^,//; s/,$//; s/,,/,/')`,
+    `  local out=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -iE '${MISSING_WORDS}' | tail -n 3 | tr '\\n' '${OUTPUT_LINE_BREAK}' | tr -d '\\r' | cut -c1-${OUTPUT_CHARS})`,
     `  local line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
     '  if [ -n "$line" ]; then',
     "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)",
     '    if [ -n "$port" ] && ! (exec 3<>/dev/tcp/127.0.0.1/$port) 2>/dev/null; then',
     `      echo "${DOWN_PREFIX}${NOT_ANSWERING}"; return`,
     '    fi',
-    '    echo up; return',
+    '    echo up',
+    `    if [ -n "$env" ]; then echo "${ENV_PREFIX}$env"; fi`,
+    `    if [ -n "$named" ]; then echo "${NAMED_PREFIX}$named"; fi`,
+    `    if [ -n "$out" ]; then echo "${OUTPUT_PREFIX}$out"; fi`,
+    `    echo "${ANSWER_PREFIX}$(curl -s -o /dev/null -w '%{http_code}' --max-time ${ANSWER_TIMEOUT_S} http://127.0.0.1:$port/ 2>/dev/null)"`,
+    '    return',
     '  fi',
     `  local why=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
-    `  local env=$(head -c ${MAX_ENV_REPORT_BYTES} ${ENV_REPORT} 2>/dev/null | tr '\\n' ',' | sed 's/,$//')`,
     `  local apps=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -F '${APPS_LINE}' | tail -n 1 | sed 's/^${APPS_LINE} *//' | tr -d '\\r')`,
     `  echo "${DOWN_PREFIX}\${why:-${NO_APP_REASON}}"`,
     `  if [ -n "$apps" ]; then echo "${APPS_PREFIX}$apps"; fi`,
     `  if [ -n "$env" ]; then echo "${ENV_PREFIX}$env"; fi`,
+    `  if [ -n "$named" ]; then echo "${NAMED_PREFIX}$named"; fi`,
+    `  if [ -n "$out" ]; then echo "${OUTPUT_PREFIX}$out"; fi`,
     '}',
     APP_PROBE
   ].join('\n');
 }
 
 function readyStage(): string {
-  return `if [ "$(${appProbe()})" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
+  return `if [ "$(${appProbe()} | head -n 1)" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
+}
+
+export function stageProbe(): string {
+  return [`stage=$(cat ${STAGE_FILE} 2>/dev/null)`, `case "$stage" in ${Stage.Ready}|${Stage.ReadyNoApp}) ${readyStage()};; *) echo "$stage";; esac`].join('\n');
 }
 
 export function appOf(output: string): AppStatus | null {
   const [first, ...rest] = output.trim().split('\n');
-  if (first === 'up' || first === STARTING) {
-    return { state: first, reason: null, apps: [], env: [] };
+  const valueOf = (prefix: string) => rest.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? '';
+  const listOf = (prefix: string) => valueOf(prefix).split(',').filter(Boolean);
+  const answerOf = () => Number(valueOf(ANSWER_PREFIX)) || null;
+  const keys = () => ({ env: listOf(ENV_PREFIX), named: listOf(NAMED_PREFIX), output: valueOf(OUTPUT_PREFIX), answer: answerOf() });
+
+  if (first === 'up') {
+    return { state: first, reason: null, apps: [], ...keys() };
+  }
+  if (first === STARTING) {
+    return { state: first, reason: null, apps: [], env: [], named: [], output: '', answer: null };
   }
   if (!first.startsWith(DOWN_PREFIX)) {
     return null;
   }
 
-  const valueOf = (prefix: string) => rest.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? '';
-
-  return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), env: valueOf(ENV_PREFIX).split(',').filter(Boolean) };
+  return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
 export function changesProbe(): string {
-  const pruned = GENERATED_DIRS.map((dir) => `-name '${dir}'`).join(' -o ');
+  const pruned = findPrunes(APP_DIR);
 
   return [
     `[ -f ${BASELINE_FILE} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,
-    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | wc -l`
+    `cd ${APP_DIR}`,
+    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
+    `  grep -qxF "$(git hash-object "$file") \${file#${APP_DIR}/}" ${MACHINE_MADE_FILE} 2>/dev/null || echo changed`,
+    'done | wc -l'
+  ].join('\n');
+}
+
+export function machineMadeScript(): string {
+  const pruned = findPrunes(APP_DIR);
+
+  return [
+    `[ -f ${MACHINE_MADE_FILE} ] && exit 0`,
+    `[ -f ${BASELINE_FILE} ] || exit 0`,
+    `cd ${APP_DIR}`,
+    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
+    `  rel="\${file#${APP_DIR}/}"`,
+    `  grep -qxF "$rel" ${RESTORED_FILE} 2>/dev/null || echo "$(git hash-object "$file") $rel"`,
+    `done > ${MACHINE_MADE_FILE}`
   ].join('\n');
 }
 
@@ -327,10 +422,15 @@ export function wakeProbe(): string {
   ].join('\n');
 }
 
+export const HOST_FILE_MISSING = 42;
+
+const IMAGE_FILE = /^\/vercel\/.+\.tgz$/;
+
 export function hostUpgradeScript(hostPackage: string): string {
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
+  const present = IMAGE_FILE.test(pack) ? [`[ -f ${pack} ] || exit ${HOST_FILE_MISSING}`] : [];
 
-  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
+  return ['set -e', ...present, `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
 }
 
 export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare): Record<string, string> {

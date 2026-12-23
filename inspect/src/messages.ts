@@ -405,6 +405,8 @@ export enum FileShow {
 }
 
 export enum ToHost {
+  Active = 'active',
+  Stay = 'stay',
   Publish = 'publish',
   PublishInfo = 'publish-info',
   FieldHold = 'field-hold',
@@ -423,6 +425,7 @@ export enum ToHost {
   ClientPreviewRevoke = 'client-preview-revoke',
   CloudAction = 'cloud-action',
   Ready = 'ready',
+  ChatReady = 'chat-ready',
   Edit = 'edit',
   EditMany = 'edit-many',
   DesignRead = 'design-read',
@@ -988,6 +991,7 @@ export enum TabRow {
 }
 
 export enum ToView {
+  StillThere = 'still-there',
   FieldHolds = 'field-holds',
   Publish = 'publish',
   Motion = 'motion',
@@ -1229,6 +1233,7 @@ export enum AccountState {
 
 export type HostMessage =
   | { kind: ToHost.Ready }
+  | { kind: ToHost.ChatReady }
   | { kind: ToHost.Edit; ask: EditAsk; gate?: Gate }
   | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
   | { kind: ToHost.DesignRead }
@@ -1258,6 +1263,8 @@ export type HostMessage =
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
+  | { kind: ToHost.Active }
+  | { kind: ToHost.Stay }
   | { kind: ToHost.AgentPause; on: boolean }
   | { kind: ToHost.AgentUndo; id: string }
   | { kind: ToHost.AgentRunApprove; id: string }
@@ -1596,7 +1603,7 @@ export type ViewMessage =
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
-  | { kind: ToView.Welcome; welcome: Welcome }
+  | { kind: ToView.Welcome; welcome: Welcome; for?: string }
   | { kind: ToView.StarPrompt; allowed: boolean }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }
@@ -1684,6 +1691,7 @@ export type ViewMessage =
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
+  | { kind: ToView.StillThere; seconds: number | null }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }
@@ -1719,7 +1727,7 @@ export type ViewMessage =
   | { kind: ToView.Approvals; approvals: ApprovalRow[] }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
-  | { kind: ToView.ShowChat; chat: string }
+  | { kind: ToView.ShowChat; chat: string; ask?: string }
   | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[]; canvas?: CanvasShotAsk; flow?: string }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
   | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }

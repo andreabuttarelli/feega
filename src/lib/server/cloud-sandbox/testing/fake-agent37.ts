@@ -90,6 +90,12 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
 
       return reply(200, { id: box.id, status: 'stopped' });
     }
+    if (init.method === 'POST' && segments[2] === 'start') {
+      box.status = 'running';
+      note(box.id, 'instance.started');
+
+      return reply(200, { id: box.id, status: 'starting' });
+    }
     if (init.method === 'DELETE') {
       boxes.delete(box.id);
 

@@ -55,7 +55,7 @@ describe('the phase of a sandbox', () => {
   });
 
   it('carries that the app is down, with the host reason', async () => {
-    const app = { state: 'down' as const, reason: 'feega: No dev script', apps: [], env: [] };
+    const app = { state: 'down' as const, reason: 'feega: No dev script', apps: [], env: [], named: [], output: '', answer: null };
     const { port } = rig({ statusOf: async () => statusOf(SandboxState.Running, { app }) });
 
     expect(await port.status(PROJECT)).toMatchObject({ phase: Phase.Awake, appDown: 'feega: No dev script' });
@@ -63,7 +63,7 @@ describe('the phase of a sandbox', () => {
 
   it('carries the apps the host found when the repository holds several', async () => {
     const apps = [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }];
-    const app = { state: 'down' as const, reason: 'feega: this repository holds 2 apps: choose one', apps, env: [] };
+    const app = { state: 'down' as const, reason: 'feega: this repository holds 2 apps: choose one', apps, env: [], named: [], output: '', answer: null };
     const { port } = rig({ statusOf: async () => statusOf(SandboxState.Running, { app }) });
 
     expect(await port.status(PROJECT)).toMatchObject({ apps });

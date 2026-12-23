@@ -1,0 +1,94 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { Onboarding } from '../messages';
+import { Phase, type Welcome } from '../welcome/welcome';
+import { memoryOnboardingStore, personOnboardingStore } from './onboarding';
+import { welcomeHost, type WelcomeDeps } from './welcome-host';
+
+const NO_AI = { line: "Feega's AI is not switched on for your team yet. You can do all of this by hand.", buyUrl: null };
+
+function deps(over: Partial<WelcomeDeps> = {}) {
+  const shown: Welcome[] = [];
+  const base: WelcomeDeps = {
+    onboarding: memoryOnboardingStore(),
+    store: { load: () => undefined, save: () => undefined },
+    inventory: async () => ({ flows: [], boards: [], views: [] }),
+    clues: async () => [],
+    dataFiles: async () => [],
+    known: async () => ({ figmaTokens: false, team: false }),
+    components: async () => [{ name: 'Hero', file: 'src/Hero.tsx' }],
+    drawn: async () => undefined,
+    talked: () => false,
+    stop: async () => undefined,
+    setup: async () => ({ reply: '' }),
+    exchange: async () => undefined,
+    shown: (welcome) => void shown.push(welcome),
+    ...over
+  };
+
+  return { host: welcomeHost(base), shown };
+}
+
+describe('the welcome of a person who opens a project', () => {
+  it('shows up on the first open with what the project has', async () => {
+    const { host, shown } = deps();
+
+    await host.open();
+
+    expect(shown.at(-1)).toMatchObject({ phase: Phase.New, scanned: true, components: [{ name: 'Hero', file: 'src/Hero.tsx' }] });
+  });
+
+  it('does not come back once the person has seen it', async () => {
+    const onboarding = memoryOnboardingStore();
+    await onboarding.markSeen();
+    const { host, shown } = deps({ onboarding });
+
+    await host.open();
+
+    expect(shown.at(-1)?.phase).toBe(Phase.Closed);
+    expect(await onboarding.read()).toBe(Onboarding.Met);
+  });
+
+  it('says in one line what the AI needs when it cannot run, and still welcomes', async () => {
+    const { host, shown } = deps({ note: async () => NO_AI });
+
+    await host.open();
+
+    expect(shown.at(-1)).toMatchObject({ phase: Phase.New, scanned: true, note: NO_AI });
+  });
+
+  it('has no note when the AI can run', async () => {
+    const { host, shown } = deps({ note: async () => null });
+
+    await host.open();
+
+    expect(shown.at(-1)?.note).toBeUndefined();
+  });
+});
+
+describe('remembering who has been welcomed', () => {
+  it('stays with the project, so a rebuilt machine does not welcome the person again', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
+    await personOnboardingStore(root, 'ada').markSeen();
+
+    expect(await personOnboardingStore(root, 'ada').read()).toBe(Onboarding.Met);
+  });
+
+  it('is one person at a time', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
+    await personOnboardingStore(root, 'ada').markSeen();
+
+    expect(await personOnboardingStore(root, 'bo').read()).toBe(Onboarding.Pending);
+  });
+
+  it('does not put the id of the person in the project', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'welcomed-'));
+    await personOnboardingStore(root, 'ada-secret-id').markSeen();
+
+    const { readdirSync } = await import('node:fs');
+
+    expect(readdirSync(join(root, '.feega', 'welcomed')).join()).not.toContain('ada');
+  });
+});

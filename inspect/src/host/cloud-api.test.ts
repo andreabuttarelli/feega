@@ -370,3 +370,19 @@ describe('cloud api client page shares', () => {
   });
 });
 
+
+describe('cloud api client lease line', () => {
+  it('reports use of the machine and reads how long it has left', async () => {
+    const { api, calls } = recorder(200, { stopsInMs: 300000 });
+
+    expect(await api.lease('use')).toEqual({ stopsInMs: 300000 });
+    expect(calls[0]).toMatchObject({ url: 'https://oh.test/api/v1/me/lease', method: 'POST', auth: 'Bearer jwt-1', body: { mode: 'use' } });
+  });
+
+  it('peeks without reporting use', async () => {
+    const { api, calls } = recorder(200, { stopsInMs: null });
+
+    expect(await api.lease('peek')).toEqual({ stopsInMs: null });
+    expect(calls[0].body).toEqual({ mode: 'peek' });
+  });
+});

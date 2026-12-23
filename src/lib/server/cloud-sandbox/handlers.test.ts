@@ -26,11 +26,11 @@ import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { fakeProvider } from './testing/fake-provider';
 import { createHash } from 'node:crypto';
-import { QUIET_MS, TICK_MS, autosaveTick, freshAutosave, memorySaved } from './autosave';
+import { QUIET_MS, TICK_MS, autosaveTick, emptySaved, freshAutosave, memorySaved } from './autosave';
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
-import { memoryCopies } from './copy';
-import { copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
+import { COPY_TTL_MS, memoryCopies } from './copy';
+import { askedHandler, copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
 
@@ -185,7 +185,7 @@ describe('downloading the private copy', () => {
 
     const response = await copyHandler(call, { project: PROJECT });
 
-    expect(await response.json()).toEqual({ ok: true, url: 'memory://org-1/p/1.tgz' });
+    expect(await response.json()).toEqual({ ok: true, url: 'https://memory.invalid/org-1/p/1.tgz' });
     expect((await store.get(PROJECT))?.copy?.downloadedAtMs).toBe(NOW);
   });
 
@@ -458,6 +458,13 @@ describe('the app handler', () => {
     expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).toContain('unset FEEGA_APP');
   });
 
+  it('restarts the host on the app it already has when none is named, which is what new keys need', async () => {
+    const { provider } = await running();
+
+    expect((await appHandler(call, { project: PROJECT })).status).toBe(200);
+    expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).toContain('/vercel/.feega-app');
+  });
+
   it('refuses a folder that is not plain, with no provider call', async () => {
     const { provider } = await running();
 
@@ -490,4 +497,101 @@ describe('opening a sandbox per role, as the table says', () => {
       expect(response.status === 403).toBe(!can(role, OrgAction.Edit));
     });
   }
+});
+
+describe('telling the person at open that Feega cannot save here', () => {
+  const installation = (owner: string) => ({ id: 1, owner, url: `https://github.com/settings/installations/${owner}`, contentsWrite: true, selection: 'all' as const, suspended: false });
+
+  const callOf = (owners: string[]) => ({ userId: 'ada', hub: { token: async () => 'ghs_1', headOf: async () => 'abc123def456', writeInstallations: async () => owners.map(installation), installationRepos: async () => [] } }) as never;
+
+  async function opened(owners: string[]) {
+    const { deps, provider } = world();
+    const store = memorySaved();
+    deps.saved = store;
+    deps.installUrl = async () => 'https://github.com/apps/feega/installations/new?suggested_target_id=7';
+    await openHandler(callOf(owners), { project: PROJECT });
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+
+    return { deps, provider, store };
+  }
+
+  it('says it before any work: no installation covers the owner of the repository', async () => {
+    await opened(['andreabuttarelli']);
+
+    const body = await (await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT })).json();
+
+    expect(body.saved).toMatchObject({ error: 'no-write', allowUrl: 'https://github.com/apps/feega/installations/new?suggested_target_id=7', owner: 'acme' });
+    expect(body.bar).toMatchObject({ kind: 'bar', text: "GitHub won't let Feega save this project yet. Your work is only on this machine.", button: { label: 'Allow it on GitHub' } });
+  });
+
+  it('says nothing when the owner is covered', async () => {
+    const { store } = await opened(['acme']);
+
+    expect((await store.get(PROJECT))?.lastError ?? null).toBeNull();
+  });
+
+  it('shows waiting for the owner after the person pressed the button', async () => {
+    await opened(['andreabuttarelli']);
+
+    await askedHandler(callOf(['andreabuttarelli']), { project: PROJECT });
+    const body = await (await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT })).json();
+
+    expect(body.bar.text).toBe('Waiting for acme to approve Feega on GitHub. Your work is only on this machine.');
+  });
+
+  it('checks again by itself when the person comes back, shows saved, and saves the work to GitHub', async () => {
+    const { deps, store } = await opened(['andreabuttarelli']);
+    await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT });
+    const box = fakeBox({ 'a.txt': 'one' });
+    const gh = fakeGithub();
+    deps.github = async () => ({ ...gh, baseEntries: async () => [{ path: 'a.txt', mode: '100644', sha: createHash('sha1').update('one').digest('hex') }] });
+    deps.provider.run = async (_name, command) => ({ exitCode: 0, stderr: '', stdout: await box.run((command.args ?? []).join(' ')) });
+    await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT });
+    expect((await store.get(PROJECT))?.lastError).toBe('no-write');
+    box.edit('board.json', '{"cards":1}');
+
+    const body = await (await statusHandler(callOf(['andreabuttarelli', 'acme']), { project: PROJECT })).json();
+
+    expect(body.saved.error).toBeNull();
+    expect(gh.moves).toHaveLength(1);
+  });
+});
+
+describe('reopening when the only copy of the work is the private one', () => {
+  const COPY_PATH = 'org/p/1.tgz';
+
+  async function rebuilt(saved: Partial<ReturnType<typeof emptySaved>>) {
+    const w = world();
+    const store = memorySaved();
+    const copies = memoryCopies();
+    await copies.put(COPY_PATH, new Uint8Array([1]));
+    w.deps.saved = store;
+    w.deps.copies = copies;
+    await store.put(PROJECT, { ...emptySaved(ORG, 'abc123def456', NOW - 3_600_000), lastError: 'no-write', copy: { path: COPY_PATH, expiresAtMs: NOW - 60_000 + COPY_TTL_MS }, ...saved });
+    await openHandler(call, { project: PROJECT });
+    const script = JSON.stringify(w.provider.calls.find((entry) => entry.op === 'run')!.args);
+
+    return { ...w, store, script };
+  }
+
+  it('applies the copy on the rebuilt machine, and says it is safe for now, not for days', async () => {
+    const { script, store } = await rebuilt({});
+
+    expect(script).toContain('https://memory.invalid/org/p/1.tgz');
+    expect((await store.get(PROJECT))?.autosave.savedTree).toBeNull();
+    expect((await store.get(PROJECT))?.copy?.path).toBe(COPY_PATH);
+  });
+
+  it('fetches the older base too when GitHub has a newer commit, to tell what each side changed', async () => {
+    const { script } = await rebuilt({ baseSha: '0ddba5e00000' });
+
+    expect(script).toContain('tarball/0ddba5e00000');
+    expect(script).toContain('tarball/abc123def456');
+  });
+
+  it('does not touch the copy when a later autosave on GitHub is newer', async () => {
+    const { script } = await rebuilt({ lastSha: 'abc123def456', ref: 'refs/feega/autosave/x', autosave: { ...freshAutosave(null, NOW), savedAtMs: NOW } });
+
+    expect(script).not.toContain('memory.invalid');
+  });
 });

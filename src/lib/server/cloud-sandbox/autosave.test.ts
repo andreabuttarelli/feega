@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_GAP_MS, QUIET_MS, TICK_MS, Verdict, autosaveTick, freshAutosave, memorySaved, observe, resumeShaOf, BACKOFF_BASE_MS, type TickContext } from './autosave';
+import { MAX_GAP_MS, QUIET_MS, TICK_MS, Urgency, Verdict, autosaveTick, freshAutosave, memorySaved, observe, resumeShaOf, BACKOFF_BASE_MS, type SavedWork, type TickContext } from './autosave';
+import { Clashed } from './clash';
 import { GithubRefusal, GithubRefused } from './save-out';
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
@@ -20,6 +21,18 @@ describe('when to autosave', () => {
 
     expect(observe(state, 'tree1', T0 + QUIET_MS - 1).verdict).toBe(Verdict.Wait);
     expect(observe(state, 'tree1', T0 + 1_000 + QUIET_MS).verdict).toBe(Verdict.Save);
+  });
+
+  it('saves a change that has not been quiet yet when the machine says things settled', () => {
+    const state = observe(freshAutosave('tree0', T0), 'tree1', T0 + 1_000).state;
+
+    expect(observe(state, 'tree1', T0 + 2_000, Urgency.Now).verdict).toBe(Verdict.Save);
+  });
+
+  it('still waits out a backoff after a refusal, although the machine says things settled', () => {
+    const state = { ...freshAutosave('tree0', T0), retryAtMs: T0 + 30_000 };
+
+    expect(observe(state, 'tree1', T0 + 2_000, Urgency.Now).verdict).toBe(Verdict.Wait);
   });
 
   it('saves at the latest when the gap runs out although changes go on', () => {
@@ -190,5 +203,43 @@ describe('a machine killed without warning', () => {
     }
 
     expect(worst).toBeLessThanOrEqual(MAX_GAP_MS + TICK_MS);
+  });
+});
+
+describe('what a tick remembers about a reopen', () => {
+  const clash = { path: 'a.txt', copy: 'a.from-github.txt', what: Clashed.BothChanged };
+
+  const previous = (): SavedWork => ({ orgId: 'org-1', baseSha: 'old', autosave: freshAutosave(null, T0), ref: '', lastSha: null, held: [], lastError: null, clashes: [clash] });
+
+  it('records the base the machine really started from, although it saved nothing', async () => {
+    const { store, ctx } = world();
+    await store.put('p1', previous());
+
+    await autosaveTick(ctx(T0));
+
+    expect((await store.get('p1'))!.baseSha).toBe('base0');
+  });
+
+  it('keeps a clash while its copy of the other version is still in the machine', async () => {
+    const { box, store, ctx } = world();
+    await store.put('p1', previous());
+    box.edit('a.from-github.txt', 'theirs');
+    await autosaveTick(ctx(T0));
+    box.edit('a.txt', 'mine');
+    await autosaveTick(ctx(T0 + TICK_MS));
+    await autosaveTick(ctx(T0 + TICK_MS + QUIET_MS));
+
+    expect((await store.get('p1'))!.clashes).toEqual([clash]);
+  });
+
+  it('forgets a clash once the copy is gone', async () => {
+    const { box, store, ctx } = world();
+    await store.put('p1', previous());
+    await autosaveTick(ctx(T0));
+    box.edit('a.txt', 'mine');
+    await autosaveTick(ctx(T0 + TICK_MS));
+    await autosaveTick(ctx(T0 + TICK_MS + QUIET_MS));
+
+    expect((await store.get('p1'))!.clashes).toEqual([]);
   });
 });
