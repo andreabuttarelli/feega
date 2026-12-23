@@ -1,4 +1,5 @@
 import { gitBusy } from './busy';
+import { Consent } from './consent';
 import { runWorker } from './runner';
 import { carryScheduler, type CarryScheduler } from './scheduler';
 import type { SnapshotBody } from './wire';
@@ -15,6 +16,7 @@ export type CarryPorts = {
   launch: string[];
   project: string;
   place: string;
+  consent: () => Consent;
   base: () => Promise<string | null>;
   send: (body: SnapshotBody) => Promise<Sent>;
   setTimer: (fn: () => void, ms: number) => unknown;
@@ -25,6 +27,10 @@ export function startCarry(ports: CarryPorts): CarryScheduler {
   let seenTree: string | null = null;
 
   async function once(signal: AbortSignal): Promise<void> {
+    if (ports.consent() !== Consent.On) {
+      return;
+    }
+
     const answer = await runWorker(ports.launch, { cwd: ports.cwd, base: await ports.base(), project: ports.project, place: ports.place, previousTree: seenTree }, signal);
     if (!answer.body) {
       return;
