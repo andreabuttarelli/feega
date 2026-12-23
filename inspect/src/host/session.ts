@@ -279,6 +279,7 @@ import { profileHost } from './onboarding-profile';
 import { welcomeHost, type SavedWelcome } from './welcome-host';
 import { Phase as WelcomePhase } from '../welcome/welcome';
 import { projectClues } from './welcome-clues';
+import { knownOf } from './welcome-known';
 import { inventoryOf } from './welcome-inventory';
 import { teamOf, usesAgents } from './team-choice';
 import { dataFacts } from './data/data-agent-host';
@@ -1845,6 +1846,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     store: { load: () => platform.stored<SavedWelcome>(Stored.Welcome), save: (saved) => platform.store(Stored.Welcome, saved) },
     inventory: () => inventoryOf(root),
     clues: () => projectClues(root, workspace),
+    known: async () => knownOf({ root, figmaTokens: platform.stored<boolean>(Stored.FigmaTokens) }),
     dataFiles: async () => (await dataFacts(root).candidates()).filter(({ format }) => format !== 'markdown').map(({ path }) => path),
     components: async () => (await listComponents(root, async () => [])).map(({ name, file }) => ({ name, file })),
     talked: () => ai.talked(),
@@ -2130,6 +2132,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       const { written, skipped } = await edits.tokensImport(rows);
       await edited(written, null);
       await showDesign();
+      written.ok && (await platform.store(Stored.FigmaTokens, true));
 
       return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
     }

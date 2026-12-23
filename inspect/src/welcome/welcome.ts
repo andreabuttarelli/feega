@@ -27,6 +27,7 @@ export enum Phase {
 
 export enum Stage {
   Goals = 'goals',
+  Origin = 'origin',
   Consent = 'consent'
 }
 
@@ -42,9 +43,9 @@ export type AllMade = Partial<Record<StepId, Made[]>>;
 
 export type Missing = Partial<Record<StepId, number>>;
 
-export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: AllMade; error?: string };
+export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: AllMade; askOrigin: boolean; error?: string };
 
-export const FRESH: Welcome = { phase: Phase.New, scanned: false, goals: [], steps: [], wish: '', facts: null, missing: {}, apps: [], components: [], dataFiles: [], made: {} };
+export const FRESH: Welcome = { phase: Phase.New, scanned: false, goals: [], steps: [], wish: '', facts: null, missing: {}, apps: [], components: [], dataFiles: [], made: {}, askOrigin: false };
 
 type GoalSpec = { label: string; detail: string; place: Place; step: StepId | null; fits: (facts: Facts) => boolean; tryLabel: string; tryText: string };
 

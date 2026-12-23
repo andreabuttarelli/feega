@@ -1,6 +1,7 @@
 import { Onboarding } from '../messages';
 import type { AppClue } from '../welcome/app-clues';
 import { TALK_BRIEF, setupBrief } from '../welcome/brief';
+import { originDue, type Known } from '../welcome/origin';
 import { FRESH, GOALS, Phase, StepId, type Component, type Facts, type Goal, type Made, type Missing, type Step, type Welcome } from '../welcome/welcome';
 import type { OnboardingStore } from './onboarding';
 
@@ -16,6 +17,7 @@ export type WelcomeDeps = {
   inventory: () => Promise<Inventory>;
   clues: () => Promise<AppClue[]>;
   dataFiles: () => Promise<string[]>;
+  known: () => Promise<Omit<Known, 'asked'>>;
   components: () => Promise<Component[]>;
   drawn: () => Promise<unknown>;
   talked: () => boolean;
@@ -97,8 +99,8 @@ export function welcomeHost(deps: WelcomeDeps) {
     }
     await show(FRESH);
     await deps.drawn();
-    const [apps, dataFiles, components] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => [])]);
-    current.phase === Phase.New && (await show({ ...FRESH, scanned: true, apps, dataFiles, components }));
+    const [apps, dataFiles, components, known] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => []), deps.known().catch(() => ({ figmaTokens: false, team: false }))]);
+    current.phase === Phase.New && (await show({ ...FRESH, scanned: true, apps, dataFiles, components, askOrigin: originDue({ ...known, asked: false }) }));
   }
 
   async function run(ask: SetupAsk, before: Inventory): Promise<void> {
