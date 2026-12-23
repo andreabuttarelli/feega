@@ -1,17 +1,27 @@
-import type { AuthIo } from './phone-auth';
+import { proofText, type AuthIo } from './phone-auth';
 
 const HELLO = 'owner-hello';
 const READY = 'owner-ready';
 const REFUSED = 'owner-refused';
+const ENROLL = 'owner-enroll';
+const ENROLLED = 'owner-enrolled';
+const CHALLENGE = 'owner-challenge';
+const PROOF = 'owner-proof';
 const ANSWER_TIMEOUT_MS = 8000;
 const SILENT = 'The computer did not answer.';
+const SCAN_AGAIN = 'Scan the code on your computer again.';
 
 const WHY: Record<string, string> = {
   'not-configured': 'This computer cannot confirm you own it. Update Feega on it.',
   'not-sealed': 'This computer needs to be updated before it can chat over the internet.',
   guest: 'Sign in with the account that owns this computer.',
   'not-the-owner': 'Only the account that owns this computer can chat with it from outside.',
-  replayed: 'That sign-in was already used. Try again.'
+  replayed: 'That sign-in was already used. Try again.',
+  'unknown-device': 'This computer removed this phone. Scan its code again.',
+  'device-required': SCAN_AGAIN,
+  'bad-token': 'This code expired. A code works once, for two minutes. Scan the new one on your computer.',
+  'bad-proof': SCAN_AGAIN,
+  'bad-key': SCAN_AGAIN
 };
 
 const FALLBACK_WHY = 'This computer refused the connection.';
@@ -22,19 +32,42 @@ export class OwnerRefused extends Error {
   }
 }
 
-export function claimOwner(grant: string, io: AuthIo, timeoutMs: number = ANSWER_TIMEOUT_MS): Promise<void> {
+export type OwnerDevice = { kind: 'enroll'; token: string; name: string; publicKey: string } | { kind: 'prove'; deviceId: string; hostId: string; sign: (text: string) => string };
+
+export type Claimed = { deviceId: string | null };
+
+type Wire = { kind: string; [field: string]: any };
+
+const openingOf = (grant: string, device?: OwnerDevice): Wire => {
+  if (device?.kind === 'enroll') {
+    return { kind: ENROLL, grant, token: device.token, name: device.name, publicKey: device.publicKey };
+  }
+
+  return device ? { kind: HELLO, grant, device: device.deviceId } : { kind: HELLO, grant };
+};
+
+export function claimOwner(grant: string, io: AuthIo, options: { device?: OwnerDevice; timeoutMs?: number } = {}): Promise<Claimed> {
+  const { device, timeoutMs = ANSWER_TIMEOUT_MS } = options;
+
   return new Promise((resolve, reject) => {
+    let deviceId: string | null = device?.kind === 'prove' ? device.deviceId : null;
     const finish = (settle: () => void) => (clearTimeout(timer), stop(), settle());
     const timer = setTimeout(() => finish(() => reject(new Error(SILENT))), timeoutMs);
     const stop = io.listen((message) => {
+      if (message.kind === ENROLLED) {
+        deviceId = String(message.deviceId);
+      }
+      if (message.kind === CHALLENGE && device?.kind === 'prove') {
+        io.say({ kind: PROOF, signature: device.sign(proofText(device.hostId, device.deviceId, String(message.challenge))) });
+      }
       if (message.kind === READY) {
-        finish(resolve);
+        finish(() => resolve({ deviceId }));
       }
       if (message.kind === REFUSED) {
         finish(() => reject(new OwnerRefused(String(message.reason))));
       }
     });
 
-    io.say({ kind: HELLO, grant });
+    io.say(openingOf(grant, device));
   });
 }

@@ -1,3 +1,4 @@
+import type { OwnerDevice } from './owner-claim';
 import type { Authed, PhoneAuth } from './phone-auth';
 
 export enum HostKind {
@@ -9,7 +10,7 @@ export type Host = { id: string; name: string; kind: HostKind; online: boolean; 
 
 export type PhoneTarget = { auth: PhoneAuth; done: (authed: Authed, url: string) => void };
 
-export type SocketTarget = { url: string; alternates?: string[]; headers?: Record<string, string>; seal?: { hostKey: string; hostId: string }; phone?: PhoneTarget; owner?: { grant: string } };
+export type SocketTarget = { url: string; alternates?: string[]; headers?: Record<string, string>; seal?: { hostKey: string; hostId: string }; phone?: PhoneTarget; owner?: { grant: string; device?: OwnerDevice; claimed?: (deviceId: string | null) => void } };
 
 type Reply = { ok: boolean; status: number; headers: Headers; json: () => Promise<any> };
 
