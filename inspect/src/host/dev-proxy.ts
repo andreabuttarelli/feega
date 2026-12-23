@@ -15,6 +15,7 @@ import { landedOnLogin } from '../login-page';
 import { oauthReady, readOauthCookies, type CarriedCookie } from './oauth-return';
 import { rejectsRequest } from './local-guard';
 import { visitorPolicy } from './visitor-policy';
+import { freshStorage, Request, Visitor } from './fresh-storage';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
 
 export const BRIDGE_PATH = '/__feega/';
@@ -547,7 +548,7 @@ function addressOf(origins: Origins, req: IncomingMessage): { origins: Origins; 
   return own ? { origins: { ...origins, preview: asked.origin }, synced: false } : { origins, synced: true };
 }
 
-function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: ReturnGate, logins: LoginListener[], stamp: Stamp, options: ProxyOptions, req: IncomingMessage, res: ServerResponse) {
+function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: ReturnGate, logins: LoginListener[], stamp: Stamp, fresh: ReturnType<typeof freshStorage>, options: ProxyOptions, req: IncomingMessage, res: ServerResponse) {
   const { origins, synced } = addressOf(preview, req);
   const target = origins.app;
   const externals = options.externals ?? sharedOrigins;
@@ -587,7 +588,7 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
     reply.on('data', (c: Buffer) => chunks.push(c));
     reply.on('end', async () => {
       const policy = remote ? reply.headers['content-security-policy'] : undefined;
-      const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...(policy && { 'content-security-policy': visitorPolicy(String(policy)) }), ...feegaHeaders(FeegaServer.Proxy) };
+      const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...(policy && { 'content-security-policy': visitorPolicy(String(policy)) }), ...fresh(remote ? Visitor.Guest : Visitor.Editor, isPageLoad(req.headers) ? Request.Page : Request.Other), ...feegaHeaders(FeegaServer.Proxy) };
       const page = Buffer.concat(chunks).toString('utf8').replace(NOSCRIPT, '');
       const stamped = linksInPreview(pageInProxy(await stamp(page).catch(() => page), externals), origins);
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
@@ -646,6 +647,7 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
   const carried: Carried[] = [];
   const gate: ReturnGate = { path: '', next: null, hostname: null, before: null, closed: false, browsers: new Map() };
   const logins: LoginListener[] = [];
+  const fresh = freshStorage();
   const origins: Origins = { app: target, preview: '' };
   const ownPort = () => Number(new URL(origins.preview).port);
   const server = createServer(async (req, res) => {
@@ -676,7 +678,7 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
       res.writeHead(gate.next ? 200 : 204, { 'content-type': 'text/plain', 'cache-control': 'no-store', ...feegaHeaders(FeegaServer.Proxy) }).end(gate.next ?? '');
       return;
     }
-    forward(origins, jar, carried, gate, logins, stamp, options, req, res);
+    forward(origins, jar, carried, gate, logins, stamp, fresh, options, req, res);
   });
 
   server.on('upgrade', (req, socket, head) => {
