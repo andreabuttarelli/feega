@@ -139,7 +139,7 @@ describe('project env vars never leak into what the page is told', () => {
     const status = await statusOf(deps, { projectId: PROJECT });
 
     expect(JSON.stringify(status)).not.toContain('s3cr3t');
-    expect(status.app).toEqual({ state: 'down', reason: 'feega: bad url [hidden]', apps: [], env: [] });
+    expect(status.app).toEqual({ state: 'down', reason: 'feega: bad url [hidden]', apps: [], env: [], named: [], output: '' });
   });
 
   it('does not read the vars while the app is fine', async () => {
@@ -160,7 +160,7 @@ describe('project env vars never leak into what the page is told', () => {
     provider.setStage(nameOf(ORG, PROJECT), 'ready');
     provider.setApp(nameOf(ORG, PROJECT), 'down:feega: port 3000 busy, tried 1 time');
 
-    expect((await statusOf(deps, { projectId: PROJECT })).app).toEqual({ state: 'down', reason: 'feega: port 3000 busy, tried 1 time', apps: [], env: [] });
+    expect((await statusOf(deps, { projectId: PROJECT })).app).toEqual({ state: 'down', reason: 'feega: port 3000 busy, tried 1 time', apps: [], env: [], named: [], output: '' });
   });
 });
 

@@ -713,6 +713,31 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, app: { state: 'up', reason: null } });
   });
 
+  describe('the keys the app still lacks', () => {
+    const lacking = async (stored: Record<string, string>, probe: string) => {
+      const { deps, provider } = setup();
+      deps.projectEnv = async () => stored;
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'ready');
+      provider.setApp(nameOf(ORG, PROJECT), probe);
+
+      return (await statusOf(deps, { projectId: PROJECT })).app;
+    };
+
+    it('leaves out the ones already saved for the project', async () => {
+      const app = await lacking({ STRIPE_KEY: 'sk_test_1' }, 'up\nenv:AUTH_SECRET,STRIPE_KEY\nnamed:STRIPE_KEY');
+
+      expect(app).toMatchObject({ state: 'up', env: ['AUTH_SECRET'], named: [] });
+    });
+
+    it('never says a saved value in the output the app gave', async () => {
+      const app = await lacking({ OTHER_KEY: 'hunter2hunter2' }, 'up\nenv:AUTH_SECRET\noutput:AUTH_SECRET is required, saw hunter2hunter2');
+
+      expect(JSON.stringify(app)).not.toContain('hunter2hunter2');
+      expect(app?.output).toContain('AUTH_SECRET is required');
+    });
+  });
+
   it('is ready-no-app, not live, when the stage says the share is live but the app is not', async () => {
     const { deps, provider } = setup();
     await openSandbox(deps, input());
@@ -822,6 +847,22 @@ describe('the app a sandbox opens', () => {
     expect(text).not.toContain('host-sid1');
     expect((await store.byProject(PROJECT))!.shareSessionId).toBe('sid2');
     expect(closed).toEqual(['sid1']);
+  });
+
+  it('restarts the host with the values saved for the project since it started, on the machine that is already running', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(deps, { projectId: PROJECT });
+    deps.projectEnv = async () => ({ PUBLIC_SUPABASE_ANON_KEY: 'saved-after-start' });
+    provider.calls.length = 0;
+
+    await switchApp(deps, { projectId: PROJECT, projectName: 'shop', orgId: ORG, userId: 'ada', appDir: null });
+
+    const restart = provider.calls.filter((call) => call.op === 'run').at(-1);
+    expect(JSON.stringify(restart)).toContain('PUBLIC_SUPABASE_ANON_KEY');
+    expect(JSON.stringify(restart)).toContain('/vercel/.feega-app');
+    expect(provider.calls.some((call) => call.op === 'create')).toBe(false);
   });
 
   it('keeps the new session when closing the old one fails', async () => {

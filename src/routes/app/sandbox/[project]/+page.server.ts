@@ -28,5 +28,5 @@ export const load: PageServerLoad = async ({ params, url, locals: { safeGetSessi
 
   const role = await orgRoleOf(client as never, row.org_id, user.id);
 
-  return { project: row.id, name: row.name, member: role !== null && can(role, OrgAction.Edit) };
+  return { project: row.id, name: row.name, member: role !== null && can(role, OrgAction.Edit), canManage: role !== null && can(role, OrgAction.ManageSecrets) };
 };

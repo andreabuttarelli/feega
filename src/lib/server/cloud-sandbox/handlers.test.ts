@@ -458,6 +458,13 @@ describe('the app handler', () => {
     expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).toContain('unset FEEGA_APP');
   });
 
+  it('restarts the host on the app it already has when none is named, which is what new keys need', async () => {
+    const { provider } = await running();
+
+    expect((await appHandler(call, { project: PROJECT })).status).toBe(200);
+    expect(JSON.stringify(provider.calls.filter((one) => one.op === 'run'))).toContain('/vercel/.feega-app');
+  });
+
   it('refuses a folder that is not plain, with no provider call', async () => {
     const { provider } = await running();
 
