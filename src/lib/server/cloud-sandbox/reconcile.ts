@@ -14,7 +14,8 @@ export enum ReconcileAction {
   StopUnverified = 'stop_unverified',
   DeleteIdle = 'delete_idle',
   DeleteSnapshot = 'delete_snapshot',
-  RemoveLeftover = 'remove_leftover'
+  RemoveLeftover = 'remove_leftover',
+  KeepOld = 'keep_old'
 }
 
 export const ORPHAN_ACTIONS: ReadonlySet<ReconcileAction | AlertKind> = new Set([ReconcileAction.StopStray, ReconcileAction.StopOrphan, ReconcileAction.RemoveOrphan]);

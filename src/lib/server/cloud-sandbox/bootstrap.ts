@@ -464,6 +464,8 @@ export function appOf(output: string): AppStatus | null {
   return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
+export const holdsWorkProbe = (): string => `git -C ${APP_DIR} rev-parse --is-inside-work-tree`;
+
 export function changesProbe(): string {
   const pruned = findPrunes(APP_DIR);
 
@@ -562,6 +564,12 @@ export function wakeProbe(): string {
     `else echo ${Stage.Starting}; fi`
   ].join('\n');
 }
+
+export const REBUILD_MARK = '/vercel/.feega-rebuild-of';
+
+export const rebuildMarkProbe = (): string => `cat ${REBUILD_MARK} 2>/dev/null || true`;
+
+export const clearRebuildMark = (): string => `rm -f ${REBUILD_MARK}`;
 
 export const HOST_FILE_MISSING = 42;
 
