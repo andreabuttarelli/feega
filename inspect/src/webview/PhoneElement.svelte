@@ -20,6 +20,7 @@
   import PhoneRows from './PhoneRows.svelte';
   import FeegoMark from './FeegoMark.svelte';
   import { sourceText } from './page-bridge';
+  import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
   import { Detent, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, tilesOf } from './phone-element';
 
   type Props = {
@@ -27,6 +28,7 @@
     palette: Palette;
     editing: boolean;
     advanced: Snippet;
+    onfade?: () => void;
     images: string[];
     previews: Record<string, string>;
     onpreview: (row: Row, value: string) => void;
@@ -43,7 +45,7 @@
     onlift: (bottom: number) => void;
   };
 
-  let { pick, palette, editing, advanced, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift }: Props = $props();
+  let { pick, palette, editing, advanced, onfade = () => undefined, images, previews, onpreview, onchange, canUndo, canRedo, onundo, onredo, ontext, onask, onclose, ondone, onheight, onlift }: Props = $props();
 
   const ICONS: Record<Exclude<Tile, Tile.Colour>, Component> = {
     [Tile.Text]: TypeIcon,
@@ -55,7 +57,7 @@
   };
 
   const DONE_BAR_PX = 76;
-  const PEEK_END = ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'mouseup'] as const;
+  const PEEK_END = ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const;
 
   const rowOf = (name: string) => ROWS.find((row) => row.name === name)!;
   const kind = $derived(kindOf({ tag: pick.tag, ownText: pick.ownText, elements: pick.elements, display: pick.styles.display ?? '', inlineText: pick.inlineText }));
@@ -113,25 +115,70 @@
     };
   });
 
-  $effect(() => {
-    const end = () => {
-      peeking = false;
-      sheetEl?.querySelectorAll('[data-using]').forEach((el) => el.removeAttribute('data-using'));
-    };
-    PEEK_END.forEach((name) => window.addEventListener(name, end, true));
+  const CONTINUOUS = '.square, input[type="range"]';
+  let phase = Phase.Idle;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let held: HTMLElement | null = null;
+  let origin = { x: 0, y: 0 };
+  let startValue = '';
 
-    return () => PEEK_END.forEach((name) => window.removeEventListener(name, end, true));
-  });
+  const fade = () => {
+    phase = stepHold(phase, { press: Press.Timer });
+    if (phase !== Phase.Faded || !held) {
+      return;
+    }
+    held.setAttribute('data-using', '');
+    peeking = true;
+    onfade();
+  };
 
-  const USING = '.square, input[type="range"], .chips, .num';
-  const usingOf = (e: Event) => {
-    const touched = (e.target as HTMLElement).closest(USING);
+  const pressDown = (e: PointerEvent) => {
+    const touched = (e.target as HTMLElement).closest<HTMLElement>(CONTINUOUS);
     if (!touched) {
       return;
     }
-    touched.setAttribute('data-using', '');
-    peeking = true;
+    held = touched;
+    origin = { x: e.clientX, y: e.clientY };
+    startValue = (touched as HTMLInputElement).value;
+    phase = stepHold(Phase.Idle, { press: Press.Down });
+    clearTimeout(timer);
+    timer = setTimeout(fade, HOLD_MS);
   };
+
+  const keepValue = () => {
+    if (held instanceof HTMLInputElement && held.value !== startValue) {
+      held.value = startValue;
+      held.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  };
+
+  const pressMove = (e: PointerEvent) => {
+    phase = stepHold(phase, { press: Press.Move, dx: e.clientX - origin.x, dy: e.clientY - origin.y });
+    if (phase !== Phase.Scrolling) {
+      return;
+    }
+    clearTimeout(timer);
+    keepValue();
+  };
+
+  const pressEnd = () => {
+    clearTimeout(timer);
+    phase === Phase.Scrolling && keepValue();
+    phase = stepHold(phase, { press: Press.Up });
+    peeking = false;
+    sheetEl?.querySelectorAll('[data-using]').forEach((el) => el.removeAttribute('data-using'));
+  };
+
+  $effect(() => {
+    window.addEventListener('pointermove', pressMove, true);
+    PEEK_END.forEach((name) => window.addEventListener(name, pressEnd, true));
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', pressMove, true);
+      PEEK_END.forEach((name) => window.removeEventListener(name, pressEnd, true));
+    };
+  });
 
   const grab = (e: PointerEvent) => {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -196,7 +243,7 @@
       <button type="button" class="history" aria-label="Redo" data-testid="phone-redo" disabled={!canRedo} onpointerdown={(e) => e.stopPropagation()} onclick={onredo}><Redo2 size={20} /></button>
     </div>
 
-    <div class="body" role="presentation" onpointerdown={usingOf} ontouchstart={usingOf}>
+    <div class="body" role="presentation" onpointerdown={pressDown}>
       <div class="title-row">
         {#if open}
           <button type="button" class="back" aria-label="Back" data-testid="phone-back" onclick={() => (open = null)}><ChevronLeft size={20} /><span>{TILE_LABEL[open]}</span></button>
@@ -253,6 +300,8 @@
 
 <style>
   .sheet {
+    --fade: 180ms;
+    transition: background-color var(--fade), border-color var(--fade), box-shadow var(--fade);
     position: fixed;
     right: 0;
     bottom: 0;
@@ -284,6 +333,11 @@
     animation: none;
   }
 
+  .sheet :global(.head),
+  .sheet :global(.body *) {
+    transition: opacity var(--fade);
+  }
+
   .sheet.peeking {
     border-color: transparent;
     background: transparent;
@@ -292,7 +346,8 @@
 
   .sheet.peeking :global(.head),
   .sheet.peeking :global(.body *:not([data-using]):not(:has([data-using])):not([data-using] *)) {
-    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
   }
 
   .sheet.peeking :global([data-using]) {
