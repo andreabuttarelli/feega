@@ -153,7 +153,6 @@
       "copy": "Copy",
       "copied": "Copied"
     },
-
     "settings": {
       "save": "Save",
       "profile": {
@@ -426,34 +425,7 @@
       "watch": "Watch the tour"
     },
     "env": {
-      "title": "Environment variables",
-      "lead": "Set once per project. Encrypted and write-only: nobody can read a value back, only replace it. Only the project's sandbox dev server receives them.",
-      "viewOnly": "Only owners and admins can change this project's environment variables.",
-      "empty": "No variables yet. Add one below or paste a .env block.",
-      "name": "Name",
-      "value": "Value",
-      "add": "Add",
-      "save": "Save",
-      "cancel": "Cancel",
-      "replace": "Replace",
-      "newValue": "New value",
-      "delete": "Delete",
-      "importTitle": "Paste a .env block",
-      "import": "Import",
-      "restartToApply": "The sandbox is running. Restart it to apply the changes.",
-      "restart": "Restart sandbox",
-      "nextStart": "Changes apply the next time the sandbox starts.",
-      "errors": {
-        "generic": "Could not save. Try again.",
-        "bad_name": "{key} is not a valid name. Use capital letters, digits and underscores, not starting with a digit.",
-        "reserved": "{key} is reserved by Feega.",
-        "too_long": "The value of {key} is too long.",
-        "bad_value": "The value of {key} has a character that is not allowed.",
-        "duplicate": "{key} appears twice.",
-        "too_many": "Too many variables for one project.",
-        "shape": "Could not read the variables.",
-        "view_only": "You can view this project but not change it."
-      }
+      "title": "Environment variables"
     },
     "links": {
       "title": "Links",
@@ -471,8 +443,15 @@
       "expired": "Expired",
       "unavailable": "Unavailable",
       "by": "by {name}",
-      "role": { "host": "Host", "editor": "Editor", "viewer": "Viewer" },
-      "visibility": { "link": "Anyone with the link", "org": "Collaborators" }
+      "role": {
+        "host": "Host",
+        "editor": "Editor",
+        "viewer": "Viewer"
+      },
+      "visibility": {
+        "link": "Anyone with the link",
+        "org": "Collaborators"
+      }
     },
     "machines": {
       "title": "Advanced: computers",
@@ -501,7 +480,10 @@
       "neverSeen": "Never seen",
       "people": "People",
       "noPeople": "Nobody is using it.",
-      "role": { "viewer": "Viewer", "editor": "Editor" },
+      "role": {
+        "viewer": "Viewer",
+        "editor": "Editor"
+      },
       "rename": "Rename",
       "save": "Save",
       "nameLabel": "Machine name",
