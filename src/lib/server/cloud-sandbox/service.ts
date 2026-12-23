@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, HOST_TARBALL, Stage, appHintOf, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -16,8 +16,9 @@ import { LeaseMove, leaseOf, warningIn } from './lease';
 import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
-import { memorySaved, type SavedStore, type SavedWork } from './autosave';
-import { sentenceOf } from './clash';
+import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
+import { sentenceOf, type Clash } from './clash';
+import { UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
 import { settleWatcher } from './settle-watcher';
 import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
@@ -217,6 +218,8 @@ const fetchShaOf = ({ resumeSha, sha }: Starting): string | null => resumeSha ??
 
 const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string, alsoSha: input.restore?.oldSha ?? null } : null);
 
+const archiveOf = async (deps: Deps, input: OpenInput, sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
+
 async function bootstrap(deps: Deps, name: string, share: SharedSession, input: Starting): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
@@ -225,9 +228,8 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
     await deps.provider.write(name, HOST_TARBALL, deps.host.bytes);
   }
 
-  const archiveOf = async (sha: string) => (deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha }) } : null);
-  const archive = await archiveOf(fetchShaOf(input) as string);
-  const restore = input.restore ? { link: input.restore.link, kind: input.restore.kind, old: input.restore.oldSha ? { sha: input.restore.oldSha, archive: await archiveOf(input.restore.oldSha) } : null } : null;
+  const archive = await archiveOf(deps, input, fetchShaOf(input) as string);
+  const restore = input.restore ? { link: input.restore.link, kind: input.restore.kind, old: input.restore.oldSha ? { sha: input.restore.oldSha, archive: await archiveOf(deps, input, input.restore.oldSha) } : null } : null;
 
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive, restore })], env, detached: true });
   await watchSettling(deps, name, env);
@@ -303,7 +305,10 @@ const RESUME_WAIT_MS = 1000;
 
 async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise<boolean> {
   const sameKind = row.provider === (deps.kind ?? ProviderKind.Vercel);
-  if (row.state !== SandboxState.Stopped || !sameKind || !KEEPS_DISK[row.provider] || !row.baseSha || row.baseSha !== input.sha) {
+  if (row.state !== SandboxState.Stopped || !sameKind || !KEEPS_DISK[row.provider] || !row.baseSha || !input.sha) {
+    return false;
+  }
+  if (row.baseSha !== input.sha && carryOnEnabled(deps.env)) {
     return false;
   }
 
@@ -319,6 +324,32 @@ async function runningAgain(deps: Deps, name: string): Promise<boolean> {
   }
 
   return false;
+}
+
+async function updateDisk(deps: Deps, name: string, row: SandboxRow, input: OpenInput): Promise<UpdateReport | null> {
+  const [from, to] = [row.baseSha as string, input.sha as string];
+
+  try {
+    const script = updateScript({ fetchOld: fetchLine(input.project.repo, from, await archiveOf(deps, input, from), UPDATE_OLD_ARCHIVE), fetchNew: fetchLine(input.project.repo, to, await archiveOf(deps, input, to), UPDATE_NEW_ARCHIVE) });
+    const done = await deps.provider.run(name, { cmd: 'bash', args: ['-c', script] });
+
+    return done.exitCode === 0 ? (reportOf(done.stdout) ?? EMPTY_REPORT) : null;
+  } catch {
+    return null;
+  }
+}
+
+const EMPTY_REPORT: UpdateReport = { clashes: [], installDirs: [], written: [], removed: [] };
+
+async function noteUpdate(deps: Deps, input: OpenInput, clashes: Clash[], movedTo: string | null): Promise<void> {
+  if (!deps.saved || (clashes.length === 0 && movedTo === null)) {
+    return;
+  }
+
+  const saved = (await deps.saved.get(input.project.id)) ?? emptySaved(input.orgId, movedTo ?? (input.sha as string), deps.nowMs());
+  const rebased = movedTo === null ? saved.autosave : { ...saved.autosave, savedTree: null, seenTree: null };
+
+  await deps.saved.put(input.project.id, { ...saved, baseSha: movedTo ?? saved.baseSha, autosave: rebased, clashes: [...(saved.clashes ?? []), ...clashes] });
 }
 
 async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: OpenInput): Promise<boolean> {
@@ -341,14 +372,19 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
     return false;
   }
 
+  const behind = row.baseSha !== input.sha;
+  const update = behind ? await updateDisk(deps, name, row, input) : EMPTY_REPORT;
+  await noteUpdate(deps, input, update ? update.clashes : [behindClash()], behind && update ? (input.sha as string) : null);
+
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, input);
   const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
-  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null });
+  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null, ...(behind && update && { baseSha: input.sha }) });
   await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
   await deliverCredential(deps, moved ?? claimed);
   const env = await envOf(deps, share, hostedOf(input));
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null, appHintOf(input.project.name))], env, detached: true });
+  const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
   await watchSettling(deps, name, env);
 
   return true;
