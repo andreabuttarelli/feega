@@ -1,10 +1,13 @@
 <script lang="ts">
+  import type { Kind } from '@feega/live-edit/import-kinds';
   import type { ConnectAction } from '../host/ai/transcript';
   import type { SetupAsk } from '../host/welcome-host';
   import { FIRST_QUESTION, GOALS, Goal, Phase, Stage, firstTry, foundLine, goalsFor, helloOf, madeLines, stepsFor, surpriseFor, unfinishedLine, type Facts, type StepId, type Welcome } from '../welcome/welcome';
   import { planLine, setupRefusal } from '../welcome/setup-guard';
   import ConnectCard from './ConnectCard.svelte';
+  import { BUILD_WITH_THEM, Lead, ORIGINS, ORIGIN_QUESTION, Origin, Resume, arrivedLine } from '../welcome/origin';
   import WelcomeChoices from './WelcomeChoices.svelte';
+  import WelcomeOrigins from './WelcomeOrigins.svelte';
   import { Cta, LINKS, cardOf } from './connect-card';
   import { connectors, openConnectors } from './connectors.svelte';
   import { SIGNIN_OFFER, SKIP_LABEL } from './signin-providers';
@@ -26,11 +29,13 @@
     onconnect: (app: ConnectAction) => void;
     onagent: () => void;
     onsignin: () => void;
+    onfigma: () => void;
+    arrived: Kind[] | null;
   };
 
   const LOOKING = "I'm looking at your project.";
 
-  let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, asks, onask, onconnect, onagent, onsignin }: Props = $props();
+  let { welcome, name, facts, agent, signedIn, working, onstart, onlater, onfinish, onclose, ontry, asks, onask, onconnect, onagent, onsignin, onfigma, arrived }: Props = $props();
 
   let stage = $state(Stage.Goals);
   let picked = $state<Goal[]>([]);
@@ -38,6 +43,8 @@
   let refused = $state<StepId[]>([]);
   let watched = $state(false);
   let signInOffered = $state(true);
+  let asked = $state(false);
+  let resume = $state<Resume>(Resume.Continue);
 
   const refusal = $derived(agent ? setupRefusal(agent.id, agent.label) : null);
   const lines = $derived(madeLines(welcome.made));
@@ -71,7 +78,25 @@
     refused = refused.includes(id) ? without(refused, id) : [...refused, id];
   }
 
-  function proceed() {
+  function askOrigin(then: Resume) {
+    if (!welcome.askOrigin || asked) {
+      RESUMES[then]();
+      return;
+    }
+    resume = then;
+    stage = Stage.Origin;
+  }
+
+  function answer(origin: Origin) {
+    asked = true;
+    LEADS[ORIGINS[origin].lead]();
+  }
+
+  const LEADS: Record<Lead, () => void> = { [Lead.Import]: () => onfigma(), [Lead.Go]: () => RESUMES[resume]() };
+
+  const RESUMES: Record<Resume, () => void> = { [Resume.Continue]: proceedNow, [Resume.Surprise]: surpriseNow };
+
+  function proceedNow() {
     if (steps.length > 0) {
       stage = Stage.Consent;
       return;
@@ -79,7 +104,7 @@
     start();
   }
 
-  function surprise() {
+  function surpriseNow() {
     if (!facts) {
       return;
     }
@@ -117,15 +142,29 @@
       <p>{helloOf(name)}</p>
       <p data-testid="welcome-found">{facts ? foundLine(facts) : LOOKING}</p>
       <p class="question">{FIRST_QUESTION}</p>
-      <WelcomeChoices {goals} {picked} onsurprise={surprise} ontoggle={toggle} />
+      <WelcomeChoices {goals} {picked} onsurprise={() => askOrigin(Resume.Surprise)} ontoggle={toggle} />
       {#if picked.includes(Goal.View)}
         <input class="wish" type="text" placeholder="What should it show?" aria-label="What should it show?" data-testid="welcome-wish" bind:value={wish} />
       {/if}
       <div class="choices">
         <p class="hint">Pick one or more, or write to me below.</p>
         <button type="button" data-testid="welcome-skip" onclick={skip}>Not now</button>
-        <button type="button" class="allow" data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={proceed}>Continue</button>
+        <button type="button" class="allow" data-testid="welcome-next" disabled={picked.length === 0 || wishMissing} onclick={() => askOrigin(Resume.Continue)}>Continue</button>
       </div>
+    {:else if stage === Stage.Origin}
+      {#if arrived === null}
+        <p class="question" data-testid="welcome-origin-question">{ORIGIN_QUESTION}</p>
+        <WelcomeOrigins onpick={answer} />
+        <div class="choices">
+          <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Skip</button>
+        </div>
+      {:else}
+        <p data-testid="welcome-arrived">{arrivedLine(arrived)}</p>
+        <div class="choices">
+          <button type="button" data-testid="welcome-origin-skip" onclick={() => answer(Origin.Code)}>Not now</button>
+          <button type="button" class="allow" data-testid="welcome-build" onclick={RESUMES[resume]}>{BUILD_WITH_THEM}</button>
+        </div>
+      {/if}
     {:else}
       <p class="question">Shall I set it up?</p>
       <ul class="steps">
