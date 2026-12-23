@@ -13,8 +13,8 @@ export type KeysAlert = { kind: Alert; names: string[]; stopping: string[]; titl
 const MISSING_WORDS = /undefined|not configured|not set|missing|required|non configurata|non impostata|mancante/i;
 const VARIABLE = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g;
 const TEAM_MESSAGE = "The team needs to add this site's keys.";
-const TITLE = 'This site needs its keys';
-const LEAD = "They're in a file called .env. Drop it here and Feega does the rest.";
+const TITLE = 'this site needs its keys';
+const LEAD = 'They live in a file called .env, next to your code.';
 
 const namesIn = (text: string): string[] => (MISSING_WORDS.test(text) ? [...new Set(text.match(VARIABLE) ?? [])] : []);
 

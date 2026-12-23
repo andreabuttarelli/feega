@@ -71,6 +71,8 @@ const STATE_OF: Record<string, RunState> = {
 
 const STOPPABLE: ReadonlySet<string> = new Set(['running', 'starting']);
 
+const STARTABLE: ReadonlySet<string> = new Set(['stopped', 'sleeping']);
+
 const START_EVENTS: ReadonlySet<string> = new Set(['instance.started', 'instance.woke']);
 
 const ENDED: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Failed]);
@@ -252,6 +254,18 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       }
 
       await call(Plane.Api, 'POST', `/instances/${box.id}/stop`);
+    },
+
+    async start(name) {
+      const box = await find(name);
+      if (!box) {
+        throw new NotRunning(name, RunState.Missing);
+      }
+      if (STARTABLE.has(box.status)) {
+        await call(Plane.Api, 'POST', `/instances/${box.id}/start`);
+      }
+
+      return { ...viewOf(await find(name) ?? box), name };
     },
 
     async remove(name) {

@@ -1,7 +1,8 @@
 import { APP_DIR } from './bootstrap';
 import { collectChanges, type Run } from './collect';
+import type { Clash } from './clash';
 import type { GithubSave } from './github-write';
-import { AUTOSAVE_REF_PREFIX, GithubRefused, type Entry } from './save-out';
+import { AUTOSAVE_REF_PREFIX, GithubRefused, type Change, type Entry } from './save-out';
 import { pathspecExcludes } from './project-paths';
 import { holdBack, type Held } from './secrets';
 
@@ -38,6 +39,7 @@ export type SavedWork = {
   ref: string;
   lastSha: string | null;
   held: Held[];
+  clashes?: Clash[];
   lastError: string | null;
   visible?: { branch: string; sha: string; pullUrl: string | null } | null;
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
@@ -96,6 +98,8 @@ export function memorySaved(): SavedStore {
   return { get: async (id) => held.get(id) ?? null, put: async (id, value) => void held.set(id, value), list: async () => [] };
 }
 
+const stillClashing = (previous: SavedWork | null, sent: Change[]): Clash[] => (previous?.clashes ?? []).filter((clash) => clash.copy !== null && sent.some((change) => change.path === clash.copy));
+
 async function write(ctx: TickContext, state: Autosave, tree: string, previous: SavedWork | null): Promise<SavedWork> {
   const { gh, project, run, nowMs } = ctx;
   const ref = previous?.ref || `${AUTOSAVE_REF_PREFIX}${slugOf(project.name)}-${project.id.slice(0, 8)}`;
@@ -110,7 +114,7 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
 }
 
 export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
@@ -126,7 +130,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs);
     const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: state, ref: '', lastSha: null, held: [], lastError: null };
     if (verdict !== Verdict.Save) {
-      await store.put(project.id, { ...base, autosave: state });
+      await store.put(project.id, { ...base, baseSha: project.baseSha, autosave: state });
 
       return verdict;
     }

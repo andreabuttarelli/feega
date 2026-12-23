@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Kind, hintOf, keysToSave, kindOf, pastedKeys } from './keys';
+import { Kind, hintOf, keysToSave, kindOf, pastedKeys, plainName } from './keys';
 
 const jwt = (claims: object) => `${btoa('{"alg":"HS256"}')}.${btoa(JSON.stringify(claims))}.sig`.replace(/=/g, '');
 
@@ -93,5 +93,28 @@ describe('what gets saved', () => {
     const pasted = pastedKeys('PUBLIC_A=pasted', ['PUBLIC_A']);
 
     expect(keysToSave({ PUBLIC_A: 'typed' }, pasted)).toEqual([{ key: 'PUBLIC_A', value: 'typed' }]);
+  });
+});
+
+describe('plain names', () => {
+  it.each([
+    ['PUBLIC_SUPABASE_URL', 'Supabase address'],
+    ['NEXT_PUBLIC_SUPABASE_URL', 'Supabase address'],
+    ['PUBLIC_SUPABASE_ANON_KEY', 'Supabase public key'],
+    ['SUPABASE_SERVICE_ROLE_KEY', 'Supabase admin key'],
+    ['STRIPE_SECRET_KEY', 'Stripe secret key'],
+    ['STRIPE_WEBHOOK_SECRET', 'Stripe webhook secret'],
+    ['DATABASE_URL', 'Database address']
+  ])('names the well known %s', (name, plain) => {
+    expect(plainName(name)).toBe(plain);
+  });
+
+  it.each([
+    ['REDDIT_FEED_TOKEN', 'Reddit feed token'],
+    ['MAILGUN_API_KEY', 'Mailgun API key'],
+    ['SENTRY_DSN_URL', 'Sentry DSN URL'],
+    ['x', 'X']
+  ])('turns the unknown %s into words', (name, plain) => {
+    expect(plainName(name)).toBe(plain);
   });
 });

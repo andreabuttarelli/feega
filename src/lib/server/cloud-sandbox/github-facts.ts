@@ -4,10 +4,10 @@ export type GithubFacts = { sha: string | null; githubToken: string };
 
 const DEFAULT_REF = 'HEAD';
 
-export async function githubFactsOf(hub: Github | null, repo: string): Promise<GithubFacts | null> {
+export async function githubFactsOf(hub: Github | null, repo: string, branch: string | null = null): Promise<GithubFacts | null> {
   if (!hub) {
     return null;
   }
 
-  return { sha: await hub.headOf(repo, DEFAULT_REF).catch(() => null), githubToken: await hub.token() };
+  return { sha: await hub.headOf(repo, branch ?? DEFAULT_REF).catch(() => null), githubToken: await hub.token() };
 }
