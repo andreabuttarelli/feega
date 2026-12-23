@@ -854,6 +854,19 @@
   color: var(--sx-ink-2);
 }
 
+.np-failed {
+  display: grid;
+  gap: 18px;
+  justify-items: center;
+  max-width: 460px;
+  text-align: center;
+}
+
+.np-failed-actions {
+  display: flex;
+  gap: 10px;
+}
+
 .np-details {
   min-width: 360px;
   font-size: 14px;
@@ -1483,4 +1496,217 @@
 .s-clean > .s-app,
 .s-clean > .s-shop {
   gap: calc(40 * var(--px));
+}
+
+.np-sample {
+  --sc: 1;
+  --dn: 1;
+}
+
+.np-sample.dn-compact {
+  --dn: 0.7;
+}
+
+.np-sample.dn-roomy {
+  --dn: 1.35;
+}
+
+.np-sample.sc-small {
+  --sc: 0.8;
+}
+
+.np-sample.sc-large {
+  --sc: 1.25;
+}
+
+.np-sample .s-headline {
+  font-size: calc(var(--hl) * var(--px) * var(--sc));
+}
+
+.np-sample .s-top .s-headline {
+  font-size: calc(24 * var(--px) * var(--sc));
+}
+
+.np-sample > .s-page,
+.np-sample > .s-app,
+.np-sample > .s-shop {
+  gap: calc(36 * var(--px) * var(--dn));
+}
+
+.np-sample .s-main {
+  gap: calc(16 * var(--px) * var(--dn));
+}
+
+.np-sample .s-card,
+.np-sample .s-task,
+.np-sample .s-stat {
+  padding: calc(16 * var(--px) * var(--dn)) calc(18 * var(--px) * var(--dn));
+}
+
+.c-first .s-top {
+  order: -2;
+}
+
+.c-first .s-table {
+  order: -1;
+}
+
+.c-second.shape-dashboard .s-dash {
+  flex-direction: column;
+}
+
+.c-second.shape-dashboard .s-side {
+  width: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: calc(18 * var(--px));
+  padding: calc(14 * var(--px)) calc(24 * var(--px));
+  border-right: 0;
+  border-bottom: 1px solid var(--s-line);
+}
+
+.c-second.shape-dashboard .s-side .s-brand {
+  margin: 0 auto 0 0;
+}
+
+.c-second.shape-dashboard .s-table,
+.c-second.shape-dashboard .s-stat:nth-child(n + 2) {
+  display: none;
+}
+
+.c-second.shape-dashboard .s-stats {
+  grid-template-columns: 1fr;
+}
+
+.c-second.shape-dashboard .s-stat-value {
+  font-size: calc(54 * var(--px) * var(--sc));
+}
+
+.c-second.shape-dashboard .s-bars {
+  height: calc(150 * var(--px));
+}
+
+.c-third.shape-dashboard .s-side {
+  display: none;
+}
+
+.c-third.shape-dashboard .s-main {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto auto 1fr;
+}
+
+.c-third.shape-dashboard .s-top,
+.c-third.shape-dashboard .s-stats {
+  grid-column: 1 / -1;
+}
+
+.c-third.shape-dashboard .s-stat:first-child {
+  background: var(--s-accent);
+  color: var(--s-on-accent);
+}
+
+.c-third.shape-dashboard .s-stat:first-child .s-stat-line {
+  color: inherit;
+  opacity: 0.75;
+}
+
+.d-phone.c-third.shape-dashboard .s-main {
+  grid-template-columns: 1fr;
+}
+
+.c-second .s-hero {
+  align-items: center;
+  text-align: center;
+  padding: calc(28 * var(--px)) 0;
+}
+
+.c-second .s-headline,
+.c-second .s-lede {
+  margin-inline: auto;
+}
+
+.c-second.shape-page .s-nav {
+  justify-content: center;
+}
+
+.c-second.shape-page .s-links {
+  display: none;
+}
+
+.c-second.shape-page .s-section {
+  align-items: center;
+  text-align: center;
+}
+
+.np-sample.c-third > .s-page,
+.np-sample.c-third > .s-shop {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  align-items: center;
+  column-gap: calc(40 * var(--px));
+}
+
+.c-third > .s-page > .s-nav,
+.c-third > .s-shop > .s-nav {
+  grid-column: 1 / -1;
+}
+
+.c-third > .s-page .s-hero {
+  grid-column: 1;
+}
+
+.c-third > .s-page .s-section {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.c-third.shape-page .s-items {
+  grid-template-columns: 1fr;
+}
+
+.c-third > .s-shop .s-hero {
+  grid-column: 1;
+  grid-row: 2 / span 2;
+}
+
+.c-third > .s-shop .s-sec-title,
+.c-third > .s-shop .s-products {
+  grid-column: 2;
+}
+
+.c-third > .s-shop .s-products {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.np-sample.d-phone.c-third > .s-page,
+.np-sample.d-phone.c-third > .s-shop {
+  display: flex;
+}
+
+.c-second.shape-app .s-tasks {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.d-phone.c-second.shape-app .s-tasks {
+  grid-template-columns: 1fr;
+}
+
+.c-third.shape-app .s-task:first-child {
+  padding: calc(34 * var(--px)) calc(24 * var(--px));
+  background: var(--s-accent);
+  color: var(--s-on-accent);
+}
+
+.c-third.shape-app .s-task:first-child .s-card-title {
+  font-size: calc(24 * var(--px));
+}
+
+.c-third.shape-app .s-task:first-child .s-card-line {
+  color: inherit;
+  opacity: 0.75;
+}
+
+.c-second.shape-shop .s-shot {
+  aspect-ratio: 1;
 }

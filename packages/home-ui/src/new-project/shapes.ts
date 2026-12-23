@@ -8,6 +8,8 @@ const SHAPE_OF: Record<RequestKind, SampleShape> = {
   [RequestKind.Shop]: SampleShape.Shop
 };
 
+export const shapeOf = (kind: RequestKind) => SHAPE_OF[kind];
+
 export const BAKERY_DASH: DashData = {
   bars: [38, 56, 44, 72, 60, 88, 70],
   head: ['Order', 'Customer', 'Total'],

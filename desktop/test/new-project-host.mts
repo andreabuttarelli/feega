@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import { _electron, type ElectronApplication, type Page } from 'playwright';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -20,9 +21,12 @@ const REQUEST = 'a dashboard to follow the orders of my bakery';
 const LOOK_WAIT_MS = 90_000;
 const INSTALL_WAIT_MS = 300_000;
 const EDITOR_WAIT_MS = 120_000;
+const FRAMES_WAIT_MS = 60_000;
 const POLL_MS = 300;
 const ADAPTER_FOLDER = '@agentclientprotocol__claude-agent-acp@0.119.0+0.3.354';
 const ADAPTER_PACKAGE = '@agentclientprotocol/claude-agent-acp';
+const SAMPLE_BACKGROUNDS = ['rgb(255, 255, 255)', 'rgb(246, 241, 231)', 'rgb(12, 13, 18)'];
+const SAMPLE_FONTS = ['Geist', 'Fraunces', 'Syne'];
 const PAPER_PAGE = 'rgb(246, 241, 231)';
 
 mkdirSync(SHOTS, { recursive: true });
@@ -64,9 +68,26 @@ const until = async (what: string, check: () => Promise<boolean> | boolean, ms: 
   throw new Error(`timed out waiting for ${what}`);
 };
 
+const DESKTOP_BACKDROP = '#d9d9dc';
+const SAMPLE_SIDE = 240;
+const CHANNEL_STEP = 24;
+const MIN_DIFFERENT_SHARE = 0.12;
+
 const shot = async (page: Page, name: string) => {
-  await page.screenshot({ path: join(SHOTS, `${CASE}-${name}.png`) });
+  const raw = await page.screenshot();
+  await sharp(raw).flatten({ background: DESKTOP_BACKDROP }).toFile(join(SHOTS, `${CASE}-${name}.png`));
   console.log('shot', name);
+};
+
+const pixelsOf = async (png: Buffer) => sharp(png).flatten({ background: DESKTOP_BACKDROP }).resize(SAMPLE_SIDE, SAMPLE_SIDE, { fit: 'fill' }).raw().toBuffer();
+
+const differentShare = (a: Buffer, b: Buffer) => {
+  let different = 0;
+  for (let at = 0; at < a.length; at += 3) {
+    different += [0, 1, 2].some((channel) => Math.abs(a[at + channel] - b[at + channel]) > CHANNEL_STEP) ? 1 : 0;
+  }
+
+  return different / (a.length / 3);
 };
 
 const app: ElectronApplication = await _electron.launch({
@@ -171,6 +192,9 @@ const run: Record<string, () => Promise<void>> = {
     await shot(shell, '01-installing');
     await until('the failed project removed', () => projectDir() === null, INSTALL_WAIT_MS);
     assert.equal(app.context().pages().some((page) => /^http:\/\/127\.0\.0\.1/.test(page.url())), false);
+    await shell.getByText(/could not make bakery/i).waitFor();
+    await shell.getByRole('button', { name: 'Try again' }).waitFor();
+    await shell.getByRole('button', { name: 'Change the name or folder' }).waitFor();
     await shot(shell, '01-install-failed');
   },
 
@@ -180,6 +204,20 @@ const run: Record<string, () => Promise<void>> = {
     await shot(shell, '01-three-agents-working');
     await until('three looks', async () => (await columnsReady()) === 3, LOOK_WAIT_MS);
     await shot(shell, '02-three-looks');
+    const looksSeen = await shell.locator('.np-col .np-sample').evaluateAll((nodes) =>
+      nodes.map((node) => ({ background: getComputedStyle(node).backgroundColor, font: getComputedStyle(node.querySelector('.s-headline')!).fontFamily }))
+    );
+    console.log('samples', JSON.stringify(looksSeen));
+    assert.deepEqual(looksSeen.map((seen) => seen.background), SAMPLE_BACKGROUNDS);
+    assert.deepEqual(looksSeen.map((seen) => seen.font.split(',')[0].replace(/['"]/g, '')), SAMPLE_FONTS);
+    const samples = shell.locator('.np-col .np-sample');
+    const pictures = await Promise.all([0, 1, 2].map(async (at) => pixelsOf(await samples.nth(at).screenshot())));
+    const shares = [differentShare(pictures[0], pictures[1]), differentShare(pictures[0], pictures[2]), differentShare(pictures[1], pictures[2])];
+    console.log('different share', JSON.stringify(shares));
+    shares.forEach((share) => assert.ok(share >= MIN_DIFFERENT_SHARE, `two samples look alike: ${share}`));
+    const composed = await samples.evaluateAll((nodes) => nodes.map((node) => [...node.classList].find((name) => name.startsWith('c-'))));
+    assert.equal(new Set(composed).size, 3);
+    assert.doesNotMatch(await shell.locator('.np-cols, .np-col').first().evaluate((node) => node.parentElement!.innerText), /Alpha|Beta|Gamma/);
     await shell.locator('.np-col').nth(1).click();
     await shell.locator('.np-desktop').waitFor();
     await shot(shell, '03-one-look-open');
@@ -193,6 +231,7 @@ const run: Record<string, () => Promise<void>> = {
       return dir !== null && existsSync(join(dir, 'node_modules', '.package-lock.json'));
     }, INSTALL_WAIT_MS);
     const dir = projectDir()!;
+    assert.equal(basename(dir), 'bakery');
     const sheet = readFileSync(join(dir, 'src/index.css'), 'utf8');
     assert.match(sheet, /--primary: #b4441f;/);
     assert.match(sheet, /--font-display: 'Fraunces', serif;/);
@@ -208,12 +247,30 @@ const run: Record<string, () => Promise<void>> = {
     const page = editor!;
     await shot(shell, '05-tab-open');
     await until('the first page written by the agent', () => readFileSync(join(dir, 'src/App.tsx'), 'utf8').includes('np-headline'), EDITOR_WAIT_MS);
-    await sleep(4000);
-    await page.screenshot({ path: join(SHOTS, `${CASE}-06-editor.png`) });
-    console.log('frames', await page.locator('[data-testid=canvas-frame]').count());
-    console.log('thread', (await page.locator('[data-testid=ai-thread]').innerText().catch(() => 'no thread')).slice(0, 400));
-    assert.equal(existsSync(join(dir, '.feega', 'first-request.json')), false);
     const frames = page.locator('[data-testid=canvas-frame] iframe');
+    await until('both frames showing the finished page', async () => {
+      const count = await frames.count();
+      const shown = await Promise.all([...Array(count).keys()].map((at) => frames.nth(at).contentFrame().locator('[data-testid=np-headline]').count().catch(() => 0)));
+
+      return count === 2 && shown.every((found) => found > 0);
+    }, FRAMES_WAIT_MS).catch(async (error) => {
+      await shot(page, '06-frames-stuck');
+      throw error;
+    });
+    await sleep(1500);
+    await shot(page, '06-editor');
+    await page.locator('[data-testid=agent-dot]').first().click();
+    await until('the chat shows the request and next step', async () => /Next:/.test(await page.locator('[data-testid=chat-windows]').innerText()), EDITOR_WAIT_MS).catch(async (error) => {
+      await shot(page, '06-chat-stuck');
+      throw error;
+    });
+    const thread = await page.locator('[data-testid=chat-windows]').innerText();
+    console.log('thread', thread.slice(0, 500));
+    assert.match(thread, /dashboard to follow the orders of my bakery/);
+    assert.match(thread, /Next:/);
+    const everything = await page.locator('body').innerText();
+    assert.doesNotMatch(everything, /I'm Feego|What do you want to do first/);
+    assert.equal(existsSync(join(dir, '.feega', 'first-request.json')), false);
     const colour = await frames.first().contentFrame().locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
     assert.equal(colour, PAPER_PAGE);
     assert.equal(await page.locator('[data-testid=canvas-frame]').count(), 2);
@@ -221,7 +278,7 @@ const run: Record<string, () => Promise<void>> = {
     console.log('undo buttons', await page.locator('button[title^="Undo"], button[aria-label="Undo"]').count());
     await undo.click();
     await until('the page undone', () => !readFileSync(join(dir, 'src/App.tsx'), 'utf8').includes('np-headline'), EDITOR_WAIT_MS);
-    await page.screenshot({ path: join(SHOTS, `${CASE}-07-undone.png`) });
+    await shot(page, '07-undone');
   }
 };
 

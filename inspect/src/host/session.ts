@@ -242,7 +242,7 @@ import { CAUTION, PRESETS, Policy, policyOf } from './ai/permission-policy';
 import { governanceReader, rulesFor } from './governance/config';
 import { storedSpend } from './governance/spend-store';
 import { openAcpAgent } from './ai/acp-session';
-import { designPrefsFor, readFirstRequest, takeFirstRequest } from './first-request';
+import { FIRST_REQUEST_FILE, designPrefsFor, readFirstRequest, takeFirstRequest } from './first-request';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
 import { agentTools } from './ai/agent-tools';
@@ -1672,7 +1672,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function agentFixes(agent: AcpId) {
     return agentHandedOff(agent, await gitChanges.fixPrompt());
   }
-  async function agentHandedOff(agent: AcpId, prompt: string | null) {
+  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string) {
     if (!prompt) {
       return;
     }
@@ -1680,16 +1680,22 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     aiStats?.started(agent);
     await ai.start(agent);
     aiStats?.sent();
-    await ai.send(prompt, null, []);
+    await ai.send(prompt, null, [], undefined, undefined, [], brief);
   }
 
-  const newProjectPrefs = readFirstRequest(root) ? designPrefsFor(platform.stored<Prefs>(Stored.Prefs) ?? undefined) : null;
+  const startedFromRequest = readFirstRequest(root) !== null;
+  const newProjectPrefs = startedFromRequest ? designPrefsFor(platform.stored<Prefs>(Stored.Prefs) ?? undefined) : null;
   newProjectPrefs && void platform.store(Stored.Prefs, newProjectPrefs);
 
   async function firstRequestHandedOff() {
     const first = takeFirstRequest(root);
 
-    return first && agentHandedOff(first.agent, first.prompt);
+    if (!first) {
+      return;
+    }
+    post({ kind: ToView.ShowChat, chat: '' });
+    await agentHandedOff(first.agent, first.request, first.prompt);
+    await live.reported([FIRST_REQUEST_FILE]);
   }
 
   const invite = inviteHost({
@@ -2798,7 +2804,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), void welcome.open(), void firstRequestHandedOff(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), startedFromRequest || void welcome.open(), void firstRequestHandedOff(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),

@@ -2,7 +2,7 @@ import type { Template } from '../../../../cli/lib/scaffold/templates';
 import { el, type View } from '../dom';
 import { askView } from './ask-view';
 import { buildView } from './build-view';
-import { defaultsFor, followRequest } from './defaults';
+import { defaultsFor, followRequest, projectName } from './defaults';
 import { Moment, Wait, chosenLook, reduce, start, type Action, type Column, type State } from './machine';
 import { looksView, type LooksView } from './looks-view';
 import { rememberFramework, rememberedFramework } from './flag';
@@ -129,13 +129,18 @@ export function createFlow(deps: FlowDeps): Flow {
     if (!look) {
       return;
     }
+    const name = projectName(state.options, state.request, look.brand);
+    state = reduce(state, { kind: 'option', change: { name } });
     apply({ kind: 'choose' });
     const { options } = state;
     const plan = { request: { text: state.request, kind: requestKindOf(state.request) }, look, framework: resolveFramework(state.request, options.framework), folder: options.folder, name: options.name, source: state.source };
     const result = await deps.builder.build(plan, (line) => apply({ kind: 'line', line }), fresh());
     if (result.ok) {
       apply({ kind: 'finished' });
+
+      return;
     }
+    apply({ kind: 'failed', reason: result.reason });
   };
 
   const type = (request: string) => {
@@ -224,10 +229,19 @@ export function createFlow(deps: FlowDeps): Flow {
     }
   };
 
+  const buildHandlers = {
+    retry: () => void choose(),
+    looks: () => apply({ kind: 'revise' }),
+    rename: () => {
+      apply({ kind: 'back' });
+      apply({ kind: 'options', open: true });
+    }
+  };
+
   const SCREENS: Record<Moment, () => HTMLElement> = {
     [Moment.Ask]: () => askView(state, agents, { ...handlers, option: handlers.option, pickFolder: () => void handlers.pickFolder(), connect: (agent) => void handlers.connect(agent) }),
     [Moment.Looks]: () => looksView(state, looks, looksHandlers),
-    [Moment.Building]: () => buildView(state)
+    [Moment.Building]: () => buildView(state, buildHandlers)
   };
 
   const screen = () => SCREENS[state.moment]();

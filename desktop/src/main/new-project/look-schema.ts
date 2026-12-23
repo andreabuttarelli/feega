@@ -1,4 +1,5 @@
-import { CLEAN_SLOT, LookLayout, SampleShape, TextCase, type Item, type Look, type Palette } from '../../../../packages/home-ui/src/new-project/model';
+import { compositionFor } from '../../../../packages/home-ui/src/new-project/compositions';
+import { CLEAN_SLOT, Density, LookLayout, Scale, SampleShape, TextCase, type DashData, type Item, type Look, type Palette } from '../../../../packages/home-ui/src/new-project/model';
 import { slotKindOf } from '../../../../packages/home-ui/src/new-project/slots';
 import { ALLOWED_FONTS } from './look-fonts';
 
@@ -16,6 +17,10 @@ const MOOD_MAX = 64;
 const NAV_MIN = 2;
 const NAV_MAX = 4;
 const ITEM_COUNT = 3;
+const TABLE_COLUMNS = 3;
+const TABLE_ROWS_MIN = 3;
+const TABLE_ROWS_MAX = 5;
+const CHART_BARS = [38, 56, 44, 72, 60, 88, 70];
 const RADIUS_MAX = 28;
 const WEIGHT_MIN = 300;
 const WEIGHT_MAX = 900;
@@ -99,6 +104,17 @@ const itemOf = (value: unknown): Item => {
 const listOf = <T>(value: unknown, what: string, min: number, max: number, one: (entry: unknown) => T): T[] =>
   Array.isArray(value) && value.length >= min && value.length <= max ? value.map(one) : refuse(`${what} has the wrong count`);
 
+const cells = (value: unknown, what: string): string[] => listOf(value, what, TABLE_COLUMNS, TABLE_COLUMNS, (entry) => text(entry, `${what} cell`, WORD_MAX));
+
+const dashOf = (value: unknown): DashData | null => {
+  if (value === undefined) {
+    return null;
+  }
+  const source = record(value, 'table');
+
+  return { bars: CHART_BARS, head: cells(source.head, 'table head'), rows: listOf(source.rows, 'table rows', TABLE_ROWS_MIN, TABLE_ROWS_MAX, (row) => cells(row, 'table row')) };
+};
+
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, SLUG_MAX);
 
 const layoutOf = (slot: number, value: unknown): LookLayout => (slot === CLEAN_SLOT ? LookLayout.Clean : oneOf(FREE_LAYOUTS, value, 'layout'));
@@ -136,8 +152,11 @@ const lookOf = (source: Record<string, unknown>, slot: number, round: number): L
     section: text(source.section, 'section', WORD_MAX),
     items: listOf(source.items, 'items', ITEM_COUNT, ITEM_COUNT, itemOf),
     layout: layoutOf(slot, source.layout),
+    composition: compositionFor(slot, round),
+    density: oneOf(Object.values(Density), source.density, 'density'),
+    scale: oneOf(Object.values(Scale), source.scale, 'scale'),
     shape: SampleShape.Page,
-    dash: null
+    dash: dashOf(source.table)
   };
 };
 

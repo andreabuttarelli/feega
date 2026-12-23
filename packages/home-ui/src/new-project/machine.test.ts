@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Brief, CLEAN, FREE } from './fixtures';
 import { Moment, Wait, allReady, chosenLook, reduce, start, type Action, type State } from './machine';
-import { Framework, Source, type Look } from './model';
+import { BuildFailure, Framework, Source, type Look } from './model';
 
 const OPTIONS = { framework: Framework.Next, folder: '/Users/marta/Documents', name: 'nocturne' };
 const LOOK = CLEAN[Brief.Site];
@@ -75,5 +75,14 @@ describe('new project moments', () => {
 
   it('keeps the request when going back to change it', () => {
     expect(asked({ kind: 'back' }).request).toBe('a site');
+  });
+
+  it('keeps a failed build, and leaves it by choosing again or another look', () => {
+    const building = asked(ready(0), { kind: 'pick', slot: 0 }, { kind: 'choose' });
+    const failed = play(building, { kind: 'failed', reason: BuildFailure.ScaffoldFailed });
+
+    expect(failed.failure).toBe(BuildFailure.ScaffoldFailed);
+    expect(play(failed, { kind: 'choose' }).failure).toBeNull();
+    expect(play(failed, { kind: 'revise' })).toMatchObject({ moment: Moment.Looks, failure: null, picked: 0 });
   });
 });

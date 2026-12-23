@@ -1,4 +1,4 @@
-import { CLEAN_SLOT, SLOTS, Source, type FailReason, type BuildLine, type Imported, type Look, type Options } from './model';
+import { CLEAN_SLOT, SLOTS, Source, type BuildFailure, type FailReason, type BuildLine, type Imported, type Look, type Options } from './model';
 import { fitsSlot } from './slots';
 
 export enum Moment {
@@ -27,6 +27,7 @@ export type State = {
   imported: Imported | null;
   lines: BuildLine[];
   done: boolean;
+  failure: BuildFailure | null;
 };
 
 export type Action =
@@ -43,13 +44,15 @@ export type Action =
   | { kind: 'back' }
   | { kind: 'choose' }
   | { kind: 'line'; line: BuildLine }
-  | { kind: 'finished' };
+  | { kind: 'finished' }
+  | { kind: 'failed'; reason: BuildFailure }
+  | { kind: 'revise' };
 
 type Of<K extends Action['kind']> = Extract<Action, { kind: K }>;
 
 type Reducers = { [K in Action['kind']]: (state: State, action: Of<K>) => State };
 
-export const start = (options: Options): State => ({ moment: Moment.Ask, request: '', source: Source.NewLook, options, optionsOpen: false, round: 0, columns: {}, picked: null, imported: null, lines: [], done: false });
+export const start = (options: Options): State => ({ moment: Moment.Ask, request: '', source: Source.NewLook, options, optionsOpen: false, round: 0, columns: {}, picked: null, imported: null, lines: [], done: false, failure: null });
 
 export const canSubmit = (state: State) => state.request.trim().length > 0;
 
@@ -100,10 +103,12 @@ const REDUCERS: Reducers = {
   imported: (state, { imported }) => inLooks(state, fromImport(state, imported)),
   pick: (state, { slot }) => (state.columns[slot]?.wait === Wait.Ready ? { ...state, picked: slot } : state),
   more: (state) => ({ ...state, ...keepClean(state), round: state.round + 1 }),
-  back: (state) => ({ ...state, moment: Moment.Ask, columns: {}, picked: null, imported: null }),
-  choose: (state) => (chosenLook(state) ? { ...state, moment: Moment.Building, lines: [], done: false } : state),
+  back: (state) => ({ ...state, moment: Moment.Ask, columns: {}, picked: null, imported: null, failure: null }),
+  choose: (state) => (chosenLook(state) ? { ...state, moment: Moment.Building, lines: [], done: false, failure: null } : state),
   line: (state, { line }) => ({ ...state, lines: [...state.lines, line] }),
-  finished: (state) => ({ ...state, done: true })
+  finished: (state) => ({ ...state, done: true }),
+  failed: (state, { reason }) => ({ ...state, failure: reason }),
+  revise: (state) => ({ ...state, moment: Moment.Looks, failure: null })
 };
 
 export const reduce = (state: State, action: Action): State => (REDUCERS[action.kind] as (state: State, action: Action) => State)(state, action);

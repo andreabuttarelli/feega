@@ -7,9 +7,9 @@ const SESSION = 'np-session';
 const FAIL = process.env.FAKE_NP_FAIL ?? '';
 
 const LOOKS = {
-  clean: { name: 'Clean', mood: 'white, one sans, thin lines', brand: 'Bakery', palette: { page: '#ffffff', surface: '#ffffff', ink: '#0a0a0a', muted: '#737373', accent: '#171717', onAccent: '#fafafa', line: '#e5e5e5', spot: '#004dff' }, display: 'Geist', body: 'Geist', displayWeight: 600, displayTracking: '-0.04em', displayCase: 'none', radius: 8, layout: 'poster' },
-  one: { name: 'Paper', mood: 'warm paper, one serif', brand: 'Bakery', palette: { page: '#f6f1e7', surface: '#fffaf0', ink: '#1b1712', muted: '#6b6256', accent: '#b4441f', onAccent: '#ffffff', line: '#ded5c4', spot: '#b4441f' }, display: 'Fraunces', body: 'DM Sans', displayWeight: 600, displayTracking: '-0.03em', displayCase: 'none', radius: 14, layout: 'poster' },
-  two: { name: 'Night', mood: 'dark, loud type', brand: 'Bakery', palette: { page: '#0c0d12', surface: '#16181f', ink: '#f1efe9', muted: '#9a9da8', accent: '#2255cc', onAccent: '#ffffff', line: '#2a2d37', spot: '#2255cc' }, display: 'Syne', body: 'Inter Tight', displayWeight: 700, displayTracking: '-0.02em', displayCase: 'none', radius: 4, layout: 'glow' }
+  clean: { name: 'Clean', mood: 'white, one sans, thin lines', brand: 'Bakery', palette: { page: '#ffffff', surface: '#ffffff', ink: '#0a0a0a', muted: '#737373', accent: '#171717', onAccent: '#fafafa', line: '#e5e5e5', spot: '#004dff' }, display: 'Geist', body: 'Geist', displayWeight: 600, displayTracking: '-0.04em', displayCase: 'none', radius: 8, layout: 'poster', density: 'regular', scale: 'regular' },
+  one: { name: 'Paper', mood: 'warm paper, one serif', brand: 'Bakery', palette: { page: '#f6f1e7', surface: '#fffaf0', ink: '#1b1712', muted: '#6b6256', accent: '#b4441f', onAccent: '#ffffff', line: '#ded5c4', spot: '#b4441f' }, display: 'Fraunces', body: 'DM Sans', displayWeight: 600, displayTracking: '-0.03em', displayCase: 'none', radius: 14, layout: 'poster', density: 'roomy', scale: 'large' },
+  two: { name: 'Night', mood: 'dark, loud type', brand: 'Bakery', palette: { page: '#0c0d12', surface: '#16181f', ink: '#f1efe9', muted: '#9a9da8', accent: '#2255cc', onAccent: '#ffffff', line: '#2a2d37', spot: '#2255cc' }, display: 'Syne', body: 'Inter Tight', displayWeight: 700, displayTracking: '-0.02em', displayCase: 'none', radius: 4, layout: 'glow', density: 'compact', scale: 'small' }
 };
 
 const COPY = {
@@ -22,7 +22,8 @@ const COPY = {
     { title: '48 orders', line: '12 to bake before 6 am' },
     { title: '1,240 euro', line: 'Sales so far today' },
     { title: '7 deliveries', line: 'Next one leaves at 9:30' }
-  ]
+  ],
+  table: { head: ['Order', 'Customer', 'Total'], rows: [['#1042', 'Lena', '38 euro'], ['#1041', 'Marco', '112 euro'], ['#1040', 'Ines', '24 euro'], ['#1039', 'Tom', '67 euro']] }
 };
 
 const textOf = (prompt) => prompt.map((block) => (block.type === 'text' ? block.text : '')).join('\n');
@@ -60,7 +61,7 @@ const buildPage = async (cx, text) => {
   mkdirSync(dirname(full), { recursive: true });
   writeFileSync(full, PAGE(COPY.headline));
   await update(cx, { sessionUpdate: 'tool_call_update', toolCallId: 'page-1', status: 'completed' });
-  await say(cx, 'Built the first page with your design system.');
+  await say(cx, 'Built the first page with your design system.\n\nNext: add the order detail page.');
 };
 
 const looks = async (cx, text) => {

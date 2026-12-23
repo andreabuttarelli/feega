@@ -66,7 +66,7 @@ export const lookMaker = ({ turn, clean }: MakerDeps): LookMaker => {
       const outcome = await ask(changePrompt(look, words), slot, 0, signal, { text: look.headline, kind: RequestKind.Site });
 
       if ('look' in outcome) {
-        emit({ kind: 'ready', slot, look: { ...outcome.look, shape: look.shape, dash: look.dash, items: look.shape === SampleShape.Page ? outcome.look.items : look.items } });
+        emit({ kind: 'ready', slot, look: { ...outcome.look, composition: look.composition, shape: look.shape, dash: look.dash, items: look.shape === SampleShape.Page ? outcome.look.items : look.items } });
 
         return;
       }

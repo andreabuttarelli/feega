@@ -114,8 +114,8 @@ describe('the AI panel in the session', () => {
   });
 
   it('hands a first request left in the project to the agent through the chat, once', async () => {
-    const { send, dir, events, exists, session } = setup();
-    writeFirstRequest(dir, { agent: AcpId.OpenCode, prompt: 'echo the first page' });
+    const { send, dir, events, exists, session, sent } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
 
     await send({ kind: ToHost.Ready });
     await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
@@ -124,6 +124,7 @@ describe('the AI panel in the session', () => {
     expect(events().flatMap((e) => (e.kind === AgentEventKind.Text ? [e.text] : [])).join('')).toContain('the first page');
     expect(events().filter((e) => e.kind === AgentEventKind.Done)).toHaveLength(1);
     expect(exists('.feega/first-request.json')).toBe(false);
+    expect(sent.some((m) => m.kind === ToView.ShowChat)).toBe(true);
     await session.stop();
   });
 

@@ -9,7 +9,7 @@ import { designPrefsFor, readFirstRequest, takeFirstRequest, writeFirstRequest }
 describe('first request', () => {
   it('is read once and then gone', () => {
     const root = mkdtempSync(join(tmpdir(), 'first-request-'));
-    writeFirstRequest(root, { agent: AcpId.Claude, prompt: 'build it' });
+    writeFirstRequest(root, { agent: AcpId.Claude, request: 'a bakery', prompt: 'build it' });
 
     expect(readFirstRequest(root)?.prompt).toBe('build it');
     expect(takeFirstRequest(root)?.prompt).toBe('build it');

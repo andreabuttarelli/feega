@@ -3,9 +3,9 @@ import { dirname, join } from 'node:path';
 import type { Prefs } from '../messages';
 import type { AcpId } from './ai/acp-agents';
 
-export type FirstRequest = { agent: AcpId; prompt: string };
+export type FirstRequest = { agent: AcpId; request: string; prompt: string };
 
-const FIRST_REQUEST_FILE = join('.feega', 'first-request.json');
+export const FIRST_REQUEST_FILE = join('.feega', 'first-request.json');
 
 const pathIn = (root: string) => join(root, FIRST_REQUEST_FILE);
 
@@ -18,7 +18,7 @@ export const readFirstRequest = (root: string): FirstRequest | null => {
   try {
     const found = JSON.parse(readFileSync(pathIn(root), 'utf8')) as Partial<FirstRequest>;
 
-    return typeof found.agent === 'string' && typeof found.prompt === 'string' ? { agent: found.agent, prompt: found.prompt } : null;
+    return typeof found.agent === 'string' && typeof found.request === 'string' && typeof found.prompt === 'string' ? { agent: found.agent, request: found.request, prompt: found.prompt } : null;
   } catch {
     return null;
   }

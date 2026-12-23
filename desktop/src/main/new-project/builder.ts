@@ -81,7 +81,7 @@ export const builder = ({ catalog, ports, agent, open }: BuilderDeps): Builder =
       return failed(signal.aborted ? BuildFailure.Cancelled : BuildFailure.ScaffoldFailed);
     }
 
-    writeFirstRequest(made.dir, { agent: connected, prompt: firstPagePrompt(stack, plan.look, plan.request) });
+    writeFirstRequest(made.dir, { agent: connected, request: plan.request.text, prompt: firstPagePrompt(stack, plan.look, plan.request) });
     onLine(OPENING);
     open(made.dir);
     onLine(ASKING);

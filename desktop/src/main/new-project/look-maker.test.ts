@@ -29,6 +29,8 @@ const reply = (change: object = {}) =>
       { title: 'Amsterdam to Zurich', line: 'Departs 22:10' }
     ],
     layout: 'poster',
+    density: 'regular',
+    scale: 'regular',
     ...change
   });
 

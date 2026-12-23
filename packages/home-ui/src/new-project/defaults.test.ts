@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultsFor, followRequest, nameOf } from './defaults';
+import { defaultsFor, followRequest, nameOf, projectName } from './defaults';
 import { NOCTURNE_REQUEST } from './fixtures';
 import { AUTOMATIC, Framework } from './model';
 
@@ -9,6 +9,14 @@ describe('new project defaults', () => {
   it('takes the name from the request', () => {
     expect(nameOf(NOCTURNE_REQUEST)).toBe('nocturne');
     expect(nameOf('a portfolio for my ceramics studio')).toBe('portfolio-for-my-ceramics');
+  });
+
+  it('names the project after the look product name unless the person typed one', () => {
+    const options = defaultsFor('a dashboard to follow the orders of my bakery', DOCS);
+
+    expect(projectName(options, 'a dashboard to follow the orders of my bakery', 'Bakery')).toBe('bakery');
+    expect(projectName({ ...options, name: 'my-orders' }, 'a dashboard to follow the orders of my bakery', 'Bakery')).toBe('my-orders');
+    expect(projectName(options, 'a dashboard to follow the orders of my bakery', '???')).toBe(options.name);
   });
 
   it('never ends up without a name', () => {

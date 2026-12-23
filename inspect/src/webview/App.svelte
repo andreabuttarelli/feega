@@ -867,6 +867,15 @@ import { canvasSurface } from './canvas-surface';
   let ledger: Ledger = { day: '', runs: {}, keys: [] };
   let fixesHeld = $state(false);
   const working = $derived(ai.chats.filter((chat) => chat.running).length);
+  let wasWorking = false;
+
+  $effect(() => {
+    siteChecks.quiet = working > 0;
+    if (wasWorking && working === 0) {
+      untrack(() => flowsCanvas?.refreshAll());
+    }
+    wasWorking = working > 0;
+  });
   const localDay = () => new Date().toLocaleDateString('sv');
 
   function startFixes(source: ProjectReport | null, start: FixStart) {
@@ -3436,7 +3445,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.TreeScoped]: treesHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
-    [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),
+    [ToView.ShowChat]: (m) => !hides(Part.Agent) && (chatWanted = true),
     [ToView.AiChat]: aiHeard,
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
@@ -3578,6 +3587,15 @@ import { canvasSurface } from './canvas-surface';
     settingsSlug = null;
     wins.deliver(def, deliver);
   }
+
+  let chatWanted = $state(false);
+
+  $effect(() => {
+    if (chatWanted && roster.defs.length > 0) {
+      chatWanted = false;
+      untrack(openAgents);
+    }
+  });
 
   function openAgents() {
     toChat(() => undefined);

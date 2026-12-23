@@ -3,25 +3,25 @@ import { Device, LookLayout, SampleShape, type Look } from './model';
 
 const SECONDARY_ACTION = 'Learn more';
 
-const vars = (look: Look) => {
+const vars = (look: Look): [string, string][] => {
   const { palette } = look;
 
   return [
-    `--s-page:${palette.page}`,
-    `--s-surface:${palette.surface}`,
-    `--s-ink:${palette.ink}`,
-    `--s-muted:${palette.muted}`,
-    `--s-accent:${palette.accent}`,
-    `--s-on-accent:${palette.onAccent}`,
-    `--s-line:${palette.line}`,
-    `--s-spot:${palette.spot}`,
-    `--s-display:'${look.display}', serif`,
-    `--s-body:'${look.body}', sans-serif`,
-    `--s-weight:${look.displayWeight}`,
-    `--s-track:${look.displayTracking}`,
-    `--s-case:${look.displayCase}`,
-    `--s-radius:${look.radius}px`
-  ].join(';');
+    ['--s-page', palette.page],
+    ['--s-surface', palette.surface],
+    ['--s-ink', palette.ink],
+    ['--s-muted', palette.muted],
+    ['--s-accent', palette.accent],
+    ['--s-on-accent', palette.onAccent],
+    ['--s-line', palette.line],
+    ['--s-spot', palette.spot],
+    ['--s-display', `'${look.display}', serif`],
+    ['--s-body', `'${look.body}', sans-serif`],
+    ['--s-weight', String(look.displayWeight)],
+    ['--s-track', look.displayTracking],
+    ['--s-case', look.displayCase],
+    ['--s-radius', `${look.radius}px`]
+  ];
 };
 
 const nav = (look: Look) => el('div', { class: 's-nav' }, el('span', { class: 's-brand', text: look.brand }), el('span', { class: 's-links' }, ...look.nav.map((label) => el('span', { text: label }))));
@@ -73,8 +73,8 @@ const page = (look: Look) => el('div', { class: 's-page' }, nav(look), el('div',
 const BODY: Record<SampleShape, (look: Look) => HTMLElement> = { [SampleShape.Page]: page, [SampleShape.Dashboard]: dashboard, [SampleShape.App]: appScreen, [SampleShape.Shop]: shop };
 
 export const sampleOf = (look: Look, device: Device = Device.Card) => {
-  const root = el('div', { class: `np-sample s-${look.layout} d-${device} shape-${look.shape}` }, BODY[look.shape](look));
-  root.setAttribute('style', vars(look));
+  const root = el('div', { class: `np-sample s-${look.layout} c-${look.composition} dn-${look.density} sc-${look.scale} d-${device} shape-${look.shape}` }, BODY[look.shape](look));
+  vars(look).forEach(([name, value]) => root.style.setProperty(name, value));
 
   return root;
 };

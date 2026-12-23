@@ -6,6 +6,10 @@ export const slotKindOf = (slot: number) => (slot === CLEAN_SLOT ? LookKind.Clea
 
 export const fitsSlot = (slot: number, look: Look) => look.kind === slotKindOf(slot);
 
-export const differ = (looks: Look[]) => new Set(looks.map(fingerprint)).size === looks.length;
+const composed = (look: Look) => `${look.composition}|${look.palette.page}`;
+
+const unique = (looks: Look[], key: (look: Look) => string) => new Set(looks.map(key)).size === looks.length;
+
+export const differ = (looks: Look[]) => unique(looks, fingerprint) && unique(looks, composed);
 
 export const validSlots = (looks: Look[]) => looks.every((look, slot) => fitsSlot(slot, look)) && differ(looks);

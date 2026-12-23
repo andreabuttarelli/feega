@@ -13,6 +13,24 @@ export enum LookLayout {
   Board = 'board'
 }
 
+export enum Composition {
+  First = 'first',
+  Second = 'second',
+  Third = 'third'
+}
+
+export enum Density {
+  Compact = 'compact',
+  Regular = 'regular',
+  Roomy = 'roomy'
+}
+
+export enum Scale {
+  Small = 'small',
+  Regular = 'regular',
+  Large = 'large'
+}
+
 export enum LookKind {
   Clean = 'clean',
   Free = 'free'
@@ -62,6 +80,9 @@ export type Look = {
   section: string;
   items: Item[];
   layout: LookLayout;
+  composition: Composition;
+  density: Density;
+  scale: Scale;
   shape: SampleShape;
   dash: DashData | null;
 };

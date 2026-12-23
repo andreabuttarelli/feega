@@ -14,6 +14,6 @@ export const firstPagePrompt = (stack: Stack, look: Look, request: LookRequest):
     `The design system "${look.name}" is already in ${styleSheetOf(stack)} as CSS custom properties. Use only these tokens for colour, font and radius, never a literal value:`,
     tokens.join('\n'),
     `Sample copy to start from, rewrite it for the request:\n${copy.join('\n')}`,
-    'Reply with one line saying what you built.'
+    'Reply with one line saying what you built, then one line proposing a single next step.'
   ].join('\n\n');
 };

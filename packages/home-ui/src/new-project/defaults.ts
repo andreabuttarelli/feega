@@ -20,6 +20,14 @@ export const nameOf = (request: string) => {
   return words.split(/\s+/).filter(Boolean).slice(0, NAME_WORDS).join('-').toLowerCase().slice(0, SLUG_MAX);
 };
 
+const slugOf = (text: string) => text.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, SLUG_MAX);
+
+export const projectName = (options: Options, request: string, brand: string) => {
+  const typed = options.name !== (nameOf(request) || FALLBACK_NAME);
+
+  return typed ? options.name : slugOf(brand) || options.name;
+};
+
 export const defaultsFor = (request: string, documents: string): Options => ({ framework: AUTOMATIC, folder: documents, name: nameOf(request) || FALLBACK_NAME });
 
 export const FRAMEWORK_LABEL: Record<Framework, string> = { [Framework.ReactVite]: 'React with Vite', [Framework.Next]: 'Next.js', [Framework.SvelteKit]: 'SvelteKit', [Framework.Vue]: 'Vue', [Framework.Astro]: 'Astro', [Framework.Nuxt]: 'Nuxt' };
