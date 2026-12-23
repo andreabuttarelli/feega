@@ -29,4 +29,11 @@ describe('the privacy manifest matches the App Privacy form', () => {
   it('declares coarse location, linked and not for tracking', () => {
     expect(collected('CoarseLocation')).toMatchObject({ NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false });
   });
+
+  it('declares messages and pictures that Feega Cloud keeps, linked and not for tracking', () => {
+    for (const type of ['OtherUserContent', 'PhotosorVideos']) {
+      expect(collected(type)).toMatchObject({ NSPrivacyCollectedDataTypeLinked: true, NSPrivacyCollectedDataTypeTracking: false });
+      expect(purposes(type)).toEqual(['NSPrivacyCollectedDataTypePurposeAppFunctionality']);
+    }
+  });
 });
