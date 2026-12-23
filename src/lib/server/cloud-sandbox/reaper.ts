@@ -1,7 +1,7 @@
 import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_BUDGET_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderSandbox, type ProviderView } from './provider';
@@ -12,7 +12,7 @@ import { Holder, holderOf } from './saved-proof';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
-export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number };
+export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; late: number };
 
 enum Verdict {
   Keep = 'keep',
@@ -30,6 +30,8 @@ enum Verdict {
 }
 
 type Acting = Exclude<Verdict, Verdict.Keep>;
+
+type InTime = () => boolean;
 
 const TAG_APP = { app: 'feega-sandbox' };
 const SECOND_DELETE_AFTER_MS = DAY_WINDOW_MS;
@@ -70,7 +72,7 @@ const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input
 
 const strayOf = (input: Found): Verdict => STRAY_RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
 
-const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0 });
+const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, late: 0 });
 
 const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; reason: string }> = {
   [Verdict.Close]: { tally: 'closed', action: ReconcileAction.Close, reason: 'provider already stopped it' },
@@ -166,13 +168,17 @@ function warnLong(row: SandboxRow, nowMs: number): void {
   }
 }
 
-async function reapLive(deps: Deps, tally: Tally, nowMs: number): Promise<Set<string>> {
+async function reapLive(deps: Deps, tally: Tally, nowMs: number, inTime: InTime): Promise<Set<string>> {
   const capped = new Map<string, boolean>();
   const seen = new Set<string>();
   const full = await cloudFull(deps);
 
   for (const row of await deps.store.live()) {
     seen.add(row.providerName);
+    if (!inTime()) {
+      tally.late++;
+      continue;
+    }
 
     await attempt(tally, row.providerName, async () => {
       const view = await deps.provider.view(row.providerName);
@@ -218,11 +224,15 @@ async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: stri
   return { second: true, proven: holderOf((await deps.saved?.get(owner.projectId)) ?? null, owner.lastActivityAtMs ?? 0) !== Holder.None };
 }
 
-async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number): Promise<void> {
+async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number, inTime: InTime): Promise<void> {
   const boxes = new Map((await deps.provider.all()).map((box) => [box.name, box]));
 
   for (const name of await deps.provider.tagged(TAG_APP)) {
     if (seen.has(name)) {
+      continue;
+    }
+    if (!inTime()) {
+      tally.late++;
       continue;
     }
 
@@ -240,8 +250,13 @@ async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: nu
   }
 }
 
-async function reapIdle(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
+async function reapIdle(deps: Deps, tally: Tally, nowMs: number, inTime: InTime): Promise<void> {
   for (const row of await deps.store.idle(nowMs - IDLE_DELETE_MS)) {
+    if (!inTime()) {
+      tally.late++;
+      continue;
+    }
+
     await attempt(tally, row.providerName, async () => {
       const holder = holderOf((await deps.saved?.get(row.projectId)) ?? null, row.lastActivityAtMs ?? 0);
       if (holder === Holder.None) {
@@ -277,10 +292,14 @@ async function reapSnapshots(deps: Deps, tally: Tally, nowMs: number): Promise<v
   }
 }
 
-async function reapLeftovers(deps: Deps, tally: Tally, nowMs: number, seen: Set<string>): Promise<void> {
+async function reapLeftovers(deps: Deps, tally: Tally, nowMs: number, seen: Set<string>, inTime: InTime): Promise<void> {
   for (const box of await deps.provider.all()) {
     const leftover = seen.has(box.name) ? null : leftoverOf(box, { nowMs });
     if (!leftover) {
+      continue;
+    }
+    if (!inTime()) {
+      tally.late++;
       continue;
     }
 
@@ -295,12 +314,14 @@ async function reapLeftovers(deps: Deps, tally: Tally, nowMs: number, seen: Set<
 export async function reap(deps: Deps): Promise<Tally> {
   const tally = empty();
   const nowMs = deps.nowMs();
+  const inTime: InTime = () => deps.nowMs() - nowMs < REAP_BUDGET_MS;
+  const autosaveInTime: InTime = () => deps.nowMs() - nowMs < REAP_BUDGET_MS / 2;
 
-  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
-  const seen = await reapLive(deps, tally, nowMs);
-  await reapStrays(deps, tally, seen, nowMs);
-  await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));
-  await reapIdle(deps, tally, nowMs);
+  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github ?? (async () => null), nowMs: deps.nowMs, inTime: autosaveInTime })));
+  const seen = await reapLive(deps, tally, nowMs, inTime);
+  await reapStrays(deps, tally, seen, nowMs, inTime);
+  await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen, inTime));
+  await reapIdle(deps, tally, nowMs, inTime);
   await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));
   await attempt(tally, 'credentials', async () => void (await refreshCredentials(deps, await deps.store.live())));
   await attempt(tally, 'snapshots', () => reapSnapshots(deps, tally, nowMs));
