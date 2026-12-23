@@ -55,16 +55,20 @@ These are the Tailwind 4 `@theme` keys, and the same names work as plain CSS cus
 
 ## Where it writes
 
-Tokens are written to the CSS custom properties your stylesheets already declare: inside `@theme` for Tailwind 4, or `:root` for plain CSS. A mode such as `Dark` is written to the block of that mode, for example `.dark`. A mode with no block in your stylesheets is reported and skipped. Projects that only have a `tailwind.config` file and no stylesheet with tokens are not written to.
+Tokens are written to the CSS custom properties your stylesheets already declare: inside `@theme` for Tailwind 4, or `:root` for plain CSS. A mode such as `Dark` is written to the block of that mode, for example `.dark`. A mode with no block in your stylesheets is reported and skipped.
+
+A project with no stylesheet that holds tokens gets a new one where its framework expects it (`src/app.css` in SvelteKit, `globals.css` next to the layout in Next.js, `src/index.css` in Vite). The layout or entry file imports it, and the import says where it went. One undo removes both. Other projects are not written to.
 
 ## Components (experimental)
 
 Turn on `feegaInspect.figmaComponents` in the settings. The import then opens as a full-window view, also from the import button next to the plus in the **Pages** and **Components** headers. It lists the file's components as cards with a live preview and the number of variants. The tokens sit below as one strip that opens on demand.
 
-Every card is on by default and is written as a React or Svelte component in `src/components/figma` or `src/lib/components/figma`. Click a card to leave it out.
+Every card is on by default and is written as a React or Svelte component in `src/components/figma` or `src/lib/components/figma`. Click a card to leave it out. Hover a card to play its variants. With more than eight components they are grouped (Buttons, Inputs, Cards), above twelve a search box appears, and **All** and **None** switch every card.
 
 When you already have a component with the same name, the card says so and offers **Use mine** or **Add as new**. With **Use mine**, the Figma properties are matched to yours, for example `Type=Primary` to `intent="main"`. Names that agree are matched without asking. Only a value with no counterpart is asked about, and the choice is stored in `.feega/figma-links.json`.
 
 A card notes variants that were duplicates or incomplete, with the details one click away. Click **variants** to see each one. Image fills are downloaded through the same team connection into `public/figma` (`static/figma` in SvelteKit). An image that cannot be read is listed with the layer name and the reason.
+
+When it is done, the view shows what arrived. **Put one on the page** closes it and points you to the plus button; **Undo** takes it all back.
 
 Apply writes tokens, components, links and images as one change, and one undo takes all of it back. In the Components list, select an element on the page and use the plus button on a component to add it after that element, for example `<Button variant="primary" />`. Vue and Astro projects import tokens only.

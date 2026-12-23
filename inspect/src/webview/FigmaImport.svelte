@@ -1,5 +1,4 @@
 <script lang="ts">
-  import X from '@lucide/svelte/icons/x';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { DiffAction, Kind, type DiffRow } from '@feega/live-edit/import-kinds';
   import { untrack } from 'svelte';
@@ -7,18 +6,20 @@
   import type { Snippet } from 'svelte';
   import { FigmaStep, keyOf, type FigmaView, type PickEdit } from '../host/figma-view';
   import FigmaComponents from './FigmaComponents.svelte';
-  import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, componentsTitle, stripLabel } from './figma-components-copy';
+  import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, stripLabel } from './figma-components-copy';
   import FigmaMark from './FigmaMark.svelte';
+  import { titleOf } from './figma-titles';
   import PenpotMark from './PenpotMark.svelte';
-  import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources, importTitle } from './import-sources';
+  import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; withPenpot?: boolean; penpot?: Snippet };
+  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onundo: () => void; withPenpot?: boolean; penpot?: Snippet };
 
-  let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose, withPenpot = false, penpot }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose, onplace, onundo, withPenpot = false, penpot }: Props = $props();
 
   const POLL_MS = 3000;
   const SWATCHES_SHOWN = 10;
+  const SKELETONS = [0, 1, 2, 3, 4, 5, 6, 7];
 
   const sources = importSources(withPenpot);
   let source = $state<ImportSource | null>(sources.length === 1 ? sources[0] : null);
@@ -80,6 +81,16 @@
   }
 
   const isColour = (row: DiffRow) => row.kind === Kind.Color;
+
+  function sketch(node: HTMLElement, shown: { css: string; html: string }) {
+    const root = node.shadowRoot ?? node.attachShadow({ mode: 'open' });
+    const paint = (next: { css: string; html: string }) => {
+      root.innerHTML = `<style>${next.css}</style><div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;zoom:0.9">${next.html}</div>`;
+    };
+    paint(shown);
+
+    return { update: paint };
+  }
 </script>
 
 {#snippet value(row: DiffRow, text: string | null)}
@@ -101,21 +112,20 @@
 <div class="view" role="dialog" aria-modal="true" aria-label="Import from Figma" data-testid="figma-import">
   <div class="panel" class:wide={!!parts} data-step={view?.step ?? 'loading'}>
     <header>
-      <h2 data-testid="figma-title">{importTitle(source)}</h2>
+      <h1 class="title" data-testid="figma-title">{titleOf(source, view, loading, parts?.rows.length ?? 0)}</h1>
       {#if source}<ol class="steps" data-testid="figma-steps">
         {#each FLOW_STEPS as label, i (label)}<li class:on={flowStep === i + 1} class:done={flowStep > i + 1}>{label}</li>{/each}
       </ol>{/if}
-      <button type="button" class="close" aria-label="Close" data-testid="figma-close" onclick={onclose}><X size={16} /></button>
+      <button type="button" class="close" aria-label="Close" data-testid="figma-close" onclick={onclose}>Close</button>
     </header>
 
     <div class="body">
       {#if source === null}
         <div class="choice" data-testid="import-source">
-          <p class="lead">Where is your design?</p>
           <div class="sources">
             {#each sources as option (option)}
               <button type="button" class="source" data-testid={`import-source-${option}`} onclick={() => (source = option)}>
-                {#if option === ImportSource.Figma}<FigmaMark size={28} />{:else}<PenpotMark size={32} />{/if}
+                {#if option === ImportSource.Figma}<FigmaMark size={72} />{:else}<PenpotMark size={72} />{/if}
                 <span class="label">{SOURCE_LABEL[option]}</span>
                 <span class="muted">{SOURCE_HINT[option]}</span>
               </button>
@@ -141,18 +151,22 @@
         {/if}
       {:else if view.step === FigmaStep.Connected}
         <p class="status" data-testid="figma-connected"><i class="dot"></i>{connectedLabel(view.connectedBy)}{view.team ? ` for ${view.team}` : ''}</p>
-        <form class="hero" onsubmit={(e) => { e.preventDefault(); read(); }}>
-          <label class="lead" for="figma-file">Paste the link to your Figma file</label>
-          <input id="figma-file" type="text" placeholder="https://www.figma.com/design/…" data-testid="figma-file" bind:value={file} />
-          <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim() || loading}>{loading ? 'Reading' : 'Read my file'}</button>
-        </form>
+        {#if loading}
+          <div class="reading" data-testid="figma-reading" aria-live="polite">
+            {#each SKELETONS as n (n)}<span class="ghost-card" style:animation-delay={`${n * 120}ms`}></span>{/each}
+          </div>
+        {:else}
+          <form class="hero" onsubmit={(e) => { e.preventDefault(); read(); }}>
+            <input id="figma-file" type="text" placeholder="https://www.figma.com/design/…" aria-label="Figma file link" data-testid="figma-file" bind:value={file} />
+            <button type="submit" class="primary" data-testid="figma-read" disabled={!file.trim()}>Read my file</button>
+          </form>
+        {/if}
       {:else if view.step === FigmaStep.Diff}
         {#if view.note}<p class="note" data-testid="figma-note">{view.note}</p>{/if}
         {#if empty}
           <p class="muted">{parts ? 'No tokens or components found in that file.' : 'No tokens found in that file.'}</p>
         {/if}
         {#if parts}
-          <h3 data-testid="figma-part">{componentsTitle(shownParts.length)}</h3>
           {#if parts.unsupported}
             <p class="note" data-testid="figma-unsupported">{parts.unsupported}</p>
           {:else if parts.error}
@@ -190,10 +204,17 @@
           {/if}
         {/if}
       {:else if view.step === FigmaStep.Applied && view.applied}
-        <p class="lead" data-testid="figma-applied">{view.applied.components ? appliedComponentsLabel(view.applied.components) : appliedLabel(view.applied.count)}</p>
+        <p class="lead sr" data-testid="figma-applied">{view.applied.components ? appliedComponentsLabel(view.applied.components) : appliedLabel(view.applied.count)}</p>
+        {#if view.applied.arrived?.length}
+          <div class="arrived" data-testid="figma-arrived">
+            {#each view.applied.arrived as made (made.id)}
+              <figure><span class="sketch" use:sketch={{ css: made.css, html: made.shown[0]?.html ?? '' }}></span><figcaption>{made.name}</figcaption></figure>
+            {/each}
+          </div>
+        {/if}
         <ul class="where" data-testid="figma-where">
-          {#if view.applied.count}<li><b>Tokens</b>{appliedLabel(view.applied.count)}, in your styles</li>{/if}
-          {#if view.applied.components}<li><b>Components</b>In the Components panel, ready to drop on a page</li>{/if}
+          {#if view.applied.count}<li><b>Tokens</b>{appliedLabel(view.applied.count)}, in {view.applied.created ? `a new file, ${view.applied.created}` : 'your styles'}</li>{/if}
+          {#if view.applied.components}<li><b>Components</b>In the Components panel</li>{/if}
           {#if parts && parts.images.saved}<li><b>Images</b>Saved to {parts.images.folder}</li>{/if}
         </ul>
         {#each view.applied.skipped as miss (miss.name + (miss.mode ?? ''))}<p class="note">{miss.name}: {miss.reason}</p>{/each}
@@ -209,7 +230,9 @@
       </footer>
     {:else if view?.step === FigmaStep.Applied}
       <footer>
-        <button type="button" class="primary" data-testid="figma-done" onclick={onclose}>Done</button>
+        <button type="button" class="ghost" data-testid="figma-undo" onclick={() => (onundo(), onclose())}>Undo</button>
+        <button type="button" class="ghost" data-testid="figma-done" onclick={onclose}>Done</button>
+        {#if view.applied?.arrived?.length}<button type="button" class="primary" data-testid="figma-place" onclick={() => (onplace(view!.applied!.arrived![0].name), onclose())}>Put one on the page</button>{/if}
       </footer>
     {/if}
   </div>
@@ -715,5 +738,187 @@
   .more:hover {
     background: var(--ui-input);
     color: var(--ui-text);
+  }
+
+  .view {
+    overflow-y: auto;
+  }
+
+  .panel {
+    position: relative;
+    width: min(1360px, 100%);
+    padding: 0 var(--ui-space-8, 48px);
+  }
+
+  .panel header {
+    flex-direction: column;
+    gap: var(--ui-space-3);
+    padding: 56px 0 var(--ui-space-6);
+  }
+
+  .title {
+    margin: 0;
+    font-size: clamp(40px, 3.7vw, 56px);
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 1.05;
+    text-align: center;
+    text-transform: lowercase;
+  }
+
+  .panel .steps {
+    margin: 0;
+    justify-content: center;
+    font-size: var(--ui-text-sm);
+  }
+
+  .panel .close {
+    position: absolute;
+    top: 20px;
+    right: var(--ui-space-8, 48px);
+    width: auto;
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 999px;
+    font: inherit;
+  }
+
+  .panel .close:hover {
+    background: var(--ui-input);
+    color: var(--ui-text);
+  }
+
+  .panel .body {
+    overflow: visible;
+  }
+
+  .panel footer {
+    position: sticky;
+    bottom: 0;
+    justify-content: center;
+    padding: var(--ui-space-4) 0;
+    background: var(--ui-panel);
+  }
+
+  .choice {
+    width: min(760px, 100%);
+    margin: var(--ui-space-6) 0;
+  }
+
+  .sources {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+
+  .source {
+    align-items: center;
+    gap: var(--ui-space-3);
+    padding: var(--ui-space-8, 48px) var(--ui-space-5);
+    border-radius: 20px;
+    text-align: center;
+  }
+
+  .source .label {
+    font-size: 24px;
+    letter-spacing: -0.03em;
+  }
+
+  .hero {
+    width: min(760px, 100%);
+    margin: var(--ui-space-6) 0;
+  }
+
+  .hero input[type='text'] {
+    height: 72px;
+    padding: 0 28px;
+    border-radius: 999px;
+    font-size: 20px;
+  }
+
+  .hero .primary {
+    align-self: center;
+    width: 220px;
+    height: 52px;
+    border-radius: 999px;
+    font-size: 16px;
+  }
+
+  .reading {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--ui-space-4);
+  }
+
+  .ghost-card {
+    height: 300px;
+    border-radius: var(--ui-radius-md, 10px);
+    background: rgb(255 255 255 / 0.07);
+    animation: breathe 1.2s ease-in-out infinite alternate;
+  }
+
+  @keyframes breathe {
+    from {
+      opacity: 0.35;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .arrived {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--ui-space-4);
+  }
+
+  .arrived figure {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-2);
+    margin: 0;
+  }
+
+  .arrived .sketch {
+    display: block;
+    height: 150px;
+    overflow: hidden;
+    border-radius: var(--ui-radius-md, 10px);
+    background: #17181b;
+  }
+
+  .arrived figcaption {
+    font-weight: 600;
+  }
+
+  .where {
+    align-self: center;
+    width: min(760px, 100%);
+    margin-top: var(--ui-space-5);
+  }
+
+  @media (max-width: 640px) {
+    .panel {
+      padding: 0 var(--ui-space-4);
+    }
+
+    .panel header {
+      padding-top: 64px;
+    }
+
+    .panel .close {
+      right: var(--ui-space-4);
+    }
+
+    .hero input[type='text'] {
+      height: 56px;
+      font-size: 16px;
+    }
   }
 </style>

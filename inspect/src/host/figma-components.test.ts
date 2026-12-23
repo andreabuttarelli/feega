@@ -7,7 +7,7 @@ import { chosenOf, draftsOf, editOffer, openOffer, readyOf, viewOf, type Downloa
 import { EditOp } from './figma-view';
 
 const BUTTON = { file: 'src/components/ui/Button.tsx', name: 'Button', path: '../ui/Button', named: true, props: [{ key: 'variant', options: ['primary', 'secondary'] }, { key: 'label' }] };
-const ACTION = { file: 'src/components/Action.tsx', name: 'Action', path: '../Action', named: true, props: [{ key: 'intent', options: ['main', 'quiet'] }, { key: 'text' }] };
+const ACTION = { file: 'src/components/Action.tsx', name: 'Action', path: '../Action', named: true, props: [{ key: 'intent', options: ['main', 'calm'] }, { key: 'text' }] };
 
 const project = (existing: ProjectView['existing'] = []): ProjectView => ({ tokens: [], existing, framework: Framework.React, styling: Styling.ScopedCss, directory: 'src/components/figma', publicDir: 'public' });
 
@@ -84,19 +84,19 @@ describe('choosing what to do with a component', () => {
     const action = viewOf(offer).rows.find((row) => row.name === 'Action')!;
 
     expect(action.mapping.filter((entry) => entry.uncertain).map((entry) => entry.from)).toEqual(['type']);
-    editOffer(offer, '9:1', { op: EditOp.Map, link: { from: 'type', to: 'intent', values: { primary: 'main', secondary: 'quiet' } } });
+    editOffer(offer, '9:1', { op: EditOp.Map, link: { from: 'type', to: 'intent', values: { primary: 'main', secondary: 'calm' } } });
 
     expect(viewOf(offer).rows.find((row) => row.name === 'Action')!.confirmed).toBe(true);
   });
 
   it('an edited mapping is what the instances and the stored link use', async () => {
     const offer = await openOffer(input(extrasFile()), project([ACTION]), {}, served);
-    editOffer(offer, '9:1', { op: EditOp.Map, link: { from: 'type', to: 'intent', values: { primary: 'main', secondary: 'quiet' } } });
+    editOffer(offer, '9:1', { op: EditOp.Map, link: { from: 'type', to: 'intent', values: { primary: 'main', secondary: 'calm' } } });
     editOffer(offer, '9:1', { op: EditOp.Confirm });
     const drafts = draftsOf(offer);
 
-    expect(draft(drafts, 'Banner.tsx')!.content).toContain('<Action intent="quiet" text="Start" />');
-    expect(JSON.parse(draft(drafts, 'figma-links.json')!.content).links['9:1'].mapping[0]).toEqual({ from: 'type', to: 'intent', values: { primary: 'main', secondary: 'quiet' } });
+    expect(draft(drafts, 'Banner.tsx')!.content).toContain('<Action intent="calm" text="Start" />');
+    expect(JSON.parse(draft(drafts, 'figma-links.json')!.content).links['9:1'].mapping[0]).toEqual({ from: 'type', to: 'intent', values: { primary: 'main', secondary: 'calm' } });
   });
 
   it('editing a mapping asks for a new confirmation', async () => {

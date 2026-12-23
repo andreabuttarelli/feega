@@ -2,6 +2,7 @@ import type { Item } from '@feega/live-edit/design-system';
 import { diffTokens } from '@feega/live-edit/token-import';
 import { DiffAction, type DiffRow, type ImportRow, type ImportToken, type Skipped } from '@feega/live-edit/import-kinds';
 import type { Links } from '@feega/figma-components/links';
+import { Proposal } from '@feega/figma-components/match';
 import { chosenOf, draftsOf, editOffer, openOffer, readyOf, viewOf, type Download, type Draft, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
 import { FigmaStep, keyOf, type ComponentsView, type FigmaView, type PickEdit } from './figma-view';
 
@@ -20,7 +21,7 @@ export type FigmaApi = {
 
 export type ComponentsDeps = { project: () => Promise<ProjectView | null>; stored: () => Promise<Links>; download: Download };
 
-export type WriteResult = { ok: true; count: number; skipped: Skipped[] } | { ok: false; reason: string };
+export type WriteResult = { ok: true; count: number; skipped: Skipped[]; created?: string | null } | { ok: false; reason: string };
 
 enum Failure {
   NotConnected = 'not_connected',
@@ -157,7 +158,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
       await shown(diffView(out.reason));
       return;
     }
-    await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped } });
+    await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped, created: out.created ?? null, arrived: offer ? viewOf(offer).rows.filter((row) => row.action !== Proposal.Skip) : [] } });
   }
 
   return { status, connect, diff, pick, apply };

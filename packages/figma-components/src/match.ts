@@ -33,7 +33,18 @@ const SYNONYMS = [
 
 const STATE_KEY = 'state';
 
-const alike = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const VALUE_SYNONYMS = [
+  ['primary', 'main', 'brand', 'filled', 'solid'],
+  ['secondary', 'quiet', 'subtle', 'muted', 'soft'],
+  ['danger', 'destructive', 'critical'],
+  ['small', 'sm', 'compact'],
+  ['medium', 'md'],
+  ['large', 'lg', 'big']
+];
+
+const sameWord = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+const alike = (a: string, b: string) => sameWord(a, b) || VALUE_SYNONYMS.some((words) => words.some((word) => sameWord(word, a)) && words.some((word) => sameWord(word, b)));
 
 const ROLE_ALIASES: Record<string, string> = { btn: 'button', cta: 'button', ctabutton: 'button', textfield: 'input', textinput: 'input', checkboxinput: 'checkbox' };
 
@@ -62,7 +73,7 @@ export function suggestMapping(component: DesignComponent, target: ExistingCompo
     free.delete(chosen.key);
     const values = chosen.options ? Object.fromEntries(prop.options.flatMap((option) => { const found = chosen.options!.find((candidate) => alike(candidate, option)); return found ? [[option, found]] : []; })) : undefined;
 
-    return { from: prop.key, to: chosen.key, values, fit: same && alike(same.key, prop.key) && Object.keys(values ?? {}).length === prop.options.length ? Fit.Same : Fit.Proposed };
+    return { from: prop.key, to: chosen.key, values, fit: same && sameWord(same.key, prop.key) && Object.keys(values ?? {}).length === prop.options.length ? Fit.Same : Fit.Proposed };
   });
 }
 

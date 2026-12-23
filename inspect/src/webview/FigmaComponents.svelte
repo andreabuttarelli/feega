@@ -3,7 +3,7 @@
   import { Proposal } from '@feega/figma-components/match';
   import { EditOp, type ComponentRow, type ComponentsView, type MapRow, type PickEdit } from '../host/figma-view';
   import Segmented from './Segmented.svelte';
-  import { ADD_NEW, NO_PROP, USE_MINE, imagesLine, matchLine, plainNote, quietLine, stepOf, targetOf, unmatchedOptions, variantsLabel, withTarget, withValue } from './figma-components-copy';
+  import { ADD_NEW, GROUP_AT, NO_PROP, SEARCH_AT, USE_MINE, figmaLine, imagesLine, plainNote, quietLine, sectionsOf, stepOf, targetOf, unmatchedOptions, useMineLine, variantsLabel, withValue, yoursLine } from './figma-components-copy';
 
   type Props = { data: ComponentsView; onpick: (id: string, edit: PickEdit) => void };
 
@@ -12,12 +12,29 @@
   const LIGHT_AT = 0.6;
   const SOLID_AT = 0.4;
   const CHANNEL_MAX = 255;
-  const GROUND_SCALE = 1.5;
+  const FILL_SHARE = 0.6;
+  const MIN_ZOOM = 0.6;
+  const MAX_ZOOM = 3;
+  const FRAME_MS = 800;
 
   let open = $state<string | null>(null);
   let detailed = $state<string | null>(null);
+  let query = $state('');
+  let hovered = $state<string | null>(null);
+  let frame = $state(0);
 
   const images = $derived(imagesLine(data.images));
+  const sections = $derived(sectionsOf(data.rows, query));
+  const grouped = $derived(data.rows.length > GROUP_AT);
+
+  $effect(() => {
+    if (!hovered) {
+      frame = 0;
+      return;
+    }
+    const timer = setInterval(() => (frame += 1), FRAME_MS);
+    return () => clearInterval(timer);
+  });
 
   function lightness(colour: string): { light: number; alpha: number } {
     const found = colour.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0];
@@ -26,8 +43,7 @@
     return { light: (0.299 * r + 0.587 * g + 0.114 * b) / CHANNEL_MAX, alpha };
   }
 
-  function groundOf(root: ShadowRoot): 'dark' | 'light' {
-    const first = root.querySelector('div > *:not(style)');
+  function groundOf(first: Element | null): 'dark' | 'light' {
     if (!first) {
       return 'dark';
     }
@@ -40,11 +56,24 @@
     return lightness(style.color).light > LIGHT_AT ? 'dark' : 'light';
   }
 
-  function sketch(node: HTMLElement, shown: { css: string; html: string; zoom: number }) {
+  type Shown = { css: string; html: string; fill: boolean };
+
+  function sketch(node: HTMLElement, shown: Shown) {
     const root = node.shadowRoot ?? node.attachShadow({ mode: 'open' });
-    const paint = (next: { css: string; html: string; zoom: number }) => {
-      root.innerHTML = `<style>${next.css}</style><div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;zoom:${next.zoom}">${next.html}</div>`;
-      node.dataset.ground = groundOf(root);
+    const paint = (next: Shown) => {
+      root.innerHTML = `<style>${next.css}</style><div class="stage" style="display:flex;align-items:center;justify-content:center">${next.html}</div>`;
+      const stage = root.querySelector<HTMLElement>('.stage')!;
+      const first = stage.firstElementChild;
+      node.dataset.ground = groundOf(first);
+      if (!next.fill || !first) {
+        return;
+      }
+      const box = first.getBoundingClientRect();
+      if (!box.width || !box.height) {
+        return;
+      }
+      const zoom = Math.min((node.clientWidth * FILL_SHARE) / box.width, (node.clientHeight * FILL_SHARE) / box.height);
+      stage.style.zoom = String(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)));
     };
     paint(shown);
 
@@ -62,76 +91,112 @@
     onpick(row.id, value === USE_MINE ? { op: EditOp.Choose, action: Proposal.Link, target: row.target ?? undefined } : { op: EditOp.Choose, action: Proposal.Add });
   }
 
+  function setAll(include: boolean) {
+    for (const row of data.rows) {
+      if (on(row) === include) {
+        continue;
+      }
+      flip(row);
+    }
+  }
+
   const stop = (e: Event) => e.stopPropagation();
 
   const asksOf = (row: ComponentRow): MapRow[] => (row.action === Proposal.Link ? row.mapping.filter((map) => map.uncertain) : []);
 
   const choiceOf = (row: ComponentRow) => (row.action === Proposal.Add ? ADD_NEW : USE_MINE);
+
+  const shownOf = (row: ComponentRow): string => {
+    const at = hovered === row.id && row.shown.length > 1 ? frame % row.shown.length : 0;
+
+    return row.shown[at]?.html ?? '';
+  };
+
+  const keyActivate = (e: KeyboardEvent, run: () => void) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      run();
+    }
+  };
 </script>
 
-{#snippet preview(row: ComponentRow, html: string, zoom: number)}
-  <span class="sketch" use:sketch={{ css: row.css, html, zoom }}></span>
-{/snippet}
+{#if data.rows.length > 1}
+  <div class="tools" data-testid="figma-tools">
+    {#if data.rows.length > SEARCH_AT}<input type="search" placeholder="Search components" aria-label="Search components" data-testid="figma-search" bind:value={query} />{/if}
+    <span class="spacer"></span>
+    <button type="button" class="quiet" data-testid="figma-all" onclick={() => setAll(true)}>All</button>
+    <button type="button" class="quiet" data-testid="figma-none" onclick={() => setAll(false)}>None</button>
+  </div>
+{/if}
 
-<div class="cards" data-testid="figma-components">
-  {#each data.rows as row (row.id)}
-    {@const target = targetOf(row, data.targets)}
-    {@const asks = asksOf(row)}
-    {@const note = quietLine(row)}
-    <div class="card" class:off={!on(row)} class:open={open === row.id} role="button" tabindex="0" aria-pressed={on(row)} aria-label={`${on(row) ? 'Leave out' : 'Import'} ${row.name}`} data-testid="figma-component" data-action={row.action} onclick={() => flip(row)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), flip(row))}>
-      <span class="tick" class:on={on(row)} aria-hidden="true">{#if on(row)}<Check size={12} />{/if}</span>
-      {@render preview(row, row.shown[0]?.html ?? '', GROUND_SCALE)}
-      <div class="meta">
-        <span class="name">{row.name}</span>
-        <button type="button" class="quiet" aria-expanded={open === row.id} data-testid="figma-component-open" onclick={(e) => (stop(e), (open = open === row.id ? null : row.id))}>{variantsLabel(row.variants)}</button>
-      </div>
+<div class="sections" data-testid="figma-components">
+  {#each sections as section (section.title ?? '')}
+    {#if section.title}<h3 class="group" data-testid="figma-group-title">{section.title} <span>{section.rows.length}</span></h3>{/if}
+    <div class="cards" class:grouped>
+      {#each section.rows as row (row.id)}
+        {@const target = targetOf(row, data.targets)}
+        {@const asks = asksOf(row)}
+        {@const note = quietLine(row)}
+        <div class="card" class:off={!on(row)} role="button" tabindex="0" aria-pressed={on(row)} aria-label={`${on(row) ? 'Leave out' : 'Import'} ${row.name}`} data-testid="figma-component" data-action={row.action} onclick={() => flip(row)} onkeydown={(e) => keyActivate(e, () => flip(row))} onmouseenter={() => (hovered = row.id)} onmouseleave={() => (hovered = null)}>
+          <span class="tick" class:on={on(row)} aria-hidden="true">{#if on(row)}<Check size={14} />{/if}</span>
+          <span class="sketch" use:sketch={{ css: row.css, html: shownOf(row), fill: true }}></span>
+          <div class="meta">
+            <span class="name">{row.name}</span>
+            <button type="button" class="quiet" aria-expanded={open === row.id} data-testid="figma-component-open" onclick={(e) => (stop(e), (open = open === row.id ? null : row.id))}>{variantsLabel(row.variants)}</button>
+          </div>
 
-      {#if target}
-        <div class="choice" role="group" tabindex="-1" onclick={stop} onkeydown={stop}>
-          <p class="muted">{matchLine(target.name)}</p>
-          <Segmented label={`${row.name}: use yours or add as new`} options={[{ value: USE_MINE, label: 'Use mine' }, { value: ADD_NEW, label: 'Add as new' }]} bind:value={() => choiceOf(row), (value) => choose(row, value)} />
-        </div>
-      {/if}
-
-      {#if asks.length}
-        <div class="asks" role="group" tabindex="-1" data-testid="figma-mapping" onclick={stop} onkeydown={stop}>
-          {#each asks as map (map.from)}
-            {#each unmatchedOptions(map) as option (option)}
-              {@const seen = stepOf(row.shown, option)}
-              <div class="ask">
-                {#if seen}{@render preview(row, seen.html, 1)}{/if}
-                <span class="words"><b>{option}</b> in Figma is</span>
-                <select aria-label={`${option} in Figma is`} data-testid="figma-map-value" value={NO_PROP} onchange={(e) => onpick(row.id, { op: EditOp.Map, link: withValue(map, option, e.currentTarget.value) })}>
-                  <option value={NO_PROP}>left out</option>
-                  {#each target?.props?.find((prop) => prop.key === map.link.to)?.options ?? [] as mine (mine)}<option value={mine}>{mine}</option>{/each}
-                </select>
-                <span class="words">in yours</span>
+          {#if target}
+            <div class="match" role="group" tabindex="-1" onclick={stop} onkeydown={stop}>
+              <p class="line">{row.action === Proposal.Link ? useMineLine(target.name) : `You already have ${target.name}`}</p>
+              <div class="pair">
+                <div><b>In Figma</b><span>{figmaLine(row)}</span></div>
+                <div><b>Yours</b><span>{yoursLine(target.file, target.props)}</span></div>
               </div>
-            {/each}
-          {/each}
-          {#if !row.confirmed}<button type="button" class="ghost" data-testid="figma-confirm" onclick={() => onpick(row.id, { op: EditOp.Confirm })}>Looks right</button>{/if}
+              <Segmented label={`${row.name}: use yours or add as new`} options={[{ value: USE_MINE, label: 'Use mine' }, { value: ADD_NEW, label: 'Add as new' }]} bind:value={() => choiceOf(row), (value) => choose(row, value)} />
+            </div>
+          {/if}
+
+          {#if asks.length}
+            <div class="asks" role="group" tabindex="-1" data-testid="figma-mapping" onclick={stop} onkeydown={stop}>
+              {#each asks as map (map.from)}
+                {#each unmatchedOptions(map) as option (option)}
+                  {@const seen = stepOf(row.shown, option)}
+                  <div class="ask">
+                    {#if seen}<span class="sketch tiny" use:sketch={{ css: row.css, html: seen.html, fill: false }}></span>{/if}
+                    <span class="words"><b>{option}</b> in Figma is</span>
+                    <select aria-label={`${option} in Figma is`} data-testid="figma-map-value" value={NO_PROP} onchange={(e) => onpick(row.id, { op: EditOp.Map, link: withValue(map, option, e.currentTarget.value) })}>
+                      <option value={NO_PROP}>not in yours</option>
+                      {#each target?.props?.find((prop) => prop.key === map.link.to)?.options ?? [] as mine (mine)}<option value={mine}>{mine}</option>{/each}
+                    </select>
+                    <span class="words">in yours</span>
+                  </div>
+                {/each}
+              {/each}
+              {#if !row.confirmed}<button type="button" class="ghost" data-testid="figma-confirm" onclick={() => onpick(row.id, { op: EditOp.Confirm })}>Looks right</button>{/if}
+            </div>
+          {/if}
+
+          {#if note}
+            <p class="muted" role="presentation" onclick={stop}>{note} <button type="button" class="quiet" data-testid="figma-details" onclick={(e) => (stop(e), (detailed = detailed === row.id ? null : row.id))}>{detailed === row.id ? 'Hide' : 'Details'}</button></p>
+            {#if detailed === row.id}
+              <ul class="details" role="presentation" onclick={stop}>{#each row.warnings as warning (warning)}<li>{plainNote(warning)}</li>{/each}</ul>
+            {/if}
+          {/if}
         </div>
-      {/if}
 
-      {#if note}
-        <p class="muted" role="presentation" onclick={stop}>{note} <button type="button" class="quiet" data-testid="figma-details" onclick={(e) => (stop(e), (detailed = detailed === row.id ? null : row.id))}>{detailed === row.id ? 'Hide' : 'Details'}</button></p>
-        {#if detailed === row.id}
-          <ul class="details" role="presentation" onclick={stop}>{#each row.warnings as warning (warning)}<li>{plainNote(warning)}</li>{/each}</ul>
+        {#if open === row.id}
+          <div class="variants" data-testid="figma-variants">
+            {#each row.shown as variant (variant.label)}
+              <figure>
+                <span class="sketch small" use:sketch={{ css: row.css, html: variant.html, fill: true }}></span>
+                <figcaption>{variant.label}</figcaption>
+              </figure>
+            {/each}
+            {#if row.states.length}<p class="muted wide">States: {row.states.join(', ')}</p>{/if}
+          </div>
         {/if}
-      {/if}
+      {/each}
     </div>
-
-    {#if open === row.id}
-      <div class="variants" data-testid="figma-variants">
-        {#each row.shown as variant (variant.label)}
-          <figure>
-            {@render preview(row, variant.html, 1)}
-            <figcaption>{variant.label}</figcaption>
-          </figure>
-        {/each}
-        {#if row.states.length}<p class="muted wide">States: {row.states.join(', ')}</p>{/if}
-      </div>
-    {/if}
   {/each}
 </div>
 
@@ -139,12 +204,56 @@
 {#each data.images.failed as miss (miss.layer + miss.reason)}<p class="muted" data-testid="figma-image-failed">{miss.layer}: {miss.reason}</p>{/each}
 
 <style>
-  .cards {
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-space-3);
+    margin-bottom: var(--ui-space-4);
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .tools input {
+    width: min(320px, 100%);
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ui-input);
+    color: var(--ui-text);
+    font: inherit;
+  }
+
+  .sections {
     --ground-dark: #17181b;
     --ground-light: #eceef1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-5);
+  }
+
+  .group {
+    margin: var(--ui-space-3) 0 calc(var(--ui-space-2) * -1);
+    font-size: var(--ui-text-md, 14px);
+    font-weight: 600;
+  }
+
+  .group span {
+    color: var(--ui-text-2);
+    font-weight: 400;
+  }
+
+  .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-auto-rows: 1fr;
     gap: var(--ui-space-4);
+  }
+
+  .cards:has(.variants) {
+    grid-auto-rows: auto;
   }
 
   .card {
@@ -157,7 +266,21 @@
     background: var(--ui-input);
     cursor: pointer;
     outline: none;
-    transition: opacity 120ms ease;
+    animation: arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .card:nth-child(2) { animation-delay: 80ms; }
+  .card:nth-child(3) { animation-delay: 160ms; }
+  .card:nth-child(4) { animation-delay: 240ms; }
+  .card:nth-child(5) { animation-delay: 320ms; }
+  .card:nth-child(6) { animation-delay: 400ms; }
+  .card:nth-child(n + 7) { animation-delay: 480ms; }
+
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+    }
   }
 
   .card:focus-visible {
@@ -170,13 +293,13 @@
 
   .tick {
     position: absolute;
-    top: 16px;
-    right: 16px;
+    top: 18px;
+    right: 18px;
     z-index: 1;
     display: grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     border-radius: var(--ui-radius-full);
     background: rgb(0 0 0 / 0.35);
     box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.5);
@@ -189,10 +312,11 @@
   }
 
   .sketch {
-    display: block;
-    flex: none;
-    height: 190px;
-    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-height: 220px;
     overflow: hidden;
     border-radius: var(--ui-radius-sm);
     background: var(--ground-dark);
@@ -201,6 +325,17 @@
 
   .sketch[data-ground='light'] {
     background: var(--ground-light);
+  }
+
+  .sketch.tiny {
+    flex: none;
+    width: 72px;
+    min-height: 44px;
+    height: 44px;
+  }
+
+  .sketch.small {
+    min-height: 110px;
   }
 
   .meta {
@@ -212,6 +347,7 @@
 
   .name {
     overflow: hidden;
+    font-size: var(--ui-text-md, 14px);
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -224,18 +360,23 @@
     color: var(--ui-text-2);
     font: inherit;
     font-size: var(--ui-text-xs);
-    text-decoration: underline;
-    text-underline-offset: 2px;
     cursor: pointer;
   }
 
   .meta .quiet {
     margin-left: auto;
-    text-decoration: none;
   }
 
   .quiet:hover {
     color: var(--ui-text);
+  }
+
+  .tools .quiet {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--ui-input);
+    font-size: var(--ui-text-sm);
   }
 
   .muted {
@@ -246,11 +387,43 @@
     line-height: 1.45;
   }
 
-  .choice {
+  .match {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--ui-space-2);
     cursor: default;
+  }
+
+  .line {
+    margin: 0;
+    padding: 0 var(--ui-space-1);
+    font-weight: 600;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--ui-space-2);
+  }
+
+  .pair div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: var(--ui-space-2) var(--ui-space-3);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-panel);
+    font-size: var(--ui-text-xs);
+  }
+
+  .pair b {
+    color: var(--ui-text-2);
+    font-weight: 600;
+  }
+
+  .pair span {
+    overflow-wrap: anywhere;
   }
 
   .asks {
@@ -270,17 +443,12 @@
     gap: var(--ui-space-2);
   }
 
-  .ask .sketch {
-    width: 72px;
-    height: 44px;
-  }
-
   .words {
     font-size: var(--ui-text-xs);
   }
 
   select {
-    height: 26px;
+    height: 28px;
     padding: 0 8px;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -292,7 +460,7 @@
 
   .ghost {
     align-self: flex-start;
-    height: 26px;
+    height: 28px;
     padding: 0 12px;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -318,7 +486,7 @@
   .variants {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
     gap: var(--ui-space-3);
     padding: var(--ui-space-3);
     border-radius: var(--ui-radius-md, 10px);
@@ -331,10 +499,6 @@
     gap: 4px;
     min-width: 0;
     margin: 0;
-  }
-
-  figure .sketch {
-    height: 96px;
   }
 
   figcaption {

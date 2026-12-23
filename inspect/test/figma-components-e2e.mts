@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
 import { designSystem, extrasFile, messyFile } from '../../packages/figma-components/src/fixtures';
+import { studioFile } from '../../packages/figma-components/src/fixtures-studio';
 import { composioFigma } from '../../src/lib/server/figma/composio-figma';
 import { fakeComposio } from '../../src/lib/server/figma/fake-composio';
 import { importComponents } from '../../src/lib/server/figma/figma-components';
@@ -23,7 +24,7 @@ const FAKE_PORT = 5491;
 const EDITOR_PORT = 5493;
 const SECONDS = 1000;
 const LIBRARY = 'src/lib/components/figma';
-const FILES = { Design222: designSystem(), Messy111: messyFile(), Extras333: extrasFile() };
+const FILES = { Design222: designSystem(), Messy111: messyFile(), Extras333: extrasFile(), Studio444: studioFile() };
 const link = (key: string) => `https://www.figma.com/design/${key}/Fixture`;
 mkdirSync(SHOTS, { recursive: true });
 
@@ -78,9 +79,10 @@ mkdirSync(join(project, '.feega'), { recursive: true });
 writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({ 'feegaInspect.figmaComponents': true, 'feegaInspect.penpot': true }));
 writeFileSync(
   join(project, 'src/lib/Action.svelte'),
-  `<script lang="ts">\n  let { intent = "main", text = "Go" }: { intent?: "main" | "quiet"; text?: string } = $props();\n</script>\n\n<button class="action {intent}">{text}</button>\n`
+  `<script lang="ts">\n  let { intent = "main", text = "Go" }: { intent?: "main" | "calm"; text?: string } = $props();\n</script>\n\n<button class="action {intent}">{text}</button>\n`
 );
 
+writeFileSync(join(project, "src/lib/Avatar.svelte"), `<script lang="ts">\n  let { size = "sm", tone = "blue" }: { size?: "sm" | "lg"; tone?: "blue" | "amber" } = $props();\n</script>\n\n<span class="avatar {size} {tone}"></span>\n`);
 const home = mkdtempSync(join(tmpdir(), 'figma-components-home-'));
 mkdirSync(join(home, '.config/feega'), { recursive: true });
 writeFileSync(join(home, '.config/feega/session.json'), JSON.stringify({ access_token: 'fake', refresh_token: 'fake', expires_at: Math.floor(Date.now() / SECONDS) + 86400, user: { id: 'u1', email: 'ada@example.com' } }));
@@ -110,6 +112,7 @@ const fake = createServer(async (req, res) => {
   }
   if (route === 'POST /api/v1/figma/components') {
     const key = fileKeyOf(String(body.file));
+    await new Promise((resolve) => setTimeout(resolve, 1500));
 
     return send(200, await importComponents(port, 'org-1', key!));
   }
@@ -135,9 +138,14 @@ await page.goto(url);
 await page.waitForTimeout(6 * SECONDS);
 await page.screenshot({ path: join(SHOTS, '0-start.png') });
 
-const read = async (key: string) => {
+const read = async (key: string, reading?: string) => {
   await page.locator('[data-testid=figma-file]').fill(link(key));
   await page.locator('[data-testid=figma-read]').click();
+  if (reading) {
+    await page.locator('[data-testid=figma-reading]').waitFor();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(SHOTS, reading) });
+  }
   await page.locator('[data-testid=figma-component]').first().waitFor({ timeout: 60 * SECONDS });
   await page.waitForTimeout(SECONDS);
 };
@@ -178,9 +186,7 @@ assert.equal(await action.getAttribute('data-action'), 'link');
 await page.locator('[data-testid=figma-mapping]').waitFor();
 assert.equal(await page.locator('[data-testid=figma-apply]').isDisabled(), true);
 await page.screenshot({ path: join(SHOTS, 'f-uncertain.png') });
-await page.locator('[data-testid=figma-map-value]').nth(0).selectOption('main');
-await page.waitForTimeout(SECONDS);
-await page.locator('[data-testid=figma-map-value]').nth(0).selectOption('quiet');
+await page.locator('[data-testid=figma-map-value]').nth(0).selectOption('calm');
 await page.waitForTimeout(SECONDS);
 assert.equal(await page.locator('[data-testid=figma-apply]').isDisabled(), false);
 await page.locator('[data-testid=figma-apply]').click();
@@ -221,6 +227,22 @@ const dropped = readFileSync(join(project, 'src/routes/+page.svelte'), 'utf8');
 assert.match(dropped, /<Button variant="primary" \/>/);
 assert.match(dropped, /import Button from '\$lib\/components\/figma\/Button\.svelte';/);
 await page.screenshot({ path: join(SHOTS, '6-on-page.png') });
+await page.locator('[data-testid=editor-modes] [data-mode=design]').dispatchEvent('click');
+await open();
+await read('Studio444', 'h0-studio-reading.png');
+await page.screenshot({ path: join(SHOTS, 'h1-studio-grid.png') });
+await page.mouse.move(Math.round(WIDTH * 0.2), Math.round(HEIGHT * 0.45));
+await page.waitForTimeout(2 * SECONDS);
+await page.screenshot({ path: join(SHOTS, 'h2-studio-hover.png') });
+await page.locator('[data-testid=figma-mapping]').first().scrollIntoViewIfNeeded();
+await page.screenshot({ path: join(SHOTS, 'h3-studio-match.png') });
+await page.locator('[data-testid=figma-confirm]').first().dispatchEvent('click');
+await page.waitForTimeout(SECONDS);
+await page.locator('[data-testid=figma-apply]').click();
+await page.locator('[data-testid=figma-applied]').waitFor({ timeout: 30 * SECONDS });
+await page.waitForTimeout(SECONDS);
+await page.screenshot({ path: join(SHOTS, 'h4-studio-done.png') });
+await page.locator('[data-testid=figma-done]').click();
 console.log('server saw:', asked.filter((line) => line.includes('figma')).join(', '));
 
 await browser.close();

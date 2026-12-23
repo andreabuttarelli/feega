@@ -10,7 +10,7 @@ import type { Draft, ProjectView } from './figma-components';
 import { EditOp, type FigmaView } from './figma-view';
 
 const LINK = 'https://www.figma.com/design/AbC123xyz/x';
-const ACTION = { file: 'src/components/Action.tsx', name: 'Action', path: '../Action', named: true, props: [{ key: 'intent', options: ['main', 'quiet'] }, { key: 'text' }] };
+const ACTION = { file: 'src/components/Action.tsx', name: 'Action', path: '../Action', named: true, props: [{ key: 'intent', options: ['main', 'calm'] }, { key: 'text' }] };
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
 const TOKENS = [
   { name: '--color-primary-500', kind: Kind.Color, value: '#ff0000' },

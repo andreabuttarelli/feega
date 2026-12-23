@@ -36,6 +36,23 @@ describe('importing tokens and components from Figma', () => {
     expect(edits.history()[0]).toMatchObject({ value: '1 tokens and 2 files from Figma', files: expect.arrayContaining(['src/app.css', 'src/components/figma/Button.tsx', 'public/figma/a1b2.png']) });
   });
 
+  it('makes a stylesheet and wires it when the project has none', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'figma-import-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src/main.tsx'), "import App from './App';\n");
+    writeFileSync(join(root, 'package.json'), '{}');
+    const edits = fileEdits(root);
+
+    const { written, created } = await edits.tokensImport([{ name: '--brand', value: '#ff5100' }]);
+
+    expect(written.ok).toBe(true);
+    expect(created).toBe('src/index.css');
+    expect(readFileSync(join(root, 'src/index.css'), 'utf8')).toContain('--brand: #ff5100;');
+    expect(readFileSync(join(root, 'src/main.tsx'), 'utf8').startsWith("import './index.css';")).toBe(true);
+    expect((await edits.undo()).ok).toBe(true);
+    expect(existsSync(join(root, 'src/index.css'))).toBe(false);
+  });
+
   it('one undo takes all of it back', async () => {
     const { root, read } = app();
     const edits = fileEdits(root);

@@ -1,17 +1,17 @@
 import type { FigmaFile, FigmaNode, FigmaPaint } from './figma-file';
 
-const solid = (hex: string, opacity?: number): FigmaPaint => {
+export const solid = (hex: string, opacity?: number): FigmaPaint => {
   const [r = 0, g = 0, b = 0] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
 
   return { type: 'SOLID', color: { r, g, b, a: 1 }, opacity };
 };
 
-const frame = (id: string, name: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({ id, name, type: 'FRAME', ...extra });
+export const frame = (id: string, name: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({ id, name, type: 'FRAME', ...extra });
 
-const row = (id: string, name: string, extra: Partial<FigmaNode> = {}): FigmaNode =>
+export const row = (id: string, name: string, extra: Partial<FigmaNode> = {}): FigmaNode =>
   frame(id, name, { layoutMode: 'HORIZONTAL', primaryAxisAlignItems: 'CENTER', counterAxisAlignItems: 'CENTER', itemSpacing: 8, paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 10, cornerRadius: 8, ...extra });
 
-const text = (id: string, characters: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({
+export const text = (id: string, characters: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({
   id,
   name: characters,
   type: 'TEXT',

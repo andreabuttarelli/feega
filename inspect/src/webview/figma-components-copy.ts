@@ -119,3 +119,40 @@ export const stripLabel = (rows: DiffRow[]): string =>
 
     return count ? [`${count} ${count === 1 ? one : many}`] : [];
   }).join(', ');
+
+export const SEARCH_AT = 12;
+export const GROUP_AT = 8;
+export const MORE_GROUP = 'More';
+
+const GROUPS: [string, RegExp][] = [
+  ['Buttons', /button|action|cta/i],
+  ['Inputs', /input|select|checkbox|radio|toggle|switch|field|slider/i],
+  ['Cards', /card|panel|tile/i],
+  ['Navigation', /nav|menu|tabs?\b|header|footer|breadcrumb/i]
+];
+
+export const groupOfName = (name: string): string => GROUPS.find(([, pattern]) => pattern.test(name))?.[0] ?? MORE_GROUP;
+
+export type Section = { title: string | null; rows: ComponentRow[] };
+
+export function sectionsOf(rows: ComponentRow[], query: string): Section[] {
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? rows.filter((row) => row.name.toLowerCase().includes(needle)) : rows;
+  if (rows.length <= GROUP_AT) {
+    return [{ title: null, rows: shown }];
+  }
+  const titles = [...GROUPS.map(([title]) => title), MORE_GROUP];
+
+  return titles.map((title) => ({ title, rows: shown.filter((row) => groupOfName(row.name) === title) })).filter((section) => section.rows.length);
+}
+
+export const yoursLine = (file: string, props: { key: string; options?: string[] }[] | null): string => {
+  const base = file.split('/').pop() ?? file;
+  const detail = (props ?? []).map((prop) => (prop.options?.length ? `${prop.key}: ${prop.options.join(', ')}` : prop.key)).join(' · ');
+
+  return detail ? `${base} · ${detail}` : base;
+};
+
+export const useMineLine = (name: string) => `We'll use your ${name}`;
+
+export const figmaLine = (row: ComponentRow): string => row.mapping.map((map) => (map.options.length ? `${map.from}: ${map.options.join(', ')}` : map.from)).join(' · ');

@@ -2144,13 +2144,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     openExternal: platform.openExternal,
     scan: () => edits.designScan(),
     write: async (rows, drafts) => {
-      const { written, skipped } = await edits.tokensImport(rows, drafts);
+      const { written, skipped, created } = await edits.tokensImport(rows, drafts);
       await edited(written, null);
       await showDesign();
       written.ok && (await platform.store(Stored.FigmaTokens, true));
       written.ok && drafts.length && (await componentsShown());
 
-      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
+      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped, created } : { ok: false, reason: written.reason };
     },
     components: () =>
       platform.settings()[SettingKey.FigmaComponents] === true

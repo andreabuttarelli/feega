@@ -44,7 +44,7 @@ export type FigmaView = {
   components?: ComponentsView;
   note?: string;
   error?: string;
-  applied?: { count: number; components?: number; kinds: Kind[]; skipped: Skipped[] };
+  applied?: { count: number; components?: number; kinds: Kind[]; skipped: Skipped[]; created?: string | null; arrived?: ComponentRow[] };
 };
 
 export const keyOf = (row: { name: string; mode?: string }) => `${row.name}|${row.mode ?? ''}`;

@@ -45,6 +45,7 @@ import { scanButtons } from '@feega/live-edit/detached-buttons';
 import { isSettings } from './settings-safe/settings-path';
 import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
 import { planLink, scanUnlinked, type Exception, type Occurrence } from '@feega/live-edit/unlinked-colours';
+import { homeOf } from '@feega/live-edit/token-home';
 import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
@@ -468,16 +469,18 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll([{ path: IGNORED_CONFIG, before, after: withIgnored(before, op, list) }], '');
   }
 
-  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[]): Promise<{ written: Written; skipped: ImportSkipped[] }> {
-    const planned = rows.length ? await planImport(await projectSources(), rows) : { changes: [], skipped: [] };
+  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[]): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
+    const sources = await projectSources();
+    const planned = rows.length ? await planImport(sources, rows, await homeOf(readNow())) : { changes: [], skipped: [] };
+    const created = planned.changes.find((change) => change.before === '' && change.path.endsWith('.css'))?.path ?? null;
     const files = await Promise.all(drafts.map(async ({ path, content, encoding }): Promise<FileChange> => ({ path, before: (await readNow()(path)) ?? '', after: content, encoding })));
     const changes = [...planned.changes, ...files];
     if (!changes.length) {
-      return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped };
+      return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped, created: null };
     }
     meta = { at: '', prop: 'tokens', value: importLabel(rows.length, drafts.length), scope: DESIGN_SCOPE };
 
-    return { written: await writtenAll(changes, ''), skipped: planned.skipped };
+    return { written: await writtenAll(changes, ''), skipped: planned.skipped, created };
   }
 
   async function motionScanned() {
