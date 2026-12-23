@@ -129,7 +129,7 @@
     </div>
     {#each section.rows.filter((row) => open === row.id) as row (row.id)}
       <div class="variants" data-testid="figma-variants">
-        {#each row.shown as variant (variant.label)}
+        {#each row.shown as variant, at (`${at}${variant.label}`)}
           <figure>
             <span class="sketch small" use:sketch={{ css: row.css, html: variant.html, share: CARD_SHARE }}></span>
             <figcaption>{variant.label}</figcaption>
@@ -186,7 +186,7 @@
     {#if note}
       <p class="muted">{note} <button type="button" class="quiet" data-testid="figma-details" onclick={() => (detailed = detailed === panelRow.id ? null : panelRow.id)}>{detailed === panelRow.id ? 'Hide' : 'Details'}</button></p>
       {#if detailed === panelRow.id}
-        <ul class="details">{#each panelRow.warnings as warning (warning)}<li>{plainNote(warning)}</li>{/each}</ul>
+        <ul class="details">{#each panelRow.warnings as warning, at (`${at}${warning}`)}<li>{plainNote(warning)}</li>{/each}</ul>
       {/if}
     {/if}
   </aside>

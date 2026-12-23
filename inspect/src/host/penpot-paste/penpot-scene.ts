@@ -27,6 +27,8 @@ enum Shape {
   Skipped = 'skipped'
 }
 
+const CONTAINERS = new Set(['frame', 'group', 'path', 'bool']);
+
 const SHAPES: Record<string, Shape> = {
   frame: Shape.Box,
   group: Shape.Box,
@@ -64,7 +66,11 @@ const ALIGN: Record<string, string> = { center: 'center', end: 'flex-end', stret
 const TEXT_ALIGN: Record<string, string> = { center: 'center', right: 'right', justify: 'justify' };
 const DECORATION: Record<string, string> = { underline: 'underline', 'line-through': 'line-through' };
 const SHADOWS: Record<string, string> = { 'drop-shadow': '', 'inner-shadow': 'inset ' };
+const TEXT_TRANSFORM = new Set(['uppercase', 'lowercase', 'capitalize']);
 const STROKE_OFFSET: Record<string, (width: number) => number> = { inner: (width) => -width, center: (width) => -width / 2, outer: () => 0 };
+const DEFAULT_ALIGN = 'inner';
+const STROKE_STYLES: Record<string, string> = { dashed: 'dashed', dotted: 'dotted', mixed: 'dashed' };
+const DASH_PATTERNS: Record<string, (width: number) => string> = { dashed: (width) => `${width * 4} ${width * 2}`, dotted: (width) => `${width} ${width * 2}` };
 const HUGS = 'auto';
 const FILLS = 'fill';
 const WIDTH_HUGS = new Set(['auto-width']);
@@ -78,6 +84,8 @@ const TRACKS: Record<string, (value: number) => string> = {
 };
 
 const FLOWING = new Set([Layout.Flex, Layout.Grid]);
+const MIN_PAINTED_SIDE = 1;
+const SPACE_EM = 0.25;
 const BOX = ['x', 'y', 'width', 'height'];
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -161,15 +169,47 @@ function shadowOf(shape: Json): string | null {
     .join(', ');
 }
 
-function strokeOf(shape: Json): { colour: string; width: number; offset: number } | null {
-  const stroke = listOf(shape.strokes).map(objectOf).find((each) => !each.hidden && numberOf(each.strokeWidth) > 0);
-  const colour = stroke && colourOf(stroke.strokeColor, stroke.strokeOpacity);
-  if (!stroke || !colour) {
-    return null;
-  }
+type Stroke = { colour: string; width: number; offset: number; round: boolean; style: string; align: string };
 
-  const width = numberOf(stroke.strokeWidth);
-  return { colour, width, offset: (STROKE_OFFSET[textOf(stroke.strokeAlignment)] ?? STROKE_OFFSET.inner)(width) };
+function strokesOf(shape: Json): Stroke[] {
+  return listOf(shape.strokes)
+    .map(objectOf)
+    .flatMap((stroke) => {
+      const colour = !stroke.hidden && numberOf(stroke.strokeWidth) > 0 ? colourOf(stroke.strokeColor, stroke.strokeOpacity) : null;
+      if (!colour) {
+        return [];
+      }
+      const width = numberOf(stroke.strokeWidth);
+      const align = textOf(stroke.strokeAlignment) in STROKE_OFFSET ? textOf(stroke.strokeAlignment) : DEFAULT_ALIGN;
+
+      return [{ colour, width, align, round: stroke.strokeCapStart === 'round' || stroke.strokeCapEnd === 'round', offset: STROKE_OFFSET[align]!(width), style: STROKE_STYLES[textOf(stroke.strokeStyle)] ?? 'solid' }];
+    });
+}
+
+const strokeOf = (shape: Json): Stroke | null => strokesOf(shape)[0] ?? null;
+
+const RING_SHARES: Record<string, { inside: boolean; share: number }[]> = {
+  inner: [{ inside: true, share: 1 }],
+  outer: [{ inside: false, share: 1 }],
+  center: [{ inside: true, share: 0.5 }, { inside: false, share: 0.5 }]
+};
+
+const ringsOf = ({ colour, width, align }: Stroke): string[] => RING_SHARES[align]!.map(({ inside, share }) => `${inside ? 'inset ' : ''}0 0 0 ${px(width * share)} ${colour}`);
+
+function strokeDecls(shape: Json): Decl[] {
+  const [first, ...rest] = strokesOf(shape);
+  if (!first) {
+    return [];
+  }
+  const decls: Decl[] = [['outline', `${px(first.width)} ${first.style} ${first.colour}`], ['outline-offset', px(first.offset)]];
+
+  return rest.length ? [...decls, ['box-shadow', rest.flatMap(ringsOf).join(', ')]] : decls;
+}
+
+function textStrokeOf(shape: Json): Decl[] {
+  const stroke = strokeOf(shape);
+
+  return stroke ? [['-webkit-text-stroke', `${px(stroke.width)} ${stroke.colour}`]] : [];
 }
 
 function placementOf(shape: Json, layout: Layout, origin: Origin): Decl[] {
@@ -282,13 +322,13 @@ function lookOf(shape: Json, clips: boolean): Decl[] {
   if (radius) {
     decls.push(['border-radius', radius]);
   }
-  const stroke = strokeOf(shape);
-  if (stroke) {
-    decls.push(['outline', `${px(stroke.width)} solid ${stroke.colour}`], ['outline-offset', px(stroke.offset)]);
-  }
   const shadow = shadowOf(shape);
-  if (shadow) {
-    decls.push(['box-shadow', shadow]);
+  const rings = strokeDecls(shape);
+  const ringShadow = rings.find(([property]) => property === 'box-shadow')?.[1];
+  decls.push(...rings.filter(([property]) => property !== 'box-shadow'));
+  const shadows = [ringShadow, shadow].filter(Boolean).join(', ');
+  if (shadows) {
+    decls.push(['box-shadow', shadows]);
   }
   if (clips) {
     decls.push(['overflow', 'hidden']);
@@ -311,10 +351,12 @@ function weightOf(value: unknown): number {
   return step > 0 ? Math.min(HEAVIEST_WEIGHT, Math.max(LIGHTEST_WEIGHT, step)) : REGULAR_WEIGHT;
 }
 
-function typeOf(shape: Json): Decl[] {
+const textLeavesOf = (shape: Json): Json[] => leavesOf(shape.content).filter((leaf) => typeof leaf.text === 'string');
+
+function typeOf(shape: Json, run?: Json): Decl[] {
   const paragraph = paragraphsOf(shape.content)[0] ?? {};
-  const first = leavesOf(shape.content).find((leaf) => typeof leaf.text === 'string') ?? {};
-  const decls: Decl[] = [];
+  const first = run ?? textLeavesOf(shape)[0] ?? {};
+  const decls: Decl[] = !run && WIDTH_HUGS.has(textOf(shape.growType)) ? [['white-space', 'nowrap']] : [];
   const colour = solidOf(first.fills);
   if (colour) {
     decls.push(['color', colour]);
@@ -343,6 +385,10 @@ function typeOf(shape: Json): Decl[] {
   if (align) {
     decls.push(['text-align', align]);
   }
+  const transform = TEXT_TRANSFORM.has(textOf(first.textTransform)) ? textOf(first.textTransform) : '';
+  if (transform) {
+    decls.push(['text-transform', transform]);
+  }
   const decoration = DECORATION[textOf(first.textDecoration)];
   if (decoration) {
     decls.push(['text-decoration', decoration]);
@@ -358,10 +404,22 @@ type Walk = { objects: Json; leftOut: number; scope: string };
 
 const nameOf = (shape: Json, walk: Walk): string => `${textOf(shape.name) || UNNAMED} ${walk.scope}`.trim();
 
+function landedBox(shape: Json): Json {
+  const corners = listOf(shape.points).map(objectOf);
+  if (!numberOf(shape.rotation) || !CONTAINERS.has(textOf(shape.type)) || corners.length === 0) {
+    return shape;
+  }
+
+  const [xs, ys] = [corners.map((corner) => numberOf(corner.x)), corners.map((corner) => numberOf(corner.y))];
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+
+  return { ...shape, x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y, rotation: 0 };
+}
+
 function boxed(shape: Json): Json {
   const bounds = objectOf(shape.selrect);
 
-  return { ...shape, ...Object.fromEntries(BOX.map((side) => [side, shape[side] ?? bounds[side]])) };
+  return landedBox({ ...shape, ...Object.fromEntries(BOX.map((side) => [side, shape[side] ?? bounds[side]])) });
 }
 
 function vectorOf(shape: Json, layout: Layout, origin: Origin, walk: Walk): DesignNode | null {
@@ -370,12 +428,12 @@ function vectorOf(shape: Json, layout: Layout, origin: Origin, walk: Walk): Desi
     return null;
   }
 
-  const [width, height] = [numberOf(shape.width), numberOf(shape.height)];
+  const [width, height] = [numberOf(shape.width), numberOf(shape.height)].map((side) => Math.max(side, MIN_PAINTED_SIDE));
   const gradient = gradientFillOf(shape.fills);
   const stroke = strokeOf(shape);
   const decls: Decl[] = [...placementOf(shape, layout, origin), ['width', px(width)], ['height', px(height)], ['overflow', 'visible'], ...opacityOf(shape)];
   const fill = gradient ? svgGradientOf(gradient, width, height) : (solidOf(shape.fills) ?? 'none');
-  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width } : undefined } };
+  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width, round: stroke.round, dash: DASH_PATTERNS[stroke.style]?.(stroke.width) } : undefined } };
 }
 
 function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNode[] {
@@ -394,8 +452,23 @@ function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNod
     return vector ? [vector] : [];
   }
   if (kind === Shape.Text) {
-    const decls: Decl[] = [...placementOf(shape, layout, origin), ['margin', '0'], ...sizeOf(shape, layout, parent), ...typeOf(shape), ...opacityOf(shape)];
-    return [{ kind: NodeKind.Text, name: nameOf(shape, walk), decls, text: textBodyOf(shape) }];
+    const decls: Decl[] = [...placementOf(shape, layout, origin), ['margin', '0'], ...sizeOf(shape, layout, parent), ...typeOf(shape), ...textStrokeOf(shape), ...opacityOf(shape)];
+    const runs = textLeavesOf(shape);
+    const styles = new Set(runs.map((run) => JSON.stringify(typeOf(shape, run))));
+    if (paragraphsOf(shape.content).length > 1 || styles.size < 2) {
+      return [{ kind: NodeKind.Text, name: nameOf(shape, walk), decls, text: textBodyOf(shape) }];
+    }
+
+    const lineDecls: Decl[] = [...placementOf(shape, layout, origin), ['display', 'flex'], ['align-items', 'baseline'], ['margin', '0'], ...sizeOf(shape, layout, parent), ...opacityOf(shape)];
+    const parts = runs.map((run, at): DesignNode => {
+      const text = textOf(run.text);
+      const [before, after] = [text.length - text.trimStart().length, text.length - text.trimEnd().length].map((spaces) => spaces * SPACE_EM * numberOf(run.fontSize));
+      const gaps: Decl[] = [...(before ? [['padding-left', px(before)] as Decl] : []), ...(after ? [['padding-right', px(after)] as Decl] : [])];
+
+      return { kind: NodeKind.Text, name: `${nameOf(shape, walk)} run ${at + 1}`.trim(), decls: [['margin', '0'], ['white-space', 'pre'], ...gaps, ...typeOf(shape, run)], text: text.trim() };
+    });
+
+    return [{ kind: NodeKind.Box, name: nameOf(shape, walk), decls: lineDecls, children: parts }];
   }
 
   const own = LAYOUTS[textOf(shape.layout)] ?? Layout.Free;
@@ -408,18 +481,19 @@ function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNod
   return [{ kind: NodeKind.Box, name: nameOf(shape, walk), decls, children }];
 }
 
-function objectsWith(file: unknown, boardId: string): Json | null {
+function objectsWith(file: unknown, boardId: string, pageId: string | undefined): Json | null {
   const data = objectOf(objectOf(file).data);
   const index = objectOf(data.pagesIndex);
   const page = listOf(data.pages)
+    .filter((id) => pageId === undefined || id === pageId)
     .map((id) => objectOf(objectOf(index[textOf(id)]).objects))
     .find((objects) => objectOf(objects[boardId]).type === BOARD);
 
   return page ?? null;
 }
 
-export function penpotScene(file: unknown, boardId: string, naming: Naming = Naming.Scoped): PenpotScene | null {
-  const objects = objectsWith(file, boardId);
+export function penpotScene(file: unknown, boardId: string, naming: Naming = Naming.Scoped, pageId?: string): PenpotScene | null {
+  const objects = objectsWith(file, boardId, pageId);
   if (!objects) {
     return null;
   }

@@ -4,7 +4,7 @@ import { Framework } from '@feega/figma-components/import-plan';
 import { planDesign } from '@feega/figma-components/import-plan';
 import { Routing } from '@feega/figma-components/page-files';
 import { ScreenMode } from '@feega/figma-components/page-plan';
-import { penpotDesignFile, penpotScreens, penpotSource } from './penpot-components';
+import { MAX_COMPONENTS, penpotDesignFile, penpotScreens, penpotSource } from './penpot-components';
 
 const ROOT = '00000000-0000-0000-0000-000000000000';
 const PAGE = 'page-1';
@@ -110,6 +110,44 @@ describe('Penpot components as React and Svelte files', () => {
   });
 });
 
+const fadedFile = (fillOpacity: number) => ({
+  name: 'Faded',
+  data: {
+    pages: [PAGE],
+    pagesIndex: { [PAGE]: { id: PAGE, name: 'Components', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['wash-board'] }, 'wash-board': { id: 'wash-board', type: 'frame', name: 'Wash', parentId: ROOT, x: 0, y: 0, width: 50, height: 20, shapes: ['wash-path'] }, 'wash-path': { id: 'wash-path', type: 'path', name: 'Area', parentId: 'wash-board', x: 0, y: 0, width: 50, height: 20, fills: [{ fillColor: '#31efb8', fillOpacity }], content: 'M0,0L50,0L50,20Z' } } } },
+    components: { wash: { id: 'wash', name: 'Wash', mainInstanceId: 'wash-board', mainInstancePage: PAGE } }
+  }
+});
+
+describe('a Penpot path filled with a see-through colour', () => {
+  it('keeps the colour and its opacity instead of the current text colour', async () => {
+    const plan = await planDesign({ design: penpotDesignFile(fadedFile(0.1)), tokens: [], existing: [], links: {}, framework: Framework.React, styling: Styling.ScopedCss, directory: 'src/components' });
+    const drawn = plan.files.map((file) => file.content).join('\n');
+
+    expect(drawn).toContain('fill="#31efb8"');
+    expect(drawn).toContain('opacity="0.1"');
+  });
+});
+
+const LINE_FILE = {
+  name: 'Lines',
+  data: {
+    pages: [PAGE],
+    pagesIndex: { [PAGE]: { id: PAGE, name: 'Components', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['line-board'] }, 'line-board': { id: 'line-board', type: 'frame', name: 'Line', parentId: ROOT, x: 0, y: 0, width: 50, height: 20, shapes: ['line-path'] }, 'line-path': { id: 'line-path', type: 'path', name: 'Rule', parentId: 'line-board', x: 0, y: 0, width: 50, height: 20, fills: [], strokes: [{ strokeColor: '#336699', strokeOpacity: 1, strokeWidth: 3, strokeAlignment: 'center' }], content: 'M0,0L50,20' } } } },
+    components: { line: { id: 'line', name: 'Line', mainInstanceId: 'line-board', mainInstancePage: PAGE } }
+  }
+};
+
+describe('a Penpot path that is only a stroke', () => {
+  it('keeps its stroke and stays unfilled', async () => {
+    const plan = await planDesign({ design: penpotDesignFile(LINE_FILE), tokens: [], existing: [], links: {}, framework: Framework.React, styling: Styling.ScopedCss, directory: 'src/components' });
+    const drawn = plan.files.map((file) => file.content).join('\n');
+
+    expect(drawn).toContain('fill="none"');
+    expect(drawn).toContain('stroke="#336699"');
+  });
+});
+
 const screenBoard = (id: string, name: string, width: number, height: number) => ({
   [id]: { id, type: 'frame', name, parentId: ROOT, x: 0, y: 0, width, height, fills: fill('#ffffff'), shapes: [`${id}-title`] },
   [`${id}-title`]: { id: `${id}-title`, type: 'text', name: 'Title', parentId: id, x: 0, y: 0, width: 200, height: 40, growType: 'auto-width', content: content(leaf('Welcome')) }
@@ -144,5 +182,91 @@ describe('Penpot boards as screens', () => {
 
   it('names the fonts the file draws with, once', () => {
     expect(penpotSource(SCREENS_FILE).fonts).toEqual(['Inter']);
+  });
+
+  it('names a font once when a file writes it with and without quotes', () => {
+    const file = { data: { pagesIndex: { a: { objects: { x: { fontFamily: 'Roboto' }, y: { fontFamily: '"Roboto"' }, z: { fontFamily: '"Bungee"' } } } } } };
+
+    expect(penpotSource(file).fonts).toEqual(['Roboto', 'Bungee']);
+  });
+});
+
+const twinPage = (id: string, name: string, colour: string) => ({ id, name, objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['twin'] }, twin: { id: 'twin', type: 'frame', name, parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, fills: fill(colour), shapes: ['twin-title'] }, 'twin-title': { id: 'twin-title', type: 'text', name: 'Title', parentId: 'twin', x: 0, y: 0, width: 200, height: 40, growType: 'auto-width', content: content(leaf(name)) } } });
+
+describe('two pages that hold a board with the same id', () => {
+  it('draws each board from its own page', () => {
+    const file = { name: 'Twins', data: { pages: ['p-dark', 'p-light'], pagesIndex: { 'p-dark': twinPage('p-dark', 'Night', '#141416'), 'p-light': twinPage('p-light', 'Day', '#fbfbfb') }, components: {} } };
+    const colours = penpotScreens(file).map((screen) => [screen.name, JSON.stringify(screen.doc())]);
+
+    expect(colours.find(([name]) => name === 'Day')![1]).toContain('#fbfbfb');
+    expect(colours.find(([name]) => name === 'Night')![1]).toContain('#141416');
+  });
+});
+
+const borderedPage = (alignment: string) => ({ id: 'p', name: 'Edge', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['card'] }, card: { id: 'card', type: 'frame', name: 'Card', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, fills: fill('#ffffff'), strokes: [{ strokeColor: '#353945', strokeOpacity: 1, strokeWidth: 2, strokeAlignment: alignment }], shapes: ['card-title'] }, 'card-title': { id: 'card-title', type: 'text', name: 'Title', parentId: 'card', x: 0, y: 0, width: 200, height: 40, growType: 'auto-width', content: content(leaf('Edge')) } } });
+
+describe('a Penpot board with a border', () => {
+  it.each([['inner', '-2px'], ['center', '-1px'], ['outer', '0px']])('draws the %s border in the page', (alignment, offset) => {
+    const file = { name: 'Edge', data: { pages: ['p'], pagesIndex: { p: borderedPage(alignment) }, components: {} } };
+    const [screen] = penpotScreens(file);
+    const plan = planDesign({ design: penpotDesignFile(file), screens: [screen!], tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/components', pages: { picks: [{ id: screen!.id, mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+    const page = plan.files.find((file) => file.path.endsWith('+page.svelte'))!.content;
+
+    expect(page).toContain('outline: 2px solid #353945');
+    expect(page).toContain(`outline-offset: ${offset}`);
+  });
+});
+
+const manyBoards = (count: number) => {
+  const ids = Array.from({ length: count }, (_, at) => `m${at}`);
+  const objects = Object.assign({}, ...ids.map((id) => button(id, '#1d4ed8')));
+
+  return { name: 'Big', data: { pages: [PAGE], pagesIndex: { [PAGE]: { id: PAGE, name: 'Main', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ids.map((id) => `${id}-board`) }, ...objects } } }, components: Object.fromEntries(ids.map((id) => [id, component(id, { name: id })])) } };
+};
+
+describe('a Penpot file with a thousand components', () => {
+  it('reads the first ones and says how many were left for later', () => {
+    const design = penpotDesignFile(manyBoards(1009));
+
+    expect(design.components).toHaveLength(MAX_COMPONENTS);
+    expect(design.warnings).toContain(`Large file: the first ${MAX_COMPONENTS} of 1009 components are read. Import again from a smaller file for the rest.`);
+  });
+});
+
+describe('a Penpot straight line', () => {
+  it('keeps a box of at least one pixel so the browser paints it', () => {
+    const page = { id: 'p', name: 'Lines', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['sheet'] }, sheet: { id: 'sheet', type: 'frame', name: 'Sheet', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, shapes: ['rule'] }, rule: { id: 'rule', type: 'path', name: 'Rule', parentId: 'sheet', x: 10, y: 60, width: 650, height: 0, fills: [], strokes: [{ strokeColor: '#353945', strokeOpacity: 1, strokeWidth: 1, strokeAlignment: 'center' }], content: 'M10,60L660,60' } } };
+    const file = { name: 'Lines', data: { pages: ['p'], pagesIndex: { p: page }, components: {} } };
+    const [screen] = penpotScreens(file);
+    const plan = planDesign({ design: penpotDesignFile(file), screens: [screen!], tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/components', pages: { picks: [{ id: screen!.id, mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+    const drawn = plan.files.find((file) => file.path.endsWith('+page.svelte'))!.content;
+
+    expect(drawn).toContain('height: 1px;');
+    expect(drawn).toContain('viewBox="0 0 650 1"');
+  });
+});
+
+describe('a Penpot stroke with round ends', () => {
+  it('keeps the round caps', () => {
+    const page = { id: 'p', name: 'Arc', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['sheet'] }, sheet: { id: 'sheet', type: 'frame', name: 'Sheet', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, shapes: ['arc'] }, arc: { id: 'arc', type: 'path', name: 'Arc', parentId: 'sheet', x: 10, y: 10, width: 50, height: 30, fills: [], strokes: [{ strokeColor: '#31efb8', strokeOpacity: 1, strokeWidth: 6, strokeAlignment: 'center', strokeCapStart: 'round', strokeCapEnd: 'round' }], content: 'M10,40L60,10' } } };
+    const file = { name: 'Arc', data: { pages: ['p'], pagesIndex: { p: page }, components: {} } };
+    const [screen] = penpotScreens(file);
+    const plan = planDesign({ design: penpotDesignFile(file), screens: [screen!], tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/components', pages: { picks: [{ id: screen!.id, mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+
+    expect(plan.files.find((file) => file.path.endsWith('+page.svelte'))!.content).toContain('stroke-linecap="round"');
+  });
+});
+
+describe('a Penpot line turned by 90 degrees', () => {
+  it('is drawn where it lands, not turned a second time', () => {
+    const page = { id: 'p', name: 'Turn', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['sheet'] }, sheet: { id: 'sheet', type: 'frame', name: 'Sheet', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, shapes: ['edge'] }, edge: { id: 'edge', type: 'path', name: 'Edge', parentId: 'sheet', x: -500, y: 300, width: 800, height: 0, rotation: 90, points: [{ x: 60, y: -100 }, { x: 60, y: 700 }, { x: 60, y: 700 }, { x: 60, y: -100 }], fills: [], strokes: [{ strokeColor: '#353945', strokeOpacity: 1, strokeWidth: 1, strokeAlignment: 'center' }], content: 'M60,-100L60,700' } } };
+    const file = { name: 'Turn', data: { pages: ['p'], pagesIndex: { p: page }, components: {} } };
+    const [screen] = penpotScreens(file);
+    const plan = planDesign({ design: penpotDesignFile(file), screens: [screen!], tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/components', pages: { picks: [{ id: screen!.id, mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+    const drawn = plan.files.find((file) => file.path.endsWith('+page.svelte'))!.content;
+
+    expect(drawn).not.toContain('rotate(');
+    expect(drawn).toContain('height: 800px;');
+    expect(drawn).toContain('left: 60px;');
   });
 });

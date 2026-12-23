@@ -4,8 +4,10 @@ import { imagePaints, imageRefOf, type ImageUrls } from './images';
 import { OverrideKind, claimKey, overridesOf, valueAt, type Override, type Overrides } from './overrides';
 import { camel, slug } from './safe';
 import { isStateName } from './states';
+import { strokeSignature } from './stroke-decls';
+import { runsOf, type TextRun } from './text-runs';
 import { absoluteDecls, boxDecls, ownSize, Layout, textDecls, type Frame, type StyleSources } from './style-decls';
-import { NodeKind, PropKind, type BoxNode, type InstanceNode, type VectorNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from './tree';
+import { NodeKind, PropKind, type Decl, type Value, type BoxNode, type InstanceNode, type VectorNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from './tree';
 
 const PROP_KIND: Record<string, PropKind> = { VARIANT: PropKind.Variant, BOOLEAN: PropKind.Boolean, TEXT: PropKind.Text, INSTANCE_SWAP: PropKind.Swap };
 const VARIANT_SEPARATOR = ',';
@@ -77,6 +79,26 @@ function sharedMastersAdded(file: FigmaFile, shared: [string, FigmaNode[]][]): F
   return { ...file, components, document: { ...file.document, children: [...(file.document.children ?? []), { id: `${SHARED_PAGE}`, name: SHARED_PAGE, type: 'CANVAS', children: masters }] } };
 }
 
+const masterIndexes = new WeakMap<FigmaFile, Map<string, FigmaNode>>();
+
+function masterOf(file: FigmaFile, id: string): FigmaNode | undefined {
+  const known = masterIndexes.get(file);
+  if (known) {
+    return known.get(id);
+  }
+  const index = new Map<string, FigmaNode>();
+  walk(file.document, (node) => node.type === COMPONENT && index.set(node.id, node));
+  masterIndexes.set(file, index);
+
+  return index.get(id);
+}
+
+function repaintsStroke(instance: FigmaNode, file: FigmaFile): boolean {
+  const master = masterOf(file, instance.componentId!);
+
+  return master !== undefined && strokeSignature(master) !== strokeSignature(instance);
+}
+
 function propsOf(definitions: Record<string, FigmaPropertyDefinition>, keys: Map<string, string>): PropDef[] {
   const used = new Set<string>();
 
@@ -129,6 +151,22 @@ function hiddenCopy(node: FigmaNode, parent: Frame, context: Context): DesignNod
   return shown && 'decls' in shown ? { ...shown, decls: [...shown.decls, HIDDEN] } : shown;
 }
 
+const literal = (value: string): Value => ({ literal: value });
+const SPACE_EM = 0.25;
+const DEFAULT_SIZE = 14;
+
+function lineOf(name: string, placed: Decl[], children: DesignNode[]): BoxNode {
+  return { kind: NodeKind.Box, name, decls: [...placed, ['display', literal('flex')], ['align-items', literal('baseline')]], children };
+}
+
+function runNode(name: string, run: TextRun, parent: Frame, context: Context): DesignNode {
+  const size = run.style.style?.fontSize ?? DEFAULT_SIZE;
+  const [before, after] = [run.text.length - run.text.trimStart().length, run.text.length - run.text.trimEnd().length].map((spaces) => `${Math.round(spaces * SPACE_EM * size * 100) / 100}px`);
+  const gaps: Decl[] = [...(before !== '0px' ? [['padding-left', literal(before)] as Decl] : []), ...(after !== '0px' ? [['padding-right', literal(after)] as Decl] : [])];
+
+  return { kind: NodeKind.Text, name, text: run.text.trim(), decls: [['white-space', literal('pre')], ...gaps, ...textDecls(run.style, parent, context.sources)] };
+}
+
 function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode | null {
   const refs = node.componentPropertyReferences ?? {};
   const shownBy = (refs.visible ? context.keys.get(refs.visible) : undefined) ?? context.claims.get(claimKey(OverrideKind.Visible, context.trail));
@@ -140,6 +178,11 @@ function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode |
 
   if (node.type === 'TEXT') {
     const textBy = (refs.characters ? context.keys.get(refs.characters) : undefined) ?? context.claims.get(claimKey(OverrideKind.Text, context.trail));
+
+    const runs = runsOf(node);
+    if (runs) {
+      return lineOf(name, placed, runs.map((run, at) => runNode(`${name} run ${at + 1}`, run, parent, context)));
+    }
 
     return { kind: NodeKind.Text, name, shownBy, textBy, text: node.characters ?? '', decls: [...placed, ...textDecls(node, parent, context.sources)] };
   }
@@ -153,7 +196,7 @@ function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode |
       return { kind: NodeKind.Slot, name, shownBy, prop };
     }
   }
-  if (node.type === INSTANCE && node.componentId && context.names.has(node.componentId)) {
+  if (node.type === INSTANCE && node.componentId && context.names.has(node.componentId) && !repaintsStroke(node, context.sources.file)) {
     return { kind: NodeKind.Instance, name, shownBy, componentId: setOf(node.componentId, context), ...instanceProps(node, context), decls: [...placed, ...boxDecls(node, parent, context.sources).filter(([property]) => property === 'flex' || property === 'align-self')] };
   }
 
@@ -284,7 +327,7 @@ function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys
       continue;
     }
     seen.add(identity);
-    variants.push({ values, root: rootOf(member, context) });
+    variants.push({ values, root: rootOf(member, context), sourceId: member.id });
   }
 
   const defaults = JSON.stringify(Object.fromEntries([...axes].map(([key, axis]) => [key, String(axis.fallback)])));

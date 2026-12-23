@@ -1,6 +1,8 @@
-import type { FigmaColor, FigmaFile, FigmaNode, FigmaPaint, VariableNames } from './figma-file';
+import type { FigmaFile, FigmaNode, FigmaPaint, VariableNames } from './figma-file';
 import { imagePaints, imageRefOf, type ImageUrls } from './images';
+import { colour, plain, px, solid } from './paint-css';
 import { fontFamily } from './safe';
+import { strokeOutline, strokeShadows, strokeText } from './stroke-decls';
 import type { Decl, Value } from './tree';
 
 export enum Layout {
@@ -13,8 +15,6 @@ export type Frame = { layout: Layout | null; box?: { x: number; y: number } };
 
 export type StyleSources = { file: FigmaFile; variables: VariableNames; images: ImageUrls };
 
-const BYTE = 255;
-const ALPHA_OPAQUE = 0.999;
 const SPACE_BETWEEN = 'SPACE_BETWEEN';
 
 const ALIGN: Record<string, string> = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' };
@@ -22,26 +22,6 @@ const TEXT_ALIGN: Record<string, string> = { LEFT: 'left', CENTER: 'center', RIG
 const TEXT_CASE: Record<string, string> = { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' };
 
 const TEXT_SIZE = new Set(['flex', 'align-self', 'width']);
-
-const px = (value: number) => `${Math.round(value * 100) / 100}px`;
-
-const plain = (literal: string): Value => ({ literal });
-
-function colour({ r, g, b, a = 1 }: FigmaColor, opacity = 1): string {
-  const alpha = a * opacity;
-  const hex = [r, g, b].map((channel) => Math.round(channel * BYTE).toString(16).padStart(2, '0')).join('');
-  if (alpha >= ALPHA_OPAQUE) {
-    return `#${hex}`;
-  }
-
-  const [red, green, blue] = [r, g, b].map((channel) => Math.round(channel * BYTE));
-
-  return `rgba(${red}, ${green}, ${blue}, ${Math.round(alpha * 100) / 100})`;
-}
-
-function solid(paints: FigmaPaint[] | undefined): FigmaPaint | undefined {
-  return paints?.find((paint) => paint.type === 'SOLID' && paint.visible !== false && paint.color);
-}
 
 function paintValue(paint: FigmaPaint, node: FigmaNode, styleKey: string, sources: StyleSources): Value {
   const literal = colour(paint.color!, paint.opacity);
@@ -196,14 +176,13 @@ function backgroundLayers(node: FigmaNode, images: ImageUrls): string[] {
   return layers;
 }
 
-function strokeShadow(node: FigmaNode): string[] {
-  const stroke = solid(node.strokes);
-  if (!stroke || !node.strokeWeight) {
-    return [];
+function radiusOf(node: FigmaNode): string | null {
+  const corners = node.rectangleCornerRadii;
+  if (corners?.length === 4 && corners.some((corner) => corner !== corners[0])) {
+    return corners.map(px).join(' ');
   }
-  const outside = node.strokeAlign === 'OUTSIDE' ? '' : 'inset ';
 
-  return [`${outside}0 0 0 ${px(node.strokeWeight)} ${colour(stroke.color!, stroke.opacity)}`];
+  return node.cornerRadius ? px(node.cornerRadius) : null;
 }
 
 function dropShadows(node: FigmaNode): string[] {
@@ -224,13 +203,15 @@ function paintDecls(node: FigmaNode, sources: StyleSources): Decl[] {
   if (fill && !ramp) {
     decls.push(['background-color', paintValue(fill, node, 'fill', sources)]);
   }
-  if (node.cornerRadius) {
-    decls.push(['border-radius', plain(px(node.cornerRadius))]);
+  const radius = radiusOf(node);
+  if (radius) {
+    decls.push(['border-radius', plain(radius)]);
   }
-  const shadows = [...strokeShadow(node), ...dropShadows(node)];
+  const shadows = [...strokeShadows(node), ...dropShadows(node)];
   if (shadows.length) {
     decls.push(['box-shadow', plain(shadows.join(', '))]);
   }
+  decls.push(...strokeOutline(node));
   if (node.opacity !== undefined && node.opacity < 1) {
     decls.push(['opacity', plain(String(Math.round(node.opacity * 100) / 100))]);
   }
@@ -273,6 +254,7 @@ export function textDecls(node: FigmaNode, parent: Frame, sources: StyleSources)
   if (fill) {
     decls.push(['color', paintValue(fill, node, 'fill', sources)]);
   }
+  decls.push(...strokeText(node));
 
   return [...decls, ...sizeDecls(node, parent).filter(([property]) => TEXT_SIZE.has(property))];
 }

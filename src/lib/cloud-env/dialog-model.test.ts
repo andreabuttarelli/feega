@@ -29,6 +29,21 @@ describe('which screen the dialog shows', () => {
   });
 });
 
+describe('the screens of a site that already has keys', () => {
+  it('shows the list of keys, and what a dropped file would change once one is read', () => {
+    expect(screenOf(state({ managing: true }))).toBe(Screen.Manage);
+    expect(screenOf(state({ managing: true, hasFile: true }))).toBe(Screen.Replace);
+  });
+
+  it('still shows the site starting over everything else', () => {
+    expect(screenOf(state({ managing: true, starting: true }))).toBe(Screen.Starting);
+  });
+
+  it('titles the list this site\'s keys', () => {
+    expect(headingOf(Screen.Manage, 0, base).title).toBe("this site's keys");
+  });
+});
+
 describe('what the title says', () => {
   it.each([
     [Screen.Drop, 0, 'this site needs its keys'],

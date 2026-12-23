@@ -24,6 +24,7 @@ import { editorServer } from '../../inspect/src/host/editor-server';
 import { claimHostEnv } from '../../inspect/src/host/child-env';
 import { editorWiring, HostMode, hostModeOf } from './vm';
 import { shareApiOf } from './sandbox-share';
+import { sandboxLeased } from './lease';
 import { sandboxChooser, startAppOf } from './sandbox-apps';
 import { ProjectChoice } from '../../inspect/src/host/platform';
 import { appChoicesIn } from '../../packages/dev-run/src/run-plan';
@@ -249,7 +250,7 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
   const ports = cloudShare({ api: shareApiOf(null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url });
-  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
+  const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => [] } }));
   const platform = { ...host, notifyUser, notifyPhone, chooseApp: async (apps: string[]) => apps[0] ?? null, chooseScript: async (scripts: string[]) => scripts[0] ?? null, projectChoice: ProjectChoice.Switcher };
   await killOrphans(memoOf(platform));
   const editing = inspectSession(platform, root, null);
@@ -423,14 +424,15 @@ async function main(): Promise<number> {
   const wiring = editorWiring(hostMode);
   const landing = isHome(found) ? homeLanding({ cwd: args.dir, home: homedir(), documents: join(homedir(), 'Documents'), rows: homeRows, edit: editFolder, scaffold: scaffoldHere }) : null;
   const editor = await editorServer(join(__dirname, 'webview'), args.port, wiring.origin, landing, undefined, healthNow(), hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer);
-  const transport = wiring.transport(editor.transport);
   const account = accountStoreOf(hostEnv);
   const accountApi = cloudApiOf(hostEnv, account);
+  const wired = wiring.transport(editor.transport);
+  const transport = hostMode.mode === HostMode.Sandbox ? sandboxLeased(wired, accountApi) : wired;
   const ports = cloudShare({ api: shareApiOf(hostMode.mode === HostMode.Sandbox ? hostMode.share : null, accountApi), relayUrl: relayUrlOf(hostEnv), webUrl: hostEnv.FEEGA_WEB_URL, send: fetch, editorUrl: async () => editor.url, peers: () => loadRuntime(policyOf(hostEnv), hostEnv), place: hostMode.mode === HostMode.Sandbox ? Place.CloudMachine : Place.Computer });
   let session: ReturnType<typeof inspectSession> | null = null;
 
   async function edit(root: string): Promise<boolean> {
-    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
+    const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
     const platform = { ...host, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher };

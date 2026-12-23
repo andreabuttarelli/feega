@@ -68,4 +68,4 @@ export const reapHandler = (request: Request) => guarded(request, reapAndCharge)
 
 export const stopAllHandler = (request: Request) => guarded(request, stopAll);
 
-export const autosaveHandler = (request: Request) => guarded(request, (deps) => autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs }));
+export const autosaveHandler = (request: Request) => guarded(request, (deps) => autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github ?? (async () => null), nowMs: deps.nowMs }));

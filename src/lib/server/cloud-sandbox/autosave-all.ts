@@ -1,4 +1,5 @@
 import { Urgency, Verdict, autosaveTick, freshAutosave, type SavedStore } from './autosave';
+import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import type { SandboxRow } from './ledger-db';
 import type { SandboxProvider } from './provider';
@@ -8,6 +9,7 @@ export type AutosaveDeps = {
   store: { live: () => Promise<SandboxRow[]> };
   provider: SandboxProvider;
   saved?: SavedStore;
+  copies?: CopyStore;
   github: (orgId: string) => Promise<GithubSave | null>;
   nowMs: () => number;
 };
@@ -23,7 +25,7 @@ async function markNoGithub(saved: SavedStore, row: SandboxRow, nowMs: number): 
   await saved.put(row.projectId, { ...base, lastError: NO_GITHUB });
 }
 
-export type MachineDeps = Pick<AutosaveDeps, 'provider' | 'saved' | 'github' | 'nowMs'>;
+export type MachineDeps = Pick<AutosaveDeps, 'provider' | 'saved' | 'copies' | 'github' | 'nowMs'>;
 
 export async function autosaveMachine(deps: MachineDeps, row: SandboxRow, urgency: Urgency): Promise<Verdict | null> {
   if (!deps.saved) {
@@ -39,7 +41,7 @@ export async function autosaveMachine(deps: MachineDeps, row: SandboxRow, urgenc
 
   const run = async (script: string) => (await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', script] })).stdout;
 
-  return autosaveTick({ run, gh, store: deps.saved, busy, nowMs: deps.nowMs(), urgency, project: { id: row.projectId, orgId: row.orgId, repo: row.repo, baseSha: row.baseSha as string, name: row.repo.split('/')[1] } });
+  return autosaveTick({ run, gh, store: deps.saved, copies: deps.copies, busy, nowMs: deps.nowMs(), urgency, project: { id: row.projectId, orgId: row.orgId, repo: row.repo, baseSha: row.baseSha as string, name: row.repo.split('/')[1] } });
 }
 
 export async function autosaveAll(deps: AutosaveDeps): Promise<AutosaveTally> {

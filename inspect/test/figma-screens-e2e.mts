@@ -34,7 +34,7 @@ cpSync(SOURCE, project, { recursive: true });
 symlinkSync(MODULES, join(project, 'node_modules'));
 writeFileSync(join(project, '.gitignore'), 'node_modules\n');
 mkdirSync(join(project, '.feega'), { recursive: true });
-writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({ 'feegaInspect.figmaComponents': true, 'feegaInspect.penpot': false }));
+writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({}));
 const home = mkdtempSync(join(tmpdir(), 'figma-screens-home-'));
 mkdirSync(join(home, '.config/feega'), { recursive: true });
 writeFileSync(join(home, '.config/feega/session.json'), JSON.stringify({ access_token: 'fake', refresh_token: 'fake', expires_at: Math.floor(Date.now() / SECONDS) + 86400, user: { id: 'u1', email: 'ada@example.com' } }));
@@ -98,6 +98,7 @@ const route = (name: string) => screen(name).locator('[data-testid=figma-screen-
 async function readFile_() {
   await page.locator('[data-testid=design-system-mode]').click();
   await page.locator('[data-testid=figma-open]').click();
+  await page.locator('[data-testid=import-source-figma]').click();
   await page.locator('[data-testid=figma-file]').fill(`https://www.figma.com/design/${FILE_KEY}/Fixture`);
   await page.locator('[data-testid=figma-read]').click();
   await page.locator('[data-testid=figma-screen]').first().waitFor({ timeout: 60 * SECONDS });

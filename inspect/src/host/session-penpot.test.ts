@@ -299,7 +299,7 @@ describe('Penpot import through the session', () => {
 
     await send(board(BOARD));
 
-    expect(page()).toBe('<section>\n  <h1>Hi</h1>\n  <div class="flex gap-2">\n    <p class="m-0">Accetto</p>\n  </div>\n</section>\n');
+    expect(page()).toBe('<section>\n  <h1>Hi</h1>\n  <div class="flex gap-2">\n    <p class="m-0 [white-space:nowrap]">Accetto</p>\n  </div>\n</section>\n');
     expect(last()).toMatchObject({ step: PenpotStep.Inserted, inserted: 'Checkbox', note: expect.stringContaining('1 left out') });
   });
 

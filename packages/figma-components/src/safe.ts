@@ -5,8 +5,8 @@ const RESERVED = new Set(['class', 'default', 'delete', 'new', 'function', 'var'
 const CSS_PROPERTIES = new Set([
   'display', 'flex-direction', 'flex-wrap', 'flex', 'gap', 'grid-template-columns', 'max-width', 'margin', 'object-fit', 'list-style', 'text-decoration', 'row-gap', 'column-gap', 'justify-content', 'align-items', 'align-self',
   'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'height', 'min-width', 'min-height',
-  'background-color', 'background-image', 'background-size', 'background-position', 'color', 'border', 'border-color', 'border-radius', 'box-shadow', 'opacity', 'position', 'left', 'top',
-  'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'box-sizing', 'cursor', 'overflow', 'transform', 'transform-origin'
+  'background-color', 'background-image', 'background-size', 'background-position', 'color', 'border', 'border-color', 'border-radius', 'outline', 'outline-offset', 'box-shadow', '-webkit-text-stroke', 'paint-order', 'opacity', 'position', 'left', 'top',
+  'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'white-space', 'box-sizing', 'cursor', 'overflow', 'transform', 'transform-origin'
 ]);
 
 const CSS_VALUE_CHARS = /^[#A-Za-z0-9.,%()\s\-"/]+$/;

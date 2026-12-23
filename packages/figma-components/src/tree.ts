@@ -37,7 +37,7 @@ export type SlotNode = Shared & { kind: NodeKind.Slot; prop: string };
 
 export type DesignNode = BoxNode | TextNode | VectorNode | InstanceNode | SlotNode;
 
-export type Variant = { values: Record<string, string>; root: BoxNode };
+export type Variant = { values: Record<string, string>; root: BoxNode; sourceId?: string };
 
 export type DesignComponent = {
   id: string;

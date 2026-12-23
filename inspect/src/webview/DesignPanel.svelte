@@ -11,7 +11,7 @@
   import { resolveColour } from './design-colour';
   import { CARD_SWATCH_PX, Layout, layoutOf } from './design-look';
   import DesignEditor from './DesignEditor.svelte';
-  import FigmaMark from './FigmaMark.svelte';
+  import Frame from '@lucide/svelte/icons/frame';
   import PenTool from '@lucide/svelte/icons/pen-tool';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import DesignSample from './DesignSample.svelte';
@@ -45,7 +45,7 @@
   let importing = $state(false);
 
   const IMPORTS = [
-    { tool: 'figma', label: 'Figma', icon: FigmaMark, run: () => onfigma() },
+    { tool: 'figma', label: 'Figma', icon: Frame, run: () => onfigma() },
     { tool: 'penpot', label: 'Penpot', icon: PenTool, run: () => onpenpot() }
   ];
   const IMPORT_MENU = '.import-menu';

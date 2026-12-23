@@ -25,7 +25,7 @@ function setup(rows: Record<string, SavedWork>) {
   return { cleaning, world, copies, stored };
 }
 
-const withCopy = (path: string, ageDays: number): SavedWork => ({ ...emptySaved('org-1', 'abc123', NOW), copy: { path, expiresAtMs: NOW - ageDays * DAY + COPY_TTL_MS } });
+const withCopy = (path: string, ageDays: number): SavedWork => ({ ...emptySaved('org-1', 'abc123', NOW), lastSha: 'c0de0001', copy: { path, expiresAtMs: NOW - ageDays * DAY + COPY_TTL_MS } });
 
 describe('cleaning up refs and copies', () => {
   it('keeps a copy inside its 14 days', async () => {
@@ -134,5 +134,25 @@ describe('cleaning up refs and copies', () => {
     await cleanSaved(cleaning);
 
     expect(copies.held.has('c1')).toBe(true);
+  });
+
+  it('never expires a copy while it is the only copy of the work, whatever its age', async () => {
+    const only: SavedWork = { ...withCopy('c1', 90), lastSha: null };
+    const { cleaning, copies, world, stored } = setup({ p1: { ...only, copy: { ...only.copy!, mailedAtMs: NOW - 70 * DAY, warnedAtMs: NOW - 40 * DAY } } });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(true);
+    expect(stored.get('p1')?.copy?.path).toBe('c1');
+    expect(world.mails).toEqual([]);
+  });
+
+  it('expires it as before once a later save put the work on GitHub', async () => {
+    const saved: SavedWork = { ...withCopy('c1', 90), lastSha: 'c0de0001' };
+    const { cleaning, copies } = setup({ p1: { ...saved, copy: { ...saved.copy!, mailedAtMs: NOW - 70 * DAY, warnedAtMs: NOW - 40 * DAY } } });
+    await copies.put('c1', new Uint8Array([1]));
+    await cleanSaved(cleaning);
+
+    expect(copies.held.has('c1')).toBe(false);
   });
 });

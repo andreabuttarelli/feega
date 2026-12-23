@@ -349,6 +349,9 @@ import { canvasSurface } from './canvas-surface';
   import { isUsablePicture } from './flow-pixels';
   import { replayOnFrame, shotOf } from './canvas-shot';
   import AgentCursors from './AgentCursors.svelte';
+  import StillThere from './StillThere.svelte';
+  import { leaseHeard } from './lease-state.svelte';
+  import { startLease } from './lease';
   import { spots, type Spot } from './agent-spots.svelte';
   import { placeSpots, whoIs, type AgentCursorView } from './agent-place';
   import { targetSelector } from '../agents/agent-point';
@@ -1297,6 +1300,8 @@ import { canvasSurface } from './canvas-surface';
     toHost({ kind: ToHost.AiList });
     toHost({ kind: ToHost.AgentDefsList });
     toHost({ kind: ToHost.GitRefresh });
+
+    return startLease(window, () => toHost({ kind: ToHost.Active }));
   });
 
   function pickRailAgent(def: AgentDef) {
@@ -3418,6 +3423,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentDefs]: rosterHeard,
     [ToView.AgentsFound]: agentImportHeard,
     [ToView.AgentPoint]: (m) => heardPoint(m.point),
+    [ToView.StillThere]: leaseHeard,
     [ToView.AgentStep]: cloudAgentHeard,
     [ToView.AgentPause]: cloudAgentHeard,
     [ToView.AgentPresence]: cloudAgentHeard,
@@ -5368,6 +5374,7 @@ import { canvasSurface } from './canvas-surface';
 
 
 <svelte:window bind:innerWidth={windowW} onmessage={noteLoader} onpointermovecapture={editPicture.stir} onkeydowncapture={(e) => (editPicture.stir(), noteEscape(e))} onkeydown={onKey} onpaste={pasted} onfocusout={fieldBlurred} />
+<StillThere />
 
 {#if rowShown}<TabBar tabs={rowTabsOf(project || VIEWS[ViewKind.Editor].title(''), viewTabs)} onselect={showView} onclose={closeView} bind:height={rowH} />{/if}
 {#snippet changesTab()}

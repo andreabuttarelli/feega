@@ -61,7 +61,7 @@ describe('what Cloud saves of .feega', () => {
   });
 
   it('saves what the work is made of', () => {
-    const work = ['boards', 'flows', 'agents', 'views', 'swarm.json', 'design.json', 'nav.json', 'workspace.json', 'routines', 'governance.json', 'figma-links.json', 'ignored.json', 'variants', 'skills-proposed', 'MEMORY.md'];
+    const work = ['boards', 'flows', 'agents', 'views', 'swarm.json', 'design.json', 'nav.json', 'workspace.json', 'routines', 'governance.json', 'figma-links.json', 'ignored.json', 'variants', 'skills-proposed', 'MEMORY.md', 'welcomed'];
 
     expect(work.filter((name) => FEEGA_PLACES[name]?.place !== Place.Saved)).toEqual([]);
   });

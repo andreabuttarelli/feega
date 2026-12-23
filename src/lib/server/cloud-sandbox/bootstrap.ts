@@ -3,7 +3,7 @@ import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
-import { findPrunes } from './project-paths';
+import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
 export enum Stage {
   Installing = 'installing',
@@ -31,6 +31,9 @@ const HOST_PID = '/vercel/feega.pid';
 const HOST_LOG = '/vercel/feega.log';
 const BOOT_LOG = '/vercel/boot.log';
 const REPO_ARCHIVE = '/vercel/repo.tgz';
+export const OLD_ARCHIVE = '/vercel/old-base.tgz';
+export const RESTORED_FILE = '/vercel/.feega-restored';
+const RESTORE_DIR = '/vercel/restore';
 export { SHARE_LIVE };
 const NO_UPDATE_ENV = 'FEEGA_NO_UPDATE';
 const APP_ENV = 'FEEGA_APP';
@@ -56,6 +59,7 @@ const NO_COLOR = "sed 's/\\x1b\\[[0-9;]*m//g'";
 enum Step {
   Host = 'host',
   Tarball = 'tarball',
+  Restore = 'restore',
   Start = 'start',
   Share = 'share'
 }
@@ -74,7 +78,9 @@ const STAGES: readonly string[] = Object.values(Stage);
 
 export type Archive = { url: string; ticket: string };
 
-export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; appHint?: string | null; archive?: Archive | null };
+export type Restore = { link: string; kind?: CopyKind; old: { sha: string; archive: Archive | null } | null };
+
+export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; appHint?: string | null; archive?: Archive | null; restore?: Restore | null };
 
 export type Failure = { stage: string; reason: string };
 
@@ -203,15 +209,15 @@ export function bunInstall(): string {
   return `command -v bun > /dev/null || if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
 }
 
-function fetchLine(repo: string, sha: string, archive: Archive | null): string {
+function fetchLine(repo: string, sha: string, archive: Archive | null, file: string = REPO_ARCHIVE): string {
   if (!archive) {
-    return `curl -fsSL -o ${REPO_ARCHIVE} https://api.github.com/repos/${repo}/tarball/${sha}`;
+    return `curl -fsSL -o ${file} https://api.github.com/repos/${repo}/tarball/${sha}`;
   }
 
   const url = plain(ARCHIVE_URL, archive.url, 'archive url');
   const ticket = plain(TICKET, archive.ticket, 'archive ticket');
 
-  return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${REPO_ARCHIVE} "${url}?repo=${repo}&sha=${sha}"`;
+  return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${file} "${url}?repo=${repo}&sha=${sha}"`;
 }
 
 export function dropLoopLinks(dir: string): string {
@@ -220,7 +226,93 @@ export function dropLoopLinks(dir: string): string {
   return `find ${dir} -type l -not -path '*/node_modules/*' -not -path '*/.git/*' | while read -r link; do ${own}; done`;
 }
 
-export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null }: Bootstrap): string {
+const COPY_LINK = /^(https:\/\/|file:\/\/)[A-Za-z0-9._~:/?#@!$&()*+,=%-]+$/;
+
+export enum CopyKind {
+  Tree = 'tree',
+  Delta = 'delta'
+}
+
+const APPLY_DELTA = String.raw`
+const fs = require("fs"), zlib = require("zlib"), path = require("path");
+const [copyFile, app, old, list] = process.argv.slice(1);
+const copy = JSON.parse(zlib.gunzipSync(fs.readFileSync(copyFile)).toString());
+const read = (p) => (fs.existsSync(p) ? fs.readFileSync(p) : null);
+const same = (a, b) => a !== null && b !== null && a.equals(b);
+const kept = (f) => {
+  const m = f.match(/^(.*)\.([^./]+)$/);
+  return m && m[1] !== "" && !m[1].endsWith("/") ? m[1] + ".from-github." + m[2] : f + ".from-github";
+};
+const done = [];
+for (const f of copy.files) {
+  const cur = path.join(app, f.path);
+  const now = read(cur);
+  const next = Buffer.from(f.base64, "base64");
+  if (same(now, next)) continue;
+  if (now !== null && !same(now, read(path.join(old, f.path)))) fs.renameSync(cur, path.join(app, kept(f.path)));
+  fs.mkdirSync(path.dirname(cur), { recursive: true });
+  fs.writeFileSync(cur, next, { mode: f.mode === "100755" ? 0o755 : 0o644 });
+  done.push(f.path);
+}
+for (const p of copy.deleted) {
+  const cur = path.join(app, p);
+  if (!same(read(cur), read(path.join(old, p)))) continue;
+  fs.rmSync(cur);
+  done.push(p);
+}
+fs.writeFileSync(list, done.join("\n") + "\n");
+`;
+
+type Restoring = { url: string; old: string };
+
+const RESTORE_BODY: Record<CopyKind, ({ url, old }: Restoring) => string[]> = {
+  [CopyKind.Tree]: ({ url, old }) => {
+    const clash = 'case "${f##*/}" in ?*.*) kept="${f%.*}.from-github.${f##*.}";; *) kept="$f.from-github";; esac';
+
+    return [
+      `curl -fsSL "${url}" | tar xzf - -C ${RESTORE_DIR}/new`,
+      `: > ${RESTORED_FILE}`,
+      `( cd ${RESTORE_DIR}/new && find . -type f | sed 's|^\./||' ) | while IFS= read -r f; do`,
+      `  new="${RESTORE_DIR}/new/$f"; cur="${APP_DIR}/$f"; old="${old}/$f"`,
+      '  if [ -f "$old" ] && cmp -s "$new" "$old"; then continue; fi',
+      '  if [ -f "$cur" ] && cmp -s "$new" "$cur"; then continue; fi',
+      '  if [ -f "$cur" ] && { [ ! -f "$old" ] || ! cmp -s "$cur" "$old"; }; then',
+      `    ${clash}`,
+      `    mv "$cur" "${APP_DIR}/$kept"`,
+      '  fi',
+      '  mkdir -p "$(dirname "$cur")"',
+      '  cp "$new" "$cur"',
+      `  echo "$f" >> ${RESTORED_FILE}`,
+      'done'
+    ];
+  },
+  [CopyKind.Delta]: ({ url, old }) => [`curl -fsSL "${url}" -o ${RESTORE_DIR}/copy.json.gz`, `node -e '${APPLY_DELTA}' ${RESTORE_DIR}/copy.json.gz ${APP_DIR} ${old} ${RESTORED_FILE}`]
+};
+
+export function restoreScript(link: string, fetchOld: string | null, kind: CopyKind = CopyKind.Tree): string {
+  const url = plain(COPY_LINK, link, 'copy link');
+  const old = fetchOld ? `${RESTORE_DIR}/old` : APP_DIR;
+
+  return [
+    `rm -rf ${RESTORE_DIR}`,
+    `mkdir -p ${RESTORE_DIR}/new ${RESTORE_DIR}/old`,
+    ...(fetchOld ? [fetchOld, `tar xzf ${OLD_ARCHIVE} --strip-components=1 -C ${RESTORE_DIR}/old`, `rm -f ${OLD_ARCHIVE}`] : []),
+    ...RESTORE_BODY[kind]({ url, old }),
+    `rm -rf ${RESTORE_DIR}`
+  ].join('\n');
+}
+
+function restoreOf(repo: string, restore: Restore | null | undefined): string[] {
+  if (!restore) {
+    return [];
+  }
+
+  const fetchOld = restore.old ? fetchLine(repo, plain(SHA, restore.old.sha, 'old sha'), restore.old.archive, OLD_ARCHIVE) : null;
+
+  return [`step ${Step.Restore}`, restoreScript(restore.link, fetchOld, restore.kind)];
+}
+
+export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null, restore = null }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
@@ -250,6 +342,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     'corepack enable',
     bunInstall(),
     `touch ${BASELINE_FILE}`,
+    ...restoreOf(name, restore),
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
     hostScript(appDir, appHint),
@@ -360,7 +453,8 @@ export function machineMadeScript(): string {
     `[ -f ${BASELINE_FILE} ] || exit 0`,
     `cd ${APP_DIR}`,
     `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
-    `  echo "$(git hash-object "$file") \${file#${APP_DIR}/}"`,
+    `  rel="\${file#${APP_DIR}/}"`,
+    `  grep -qxF "$rel" ${RESTORED_FILE} 2>/dev/null || echo "$(git hash-object "$file") $rel"`,
     `done > ${MACHINE_MADE_FILE}`
   ].join('\n');
 }
@@ -375,10 +469,15 @@ export function wakeProbe(): string {
   ].join('\n');
 }
 
+export const HOST_FILE_MISSING = 42;
+
+const IMAGE_FILE = /^\/vercel\/.+\.tgz$/;
+
 export function hostUpgradeScript(hostPackage: string): string {
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
+  const present = IMAGE_FILE.test(pack) ? [`[ -f ${pack} ] || exit ${HOST_FILE_MISSING}`] : [];
 
-  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
+  return ['set -e', ...present, `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
 }
 
 export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare): Record<string, string> {

@@ -5,7 +5,7 @@ Importing from Figma brings real components, not flattened markup. Tokens import
 ## Status
 - Core: `packages/figma-components`, framework free, no app imports. Reads the Figma REST file JSON
   into a tree that keeps components, emits React (tsx) and Svelte 5, matches existing components.
-- Host: `inspect/src/host/figma-components.ts`, behind `feegaInspect.figmaComponents` (default off).
+- Host: `inspect/src/host/figma-components.ts`, behind `feegaInspect.figmaComponents` (default on).
   Reached from Import from Figma: `/api/v1/figma/components` reads the file through the team connection,
   the dialog lists Tokens and Components, Link maps property names and values (proposed, edited and
   confirmed by the person, stored in the link). Image fills are downloaded into the project's public

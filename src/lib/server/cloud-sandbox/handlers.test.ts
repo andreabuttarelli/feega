@@ -26,13 +26,14 @@ import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { fakeProvider } from './testing/fake-provider';
 import { createHash } from 'node:crypto';
-import { QUIET_MS, TICK_MS, autosaveTick, freshAutosave, memorySaved } from './autosave';
+import { QUIET_MS, TICK_MS, autosaveTick, emptySaved, freshAutosave, memorySaved } from './autosave';
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
-import { memoryCopies } from './copy';
+import { COPY_TTL_MS, memoryCopies } from './copy';
 import { askedHandler, copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
+import { WipPlace } from './visibility';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -185,7 +186,7 @@ describe('downloading the private copy', () => {
 
     const response = await copyHandler(call, { project: PROJECT });
 
-    expect(await response.json()).toEqual({ ok: true, url: 'memory://org-1/p/1.tgz' });
+    expect(await response.json()).toEqual({ ok: true, url: 'https://memory.invalid/org-1/p/1.tgz' });
     expect((await store.get(PROJECT))?.copy?.downloadedAtMs).toBe(NOW);
   });
 
@@ -530,6 +531,15 @@ describe('telling the person at open that Feega cannot save here', () => {
     expect((await store.get(PROJECT))?.lastError ?? null).toBeNull();
   });
 
+  it('says saved with Feega, and why on hover, when a public repo keeps its work in the private copy', async () => {
+    const { store } = await opened(['acme']);
+    await store.put(PROJECT, { ...emptySaved(ORG, 'abc123def456', NOW), wip: WipPlace.PrivateCopy });
+
+    const body = await (await statusHandler(callOf(['acme']), { project: PROJECT })).json();
+
+    expect(body.bar).toMatchObject({ kind: 'saved', text: 'Saved with Feega, just now', title: 'Saved with Feega. This repo is public, so it goes to GitHub only when you say so.' });
+  });
+
   it('shows waiting for the owner after the person pressed the button', async () => {
     await opened(['andreabuttarelli']);
 
@@ -554,5 +564,44 @@ describe('telling the person at open that Feega cannot save here', () => {
 
     expect(body.saved.error).toBeNull();
     expect(gh.moves).toHaveLength(1);
+  });
+});
+
+describe('reopening when the only copy of the work is the private one', () => {
+  const COPY_PATH = 'org/p/1.tgz';
+
+  async function rebuilt(saved: Partial<ReturnType<typeof emptySaved>>) {
+    const w = world();
+    const store = memorySaved();
+    const copies = memoryCopies();
+    await copies.put(COPY_PATH, new Uint8Array([1]));
+    w.deps.saved = store;
+    w.deps.copies = copies;
+    await store.put(PROJECT, { ...emptySaved(ORG, 'abc123def456', NOW - 3_600_000), lastError: 'no-write', copy: { path: COPY_PATH, expiresAtMs: NOW - 60_000 + COPY_TTL_MS }, ...saved });
+    await openHandler(call, { project: PROJECT });
+    const script = JSON.stringify(w.provider.calls.find((entry) => entry.op === 'run')!.args);
+
+    return { ...w, store, script };
+  }
+
+  it('applies the copy on the rebuilt machine, and says it is safe for now, not for days', async () => {
+    const { script, store } = await rebuilt({});
+
+    expect(script).toContain('https://memory.invalid/org/p/1.tgz');
+    expect((await store.get(PROJECT))?.autosave.savedTree).toBeNull();
+    expect((await store.get(PROJECT))?.copy?.path).toBe(COPY_PATH);
+  });
+
+  it('fetches the older base too when GitHub has a newer commit, to tell what each side changed', async () => {
+    const { script } = await rebuilt({ baseSha: '0ddba5e00000' });
+
+    expect(script).toContain('tarball/0ddba5e00000');
+    expect(script).toContain('tarball/abc123def456');
+  });
+
+  it('does not touch the copy when a later autosave on GitHub is newer', async () => {
+    const { script } = await rebuilt({ lastSha: 'abc123def456', ref: 'refs/feega/autosave/x', autosave: { ...freshAutosave(null, NOW), savedAtMs: NOW } });
+
+    expect(script).not.toContain('memory.invalid');
   });
 });

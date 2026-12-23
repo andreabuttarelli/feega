@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { githubWrite } from './github-write';
 import { GithubRefusal, GithubRefused } from './save-out';
+import { Visibility } from './visibility';
 
 type Seen = { method: string; path: string; body: Record<string, unknown> | null; authorization: string | null };
 
@@ -60,6 +61,27 @@ describe('github write port', () => {
     expect(seen[0]).toMatchObject({ method: 'PATCH', path: '/repos/acme/site/git/refs/feega/autosave/x', body: { sha: 'c1', force: true } });
     expect(await refusedWith(port.moveRef('acme/site', 'refs/heads/main', 'c1'))).toBe(GithubRefusal.Other);
     expect(seen).toHaveLength(1);
+  });
+
+  it('moves a carry-on ref the same way, and still never a branch or a pull ref', async () => {
+    const { seen, port } = api(() => ({ status: 200 }));
+    await port.moveRef('acme/site', 'refs/feega/carry/3f2a9c10-b7d1e2f3', 'c1');
+
+    expect(seen[0]).toMatchObject({ method: 'PATCH', path: '/repos/acme/site/git/refs/feega/carry/3f2a9c10-b7d1e2f3', body: { sha: 'c1', force: true } });
+    expect(await refusedWith(port.moveRef('acme/site', 'refs/pull/1/head', 'c1'))).toBe(GithubRefusal.Other);
+  });
+
+  it('lists the refs under a prefix with the commit each points at', async () => {
+    const { seen, port } = api(() => ({ status: 200, body: [{ ref: 'refs/feega/carry/3f2a9c10-b7d1e2f3', object: { sha: 'c1' } }] }));
+
+    expect(await port.matchingRefs!('acme/site', 'refs/feega/carry/3f2a9c10-')).toEqual([{ ref: 'refs/feega/carry/3f2a9c10-b7d1e2f3', sha: 'c1' }]);
+    expect(seen[0]).toMatchObject({ method: 'GET', path: '/repos/acme/site/git/matching-refs/feega/carry/3f2a9c10-' });
+  });
+
+  it('reads when a commit was made and what it sits on', async () => {
+    const { port } = api(() => ({ status: 200, body: { committer: { date: '2026-12-23T18:00:00Z' }, parents: [{ sha: 'b1' }] } }));
+
+    expect(await port.commitInfo!('acme/site', 'c1')).toEqual({ atMs: Date.UTC(2026, 11, 23, 18), parent: 'b1' });
   });
 
   it('creates the autosave ref when it does not exist yet', async () => {
@@ -127,5 +149,18 @@ describe('github write port', () => {
     const { port } = api(() => ({ status: 200, body: [] }));
 
     expect(await port.findPull('acme/site', 'feega/x')).toBeNull();
+  });
+
+  it('reads whether the repository is public from GitHub, and counts a failed answer as unknown', async () => {
+    const answers: Record<string, { status: number; body?: unknown }> = {
+      '/repos/acme/open': { status: 200, body: { private: false } },
+      '/repos/acme/closed': { status: 200, body: { private: true } },
+      '/repos/acme/down': { status: 502 }
+    };
+    const { port } = api((_method, path) => answers[path]);
+
+    expect(await port.visibility!('acme/open')).toBe(Visibility.Public);
+    expect(await port.visibility!('acme/closed')).toBe(Visibility.Private);
+    expect(await port.visibility!('acme/down')).toBe(Visibility.Unknown);
   });
 });

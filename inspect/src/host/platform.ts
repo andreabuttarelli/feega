@@ -15,6 +15,7 @@ import type { AccountStore } from './account';
 import type { CommentsCloud } from './comments';
 import type { SharePort } from './share/share-port-factory';
 import type { ProjectsApi } from './projects-sync';
+import type { CarryApi } from '../../../packages/carry-on/src/host';
 import type { TeamsApi } from './teams';
 import type { OnboardingStore } from './onboarding';
 import type { ProfileStore } from './profile-store';
@@ -115,6 +116,7 @@ export type Platform = Transport & {
   account: AccountStore;
   cloud?: CommentsCloud;
   projects?: ProjectsApi;
+  carry?: CarryApi;
   teams?: TeamsApi;
   notifyUser?: (message: Outgoing) => Promise<NotifyOutcome>;
   notifyPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;

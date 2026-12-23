@@ -70,6 +70,8 @@ import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
 import type { GithubMenu } from './host/github-account';
+import type { CarryView } from './host/carry-session';
+import type { Consent } from '../../packages/carry-on/src/consent';
 import type { FigmaView, PickEdit } from './host/figma-view';
 import type { EnvConsent, PenpotView } from './host/penpot/penpot-view';
 import type { AppFilter, AppsView } from './host/apps-view';
@@ -405,6 +407,8 @@ export enum FileShow {
 }
 
 export enum ToHost {
+  Active = 'active',
+  Stay = 'stay',
   Publish = 'publish',
   PublishInfo = 'publish-info',
   FieldHold = 'field-hold',
@@ -500,6 +504,11 @@ export enum ToHost {
   ChooseTeam = 'choose-team',
   ManageTeam = 'manage-team',
   ManageGithub = 'manage-github',
+  CarryAnswer = 'carry-answer',
+  CarryBring = 'carry-bring',
+  CarryLater = 'carry-later',
+  CarryUndo = 'carry-undo',
+  CarryDismiss = 'carry-dismiss',
   ProfileAnswer = 'profile-answer',
   ProfileSkip = 'profile-skip',
   TeamInvite = 'team-invite',
@@ -989,6 +998,7 @@ export enum TabRow {
 }
 
 export enum ToView {
+  StillThere = 'still-there',
   FieldHolds = 'field-holds',
   Publish = 'publish',
   Motion = 'motion',
@@ -1021,6 +1031,7 @@ export enum ToView {
   Account = 'account',
   Teams = 'teams',
   Github = 'github',
+  Carry = 'carry',
   Figma = 'figma',
   Penpot = 'penpot',
   ConnectedApps = 'connected-apps',
@@ -1260,6 +1271,8 @@ export type HostMessage =
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
+  | { kind: ToHost.Active }
+  | { kind: ToHost.Stay }
   | { kind: ToHost.AgentPause; on: boolean }
   | { kind: ToHost.AgentUndo; id: string }
   | { kind: ToHost.AgentRunApprove; id: string }
@@ -1317,6 +1330,11 @@ export type HostMessage =
   | { kind: ToHost.ChooseTeam; id: string }
   | { kind: ToHost.ManageTeam }
   | { kind: ToHost.ManageGithub }
+  | { kind: ToHost.CarryAnswer; consent: Consent }
+  | { kind: ToHost.CarryBring }
+  | { kind: ToHost.CarryLater }
+  | { kind: ToHost.CarryUndo }
+  | { kind: ToHost.CarryDismiss }
   | ({ kind: ToHost.ProfileAnswer } & AnswerInput)
   | { kind: ToHost.ProfileSkip }
   | { kind: ToHost.TeamInvite; emails: string; role: string }
@@ -1593,6 +1611,7 @@ export type ViewMessage =
   | { kind: ToView.Account; state: AccountState; email?: string; visitor?: { role: VisitorRole; kind: VisitorKind; url: string; host?: string } }
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
+  | { kind: ToView.Carry; view: CarryView }
   | { kind: ToView.Figma; view: FigmaView }
   | { kind: ToView.Penpot; view: PenpotView }
   | { kind: ToView.ConnectedApps; view: AppsView }
@@ -1686,6 +1705,7 @@ export type ViewMessage =
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
+  | { kind: ToView.StillThere; seconds: number | null }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }

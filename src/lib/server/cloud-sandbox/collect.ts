@@ -1,5 +1,5 @@
 import { APP_DIR, MACHINE_MADE_FILE } from './bootstrap';
-import { isOnMachine, pathspecExcludes } from './project-paths';
+import { isOnMachine, pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
 import type { Change, FileMode } from './save-out';
 
 export type Run = (script: string) => Promise<string>;

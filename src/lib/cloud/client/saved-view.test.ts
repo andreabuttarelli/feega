@@ -12,7 +12,7 @@ describe('what the person sees about saving', () => {
   });
 
   it('shows the quiet line with the link when saving works', () => {
-    expect(savedViewOf(summary(), { nowMs: NOW, member: true })).toEqual({ kind: 'saved', text: 'Saved to GitHub, 2 min ago', href: 'https://github.com/acme/site/tree/feega/x' });
+    expect(savedViewOf(summary(), { nowMs: NOW, member: true })).toEqual({ kind: 'saved', text: 'Saved to GitHub, 2 min ago', href: 'https://github.com/acme/site/tree/feega/x', title: null });
   });
 
   it('says just now inside the first minute', () => {
@@ -78,5 +78,11 @@ describe('what the person sees about saving', () => {
     const view = savedViewOf(summary({ error: 'no-write:asked', owner: 'anomaliaso', hasCopy: true, copyUntilMs: NOW + 3 * DAY }), { nowMs: NOW, member: true });
 
     expect(view).toMatchObject({ kind: 'bar', text: 'Waiting for anomaliaso to approve Feega on GitHub. Your work is safe with us for 3 days.', button: { label: 'Allow it on GitHub', action: BarAction.Allow } });
+  });
+
+  it('says saved with Feega, with the reason on hover, when the work stays in the private copy of a public repo', () => {
+    const view = savedViewOf(summary({ privateOnly: true, hasCopy: true }), { nowMs: NOW, member: true });
+
+    expect(view).toEqual({ kind: 'saved', text: 'Saved with Feega, 2 min ago', href: null, title: 'Saved with Feega. This repo is public, so it goes to GitHub only when you say so.' });
   });
 });

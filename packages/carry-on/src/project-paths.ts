@@ -42,7 +42,6 @@ export const FEEGA_PLACES: Record<string, Row> = {
   'memory-log.jsonl': saved('shared memory log'),
   '.gitattributes': saved('merge rules of the memory files'),
   'first-request.json': machine('a one-shot request the host reads once and deletes'),
-  welcomed: machine('which person already saw the welcome; belongs to the machine'),
   cache: machine('derived, rebuilt by the host'),
   preview: machine('copies of the app made for variants'),
   signals: machine('what the host last saw; the host ignores it itself'),
@@ -73,7 +72,9 @@ export const isOnMachine = (path: string): boolean => {
   return parts.some((part) => GENERATED_DIRS.includes(part)) || (first === FEEGA_DIR && second !== undefined && placeOfName(second) === Place.Machine);
 };
 
-export const pathspecExcludes = (): string => [...GENERATED_DIRS.flatMap((dir) => [`':(exclude)**/${dir}'`, `':(exclude)${dir}'`]), ...FEEGA_ON_MACHINE.map((name) => `':(exclude)${FEEGA_DIR}/${name}'`)].join(' ');
+export const pathspecList = (): string[] => [...GENERATED_DIRS.flatMap((dir) => [`:(exclude)**/${dir}`, `:(exclude)${dir}`]), ...FEEGA_ON_MACHINE.map((name) => `:(exclude)${FEEGA_DIR}/${name}`)];
+
+export const pathspecExcludes = (): string => pathspecList().map((spec) => `'${spec}'`).join(' ');
 
 export const findPrunes = (root: string): string =>
   [...GENERATED_DIRS.map((dir) => `-name '${dir}'`), ...FEEGA_ON_MACHINE.map((name) => `-path '${root}/${FEEGA_DIR}/${name}'`)].join(' -o ');

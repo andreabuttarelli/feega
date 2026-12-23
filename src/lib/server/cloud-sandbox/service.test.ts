@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { carryRefOf } from '../../../../packages/carry-on/src/ref';
+import { gzipSync } from 'node:zlib';
+import { carryCopyPath } from '../../../../packages/carry-on/src/copy-path';
+import { memoryCopies } from './copy';
+import { gitGithub } from './testing/git-github';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
@@ -390,6 +395,82 @@ describe('opening a stopped sandbox', () => {
     expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).toContain('tarball/def456');
     expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).not.toContain('tarball/abc123');
     expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
+  });
+
+  describe('work carried by a computer', () => {
+    const PERSON = '3f2a9c10-aaaa-4bbb-8ccc-123456789abc';
+
+    async function carried(flag: string | undefined) {
+      const hub = gitGithub();
+      const base = hub.push({ 'a.txt': 'a\n' });
+      const blob = await hub.blob('acme/shop', Buffer.from('laptop\n').toString('base64'));
+      const tree = await hub.tree('acme/shop', await hub.baseTree('acme/shop', base), [{ path: 'b.txt', mode: '100644', type: 'blob', sha: blob }]);
+      await hub.moveRef('acme/shop', carryRefOf({ person: PERSON, place: 'laptop-0001' }), await hub.commit('acme/shop', { message: 'Feega carry-on', tree, parent: base }));
+      const world = await asleep();
+      world.deps.env = { ...world.deps.env, ...(flag && { CARRY_ON: flag }) };
+      world.deps.github = async () => hub;
+      world.deps.saved = memorySaved();
+      await openSandbox(world.deps, input({ userId: PERSON, sha: base }));
+
+      return { ...world, hub, base, fetched: JSON.stringify(world.provider.calls.find((call) => call.op === 'run')!.args) };
+    }
+
+    it('reopens from it when the flag is on, and keeps it on the autosave ref', async () => {
+      const { deps, hub, base, fetched } = await carried('1');
+      const row = (await deps.saved!.get(PROJECT))!;
+
+      expect(row.lastSha).toBeTruthy();
+      expect(fetched).toContain(`tarball/${row.lastSha}`);
+      expect(hub.show(row.lastSha!, 'b.txt')?.toString()).toBe('laptop\n');
+      expect(hub.show(row.lastSha!, 'a.txt')?.toString()).toBe('a\n');
+      expect(hub.head(row.ref)).toBe(row.lastSha);
+      expect(row.baseSha).toBe(base);
+      hub.discard();
+    });
+
+    async function copied(flag: string | undefined, saved?: Awaited<ReturnType<typeof savedWith>>) {
+      const copies = memoryCopies();
+      const path = carryCopyPath({ orgId: ORG, projectId: PROJECT, ref: carryRefOf({ person: PERSON, place: 'laptop-0001' }) })!;
+      await copies.put(path, gzipSync(JSON.stringify({ base: 'abc123', files: [{ path: 'b.txt', mode: '100644', base64: Buffer.from('laptop\n').toString('base64') }], deleted: [] })));
+      const world = await asleep();
+      world.deps.env = { ...world.deps.env, ...(flag && { CARRY_ON: flag }) };
+      world.deps.copies = copies;
+      world.deps.saved = saved ?? memorySaved();
+      await openSandbox(world.deps, input({ userId: PERSON, sha: 'abc123' }));
+
+      return { ...world, path, script: JSON.stringify(world.provider.calls.find((call) => call.op === 'run')!.args) };
+    }
+
+    it('reopens from the copy of a computer for a public repository, and restores it on the machine', async () => {
+      const { script, path, deps } = await copied('1');
+
+      expect(script).toContain(`https://memory.invalid/${path}`);
+      expect((await deps.saved!.get(PROJECT))).toMatchObject({ baseSha: 'abc123' });
+    });
+
+    it('does not look at the copy of a computer while the flag is off', async () => {
+      const { script, path } = await copied(undefined);
+
+      expect(script).not.toContain(path);
+    });
+
+    it('leaves the copy of a computer alone when Cloud has work of its own', async () => {
+      const own = await savedWith({ baseSha: 'abc123', lastSha: null });
+      const row = (await own.get(PROJECT))!;
+      await own.put(PROJECT, { ...row, copy: { path: 'org/own.json.gz', expiresAtMs: NOW + 1000 } });
+
+      const { script, path } = await copied('1', own);
+
+      expect(script).not.toContain(path);
+    });
+
+    it('does not look at it while the flag is off', async () => {
+      const { deps, hub, base, fetched } = await carried(undefined);
+
+      expect(fetched).toContain(`tarball/${base}`);
+      expect((await deps.saved!.get(PROJECT))?.lastSha ?? null).toBeNull();
+      hub.discard();
+    });
   });
 
   it('reopens from the newest commit when Cloud saved no change, whatever base a first tick stored', async () => {
@@ -1115,6 +1196,33 @@ describe('reopening a stopped machine that kept its disk', () => {
     hostMissing.add((opened as { sid: string }).sid);
 
     expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+  });
+
+  describe('with a host package that is a tarball of the template image', () => {
+    const TARBALL = '/vercel/feega-host-0.9.1-c.tgz';
+
+    it('resumes when the tarball is on the disk', async () => {
+      const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      provider.boxes.get(name)!.files.set(TARBALL, 'tgz');
+
+      await openSandbox(deps, input());
+
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(ops(provider.calls)).not.toContain('create');
+    });
+
+    it('rebuilds from the saved work instead of running the old host when an older machine does not have it', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      deps.baseSnapshotId = 'snap_base';
+
+      const opened = await openSandbox(deps, input());
+
+      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'remove', 'create']));
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Installing });
+      expect(provider.calls.some((call) => call.op === 'run' && JSON.stringify(call.args).includes('nohup node') && ops(provider.calls).indexOf('remove') > provider.calls.indexOf(call))).toBe(false);
+    });
   });
 
   it("gets today's host and a fresh share session on the old disk", async () => {
