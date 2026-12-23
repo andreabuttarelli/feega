@@ -3,6 +3,7 @@ import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
+import { findPrunes } from './project-paths';
 
 export enum Stage {
   Installing = 'installing',
@@ -18,7 +19,6 @@ export const CREDENTIAL_FILE = '/vercel/.feega-credential';
 
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
-export const GENERATED_DIRS = ['node_modules', '.git', '.next', '.svelte-kit', '.turbo', '.cache', '.vite', '.output', '.nuxt', 'dist', 'build', '.feega'];
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
@@ -328,7 +328,7 @@ export function appOf(output: string): AppStatus | null {
 }
 
 export function changesProbe(): string {
-  const pruned = GENERATED_DIRS.map((dir) => `-name '${dir}'`).join(' -o ');
+  const pruned = findPrunes(APP_DIR);
 
   return [
     `[ -f ${BASELINE_FILE} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,

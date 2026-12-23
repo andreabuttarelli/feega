@@ -1,7 +1,8 @@
-import { APP_DIR, GENERATED_DIRS } from './bootstrap';
+import { APP_DIR } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { GithubSave } from './github-write';
 import { AUTOSAVE_REF_PREFIX, GithubRefused, type Entry } from './save-out';
+import { pathspecExcludes } from './project-paths';
 import { holdBack, type Held } from './secrets';
 
 export const QUIET_MS = 60_000;
@@ -81,9 +82,7 @@ const saved = (state: Autosave, tree: string, nowMs: number): Autosave => ({ ...
 
 const failed = (state: Autosave, nowMs: number): Autosave => ({ ...state, failures: state.failures + 1, retryAtMs: nowMs + Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** state.failures) });
 
-const excludes = (): string => GENERATED_DIRS.map((dir) => `':(exclude)**/${dir}' ':(exclude)${dir}'`).join(' ');
-
-const treeScript = (): string => [`cd ${APP_DIR}`, `git add -A -- . ${excludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
+const treeScript = (): string => [`cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, 'git write-tree'].join('\n');
 
 const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX) || 'work';
 
