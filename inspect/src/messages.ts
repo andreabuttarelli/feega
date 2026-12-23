@@ -69,6 +69,7 @@ import type { AuditScope, DesignAuditResult } from './host/design-audit/design-a
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
+import type { PicturePayload } from './host/picture-upload';
 import type { GithubMenu } from './host/github-account';
 import type { FigmaView, PickEdit } from './host/figma-view';
 import type { EnvConsent, PenpotView } from './host/penpot/penpot-view';
@@ -610,6 +611,7 @@ export enum ToHost {
   ProposalAccept = 'proposal-accept',
   ProposalDiscard = 'proposal-discard',
   ProposalPictures = 'proposal-pictures',
+  ProjectPicture = 'project-picture',
   SwipesList = 'swipes-list',
   SwipesRun = 'swipes-run',
   SwipesRevert = 'swipes-revert',
@@ -1423,6 +1425,7 @@ export type HostMessage =
   | { kind: ToHost.ProposalAccept; id: string }
   | { kind: ToHost.ProposalDiscard; id: string }
   | { kind: ToHost.ProposalPictures; id: string }
+  | { kind: ToHost.ProjectPicture; picture: PicturePayload }
   | { kind: ToHost.SwipesList }
   | { kind: ToHost.SwipesRun; card: DeckCard; decision: Settled; rid: string }
   | { kind: ToHost.SwipesRevert; card: DeckCard; decision: Settled; rid: string }

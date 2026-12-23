@@ -17,6 +17,7 @@ const entry = (over: Partial<ProjectEntry> = {}): ProjectEntry => ({
   links: { live: 0, viewers: 0 },
   liveLinkId: null,
   sandbox: null,
+  picture: { kind: null, at: null, off: false },
   ...over
 });
 

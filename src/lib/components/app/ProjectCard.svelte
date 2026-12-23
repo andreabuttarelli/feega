@@ -19,6 +19,7 @@
   let copied = $state(false);
   let card = $state<HTMLElement | null>(null);
   let failed = $state(false);
+  let off = $state(project.pictureOff === true);
 
   const browserHref = $derived(project.repo ? `${projectPathOf(project.repo)}${project.branch ? `?${new URLSearchParams({ ref: project.branch })}` : ''}` : null);
   const desktopHref = $derived(desktopLinkOf(project.repo, project.branch));
@@ -31,6 +32,12 @@
   const picture = $derived(failed ? null : (project.picture ?? null));
   const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
+  async function togglePicture() {
+    off = !off;
+    const response = await fetch(`/api/v1/projects/${project.id}/picture`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ off }) });
+    off = response.ok ? off : !off;
+  }
+
   async function copyLive() {
     await navigator.clipboard.writeText(`${location.origin}${sharePathOf(project.liveLinkId ?? '')}`);
     copied = true;
@@ -40,7 +47,7 @@
 
 <article class="card" data-testid="project-card" bind:this={card}>
   <div class="shot" data-testid="card-picture" data-tint={tintOf(project.id)}>
-    {#if picture}
+    {#if picture && !off}
       <img src={picture.url} alt={project.name} width="640" height="400" loading="lazy" decoding="async" style:object-position={positionOf(picture.kind)} onerror={() => (failed = true)} />
     {:else}
       <span class="initial" aria-hidden="true">{initialOf(project.name)}</span>
@@ -68,7 +75,6 @@
   </div>
   </div>
 
-  {#if where || actions.overflow.length}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger class="more" aria-label={$_('app.projects.more')} data-testid="card-more"><EllipsisIcon size={16} /></DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" class="fd-menu card-menu" portalProps={{ to: menuHost }}>
@@ -85,9 +91,9 @@
           <DropdownMenu.Item onSelect={copyLive}><span class="entry">{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</span></DropdownMenu.Item>
         {/if}
       {/each}
+      <DropdownMenu.Item onSelect={togglePicture}><span class="entry" data-testid="card-picture-switch">{off ? $_('app.projects.showPicture') : $_('app.projects.hidePicture')}</span></DropdownMenu.Item>
     </DropdownMenu.Content>
   </DropdownMenu.Root>
-  {/if}
 </article>
 
 <style>

@@ -6,6 +6,7 @@ import { listingOf, presenceOfEntry, projectInfoOf } from './entry-ports';
 const entry: ProjectEntry = {
   id: 'p1',
   sandbox: null,
+  picture: { kind: null, at: null, off: false },
   name: 'shop',
   framework: 'next',
   repo: 'acme/shop',

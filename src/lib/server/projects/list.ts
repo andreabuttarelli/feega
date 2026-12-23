@@ -18,6 +18,7 @@ export type ProjectEntry = {
   links: { live: number; viewers: number };
   liveLinkId: string | null;
   sandbox: string | null;
+  picture: { kind: string | null; at: string | null; off: boolean };
 };
 
 type ProjectRow = {
@@ -30,6 +31,9 @@ type ProjectRow = {
   last_edited_at: string | null;
   last_edited_by: string | null;
   last_edited_by_name: string | null;
+  picture_kind?: string | null;
+  picture_at?: string | null;
+  picture_off?: boolean | null;
 };
 
 type PresenceRow = { project_id: string; user_id: string; user_name: string; surface: Surface; device: string | null; since: string; last_seen_at: string };
@@ -120,6 +124,7 @@ export async function projectsOf(orgId: string, db: SupabaseClient, now: Date = 
       presence: (activeByProject.get(project.id) ?? []).map(lineOf(people)),
       liveLinkId: live[0]?.id ?? null,
       sandbox: sandboxByProject.get(project.id) ?? null,
+      picture: { kind: project.picture_kind ?? null, at: project.picture_at ?? null, off: project.picture_off ?? false },
       links: { live: live.length, viewers: live.reduce((total, session) => total + (viewersBySession.get(session.id)?.length ?? 0), 0) }
     };
   });

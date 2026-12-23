@@ -268,6 +268,8 @@ import { machineEnv, type AgentEnv } from './agents';
 import { listRoutes, listRoutesFast, listedFiles } from './project-routes';
 import { pageOfFile } from './page-route';
 import { pageRenderer, realRender } from './render-page';
+import { pictureUploader } from './picture-upload';
+import { saveLocalPicture } from './local-picture';
 import { proposalPictures } from './proposals/pictures';
 import { Viewport } from '../../../packages/share-protocol/src/ask';
 import { generatorPages, routeRuntime } from './route-runtime';
@@ -869,6 +871,13 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     signedIn: async () => Boolean(await platform.account.read()),
     facts: () => projectFactsOf(execGit, workspace, running?.plan.framework ?? null),
     device: deviceNameOf(hostname())
+  });
+  const sendPicture = pictureUploader({
+    projectId: projects.projectId,
+    signedIn: async () => Boolean(await platform.account.read()),
+    upload: (id, picture) => platform.projects?.projectPicture?.(id, picture) ?? Promise.resolve(),
+    saveLocal: (picture) => saveLocalPicture(root, picture),
+    now: Date.now
   });
   const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list, manageUrl: platform.teams?.teamUrl ?? null }), openExternal: platform.openExternal, reseen: projects.reseen });
   const profile = profileHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), store: platform.profile ?? memoryProfileStore(), now: Date.now, shown: (view) => post({ kind: ToView.Profile, profile: view }), invited: (results) => post({ kind: ToView.TeamInvited, results }), onanswered: (answers) => profileChoices(answers).forEach((choice) => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'completed', choice })), onskipped: () => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'skipped' }) });
@@ -3053,6 +3062,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await swipesNow.hush({ agent: m.agent, kind: m.cardKind });
       await swipesShown();
     },
+    [ToHost.ProjectPicture]: async (m) => void (await sendPicture(m.picture)),
     [ToHost.ProposalPictures]: (m) => picturesOfProposal(m.id, (picture) => void post(picture)),
     [ToHost.PhoneShow]: async (m) => {
       const file = await showable(root, m.path);

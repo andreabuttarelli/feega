@@ -1,11 +1,13 @@
 import { basename } from 'node:path';
 import { projectSync, SyncSurface, type PresenceBody, type ProjectFacts } from '../../../packages/project-sync/src/sync';
+import type { PicturePayload } from './picture-upload';
 import { CloudError } from './cloud-api';
 import { repoOf, type Git } from './review-link';
 
 export type ProjectsApi = {
   projectSeen: (facts: ProjectFacts) => Promise<{ id: string }>;
   projectPresence: (id: string, body: PresenceBody) => Promise<unknown>;
+  projectPicture?: (id: string, picture: PicturePayload) => Promise<unknown>;
 };
 
 export type ProjectsSyncDeps = {

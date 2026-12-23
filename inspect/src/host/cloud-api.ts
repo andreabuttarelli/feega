@@ -218,6 +218,20 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
     review: (id: string) => call<CloudReview>(Verb.Get, `/sessions/${id}/review`),
     setMember: (id: string, userId: string, role: VisitorRole) => call<unknown>(Verb.Post, `/sessions/${id}/members/${userId}`, { role }),
     projectSeen: (facts: ProjectFacts) => call<{ id: string }>(Verb.Post, '/projects/seen', facts),
+    projectPicture: async (id: string, picture: { data: string; mime: string; kind: string; hash: string }) => {
+      const bearer = await token();
+      if (!bearer) {
+        throw new CloudError(CloudFailure.NotSignedIn, 'not signed in to Feega');
+      }
+      const response = await send(`${base}/api/v1/projects/${id}/picture`, {
+        method: Verb.Post,
+        headers: { authorization: `Bearer ${bearer}`, 'content-type': picture.mime, 'x-picture-kind': picture.kind, 'x-picture-hash': picture.hash },
+        body: Buffer.from(picture.data, 'base64')
+      });
+      if (!response.ok) {
+        throw new CloudError(CloudFailure.Http, `picture not stored (${response.status})`, response.status);
+      }
+    },
     projectPresence: (id: string, body: PresenceBody) => call<{ ok: boolean }>(Verb.Post, `/projects/${id}/presence`, body),
     pageShares: {
       publish: (input: { title: string; html: string }) => call<{ id: string; url: string }>(Verb.Post, '/page-shares', input),
