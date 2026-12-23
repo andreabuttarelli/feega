@@ -20,7 +20,7 @@ New names, all Production on Vercel: `CREDITS_SANDBOX_ORG_IDS` (comma list of te
 
 Still open: the account of an App Review reviewer must be 24 h old unless the team is paid or on a store trial grant; use the aged demo account. Sections 3 and 5 below describe the state before these fixes where they say "today"; the table above wins.
 
-Not blockers but known: the kill switch and `stop-all` do not save work first (section 4); signing in to Claude Code or Codex on a machine is not possible (section 6).
+Not blockers but known: Cloud agents run on Feega credits only (section 6); the kill switch and `stop-all` do not save work first (section 4); signing in to Claude Code or Codex on a machine is not possible.
 
 ## The order
 
@@ -243,17 +243,24 @@ Check before step 6: set the provider key limit (founder), set the caps in secti
 
 Back: `SANDBOX_KILL=1` and redeploy, then `stop-all` only if needed (`curl` with `Authorization: Bearer $CRON_SECRET` to `/api/v1/cloud/sandbox/stop-all`, secret never echoed); unset `FEEGA_AI_ENABLED` for credits; revoke the provider key for an instant AI stop.
 
-## 6. Signing in to your own Claude Code or Codex on a Cloud machine
+## 6. The agent on a Cloud machine
 
-No, not today. Trace:
+Claude Code and Codex logins cannot be done on a machine (no terminal, none on the phone). The agent that runs is Claude Code through its ACP adapter (`@agentclientprotocol/claude-agent-acp`, pinned 0.119.0 in `acp-agents.ts`), against our credits proxy, billed to the team. It is the Feega provider; no other agent is installed.
 
-1. The host in the machine is `npx feega host`, started by `bootstrap.ts` with `FEEGA_HOST=cloud-sandbox` and the share token variables. That value changes only telemetry labels (`inspect/src/sources.ts`, `hostOfEnv`).
-2. Claude Code and Codex are launched through ACP adapters (`inspect/src/host/ai/acp-agents.ts`, packages `@agentclientprotocol/claude-agent-acp` and `@agentclientprotocol/codex-acp`), which the host installs on demand; outbound traffic is open (`policy.ts` allows every host except private ranges). The agent is then listed only if `claude` or `codex` is on the path or `~/.claude` or `~/.codex` exists (`inspect/src/host/agents.ts`). The base image script `scripts/sandbox-base.ts` installs neither, so a fresh machine shows both as not installed.
-3. When an agent needs a login, the host tells the person: run `claude` then `/login`, or `codex login` (`LOGIN` in `ai-chat.ts`). Both need a terminal on the machine. No terminal exists in the editor code, and the phone has none. So the instruction cannot be followed.
-4. The Feega provider (credits) needs `accountToken(platform.account)` on the machine. Nothing writes an account there: the machine receives a share token, not the person's session. The agent answers "Sign in to Feega to use Feega credits". The credits relay (`credits-relay.ts`) would work if a token existed.
-5. Project environment variables are written into the host environment (`envOf`), so `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` set in the project's env store may reach the adapter; this is a key, not a sign-in, and it is untested here. The host redacts those names from output (`FEEGA_APP_ENV_NAMES`).
+Path, file by file:
 
-To make it work, either seed the machine with a short-lived account token for the opener (then the Feega provider works with credits), or add a device-code login flow in the editor for Claude Code and Codex, or a terminal. All three are code. Until then Cloud agents are Feega credits only, and the phone paywall's "credits run machines" line is the whole product.
+1. `service.ts` `open` mints a credential (`machine-credential.ts`, prefix `fmc_`, HMAC with `RELAY_SIGNING_SECRET`, claims sandbox id, team, opener, 20 minutes) and `credential-delivery.ts` writes it to `/vercel/.feega-credential` (mode 600) before the host starts. The reaper tick (every 5 minutes) rewrites it in every live machine. It is only issued when `FEEGA_AI_ENABLED` is on.
+2. `bootstrap.ts` `hostEnv` sets `FEEGA_MACHINE_CREDENTIAL` to that path. `npx/src/cloud.ts` `accountStoreOf` then returns `machineAccountStore` (`inspect/src/host/machine-credential.ts`): the file is read on every use, no login, nothing written. The Feega provider, the credits relay and `GET /me/credits` use it as they use a session.
+3. `/api/v1/ai/v1/messages`, `/count_tokens` and `/api/v1/me/credits` call `billedCaller` (`machine-auth-db.ts`): a `fmc_` bearer is verified, the sandbox row must be live and in the same team; the team is taken from the credential, never from the request. No other route accepts it: it is neither a Supabase JWT nor a `feega_` key.
+4. The proxy reserves the worst case, forwards with our key, settles. Empty team: 402, "Out of Feega credits" with the buy link; the chat shows Not enough credits and the plans. Phone and browser open the same host chat, so it works at once.
+
+Dead on stop: the row leaves running or warning, so the next call is refused; the file would lapse by itself in 20 minutes anyway. Not in the repo (outside `/vercel/app`), not in the snapshot of saved work, not in logs; the host redactor hides any `fmc_` string from agent output.
+
+What a hostile project can do: project code runs as the same user as the host, so it can read the file or the host environment and call the proxy as the team for up to 20 minutes, or until the machine stops. It cannot reach sessions, Supabase, billing or other routes, and cannot read another team. The damage is bounded by the team balance, the per-minute and per-day limits (`LIMITS` in `abuse-policy.ts`: team 240 a minute and 10,000 a day), `SPEND_DAILY_CAP_USD` and `SPEND_MONTHLY_CAP_USD`, and the 20 minutes. The token is not hidden from the project's code more than from the host.
+
+Cost to start, not measured (no sandbox was run): the first chat installs the pinned adapter and its bundled Claude Code binary through npm into the host cache. Expect 15 to 40 seconds and about 200 to 250 MB on the first chat of a machine, nothing on later chats of the same machine. Baking it into the base image would remove that; it needs `scripts/sandbox-base.ts`, which only the founder runs, with a new `SANDBOX_BASE_SNAPSHOT_ID`.
+
+Proof without a sandbox: `machine-chat.test.ts` runs the real credential file, machine account store, credits relay, machine auth and `forwardMessages` with a fake model and a fake ledger. It shows a turn reserving and settling the team credits, and a 402 with the buy link when empty. It does not run the real adapter or a real file edit: that is the test left for the first day.
 
 ## 7. First-day test
 
@@ -266,7 +273,7 @@ Setup (all already done in steps 2 to 6): `SPEND_DAILY_CAP_USD=5`, `SPEND_MONTHL
 | 1 | `GET /api/v1/me/credits` as the founder | `enabled: true`, balance 0 | response |
 | 2 | Buy the 20 EUR plan on the web with the founder's own card | 2,000 credits on return; `credit_ledger` shows one grant | Stripe payments, `/api/v1/me/credits`, Supabase read |
 | 3 | Open one machine, edit, wait 5 to 6 minutes | within one reaper tick a `machine_charged` log with 5 or 6 minutes; balance down by about a third of a credit a minute (20 credits an hour) | Vercel logs, credits page |
-| 4 | One small edit by the Feega agent | balance down by about 2 to 3 credits | credits page, provider usage |
+| 4 | On the new machine, open the chat from the browser and again from the phone, ask the Feega agent for one small edit | no sign-in prompt; first chat installs the adapter (note the seconds); the file changes; balance down by about 2 to 3 credits; with the balance at zero the chat says Not enough credits with the plans | credits page, provider usage, `~/.cache` size |
 | 5 | Stop the machine by the button | save bar green, state stopped; reopen shows the edit | cloud page |
 | 6 | Phone: sign in as the test team, the paywall shows the three plans; do not buy in production | `credit-plan` answers 200; plans match section 3 | phone, Network |
 | 7 | Sandbox purchase from a TestFlight build with an Apple sandbox tester, after B1 and B2 are fixed | credits as the chosen rule gives; one grant only | RevenueCat customer, `credit_ledger` |

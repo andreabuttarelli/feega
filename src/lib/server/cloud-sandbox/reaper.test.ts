@@ -6,6 +6,7 @@ import { reap, stopAll } from './reaper';
 import { RunState } from './provider';
 import { Outcome, activity, nameOf, openSandbox, statusOf, type Deps } from './service';
 import { SandboxState } from './states';
+import { CREDENTIAL_FILE } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import { fakeProvider } from './testing/fake-provider';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
@@ -176,6 +177,17 @@ describe('the reaper', () => {
 
     expect(tally.capped).toBe(1);
     expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+  });
+
+  it('renews the credential of every running machine on each tick', async () => {
+    const world = setup();
+    const name = await running(world);
+    world.deps.credential = async (row) => ({ token: `fmc_${row.id}`, expiresAtMs: NOW + 1_200_000 });
+    world.provider.calls.length = 0;
+
+    await reap(world.deps);
+
+    expect(world.provider.calls.some((call) => call.op === 'write' && call.name === name && call.args === CREDENTIAL_FILE)).toBe(true);
   });
 
   it('fails a sandbox stuck installing for too long', async () => {

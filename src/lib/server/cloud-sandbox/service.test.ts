@@ -5,6 +5,7 @@ import { sandboxStore } from './ledger-db';
 import { ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
 import { SandboxState } from './states';
+import { CREDENTIAL_FILE } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import { AlertKind } from '../spend/owner-alert';
 import { fakeProvider } from './testing/fake-provider';
@@ -181,6 +182,25 @@ describe('opening a sandbox', () => {
 
     expect(await openSandbox(deps, input())).toEqual({ outcome: Outcome.Refused, why: Refusal.CloudFull });
     expect(provider.calls).toEqual([]);
+  });
+
+  it('gives the new machine its credential before the host starts', async () => {
+    const { deps, provider } = setup();
+    deps.credential = async (row) => ({ token: `fmc_${row.id}`, expiresAtMs: NOW + 1_200_000 });
+
+    await openSandbox(deps, input());
+
+    const ops = provider.calls.map((call) => `${call.op}:${call.args === CREDENTIAL_FILE ? 'credential' : ''}`);
+    expect(ops).toContain('write:credential');
+    expect(ops.indexOf('write:credential')).toBeLessThan(ops.findLastIndex((op) => op.startsWith('run:')));
+  });
+
+  it('writes no credential while credits are off', async () => {
+    const { deps, provider } = setup();
+
+    await openSandbox(deps, input());
+
+    expect(provider.calls.some((call) => call.op === 'write' && call.args === CREDENTIAL_FILE)).toBe(false);
   });
 
   it('tells the owner when a team cap refuses an open', async () => {
