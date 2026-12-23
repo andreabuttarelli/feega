@@ -25,7 +25,7 @@
   import { naturalOf, visibleBox } from './board-picture';
   import { firstSize } from '../../../packages/boards/src/picture';
   import { resizedBox } from './board-area';
-  import { GRIP_AT } from './board-grips';
+  import { GRIP_AT, gripsFor } from './board-grips';
   import { beginResize, endResize, heardSize, hugArea } from './board-area.svelte';
   import { sidesOf } from './board-area';
   import ComponentHandles from './ComponentHandles.svelte';
@@ -50,7 +50,7 @@
   import { lookBook } from './look-book.svelte';
   import { roster } from './roster.svelte';
   import { boardTools, type PageChoice } from './board-tools.svelte';
-  import { PHONE_FIT_INSETS } from './phone-board';
+  import { PHONE_FIT_INSETS, PHONE_ITEM_INSETS, closeUp } from './phone-board';
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
 
@@ -71,7 +71,7 @@
   const MOVE_THRESHOLD_PX = 3;
 
   const revealedAtMount = untrack(() => boards.reveal?.tick ?? 0);
-  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
+  let shell = $state<{ focusOn: (target: Bounds) => void; revealOn: (target: Bounds) => void; fitAll: () => void; glideBy: (next: (view: CanvasView, size: { w: number; h: number }) => CanvasView) => void; pictured: (key: string) => boolean; topOf: (worldY: number) => number; seed: (key: string, picture: string) => void; retryPicture: (key: string) => void } | null>(null);
   let plane = $state<HTMLDivElement | null>(null);
   let canvasEl = $state<HTMLElement | null>(null);
   let editingId = $state<string | null>(null);
@@ -142,7 +142,9 @@
   let touched: string | null = null;
 
   function tapped(item: Item) {
-    touched === item.id && choose(item.id, false);
+    const tap = touched === item.id;
+    tap && choose(item.id, false);
+    tap && phone && revealItem(item.id);
     touched = null;
   }
 
@@ -553,7 +555,7 @@
     const one = target && untrack(() => board.items.find((it) => it.id === target.id));
     const box = target?.rect ?? one;
     const canvas = shell;
-    box && canvas && untrack(() => (target?.mode === Reveal.Fit ? canvas.focusOn(pad(box, 0)) : canvas.revealOn(pad(box, 0))));
+    box && canvas && untrack(() => (target?.mode === Reveal.Fit ? canvas.focusOn(pad(box, 0)) : phone ? canvas.glideBy((view, size) => closeUp(view, size, pad(box, 0), PHONE_ITEM_INSETS)) : canvas.revealOn(pad(box, 0))));
   });
 
   const CURSOR_EDGE_PX = 12;
@@ -758,7 +760,7 @@
         >
           <Body {item} editing={editingId === item.id} onwrite={(value) => kind.save(board.id, item.id, value)} onleave={() => (editingId = null)} />
           {#if selected.has(item.id) && boards.selected.length === 1 && editingId === null && item.kind !== ItemKind.Frame && item.kind !== ItemKind.Component}
-            {#each GRIPS as grip (grip)}
+            {#each phone ? gripsFor(item.w * camera.view.scale) : GRIPS as grip (grip)}
               <span class="grip" role="slider" aria-label={`Resize ${grip}`} aria-valuenow={item.w} tabindex="-1" data-grip={grip} style={`left:${GRIP_AT[grip][0]}%;top:${GRIP_AT[grip][1]}%;cursor:${grip}-resize`} onpointerdown={(e) => grab(item, grip, e)}></span>
             {/each}
           {/if}
@@ -794,7 +796,7 @@
     {#if board.items.length === 0}
       <div class="empty" data-testid="board-empty"><ClipboardList size={20} strokeWidth={1.5} /><b>{board.title}</b><span>Start with a note: add text from the bar below.</span><span>Paste an image or a link, or add a page of your app.</span></div>
     {/if}
-    {#if screenBox && selectedItems.length > 0}
+    {#if !phone && screenBox && selectedItems.length > 0}
       {#snippet soleActions()}{#if soleTile}{@render itemActions(soleTile)}{/if}{/snippet}
       <BoardArrange count={selectedItems.length} box={screenBox} canvas={{ w: camera.w, h: camera.h }} named={selectedItems.some((one) => NAMED_KINDS.has(one.kind))} shown={arrangeShown} onalign={alignTo} ondistribute={spreadOut} onstack={stack} actions={soleTile ? soleActions : undefined} />
     {/if}

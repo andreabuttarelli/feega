@@ -242,6 +242,18 @@
     glideTo(goal);
   }
 
+  export function glideBy(next: (view: CanvasView, size: Viewport) => CanvasView) {
+    if (unmeasured()) {
+      return;
+    }
+    const goal = next(view, viewport);
+    if (goal === view) {
+      return;
+    }
+    touched = true;
+    glideTo(goal);
+  }
+
   export function follow(point: Point, scale: number) {
     const goal = cameraFor(view, viewport, point, scale);
     if (!goal) {
