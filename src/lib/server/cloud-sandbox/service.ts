@@ -321,8 +321,8 @@ async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   return { ...input, sha: start.sha ?? input.sha, resumeSha: start.resumeSha };
 }
 
-const RESUME_WAIT_ATTEMPTS = 60;
-const RESUME_WAIT_MS = 1000;
+const RESUME_WAIT_ATTEMPTS = 240;
+const RESUME_WAIT_MS = 250;
 
 async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise<boolean> {
   const sameKind = row.provider === (deps.kind ?? ProviderKind.Vercel);

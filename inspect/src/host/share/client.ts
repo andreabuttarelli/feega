@@ -55,6 +55,7 @@ export type ShareClientOptions = {
   ticketSlackMs?: number;
   editorUrl: string;
   appUrl?: string;
+  appNow?: () => string | null;
   projectRoot?: string;
   visitorOrigin: string;
   webUrl?: string;
@@ -161,7 +162,13 @@ export function shareClient(options: ShareClientOptions): ShareClient {
   const relayLane: Lane = { id: RELAY_LANE, send };
   const sendJson = (lane: Lane, streamId: number, type: FrameType, value: unknown) => lane.send(jsonFrame(streamId, type, value));
   const sendError = (lane: Lane, streamId: number, message: string) => sendJson(lane, streamId, FrameType.Error, { message } satisfies ErrorBody);
-  const baseOf = (target: Target) => (target === Target.Editor ? editor : app);
+  const appBase = (): URL | null => {
+    const known = app ?? (options.appNow?.() ? new URL(options.appNow() as string) : null);
+    app = known;
+
+    return known;
+  };
+  const baseOf = (target: Target) => (target === Target.Editor ? editor : appBase());
 
   const NOT_SHARED = 'that file is not part of the shared app';
 
@@ -757,7 +764,7 @@ export function shareClient(options: ShareClientOptions): ShareClient {
 
   return {
     ready,
-    appUrl: () => app?.toString() ?? null,
+    appUrl: () => appBase()?.toString() ?? null,
     visitors: listed,
     kick: (userId) => (peers?.kick(userId), void send(jsonFrame(CONTROL_STREAM, FrameType.Kick, { userId }))),
     setRole: (userId, role) => {

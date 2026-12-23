@@ -106,7 +106,8 @@ for (const rel of touched) {
   let dir = path.dirname(rel);
   const own = dir;
   while (!hasLock(dir) && dir !== ".") dir = path.dirname(dir);
-  installDirs.add(hasLock(dir) ? dir : own);
+  const target = hasLock(dir) ? dir : own;
+  if (fs.existsSync(path.join(app, target, "node_modules"))) installDirs.add(target);
 }
 console.log("feega-update:" + JSON.stringify({ clashes, installDirs: [...installDirs], written, removed }));
 `;
