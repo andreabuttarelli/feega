@@ -22,6 +22,11 @@ export enum Verdict {
   Save = 'save'
 }
 
+export enum Urgency {
+  Quiet = 'quiet',
+  Now = 'now'
+}
+
 export type Autosave = {
   seenTree: string | null;
   changedAtMs: number;
@@ -58,12 +63,13 @@ export type TickContext = {
   store: SavedStore;
   busy: Set<string>;
   nowMs: number;
+  urgency?: Urgency;
   project: { id: string; orgId: string; repo: string; baseSha: string; name: string };
 };
 
 export const freshAutosave = (savedTree: string | null, nowMs: number): Autosave => ({ seenTree: savedTree, changedAtMs: nowMs, dirtySinceMs: null, savedTree, savedAtMs: nowMs, failures: 0, retryAtMs: 0 });
 
-export function observe(state: Autosave, tree: string, nowMs: number): { state: Autosave; verdict: Verdict } {
+export function observe(state: Autosave, tree: string, nowMs: number, urgency: Urgency = Urgency.Quiet): { state: Autosave; verdict: Verdict } {
   if (tree === state.savedTree) {
     return { state: { ...state, seenTree: tree, dirtySinceMs: null }, verdict: Verdict.Idle };
   }
@@ -74,7 +80,7 @@ export function observe(state: Autosave, tree: string, nowMs: number): { state: 
     return { state: next, verdict: Verdict.Wait };
   }
 
-  const quiet = nowMs - next.changedAtMs >= QUIET_MS;
+  const quiet = urgency === Urgency.Now || nowMs - next.changedAtMs >= QUIET_MS;
   const overdue = nowMs - (next.dirtySinceMs ?? nowMs) >= MAX_GAP_MS;
 
   return { state: next, verdict: quiet || overdue ? Verdict.Save : Verdict.Wait };
@@ -127,7 +133,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
   try {
     const tree = (await run(treeScript())).trim();
     const previous = await store.get(project.id);
-    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs);
+    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs, ctx.urgency);
     const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: state, ref: '', lastSha: null, held: [], lastError: null };
     if (verdict !== Verdict.Save) {
       await store.put(project.id, { ...base, baseSha: project.baseSha, autosave: state });
