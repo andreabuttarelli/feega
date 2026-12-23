@@ -2,7 +2,15 @@ export type FigmaColor = { r: number; g: number; b: number; a?: number };
 
 export type FigmaAlias = { type: string; id: string };
 
-export type FigmaPaint = { type: string; visible?: boolean; color?: FigmaColor; opacity?: number; boundVariables?: { color?: FigmaAlias } };
+export type FigmaPaint = {
+  type: string;
+  visible?: boolean;
+  color?: FigmaColor;
+  opacity?: number;
+  boundVariables?: { color?: FigmaAlias };
+  gradientStops?: { position: number; color: FigmaColor }[];
+  gradientHandlePositions?: { x: number; y: number }[];
+};
 
 export type FigmaEffect = { type: string; visible?: boolean; color?: FigmaColor; offset?: { x: number; y: number }; radius?: number; spread?: number };
 
@@ -44,6 +52,7 @@ export type FigmaNode = {
   effects?: FigmaEffect[];
   opacity?: number;
   style?: FigmaTextStyle;
+  fillGeometry?: { path: string; windingRule?: string }[];
   absoluteBoundingBox?: { x: number; y: number; width: number; height: number };
   componentId?: string;
   componentProperties?: Record<string, FigmaPropertyValue>;

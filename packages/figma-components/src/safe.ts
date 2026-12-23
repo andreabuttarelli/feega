@@ -5,7 +5,7 @@ const RESERVED = new Set(['class', 'default', 'delete', 'new', 'function', 'var'
 const CSS_PROPERTIES = new Set([
   'display', 'flex-direction', 'flex-wrap', 'flex', 'gap', 'row-gap', 'column-gap', 'justify-content', 'align-items', 'align-self',
   'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'height', 'min-width', 'min-height',
-  'background-color', 'color', 'border', 'border-color', 'border-radius', 'box-shadow', 'opacity', 'position', 'left', 'top',
+  'background-color', 'background-image', 'color', 'border', 'border-color', 'border-radius', 'box-shadow', 'opacity', 'position', 'left', 'top',
   'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'box-sizing', 'cursor', 'overflow'
 ]);
 
@@ -14,7 +14,9 @@ const CSS_VALUE_BANNED = /url\s*\(|expression|javascript|import|\/\*|\\|@|;|\{|\
 const FONT_FAMILY = /^[A-Za-z0-9][A-Za-z0-9 \-]{0,63}$/;
 const PATH_SEGMENT = /^[A-Za-z0-9_-]{1,64}(\.svelte)?$/;
 const TOKEN_NAME = /^--[A-Za-z0-9_-]{1,64}$/;
-const VALUE_MAX = 200;
+const VALUE_MAX = 400;
+const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9eE\s,.\-+]{1,20000}$/;
+const PAINT_HEX = /^#[0-9a-f]{6}$/;
 const ALIASES = ['@/', '$lib/', '~/'];
 
 const words = (text: string): string[] => text.normalize('NFKD').match(WORD) ?? [];
@@ -80,3 +82,7 @@ export function importPath(path: string): string | null {
 export function literal(text: string): string {
   return JSON.stringify(text).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
+
+export const pathData = (data: string): string | null => (PATH_DATA.test(data) ? data.trim() : null);
+
+export const hexColour = (value: string): string | null => (PAINT_HEX.test(value) ? value : null);

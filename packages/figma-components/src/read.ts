@@ -1,8 +1,8 @@
 import type { FigmaFile, FigmaNode, FigmaPropertyDefinition, VariableNames } from './figma-file';
-import { camel, slug } from './safe';
+import { camel, hexColour, pathData, slug } from './safe';
 import { isStateName } from './states';
-import { absoluteDecls, boxDecls, Layout, textDecls, type Frame, type StyleSources } from './style-decls';
-import { NodeKind, PropKind, type BoxNode, type InstanceNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from './tree';
+import { absoluteDecls, boxDecls, Layout, textDecls, vectorFill, type Frame, type StyleSources } from './style-decls';
+import { NodeKind, PropKind, type BoxNode, type InstanceNode, type VectorNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from './tree';
 
 const PROP_KIND: Record<string, PropKind> = { VARIANT: PropKind.Variant, BOOLEAN: PropKind.Boolean, TEXT: PropKind.Text, INSTANCE_SWAP: PropKind.Swap };
 const VARIANT_SEPARATOR = ',';
@@ -11,6 +11,9 @@ const STATE_KEY = 'state';
 const COMPONENT = 'COMPONENT';
 const COMPONENT_SET = 'COMPONENT_SET';
 const INSTANCE = 'INSTANCE';
+const VECTOR_TYPES = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'LINE', 'REGULAR_POLYGON', 'ELLIPSE']);
+const DEFAULT_ICON_SIZE = 24;
+const CURRENT_COLOUR = 'currentColor';
 
 type Context = {
   sources: StyleSources;
@@ -80,6 +83,10 @@ function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode |
 
     return { kind: NodeKind.Text, name, shownBy, textBy, text: node.characters ?? '', decls: [...placed, ...textDecls(node, parent, context.sources)] };
   }
+  const vector = VECTOR_TYPES.has(node.type) ? vectorOf(node, placed, shownBy, context) : null;
+  if (vector) {
+    return vector;
+  }
   if (node.type === INSTANCE && refs.mainComponent) {
     const prop = context.keys.get(refs.mainComponent);
     if (prop) {
@@ -91,6 +98,24 @@ function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode |
   }
 
   return box(node, parent, context, placed, shownBy);
+}
+
+function vectorOf(node: FigmaNode, placed: BoxNode['decls'], shownBy: string | undefined, context: Context): VectorNode | null {
+  const paths = (node.fillGeometry ?? []).flatMap(({ path, windingRule }) => {
+    const d = pathData(path);
+
+    return d ? [{ d, evenOdd: windingRule === 'EVENODD' }] : [];
+  });
+  if (paths.length === 0) {
+    context.warnings.push(`"${node.name}" is a vector without readable geometry, request the file with geometry=paths`);
+
+    return null;
+  }
+  const box = node.absoluteBoundingBox;
+  const size = (value: number | undefined) => (value && Number.isFinite(value) ? Math.round(value * 100) / 100 : DEFAULT_ICON_SIZE);
+  const fill = hexColour(vectorFill(node) ?? '') ?? CURRENT_COLOUR;
+
+  return { kind: NodeKind.Vector, name: node.name, shownBy, decls: placed, width: size(box?.width), height: size(box?.height), fill, paths };
 }
 
 function setOf(id: string, context: Context): string {
@@ -124,6 +149,9 @@ function box(node: FigmaNode, parent: Frame, context: Context, placed: BoxNode['
   }
   if (node.type === 'FRAME' && !node.componentId && looksDetached(node, context)) {
     context.warnings.push(`"${node.name}" looks like a detached component instance`);
+  }
+  if (node.fills?.some((paint) => paint.type === 'IMAGE' && paint.visible !== false)) {
+    context.warnings.push(`"${node.name}" has an image fill, not imported: images need the Figma connection to download`);
   }
   const frame: Frame = { layout, box: node.absoluteBoundingBox };
   const children = (node.children ?? []).flatMap((child) => convert(child, frame, context) ?? []);

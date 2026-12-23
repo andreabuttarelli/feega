@@ -1,10 +1,10 @@
-import { attrValue, classValue, dataAttrs, defaultOf, indent, quoted, stylesOf, swapPropsOf, unionOf, valuePropsOf, type Emit, type ComponentRef, type Resolve, type Styles } from './emit-shared';
+import { attrValue, classValue, dataAttrs, defaultOf, indent, quoted, stylesOf, swapPropsOf, unionOf, valuePropsOf, vectorLines, propsFor, type Emit, type ComponentRef, type Resolve, type Styles } from './emit-shared';
 import type { Styling } from './emit-style';
 import type { Plan, PlanNode } from './plan';
 import { literal } from './safe';
 import { NodeKind, PropKind, type InstanceNode } from './tree';
 
-type Scope = { plan: Plan; styles: Styles; resolve: Resolve; imports: Map<string, ComponentRef> };
+type Scope = { notes: string[]; plan: Plan; styles: Styles; resolve: Resolve; imports: Map<string, ComponentRef> };
 
 const textExpression = (text: string) => quoted(text)?.slice(1, -1) ?? `{${literal(text)}}`;
 
@@ -41,7 +41,7 @@ function instance(node: InstanceNode, scope: Scope): string[] {
 
     return swapped ? [`${key}={<${swapped.name} />}`] : [];
   });
-  const attributes = [...Object.entries(node.props).map(([key, value]) => attribute(key, value)), ...swaps];
+  const attributes = [...propsFor(target, node.props, scope.notes).map(({ key, value }) => attribute(key, value)), ...swaps];
 
   return [`<${[target.name, ...attributes].join(' ')} />`];
 }
@@ -52,6 +52,9 @@ function render(planNode: PlanNode, scope: Scope, root = false): string[] {
   const classAttr = className ? ` className=${attrValue(className)}` : '';
   if (node.kind === NodeKind.Slot) {
     return wrap([`{${node.prop}}`], node.shownBy);
+  }
+  if (node.kind === NodeKind.Vector) {
+    return wrap(vectorLines(node, { classAttr: 'className', evenOdd: 'fillRule' }, className), node.shownBy);
   }
   if (node.kind === NodeKind.Instance) {
     return wrap(instance(node, scope), node.shownBy);
@@ -96,7 +99,7 @@ function typeOf(plan: Plan): string[] {
 
 export function emitReact(plan: Plan, resolve: Resolve, styling: Styling): Emit {
   const styles = stylesOf(plan, styling);
-  const scope: Scope = { plan, styles, resolve, imports: new Map() };
+  const scope: Scope = { notes: [], plan, styles, resolve, imports: new Map() };
   const body = render(plan.root, scope, true);
   const names = [...valuePropsOf(plan), ...swapPropsOf(plan)].map((prop) => (prop.kind === PropKind.Swap ? prop.key : `${prop.key} = ${defaultOf(prop)}`));
   const needsNode = swapPropsOf(plan).length > 0;
@@ -118,5 +121,5 @@ export function emitReact(plan: Plan, resolve: Resolve, styling: Styling): Emit 
   ];
   const files = [{ path: `${plan.name}.tsx`, content: `${lines.join('\n')}\n` }, ...(styles.css ? [{ path: `${plan.stem}.css`, content: styles.css }] : [])];
 
-  return { files, imports: [...scope.imports.values()] };
+  return { files, imports: [...scope.imports.values()], notes: scope.notes };
 }

@@ -112,10 +112,33 @@ export function absoluteDecls(node: FigmaNode, parent: Frame): Decl[] {
   return [['position', plain('absolute')], ['left', plain(px(box.x - parent.box.x))], ['top', plain(px(box.y - parent.box.y))]];
 }
 
+const GRADIENT_PAINT = /^GRADIENT_(LINEAR|RADIAL)$/;
+const DEGREES = 180 / Math.PI;
+const PERCENT = 100;
+
+function gradient(paints: FigmaPaint[] | undefined): string | null {
+  const paint = paints?.find((candidate) => GRADIENT_PAINT.test(candidate.type) && candidate.visible !== false && candidate.gradientStops?.length);
+  if (!paint) {
+    return null;
+  }
+  const stops = paint.gradientStops!.map(({ position, color }) => `${colour(color, paint.opacity)} ${Math.round(position * PERCENT * 100) / 100}%`).join(', ');
+  const [from, to] = paint.gradientHandlePositions ?? [];
+  if (paint.type === 'GRADIENT_RADIAL') {
+    return `radial-gradient(circle, ${stops})`;
+  }
+  const angle = from && to ? Math.round(Math.atan2(to.x - from.x, from.y - to.y) * DEGREES) : 180;
+
+  return `linear-gradient(${(angle + 360) % 360}deg, ${stops})`;
+}
+
 function paintDecls(node: FigmaNode, sources: StyleSources): Decl[] {
   const decls: Decl[] = [];
   const fill = solid(node.fills);
-  if (fill) {
+  const ramp = gradient(node.fills);
+  if (ramp) {
+    decls.push(['background-image', plain(ramp)]);
+  }
+  if (fill && !ramp) {
     decls.push(['background-color', paintValue(fill, node, 'fill', sources)]);
   }
   const stroke = solid(node.strokes);
@@ -173,4 +196,10 @@ export function textDecls(node: FigmaNode, parent: Frame, sources: StyleSources)
   }
 
   return [...decls, ...sizeDecls(node, parent).filter(([property]) => property === 'flex' || property === 'align-self')];
+}
+
+export function vectorFill(node: FigmaNode): string | null {
+  const fill = solid(node.fills);
+
+  return fill ? colour(fill.color!, fill.opacity) : null;
 }

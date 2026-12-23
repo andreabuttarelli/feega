@@ -1,14 +1,38 @@
-import type { ComponentRef } from './emit-shared';
+import type { ComponentRef, PropLink } from './emit-shared';
 import type { Links } from './links';
 import { pascal } from './safe';
-import type { DesignComponent } from './tree';
+import { PropKind, type DesignComponent } from './tree';
 
 export enum Proposal {
   Link = 'link',
   Add = 'add'
 }
 
-export type Match = { component: DesignComponent; action: Proposal; target?: ComponentRef };
+export type ExistingProp = { key: string; options?: string[] };
+
+export type ExistingComponent = ComponentRef & { props?: ExistingProp[] };
+
+export enum Fit {
+  Same = 'same',
+  Proposed = 'proposed',
+  Unmapped = 'unmapped'
+}
+
+export type Suggestion = PropLink & { fit: Fit };
+
+export type Match = { component: DesignComponent; action: Proposal; target?: ComponentRef; suggestions?: Suggestion[] };
+
+const SYNONYMS = [
+  ['variant', 'type', 'kind', 'intent', 'appearance', 'tone', 'style'],
+  ['label', 'text', 'title', 'children', 'caption'],
+  ['size', 'scale'],
+  ['showIcon', 'withIcon', 'hasIcon'],
+  ['disabled', 'isDisabled']
+];
+
+const STATE_KEY = 'state';
+
+const alike = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 const ROLE_ALIASES: Record<string, string> = { btn: 'button', cta: 'button', ctabutton: 'button', textfield: 'input', textinput: 'input', checkboxinput: 'checkbox' };
 
@@ -20,13 +44,38 @@ export function roleOf(name: string): string {
   return ROLE_ALIASES[flat] ?? flat;
 }
 
-export function matchComponents(components: DesignComponent[], existing: ComponentRef[], links: Links): Match[] {
+export function suggestMapping(component: DesignComponent, target: ExistingComponent): Suggestion[] | undefined {
+  if (!target.props) {
+    return undefined;
+  }
+  const free = new Map(target.props.map((prop) => [prop.key, prop]));
+
+  return component.props.filter((prop) => prop.key !== STATE_KEY && prop.kind !== PropKind.Swap).map((prop): Suggestion => {
+    const same = free.get(prop.key);
+    const group = SYNONYMS.find((words) => words.includes(prop.key));
+    const near = group?.map((word) => free.get(word)).find((candidate) => candidate !== undefined);
+    const chosen = same ?? near;
+    if (!chosen) {
+      return { from: prop.key, to: null, fit: Fit.Unmapped };
+    }
+    free.delete(chosen.key);
+    const values = chosen.options ? Object.fromEntries(prop.options.flatMap((option) => { const found = chosen.options!.find((candidate) => alike(candidate, option)); return found ? [[option, found]] : []; })) : undefined;
+
+    return { from: prop.key, to: chosen.key, values, fit: same && alike(same.key, prop.key) && Object.keys(values ?? {}).length === prop.options.length ? Fit.Same : Fit.Proposed };
+  });
+}
+
+export function matchComponents(components: DesignComponent[], existing: ExistingComponent[], links: Links): Match[] {
   const byRole = new Map(existing.map((ref) => [roleOf(ref.name), ref]));
 
   return components.map((component) => {
     const linked = links[component.id];
     const target = linked ?? byRole.get(roleOf(component.name));
 
-    return target ? { component, action: Proposal.Link, target } : { component, action: Proposal.Add };
+    if (!target) {
+      return { component, action: Proposal.Add };
+    }
+
+    return { component, action: Proposal.Link, target, suggestions: suggestMapping(component, target as ExistingComponent) };
   });
 }
