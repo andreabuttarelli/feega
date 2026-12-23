@@ -116,7 +116,7 @@
   import Upload from '@lucide/svelte/icons/upload';
   import type { Offer } from './board-offer';
   import { ImageSource, imageSource, readAsBase64 } from './image-file.svelte';
-  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, valueHint, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
+  import { BLOCK_MESSAGES, shownBlock, CreditsLevel, creditsOfferOf, FEEGA_AGENT, RULES_OFF_NOTICE, SUGGESTIONS, SendBlock, agoOf, creditsLineOf, byPreference, defaultAgent, startingAgent, isThinking, MenuRowId, Sheet, markOf, menuRows, modelChip, pickerOf, emptyLineOf, groupsOf, creditsOf, ZERO_RETENTION_TITLE, shortRole, rulesOff, isStarting, sendBlock, statusOf, valueName } from './ai-view';
   import { highlightModels } from './model-highlights';
   import { MAKER_LOGOS } from './maker-logos';
   import { LineAction, lineOf, loadDismissed, saveDismissed } from './upgrade-line';
@@ -1503,9 +1503,10 @@
                     <div class="group">
                       {#each group.values as value (value.id)}
                         <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
-                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if valueHint(value)}<span class="hint">{valueHint(value)}</span>{/if}</span>
+                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                           <span class="grow"></span>
-                          {#if value.id === model.current}<Check size={14} />{/if}
+                          {#if value.credits !== undefined}<span class="value">{creditsOf(value.credits)}</span>{/if}
+                          <span class="tick">{#if value.id === model.current}<Check size={14} />{/if}</span>
                         </button>
                       {/each}
                     </div>
@@ -1518,9 +1519,10 @@
                     {#if moreModels}
                       {#each highlighted.more as value (value.id)}
                         <button type="button" class="row stacked" data-testid="ai-config-option" data-category={model.category} data-value={value.id} onclick={() => setConfig(model.id, value.id)}>
-                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if valueHint(value)}<span class="hint">{valueHint(value)}</span>{/if}</span>
+                          <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                           <span class="grow"></span>
-                          {#if value.id === model.current}<Check size={14} />{/if}
+                          {#if value.credits !== undefined}<span class="value">{creditsOf(value.credits)}</span>{/if}
+                          <span class="tick">{#if value.id === model.current}<Check size={14} />{/if}</span>
                         </button>
                       {/each}
                     {/if}
@@ -1538,7 +1540,7 @@
                   <div class="group">
                     {#each effort.values as value (value.id)}
                       <button type="button" class="row stacked" data-testid="ai-config-option" data-category={effort.category} data-value={value.id} onclick={() => setConfig(effort.id, value.id)}>
-                        <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if valueHint(value)}<span class="hint">{valueHint(value)}</span>{/if}</span>
+                        <span class="stack"><span class="name">{value.name}{#if value.zeroRetention}<span class="zdr" title={ZERO_RETENTION_TITLE}>ZDR</span>{/if}</span>{#if value.description}<span class="hint">{value.description}</span>{/if}</span>
                         <span class="grow"></span>
                         {#if value.id === effort.current}<Check size={14} />{/if}
                       </button>
@@ -3179,13 +3181,15 @@
   }
 
   .zdr {
-    padding: 0 4px;
-    border-radius: var(--ui-radius-sm);
-    background: var(--ui-input-hover);
     color: var(--ui-text-3);
-    font-size: 10px;
-    line-height: 14px;
-    letter-spacing: 0.04em;
+    font-size: var(--ui-text-xs);
+  }
+
+  .tick {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 14px;
   }
 
   .maker-mark {

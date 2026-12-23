@@ -34,6 +34,11 @@ describe('the model picker when more than Claude is sold', () => {
     expect(model.values.find((value) => value.id === 'openai/gpt-6.2-sol')?.credits).toBe(5);
     expect(model.values.find((value) => value.id === 'google/gemini-3.8-flash')?.credits).toBe(1);
     expect(model.values.find((value) => value.id === 'opus')).toMatchObject({ credits: 17, description: 'Most capable' });
+    expect(model.values.slice(0, 3).map((value) => [value.name, value.description])).toEqual([
+      ['Sonnet 5.6', 'Default'],
+      ['Opus 5.6', 'Most capable'],
+      ['Haiku 5.5', 'Fast']
+    ]);
     expect(model.values.map((value) => [value.id, value.zeroRetention === true])).toEqual([
       ['default', true],
       ['opus', false],
