@@ -9,7 +9,7 @@ import { isOrgRole } from '$lib/org-roles';
 import { env } from '$env/dynamic/private';
 import { allowanceOf, creditsSwitchOf, planOf } from '$lib/server/cloud/plan';
 import type { LedgerRpc } from '$lib/server/ai-credits/ledger';
-import { trialModeOf, trialStateOf } from '$lib/server/ai-credits/trial-state';
+import { trialModeFor } from '$lib/server/ai-credits/trial-state';
 import type { Account, Allowance } from '$lib/server/cloud-sandbox/abuse';
 import type { CloudFacts } from './cloud-port';
 import type { Caller, Place, Presence, ProjectInfo, ProjectsPort } from './ports';
@@ -129,9 +129,10 @@ export async function dbAccountOf(userId: string): Promise<Account> {
 }
 
 export async function dbAllowanceOf(orgId: string): Promise<Allowance> {
-  const trial = trialModeOf(await trialStateOf(serviceDb() as unknown as LedgerRpc, orgId));
+  const credits = creditsSwitchOf(env);
+  const trial = await trialModeFor(serviceDb() as unknown as LedgerRpc, orgId, credits);
 
-  return allowanceOf((await planOf(serviceDb(), orgId)).state, trial, creditsSwitchOf(env));
+  return allowanceOf((await planOf(serviceDb(), orgId)).state, trial, credits);
 }
 
 export async function dbProjectName(projectId: string): Promise<string> {
