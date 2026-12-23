@@ -1,14 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Share, StyleSheet, Text, View } from 'react-native';
+import { Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
 import { handleWeb, type Ports } from '../src/editor/handle';
 import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, failureLine, lineOf } from '../src/editor/lines';
-import { allowedOrigins, openEditorSession } from '../src/editor/session';
+import { Wait } from '../src/editor/Wait';
+import { SessionFailure, allowedOrigins, openEditorSession } from '../src/editor/session';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, space, type } from '../src/theme';
@@ -17,6 +18,7 @@ import { Button, ButtonLook } from '../src/ui/Button';
 type Source = { url: string; origins: string[] };
 
 const LOCAL = localEditorOf(process.env.EXPO_PUBLIC_EDITOR_DEV_URL, __DEV__);
+const LOGIN_PATH = '/login';
 const APP_FLAG_SCRIPT = appFlagScript();
 const HAPTIC_FEEL: Record<Haptic, Feel> = { [Haptic.Select]: Feel.Select, [Haptic.Save]: Feel.Success };
 const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'light', [StatusBar.Dark]: 'dark' };
@@ -24,7 +26,7 @@ const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'lig
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host } = useLocalSearchParams<{ host: string }>();
+  const { host, name = '' } = useLocalSearchParams<{ host: string; name?: string }>();
   const { api } = useApp();
   const insets = useSafeAreaInsets();
   const [phase, setPhase] = useState(Phase.Opening);
@@ -46,6 +48,14 @@ export default function Editor() {
     const session = current ? await openEditorSession(current, host) : null;
     if (!current || !session) {
       router.replace('/login');
+
+      return;
+    }
+
+    if (!session.ok && session.failure === SessionFailure.Server) {
+      setSource({ url: `${current.base}${LOGIN_PATH}`, origins: allowedOrigins(current.base, current.base) });
+      setPhase(Phase.Loading);
+      setRound((was) => was + 1);
 
       return;
     }
@@ -158,8 +168,8 @@ export default function Editor() {
             </View>
           ) : (
             <View style={styles.center}>
-              <ActivityIndicator color={color.primary} />
-              <Text style={styles.line}>{lineOf(phase)}</Text>
+              <Wait />
+              <Text style={styles.line}>{lineOf(phase, name)}</Text>
               {phase === Phase.Stuck ? <Button label="Back to projects" look={ButtonLook.Secondary} onPress={leave} /> : null}
             </View>
           )}
