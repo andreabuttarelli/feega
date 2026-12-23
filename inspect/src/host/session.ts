@@ -1898,7 +1898,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   function welcomeMade(userId: string) {
     const kept: { saved?: SavedWelcome } = {};
-    const made = welcomeBuilt({ userId, onboarding: personOnboardingStore(userId), store: { load: () => kept.saved, save: (saved) => void (kept.saved = saved) } });
+    const made = welcomeBuilt({ userId, onboarding: personOnboardingStore(root, userId), store: { load: () => kept.saved, save: (saved) => void (kept.saved = saved) } });
     welcomes.set(userId, made);
 
     return made;

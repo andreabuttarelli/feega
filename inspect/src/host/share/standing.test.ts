@@ -107,6 +107,15 @@ describe('private chats of the owners of a Cloud machine', () => {
     expect(JSON.parse(ledger.hears('ada', list)!).chats).toHaveLength(2);
   });
 
+  it('never show a new chat to another owner, not even in the list', () => {
+    const ledger = chatLedger(() => 1000);
+    ledger.asked('ada', { kind: ToHost.AiSend });
+    const list = JSON.stringify({ kind: ToView.AiChats, chats: [{ id: 'new', updatedAt: 1000 }, { id: 'old', updatedAt: 10 }], active: 'new' });
+
+    expect(JSON.parse(ledger.hears('bo', list)!)).toEqual({ kind: ToView.AiChats, chats: [{ id: 'old', updatedAt: 10 }], active: null });
+    expect(JSON.parse(ledger.hears('ada', list)!).chats).toHaveLength(2);
+  });
+
   it('leave a chat nobody started to every owner', () => {
     const ledger = chatLedger(() => 0);
 

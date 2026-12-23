@@ -3,6 +3,7 @@ import { ToHost, ToView } from '../../messages';
 type Wire = { kind?: unknown; chat?: unknown; chats?: unknown; active?: unknown; [field: string]: unknown };
 
 const CLAIM_WINDOW_MS = 30_000;
+const CLOCK_SLACK_MS = 1000;
 
 const STARTS: ReadonlySet<unknown> = new Set([ToHost.AiStart, ToHost.AiSend, ToHost.WelcomeStart]);
 
@@ -15,6 +16,8 @@ export function chatLedger(now: () => number = Date.now) {
   let pending: Pending[] = [];
 
   const visible = (userId: string, chat: unknown): boolean => typeof chat !== 'string' || !owners.has(chat) || owners.get(chat) === userId;
+
+  const startedAfterAsking = (updatedAt: unknown): boolean => pending.length > 0 && typeof updatedAt === 'number' && updatedAt >= pending[0].atMs - CLOCK_SLACK_MS;
 
   function claim(chat: string): void {
     pending = pending.filter(({ atMs }) => now() - atMs < CLAIM_WINDOW_MS);
@@ -33,7 +36,9 @@ export function chatLedger(now: () => number = Date.now) {
       const message = JSON.parse(text) as Wire;
 
       if (message.kind === ToView.AiChats) {
-        const chats = (Array.isArray(message.chats) ? message.chats : []).filter((row: { id?: unknown }) => visible(userId, row.id));
+        const rows: { id?: unknown; updatedAt?: unknown }[] = Array.isArray(message.chats) ? message.chats : [];
+        rows.forEach((row) => typeof row.id === 'string' && !owners.has(row.id) && startedAfterAsking(row.updatedAt) && claim(row.id));
+        const chats = rows.filter((row) => visible(userId, row.id));
 
         return JSON.stringify({ ...message, chats, active: visible(userId, message.active) ? message.active : null });
       }

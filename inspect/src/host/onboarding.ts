@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Onboarding } from '../messages';
@@ -54,6 +55,7 @@ export const deviceOnboardingStore = (profile: OnboardingStore, path: string = o
 
 export const seenOnboardingStore = (): OnboardingStore => ({ read: async () => Onboarding.Met, markSeen: async () => undefined });
 
-const UNSAFE_NAME = /[^\w-]/g;
+const WELCOMED_DIR = join('.feega', 'welcomed');
+const NAME_CHARS = 16;
 
-export const personOnboardingStore = (userId: string, home: string = feegaHome()): OnboardingStore => fileOnboardingStore(join(home, '.config', 'feega', 'welcomed', `${userId.replace(UNSAFE_NAME, '_')}.json`));
+export const personOnboardingStore = (root: string, userId: string): OnboardingStore => fileOnboardingStore(join(root, WELCOMED_DIR, createHash('sha256').update(userId).digest('hex').slice(0, NAME_CHARS)));
