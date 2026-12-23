@@ -24,7 +24,9 @@ export enum CloudAction {
   ShareLink = 'share_link',
   ShareOrg = 'share_org',
   AddEditor = 'add_editor',
-  ClientPreview = 'client_preview'
+  ClientPreview = 'client_preview',
+  CarryGithubRef = 'carry_github_ref',
+  CarryPrivateCopy = 'carry_private_copy'
 }
 
 export enum Who {
@@ -44,11 +46,11 @@ export type Plan = { state: PlanState; editors: number; seats: number };
 const { Everyone, Owner, Nobody } = Who;
 
 export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
-  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
-  [PlanState.FreeTeam]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
-  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody },
-  [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone },
-  [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone }
+  [PlanState.SoloFree]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Nobody },
+  [PlanState.FreeTeam]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Nobody },
+  [PlanState.TeamUnpaid]: { [CloudAction.UseCloud]: Owner, [CloudAction.ShareLink]: Nobody, [CloudAction.ShareOrg]: Nobody, [CloudAction.AddEditor]: Nobody, [CloudAction.ClientPreview]: Nobody, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Nobody },
+  [PlanState.TeamPaid]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Owner, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Everyone },
+  [PlanState.Bypass]: { [CloudAction.UseCloud]: Everyone, [CloudAction.ShareLink]: Everyone, [CloudAction.ShareOrg]: Everyone, [CloudAction.AddEditor]: Everyone, [CloudAction.ClientPreview]: Everyone, [CloudAction.CarryGithubRef]: Everyone, [CloudAction.CarryPrivateCopy]: Everyone }
 };
 
 const FREE_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: false };
@@ -98,7 +100,9 @@ const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {
   [CloudAction.ShareLink]: PlanRefusal.SeatsRequired,
   [CloudAction.ShareOrg]: PlanRefusal.TeamRequired,
   [CloudAction.AddEditor]: PlanRefusal.SeatsRequired,
-  [CloudAction.ClientPreview]: PlanRefusal.CloudRequired
+  [CloudAction.ClientPreview]: PlanRefusal.CloudRequired,
+  [CloudAction.CarryGithubRef]: PlanRefusal.CloudRequired,
+  [CloudAction.CarryPrivateCopy]: PlanRefusal.CloudRequired
 };
 
 export const SHARE_ACTION: Record<Visibility, CloudAction> = {

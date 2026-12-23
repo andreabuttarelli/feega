@@ -3,17 +3,16 @@ import { holdBack, type Held } from '../../../../packages/carry-on/src/secrets';
 import type { SnapshotBody } from '../../../../packages/carry-on/src/wire';
 import type { GithubSave } from '../cloud-sandbox/github-write';
 import { GithubRefusal, GithubRefused, type Change, type Entry } from '../cloud-sandbox/save-out';
-import { Visibility } from '../cloud-sandbox/visibility';
 
 export enum CarryRefusal {
   NoWrite = 'no-write',
-  PublicRepo = 'public-repo',
   BaseUnknown = 'base-unknown',
   Protected = 'protected',
+  TooBig = 'too-big',
   Failed = 'failed'
 }
 
-export type CarryGithub = Pick<GithubSave, 'blob' | 'baseTree' | 'tree' | 'commit' | 'moveRef'> & Pick<GithubSave, 'visibility'>;
+export type CarryGithub = Pick<GithubSave, 'blob' | 'baseTree' | 'tree' | 'commit' | 'moveRef' | 'visibility'>;
 
 export type CarryAsk = { repo: string; ref: string; body: SnapshotBody };
 
@@ -39,9 +38,6 @@ async function entryOf(gh: CarryGithub, repo: string, change: Change): Promise<E
 export async function saveCarry(gh: CarryGithub, { repo, ref, body }: CarryAsk): Promise<CarryResult> {
   if (!parseCarryRef(ref)) {
     return refused(CarryRefusal.Failed);
-  }
-  if (((await gh.visibility?.(repo)) ?? Visibility.Unknown) !== Visibility.Private) {
-    return refused(CarryRefusal.PublicRepo);
   }
 
   const { sent, held } = holdBack(body.files as Change[]);

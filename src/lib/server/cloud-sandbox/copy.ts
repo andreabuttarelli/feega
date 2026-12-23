@@ -27,8 +27,13 @@ export function copyIsNewest(saved: SavedWork): boolean {
   return saved.lastSha === null || copyMadeAtMs(saved.copy) >= saved.autosave.savedAtMs;
 }
 
+export enum Write {
+  New = 'new',
+  Replace = 'replace'
+}
+
 export type CopyStore = {
-  put: (path: string, bytes: Uint8Array) => Promise<void>;
+  put: (path: string, bytes: Uint8Array, write?: Write) => Promise<void>;
   link: (path: string) => Promise<string>;
   remove: (path: string) => Promise<void>;
 };
@@ -141,8 +146,8 @@ export function supabaseCopies(supabase: SupabaseClient): CopyStore {
   const bucket = () => supabase.storage.from(COPY_BUCKET);
 
   return {
-    put: async (path, bytes) => {
-      const { error } = await bucket().upload(path, bytes, { contentType: 'application/gzip', upsert: false });
+    put: async (path, bytes, write = Write.New) => {
+      const { error } = await bucket().upload(path, bytes, { contentType: 'application/gzip', upsert: write === Write.Replace });
       if (error) {
         throw new Error('copy not stored');
       }
