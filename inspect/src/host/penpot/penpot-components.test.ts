@@ -110,6 +110,44 @@ describe('Penpot components as React and Svelte files', () => {
   });
 });
 
+const fadedFile = (fillOpacity: number) => ({
+  name: 'Faded',
+  data: {
+    pages: [PAGE],
+    pagesIndex: { [PAGE]: { id: PAGE, name: 'Components', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['wash-board'] }, 'wash-board': { id: 'wash-board', type: 'frame', name: 'Wash', parentId: ROOT, x: 0, y: 0, width: 50, height: 20, shapes: ['wash-path'] }, 'wash-path': { id: 'wash-path', type: 'path', name: 'Area', parentId: 'wash-board', x: 0, y: 0, width: 50, height: 20, fills: [{ fillColor: '#31efb8', fillOpacity }], content: 'M0,0L50,0L50,20Z' } } } },
+    components: { wash: { id: 'wash', name: 'Wash', mainInstanceId: 'wash-board', mainInstancePage: PAGE } }
+  }
+});
+
+describe('a Penpot path filled with a see-through colour', () => {
+  it('keeps the colour and its opacity instead of the current text colour', async () => {
+    const plan = await planDesign({ design: penpotDesignFile(fadedFile(0.1)), tokens: [], existing: [], links: {}, framework: Framework.React, styling: Styling.ScopedCss, directory: 'src/components' });
+    const drawn = plan.files.map((file) => file.content).join('\n');
+
+    expect(drawn).toContain('fill="#31efb8"');
+    expect(drawn).toContain('opacity="0.1"');
+  });
+});
+
+const LINE_FILE = {
+  name: 'Lines',
+  data: {
+    pages: [PAGE],
+    pagesIndex: { [PAGE]: { id: PAGE, name: 'Components', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['line-board'] }, 'line-board': { id: 'line-board', type: 'frame', name: 'Line', parentId: ROOT, x: 0, y: 0, width: 50, height: 20, shapes: ['line-path'] }, 'line-path': { id: 'line-path', type: 'path', name: 'Rule', parentId: 'line-board', x: 0, y: 0, width: 50, height: 20, fills: [], strokes: [{ strokeColor: '#336699', strokeOpacity: 1, strokeWidth: 3, strokeAlignment: 'center' }], content: 'M0,0L50,20' } } } },
+    components: { line: { id: 'line', name: 'Line', mainInstanceId: 'line-board', mainInstancePage: PAGE } }
+  }
+};
+
+describe('a Penpot path that is only a stroke', () => {
+  it('keeps its stroke and stays unfilled', async () => {
+    const plan = await planDesign({ design: penpotDesignFile(LINE_FILE), tokens: [], existing: [], links: {}, framework: Framework.React, styling: Styling.ScopedCss, directory: 'src/components' });
+    const drawn = plan.files.map((file) => file.content).join('\n');
+
+    expect(drawn).toContain('fill="none"');
+    expect(drawn).toContain('stroke="#336699"');
+  });
+});
+
 const screenBoard = (id: string, name: string, width: number, height: number) => ({
   [id]: { id, type: 'frame', name, parentId: ROOT, x: 0, y: 0, width, height, fills: fill('#ffffff'), shapes: [`${id}-title`] },
   [`${id}-title`]: { id: `${id}-title`, type: 'text', name: 'Title', parentId: id, x: 0, y: 0, width: 200, height: 40, growType: 'auto-width', content: content(leaf('Welcome')) }
@@ -144,5 +182,23 @@ describe('Penpot boards as screens', () => {
 
   it('names the fonts the file draws with, once', () => {
     expect(penpotSource(SCREENS_FILE).fonts).toEqual(['Inter']);
+  });
+
+  it('names a font once when a file writes it with and without quotes', () => {
+    const file = { data: { pagesIndex: { a: { objects: { x: { fontFamily: 'Roboto' }, y: { fontFamily: '"Roboto"' }, z: { fontFamily: '"Bungee"' } } } } } };
+
+    expect(penpotSource(file).fonts).toEqual(['Roboto', 'Bungee']);
+  });
+});
+
+const twinPage = (id: string, name: string, colour: string) => ({ id, name, objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['twin'] }, twin: { id: 'twin', type: 'frame', name, parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, fills: fill(colour), shapes: ['twin-title'] }, 'twin-title': { id: 'twin-title', type: 'text', name: 'Title', parentId: 'twin', x: 0, y: 0, width: 200, height: 40, growType: 'auto-width', content: content(leaf(name)) } } });
+
+describe('two pages that hold a board with the same id', () => {
+  it('draws each board from its own page', () => {
+    const file = { name: 'Twins', data: { pages: ['p-dark', 'p-light'], pagesIndex: { 'p-dark': twinPage('p-dark', 'Night', '#141416'), 'p-light': twinPage('p-light', 'Day', '#fbfbfb') }, components: {} } };
+    const colours = penpotScreens(file).map((screen) => [screen.name, JSON.stringify(screen.doc())]);
+
+    expect(colours.find(([name]) => name === 'Day')![1]).toContain('#fbfbfb');
+    expect(colours.find(([name]) => name === 'Night')![1]).toContain('#141416');
   });
 });

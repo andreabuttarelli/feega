@@ -64,6 +64,7 @@ const ALIGN: Record<string, string> = { center: 'center', end: 'flex-end', stret
 const TEXT_ALIGN: Record<string, string> = { center: 'center', right: 'right', justify: 'justify' };
 const DECORATION: Record<string, string> = { underline: 'underline', 'line-through': 'line-through' };
 const SHADOWS: Record<string, string> = { 'drop-shadow': '', 'inner-shadow': 'inset ' };
+const TEXT_TRANSFORM = new Set(['uppercase', 'lowercase', 'capitalize']);
 const STROKE_OFFSET: Record<string, (width: number) => number> = { inner: (width) => -width, center: (width) => -width / 2, outer: () => 0 };
 const HUGS = 'auto';
 const FILLS = 'fill';
@@ -343,6 +344,10 @@ function typeOf(shape: Json): Decl[] {
   if (align) {
     decls.push(['text-align', align]);
   }
+  const transform = TEXT_TRANSFORM.has(textOf(first.textTransform)) ? textOf(first.textTransform) : '';
+  if (transform) {
+    decls.push(['text-transform', transform]);
+  }
   const decoration = DECORATION[textOf(first.textDecoration)];
   if (decoration) {
     decls.push(['text-decoration', decoration]);
@@ -408,18 +413,19 @@ function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNod
   return [{ kind: NodeKind.Box, name: nameOf(shape, walk), decls, children }];
 }
 
-function objectsWith(file: unknown, boardId: string): Json | null {
+function objectsWith(file: unknown, boardId: string, pageId: string | undefined): Json | null {
   const data = objectOf(objectOf(file).data);
   const index = objectOf(data.pagesIndex);
   const page = listOf(data.pages)
+    .filter((id) => pageId === undefined || id === pageId)
     .map((id) => objectOf(objectOf(index[textOf(id)]).objects))
     .find((objects) => objectOf(objects[boardId]).type === BOARD);
 
   return page ?? null;
 }
 
-export function penpotScene(file: unknown, boardId: string, naming: Naming = Naming.Scoped): PenpotScene | null {
-  const objects = objectsWith(file, boardId);
+export function penpotScene(file: unknown, boardId: string, naming: Naming = Naming.Scoped, pageId?: string): PenpotScene | null {
+  const objects = objectsWith(file, boardId, pageId);
   if (!objects) {
     return null;
   }

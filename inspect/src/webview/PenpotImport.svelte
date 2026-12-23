@@ -75,7 +75,7 @@
     {#if view?.boards?.length}
       <p class="muted">Or put a board in code, right after the element selected in the page.</p>
       <select aria-label="Penpot board" data-testid="penpot-board" bind:value={boardId}>
-        {#each view.boards as board (board.id)}<option value={board.id}>{board.page} / {board.name}</option>{/each}
+        {#each view.boards as board (`${board.page}/${board.id}`)}<option value={board.id}>{board.page} / {board.name}</option>{/each}
       </select>
       <button type="button" data-testid="penpot-insert" disabled={!boardId || loading} onclick={() => choose(() => onboard(boardId))}>Insert board</button>
     {/if}
