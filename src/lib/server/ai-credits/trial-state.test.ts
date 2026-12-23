@@ -23,7 +23,7 @@ describe('the trial of a team', () => {
 
   it('is a trial only while credits are left and nothing was bought', () => {
     expect(trialModeOf({ creditsLeft: 10, endsAt: null, paid: false })).toBe(TrialMode.On);
-    expect(trialModeOf({ creditsLeft: 10, endsAt: null, paid: true })).toBe(TrialMode.Off);
+    expect(trialModeOf({ creditsLeft: 10, endsAt: null, paid: true })).toBe(TrialMode.Paid);
     expect(trialModeOf({ creditsLeft: 0, endsAt: null, paid: false })).toBe(TrialMode.Off);
   });
 

@@ -14,7 +14,13 @@ export async function trialStateOf(db: LedgerRpc, orgId: string): Promise<TrialS
   return { creditsLeft: Number(row?.credits_left) || 0, endsAt: row?.ends_at ?? null, paid: row?.paid === true };
 }
 
-export const trialModeOf = (state: TrialState): TrialMode => (state.creditsLeft > 0 && !state.paid ? TrialMode.On : TrialMode.Off);
+export function trialModeOf(state: TrialState): TrialMode {
+  if (state.paid) {
+    return TrialMode.Paid;
+  }
+
+  return state.creditsLeft > 0 ? TrialMode.On : TrialMode.Off;
+}
 
 export type TrialView = { hours: number; hoursLeft: number; active: boolean; endsAt: string | null };
 
