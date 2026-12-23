@@ -383,6 +383,8 @@ import { canvasSurface } from './canvas-surface';
   import type { PageRoute } from '../host/page-route';
   import { fontCss } from './fonts';
   import MissingFont from './MissingFont.svelte';
+  import CarryNotice from './CarryNotice.svelte';
+  import type { CarryView } from '../host/carry-session';
   import { SvelteSet } from 'svelte/reactivity';
   import { layerState, passThrough, type LayerFlag, type SavedLayers } from './layer-state';
   import { ClassFamily } from '@feega/live-edit/live-fields';
@@ -994,6 +996,8 @@ import { canvasSurface } from './canvas-surface';
   let palette = $state<Palette>({ document: [], tokens: [], fonts: [], missing: [] });
   let skillHint = $state<string | null>(null);
   let telemetryNotice = $state<string | null>(null);
+  let carry = $state<CarryView | null>(null);
+  const carryShown = $derived(carry !== null && Boolean(carry.ask || carry.offer || carry.brought || carry.notice));
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let contentState = $state<ContentState | null>(null);
   let editorMode = $state<EditorMode>(seed.place);
@@ -3475,6 +3479,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.AgentFile]: (m) => fileAsks.answer(m),
     [ToView.SkillHint]: (m) => (skillHint = m.command),
     [ToView.TelemetryNotice]: (m) => (telemetryNotice = m.text),
+    [ToView.Carry]: (m) => (carry = m.view),
     [ToView.DevStopped]: (m) => (devStop = m.stop),
     [ToView.Notices]: (m) => (notices = { notices: m.notices, updateHow: m.updateHow }),
     [ToView.ExternalShot]: (m) => externalShots.answer(m.id, m.shot),
@@ -5613,6 +5618,11 @@ import { canvasSurface } from './canvas-surface';
       {/if}
       {#if shown !== ViewKind.PagesCanvas}{@render addMenuView()}{/if}
       {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" class:acts={toastAction !== null} role="status"><span>{toast}</span>{#if toastAction}<button type="button" class="toast-action" data-testid="toast-action" onclick={() => (toastAction?.run(), (toast = null))}>{toastAction.label}</button>{/if}<CloseButton onclose={() => (toast = null)} /></div>{/if}
+      {#if carry && carryShown}
+        <div class="carry-card" role="status" data-testid="carry">
+          <CarryNotice view={carry} onanswer={(consent) => toHost({ kind: ToHost.CarryAnswer, consent })} onbring={() => toHost({ kind: ToHost.CarryBring })} onlater={() => toHost({ kind: ToHost.CarryLater })} onundo={() => toHost({ kind: ToHost.CarryUndo })} onkeep={(path, copy, keep) => toHost({ kind: ToHost.CarryKeep, path, copy, keep })} onlink={(url) => external.link(url)} ondismiss={() => toHost({ kind: ToHost.CarryDismiss })} />
+        </div>
+      {/if}
       {#if starShown}<StarPrompt onstar={() => closeStar(true)} ondismiss={() => closeStar(false)} />{/if}
 
       {#if barClosed && picked}
@@ -6815,6 +6825,35 @@ import { canvasSurface } from './canvas-surface';
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .carry-card {
+    visibility: visible;
+    position: absolute;
+    bottom: 72px;
+    left: 50%;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(420px, calc(100% - 2 * var(--ui-space-3)));
+    padding: 12px;
+    transform: translateX(-50%);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-float);
+    box-shadow: 0 0 0 1px var(--ui-divider), 0 4px 12px rgb(0 0 0 / 0.15);
+    color: var(--ui-text);
+    font-size: var(--ui-text-md);
+  }
+
+  main.phone .carry-card {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    transform: none;
+    border-radius: var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
   }
 
   .toast.acts {

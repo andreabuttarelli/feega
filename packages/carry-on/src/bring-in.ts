@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { Keep } from './choice';
 import { Output, type Git } from './git';
 import { mergeJson } from './json-merge';
 import { isSafePath } from './wire';
+
+export { Keep };
 
 export enum Do {
   Write = 'write',
@@ -196,7 +199,7 @@ async function writesOf(ask: BringAsk, items: Item[]): Promise<Write[]> {
 
 const modeOfFile = (path: string): string => ((lstatSync(path).mode & EXECUTABLE_BITS) > 0 ? '100755' : '100644');
 
-async function recordUndo(ask: BringAsk, writes: Write[]): Promise<string> {
+async function recordUndo(ask: Pick<BringAsk, 'git' | 'cwd' | 'nowMs'>, writes: Write[], tag = ''): Promise<string> {
   const { git, cwd, nowMs } = ask;
   const gitDir = (await git(['rev-parse', '--absolute-git-dir'])).trim();
   const index = join(gitDir, UNDO_INDEX_FILE);
@@ -218,7 +221,7 @@ async function recordUndo(ask: BringAsk, writes: Write[]): Promise<string> {
   await git(['update-index', '--add', '--cacheinfo', `100644,${note},${RECORD_FILE}`], { env });
   const tree = (await git(['write-tree'], { env })).trim();
   const commit = (await git(['commit-tree', tree, '-m', RECORD_MESSAGE], { env: { ...env, ...IDENTITY } })).trim();
-  const ref = `${UNDO_REF_PREFIX}${nowMs}`;
+  const ref = `${UNDO_REF_PREFIX}${nowMs}${tag}`;
   await git(['update-ref', ref, commit]);
   rmSync(index, { force: true });
 
@@ -271,4 +274,27 @@ export async function undoBringIn({ git, cwd, undoRef }: { git: Git; cwd: string
   }
 
   return { restored, changedSince };
+}
+
+const KEPT_TAG = '-keep';
+
+const isPlainFile = (cwd: string, path: string): boolean => isSafePath(path) && existsSync(join(cwd, path)) && lstatSync(join(cwd, path)).isFile();
+
+export async function keepOne({ git, cwd, path, copy, keep, nowMs }: { git: Git; cwd: string; path: string; copy: string; keep: Keep; nowMs: number }): Promise<string | null> {
+  if (!isPlainFile(cwd, path) || !isPlainFile(cwd, copy)) {
+    return null;
+  }
+  if (keep === Keep.Here) {
+    rmSync(join(cwd, copy), { force: true });
+
+    return null;
+  }
+
+  const bytes = readFileSync(join(cwd, copy));
+  const mode = modeOfFile(join(cwd, path));
+  const writes: Write[] = [{ path, bytes, mode }, { path: copy, bytes: null, mode }];
+  const undoRef = await recordUndo({ git, cwd, nowMs }, writes, KEPT_TAG);
+  writes.forEach((write) => put(cwd, write));
+
+  return undoRef;
 }
