@@ -14,26 +14,45 @@ export enum Phase {
   Ready = 'ready'
 }
 
-const HOUR_MS = 3_600_000;
 const HTTP_OK = 200;
 const HTTP_NOT_FOUND = 404;
 
+const MINUTE_MS = 60_000;
+
+const project = (id: string, name: string, framework: string, minutes: number, live: boolean, sandbox: string | null) => ({ id, name, framework, lastOpenedAt: new Date(Date.now() - minutes * MINUTE_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: live ? [{}] : [], sandbox });
+
 const PROJECTS = [
-  { id: 'p1', name: 'feega-site', framework: 'svelte', lastOpenedAt: new Date(Date.now() - 4 * 60_000).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: [{}], sandbox: null },
-  { id: 'p2', name: 'shop', framework: 'next', lastOpenedAt: new Date(Date.now() - 2 * HOUR_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: [], sandbox: 'sb-1' },
-  { id: 'p3', name: 'atlas-docs', framework: 'astro', lastOpenedAt: new Date(Date.now() - 26 * HOUR_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: [], sandbox: null },
-  { id: 'p4', name: 'journal', framework: 'react', lastOpenedAt: new Date(Date.now() - 3 * 24 * HOUR_MS).toISOString(), lastEditedAt: null, lastEditedBy: null, presence: [], sandbox: 'sb-2' }
+  project('p1', 'feega-site', 'svelte', 4, true, null),
+  project('p2', 'shop', 'next', 120, false, 'sb-1'),
+  project('p3', 'atlas-docs', 'astro', 1560, false, null),
+  project('p4', 'journal', 'react', 4320, false, 'sb-2'),
+  project('p5', 'studio-pages', 'vue', 5760, false, null),
+  project('p6', 'notes-app', 'react', 8640, false, 'sb-3'),
+  project('p7', 'docs-site', 'svelte', 11520, false, null),
+  project('p8', 'landing-kit', 'astro', 14400, false, 'sb-4')
 ];
 
 const reply = (status: number, body: unknown) => Promise.resolve({ ok: status === HTTP_OK, status, json: async () => body, text: async () => JSON.stringify(body) });
 
-const send: Api['send'] = (url) => (String(url).endsWith('/api/v1/projects') ? reply(HTTP_OK, { projects: PROJECTS }) : reply(HTTP_NOT_FOUND, {})) as unknown as ReturnType<Api['send']>;
+const BODY_OF: Record<string, unknown> = {
+  '/api/v1/projects': { projects: PROJECTS },
+  '/api/v1/billing/credit-plan': { data: { orgId: 'org-demo', canBuy: true, managedOn: 'web' } }
+};
+
+const send: Api['send'] = (url) => {
+  const body = BODY_OF[new URL(String(url)).pathname];
+
+  return (body ? reply(HTTP_OK, body) : reply(HTTP_NOT_FOUND, {})) as unknown as ReturnType<Api['send']>;
+};
 
 const SESSION = { access_token: 'demo', user: { id: 'demo', email: 'ana@example.com' } } as unknown as Session;
 
 const ACCOUNT = { reach: Reach.Ok as const, account: { name: 'Ana Rossi', email: 'ana@example.com', org: 'Rossi Studio', orgId: 'org-demo', role: 'owner' } };
 
-const LINKED = [{ id: 'mac', label: 'MacBook Pro', online: true, state: LinkState.Connected, note: '', recovery: Recovery.Retry, paired: true }];
+const LINKED = [
+  { id: 'mac', label: 'MacBook Pro', online: true, state: LinkState.Connected, note: '', recovery: Recovery.Retry, paired: true },
+  { id: 'cloud', label: 'Feega Cloud', online: true, state: LinkState.Connected, note: '', recovery: Recovery.Retry, paired: false }
+];
 
 const transport = new DemoTransport();
 

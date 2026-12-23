@@ -67,4 +67,22 @@ Likely outcome: 16+ or higher because of unrestricted web access and AI chat. Do
 | Other user content, Photos or videos | Were missing. Added in PR #4446 |
 | Required-reason APIs: UserDefaults CA92.1, FileTimestamp C617.1, SystemBootTime 35F9.1, DiskSpace E174.1 | Present. Reasons are the usual ones for Expo and React Native. Not checked against the compiled binary |
 | `NSPrivacyTracking` and tracking domains | Not set, so tracking is false |
-| `ITSAppUsesNonExemptEncryption` | false. Doubt: the app uses X25519 and XChaCha20-Poly1305 from `@noble`. Apple treats encryption beyond the OS as needing an answer, and the standard exemption may not cover it. Ask before submitting |
+| `ITSAppUsesNonExemptEncryption` | false. Owner decides, see the encryption section below |
+
+## Encryption and the export answer (for the owner)
+
+The app encrypts the chat between the phone and the computer or Cloud machine itself, on top of TLS. It does so with `@noble/curves`, `@noble/ciphers` and `@noble/hashes`, in `src/seal/seal.ts`. All are open source JavaScript implementations of standard, published algorithms. Nothing is proprietary or invented.
+
+| Algorithm | Standard | Used for |
+|---|---|---|
+| X25519 | RFC 7748 | Key agreement between phone and computer: each side makes a one-time key pair and derives a shared secret |
+| Ed25519 | RFC 8032 | Signatures: the computer proves who it is during pairing |
+| HKDF with SHA-256 | RFC 5869, FIPS 180-4 | Turns the shared secret into two session keys, one per direction |
+| XChaCha20-Poly1305 | IETF draft for XChaCha20, RFC 8439 for ChaCha20-Poly1305 | Encrypts and authenticates every message and picture. A counter and random nonce per message |
+
+Why it decides the export answer: the encryption protects the content of the person's own chat, and it is not an operating system feature. On the App Store Connect export question, an app that uses encryption beyond what Apple's OS provides must answer Yes to "uses encryption", and then either qualifies for an exemption or files an annual self classification report with the US BIS. Messaging apps are the usual case for the standard (non proprietary, publicly specified) route, and the Italian operator is also subject to EU rules. This is a reading of the rules, not legal advice. The owner chooses between:
+
+1. Keep `ITSAppUsesNonExemptEncryption` false. Only correct if Apple and counsel treat this as exempt. Risk: a wrong answer is a compliance problem.
+2. Set it to true, answer that the algorithms are standard, and complete the export documentation Apple asks for (France may ask for a declaration too). This is the cautious choice.
+
+I lean to 2. The decision is not mine, and nothing was changed in `app.json`.

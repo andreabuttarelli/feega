@@ -4,8 +4,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const PROFILES = {
-  phone: { view: { width: 440, height: 956 }, scale: 3, startHeight: 952 },
-  tablet: { view: { width: 834, height: 1180 }, scale: 2, startHeight: 1100 }
+  phone: { view: { width: 440, height: 956 }, scale: 3 },
+  tablet: { view: { width: 834, height: 1180 }, scale: 2 }
 };
 const SETTLE_MS = 1500;
 
@@ -40,16 +40,16 @@ const SCREENS = {
   diff: async (page, base) => {
     await page.goto(`${base}/thread/${encodeURIComponent('mac|hero')}`);
     await settle(page);
-    await page.getByText('Changed 2 files').first().click();
+    await page.getByText('Changed 3 files').first().click();
     await settle(page);
   },
   projects: async (page, base) => {
     await page.goto(`${base}/projects`);
     await settle(page);
   },
-  start: async (page, base, profile) => {
-    await page.setViewportSize({ width: PROFILES[profile].view.width, height: PROFILES[profile].startHeight });
-    await page.goto(`${base}/connect`);
+  start: async (page) => {
+    await settle(page);
+    await page.getByLabel('Account').first().click();
     await settle(page);
   }
 };
