@@ -2543,3 +2543,6 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 
 ## An RFC 8032 signature test fails on iOS with two equal-looking 64-byte values
 **Signal:** the Ed25519 vector test passes through noble and fails through CryptoKit on the simulator: `("64 bytes") is not equal to ("64 bytes")`. **Cause:** CryptoKit signs Ed25519 with randomness, so its signature for the RFC 8032 message is valid but never the RFC bytes; noble and WebCrypto are deterministic. **Move:** compare signatures only where the signer is deterministic (host WebCrypto); through the port, check that the RFC public key verifies what `sign` makes and that it verifies the RFC signature. `mobile/src/seal/vector-suite.ts` does both.
+
+## A worktree's render tests fail with "Could not resolve react/jsx-runtime"
+**Signal:** `packages/figma-components` render and preview tests fail in a fresh worktree whose `node_modules` links to the main checkout. **Cause:** React is only a devDependency of that package and the main `node_modules` does not hold it. **Move:** install `react` and `react-dom` outside the repo and link them into `packages/figma-components/node_modules`; the tests build under `.render` and `.render-preview` in the package so resolution finds them.

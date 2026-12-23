@@ -9,7 +9,7 @@ const TEAM = 'org-1';
 const KEY = 'AbC123xyz';
 const IMAGE_URL = 'http://figma.test/img/a1b2c3d4.png';
 
-const portOf = (over: Parameters<typeof fakeComposio>[0] = {}) => composioFigma({ apiKey: 'k', fetcher: fakeComposio({ files: { [KEY]: extrasFile() }, images: { a1b2c3d4: IMAGE_URL }, ...over }).fetcher });
+const portOf = (over: Partial<Parameters<typeof fakeComposio>[0]> = {}) => composioFigma({ apiKey: 'k', fetcher: fakeComposio({ images: { a1b2c3d4: IMAGE_URL }, ...over, files: { [KEY]: extrasFile() } }).fetcher });
 
 describe('importComponents', () => {
   it('reads the file, the variable names and the image links through the team connection', async () => {

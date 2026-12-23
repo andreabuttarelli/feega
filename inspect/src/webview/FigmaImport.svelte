@@ -1,14 +1,18 @@
 <script lang="ts">
   import X from '@lucide/svelte/icons/x';
   import { DiffAction, Kind, type DiffRow } from '@feega/live-edit/import-kinds';
-  import { FigmaStep, keyOf, type FigmaView } from '../host/figma-view';
+  import { untrack } from 'svelte';
+  import { Proposal } from '@feega/figma-components/match';
+  import { FigmaStep, keyOf, type FigmaView, type PickEdit } from '../host/figma-view';
+  import FigmaComponents from './FigmaComponents.svelte';
+  import { applyComponentsLabel, appliedComponentsLabel, componentsTitle } from './figma-components-copy';
   import Dialog from './Dialog.svelte';
   import { DialogSize } from './dialog';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onrecheck: () => void; onclose: () => void };
+  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void };
 
-  let { view, onsignin, onconnect, ondiff, onapply, onrecheck, onclose }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose }: Props = $props();
 
   const POLL_MS = 3000;
 
@@ -25,8 +29,16 @@
   const flowStep = $derived(view ? flowStepOf(view.step) : 1);
   const allChosen = $derived(selectable.length > 0 && chosen.length === selectable.length);
 
+  const parts = $derived(view?.components);
+  const shownParts = $derived(parts && !parts.unsupported && !parts.error ? parts.rows : []);
+  const kept = $derived(shownParts.filter((row) => row.action !== Proposal.Skip).length);
+  const confirmed = $derived(shownParts.every((row) => row.action !== Proposal.Link || row.confirmed));
+  const empty = $derived(!rows.length && !shownParts.length);
+  const readKey = $derived(view?.stamp ?? rows);
+
   $effect(() => {
-    chosen = keysOf(rows);
+    readKey;
+    chosen = keysOf(untrack(() => rows));
     loading = false;
     showSame = false;
   });
@@ -110,9 +122,11 @@
         </form>
       {:else if view.step === FigmaStep.Diff}
         {#if view.note}<p class="note" data-testid="figma-note">{view.note}</p>{/if}
-        {#if !rows.length}
-          <p class="muted">No tokens found in that file.</p>
-        {:else}
+        {#if empty}
+          <p class="muted">{parts ? 'No tokens or components found in that file.' : 'No tokens found in that file.'}</p>
+        {/if}
+        {#if rows.length}
+          {#if parts}<h3 data-testid="figma-part">Tokens {rows.length}</h3>{/if}
           <div class="table" data-testid="figma-diff">
             <div class="row head">
               <input type="checkbox" aria-label="Select all" data-testid="figma-all" checked={allChosen} disabled={!selectable.length} onchange={toggleAll} />
@@ -128,18 +142,31 @@
             {/if}
           </div>
         {/if}
+        {#if parts}
+          <h3 data-testid="figma-part">{componentsTitle(shownParts.length)}</h3>
+          {#if parts.unsupported}
+            <p class="note" data-testid="figma-unsupported">{parts.unsupported}</p>
+          {:else if parts.error}
+            <p class="error" data-testid="figma-components-error">{parts.error}</p>
+          {:else if shownParts.length}
+            <FigmaComponents data={parts} {onpick} />
+          {:else}
+            <p class="muted">No components in that file.</p>
+          {/if}
+        {/if}
       {:else if view.step === FigmaStep.Applied && view.applied}
-        <p class="lead" data-testid="figma-applied">{appliedLabel(view.applied.count)}</p>
+        <p class="lead" data-testid="figma-applied">{view.applied.components ? appliedComponentsLabel(view.applied.components) : appliedLabel(view.applied.count)}</p>
+        {#if view.applied.components && view.applied.count}<p class="muted">{appliedLabel(view.applied.count)}</p>{/if}
         {#each view.applied.skipped as miss (miss.name + (miss.mode ?? ''))}<p class="note">{miss.name}: {miss.reason}</p>{/each}
       {/if}
 
       {#if view?.error}<p class="error" data-testid="figma-error">{view.error}</p>{/if}
     </div>
 
-    {#if view?.step === FigmaStep.Diff && rows.length}
+    {#if view?.step === FigmaStep.Diff && !empty}
       <footer>
         <button type="button" class="ghost" data-testid="figma-cancel" onclick={onclose}>Cancel</button>
-        <button type="button" class="primary" data-testid="figma-apply" disabled={!chosen.length} onclick={() => onapply(chosen)}>{applyLabel(chosen.length)}</button>
+        <button type="button" class="primary" data-testid="figma-apply" disabled={(!chosen.length && !kept) || !confirmed} onclick={() => onapply(chosen)}>{parts ? applyComponentsLabel(chosen.length, kept) : applyLabel(chosen.length)}</button>
       </footer>
     {:else if view?.step === FigmaStep.Applied}
       <footer>
@@ -364,6 +391,13 @@
   .row.same {
     opacity: 0.55;
     cursor: default;
+  }
+
+  h3 {
+    margin: var(--ui-space-3) 0 0;
+    padding: 0 var(--ui-space-2);
+    font-size: var(--ui-text-sm);
+    font-weight: 600;
   }
 
   h4 {

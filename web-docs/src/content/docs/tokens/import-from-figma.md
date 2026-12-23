@@ -56,3 +56,17 @@ These are the Tailwind 4 `@theme` keys, and the same names work as plain CSS cus
 ## Where it writes
 
 Tokens are written to the CSS custom properties your stylesheets already declare: inside `@theme` for Tailwind 4, or `:root` for plain CSS. A mode such as `Dark` is written to the block of that mode, for example `.dark`. A mode with no block in your stylesheets is reported and skipped. Projects that only have a `tailwind.config` file and no stylesheet with tokens are not written to.
+
+## Components (experimental)
+
+Turn on `feegaInspect.figmaComponents` in the settings and the same dialog lists the file's components under the tokens, next to a live preview of each one and its number of variants.
+
+Each component has one choice:
+
+- **Add** writes it as a React or Svelte component in `src/components/figma` or `src/lib/components/figma`.
+- **Link to** a component you already have. The Figma properties are mapped to yours, for example `Type=Primary` to `intent="main"`. You edit the mapping and confirm it before anything is written. The link is stored in `.feega/figma-links.json`.
+- **Skip** leaves it out.
+
+Click a row to see every variant. Image fills are downloaded through the same team connection into `public/figma` (`static/figma` in SvelteKit). An image that cannot be read is listed with the layer name and the reason.
+
+Apply writes tokens, components, links and images as one change, and one undo takes all of it back. In the Components list, select an element on the page and use the plus button on a component to add it after that element, for example `<Button variant="primary" />`. Vue and Astro projects import tokens only.
