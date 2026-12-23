@@ -10,11 +10,13 @@
   import { Alert, keysAlertOf, type KeysAlert } from '$lib/cloud/client/keys-alert';
   import { envPathOf } from '$lib/projects/paths';
   import { Step, nextStepOf, opensOnArrival } from '$lib/cloud/client/sandbox-open';
+  import { stepsOfState } from '$lib/cloud/client/opening-steps';
+  import type { Step as OpeningStep } from '../../../../../packages/opening-progress/src';
   import { Action, Phase, backoffMs, bootOf, branchOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
   let { data } = $props();
 
-  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport };
+  type Status = { state: string | null; sid: string | null; warnInMs: number | null; creditsOutUntilMs?: number | null; saved?: SavedSummary | null; failedStage?: string | null; failedReason?: string | null; app?: AppReport; opening?: { steps: OpeningStep[] } };
 
   const TICK_MS = 1000;
   const post = (path: string, project: string = data.project, extra: Record<string, unknown> = {}) => fetch(`/api/cloud/sandbox/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project, ...extra }) });
@@ -133,6 +135,15 @@
     await poll();
   }
   const EDITOR_LOADER = 'opening the editor';
+  const SERVER_STAGES: ReadonlySet<string | null> = new Set(['creating', 'installing', 'starting']);
+
+  const usable = $derived(view.phase === Phase.Ready);
+  const openingView = $derived({
+    steps: status.opening?.steps ?? stepsOfState({ state: status.state, appState: status.app?.state ?? null, usable, sinceMs: phaseSince }),
+    usable,
+    leaveSafe: SERVER_STAGES.has(status.state) || status.app?.state === 'starting',
+    memoryKey: `feega-opening:${data.project}`
+  });
 
   const phaseKey = $derived(`${status.state}:${status.app?.state ?? ''}:${opening}`);
 
@@ -259,7 +270,7 @@
 
 <svelte:head><title>{data.name} - Feega</title></svelte:head>
 
-<BootStatus repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} onchoose={choose} log={() => ''} />
+<BootStatus opening={openingView} repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} onchoose={choose} log={() => ''} />
 
 {#if dialogOpen && dialogAlert}
   <KeysDialog alert={dialogAlert} project={data.project} projectName={data.name} {starting} asked={teamAsked} onsaved={keysSaved} onclose={closeDialog} onask={askTeammate} />

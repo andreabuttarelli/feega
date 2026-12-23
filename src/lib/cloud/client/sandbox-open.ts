@@ -1,6 +1,6 @@
 import { Phase, type View } from './sandbox-view';
 
-export const AUTO_RETRIES = 2;
+export const AUTO_RETRIES = 1;
 export const RETRY_WAIT_MS = 4000;
 
 const STARTS_FROM: ReadonlySet<string | null> = new Set([null, 'stopped', 'failed', 'deleted']);

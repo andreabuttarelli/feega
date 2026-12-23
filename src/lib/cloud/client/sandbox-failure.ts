@@ -4,7 +4,7 @@ export type Failure = { stage: string | null; reason: string | null };
 
 export type AppReport = { state: 'up' | 'down' | 'starting'; reason: string | null; apps?: AppChoice[]; env?: string[]; named?: string[]; output?: string; answer?: number | null } | null;
 
-const FALLBACK = 'The sandbox could not start.';
+const FALLBACK = 'This did not open.';
 
 const HEADLINE: Record<string, string> = {
   host: 'Could not install the Feega host.',
