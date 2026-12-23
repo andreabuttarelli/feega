@@ -72,8 +72,26 @@ const shot = (row: HomeRow) => {
 
 const openAccountProject = (host: HomeHost, row: HomeRow) => (row.action === HomeAction.PushToGitHub ? Promise.resolve() : host.openInBrowser(row.projectId ?? ''));
 
-const cloneCorner = (host: HomeHost, row: HomeRow) =>
-  row.action === HomeAction.PushToGitHub ? [] : [el('button', { class: 'corner', text: 'get a copy', on: () => void host.clone(row.projectId ?? '') })];
+const cornerMenu = (host: HomeHost, row: HomeRow) => {
+  const corner = el('div', { class: 'corner-wrap' });
+  const toggle = el('button', { class: 'corner', text: '...', title: 'more' });
+  toggle.setAttribute('aria-label', 'more');
+  toggle.addEventListener('click', () => {
+    const open = corner.querySelector('.pop');
+    if (open) {
+      open.remove();
+
+      return;
+    }
+    corner.append(el('div', { class: 'pop' }, el('button', { text: 'get a copy', on: () => void host.clone(row.projectId ?? '') })));
+  });
+  corner.append(toggle);
+  corner.addEventListener('click', (event) => event.stopPropagation());
+
+  return corner;
+};
+
+const cloneCorner = (host: HomeHost, row: HomeRow) => (row.action === HomeAction.PushToGitHub ? [] : [cornerMenu(host, row)]);
 
 const localCard = (host: HomeHost, row: HomeRow) =>
   el(
@@ -91,7 +109,6 @@ const accountCard = (host: HomeHost, row: HomeRow) => {
     el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: 'not on this computer' }), cardLine(row, row.action === HomeAction.PushToGitHub ? PUSH_NOTE : `edited ${ago(row.at)}`)),
     ...cloneCorner(host, row)
   );
-  card.querySelector('.corner')?.addEventListener('click', (event) => event.stopPropagation());
   card.tabIndex = 0;
   card.addEventListener('keydown', (event) => {
     if (event.target === card && event.key === 'Enter') {

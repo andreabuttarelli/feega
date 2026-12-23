@@ -289,6 +289,11 @@
       padding: 14px 16px;
     }
 
+    .card > :global(.more) {
+      background: none;
+      color: var(--sx-ink-2);
+    }
+
     h2 {
       font-size: 18px;
     }

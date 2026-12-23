@@ -23,11 +23,23 @@ it('a click anywhere on an account card opens it', () => {
   expect(h.openInBrowser).toHaveBeenCalledWith('p1');
 });
 
-it('get a copy does not open the card', () => {
+it('the corner menu opens without opening the project or copying it', () => {
   const h = host();
   mount([row({})], h);
 
   document.querySelector<HTMLElement>('.card.account .corner')!.click();
+
+  expect(document.querySelector('.card.account .pop')).not.toBeNull();
+  expect(h.openInBrowser).not.toHaveBeenCalled();
+  expect(h.clone).not.toHaveBeenCalled();
+});
+
+it('get a copy lives in the corner menu and does not open the card', () => {
+  const h = host();
+  mount([row({})], h);
+
+  document.querySelector<HTMLElement>('.card.account .corner')!.click();
+  document.querySelector<HTMLElement>('.card.account .pop button')!.click();
 
   expect(h.clone).toHaveBeenCalledWith('p1');
   expect(h.openInBrowser).not.toHaveBeenCalled();
