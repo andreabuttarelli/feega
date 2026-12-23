@@ -7,6 +7,7 @@ export type SavedSummary = {
   copyUntilMs: number | null;
   hasCopy: boolean;
   allowUrl: string | null;
+  notes?: string[];
 };
 
 export const NOT_CONNECTED = 'github-not-connected';
