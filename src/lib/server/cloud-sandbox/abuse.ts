@@ -1,6 +1,7 @@
 import { DAY_WINDOW_MS, HOUR_MS } from './limits';
 
 export enum Denial {
+  OutOfCredits = 'out_of_credits',
   NeedsPlan = 'needs_plan',
   EmailUnconfirmed = 'email_unconfirmed',
   AccountTooNew = 'account_too_new',
@@ -11,7 +12,7 @@ export enum Denial {
 
 export const ELIGIBILITY = { minAccountAgeMs: 24 * HOUR_MS } as const;
 
-export type Allowance = { concurrentPerUser: number; concurrentPerOrg: number; dailyHoursPerUser: number; skipsAccountAge: boolean; onCloudPlan: boolean };
+export type Allowance = { concurrentPerUser: number; concurrentPerOrg: number; dailyHoursPerUser: number; skipsAccountAge: boolean; onCloudPlan: boolean; outOfCredits?: boolean };
 
 export type Account = { emailConfirmed: boolean; createdAtMs: number };
 
@@ -44,6 +45,7 @@ function freesAt({ sessions, allowance, nowMs }: Facts): number | null {
 }
 
 const RULES: { why: Denial; breaks: (facts: Facts) => boolean; retryAtMs: (facts: Facts) => number | null }[] = [
+  { why: Denial.OutOfCredits, breaks: ({ allowance }) => allowance.outOfCredits === true, retryAtMs: () => null },
   { why: Denial.NeedsPlan, breaks: ({ allowance }) => !allowance.onCloudPlan, retryAtMs: () => null },
   { why: Denial.EmailUnconfirmed, breaks: ({ account }) => !account.emailConfirmed, retryAtMs: () => null },
   {

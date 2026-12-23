@@ -298,6 +298,12 @@ describe('with credits on, no balance means no machine', async () => {
     expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off, CreditsSwitch.On).onCloudPlan).toBe(false);
   });
 
+  it('a Pro seat with no credits is told its credits are used, a team without a plan is not', () => {
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.Off, CreditsSwitch.On).outOfCredits).toBe(true);
+    expect(allowanceOf(PlanState.SoloFree, TrialMode.Off, CreditsSwitch.On).outOfCredits).toBeFalsy();
+    expect(allowanceOf(PlanState.TeamPaid, TrialMode.On, CreditsSwitch.On).outOfCredits).toBeFalsy();
+  });
+
   it('a Pro seat with credits or trial credits opens as before', () => {
     expect(allowanceOf(PlanState.TeamPaid, TrialMode.Paid, CreditsSwitch.On).onCloudPlan).toBe(true);
     expect(allowanceOf(PlanState.TeamPaid, TrialMode.On, CreditsSwitch.On).onCloudPlan).toBe(true);

@@ -52,6 +52,7 @@ export const PLAN_RULES: Record<PlanState, Record<CloudAction, Who>> = {
 };
 
 const FREE_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 2, dailyHoursPerUser: 4, skipsAccountAge: false, onCloudPlan: false };
+const OUT_OF_CREDITS_SANDBOX: Allowance = { ...FREE_SANDBOX, outOfCredits: true };
 const PAID_SANDBOX: Allowance = { concurrentPerUser: 2, concurrentPerOrg: 5, dailyHoursPerUser: 12, skipsAccountAge: true, onCloudPlan: true };
 
 export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
@@ -83,7 +84,7 @@ export const creditsSwitchOf = (variables: Record<string, string | undefined>): 
 
 export function allowanceOf(state: PlanState, trial: TrialMode, credits: CreditsSwitch = CreditsSwitch.Off): Allowance {
   if (credits === CreditsSwitch.On && trial === TrialMode.Off && state !== PlanState.Bypass) {
-    return FREE_SANDBOX;
+    return state === PlanState.TeamPaid ? OUT_OF_CREDITS_SANDBOX : FREE_SANDBOX;
   }
   if (OF_PAID_PLAN.has(state)) {
     return SANDBOX_ALLOWANCE[state];

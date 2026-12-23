@@ -26,7 +26,8 @@ export enum Action {
   ConnectGithub = 'connect_github',
   Dashboard = 'dashboard',
   EnvVars = 'env_vars',
-  Upgrade = 'upgrade'
+  Upgrade = 'upgrade',
+  BuyCredits = 'buy_credits'
 }
 
 export type ViewInput = { state: string | null; warnInMs: number | null; member: boolean; opening?: boolean; settled?: boolean; tryingAgain?: boolean; phaseMs?: number; failure?: Failure; app?: AppReport; sid?: string | null };
@@ -103,6 +104,7 @@ const BY_ERROR: Record<string, Entry> = {
 };
 
 const BY_REFUSAL: Record<string, Entry> = {
+  out_of_credits: blocked("You used this month's credits.", Action.BuyCredits),
   needs_plan: blocked('Cloud sandboxes run your app in the browser from any device, part of Feega Cloud.', Action.Upgrade),
   not_allowed: blocked('Feega Cloud is not enabled for your team.'),
   killed: blocked('Sandboxes are switched off by Feega right now.'),
@@ -172,7 +174,8 @@ function blockedView(entry: Entry, projectId: string, detail = ''): View {
     [Action.ConnectGithub]: `${GITHUB_CONNECT_ENDPOINT}?next=${encodeURIComponent(sandboxPathOf(projectId))}`,
     [Action.Dashboard]: DASHBOARD_PATH,
     [Action.EnvVars]: envPathOf(projectId),
-    [Action.Upgrade]: BILLING_PATH
+    [Action.Upgrade]: BILLING_PATH,
+    [Action.BuyCredits]: BILLING_PATH
   };
   const variable = VARIABLE_NAME.test(detail) ? `Variable ${detail}` : ANONYMOUS_VARIABLE;
 
@@ -240,6 +243,7 @@ export type Boot = { phase: string; problem: Problem | null };
 const FAILED_PHASE = 'failed';
 const GITHUB_LABEL = 'Connect GitHub';
 const ENV_LABEL = 'Environment variables';
+const CREDITS_LABEL = 'Buy more credits';
 const CHOOSE_TITLE = 'Choose an app';
 const EDITOR_LABEL = 'Open the editor anyway';
 
@@ -264,6 +268,10 @@ function actionOf(view: View, waitMs: number): Problem['action'] {
 
   if (view.action === Action.EnvVars && view.href) {
     return { kind: ProblemKind.Link, label: ENV_LABEL, href: view.href };
+  }
+
+  if (view.action === Action.BuyCredits && view.href) {
+    return { kind: ProblemKind.Link, label: CREDITS_LABEL, href: view.href };
   }
 
   if (view.action === Action.Swap && view.swap) {
