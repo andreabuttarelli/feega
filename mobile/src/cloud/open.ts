@@ -1,14 +1,14 @@
-import { HostKind, listHosts, type Api, type Host } from '../transport/relay';
+import type { Api } from '../transport/relay';
 
 export const AUTO_RETRIES = 2;
 export const RETRY_WAIT_MS = 4000;
 export const OPEN_LIMIT_MS = 180_000;
 export const SLOW_AFTER_MS = 60_000;
+export const CALL_LIMIT_MS = 10_000;
 export const SLOW_LINE = 'This takes longer than usual';
 export const OFFLINE_LINE = 'No connection. Check your internet and try again.';
 const OFFLINE_STRIKES = 3;
 
-const LINK_LIMIT_MS = 30_000;
 const BOOT_POLL_MS = 1500;
 const STEADY_POLL_MS = 4000;
 const SERVER_ERROR_FROM = 500;
@@ -29,7 +29,7 @@ export enum Result {
   Failed = 'failed'
 }
 
-export type Outcome = { result: Result.Ready; host: Host } | { result: Exclude<Result, Result.Ready>; line: string };
+export type Outcome = { result: Result.Ready; sid: string } | { result: Exclude<Result, Result.Ready>; line: string };
 
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
 
@@ -42,7 +42,6 @@ const TRYING_AGAIN = 'Trying again';
 const OPENING_EDITOR = 'Opening the project';
 const COULD_NOT_START = 'The machine could not start. Try again in a moment.';
 const TOO_LONG = 'This is taking too long, so the machine was stopped. Try again in a minute.';
-const LINK_SLOW = 'The machine is on but not answering yet. Try again in a moment.';
 
 const STAGE_LINE: Record<string, string> = {
   creating: 'Creating the machine',
@@ -86,13 +85,24 @@ const REFUSED_LINE = 'This request was refused.';
 async function call(api: Api, method: string, path: string, body?: Record<string, unknown>): Promise<Reply> {
   const headers: Record<string, string> = { authorization: `Bearer ${api.token}`, ...(body && { 'content-type': 'application/json' }) };
 
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const lost = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('no reply')), CALL_LIMIT_MS);
+  });
+
   try {
-    const reply = await api.send(`${api.base}${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
-    const parsed = await reply.json().catch(() => ({}));
+    const answer = async () => {
+      const reply = await api.send(`${api.base}${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) });
+
+      return { reply, parsed: await reply.json().catch(() => ({})) };
+    };
+    const { reply, parsed } = await Promise.race([answer(), lost]);
 
     return { status: reply.status, body: parsed && typeof parsed === 'object' ? parsed : {} };
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -123,22 +133,6 @@ const failedWith = (line: string): Outcome => ({ result: Result.Failed, line });
 
 async function stopQuietly(api: Api, projectId: string): Promise<void> {
   await call(api, 'POST', STOP_PATH, { project: projectId });
-}
-
-async function linkOf(api: Api, projectId: string, clock: Clock): Promise<Host | null> {
-  const until = clock.now() + LINK_LIMIT_MS;
-
-  while (clock.now() < until) {
-    const hosts = await listHosts(api).catch(() => [] as Host[]);
-    const found = hosts.find((host) => host.kind === HostKind.Cloud && host.projectId === projectId && host.online);
-    if (found) {
-      return found;
-    }
-
-    await clock.sleep(BOOT_POLL_MS);
-  }
-
-  return null;
 }
 
 enum Phase {
@@ -208,11 +202,11 @@ export async function openCloud({ api, projectId, say, stage: seen, cancelled, c
     const state = typeof reply?.body.state === 'string' ? reply.body.state : null;
     seen?.(state);
 
-    if (state && SERVING.has(state)) {
+    const sid = typeof reply?.body.sid === 'string' && reply.body.sid ? reply.body.sid : null;
+    if (state && SERVING.has(state) && sid) {
       say(OPENING_EDITOR);
-      const host = await linkOf(api, projectId, clock);
 
-      return host ? { result: Result.Ready, host } : failedWith(LINK_SLOW);
+      return { result: Result.Ready, sid };
     }
 
     if (state === FAILED_STATE) {

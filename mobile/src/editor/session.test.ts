@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Api } from '../transport/relay';
-import { SessionFailure, allowedOrigins, openEditorSession } from './session';
+import { SessionFailure, allowedOrigins, openCloudSession, openEditorSession } from './session';
 
 const reply = (status: number, body: unknown) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
 
@@ -91,6 +91,22 @@ describe('when the one-time link is not available on the server', () => {
 
     expect(await openEditorSession(api, 'abcdefghij')).toEqual({ ok: false, failure: SessionFailure.Refused });
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('opening a running Cloud project by its session', () => {
+  it('asks for the session link and never lists hosts', async () => {
+    const { api, calls } = apiWith(reply(200, { url: 'https://oh.feega.app/mobile/enter?code=c1', editorOrigin: 'https://qrstuvwxyz.feega.cloud' }));
+
+    expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: true, url: 'https://oh.feega.app/mobile/enter?code=c1', editorOrigin: 'https://qrstuvwxyz.feega.cloud' });
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0].init.body!)).toEqual({ sid: 'qrstuvwxyz' });
+  });
+
+  it('is a server failure, to try again, when the session just ended', async () => {
+    const { api } = apiWith(reply(409, { error: 'session_ended' }));
+
+    expect(await openCloudSession(api, 'qrstuvwxyz')).toEqual({ ok: false, failure: SessionFailure.Server });
   });
 });
 

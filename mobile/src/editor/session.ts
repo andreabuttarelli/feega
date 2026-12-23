@@ -3,6 +3,7 @@ import type { Api } from '../transport/relay';
 const SESSION_PATH = '/api/v1/mobile/session';
 const CLIENT_ERROR_FROM = 400;
 const SERVER_ERROR_FROM = 500;
+const CONFLICT = 409;
 
 const attachPath = (hostId: string): string => `/api/v1/hosts/${encodeURIComponent(hostId)}/attach`;
 
@@ -43,20 +44,22 @@ async function relayTicket(api: Api, hostId: string): Promise<EditorSession> {
 }
 
 export async function openEditorSession(api: Api, hostId: string): Promise<EditorSession> {
-  const opened = await oneTimeLink(api, hostId);
+  const opened = await oneTimeLink(api, { host: hostId });
 
   return !opened.ok && opened.failure === SessionFailure.Server ? relayTicket(api, hostId) : opened;
 }
 
-async function oneTimeLink(api: Api, hostId: string): Promise<EditorSession> {
+export const openCloudSession = (api: Api, sid: string): Promise<EditorSession> => oneTimeLink(api, { sid });
+
+async function oneTimeLink(api: Api, target: { host: string } | { sid: string }): Promise<EditorSession> {
   let reply;
   try {
-    reply = await api.send(`${api.base}${SESSION_PATH}`, { method: 'POST', headers: headersOf(api), body: JSON.stringify({ host: hostId }) });
+    reply = await api.send(`${api.base}${SESSION_PATH}`, { method: 'POST', headers: headersOf(api), body: JSON.stringify(target) });
   } catch {
     return { ok: false, failure: SessionFailure.Offline };
   }
 
-  if (reply.status >= CLIENT_ERROR_FROM && reply.status < SERVER_ERROR_FROM) {
+  if (reply.status >= CLIENT_ERROR_FROM && reply.status < SERVER_ERROR_FROM && reply.status !== CONFLICT) {
     return { ok: false, failure: SessionFailure.Refused };
   }
 
