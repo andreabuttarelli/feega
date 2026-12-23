@@ -1,4 +1,5 @@
 import type { FigmaFile, FigmaNode, FigmaPropertyDefinition, VariableNames } from './figma-file';
+import { imagePaints, imageRefOf, type ImageUrls } from './images';
 import { camel, hexColour, pathData, slug } from './safe';
 import { isStateName } from './states';
 import { absoluteDecls, boxDecls, Layout, textDecls, vectorFill, type Frame, type StyleSources } from './style-decls';
@@ -150,7 +151,7 @@ function box(node: FigmaNode, parent: Frame, context: Context, placed: BoxNode['
   if (node.type === 'FRAME' && !node.componentId && looksDetached(node, context)) {
     context.warnings.push(`"${node.name}" looks like a detached component instance`);
   }
-  if (node.fills?.some((paint) => paint.type === 'IMAGE' && paint.visible !== false)) {
+  if (imagePaints(node.fills).some((paint) => !context.sources.images[imageRefOf(paint) ?? ''])) {
     context.warnings.push(`"${node.name}" has an image fill, not imported: images need the Figma connection to download`);
   }
   const frame: Frame = { layout, box: node.absoluteBoundingBox };
@@ -215,8 +216,8 @@ function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys
   return { id: set.id, name: set.name, description, props, variants, warnings: context.warnings };
 }
 
-export function readFigmaFile(file: FigmaFile, variables: VariableNames = {}): DesignFile {
-  const sources: StyleSources = { file, variables };
+export function readFigmaFile(file: FigmaFile, variables: VariableNames = {}, images: ImageUrls = {}): DesignFile {
+  const sources: StyleSources = { file, variables, images };
   const names = new Set(Object.keys(file.components ?? {}));
   const components: DesignComponent[] = [];
   const known = new Set<string>();

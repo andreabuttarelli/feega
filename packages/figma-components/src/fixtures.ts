@@ -153,7 +153,7 @@ export function extrasFile(): FigmaFile {
       paddingRight: 24,
       paddingTop: 24,
       paddingBottom: 24,
-      fills: [{ type: 'IMAGE' }, { type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }], gradientStops: [{ position: 0, color: { r: 0.11, g: 0.31, b: 0.85, a: 1 } }, { position: 1, color: { r: 0.98, g: 0.45, b: 0.09, a: 1 } }] }]
+      fills: [{ type: 'IMAGE', imageRef: 'a1b2c3d4' }, { type: 'GRADIENT_LINEAR', gradientHandlePositions: [{ x: 0, y: 0.5 }, { x: 1, y: 0.5 }, { x: 0, y: 1 }], gradientStops: [{ position: 0, color: { r: 0.11, g: 0.31, b: 0.85, a: 1 } }, { position: 1, color: { r: 0.98, g: 0.45, b: 0.09, a: 1 } }] }]
     }),
     children: [
       { id: '9:31', name: 'Check', type: 'VECTOR', fillGeometry: [{ path: 'M1 8L6 13L15 3', windingRule: 'EVENODD' }, { path: 'M0 0 <script>', windingRule: 'NONZERO' }], fills: [solid('#ffffff')], absoluteBoundingBox: { x: 0, y: 0, width: 16, height: 16 } },

@@ -3,6 +3,7 @@ import { emitSvelte } from './emit-svelte';
 import type { ComponentRef, EmittedFile, PropLink, Resolve } from './emit-shared';
 import type { Styling } from './emit-style';
 import type { FigmaFile, VariableNames } from './figma-file';
+import type { ImageUrls } from './images';
 import type { Links } from './links';
 import { matchComponents, Proposal, type ExistingComponent, type Match } from './match';
 import { planOf } from './plan';
@@ -17,6 +18,7 @@ export enum Framework {
 export type ImportRequest = {
   file: FigmaFile;
   variables?: VariableNames;
+  images?: ImageUrls;
   tokens: ProjectToken[];
   existing: ExistingComponent[];
   links: Links;
@@ -36,11 +38,14 @@ const withoutProps = ({ name, path, named, mapping }: ExistingComponent): Compon
 
 export function planImport(request: ImportRequest): ImportPlan {
   const { file, framework, styling, tokens, directory } = request;
-  const design = readFigmaFile(file, request.variables);
+  const design = readFigmaFile(file, request.variables, request.images);
   const proposed = matchComponents(design.components, request.existing, request.links);
   const matches = proposed.map((match): Match => {
     const action = request.decisions?.[match.component.id] ?? match.action;
 
+    if (action === Proposal.Skip) {
+      return { component: match.component, action };
+    }
     if (action !== Proposal.Link || !match.target) {
       return { component: match.component, action: Proposal.Add };
     }
@@ -49,7 +54,7 @@ export function planImport(request: ImportRequest): ImportPlan {
 
     return { ...match, action, target: mapping ? { ...target, mapping } : target };
   });
-  const plans = matches.map((match) => ({ match, plan: planOf(match.component, tokens) }));
+  const plans = matches.filter((match) => match.action !== Proposal.Skip).map((match) => ({ match, plan: planOf(match.component, tokens) }));
   const refs = new Map<string, ComponentRef>(plans.map(({ match, plan }) => [match.component.id, match.action === Proposal.Link && match.target ? match.target : generatedRef(plan.name, framework)]));
   const resolve: Resolve = (id) => refs.get(id);
   const emit = framework === Framework.React ? emitReact : emitSvelte;

@@ -30,6 +30,8 @@ function wrap(lines: string[], shownBy: string | undefined): string[] {
 function instance(node: InstanceNode, scope: Scope): string[] {
   const target = scope.resolve(node.componentId);
   if (!target) {
+    scope.notes.push(`${scope.plan.name}: "${node.name}" left out, its component was not imported`);
+
     return [];
   }
   scope.imports.set(target.path, target);

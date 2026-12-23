@@ -5,7 +5,8 @@ import { PropKind, type DesignComponent } from './tree';
 
 export enum Proposal {
   Link = 'link',
-  Add = 'add'
+  Add = 'add',
+  Skip = 'skip'
 }
 
 export type ExistingProp = { key: string; options?: string[] };

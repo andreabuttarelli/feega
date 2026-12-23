@@ -1,4 +1,5 @@
 import type { FigmaColor, FigmaFile, FigmaNode, FigmaPaint, VariableNames } from './figma-file';
+import { imagePaints, imageRefOf, type ImageUrls } from './images';
 import { fontFamily } from './safe';
 import type { Decl, Value } from './tree';
 
@@ -9,7 +10,7 @@ export enum Layout {
 
 export type Frame = { layout: Layout | null; box?: { x: number; y: number } };
 
-export type StyleSources = { file: FigmaFile; variables: VariableNames };
+export type StyleSources = { file: FigmaFile; variables: VariableNames; images: ImageUrls };
 
 const BYTE = 255;
 const ALPHA_OPAQUE = 0.999;
@@ -131,12 +132,32 @@ function gradient(paints: FigmaPaint[] | undefined): string | null {
   return `linear-gradient(${(angle + 360) % 360}deg, ${stops})`;
 }
 
+function backgroundLayers(node: FigmaNode, images: ImageUrls): string[] {
+  const ramp = gradient(node.fills);
+  const layers: string[] = [];
+  for (const paint of [...(node.fills ?? [])].reverse()) {
+    const url = imagePaints([paint]).length ? images[imageRefOf(paint) ?? ''] : undefined;
+    if (url) {
+      layers.push(`url("${url}")`);
+    }
+    if (ramp && !layers.includes(ramp) && gradient([paint]) === ramp) {
+      layers.push(ramp);
+    }
+  }
+
+  return layers;
+}
+
 function paintDecls(node: FigmaNode, sources: StyleSources): Decl[] {
   const decls: Decl[] = [];
   const fill = solid(node.fills);
   const ramp = gradient(node.fills);
-  if (ramp) {
-    decls.push(['background-image', plain(ramp)]);
+  const layers = backgroundLayers(node, sources.images);
+  if (layers.length) {
+    decls.push(['background-image', plain(layers.join(', '))]);
+  }
+  if (layers.some((layer) => layer.startsWith('url('))) {
+    decls.push(['background-size', plain('cover')], ['background-position', plain('center')]);
   }
   if (fill && !ramp) {
     decls.push(['background-color', paintValue(fill, node, 'fill', sources)]);
