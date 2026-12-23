@@ -289,6 +289,7 @@
       </div>
     {/if}
   {:else}
+    <div class="controls">
     {#if canSwitch}
       <div class="toggle" role="group" aria-label={$_('app.settings.billing.currencyLabel')}>
         {#each data.currencies as option (option)}
@@ -304,6 +305,7 @@
           {#if option === CloudInterval.Annual}<em>{$_('app.settings.billing.save', { values: { percent: ANNUAL_SAVING_PERCENT } })}</em>{/if}
         </button>
       {/each}
+    </div>
     </div>
 
     <div class="plans">
@@ -394,9 +396,28 @@
     margin: 0;
   }
 
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .controls > :only-child {
+    margin-inline: auto;
+  }
+
+  @media (max-width: 640px) {
+    .controls > .toggle {
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+  }
+
   .toggle {
     display: inline-flex;
-    align-self: center;
+    align-items: center;
     gap: 4px;
     padding: 4px;
     border-radius: 999px;
