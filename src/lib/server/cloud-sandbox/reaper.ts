@@ -7,6 +7,8 @@ import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderSandbox, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
 import { refreshCredentials } from './credential-delivery';
+import { Alert, tell } from './backstop';
+import { workIsSafe } from './saved-proof';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
@@ -23,12 +25,14 @@ enum Verdict {
   Restop = 'restop',
   Orphan = 'orphan',
   OrphanStop = 'orphan_stop',
+  Second = 'second',
   Stray = 'stray'
 }
 
 type Acting = Exclude<Verdict, Verdict.Keep>;
 
 const TAG_APP = { app: 'feega-sandbox' };
+const SECOND_DELETE_AFTER_MS = DAY_WINDOW_MS;
 const FAILED_STAGE_STUCK = 'stuck';
 
 const GONE: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Missing, RunState.Failed]);
@@ -52,11 +56,12 @@ const RULES: { when: (input: Case) => boolean; verdict: Verdict }[] = [
   { when: ({ row, view }) => row.state === SandboxState.Stopping && BILLING.has(view.state), verdict: Verdict.Restop }
 ];
 
-type Found = { row: SandboxRow | null; view: ProviderView; ageMs: number; matched: boolean };
+type Found = { row: SandboxRow | null; view: ProviderView; ageMs: number; matched: boolean; second: boolean; proven: boolean };
 
 const STRAY_RULES: { when: (input: Found) => boolean; verdict: Verdict }[] = [
   { when: ({ row, ageMs }) => row === null && ageMs < ORPHAN_STOP_AFTER_MS, verdict: Verdict.Keep },
   { when: ({ row, view }) => row === null && BILLING.has(view.state), verdict: Verdict.OrphanStop },
+  { when: ({ row, ageMs, second, proven }) => row === null && second && proven && ageMs >= SECOND_DELETE_AFTER_MS, verdict: Verdict.Second },
   { when: ({ row, ageMs, matched }) => row === null && ageMs >= ORPHAN_DELETE_AFTER_MS && !matched, verdict: Verdict.Orphan },
   { when: ({ row, view }) => row !== null && !isLive(row.state) && BILLING.has(view.state), verdict: Verdict.Stray }
 ];
@@ -77,6 +82,7 @@ const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; rea
   [Verdict.Restop]: { tally: 'stopped', action: ReconcileAction.RestopParked, reason: 'stuck stopping while still running' },
   [Verdict.Orphan]: { tally: 'orphans', action: ReconcileAction.RemoveOrphan, reason: 'no row knows it, and no project carries its name, for a day' },
   [Verdict.OrphanStop]: { tally: 'orphans', action: ReconcileAction.StopOrphan, reason: 'no row knows it' },
+  [Verdict.Second]: { tally: 'leftovers', action: ReconcileAction.RemoveSecond, reason: 'the project runs on its other machine and its work is saved' },
   [Verdict.Stray]: { tally: 'strays', action: ReconcileAction.StopStray, reason: 'running while its row is not live' }
 };
 
@@ -92,6 +98,7 @@ const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise
   [Verdict.Restop]: (deps, row) => stopSandbox(deps, row, StopCause.Restop),
   [Verdict.Orphan]: (deps, _row, name) => deps.provider.remove(name),
   [Verdict.OrphanStop]: (deps, _row, name) => deps.provider.stop(name),
+  [Verdict.Second]: (deps, _row, name) => deps.provider.remove(name),
   [Verdict.Stray]: (deps, row) => stopSandbox(deps, row, StopCause.Stray)
 };
 
@@ -201,6 +208,16 @@ async function carriesProjectName(deps: Deps, box: ProviderSandbox | undefined, 
   }
 }
 
+async function secondOf(deps: Deps, box: ProviderSandbox | undefined, name: string, nowMs: number): Promise<{ second: boolean; proven: boolean }> {
+  const projectId = box?.tags.project;
+  const owner = projectId ? await deps.store.byProject(projectId) : null;
+  if (!owner || owner.providerName === name || !namesOf(owner.orgId, owner.projectId).includes(name)) {
+    return { second: false, proven: false };
+  }
+
+  return { second: true, proven: workIsSafe((await deps.saved?.get(owner.projectId)) ?? null, nowMs) };
+}
+
 async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number): Promise<void> {
   const boxes = new Map((await deps.provider.all()).map((box) => [box.name, box]));
 
@@ -213,8 +230,9 @@ async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: nu
       const box = boxes.get(name);
       const row = await deps.store.byName(name);
       const ageMs = box ? nowMs - box.createdAtMs : 0;
-      const matched = row === null && ageMs >= ORPHAN_DELETE_AFTER_MS ? await carriesProjectName(deps, box, name) : true;
-      const verdict = strayOf({ row, view: await deps.provider.view(name), ageMs, matched });
+      const { second, proven } = row === null ? await secondOf(deps, box, name, nowMs) : { second: false, proven: false };
+      const matched = second || row !== null || ageMs < ORPHAN_DELETE_AFTER_MS ? true : await carriesProjectName(deps, box, name);
+      const verdict = strayOf({ row, view: await deps.provider.view(name), ageMs, matched, second, proven });
       if (verdict !== Verdict.Keep) {
         await settle(deps, tally, verdict as Acting, row, name);
       }
@@ -225,8 +243,14 @@ async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: nu
 async function reapIdle(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
   for (const row of await deps.store.idle(nowMs - IDLE_DELETE_MS)) {
     await attempt(tally, row.providerName, async () => {
-      await deps.provider.remove(row.providerName);
-      await deps.store.move(row.id, [SandboxState.Stopped], SandboxState.Deleted);
+      if (!workIsSafe((await deps.saved?.get(row.projectId)) ?? null, nowMs)) {
+        (await tell(deps, row, Alert.NotSaved)) && (await noteReconcile(deps, ReconcileAction.KeepUnsaved, { row, providerName: row.providerName }, 'idle past the retention period, its work is not saved'));
+
+        return;
+      }
+
+      await Promise.all(namesOf(row.orgId, row.projectId).map((name) => deps.provider.remove(name)));
+      await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed], SandboxState.Deleted);
       await noteReconcile(deps, ReconcileAction.DeleteIdle, { row, providerName: row.providerName }, 'idle for the retention period');
       tally.deleted++;
     });
