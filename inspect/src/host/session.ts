@@ -241,7 +241,7 @@ import { CAUTION, PRESETS, Policy, policyOf } from './ai/permission-policy';
 import { governanceReader, rulesFor } from './governance/config';
 import { storedSpend } from './governance/spend-store';
 import { openAcpAgent } from './ai/acp-session';
-import { takeFirstRequest } from './first-request';
+import { designPrefsFor, readFirstRequest, takeFirstRequest } from './first-request';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
 import { agentTools } from './ai/agent-tools';
@@ -1663,6 +1663,9 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     aiStats?.sent();
     await ai.send(prompt, null, []);
   }
+
+  const newProjectPrefs = readFirstRequest(root) ? designPrefsFor(platform.stored<Prefs>(Stored.Prefs) ?? undefined) : null;
+  newProjectPrefs && void platform.store(Stored.Prefs, newProjectPrefs);
 
   async function firstRequestHandedOff() {
     const first = takeFirstRequest(root);
