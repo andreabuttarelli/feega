@@ -17,7 +17,7 @@ npx feega host --root ~/code/my-app
 
 1. The first run signs you in with a short code, the same way `npx feega sign-in --device` does.
 2. It prints a pairing code such as `ABCD-2345` and the page to confirm it.
-3. Open **Hosts** (`oh.feega.app/app/hosts`), enter the code under **Pair a host**, and tick **Allow remote access** if your team should be able to open it.
+3. Open **Settings**, then **Advanced** (`oh.feega.app/app/hosts`), enter the code under **Add a computer**, and tick **Allow remote access** if your team should be able to open it.
 
 The host appears in the list with its state, version and last seen time. Until you confirm the code, nobody can open it, and until you tick **Allow remote access**, the host stays connected to your account but closed to everyone, you included.
 

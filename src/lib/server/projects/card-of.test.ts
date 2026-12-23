@@ -32,7 +32,7 @@ describe('cardOf activity time', () => {
 
 describe('cardOf', () => {
   it('keeps the identity of the project', () => {
-    expect(cardOf(entry())).toMatchObject({ id: 'p1', name: 'shop', framework: 'next', repo: 'acme/shop', branch: 'main', liveLinkId: null });
+    expect(cardOf(entry())).toMatchObject({ id: 'p1', name: 'shop', repo: 'acme/shop', branch: 'main', liveLinkId: null });
   });
 
   it('maps a local and a cloud presence to who and device', () => {

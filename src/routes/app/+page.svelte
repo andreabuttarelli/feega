@@ -7,14 +7,11 @@
   import { TOUR_REPLAY_PATH } from '$lib/onboarding/tour';
   import { NEW_PROJECT_PATH } from '$lib/projects/paths';
   import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
-  import { frameworkIconPath } from '../../../packages/desktop-ui/src/framework-logo';
   import { PIXELS, pixelSvg } from '../../../packages/home-ui/src/pixel';
-  import { STACK_FRAMEWORK, STACK_ORDER } from '$lib/projects/draft';
-
-  const LOGOS = STACK_ORDER.map((stack) => frameworkIconPath(STACK_FRAMEWORK[stack])).filter((path): path is string => Boolean(path));
 
   const FOLDER_PIXEL_SIZE = 6;
   const FOLDER = pixelSvg(PIXELS.folder, FOLDER_PIXEL_SIZE);
+  const STACK_ART = pixelSvg(PIXELS.stack, FOLDER_PIXEL_SIZE);
 
   let { data } = $props();
 </script>
@@ -30,11 +27,7 @@
 
   <div class="starts" class:secondary={!data.projects.length}>
     <a class="start new" href={NEW_PROJECT_FLOW_PATH} data-testid="start-new">
-      <span class="logos">
-        {#each LOGOS as path (path)}
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={path} /></svg>
-        {/each}
-      </span>
+      <span class="art">{@html STACK_ART}</span>
       <span class="text">
         <span class="name">{$_('app.projects.newProject')}</span>
         <span class="hint">{$_('app.projects.newProjectHint')}</span>
@@ -59,6 +52,7 @@
     <p class="empty" data-testid="projects-empty">{$_('app.projects.empty')}</p>
   {/if}
 
+  {#if !data.projects.length}
   <aside class="tour" data-testid="tour-card">
     <div class="text">
       <p class="name">{$_('app.tour.title')}</p>
@@ -66,6 +60,7 @@
     </div>
     <a class="watch" href={TOUR_REPLAY_PATH} data-sveltekit-reload>{$_('app.tour.watch')}</a>
   </aside>
+  {/if}
 
   <ConnectClaude />
 </div>
@@ -156,28 +151,15 @@
     background: rgb(255 81 0 / 0.14);
   }
 
-  .logos,
   .art {
     display: flex;
     transition: transform 260ms var(--fd-ease);
-  }
-
-  .logos {
-    gap: 14px;
-    color: #6f94ff;
-  }
-
-  .logos svg {
-    flex: none;
-    width: 28px;
-    height: 28px;
   }
 
   .art :global(svg) {
     display: block;
   }
 
-  .start:hover .logos,
   .start:hover .art {
     transform: translateY(-3px);
   }

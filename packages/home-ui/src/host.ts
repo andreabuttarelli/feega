@@ -7,7 +7,7 @@ export enum HomeAction {
   PushToGitHub = 'push-to-github'
 }
 
-export type HomeRow = { name: string; framework: string; dir: string | null; at: number; projectId: string | null; action: HomeAction; browserUrl: string | null; cloneUrl: string | null; lines: string[]; active: boolean };
+export type HomeRow = { name: string; dir: string | null; at: number; projectId: string | null; action: HomeAction; browserUrl: string | null; cloneUrl: string | null; lines: string[]; active: boolean };
 
 export type NewProjectAsk = { parent: string; name: string; stack: Stack; template: Template };
 
