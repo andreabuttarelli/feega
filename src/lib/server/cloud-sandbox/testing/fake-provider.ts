@@ -23,6 +23,7 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
   const boxes = new Map<string, Box>();
   const calls: FakeProvider['calls'] = [];
   const sessionList = new Map<string, ProviderSession[]>();
+  const created = new Map<string, number>();
   const clock = { nowMs };
   const shots = new Map<string, Shot>();
 
@@ -61,7 +62,9 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       if (boxes.has(spec.name)) {
         throw new Error(`A sandbox with the name '${spec.name}' already exists`);
       }
-      const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq: 1, files: new Map(), stage: null, app: null, changes: 0, createdAtMs: clock.nowMs };
+      const sessionSeq = (created.get(spec.name) ?? 0) + 1;
+      created.set(spec.name, sessionSeq);
+      const box: Box = { state: RunState.Running, deadlineMs: clock.nowMs + spec.timeoutMs, tags: spec.tags, policy: spec.networkPolicy, sessionSeq, files: new Map(), stage: null, app: null, changes: 0, createdAtMs: clock.nowMs };
       boxes.set(spec.name, box);
 
       return view(spec.name, box);

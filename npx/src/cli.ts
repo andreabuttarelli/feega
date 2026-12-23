@@ -62,7 +62,7 @@ import { askLine, installGlobal, interactive, openUrl, runChild } from './termin
 import { runSignIn } from './sign-in-cli';
 import { hostApi } from './host/api';
 import { HostAction, proofHeader } from '../../packages/share-protocol/src/host-proof';
-import { HostMode, runHostCommand } from './host/command';
+import { HostAuth, runHostCommand } from './host/command';
 import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
 import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
@@ -274,7 +274,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
 
   return runHostCommand({
     command: args.command,
-    mode: operated ? HostMode.Operator : HostMode.Account,
+    mode: operated ? HostAuth.Operator : HostAuth.Account,
     options: { roots: args.roots, name: args.name, relay: args.relay, web: args.web, allowUnsealed: args.allowUnsealed },
     files,
     api: apiOf(args.relay ?? relayUrlOf(process.env), web),

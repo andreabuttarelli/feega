@@ -63,7 +63,7 @@ Every name below exists in the code. All are Production on Vercel unless marked.
 | `SANDBOX_KILL` | no | `1` refuses every open. Does not stop running machines. | unset |
 | `SANDBOX_SAVE_OUT` | yes, step 2 | `1` turns on saving before a stop, autosave, private copy, alert mail, clean-up. | unset |
 | `SANDBOX_BASE_SNAPSHOT_ID` | yes | The base image. | check |
-| `SANDBOX_HOST_PACKAGE`, `SANDBOX_HOST_TARBALL`, `SANDBOX_REGION` | no | Defaults `feega@latest`, none, `fra1`. | |
+| `SANDBOX_HOST_PACKAGE`, `SANDBOX_HOST_TARBALL`, `SANDBOX_REGION` | no | Defaults the version in `inspect/CHANGELOG.md` (a pin older than it is ignored), none, `fra1`. | |
 | `SANDBOX_ARCHIVE_ORIGIN` | no | Default `https://oh.feega.app`. Also the origin of links in the alert mails. | unset is right |
 | `SANDBOX_PROVIDER` | no | Keep unset (Vercel). | unset |
 | `AGENT37_API_KEY`, `AGENT37_REGION`, `AGENT37_TEMPLATE` | no | Agent37 only. Not day one. The SQL is `docs/runbooks/agent37-switch-on.sql`; the order is in `docs/specs/agent37-migration.md`. | unset |

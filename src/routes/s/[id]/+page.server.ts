@@ -8,6 +8,7 @@ import { guestMintAllowed } from '$lib/server/cloud/guest-rate';
 import { LINK_GONE_MESSAGE } from '$lib/cloud/links';
 import { relayKey, relaySecret, relayTickets } from '$lib/server/cloud/relay-key';
 import { stashReturn } from '$lib/server/cloud/return-path';
+import { cameBack, markEntered } from '$lib/server/cloud/enter-bounce';
 import { GUEST_PARAM } from '$lib/server/cloud/guest';
 import { VisitKind, visit, visitAsGuest, type Ended } from '$lib/server/cloud/visit';
 import { visitorDb } from '$lib/server/cloud/visitor-db';
@@ -82,14 +83,16 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
     throw error(SERVER_ERROR, 'Sessions are not configured');
   }
 
+  const nowMs = Date.now();
+  const bounced = cameBack(cookies, params.id, nowMs);
   const outcome = await visit(visitorDb(), {
     sid: params.id,
     userId: user.id,
     next: url.searchParams.get('next'),
     secret,
-    now: new Date(),
+    now: new Date(nowMs),
     tickets: relayTickets(),
-    hostOffline: url.searchParams.get(OFFLINE_PARAM) === OFFLINE_ON
+    hostOffline: url.searchParams.get(OFFLINE_PARAM) === OFFLINE_ON || bounced
   });
 
   if (outcome.kind === VisitKind.NotFound) {
@@ -102,6 +105,7 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
     throw error(FORBIDDEN, 'You were removed from this session');
   }
   if (outcome.kind === VisitKind.Enter) {
+    markEntered(cookies, params.id, nowMs);
     throw redirect(SEE_OTHER, outcome.url);
   }
 
