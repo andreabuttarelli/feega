@@ -7,6 +7,7 @@ export const PREVIEW_ORIGIN_COUNT = 500;
 const LOOPBACK = '127.0.0.1';
 const RESTART_RETRIES = 5;
 const RESTART_WAIT_MS = 120;
+const OWN_SERVER_RETRIES = 50;
 
 type Ports = Record<string, number>;
 
@@ -51,7 +52,8 @@ export function originPorts({ book, free, log, first = PREVIEW_ORIGIN_FIRST, cou
   let queue: Promise<unknown> = Promise.resolve();
 
   async function remembered(port: number): Promise<boolean> {
-    for (let attempt = 0; attempt <= retries; attempt++) {
+    const patience = lent.has(port) ? Math.max(retries, OWN_SERVER_RETRIES) : retries;
+    for (let attempt = 0; attempt <= patience; attempt++) {
       if (await free(port)) {
         return true;
       }
