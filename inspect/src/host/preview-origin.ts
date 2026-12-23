@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname } from 'node:path';
 
-export const PREVIEW_ORIGIN_FIRST = 5500;
+export const PREVIEW_ORIGIN_FIRST = 24_100;
 export const PREVIEW_ORIGIN_COUNT = 500;
 const LOOPBACK = '127.0.0.1';
 const RESTART_RETRIES = 5;
@@ -75,7 +75,8 @@ export function originPorts({ book, free, log, first = PREVIEW_ORIGIN_FIRST, cou
 
   async function claim(key: string): Promise<number | null> {
     const ports = await book.read();
-    const mine = ports[key];
+    const saved = ports[key];
+    const mine = saved !== undefined && saved >= first && saved < first + count ? saved : undefined;
     if (mine !== undefined && (await remembered(mine))) {
       lent.add(mine);
 

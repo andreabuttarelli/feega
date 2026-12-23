@@ -26,7 +26,7 @@ afterEach(() => {
 
 const SIDE = 400;
 const SETTLE_MS = 900;
-const SAME_ADDRESS = 'http://127.0.0.1:5500';
+const SAME_ADDRESS = 'http://127.0.0.1:24100';
 const board: Board = {
   id: 'b1',
   title: 'Board',

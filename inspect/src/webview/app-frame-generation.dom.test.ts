@@ -11,7 +11,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const SAME_ADDRESS = 'http://127.0.0.1:5500/pricing';
+const SAME_ADDRESS = 'http://127.0.0.1:24100/pricing';
 const iframe = () => document.querySelector<HTMLIFrameElement>('[data-testid=app-frame]');
 
 describe('a preview server that restarts on the same address', () => {

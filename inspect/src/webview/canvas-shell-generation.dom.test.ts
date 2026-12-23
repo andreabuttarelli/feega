@@ -23,7 +23,7 @@ afterEach(() => {
 
 const SIDE = 400;
 const SETTLE_MS = 900;
-const SAME_ADDRESS = 'http://127.0.0.1:5500/pricing';
+const SAME_ADDRESS = 'http://127.0.0.1:24100/pricing';
 const frame = { key: '/pricing::full', route: '/pricing', size: 'full', dynamic: false, target: '/pricing', x: 0, y: 0, width: SIDE, height: SIDE, pageHeight: SIDE };
 const iframe = () => document.querySelector<HTMLIFrameElement>('[data-testid=canvas-frame] iframe');
 
