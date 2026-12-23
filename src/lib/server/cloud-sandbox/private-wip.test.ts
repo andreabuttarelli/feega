@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { QUIET_MS, TICK_MS, autosaveTick, memorySaved, type TickContext } from './autosave';
 import { copyIsNewest, memoryCopies } from './copy';
@@ -94,10 +94,8 @@ describe('a public repository whose work stays in the private copy', () => {
     await saveAfterQuiet(T0 + TICK_MS);
 
     const bytes = copies.held.get((await store.get(PROJECT.id))!.copy!.path)!;
-    const text = execFileSync('tar', ['tzf', '-'], { input: Buffer.from(bytes) }).toString();
-    expect(text).toContain('board.json');
-    expect(text).not.toContain('notes.md');
-    expect(text).not.toContain('.env');
+    const files = (JSON.parse(gunzipSync(Buffer.from(bytes)).toString()) as { files: { path: string }[] }).files.map((file) => file.path);
+    expect(files).toEqual([BOARD]);
   });
 
   it('stops writing refs the moment the repository turns public', async () => {

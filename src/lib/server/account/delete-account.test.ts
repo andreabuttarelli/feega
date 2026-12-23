@@ -41,4 +41,24 @@ describe('deleting an account', () => {
 
     expect(cancelled).toEqual([]);
   });
+
+  it('deletes the stored private copies of the team it deletes', async () => {
+    const removed: string[] = [];
+    const db = viewDb(tables(), () => ({ data: { status: 'deleted' }, error: null }));
+
+    await deleteAccountWith({ db, removePrefix: async (bucket, prefix) => void removed.push(`${bucket}/${prefix}`), cancelAtPeriodEnd: async () => CancelResult.Cancelled, resumePlan: async () => undefined }, USER);
+
+    expect(removed).toContain(`cloud-work-archives/${ORG}`);
+  });
+
+  it('keeps the private copies of a team it does not delete', async () => {
+    const removed: string[] = [];
+    const data = tables();
+    data.orgs_members.push({ org_id: ORG, user_id: 'user-2', role: 'owner' });
+    const db = viewDb(data, () => ({ data: { status: 'deleted' }, error: null }));
+
+    await deleteAccountWith({ db, removePrefix: async (bucket, prefix) => void removed.push(`${bucket}/${prefix}`), cancelAtPeriodEnd: async () => CancelResult.Cancelled, resumePlan: async () => undefined }, USER);
+
+    expect(removed).not.toContain(`cloud-work-archives/${ORG}`);
+  });
 });
