@@ -6,7 +6,7 @@ import { studioScreens } from '@feega/figma-components/fixtures-screens';
 import { Framework } from '@feega/figma-components/import-plan';
 import { Routing } from '@feega/figma-components/page-files';
 import { ScreenMode } from '@feega/figma-components/page-plan';
-import { draftsOf, editOffer, madeOf, openOffer, viewOf, type ProjectView } from './figma-components';
+import { RootPage, draftsOf, editOffer, madeOf, openOffer, viewOf, type ProjectView } from './figma-components';
 import { EditOp } from './figma-view';
 
 const file = studioScreens((text, style) => ({ w: text.length * (style.fontSize ?? 14) * 0.55, h: style.lineHeightPx ?? 20 }));
@@ -18,7 +18,7 @@ const project: ProjectView = {
   styling: Styling.ScopedCss,
   directory: 'src/lib/components/figma',
   publicDir: 'static',
-  pages: { routing: Routing.SvelteKit, routesDir: 'src/routes', taken: ['home'], boards: [] }
+  pages: { routing: Routing.SvelteKit, routesDir: 'src/routes', taken: ['home'], boards: [], root: RootPage.Free }
 };
 
 const open = () => openOffer({ file, variables: {}, images: {} }, project, {}, async () => ({ ok: false, reason: 'offline' }));
@@ -79,5 +79,22 @@ describe('screens in the Figma import', () => {
     expect(made.pages![0].previews.map((shot) => shot.size)).toEqual(['desktop', 'phone']);
     expect(made.boards).toEqual([{ id: 'sign-in', name: 'Sign in', previews: expect.any(Array) }]);
     expect(made.boards![0].previews).toHaveLength(1);
+  });
+
+  it('puts Home on the root when the project root is still the starter page', async () => {
+    const starter: ProjectView = { ...project, pages: { ...project.pages!, taken: [], root: RootPage.Starter } };
+    const offer = await openOffer({ file, variables: {}, images: {} }, starter, {}, async () => ({ ok: false, reason: 'offline' }));
+    const home = viewOf(offer).screens!.find((row) => row.name === 'Home')!;
+
+    expect([home.route, home.saved, home.clash, home.why]).toEqual(['/', '/', false, 'Replaces the framework starter page']);
+    expect(draftsOf(offer).map((draft) => draft.path)).toContain('src/routes/+page.svelte');
+  });
+
+  it('keeps Home off the root when the project root is its own page, and says why', async () => {
+    const owned: ProjectView = { ...project, pages: { ...project.pages!, taken: [], root: RootPage.Yours } };
+    const offer = await openOffer({ file, variables: {}, images: {} }, owned, {}, async () => ({ ok: false, reason: 'offline' }));
+    const home = viewOf(offer).screens!.find((row) => row.name === 'Home')!;
+
+    expect([home.route, home.saved, home.why]).toEqual(['/home', '/home', 'Your own page owns /']);
   });
 });

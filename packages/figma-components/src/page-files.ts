@@ -53,12 +53,12 @@ export function importPathOf(ref: ComponentRef, importerDir: string, target: Pag
 
 const importLine = (ref: ComponentRef, path: string, framework: Framework) => (framework === Framework.React && ref.named ? `import { ${ref.name} } from '${path}';` : `import ${ref.name} from '${path}';`);
 
-const prefixOf = (route: string) => `${route}-page`;
+const prefixOf = (route: string, name: string) => `${route || name}-page`;
 
 type Placement = { dir: string; page: string; css: string | null; stylesheet: string | null };
 
 function placementOf(route: string, name: string, target: PageTarget, styled: boolean): Placement {
-  const dir = target.routing === Routing.Pages ? target.routesDir : `${target.routesDir}/${route}`;
+  const dir = target.routing === Routing.Pages ? target.routesDir : [target.routesDir, route].filter(Boolean).join('/');
   const ext = target.framework === Framework.React ? 'tsx' : 'svelte';
   if (target.routing === Routing.SvelteKit) {
     return { dir, page: `${dir}/+page.svelte`, css: null, stylesheet: null };
@@ -88,7 +88,7 @@ function svelteSource(name: string, markup: string[], imports: string[], css: st
 }
 
 export function pageFiles(doc: PageDoc, route: string, target: PageTarget, resolve: Resolve, tokens: ProjectToken[]): PageOut {
-  const rendered = renderPage(doc, target.framework, resolve, tokens, prefixOf(route), target.styling);
+  const rendered = renderPage(doc, target.framework, resolve, tokens, prefixOf(route, doc.slug), target.styling);
   const place = placementOf(route, doc.name, target, rendered.css !== '');
   const imports = rendered.imports.map((ref) => importLine(ref, importPathOf(ref, place.dir, target), target.framework));
   const files: EmittedFile[] = [];

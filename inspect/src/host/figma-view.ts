@@ -41,7 +41,7 @@ export type OpenTarget = { route?: string; board?: string };
 
 export type ScreenShot = { size: string; width: number; html: string; css: string };
 
-export type ScreenRow = { id: string; name: string; sizes: string[]; mode: ScreenMode; route: string; saved: string; clash: boolean; previews: ScreenShot[]; warnings: string[] };
+export type ScreenRow = { id: string; name: string; sizes: string[]; mode: ScreenMode; route: string; saved: string; clash: boolean; previews: ScreenShot[]; why: string | null; warnings: string[] };
 
 export type ComponentsView = { rows: ComponentRow[]; screens?: ScreenRow[]; targets: LinkTarget[]; images: ImageReport; unsupported?: string; error?: string };
 

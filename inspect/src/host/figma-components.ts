@@ -12,7 +12,7 @@ import { readFigmaFile } from '@feega/figma-components/read';
 import type { ProjectToken } from '@feega/figma-components/tokens';
 import { planBoard, componentItems } from '@feega/figma-components/board-plan';
 import type { Routing } from '@feega/figma-components/page-files';
-import { ScreenMode } from '@feega/figma-components/page-plan';
+import { ScreenMode, routeSlug } from '@feega/figma-components/page-plan';
 import { screensOf, type Screen } from '@feega/figma-components/screens';
 import { slug } from '@feega/figma-components/safe';
 import { PropKind, type DesignComponent } from '@feega/figma-components/tree';
@@ -20,7 +20,13 @@ import { boardDrafts } from './figma-board';
 import type { ExistingEntry } from './existing-components';
 import { EditOp, type ComponentRow, type ComponentsView, type ImageReport, type LinkTarget, type MapRow, type PageMade, type BoardMade, type PickEdit, type ScreenRow, type ScreenShot } from './figma-view';
 
-export type ProjectView = { tokens: ProjectToken[]; existing: ExistingEntry[]; framework: Framework; styling: Styling; directory: string; publicDir: string; pages?: { routing: Routing; routesDir: string; taken: string[]; boards: string[] } };
+export enum RootPage {
+  Free = 'free',
+  Starter = 'starter',
+  Yours = 'yours'
+}
+
+export type ProjectView = { tokens: ProjectToken[]; existing: ExistingEntry[]; framework: Framework; styling: Styling; directory: string; publicDir: string; pages?: { routing: Routing; routesDir: string; taken: string[]; boards: string[]; root: RootPage } };
 
 export type ImportedComponents = { file: FigmaFile; variables: VariableNames; images: ImageUrls; imagesUnreadable?: boolean };
 
@@ -122,6 +128,19 @@ function shotsOf(screen: Screen, input: ImportedComponents, project: ProjectView
   });
 }
 
+const HOME_SLUGS = ['home', 'homepage', 'index'];
+
+const firstRoute = (screen: Screen, project: ProjectView): string => (HOME_SLUGS.includes(screen.slug) && project.pages?.root === RootPage.Starter ? ROUTE_ROOT : screen.slug);
+
+const WHY_OF: Record<RootPage, string | null> = { [RootPage.Free]: null, [RootPage.Starter]: 'Replaces the framework starter page', [RootPage.Yours]: 'Your own page owns /' };
+
+const whyOf = (screen: Screen, want: string, project: ProjectView): string | null => {
+  const root = project.pages?.root ?? RootPage.Free;
+  const home = HOME_SLUGS.includes(screen.slug);
+
+  return home && (want === '' ? root === RootPage.Starter : root === RootPage.Yours) ? WHY_OF[root] : null;
+};
+
 export async function openOffer(input: ImportedComponents, project: ProjectView, stored: Links, download: Download): Promise<Offer> {
   const { assets, failed } = await fetchAssets(input, project, download);
   const { components } = readFigmaFile(input.file, input.variables, urlsOf(assets));
@@ -130,7 +149,7 @@ export async function openOffer(input: ImportedComponents, project: ProjectView,
 
   const screens = project.pages ? screensOf(input.file) : [];
   const modes = new Map(screens.map((screen) => [screen.id, ScreenMode.Page]));
-  const routes = new Map(screens.map((screen) => [screen.id, screen.slug]));
+  const routes = new Map(screens.map((screen) => [screen.id, firstRoute(screen, project)]));
   const shots = new Map(screens.map((screen) => [screen.id, shotsOf(screen, input, project, components, assets)]));
 
   return { input, project, stored, components, picks, previews, assets, failed, screens, modes, routes, shots };
@@ -196,10 +215,10 @@ export function viewOf(offer: Offer): ComponentsView {
 
   const saved = new Map(planned.pages.map((page) => [page.screen, page.route]));
   const screens = offer.screens.map((screen): ScreenRow => {
-    const want = slug(offer.routes.get(screen.id)!, 'page');
+    const want = routeSlug(offer.routes.get(screen.id)!);
     const route = saved.get(screen.name) ?? want;
 
-    return { id: screen.id, name: screen.name, sizes: screen.frames.map((frame) => `${frame.widthClass} ${Math.round(frame.width)}`), mode: offer.modes.get(screen.id)!, route: `${ROUTE_ROOT}${want}`, saved: `${ROUTE_ROOT}${route}`, clash: route !== want || (offer.project.pages?.taken ?? []).includes(want), previews: offer.shots.get(screen.id)!, warnings: notes.filter((note) => note.startsWith(`${screen.name}: `)).map((note) => note.slice(screen.name.length + 2)) };
+    return { id: screen.id, name: screen.name, sizes: screen.frames.map((frame) => `${frame.widthClass} ${Math.round(frame.width)}`), mode: offer.modes.get(screen.id)!, route: `${ROUTE_ROOT}${want}`, saved: `${ROUTE_ROOT}${route}`, clash: route !== want || (offer.project.pages?.taken ?? []).includes(want), previews: offer.shots.get(screen.id)!, why: whyOf(screen, want, offer.project), warnings: notes.filter((note) => note.startsWith(`${screen.name}: `)).map((note) => note.slice(screen.name.length + 2)) };
   });
 
   return { rows, screens: offer.screens.length ? screens : undefined, targets: targetOf(offer), images };

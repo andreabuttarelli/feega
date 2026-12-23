@@ -39,7 +39,7 @@
             <span>Route</span>
             <input type="text" spellcheck="false" aria-label={`${row.name} route`} data-testid="figma-screen-route" value={row.route} onchange={(e) => commit(row, e.currentTarget.value)} />
           </label>
-          {#if row.clash}<p class="clash" data-testid="figma-screen-clash">{clashLine(row.route, row.saved)}</p>{/if}
+          {#if row.clash}<p class="clash" data-testid="figma-screen-clash">{clashLine(row.route, row.saved)}</p>{:else if row.why}<p class="muted" data-testid="figma-screen-why">{row.why}</p>{/if}
         {/if}
         {#each row.warnings as warning (warning)}<p class="muted">{warning}</p>{/each}
       </div>

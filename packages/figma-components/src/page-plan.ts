@@ -22,10 +22,15 @@ export type PageResult = { screen: string; route: string; files: EmittedFile[]; 
 
 export type PageInput = { file: FigmaFile; variables: VariableNames; images: ImageUrls; tokens: ProjectToken[]; framework: Framework; componentDir: string; styling: Styling; resolve: Resolve; request: PageRequest };
 
-function freeRoute(base: string, taken: Set<string>): string {
+export const ROOT_ROUTE = '/';
+
+export const routeSlug = (text: string): string => (text.trim() === ROOT_ROUTE ? '' : slug(text, 'page'));
+
+function freeRoute(base: string, taken: Set<string>, fallback: string): string {
+  const stem = base || fallback;
   let route = base;
   for (let n = 2; taken.has(route); n++) {
-    route = `${base}-${n}`;
+    route = n === 2 && !base ? stem : `${stem}-${n}`;
   }
   taken.add(route);
 
@@ -41,7 +46,7 @@ export function planPages({ file, variables, images, tokens, framework, componen
     .filter((screen) => wanted.has(screen.id))
     .map((screen) => {
       const doc = readScreen(file, screen, variables, images);
-      const route = freeRoute(slug(wanted.get(screen.id)!.route ?? screen.name, 'page'), taken);
+      const route = freeRoute(routeSlug(wanted.get(screen.id)!.route ?? screen.name), taken, slug(screen.name, 'page'));
       const out = pageFiles(doc, route, target, resolve, tokens);
 
       return { screen: screen.name, route, files: out.files, warnings: [...doc.warnings, ...out.notes] };

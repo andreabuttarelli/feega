@@ -28,7 +28,7 @@ import { collectionsHost } from './collections/collections-host';
 import { answer as answerBoards } from '../../../packages/boards/src/files';
 import { BOARDS_DIR } from '../../../packages/boards/src/model';
 import { fromBoardItem } from './item-edit';
-import { boardsOf, pagesFacts } from './figma-facts';
+import { boardsOf, pagesFacts, rootOf } from './figma-facts';
 
 const BOARD_SETTLE_MS = 1200;
 import { WRITING_OPS } from '../../../packages/md-collections/src/types';
@@ -2138,6 +2138,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await apps.connect(m.toolkit);
   }
 
+  const pagesNow = async () => {
+    const routes = await routesNow();
+    const rootFile = routes.find((one) => one.route === '/')?.file;
+    const rootPage = rootOf(rootFile ? await readFile(join(appRootNow(), rootFile), 'utf8').catch(() => null) : null);
+
+    return pagesFacts({ routes, root: rootPage, boards: await boardsOf(await readdir(join(root, BOARDS_DIR)).catch(() => []), (path) => access(join(root, BOARDS_DIR, path)).then(() => true, () => false)), srcApp: await access(join(appRootNow(), 'src/app')).then(() => true, () => false) });
+  };
+
   const figma = figmaHost({
     api: platform.teams?.figma,
     signedIn: async () => Boolean(await platform.account.read()),
@@ -2166,7 +2174,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
                 tokens: items.flatMap(({ token }) => (token ? [{ name: token.name, value: token.raw }] : [])),
                 rows: scan.rows,
                 read: (file) => readFile(join(appRootNow(), file), 'utf8').catch(() => ''),
-                pages: pagesFacts({ routes: await routesNow(), boards: await boardsOf(await readdir(join(root, BOARDS_DIR)).catch(() => []), (path) => access(join(root, BOARDS_DIR, path)).then(() => true, () => false)), srcApp: await access(join(appRootNow(), 'src/app')).then(() => true, () => false) })
+                pages: await pagesNow()
               });
             },
             stored: async () => parseLinks(await readFile(join(appRootNow(), LINKS_FILE), 'utf8').catch(() => null)),

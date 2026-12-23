@@ -4,7 +4,7 @@ import type { ProjectToken } from '@feega/figma-components/tokens';
 import { Routing } from '@feega/figma-components/page-files';
 import { Layout, layoutOf } from '@feega/live-edit/library-insert';
 import { existingOf } from './existing-components';
-import type { ProjectView } from './figma-components';
+import type { ProjectView, RootPage } from './figma-components';
 
 type Deps = {
   packageJson: string | null;
@@ -12,7 +12,7 @@ type Deps = {
   tokens: ProjectToken[];
   rows: { name: string; file: string }[];
   read: (file: string) => Promise<string>;
-  pages?: { taken: string[]; boards: string[]; srcApp: boolean };
+  pages?: { taken: string[]; boards: string[]; srcApp: boolean; root: RootPage };
 };
 
 const FRAMEWORK_OF: Partial<Record<Layout, Framework>> = {
@@ -51,6 +51,6 @@ export async function figmaProject({ packageJson, styling, tokens, rows, read, p
     styling,
     directory,
     publicDir: PUBLIC_OF[layout] ?? DEFAULT_PUBLIC,
-    ...(pages && route && { pages: { routing: route.routing, routesDir: route.routesDir(pages.srcApp), taken: pages.taken, boards: pages.boards } })
+    ...(pages && route && { pages: { routing: route.routing, routesDir: route.routesDir(pages.srcApp), taken: pages.taken, boards: pages.boards, root: pages.root } })
   };
 }
