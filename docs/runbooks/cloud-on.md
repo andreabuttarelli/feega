@@ -66,7 +66,7 @@ Every name below exists in the code. All are Production on Vercel unless marked.
 | `SANDBOX_HOST_PACKAGE`, `SANDBOX_HOST_TARBALL`, `SANDBOX_REGION` | no | Defaults `feega@latest`, none, `fra1`. | |
 | `SANDBOX_ARCHIVE_ORIGIN` | no | Default `https://oh.feega.app`. Also the origin of links in the alert mails. | unset is right |
 | `SANDBOX_PROVIDER` | no | Keep unset (Vercel). | unset |
-| `AGENT37_API_KEY`, `AGENT37_REGION` | no | Agent37 only. Not day one. | unset |
+| `AGENT37_API_KEY`, `AGENT37_REGION`, `AGENT37_TEMPLATE` | no | Agent37 only. Not day one. The SQL is `docs/runbooks/agent37-switch-on.sql`; the order is in `docs/specs/agent37-migration.md`. | unset |
 | `CLOUD_DEFAULT_RUNTIME` | no | `browser` makes the browser VM the default runtime. | |
 | `CLOUD_ORG_IDS` | no | Teams that bypass plan limits (24 h a day, 5 machines each). Keep the test team out of it. | check |
 | `FREE_CLOUD_UNTIL` | decide | Default `2027-02-11` when unset: the free window stays open for seats and paid features. Empty value ends it. The founder decided Cloud is paid again; confirm the value on Vercel matches. | check |
