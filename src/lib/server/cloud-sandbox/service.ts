@@ -21,7 +21,7 @@ import { sentenceOf } from './clash';
 import { settleWatcher } from './settle-watcher';
 import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
-import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
+import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
 import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
@@ -772,7 +772,8 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     copyUntilMs: saved.copy?.expiresAtMs ?? null,
     hasCopy: Boolean(saved.copy),
     notes: (saved.clashes ?? []).map(sentenceOf),
-    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
+    owner: row.repo.split('/')[0],
+    allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };
 }
 
