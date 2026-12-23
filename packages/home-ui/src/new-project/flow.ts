@@ -1,0 +1,169 @@
+import type { Template } from '../../../../cli/lib/scaffold/templates';
+import { el, type View } from '../dom';
+import { askView } from './ask-view';
+import { buildView } from './build-view';
+import { defaultsFor, followRequest } from './defaults';
+import { Moment, Wait, chosenLook, reduce, start, type Action, type State } from './machine';
+import { looksView, type LooksView } from './looks-view';
+import { Source, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
+
+export type FlowDeps = {
+  documents: string;
+  maker: LookMaker;
+  importer: DesignImporter;
+  agents: Agents;
+  builder: Builder;
+  pickFolder: () => Promise<string | null>;
+  connect: (agent: DetectedAgent) => Promise<void>;
+  useTemplate: (template: Template) => void;
+  leave: () => void;
+};
+
+export type Flow = { view: () => View; state: () => State };
+
+const FLOW_KEY = 'new-project-flow';
+
+export function createFlow(deps: FlowDeps): Flow {
+  let state = start(defaultsFor('', deps.documents));
+  let agents: DetectedAgent[] | null = null;
+  let looks: LooksView = { changing: null };
+  let link = '';
+  let root: HTMLElement | null = null;
+  let run = 0;
+
+  const paint = () => {
+    if (!root?.isConnected && root) {
+      root = null;
+    }
+    root?.replaceChildren(screen());
+  };
+
+  const apply = (action: Action) => {
+    state = reduce(state, action);
+    paint();
+  };
+
+  const onMaker = (token: number) => (event: MakerEvent) => {
+    if (token !== run) {
+      return;
+    }
+    const column = event.kind === 'ready' ? { wait: Wait.Ready as const, look: event.look } : { wait: Wait.Working as const, agent: event.agent.name, initial: event.agent.initial, doing: event.agent.doing, step: event.agent.step, steps: event.agent.steps };
+    apply({ kind: 'column', slot: event.slot, column });
+  };
+
+  const makeLooks = async () => {
+    run += 1;
+    await deps.maker.make(state.request, state.round, onMaker(run));
+  };
+
+  const readImport = async () => {
+    run += 1;
+    const token = run;
+    apply({ kind: 'column', slot: 0, column: { wait: Wait.Working, agent: 'Mira', initial: 'M', doing: `Reading your ${state.source === Source.Figma ? 'Figma' : 'Penpot'} file`, step: 1, steps: 2 } });
+    const imported = await deps.importer.read(state.source as Source.Figma | Source.Penpot, link, state.request);
+    if (token === run) {
+      apply({ kind: 'imported', imported });
+    }
+  };
+
+  const submit = () => {
+    if (!state.request.trim()) {
+      return;
+    }
+    looks = { changing: null };
+    apply({ kind: 'submit' });
+    void (state.source === Source.NewLook ? makeLooks() : readImport());
+  };
+
+  const choose = async () => {
+    const look = chosenLook(state);
+    if (!look) {
+      return;
+    }
+    apply({ kind: 'choose' });
+    await deps.builder.build({ request: state.request, look, options: state.options, source: state.source }, (line) => apply({ kind: 'line', line }));
+    apply({ kind: 'finished' });
+  };
+
+  const type = (request: string) => {
+    const options = followRequest(state.options, state.request, request, deps.documents);
+    state = reduce(reduce(state, { kind: 'type', request }), { kind: 'option', change: options });
+  };
+
+  const handlers = {
+    type,
+    fill: (request: string) => {
+      type(request);
+      paint();
+    },
+    submit,
+    source: (source: Source) => apply({ kind: 'source', source }),
+    link: (value: string) => void (link = value),
+    toggleOptions: () => apply({ kind: 'options', open: !state.optionsOpen }),
+    option: (change: Partial<State['options']>) => apply({ kind: 'option', change }),
+    pickFolder: async () => {
+      const folder = await deps.pickFolder();
+      if (folder) {
+        apply({ kind: 'option', change: { folder } });
+      }
+    },
+    leave: deps.leave,
+    connect: async (agent: DetectedAgent) => {
+      await deps.connect(agent);
+      agents = await deps.agents.installed();
+      paint();
+    },
+    useTemplate: deps.useTemplate
+  };
+
+  const looksHandlers = {
+    pick: (slot: number) => apply({ kind: 'pick', slot }),
+    more: () => {
+      apply({ kind: 'more' });
+      looks = { changing: null };
+      void makeLooks();
+    },
+    choose: () => void choose(),
+    back: () => {
+      run += 1;
+      apply({ kind: 'back' });
+    },
+    openChange: (slot: number | null) => {
+      looks = { changing: slot };
+      paint();
+    },
+    change: (slot: number, words: string) => {
+      const column = state.columns[slot];
+      if (column?.wait !== Wait.Ready) {
+        return;
+      }
+      looks = { changing: null };
+      void deps.maker.change(column.look, words, slot, onMaker(run));
+    }
+  };
+
+  const SCREENS: Record<Moment, () => HTMLElement> = {
+    [Moment.Ask]: () => askView(state, agents, { ...handlers, option: handlers.option, pickFolder: () => void handlers.pickFolder(), connect: (agent) => void handlers.connect(agent) }),
+    [Moment.Looks]: () => looksView(state, looks, looksHandlers),
+    [Moment.Building]: () => buildView(state)
+  };
+
+  const screen = () => SCREENS[state.moment]();
+
+  return {
+    state: () => state,
+    view: () => ({
+      key: FLOW_KEY,
+      build: () => {
+        root = el('div', { class: 'np-root' }, screen());
+        void deps.agents.installed().then((found) => {
+          agents = found;
+          paint();
+        });
+
+        return root;
+      },
+      patch: () => undefined
+    })
+  };
+}

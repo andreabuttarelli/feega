@@ -1,6 +1,9 @@
 import { FolderEntry } from '../../../packages/home-ui/src/host';
 import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
+import { createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
+import { newProjectFlowOn, scriptedAgentIds } from '../../../packages/home-ui/src/new-project/flag';
+import { REAL_PACE, scriptedAgents, scriptedBuilder, scriptedImporter, scriptedMaker } from '../../../packages/home-ui/src/new-project/scripted';
 import { barInset, desktopHost } from './home-host';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
@@ -140,6 +143,9 @@ const goHome = () => {
 
 const showRoute = (next: Route) => {
   route = next;
+  if (next !== Route.NewProject) {
+    legacyForm = false;
+  }
   syncOverlay();
   if (lastState) {
     render(lastState);
@@ -578,7 +584,35 @@ const inShell = (state: ShellState, view: View, active: NavItem): View => shellV
 
 const dashboardView = (state: ShellState): View => inShell(state, homeDashboard(homeModel(state), homeHost, homeNav, homeOptions), NavItem.Projects);
 
-const newProjectView = (state: ShellState): View => inShell(state, homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
+let legacyForm = false;
+let flow: Flow | null = null;
+
+const flowOf = (state: ShellState): Flow => {
+  flow ??= createFlow({
+    documents: state.documents,
+    maker: scriptedMaker(REAL_PACE),
+    importer: scriptedImporter(REAL_PACE),
+    agents: scriptedAgents(scriptedAgentIds()),
+    builder: scriptedBuilder(REAL_PACE),
+    pickFolder: () => bridge.pickParent(),
+    connect: async () => undefined,
+    useTemplate: (template) => {
+      draft.template = template;
+      legacyForm = true;
+      rerender();
+    },
+    leave: () => {
+      flow = null;
+      showRoute(Route.Home);
+    }
+  });
+
+  return flow;
+};
+
+const legacyNewProjectView = (state: ShellState): View => inShell(state, homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
+
+const newProjectView = (state: ShellState): View => (newProjectFlowOn() && !legacyForm ? inShell(state, flowOf(state).view(), NavItem.Projects) : legacyNewProjectView(state));
 
 const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
 
