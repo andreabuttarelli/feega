@@ -241,13 +241,18 @@ describe('the model chip', () => {
 
   it('reads the model normal and the effort muted', () => {
     expect(modelChip([effort, model])).toEqual([
-      { text: 'Opus 5.5', muted: false },
-      { text: 'Low', muted: true }
+      { text: 'Opus 5.5', muted: false, maker: null },
+      { text: 'Low', muted: true, maker: null }
     ]);
   });
 
+  it('titles the model and names its maker', () => {
+    const own = { ...model, current: 'sonnet', values: [{ id: 'opus', name: 'Opus', description: '', group: 'Anthropic' }] };
+    expect(modelChip([own])).toEqual([{ text: 'Sonnet', muted: false, maker: 'Anthropic' }]);
+  });
+
   it('shows only the part the agent has', () => {
-    expect(modelChip([effort])).toEqual([{ text: 'Low', muted: true }]);
+    expect(modelChip([effort])).toEqual([{ text: 'Low', muted: true, maker: null }]);
     expect(modelChip([])).toEqual([]);
   });
 });

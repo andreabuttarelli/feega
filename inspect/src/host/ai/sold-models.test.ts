@@ -31,9 +31,18 @@ describe('the model picker when more than Claude is sold', () => {
       ['Google', 'google/gemini-3.8-flash'],
       ['Google', 'google/gemini-4-neon']
     ]);
-    expect(model.values.find((value) => value.id === 'openai/gpt-6.2-sol')?.description).toBe('about 5 credits an edit');
-    expect(model.values.find((value) => value.id === 'google/gemini-3.8-flash')?.description).toBe('about 1 credit an edit');
-    expect(model.values.find((value) => value.id === 'opus')?.description).toBe('Most capable · about 17 credits an edit');
+    expect(model.values.find((value) => value.id === 'openai/gpt-6.2-sol')?.credits).toBe(5);
+    expect(model.values.find((value) => value.id === 'google/gemini-3.8-flash')?.credits).toBe(1);
+    expect(model.values.find((value) => value.id === 'opus')).toMatchObject({ credits: 17, description: 'Most capable' });
+    expect(model.values.map((value) => [value.id, value.zeroRetention === true])).toEqual([
+      ['default', true],
+      ['opus', false],
+      ['haiku', true],
+      ['openai/gpt-6.2-sol', true],
+      ['openai/gpt-6.3-astra', true],
+      ['google/gemini-3.8-flash', true],
+      ['google/gemini-4-neon', true]
+    ]);
   });
 
   it('leaves out a model that has no price', () => {

@@ -772,9 +772,9 @@ describe('the model, effort and mode of a chat', () => {
     const seen: any[] = [];
     new HostTransport(link).setup('c1', (setup) => seen.push(setup));
 
-    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'config', options: [{ id: 'model', name: 'Model', category: 'model', current: 'a', values: [{ id: 'a', name: 'A', description: 'about 5 credits an edit', group: 'OpenAI' }] }] } });
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'config', options: [{ id: 'model', name: 'Model', category: 'model', current: 'a', values: [{ id: 'a', name: 'A', description: '', group: 'OpenAI', credits: 5 }] }] } });
 
-    expect(seen[0].configs[0].values).toEqual([{ id: 'a', name: 'A', description: 'about 5 credits an edit', group: 'OpenAI' }]);
+    expect(seen[0].configs[0].values).toEqual([{ id: 'a', name: 'A', description: '', group: 'OpenAI', credits: 5 }]);
   });
 
   it('reads the usage the chat carries when it opens', () => {

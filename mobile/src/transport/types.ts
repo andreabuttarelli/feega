@@ -166,7 +166,7 @@ export enum ConfigCategory {
   Effort = 'thought_level'
 }
 
-export type Option = { id: string; name: string; description: string; group?: string };
+export type Option = { id: string; name: string; description: string; group?: string; credits?: number; zeroRetention?: true };
 
 export type Config = { id: string; name: string; category: ConfigCategory; current: string; values: Option[] };
 

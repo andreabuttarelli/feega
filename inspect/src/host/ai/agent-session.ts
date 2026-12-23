@@ -40,7 +40,7 @@ export type ToolView = { id: string; title: string; kind: string; status: ToolSt
 
 export type PlanEntryView = { content: string; status: string };
 
-export type ModeView = { id: string; name: string; description: string; group?: string };
+export type ModeView = { id: string; name: string; description: string; group?: string; credits?: number; zeroRetention?: true };
 
 export enum ConfigCategory {
   Model = 'model',

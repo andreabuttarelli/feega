@@ -700,7 +700,7 @@ describe('the adapter in the chat', () => {
         await eventually(() => configEvents(t).length > 0);
 
         expect(modelValues(t).map((value) => value.group)).toEqual(['Anthropic', 'Anthropic', 'OpenAI', 'OpenAI', 'Google']);
-        expect(modelValues(t).find((value) => value.id === 'openai/gpt-6.2-sol')?.description).toBe('about 5 credits an edit');
+        expect(modelValues(t).find((value) => value.id === 'openai/gpt-6.2-sol')?.credits).toBe(5);
         t.chat.close();
       });
 

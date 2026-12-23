@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigCategory, type Config, type Option } from '../transport/types';
-import { chipOf, effortOf, groupsOf, highlightModels, modelOf } from './models';
+import { chipOf, creditsOf, effortOf, groupsOf, highlightModels, modelOf } from './models';
 
 const row = (id: string, name: string, description = ''): Option => ({ id, name, description });
 
@@ -85,5 +85,11 @@ describe('the model list by maker', () => {
       ['Anthropic', ['a', 'b']],
       ['OpenAI', ['c']]
     ]);
+  });
+});
+
+describe('creditsOf', () => {
+  it('says credit once and credits otherwise', () => {
+    expect([creditsOf(1), creditsOf(9)]).toEqual(['~1 credit', '~9 credits']);
   });
 });
