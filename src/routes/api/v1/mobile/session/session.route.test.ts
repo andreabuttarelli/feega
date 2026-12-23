@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@sveltejs/kit';
 
-const mocks = vi.hoisted(() => ({ call: null as unknown, env: {} as Record<string, string | undefined> }));
+const mocks = vi.hoisted(() => ({ call: null as unknown, visitor: null as unknown, env: {} as Record<string, string | undefined> }));
 
 vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+vi.mock('$lib/server/cloud/visitor-db', () => ({ visitorDb: () => mocks.visitor }));
 vi.mock('$lib/server/cli-auth', () => ({
   openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
 }));
@@ -95,6 +96,82 @@ describe('POST /api/v1/mobile/session', () => {
 
     expect((await post({ host: HID })).status).toBe(404);
     expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+});
+
+const SID = 'qrstuvwxyz';
+const LATER = '2099-01-01T00:00:00Z';
+
+const share = (over: Record<string, unknown> = {}) => ({ id: SID, org_id: ORG, project_id: 'p1', team_project_id: 'tp1', host_user_id: 'host-1', project_name: 'Shop', visitor_role: 'editor', visibility: 'org', status: 'live', started_at: '2026-12-24T09:00:00Z', closed_at: null, expires_at: LATER, snapshot_path: null, ...over });
+
+describe('POST /api/v1/mobile/session for a running Cloud project', () => {
+  const live = (over: Record<string, unknown> = {}): FakeDb => {
+    const db = seed();
+    db.tables.share_sessions = [share(over)];
+    db.tables.share_members = [];
+    mocks.visitor = db;
+    as(ADA, db);
+
+    return db;
+  };
+
+  it('hands over a one-time link to the running share session of the team', async () => {
+    const db = live();
+
+    const reply = await post({ sid: SID });
+    const body = (await reply.json()) as { url: string; editorOrigin: string };
+
+    expect(reply.status).toBe(200);
+    expect(new URL(body.url).pathname).toBe('/mobile/enter');
+    expect(body.editorOrigin).toMatch(/^https?:\/\/qrstuvwxyz\./);
+    const [row] = db.tables.mobile_session_codes as { target: string; user_id: string }[];
+    expect(row.user_id).toBe(ADA);
+    expect(new URL(row.target).pathname).toBe('/__feega/auth');
+    expect(new URL(row.target).searchParams.get('token')).toBeTruthy();
+  });
+
+  it('follows the live successor when the session ended', async () => {
+    const db = live({ status: 'closed', closed_at: '2026-12-24T09:30:00Z' });
+    (db.tables.share_sessions as unknown[]).push(share({ id: 'tuvwxyzabc', started_at: '2026-12-24T10:00:00Z' }));
+
+    const reply = await post({ sid: SID });
+
+    expect(reply.status).toBe(200);
+    expect((db.tables.mobile_session_codes as { target: string }[])[0].target).toContain('//tuvwxyzabc.');
+  });
+
+  it('says the session ended when nothing replaced it', async () => {
+    live({ status: 'closed', closed_at: '2026-12-24T09:30:00Z' });
+
+    expect((await post({ sid: SID })).status).toBe(409);
+  });
+
+  it('refuses a stranger of another team, and records nothing', async () => {
+    const db = live();
+    as('mallory', db, 'org-2');
+
+    expect((await post({ sid: SID })).status).toBe(403);
+    expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+
+  it('does not know a session that does not exist', async () => {
+    live();
+
+    expect((await post({ sid: 'zzzzzzzzzz' })).status).toBe(404);
+  });
+});
+
+describe('the editor key of an own computer', () => {
+  it('stays out of the stored target and rides on the link as a fragment', async () => {
+    const db = seed();
+    (db.tables.hosts as Record<string, unknown>[])[0].public_key = 'KEY123';
+    as(ADA, db);
+
+    const body = (await (await post({ host: HID })).json()) as { url: string };
+    const [row] = db.tables.mobile_session_codes as { target: string }[];
+
+    expect(row.target).not.toContain('#');
+    expect(body.url.endsWith('#hk=KEY123')).toBe(true);
   });
 });
 

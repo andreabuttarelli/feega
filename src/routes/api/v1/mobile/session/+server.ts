@@ -1,16 +1,54 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { openOrg, type OrgCall } from '$lib/server/cli-auth';
 import { Http, reject } from '$lib/server/cloud/access';
 import { attachTo } from '$lib/server/cloud/host-attach';
 import { openHostCall } from '$lib/server/cloud/host-call';
+import { relayKey } from '$lib/server/cloud/relay-key';
+import { VisitKind } from '$lib/server/cloud/visit';
+import { visitorDb } from '$lib/server/cloud/visitor-db';
 import { dbStore } from '$lib/server/mobile/db-store';
 import { issueCode } from '$lib/server/mobile/session-code';
+import { shareLink } from '$lib/server/mobile/share-link';
 
 const ENTER_PATH = '/mobile/enter';
+const FRAGMENT_MARK = '#';
 
-export const POST: RequestHandler = async ({ request, url }) => {
-  const body = (await request.clone().json().catch(() => null)) as { host?: unknown } | null;
-  const hostId = typeof body?.host === 'string' ? body.host : '';
+type Handover = { call: OrgCall; target: string; fragment: string };
+
+async function handOver({ call, target, fragment }: Handover, origin: string): Promise<Response> {
+  const code = await issueCode(dbStore(call.supabase), { userId: call.user.id, orgId: call.orgId, target, nowMs: Date.now() });
+  const enter = new URL(ENTER_PATH, origin);
+  enter.searchParams.set('code', code);
+
+  return json({ url: `${enter}${fragment}`, editorOrigin: new URL(target).origin }, { status: Http.Ok });
+}
+
+async function ofShare(request: Request, sid: string, origin: string): Promise<Response> {
+  const opened = await openOrg(request);
+  if (opened.error) {
+    return opened.error;
+  }
+
+  const secret = relayKey();
+  if (!secret) {
+    return reject('relay_not_configured', Http.ServerError);
+  }
+
+  const { call } = opened;
+  const outcome = await shareLink(visitorDb(), { sid, userId: call.user.id, secret, now: new Date() });
+  if (outcome.kind === VisitKind.Enter) {
+    return handOver({ call, target: outcome.url, fragment: '' }, origin);
+  }
+
+  if (outcome.kind === VisitKind.Ended) {
+    return reject('session_ended', Http.Conflict);
+  }
+
+  return outcome.kind === VisitKind.NotFound ? reject('session_not_found', Http.NotFound) : reject('session_forbidden', Http.Forbidden);
+}
+
+async function ofHost(request: Request, hostId: string, origin: string): Promise<Response> {
   const opened = await openHostCall(request, hostId);
   if (opened instanceof Response) {
     return opened;
@@ -22,9 +60,16 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return reject('relay_not_configured', Http.ServerError);
   }
 
-  const code = await issueCode(dbStore(call.supabase), { userId: call.user.id, orgId: call.orgId, target: attached.url, nowMs: Date.now() });
-  const enter = new URL(ENTER_PATH, url.origin);
-  enter.searchParams.set('code', code);
+  const [target, ...key] = attached.url.split(FRAGMENT_MARK);
 
-  return json({ url: enter.toString(), editorOrigin: new URL(attached.url).origin }, { status: Http.Ok });
+  return handOver({ call, target, fragment: key.length ? `${FRAGMENT_MARK}${key.join(FRAGMENT_MARK)}` : '' }, origin);
+}
+
+export const POST: RequestHandler = async ({ request, url }) => {
+  const body = (await request.clone().json().catch(() => null)) as { host?: unknown; sid?: unknown } | null;
+  if (typeof body?.sid === 'string') {
+    return ofShare(request, body.sid, url.origin);
+  }
+
+  return ofHost(request, typeof body?.host === 'string' ? body.host : '', url.origin);
 };
