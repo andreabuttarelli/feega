@@ -23,6 +23,22 @@ describe('the Feega model table', () => {
     expect(agentOf('unknown')).toBeUndefined();
   });
 
+  it('says which models keep nothing at the provider, from the gateway catalogue', () => {
+    expect(Object.fromEntries(FEEGA_MODELS.map((m) => [m.id, m.zeroRetention]))).toEqual({
+      'claude-opus-5-6': false,
+      'claude-sonnet-5-6': true,
+      'claude-haiku-5-5': true,
+      'openai/gpt-6.3-astra': true,
+      'openai/gpt-6.2-sol': true,
+      'google/gemini-4-neon': true,
+      'google/gemini-3.8-flash': true
+    });
+  });
+
+  it('names Vertex for Google and the maker for the others', () => {
+    expect(Object.fromEntries(FEEGA_MODELS.map((m) => [m.maker, m.provider]))).toEqual({ Anthropic: 'anthropic', OpenAI: 'openai', Google: 'vertex' });
+  });
+
   it('states the typical edit it prices', () => {
     expect(typicalEdit.inputTokens).toBeGreaterThan(typicalEdit.outputTokens);
   });

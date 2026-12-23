@@ -22,6 +22,8 @@ describe('which upstream answers', () => {
   });
 });
 
+const chatOptions = (model: string) => JSON.parse(rewritten(UpstreamKind.Gateway, JSON.stringify({ model, messages: [] }), Scope.Chat)).providerOptions.gateway;
+
 describe('what each upstream is sent', () => {
   it('Anthropic gets x-api-key and the body untouched', () => {
     expect(UPSTREAMS[UpstreamKind.Anthropic].headers('k')).toEqual({ 'x-api-key': 'k' });
@@ -33,11 +35,24 @@ describe('what each upstream is sent', () => {
     expect(JSON.parse(rewritten(UpstreamKind.Gateway, raw(), Scope.Count)).model).toBe('anthropic/claude-sonnet-5.6');
   });
 
-  it('the gateway is pinned to Anthropic with no retention or training, and ignores what the caller asked', () => {
+  it('the gateway is pinned to Anthropic with no training, and ignores what the caller asked', () => {
     const sent = JSON.parse(rewritten(UpstreamKind.Gateway, raw({ providerOptions: { gateway: { order: ['bedrock'], byok: { anthropic: [{ apiKey: 'x' }] } } }, models: ['openai/gpt-5'] }), Scope.Messages));
 
     expect(sent.providerOptions).toEqual({ gateway: { only: ['anthropic'], zeroDataRetention: true, disallowPromptTraining: true } });
     expect(sent.models).toBeUndefined();
+  });
+
+  it('pins Google to Vertex and OpenAI to OpenAI, with zero retention', () => {
+    expect(chatOptions('openai/gpt-6.2-sol')).toEqual({ only: ['openai'], zeroDataRetention: true, disallowPromptTraining: true });
+    expect(chatOptions('google/gemini-4-neon')).toEqual({ only: ['vertex'], zeroDataRetention: true, disallowPromptTraining: true });
+  });
+
+  it('omits zero retention for a model that has none, and never training', () => {
+    expect(JSON.parse(rewritten(UpstreamKind.Gateway, raw({ model: 'claude-opus-5-6' }), Scope.Messages)).providerOptions).toEqual({ gateway: { only: ['anthropic'], disallowPromptTraining: true } });
+  });
+
+  it('pins an unknown model to its maker, without zero retention', () => {
+    expect(chatOptions('mistral/some-new')).toEqual({ only: ['mistral'], disallowPromptTraining: true });
   });
 
   it('only a message carries the routing options', () => {
