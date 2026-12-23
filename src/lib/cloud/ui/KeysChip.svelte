@@ -1,10 +1,12 @@
 <script lang="ts">
-  type Props = { onopen: () => void };
+  type Props = { count: number; onopen: () => void };
 
-  let { onopen }: Props = $props();
+  let { count, onopen }: Props = $props();
+
+  const label = $derived(`${count} ${count === 1 ? 'key' : 'keys'} empty`);
 </script>
 
-<button type="button" class="chip" onclick={onopen} data-testid="keys-chip">Keys missing</button>
+<button type="button" class="chip" onclick={onopen} data-testid="keys-chip">{label}</button>
 
 <style>
   .chip {
