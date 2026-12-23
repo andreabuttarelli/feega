@@ -84,6 +84,19 @@ describe('npx feega arguments', () => {
     expect(usageOf()).toMatch(/npx feega connect <code>/);
   });
 
+  it('keys send takes the code of the keys dialog and the secret keys to include', () => {
+    expect(argsOf(['keys', 'send', '--code', 'fks_a.b'], resolve('/w'))).toEqual({ run: Run.KeysSend, code: 'fks_a.b', include: [], dir: resolve('/w') });
+    expect(argsOf(['keys', 'send', '--code', 'fks_a.b', '--include', 'STRIPE_SECRET_KEY', '--include', 'DATABASE_URL'], resolve('/w'))).toEqual({ run: Run.KeysSend, code: 'fks_a.b', include: ['STRIPE_SECRET_KEY', 'DATABASE_URL'], dir: resolve('/w') });
+  });
+
+  it('keys send refuses a missing code, a missing value and what it does not know', () => {
+    expect(argsOf(['keys', 'send'], '/w')).toEqual({ run: Run.Error, reason: 'keys send needs --code, shown by the keys dialog in Feega' });
+    expect(argsOf(['keys', 'send', '--code'], '/w')).toEqual({ run: Run.Error, reason: 'keys send needs --code, shown by the keys dialog in Feega' });
+    expect(argsOf(['keys', 'send', '--code', 'c', '--include'], '/w')).toEqual({ run: Run.Error, reason: '--include needs a key name' });
+    expect(argsOf(['keys', 'send', '--code', 'c', '--all'], '/w')).toEqual({ run: Run.Error, reason: 'unknown option --all' });
+    expect(argsOf(['keys'], '/w')).toEqual({ run: Run.Error, reason: 'keys needs a command: send' });
+  });
+
   it('review-link prints the branch link, or the live room with --live', () => {
     expect(argsOf(['review-link'], resolve('/w'))).toEqual({ run: Run.ReviewLink, mode: LinkMode.Branch, dir: resolve('/w') });
     expect(argsOf(['review-link', '--live'], resolve('/w'))).toEqual({ run: Run.ReviewLink, mode: LinkMode.Live, dir: resolve('/w') });

@@ -19,6 +19,7 @@ export enum Run {
   Connect = 'connect',
   SignIn = 'sign-in',
   ReviewLink = 'review-link',
+  KeysSend = 'keys-send',
   DeviceId = 'device-id',
   PrComment = 'pr-comment',
   Check = 'check',
@@ -83,6 +84,7 @@ export type Args =
   | { run: Run.SignIn; mode: SignInMode }
   | { run: Run.Connect; code: string; dir: string }
   | { run: Run.ReviewLink; mode: LinkMode; dir: string }
+  | { run: Run.KeysSend; code: string; include: string[]; dir: string }
   | { run: Run.Plugin; action: Exclude<PluginAction, PluginAction.Dev>; value: string }
   | { run: Run.Error; reason: string };
 
@@ -140,6 +142,16 @@ Usage: npx feega review-link [--live]
 Prints a link that opens this branch in Feega Cloud on any device. When
 the branch is not pushed, prints the git push to run first (never pushes).
 --live links the Feega Cloud room this folder joined with npx feega connect.`;
+
+const KEYS_USAGE = `
+
+Usage: npx feega keys send --code <code> [--include <NAME>]...
+
+Sends the keys a Feega Cloud site needs from the .env files of this folder,
+so you never paste them. The code comes from the keys dialog in Feega, works
+for that one project for ten minutes, and only sends from a folder whose git
+remote is that project. It shows names, never values. Public keys go; secret
+keys stay unless you name them with --include. Needs npx feega sign-in once.`;
 
 const SIGN_IN_USAGE = `
 
@@ -252,13 +264,18 @@ copy and AI-slop tells, and saves a screenshot of each size in [dir]
 (default: feega-score). --json prints the full result for a coding agent.
 Needs Node and a browser: it installs Playwright for itself on first use.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + HOST_USAGE + RELAY_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + KEYS_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + HOST_USAGE + RELAY_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
 const DEVICE_ID_COMMAND = 'device-id';
 const SIGN_IN_COMMAND = 'sign-in';
 const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
+const KEYS_COMMAND = 'keys';
+const KEYS_SEND = 'send';
+const CODE_FLAG = '--code';
+const INCLUDE_FLAG = '--include';
+const NO_KEYS_CODE = 'keys send needs --code, shown by the keys dialog in Feega';
 const PR_COMMENT_COMMAND = 'pr-comment';
 const CHECK_COMMAND = 'check';
 const SCORE_COMMAND = 'score';
@@ -317,6 +334,32 @@ function reviewRun(flags: string[], cwd: string): Args {
   }
 
   return { run: Run.ReviewLink, mode: flags.length ? LinkMode.Live : LinkMode.Branch, dir: cwd };
+}
+
+function keysRun(rest: string[], cwd: string): Args {
+  const [command, ...flags] = rest;
+  if (command !== KEYS_SEND) {
+    return { run: Run.Error, reason: 'keys needs a command: send' };
+  }
+
+  let code: string | undefined;
+  const include: string[] = [];
+  for (let i = 0; i < flags.length; i += 2) {
+    const value = flags[i + 1];
+    if (flags[i] === CODE_FLAG) {
+      code = value;
+      continue;
+    }
+    if (flags[i] !== INCLUDE_FLAG) {
+      return { run: Run.Error, reason: `unknown option ${flags[i]}` };
+    }
+    if (!value) {
+      return { run: Run.Error, reason: `${INCLUDE_FLAG} needs a key name` };
+    }
+    include.push(value);
+  }
+
+  return code ? { run: Run.KeysSend, code, include, dir: cwd } : { run: Run.Error, reason: NO_KEYS_CODE };
 }
 
 function prCommentRun(rest: string[], cwd: string): Args {
@@ -529,6 +572,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === REVIEW_COMMAND) {
     return reviewRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === KEYS_COMMAND) {
+    return keysRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === PR_COMMENT_COMMAND) {
