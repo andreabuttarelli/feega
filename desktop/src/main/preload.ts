@@ -6,6 +6,8 @@ import type { NewProjectAsk } from './project-creator';
 import type { TeamRequest } from './team-api';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import type { AcpAgent } from '../../../inspect/src/host/ai/acp-agents';
+import type { BuildPlan, BuildResult, DetectedAgent, Look, LookRequest } from '../../../packages/home-ui/src/new-project/model';
+import type { NewProjectPush } from './new-project/ipc';
 
 window.addEventListener('DOMContentLoaded', () => {
   document.documentElement.dataset.platform = process.platform;
@@ -51,6 +53,14 @@ contextBridge.exposeInMainWorld('feega', {
   cloneProject: (projectId: string) => call(Channel.CloneProject, projectId),
   copy: (text: string) => call(Channel.Copy, text),
   openUrl: (url: string) => call(Channel.OpenUrl, url),
+  newProject: {
+    agents: (): Promise<DetectedAgent[]> => call(Channel.NewProjectAgents),
+    make: (id: number, request: LookRequest, round: number, slots: number[]): Promise<void> => call(Channel.NewProjectMake, id, request, round, slots),
+    change: (id: number, look: Look, words: string, slot: number): Promise<void> => call(Channel.NewProjectChange, id, look, words, slot),
+    build: (id: number, plan: BuildPlan): Promise<BuildResult> => call(Channel.NewProjectBuild, id, plan),
+    cancel: (id: number): Promise<void> => call(Channel.NewProjectCancel, id),
+    onEvent: (listener: (message: NewProjectPush) => void) => ipcRenderer.on(Channel.NewProjectEvent, (_event, message: NewProjectPush) => listener(message))
+  },
   onSettings: (listener: () => void) => ipcRenderer.on(Channel.ShowSettings, () => listener()),
   onState: (listener: (state: ShellState) => void) => ipcRenderer.on(Channel.State, (_event, state) => listener(state))
 });
