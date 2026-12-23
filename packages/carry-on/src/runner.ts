@@ -35,7 +35,7 @@ export function runWorker(launch: string[], ask: WorkerAsk, signal: AbortSignal,
     }
 
     const [command, ...args] = lowered(platform, [...launch, JSON.stringify(ask)]);
-    const child = spawn(command, args, { cwd: ask.cwd, detached: platform !== WINDOWS, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(command, args, { cwd: ask.cwd, detached: platform !== WINDOWS, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     const drop = () => kill(child.pid, platform);

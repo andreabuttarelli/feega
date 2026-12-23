@@ -39,7 +39,7 @@ function setup(sends: Sent[] = []) {
     cwd: repo.dir,
     gitDir: join(repo.dir, '.git'),
     launch,
-    project: 'p1',
+    project: () => 'p1',
     place: 'laptop-1',
     consent: () => answer.consent,
     base: async () => base,

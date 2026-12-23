@@ -5,10 +5,12 @@ import { parseSnapshot, Problem, type SnapshotBody } from '../../../../packages/
 import { Http, reject } from '../cloud/access';
 import { CloudAction } from '../cloud/plan';
 import { openProject, type OpenedProject } from '../cloud/project-access';
+import type { SavedWork } from '../cloud-sandbox/autosave';
 import type { CopyStore } from '../cloud-sandbox/copy';
 import { Visibility, WipPlace, wipPlaceOf } from '../cloud-sandbox/visibility';
 import { Access, accessOf, type AccessPort } from '../cloud-sandbox/write-access';
 import { saveCarryCopy } from './copy';
+import { newerWork, type NewerGithub } from './newer';
 import { CarryRefusal, saveCarry, type CarryGithub } from './save';
 
 export type CarryHub = { gh: CarryGithub; port: AccessPort | null };
@@ -17,6 +19,7 @@ export type CarryServer = {
   enabled: boolean;
   hubFor: (orgId: string) => Promise<CarryHub | null>;
   copies: CopyStore | null;
+  saved: (projectId: string) => Promise<SavedWork | null>;
   allowed: (opened: OpenedProject, action: CloudAction) => Promise<boolean>;
   installUrl: (orgId: string, repo: string) => Promise<string | null>;
 };
@@ -118,4 +121,32 @@ export async function snapshotHandler(call: Call, raw: Record<string, unknown>, 
   const target: Target = { opened, repo: project.repo, ref, body };
 
   return place === WipPlace.GithubRef && hub ? toGithub(server, hub, target) : toCopy(server, target);
+}
+
+const hasReads = (gh: CarryGithub): gh is CarryGithub & NewerGithub => 'baseEntries' in gh && 'matchingRefs' in gh && 'commitInfo' in gh && 'readBlob' in gh;
+
+export async function newerHandler(call: Call, raw: Record<string, unknown>, server: CarryServer): Promise<Response> {
+  if (!server.enabled) {
+    return reject('not_found', Http.NotFound);
+  }
+  if (typeof raw.place !== 'string' || raw.place.length === 0) {
+    return reject('invalid_place', Http.BadRequest);
+  }
+
+  const opened = await openProject(call.sessionToken ?? '', raw.project, OrgAction.Edit);
+  if (opened instanceof Response) {
+    return opened;
+  }
+
+  const { project, user } = opened;
+  const hub = project.repo ? await server.hubFor(project.orgId) : null;
+  if (!project.repo || !hub || !hasReads(hub.gh)) {
+    return json({ newer: null });
+  }
+
+  const row = await server.saved(project.id);
+  const cloud = row?.lastSha ? { baseSha: row.baseSha, lastSha: row.lastSha } : null;
+  const afterMs = typeof raw.afterMs === 'number' ? raw.afterMs : 0;
+
+  return json({ newer: await newerWork(hub.gh, { repo: project.repo, person: user.id, place: raw.place, afterMs, cloud }) });
 }

@@ -67,6 +67,7 @@ await esbuild({
 await Promise.all(BRIDGE_FILES.filter((f) => !BUNDLED_BRIDGE_FILES.includes(f)).map((f) => cp(`${SOURCE_MAP}${f}`, `${LAUNCHER}${f}`)));
 await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `${LAUNCHER}capture-lib.js`, bundle: true, platform: 'browser', format: 'esm', target: 'es2020', minify: true });
 await cp(here('launcher/launch.mjs'), `${LAUNCHER}launch.mjs`);
+await esbuild({ entryPoints: [here('../packages/carry-on/src/worker-main.ts')], outfile: `${LAUNCHER}carry-worker.mjs`, bundle: true, platform: 'node', format: 'esm', target: 'node20' });
 await cp(here('launcher/die-with-parent.mjs'), `${LAUNCHER}die-with-parent.mjs`);
 await cp(here('launcher/own-plugin.mjs'), `${LAUNCHER}own-plugin.mjs`);
 await cp(here('launcher/renderer-config.mjs'), `${LAUNCHER}renderer-config.mjs`);

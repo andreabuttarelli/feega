@@ -220,6 +220,7 @@ export function vsCodePlatform(host: VsCodeHost, panel: PanelLike, befores: Map<
     proFiles: (id, framework) => cloudApi({ base: process.env[WEB_URL_VAR], token: () => accountToken(account) }).libraryPro(id, framework),
     account,
     projects: accountApi,
+    carry: accountApi.carry,
     teams: accountApi,
     onboarding: deviceOnboardingStore(globalStateOnboardingStore(context.globalState)),
     profile: fileProfileStore(),
