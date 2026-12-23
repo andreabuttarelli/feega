@@ -91,8 +91,8 @@
       <button type="submit" class="primary" data-testid="penpot-read" disabled={!file.trim() || loading}>{loading ? 'Reading' : 'Read tokens'}</button>
     </form>
     {#if view?.envFor}
-      <p class="muted" data-testid="penpot-env-for">PENPOT_TOKEN is meant for {view.envFor}, as PENPOT_URL says. Send it to {view.instance} anyway, or use another token.</p>
-      <button type="button" data-testid="penpot-send-anyway" disabled={loading} onclick={() => read(undefined, EnvConsent.Granted)}>Send it anyway</button>
+      <p class="muted" data-testid="penpot-env-for">The token from .env has not been confirmed for {view.envFor}. Send it there, once, or use another token.</p>
+      <button type="button" data-testid="penpot-send-anyway" disabled={loading} onclick={() => read(undefined, EnvConsent.Granted)}>Send it here</button>
     {/if}
     {#if view?.keyFrom}<p class="muted" data-testid="penpot-key-from">{SOURCE_TEXT[view.keyFrom]}</p>{/if}
     <button type="button" class="link" data-testid="penpot-other-key" onclick={() => (changingKey = true)}>Use another token</button>

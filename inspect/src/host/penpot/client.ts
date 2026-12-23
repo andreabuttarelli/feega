@@ -5,7 +5,8 @@ export enum PenpotFailure {
   NotFound = 'not-found',
   RateLimited = 'rate-limited',
   NotPenpot = 'not-penpot',
-  Unreachable = 'unreachable'
+  Unreachable = 'unreachable',
+  TooLarge = 'too-large'
 }
 
 export class PenpotError extends Error {
@@ -16,6 +17,7 @@ export class PenpotError extends Error {
 
 const GET_FILE = '/api/rpc/command/get-file';
 const READ_LIMIT_MS = 60_000;
+export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const JSON_TYPE = 'application/json';
 
 const WEB_PROTOCOLS = ['https:', 'http:'];
@@ -85,7 +87,44 @@ export async function penpotFile({ base, fileId }: PenpotLink, key: string): Pro
     throw new PenpotError(FAILURE_OF_STATUS[response.status] ?? PenpotFailure.Unreachable);
   }
 
-  return response.json().catch(() => {
+  const text = await boundedText(response);
+
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
     throw new PenpotError(PenpotFailure.Unreachable);
-  });
+  }
+}
+
+async function boundedText(response: Response): Promise<string> {
+  const announced = Number(response.headers.get('content-length'));
+  if (announced > MAX_FILE_BYTES) {
+    await response.body?.cancel();
+    throw new PenpotError(PenpotFailure.TooLarge);
+  }
+
+  const decoder = new TextDecoder();
+  const reader = response.body?.getReader();
+  let text = '';
+  let size = 0;
+
+  try {
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+
+      size += value.byteLength;
+      if (size > MAX_FILE_BYTES) {
+        await reader.cancel();
+        throw new PenpotError(PenpotFailure.TooLarge);
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch (error) {
+    throw error instanceof PenpotError ? error : new PenpotError(PenpotFailure.Unreachable);
+  }
+
+  return text + decoder.decode();
 }

@@ -69,7 +69,7 @@ import { OpKind, type Place as OpPlace, type Proposal } from '@feega/plugin-api/
 import { figmaMessage } from './figma-paste/clipboard';
 import { figmaMarkup } from './figma-paste/markup';
 import { designMarkup, type DesignMarkup, type PasteOptions } from './design-paste/emit';
-import type { DesignNode } from './design-paste/design-node';
+import type { PenpotScene } from './penpot-paste/penpot-scene';
 import { ownsStyles, withComponentRules } from './figma-paste/style-block';
 import { DesignTool } from './design-tool';
 import { Styling, type ApplyAsk, type EditAsk, type ImpactAsk } from '../messages';
@@ -897,8 +897,8 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return designPasted(rawAt, place, DesignTool.Figma, (options) => figmaMarkup(message, options));
   }
 
-  function penpotPasted(rawAt: string, nodes: DesignNode[], place: OpPlace): Promise<Written> {
-    return designPasted(rawAt, place, DesignTool.Penpot, (options) => designMarkup(nodes, options, DesignTool.Penpot));
+  function penpotPasted(rawAt: string, scene: PenpotScene, place: OpPlace): Promise<Written> {
+    return designPasted(rawAt, place, DesignTool.Penpot, (options) => designMarkup(scene.nodes, options, DesignTool.Penpot, scene.sheetId));
   }
 
   async function designPasted(rawAt: string, place: OpPlace, tool: DesignTool, markupOf: (options: PasteOptions) => DesignMarkup | null): Promise<Written> {
@@ -1009,7 +1009,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   return {
     proposal: (proposal: Proposal, appDir: string) => inTurn(() => proposed(proposal, appDir)),
     figma: (at: string, html: string, place: OpPlace) => inTurn(() => figmaPasted(at, html, place)),
-    penpot: (at: string, nodes: DesignNode[], place: OpPlace) => inTurn(() => penpotPasted(at, nodes, place)),
+    penpot: (at: string, scene: PenpotScene, place: OpPlace) => inTurn(() => penpotPasted(at, scene, place)),
     agentWrite: (path: string, content: string, agent: string) => inTurn(() => agentWritten(path, content, agent)),
     agentRecord: (path: string, before: string, after: string, agent: string) => inTurn(() => agentRecorded(path, before, after, agent)),
     agentApply: (deltas: AgentDelta[], agent: string, summary: string) => inTurn(() => agentApplied(deltas, agent, summary)),

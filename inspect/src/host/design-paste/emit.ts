@@ -117,14 +117,14 @@ function rendered(node: DesignNode, emit: Emit, depth: number): string[] {
   return body.length ? [`${pad}<div${attrs}>`, ...body, `${pad}</div>`] : [`${pad}<div${attrs}></div>`];
 }
 
-const markerOf = (tool: DesignTool, rules: Rule[], sheetId: number | undefined) => `feega-${tool.toLowerCase()}-${idOf(sheetId) || rules[0].name}`;
+const markerOf = (tool: DesignTool, rules: Rule[], sheetId: string | number | undefined) => `feega-${tool.toLowerCase()}-${idOf(sheetId) || rules[0].name}`;
 
-const sheetOf = (tool: DesignTool, rules: Rule[], sheetId: number | undefined): SheetRule => ({
+const sheetOf = (tool: DesignTool, rules: Rule[], sheetId: string | number | undefined): SheetRule => ({
   marker: markerOf(tool, rules, sheetId),
   css: `/* ${markerOf(tool, rules, sheetId)} */\n${rules.map((r) => `.${r.name} {\n${r.decls.map(([p, v]) => `  ${p}: ${v};`).join('\n')}\n}`).join('\n')}\n`
 });
 
-export function designMarkup(roots: DesignNode[], options: PasteOptions, tool: DesignTool, sheetId?: number): DesignMarkup | null {
+export function designMarkup(roots: DesignNode[], options: PasteOptions, tool: DesignTool, sheetId?: string | number): DesignMarkup | null {
   const emit: Emit = { names: new Map(), rules: [], options };
   const lines = roots.flatMap((root) => rendered(root, emit, 0));
   if (!lines.length) {

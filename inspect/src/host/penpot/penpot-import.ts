@@ -1,17 +1,17 @@
 import { tokensOfPenpot } from '@feega/live-edit/penpot-tokens';
 import { tokenReview, type ReviewDeps } from '../token-review';
 import { PenpotError, PenpotFailure, penpotFile, penpotInstanceOf, penpotLinkOf, type PenpotLink } from './client';
-import { KeySource, Outcome, type ChosenKey, type PenpotCredentials, type TypedKey } from './credentials';
-import type { DesignNode } from '../design-paste/design-node';
-import { penpotScene } from '../penpot-paste/penpot-scene';
+import { KeySource, Outcome, Release, type ChosenKey, type PenpotCredentials, type TypedKey } from './credentials';
+import { DEFAULT_INSTANCE } from './hosts';
+import { penpotScene, type PenpotScene } from '../penpot-paste/penpot-scene';
 import { boardEntryOf, boardsOf } from './file-outline';
 import { EnvConsent, PenpotStep, type BoardChoice, type PenpotView } from './penpot-view';
-
-export const DEFAULT_INSTANCE = 'https://design.penpot.app';
 
 const BAD_LINK_TEXT = 'That is not a Penpot file link. Open the file in Penpot and copy the address.';
 const NO_SELECTION_TEXT = 'Select an element in the page first. The board goes right after it.';
 const NO_BOARD_TEXT = 'This Penpot file has no such board. Pick one from the list.';
+export const INSECURE_TEXT = 'Feega sends a Penpot access token only over https, or over http to this computer or a private network address.';
+export const UNCONFIRMED_TEXT = 'Feega has not been told to send a Penpot access token to this host. Open Import from Penpot in Feega once and confirm it.';
 const BAD_INSTANCE_TEXT = 'That is not a Penpot address. Use the address you open Penpot at, like https://design.penpot.app.';
 
 export const TEXT_OF_FAILURE: Record<PenpotFailure, string> = {
@@ -19,7 +19,8 @@ export const TEXT_OF_FAILURE: Record<PenpotFailure, string> = {
   [PenpotFailure.NotFound]: 'Penpot has no such file, or this access token cannot open it.',
   [PenpotFailure.RateLimited]: 'Penpot is limiting requests for this account. Try again later.',
   [PenpotFailure.NotPenpot]: 'That address did not answer like Penpot. A login page or a bot check may be in the way.',
-  [PenpotFailure.Unreachable]: 'Penpot could not be reached. Check the address and try again.'
+  [PenpotFailure.Unreachable]: 'Penpot could not be reached. Check the address and try again.',
+  [PenpotFailure.TooLarge]: 'That Penpot file is too large to read here.'
 };
 
 export enum HostPlace {
@@ -39,7 +40,8 @@ const STEP_OF_FAILURE: Record<PenpotFailure, PenpotStep> = {
   [PenpotFailure.NotFound]: PenpotStep.File,
   [PenpotFailure.RateLimited]: PenpotStep.File,
   [PenpotFailure.NotPenpot]: PenpotStep.File,
-  [PenpotFailure.Unreachable]: PenpotStep.File
+  [PenpotFailure.Unreachable]: PenpotStep.File,
+  [PenpotFailure.TooLarge]: PenpotStep.File
 };
 
 const boardNote = (count: number) => (count ? `${count} left out: images and embedded SVG are not written into code.` : undefined);
@@ -47,7 +49,7 @@ const boardNote = (count: number) => (count ? `${count} left out: images and emb
 const leftOutNote = (count: number) => (count ? `${count} left out: not a colour, font, size, radius, spacing or shadow, or a value Feega cannot work out.` : undefined);
 
 export type Pasted = { ok: true } | { ok: false; reason: string };
-export type PenpotHostDeps = ReviewDeps & { place: HostPlace; credentials: PenpotCredentials; shown: (view: PenpotView) => unknown; paste: (at: string, nodes: DesignNode[]) => Promise<Pasted> };
+export type PenpotHostDeps = ReviewDeps & { place: HostPlace; credentials: PenpotCredentials; shown: (view: PenpotView) => unknown; paste: (at: string, scene: PenpotScene) => Promise<Pasted> };
 type Opened = { link: PenpotLink; file: unknown; boards: BoardChoice[] };
 
 function choicesOf(file: unknown, linked: string | undefined): BoardChoice[] {
@@ -104,10 +106,17 @@ export function penpotHost({ place, credentials, shown, paste, scan, write }: Pe
     }
 
     pending = null;
-    const { base: envBase } = await credentials.env();
-    if (chosen.from === KeySource.Env && envBase && envBase !== link.base && consent !== EnvConsent.Granted) {
-      await shown({ step: PenpotStep.File, instance: link.base, keyFrom: chosen.from, envFor: envBase });
+    const release = credentials.release(link.base, chosen);
+    if (release === Release.Insecure) {
+      await shown({ step: PenpotStep.File, instance: link.base, keyFrom: chosen.from, error: INSECURE_TEXT });
       return;
+    }
+    if (release === Release.NeedsConfirm && consent !== EnvConsent.Granted) {
+      await shown({ step: PenpotStep.File, instance: link.base, keyFrom: chosen.from, envFor: link.base });
+      return;
+    }
+    if (release === Release.NeedsConfirm) {
+      credentials.confirm(link.base);
     }
 
     await fileOf(link, chosen);
@@ -158,7 +167,7 @@ export function penpotHost({ place, credentials, shown, paste, scan, write }: Pe
       return;
     }
 
-    const out = await paste(at, scene.nodes);
+    const out = await paste(at, scene);
     if (!out.ok) {
       await shownChoice(out.reason);
       return;

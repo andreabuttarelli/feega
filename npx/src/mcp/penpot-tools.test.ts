@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PenpotError, PenpotFailure, type PenpotLink } from '../../../inspect/src/host/penpot/client';
 import { penpotCredentials } from '../../../inspect/src/host/penpot/credentials';
+import { memoryTrustedHosts } from '../../../inspect/src/host/penpot/hosts';
 import { penpotTools } from './penpot-tools';
 
 const INSTANCE = 'https://penpot.acme.test';
@@ -18,10 +19,10 @@ const DESIGN = {
   }
 };
 
-function toolsWith(vars: Record<string, string>, read = vi.fn(async (_link: PenpotLink, _key: string): Promise<unknown> => DESIGN)) {
+function toolsWith(vars: Record<string, string>, read = vi.fn(async (_link: PenpotLink, _key: string): Promise<unknown> => DESIGN), confirmed: string[] = [INSTANCE]) {
   const keys = { get: () => null, set: vi.fn(), drop: vi.fn() };
 
-  return { read, keys, tools: penpotTools({ credentials: penpotCredentials({ vars: async () => vars, keys }), read }) };
+  return { read, keys, tools: penpotTools({ credentials: penpotCredentials({ vars: async () => vars, keys, trusted: memoryTrustedHosts(confirmed) }), read }) };
 }
 
 describe('feega_penpot tools', () => {
@@ -54,5 +55,45 @@ describe('feega_penpot tools', () => {
     expect(failure).toMatch(/refused/);
     expect(failure).not.toContain(TOKEN);
     expect(refused.keys.drop).not.toHaveBeenCalled();
+  });
+
+  it('sends the .env token to the Penpot service without a confirmation', async () => {
+    const { tools, read } = toolsWith({ PENPOT_TOKEN: TOKEN }, undefined, []);
+    const official = `https://design.penpot.app/#/workspace?file-id=${FILE_ID}`;
+
+    await tools.feega_penpot_file.run({ url: official });
+
+    expect(read).toHaveBeenCalledWith({ base: 'https://design.penpot.app', fileId: FILE_ID }, TOKEN);
+  });
+
+  it('refuses a host the person has not confirmed, whether the url comes from the agent or from PENPOT_URL, and never reads', async () => {
+    const stranger = `https://penpot.evil.test/#/workspace?file-id=${FILE_ID}`;
+    const fromAgent = toolsWith({ PENPOT_TOKEN: TOKEN }, undefined, []);
+    const fromEnv = toolsWith({ PENPOT_TOKEN: TOKEN, PENPOT_URL: stranger }, undefined, []);
+
+    for (const { tools, read } of [fromAgent, fromEnv]) {
+      const refusal = await tools.feega_penpot_file.run(tools === fromAgent.tools ? { url: stranger } : {}).catch((error: Error) => error.message);
+
+      expect(refusal).toMatch(/not confirmed/);
+      expect(refusal).not.toContain(TOKEN);
+      expect(read).not.toHaveBeenCalled();
+    }
+  });
+
+  it('refuses plain http to a public host even when it was confirmed', async () => {
+    const plain = 'http://penpot.acme.test';
+    const { tools, read } = toolsWith({ PENPOT_TOKEN: TOKEN }, undefined, [plain]);
+
+    await expect(tools.feega_penpot_file.run({ url: `${plain}/#/workspace?file-id=${FILE_ID}` })).rejects.toThrow(/https/);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('reads a private http host once confirmed', async () => {
+    const local = 'http://localhost:9001';
+    const { tools, read } = toolsWith({ PENPOT_TOKEN: TOKEN }, undefined, [local]);
+
+    await tools.feega_penpot_file.run({ url: `${local}/#/workspace?file-id=${FILE_ID}` });
+
+    expect(read).toHaveBeenCalledTimes(1);
   });
 });
