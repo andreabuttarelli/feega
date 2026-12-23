@@ -11,7 +11,7 @@ export enum EditorMode {
   Changes = 'changes'
 }
 
-export const DEFAULT_EDITOR_MODE = EditorMode.Flows;
+export const DEFAULT_EDITOR_MODE = EditorMode.Design;
 
 const SAVED_AS: Record<string, EditorMode> = { content: EditorMode.Cms };
 
