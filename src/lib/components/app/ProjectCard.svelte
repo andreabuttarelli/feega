@@ -23,6 +23,8 @@
   const where = $derived([project.repo, project.branch].filter(Boolean).join(' · '));
   const actions = $derived(actionsOf(project));
   const linkAttrs = $derived(actions.primary === CardAction.OpenBrowser ? { target: '_blank', rel: 'noopener', 'data-sveltekit-reload': '' } : {});
+  const shown = $derived(project.presence.find(isLit) ?? project.presence[0]);
+  const desktopOnly = $derived(actions.primary === CardAction.OpenDesktop);
   const openHref = $derived(actions.primary === CardAction.OpenBrowser ? browserHref : desktopHref);
   const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
@@ -37,32 +39,26 @@
   <div class="top">
     <h2><a class="open" href={openHref} draggable="false" {...linkAttrs} title={project.name}>{project.name}</a></h2>
 
-    <ul class="presence">
-      {#each project.presence as presence, i (i)}
-        {@const text = presenceText(presence, now)}
-        {@const line = splitPresence(text)}
-        <li data-kind={presence.kind} title={text}>
-          {#if 'avatar' in presence && presence.avatar}
-            <img class="presence-face" src={presence.avatar} alt="" referrerpolicy="no-referrer" />
-          {:else}
-            <span class="dot" class:idle={!isLit(presence)}></span>
-          {/if}
-          <span class="lead">{line.lead}</span><span class="tail">{line.tail}</span>
-        </li>
-      {/each}
-    </ul>
-
-    {#if actions.primary === CardAction.OpenDesktop}<p class="hint">{$_('app.projects.desktopOnly')}</p>{/if}
-  </div>
-
-  <div class="meta">
-    <span>{agoAt(Date.parse(project.at), now.getTime())}</span>
+    {#if shown && !(desktopOnly && !isLit(shown))}
+      {@const text = presenceText(shown, now)}
+      {@const line = splitPresence(text)}
+      <p class="presence" title={text}>
+        {#if 'avatar' in shown && shown.avatar}
+          <img class="presence-face" src={shown.avatar} alt="" referrerpolicy="no-referrer" />
+        {:else}
+          <span class="dot" class:idle={!isLit(shown)}></span>
+        {/if}
+        <span class="lead">{line.lead}</span><span class="tail">{line.tail}</span>
+      </p>
+    {:else}
+      <p class="presence" data-testid="card-line"><span class="dot idle"></span>{desktopOnly ? $_('app.projects.desktopOnly') : `edited ${agoAt(Date.parse(project.at), now.getTime())}`}</p>
+    {/if}
   </div>
 
   {#if where || actions.overflow.length}
   <DropdownMenu.Root>
     <DropdownMenu.Trigger class="more" aria-label={$_('app.projects.more')} data-testid="card-more"><EllipsisIcon size={16} /></DropdownMenu.Trigger>
-    <DropdownMenu.Content align="end" class="fd-menu" portalProps={{ to: menuHost }}>
+    <DropdownMenu.Content align="end" class="fd-menu card-menu" portalProps={{ to: menuHost }}>
       {#if where}
         <div class="detail" data-testid="card-details">{where}</div>
         <DropdownMenu.Separator />
@@ -146,20 +142,12 @@
 
   .presence {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
     margin: 12px 0 0;
-    padding: 0;
-    list-style: none;
+    overflow: hidden;
     font-size: 13px;
     line-height: 1.3;
     color: var(--sx-ink-2);
-  }
-
-  .presence li {
-    display: flex;
-    align-items: center;
-    overflow: hidden;
     white-space: nowrap;
   }
 
@@ -207,12 +195,6 @@
     text-transform: lowercase;
   }
 
-  .hint {
-    margin: 12px 0 0;
-    font-size: 12px;
-    color: var(--sx-ink-3);
-  }
-
   :global(.more) {
     position: absolute;
     top: 8px;
@@ -233,17 +215,15 @@
     color: #fff;
   }
 
+  :global(.card-menu) {
+    min-width: 220px;
+  }
+
   .detail {
     padding: 6px 8px;
     font-family: var(--sx-mono);
     font-size: 12px;
     color: var(--sx-ink-3);
-  }
-
-  .meta {
-    display: flex;
-    align-items: center;
-    font-size: 13px;
-    color: var(--sx-ink-3);
+    white-space: nowrap;
   }
 </style>

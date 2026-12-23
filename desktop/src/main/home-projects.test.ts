@@ -45,7 +45,7 @@ describe('presenceLines', () => {
   it('falls back to the last edit when nobody is on it', () => {
     const lines = presenceLines(project({ lastEditedBy: { id: 'a', name: 'Andrea' }, lastEditedAt: iso(NOW - 2 * HOUR) }), NOW);
 
-    expect(lines).toEqual(['Andrea · edited 2h ago']);
+    expect(lines).toEqual(['edited 2h ago by Andrea']);
   });
 
   it('is empty when there is nothing to say', () => {

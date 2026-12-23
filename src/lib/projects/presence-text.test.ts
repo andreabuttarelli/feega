@@ -29,7 +29,7 @@ describe('presenceText', () => {
     ['2026-12-03T10:00:00Z', '2h ago'],
     ['2026-12-01T12:00:00Z', '2d ago']
   ])('says when nobody is on it: %s', (at, ago) => {
-    expect(presenceText({ kind: PresenceKind.Idle, who: 'Andrea', avatar: null, at }, NOW)).toBe(`Andrea · edited ${ago}`);
+    expect(presenceText({ kind: PresenceKind.Idle, who: 'Andrea', avatar: null, at }, NOW)).toBe(`edited ${ago} by Andrea`);
   });
 
   it('says so when a project was never edited', () => {

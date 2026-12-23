@@ -27,7 +27,13 @@ const TEXT: { [K in PresenceKind]: (presence: Extract<Presence, { kind: K }>, no
   [PresenceKind.Local]: (p) => `${p.who} · working now`,
   [PresenceKind.Cloud]: (p) => `${p.who} · working now`,
   [PresenceKind.Sandbox]: (p) => PHASE_TEXT[p.phase](p.viewers),
-  [PresenceKind.Idle]: (p, now) => (p.at && p.who ? `${p.who} · edited ${agoOf(p.at, now)}` : 'Not edited yet')
+  [PresenceKind.Idle]: (p, now) => {
+    if (!p.at) {
+      return 'Not edited yet';
+    }
+
+    return p.who ? `edited ${agoOf(p.at, now)} by ${p.who}` : `edited ${agoOf(p.at, now)}`;
+  }
 };
 
 export function presenceText(presence: Presence, now: Date): string {
