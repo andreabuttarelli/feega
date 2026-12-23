@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { memorySaved } from './autosave';
-import { SaveOutcome } from './save-out';
+import { GithubRefusal, GithubRefused, SaveOutcome } from './save-out';
 import { saveWorkOut, type WorkOutContext } from './work-out';
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
@@ -99,5 +99,84 @@ describe('saving the work out for real', () => {
     expect(after?.lastSha).toBe(before?.lastSha);
     expect(after?.visible).toEqual({ ...before?.visible, pullUrl: 'https://github.com/acme/site/pull/1' });
     expect(gh.pulls).toHaveLength(1);
+  });
+
+  describe('remembering why GitHub refused', () => {
+    const refusing = [
+      { name: 'no write access', refusal: GithubRefusal.NoWrite, error: 'no-write' },
+      { name: 'a protected branch', refusal: GithubRefusal.Protected, error: 'protected' },
+      { name: 'a branch that moved', refusal: GithubRefusal.Moved, error: 'moved' }
+    ];
+
+    it.each(refusing)('stores $error in the saved row for $name', async ({ refusal, error }) => {
+      const { box, gh, store, ctx } = world();
+      gh.refuse.create = refusal;
+      box.edit('a.txt', 'two');
+
+      const result = await saveWorkOut(ctx());
+
+      expect(result.outcome).not.toBe(SaveOutcome.Saved);
+      expect((await store.get('p1'))?.lastError).toBe(error);
+    });
+
+    it('stores the status, and never the body, when GitHub fails in another way', async () => {
+      const { box, store, ctx, gh } = world();
+      box.edit('a.txt', 'two');
+      const failing = { ...gh, baseEntries: async () => [], blob: async () => { throw new GithubRefused(GithubRefusal.Other, 502); } };
+
+      await saveWorkOut(ctx({ gh: failing }));
+
+      expect((await store.get('p1'))?.lastError).toBe('failed:502');
+    });
+
+    it('stores a refusal that comes while reading the repository, instead of throwing', async () => {
+      const { box, store, ctx, gh } = world();
+      box.edit('a.txt', 'two');
+      const unreadable = { ...gh, baseEntries: async () => { throw new GithubRefused(GithubRefusal.NoWrite, 404); } };
+
+      const result = await saveWorkOut(ctx({ gh: unreadable }));
+
+      expect(result.outcome).toBe(SaveOutcome.NoWrite);
+      expect((await store.get('p1'))?.lastError).toBe('no-write');
+    });
+
+    it('stores too-big, and clears the reason when a later save works', async () => {
+      const { box, store, ctx } = world();
+      box.edit('a.txt', 'two');
+      const sized = async (script: string) => (script.includes('--batch-check') ? `${shaOf('two')} 99999999` : box.run(script));
+      await saveWorkOut(ctx({ run: sized }));
+      expect((await store.get('p1'))?.lastError).toBe('too-big');
+
+      await saveWorkOut(ctx());
+
+      expect((await store.get('p1'))?.lastError).toBeNull();
+    });
+
+    it('does not call nothing-to-save an error', async () => {
+      const { store, ctx } = world();
+
+      await saveWorkOut(ctx());
+
+      expect((await store.get('p1'))?.lastError ?? null).toBeNull();
+    });
+
+    it('logs an event with the project and the reason, and no file content', async () => {
+      const { box, gh, ctx } = world();
+      gh.refuse.create = GithubRefusal.NoWrite;
+      box.edit('a.txt', 'secret-content-two');
+      const lines: string[] = [];
+      const original = console.warn;
+      console.warn = (line: string) => void lines.push(line);
+
+      try {
+        await saveWorkOut(ctx());
+      } finally {
+        console.warn = original;
+      }
+
+      expect(lines.join('\n')).toContain('"event":"sandbox_save_refused"');
+      expect(lines.join('\n')).toContain('"error":"no-write"');
+      expect(lines.join('\n')).not.toContain('secret-content');
+    });
   });
 });

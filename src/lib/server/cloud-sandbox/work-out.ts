@@ -1,7 +1,7 @@
-import { freshAutosave, type SavedStore, type SavedWork } from './autosave';
+import { emptySaved, freshAutosave, type SavedStore, type SavedWork } from './autosave';
 import { collectChanges, MAX_FILE_BYTES, type Run } from './collect';
 import type { GithubSave } from './github-write';
-import { SaveOutcome, saveWork, type SaveResult } from './save-out';
+import { GithubRefused, SaveOutcome, errorCodeOf, logRefused, notSavedBy, saveWork, type NotSaved, type SaveResult } from './save-out';
 import { holdBack } from './secrets';
 
 export type WorkOutContext = {
@@ -18,7 +18,32 @@ const MEGABYTE = 1_000_000;
 const tooBigMessage = (files: { path: string; bytes: number }[]): string =>
   `These files are over ${MAX_FILE_BYTES / MEGABYTE} MB and cannot be saved to GitHub from here: ${files.map((file) => `${file.path} (${Math.round(file.bytes / MEGABYTE)} MB)`).join(', ')}. Remove them or add them to .gitignore.`;
 
+async function remember(ctx: WorkOutContext, result: NotSaved): Promise<void> {
+  const error = errorCodeOf(result);
+  if (!error) {
+    return;
+  }
+
+  const { project, store, nowMs } = ctx;
+  logRefused(project, error);
+  await store.put(project.id, { ...((await store.get(project.id)) ?? emptySaved(project.orgId, project.baseSha, nowMs)), lastError: error });
+}
+
 export async function saveWorkOut(ctx: WorkOutContext): Promise<SaveResult> {
+  const result = await workOut(ctx).catch((error: unknown) => {
+    if (error instanceof GithubRefused) {
+      return notSavedBy(error);
+    }
+    throw error;
+  });
+  if (result.outcome !== SaveOutcome.Saved) {
+    await remember(ctx, result);
+  }
+
+  return result;
+}
+
+async function workOut(ctx: WorkOutContext): Promise<SaveResult> {
   const { project, gh, store, run, nowMs } = ctx;
   const previous = await store.get(project.id);
   const { changes, tooBig } = await collectChanges(run, await gh.baseEntries(project.repo, project.baseSha));
