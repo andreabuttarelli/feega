@@ -2594,6 +2594,9 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 ## A private copy was only a download and expired in 14 days
 **Signal:** a board saved only in the private copy; the machine rebuilt; the board gone from the new machine, the copy deleted two weeks later. **Cause:** reopen read the autosave ref only; `cleanCopy` treated every copy the same. **Move:** `copyIsNewest` (`copy.ts`) says when the copy is the newest save; `startingFrom` then starts from the newest commit and `restoreScript` applies the copy file by file against the base it was made on (the repo's newer change wins when the copy did not touch the file, both are kept when it did); the copy never expires while it is the only copy. `copy-proof.test.ts` runs the whole sequence on real git.
 
+## A secret filter in the machine matched nothing and saved the secret
+**Signal:** `grep -lIE '-----BEGIN ...|ghp_...'` exits 2 and `|| true` hides it, the file with the token is in the private copy. **Cause:** a pattern that starts with dashes is read as an option. **Move:** pass it with `-e`; `private-wip.test.ts` runs the real script and lists the archive.
+
 ## Reopening a Cloud project removed the stopped machine and its chats
 **Signal:** chats, attachments and caches gone after reopen, though the work was saved. **Cause:** `create` called `provider.remove` on the stopped row, and chats are machine-only by design. **Move:** `resumed` (`service.ts`) starts the stopped machine when the provider keeps its disk (`KEEPS_DISK`, Agent37 yes, Vercel no), the base is still the newest commit and the provider still has it; otherwise it falls back to remove and create from the autosave ref. Today's host is installed on the old disk. A stopped disk costs about 0.80 USD per 10 GB-month until the 7 day idle delete.
 

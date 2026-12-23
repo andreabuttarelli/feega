@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { githubWrite } from './github-write';
 import { GithubRefusal, GithubRefused } from './save-out';
+import { Visibility } from './visibility';
 
 type Seen = { method: string; path: string; body: Record<string, unknown> | null; authorization: string | null };
 
@@ -127,5 +128,18 @@ describe('github write port', () => {
     const { port } = api(() => ({ status: 200, body: [] }));
 
     expect(await port.findPull('acme/site', 'feega/x')).toBeNull();
+  });
+
+  it('reads whether the repository is public from GitHub, and counts a failed answer as unknown', async () => {
+    const answers: Record<string, { status: number; body?: unknown }> = {
+      '/repos/acme/open': { status: 200, body: { private: false } },
+      '/repos/acme/closed': { status: 200, body: { private: true } },
+      '/repos/acme/down': { status: 502 }
+    };
+    const { port } = api((_method, path) => answers[path]);
+
+    expect(await port.visibility!('acme/open')).toBe(Visibility.Public);
+    expect(await port.visibility!('acme/closed')).toBe(Visibility.Private);
+    expect(await port.visibility!('acme/down')).toBe(Visibility.Unknown);
   });
 });

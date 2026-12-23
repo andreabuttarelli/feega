@@ -15,6 +15,14 @@ const SCAN_BYTES = 200_000;
 
 const SECRET_CONTENT: RegExp[] = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bgh[pousr]_[A-Za-z0-9]{36,}/, /\bAKIA[0-9A-Z]{16}\b/, /\bsk_live_[A-Za-z0-9]{20,}/, /\bfeega_[A-Za-z0-9]{24,}/];
 
+export const SECRET_CONTENT_ERE = [
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----',
+  '(^|[^A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{36,}',
+  '(^|[^A-Za-z0-9])AKIA[0-9A-Z]{16}($|[^A-Za-z0-9])',
+  '(^|[^A-Za-z0-9])sk_live_[A-Za-z0-9]{20,}',
+  '(^|[^A-Za-z0-9])feega_[A-Za-z0-9]{24,}'
+].join('|');
+
 function reasonOf(change: Change): HeldReason | null {
   if ('deleted' in change) {
     return null;
