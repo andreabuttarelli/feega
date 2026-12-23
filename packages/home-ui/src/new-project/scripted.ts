@@ -67,7 +67,8 @@ const reworked = (look: Look, words: string): Look => {
 };
 
 export const scriptedMaker = (pace: Pace): LookMaker => ({
-  make: async (request, round, slots, onEvent) => {
+  make: async (asked, round, slots, onEvent) => {
+    const request = asked.text;
     const looks = looksFor(request, round);
     const stages = STAGES[briefOf(request)];
 
@@ -118,10 +119,12 @@ const BUILD_STEPS = [
 ];
 
 export const scriptedBuilder = (pace: Pace): Builder => ({
-  build: async (_plan, onLine) => {
+  build: async (plan, onLine) => {
     for (const [at, line] of BUILD_STEPS.entries()) {
       onLine({ ...line, step: at + 1, steps: BUILD_STEPS.length });
       await sleep(pace.stepMs);
     }
+
+    return { ok: true, path: `${plan.folder}/${plan.name}` };
   }
 });

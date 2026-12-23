@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Brief, CLEAN, DASHBOARD_REQUEST, FREE, NOCTURNE_REQUEST } from './fixtures';
 import { CLEAN_SLOT, FREE_SLOTS, LookKind, SLOTS, Source, type Look, type MakerEvent } from './model';
+import { requestKindOf } from './kinds';
 import { INSTANT, looksFor, scriptedImporter, scriptedMaker } from './scripted';
 import { shadcnCss, shadcnTokens } from './shadcn';
 import { differ, validSlots } from './slots';
 
 const made = async (request: string, round = 0, slots = SLOTS) => {
   const events: MakerEvent[] = [];
-  await scriptedMaker(INSTANT).make(request, round, slots, (event) => events.push(event));
+  await scriptedMaker(INSTANT).make({ text: request, kind: requestKindOf(request) }, round, slots, (event) => events.push(event), new AbortController().signal);
 
   return events;
 };
@@ -90,7 +91,7 @@ describe('scripted look maker', () => {
   it('changes a look with words and keeps the rest', async () => {
     const events: MakerEvent[] = [];
     const look: Look = CLEAN[Brief.Site];
-    await scriptedMaker(INSTANT).change(look, 'rounder corners', 0, (event) => events.push(event));
+    await scriptedMaker(INSTANT).change(look, 'rounder corners', 0, (event) => events.push(event), new AbortController().signal);
     const changed = readyLooks(events)[0];
     expect(changed.radius).toBeGreaterThan(look.radius);
     expect(changed.palette).toEqual(look.palette);

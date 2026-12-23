@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultsFor, followRequest, nameOf } from './defaults';
 import { NOCTURNE_REQUEST } from './fixtures';
-import { Framework } from './model';
+import { AUTOMATIC, Framework } from './model';
 
 const DOCS = '/Users/marta/Documents';
 
@@ -20,10 +20,8 @@ describe('new project defaults', () => {
     expect(defaultsFor('a site', DOCS).folder).toBe(DOCS);
   });
 
-  it('picks a framework from the kind of thing asked for', () => {
-    expect(defaultsFor('a dashboard for orders', DOCS).framework).toBe(Framework.ReactVite);
-    expect(defaultsFor('a blog about trains', DOCS).framework).toBe(Framework.Astro);
-    expect(defaultsFor(NOCTURNE_REQUEST, DOCS).framework).toBe(Framework.Next);
+  it('leaves the framework to us until Options says otherwise', () => {
+    expect(defaultsFor('a dashboard for orders', DOCS).framework).toBe(AUTOMATIC);
   });
 
   it('keeps a name the person edited while the request keeps changing', () => {

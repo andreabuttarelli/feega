@@ -3,7 +3,7 @@ import { el, pill } from '../dom';
 import { FRAMEWORK_LABEL } from './defaults';
 import { EXAMPLES, PLACEHOLDERS } from './fixtures';
 import { canSubmit, type State } from './machine';
-import { Framework, Source, type DetectedAgent } from './model';
+import { AUTOMATIC, Framework, Source, type DetectedAgent, type FrameworkChoice } from './model';
 
 export type AskHandlers = {
   type: (request: string) => void;
@@ -12,7 +12,7 @@ export type AskHandlers = {
   source: (source: Source) => void;
   link: (link: string) => void;
   toggleOptions: () => void;
-  option: (change: { framework?: Framework; name?: string }) => void;
+  option: (change: { framework?: FrameworkChoice; name?: string }) => void;
   pickFolder: () => void;
   leave: () => void;
   connect: (agent: DetectedAgent) => void;
