@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { Prefs } from '../messages';
 import type { AcpId } from './ai/acp-agents';
 
 export type FirstRequest = { agent: AcpId; prompt: string };
@@ -29,3 +30,7 @@ export const takeFirstRequest = (root: string): FirstRequest | null => {
 
   return found;
 };
+
+const DESIGN_PREFS = { size: 'full', custom: null, barClosed: false, editorMode: 'design', pageMode: 'canvas' } as const;
+
+export const designPrefsFor = (saved: Prefs | undefined): Prefs | null => (saved === undefined ? { ...DESIGN_PREFS } : null);
