@@ -460,7 +460,7 @@ html[data-platform='linux'] #bar {
   font-size: 26px;
   font-weight: 500;
   letter-spacing: var(--sx-track-title);
-  line-height: 1.05;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -479,28 +479,10 @@ html[data-platform='linux'] #bar {
 .card .meta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
   width: 100%;
   color: var(--sx-ink-3);
   font-size: 13px;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 9px 3px 7px;
-  border-radius: var(--sx-radius-md);
-  background: var(--sx-pill);
-  color: #fff;
-  font-size: 13px;
-  text-transform: lowercase;
-}
-
-.badge svg {
-  width: 14px;
-  height: 14px;
 }
 
 .card.open {
@@ -1428,13 +1410,30 @@ pre {
 }
 
 .card .presence .presence-line {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.card .presence .presence-lead {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.card .presence .presence-tail {
+  flex: 0 0 auto;
+  max-width: 70%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
 }
 
 .card .presence.on .presence-line:first-child::before {
   content: '';
+  flex: none;
   display: inline-block;
   width: 7px;
   height: 7px;
