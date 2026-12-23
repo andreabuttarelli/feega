@@ -295,9 +295,9 @@ const BOARD_FILE = /^\.feega\/boards\/([^/]+)\/board\.json$/;
 
 export function madeOf(offer: Offer, drafts: Draft[]): { pages?: PageMade[]; boards?: BoardMade[] } {
   const rows = viewOf(offer).screens ?? [];
-  const pages = rows.filter((row) => row.mode === ScreenMode.Page).map(({ name, saved }) => ({ name, route: saved }));
+  const pages = rows.filter((row) => row.mode === ScreenMode.Page).map(({ name, saved, previews }) => ({ name, route: saved, previews }));
   const named = rows.filter((row) => row.mode === ScreenMode.Board);
-  const boards = drafts.flatMap((draft) => BOARD_FILE.exec(draft.path)?.[1] ?? []).map((id, at) => ({ id, name: named[at]?.name ?? id }));
+  const boards = drafts.flatMap((draft) => BOARD_FILE.exec(draft.path)?.[1] ?? []).map((id, at) => ({ id, name: named[at]?.name ?? id, previews: named[at]?.previews ?? [] }));
 
   return { ...(pages.length && { pages }), ...(boards.length && { boards }) };
 }

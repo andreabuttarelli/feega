@@ -1,6 +1,7 @@
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { sourceCache } from './source-cache';
+import { isGoogleFont } from './google-font';
 import { stylePatch, type LiveAt } from '@feega/live-edit/class-patch';
 import { cssModuleRule } from '@feega/live-edit/css-module';
 import type { FileChange, ReadFile } from '@feega/live-edit/files';
@@ -470,12 +471,24 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll([{ path: IGNORED_CONFIG, before, after: withIgnored(before, op, list) }], '');
   }
 
-  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[]): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
+  async function googleFontChanges(families: string[], read: ReadFile): Promise<FileChange[]> {
+    const changes: FileChange[] = [];
+
+    for (const family of [...new Set(families)].filter(isGoogleFont)) {
+      const wiring = await fontWiring(afterChanges(read, changes), family, true);
+      changes.push(...wiring.changes);
+    }
+
+    return changes;
+  }
+
+  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[], fonts: string[]): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
     const sources = await projectSources();
     const planned = rows.length ? await planImport(sources, rows, await homeOf(readNow())) : { changes: [], skipped: [] };
     const created = planned.changes.find((change) => change.before === '' && change.path.endsWith('.css'))?.path ?? null;
     const files = await Promise.all(drafts.map(async ({ path, content, encoding }): Promise<FileChange> => ({ path, before: (await readNow()(path)) ?? '', after: content, encoding })));
-    const changes = [...planned.changes, ...files];
+    const fontChanges = await googleFontChanges(fonts, afterChanges(readNow(), [...planned.changes, ...files]));
+    const changes = mergedChanges([...planned.changes, ...files], fontChanges);
     if (!changes.length) {
       return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped, created: null };
     }
@@ -1049,7 +1062,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     textDrift: (exceptions: Exception[]) => inTurn(() => scanned(`text${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedText(sources, exceptions))),
     buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
     typeScan: () => inTurn(() => scanned('type', scanTypography)),
-    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = []) => inTurn(() => tokensImported(rows, drafts)),
+    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = []) => inTurn(() => tokensImported(rows, drafts, fonts)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

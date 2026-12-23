@@ -1,6 +1,6 @@
 import type { Item } from '@feega/live-edit/design-system';
 import { diffTokens } from '@feega/live-edit/token-import';
-import { DiffAction, type DiffRow, type ImportRow, type ImportToken, type Skipped } from '@feega/live-edit/import-kinds';
+import { DiffAction, Kind, type DiffRow, type ImportRow, type ImportToken, type Skipped } from '@feega/live-edit/import-kinds';
 import type { Links } from '@feega/figma-components/links';
 import { Proposal } from '@feega/figma-components/match';
 import { chosenOf, draftsOf, madeOf, editOffer, openOffer, readyOf, viewOf, type Download, type Draft, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
@@ -50,7 +50,7 @@ export type FigmaHostDeps = {
   shown: (view: FigmaView) => unknown;
   openExternal: (url: string) => unknown;
   scan: () => Promise<Item[]>;
-  write: (rows: ImportRow[], drafts: Draft[]) => Promise<WriteResult>;
+  write: (rows: ImportRow[], drafts: Draft[], fonts: string[]) => Promise<WriteResult>;
   components?: () => ComponentsDeps | null;
 };
 
@@ -153,7 +153,8 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     if (!rows.length && !drafts.length) {
       return;
     }
-    const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })), drafts);
+    const fonts = rows.filter(({ kind }) => kind === Kind.Font).map(({ figma }) => figma);
+    const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })), drafts, fonts);
     if (!out.ok) {
       await shown(diffView(out.reason));
       return;

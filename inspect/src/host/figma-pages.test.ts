@@ -75,7 +75,9 @@ describe('screens in the Figma import', () => {
     editOffer(offer, '', { op: EditOp.Screen, id: 'screen-landing-messy', mode: ScreenMode.Skip });
     const made = madeOf(offer, draftsOf(offer));
 
-    expect(made.pages).toEqual([{ name: 'Home', route: '/home-2' }]);
-    expect(made.boards).toEqual([{ id: 'sign-in', name: 'Sign in' }]);
+    expect(made.pages).toEqual([{ name: 'Home', route: '/home-2', previews: expect.any(Array) }]);
+    expect(made.pages![0].previews.map((shot) => shot.size)).toEqual(['desktop', 'phone']);
+    expect(made.boards).toEqual([{ id: 'sign-in', name: 'Sign in', previews: expect.any(Array) }]);
+    expect(made.boards![0].previews).toHaveLength(1);
   });
 });

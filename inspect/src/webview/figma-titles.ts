@@ -3,15 +3,25 @@ import { ImportSource, SOURCE_LABEL } from './import-sources';
 
 const CHOICE_TITLE = 'where is your design?';
 
-const TITLE_OF: Record<FigmaStep, (found: number) => string> = {
+export type Found = { screens: number; components: number };
+
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+const foundLine = ({ screens, components }: Found) => {
+  const parts = [screens && counted(screens, 'screen'), components && counted(components, 'component')].filter(Boolean);
+
+  return parts.length ? `we found ${parts.join(' and ')}` : 'here is what we found';
+};
+
+const TITLE_OF: Record<FigmaStep, (found: Found) => string> = {
   [FigmaStep.SignedOut]: () => 'sign in to bring it in',
   [FigmaStep.Disconnected]: () => 'connect figma once',
   [FigmaStep.Connected]: () => 'paste your figma link',
-  [FigmaStep.Diff]: (found) => (found ? `we found ${found} components` : 'here is what we found'),
+  [FigmaStep.Diff]: foundLine,
   [FigmaStep.Applied]: () => "it's in"
 };
 
-export function titleOf(source: ImportSource | null, view: FigmaView | null, reading: boolean, found: number): string {
+export function titleOf(source: ImportSource | null, view: FigmaView | null, reading: boolean, found: Found): string {
   if (!source) {
     return CHOICE_TITLE;
   }

@@ -2144,8 +2144,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     shown: (view) => post({ kind: ToView.Figma, view }),
     openExternal: platform.openExternal,
     scan: () => edits.designScan(),
-    write: async (rows, drafts) => {
-      const { written, skipped, created } = await edits.tokensImport(rows, drafts);
+    write: async (rows, drafts, fonts) => {
+      const { written, skipped, created } = await edits.tokensImport(rows, drafts, fonts);
       await edited(written, null);
       await showDesign();
       written.ok && (await platform.store(Stored.FigmaTokens, true));

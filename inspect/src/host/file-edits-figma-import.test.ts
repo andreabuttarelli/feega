@@ -81,6 +81,18 @@ describe('importing tokens and components from Figma', () => {
     expect(existsSync(join(root, 'src/components/figma/Button.tsx'))).toBe(false);
   });
 
+  it('loads a Google font the file uses, and leaves a system one alone', async () => {
+    const { root, read } = app();
+    const edits = fileEdits(root);
+
+    await edits.tokensImport([{ name: '--font-body', value: 'Inter' }], [], ['Inter', 'Helvetica Neue']);
+
+    expect(read('src/app.css')).toContain('fonts.googleapis.com/css2?family=Inter');
+    expect(read('src/app.css')).not.toContain('Helvetica');
+    await edits.undo();
+    expect(read('src/app.css')).toBe(SHEET);
+  });
+
   it('components alone write without any token', async () => {
     const { root, read } = app();
 

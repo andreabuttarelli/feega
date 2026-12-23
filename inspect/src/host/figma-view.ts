@@ -33,9 +33,9 @@ export type LinkTarget = { file: string; name: string; props: { key: string; opt
 
 export type ImageReport = { saved: number; folder: string; failed: { layer: string; reason: string }[] };
 
-export type PageMade = { name: string; route: string };
+export type PageMade = { name: string; route: string; previews: ScreenShot[] };
 
-export type BoardMade = { name: string; id: string };
+export type BoardMade = { name: string; id: string; previews: ScreenShot[] };
 
 export type OpenTarget = { route?: string; board?: string };
 

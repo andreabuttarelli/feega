@@ -13,6 +13,7 @@
   import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, questionsLeft, stripLabel } from './figma-components-copy';
   import FigmaMark from './FigmaMark.svelte';
   import { titleOf } from './figma-titles';
+  import FigmaMade from './FigmaMade.svelte';
   import PenpotMark from './PenpotMark.svelte';
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
@@ -47,6 +48,7 @@
   const kept = $derived(shownParts.filter((row) => row.action !== Proposal.Skip).length);
   const questions = $derived(shownParts.filter((row) => row.action === Proposal.Link && !row.confirmed).reduce((sum, row) => sum + row.mapping.filter((map) => map.uncertain).length, 0));
   const screens = $derived(parts?.screens ?? []);
+  const madeScreens = $derived([...(view?.applied?.pages ?? []).map((one) => ({ name: one.name, previews: one.previews, where: one.route })), ...(view?.applied?.boards ?? []).map((one) => ({ name: one.name, previews: one.previews, where: 'board' }))]);
   const screensKept = $derived(screens.filter((row) => row.mode !== ScreenMode.Skip).length);
   const empty = $derived(!rows.length && !shownParts.length && !screens.length);
   const swatches = $derived(rows.filter((row) => row.kind === Kind.Color && row.figma).slice(0, SWATCHES_SHOWN).map((row) => row.figma!));
@@ -111,7 +113,7 @@
 <div class="view" role="dialog" aria-modal="true" aria-label="Import from Figma" data-testid="figma-import">
   <div class="panel" class:wide={!!parts} data-step={view?.step ?? 'loading'}>
     <header>
-      <h1 class="title" data-testid="figma-title">{titleOf(source, view, loading, parts?.rows.length ?? 0)}</h1>
+      <h1 class="title" data-testid="figma-title">{titleOf(source, view, loading, { screens: screens.length, components: parts?.rows.length ?? 0 })}</h1>
       {#if source && view?.step !== FigmaStep.Applied}<ol class="steps" data-testid="figma-steps">
         {#each FLOW_STEPS as label, i (label)}<li class:on={flowStep === i + 1} class:done={flowStep > i + 1}>{label}</li>{/each}
       </ol>{/if}
@@ -207,6 +209,7 @@
         {/if}
       {:else if view.step === FigmaStep.Applied && view.applied}
         <p class="lead sr" data-testid="figma-applied">{view.applied.components ? appliedComponentsLabel(view.applied.components) : appliedLabel(view.applied.count)}</p>
+        {#if madeScreens.length}<FigmaMade made={madeScreens} />{/if}
         {#if view.applied.arrived?.length}
           <div class="arrived" data-testid="figma-arrived">
             {#each view.applied.arrived as made (made.id)}
@@ -239,7 +242,7 @@
         <button type="button" class="ghost" data-testid="figma-undo" onclick={() => (onundo(), onclose())}>Undo</button>
         <button type="button" class="ghost" data-testid="figma-done" onclick={onclose}>Done</button>
         {#if view.applied?.pages?.length}<button type="button" class="primary" data-testid="figma-open-page" onclick={() => (onopen({ route: view!.applied!.pages![0].route }), onclose())}>{OPEN_PAGE_LABEL}</button>{:else if view.applied?.boards?.length}<button type="button" class="primary" data-testid="figma-open-board" onclick={() => (onopen({ board: view!.applied!.boards![0].id }), onclose())}>{OPEN_BOARD_LABEL}</button>{/if}
-        {#if view.applied?.arrived?.length}<button type="button" class="primary" data-testid="figma-place" onclick={() => (onplace(view!.applied!.arrived![0].name), onclose())}>Put one on the page</button>{/if}
+        {#if view.applied?.arrived?.length}<button type="button" class={madeScreens.length ? 'ghost' : 'primary'} data-testid="figma-place" onclick={() => (onplace(view!.applied!.arrived![0].name), onclose())}>Put one on the page</button>{/if}
       </footer>
     {/if}
   </div>
