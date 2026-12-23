@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error plain script without types
 import { buildNumber } from '../scripts/build-number.mjs';
 
 describe('buildNumber', () => {
