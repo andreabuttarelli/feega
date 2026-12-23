@@ -464,6 +464,11 @@ export function appOf(output: string): AppStatus | null {
   return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
+const WORKING_PATHS = [APP_DIR, HOST_DIR, '/vercel/boot.log', '/vercel/feega.log', STAGE_FILE];
+const BUSY_WINDOW_MINUTES = 2;
+
+export const busyProbe = (): string => `boot_silence() { if [ -n "$(find ${WORKING_PATHS.join(' ')} -mmin -${BUSY_WINDOW_MINUTES} -print -quit 2>/dev/null)" ]; then echo busy; else echo silent; fi; }; boot_silence`;
+
 export const holdsWorkProbe = (): string => `git -C ${APP_DIR} rev-parse --is-inside-work-tree`;
 
 export function changesProbe(): string {

@@ -5,7 +5,7 @@ import { carryCopyPath } from '../../../../packages/carry-on/src/copy-path';
 import { memoryCopies } from './copy';
 import { gitGithub } from './testing/git-github';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
-import { CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
+import { BOOT_STALL_MS, CREDITS_GRACE_MS, IDLE_WINDOW_MS, SANDBOX_TIMEOUT_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { sandboxStore } from './ledger-db';
 import { ProviderKind, RunState } from './provider';
 import { Outcome, Readiness, Refusal, StopCause, StopResult, Switched, activity, nameOf, openSandbox, statusOf, stopSandbox, switchApp, type Deps, type OpenInput } from './service';
@@ -847,6 +847,7 @@ describe('the status', () => {
     const row = (await store.byProject(PROJECT))!;
     await store.move(row.id, [SandboxState.Installing], state);
     provider.setStage(nameOf(ORG, PROJECT), 'starting');
+    provider.answer('boot_silence', { exitCode: 0, stdout: 'busy', stderr: '' });
     clock.nowMs = NOW + STUCK_MS + 1;
 
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'timeout', failedReason: expect.stringContaining('15 minutes') });
@@ -860,10 +861,70 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Starting });
   });
 
+  describe('a boot that makes no progress', () => {
+    const STALLED_LINE = 'The machine stopped making progress. Try again.';
+    const silence = (provider: ReturnType<typeof setup>['provider'], answer: string) => provider.answer('boot_silence', { exitCode: 0, stdout: answer, stderr: '' });
+
+    it('fails after the stall time with plain words, not after the 15 minute ceiling', async () => {
+      const { deps, provider, clock } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'starting');
+      silence(provider, 'silent');
+      clock.nowMs = NOW + BOOT_STALL_MS + 1;
+
+      expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'stalled', failedReason: STALLED_LINE });
+    });
+
+    it('keeps waiting past the stall time while the machine is writing files', async () => {
+      const { deps, provider, clock } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'installing');
+      silence(provider, 'busy');
+      clock.nowMs = NOW + BOOT_STALL_MS * 3;
+
+      expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Installing });
+    });
+
+    it('keeps waiting before the stall time, silent or not', async () => {
+      const { deps, provider, clock } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'installing');
+      silence(provider, 'silent');
+      clock.nowMs = NOW + BOOT_STALL_MS - 1;
+
+      expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Installing });
+    });
+
+    it('fails a boot whose machine cannot be asked at all, the open that died halfway', async () => {
+      const { deps, provider, store, clock } = setup();
+      await openSandbox(deps, input());
+      const row = (await store.byProject(PROJECT))!;
+      await store.move(row.id, [SandboxState.Installing], SandboxState.Creating);
+      provider.kill(nameOf(ORG, PROJECT));
+      clock.nowMs = NOW + BOOT_STALL_MS + 1;
+
+      expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedReason: STALLED_LINE });
+    });
+
+    it('lets the next open rebuild a stalled project instead of waiting on it', async () => {
+      const { deps, provider, clock } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'starting');
+      silence(provider, 'silent');
+      clock.nowMs = NOW + BOOT_STALL_MS + 1;
+      await statusOf(deps, { projectId: PROJECT });
+
+      const again = await openSandbox(deps, input());
+
+      expect(again.outcome).toBe(Outcome.Started);
+    });
+  });
+
   it('keeps waiting before the ceiling', async () => {
     const { deps, provider, clock } = setup();
     await openSandbox(deps, input());
     provider.setStage(nameOf(ORG, PROJECT), 'installing');
+    provider.answer('boot_silence', { exitCode: 0, stdout: 'busy', stderr: '' });
     clock.nowMs = NOW + STUCK_MS - 1;
 
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Installing });
@@ -1273,6 +1334,19 @@ describe('a failed resume after a rebuild that kept the old machine', () => {
 
     expect(await world.store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Failed, providerName: world.current });
     expect(world.provider.boxes.has(world.current)).toBe(true);
+  });
+});
+
+describe('a repository with capital letters in its name', () => {
+  it('opens, fetching the lowercase name, since GitHub names do not care about case', async () => {
+    const { deps, provider } = setup();
+
+    const opened = await openSandbox(deps, input({ project: { id: PROJECT, name: 'shop', repo: 'Acme/Shop-Web' } }));
+
+    const script = JSON.stringify(provider.calls.filter((call) => call.op === 'run').map((call) => call.args));
+    expect(opened.outcome).toBe(Outcome.Started);
+    expect(script).toContain('repos/acme/shop-web/tarball');
+    expect(script).not.toContain('Acme');
   });
 });
 
