@@ -30,7 +30,7 @@ import { QUIET_MS, TICK_MS, autosaveTick, freshAutosave, memorySaved } from './a
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
 import { memoryCopies } from './copy';
-import { copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
+import { askedHandler, copyHandler, saveHandler, activityHandler, appHandler, openHandler, statusHandler, stayHandler, stopHandler } from './handlers';
 import { nameOf, type Deps } from './service';
 import { SandboxState } from './states';
 
@@ -497,4 +497,62 @@ describe('opening a sandbox per role, as the table says', () => {
       expect(response.status === 403).toBe(!can(role, OrgAction.Edit));
     });
   }
+});
+
+describe('telling the person at open that Feega cannot save here', () => {
+  const installation = (owner: string) => ({ id: 1, owner, url: `https://github.com/settings/installations/${owner}`, contentsWrite: true, selection: 'all' as const, suspended: false });
+
+  const callOf = (owners: string[]) => ({ userId: 'ada', hub: { token: async () => 'ghs_1', headOf: async () => 'abc123def456', writeInstallations: async () => owners.map(installation), installationRepos: async () => [] } }) as never;
+
+  async function opened(owners: string[]) {
+    const { deps, provider } = world();
+    const store = memorySaved();
+    deps.saved = store;
+    deps.installUrl = async () => 'https://github.com/apps/feega/installations/new?suggested_target_id=7';
+    await openHandler(callOf(owners), { project: PROJECT });
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+
+    return { deps, provider, store };
+  }
+
+  it('says it before any work: no installation covers the owner of the repository', async () => {
+    await opened(['andreabuttarelli']);
+
+    const body = await (await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT })).json();
+
+    expect(body.saved).toMatchObject({ error: 'no-write', allowUrl: 'https://github.com/apps/feega/installations/new?suggested_target_id=7', owner: 'acme' });
+    expect(body.bar).toMatchObject({ kind: 'bar', text: "GitHub won't let Feega save this project yet. Your work is only on this machine.", button: { label: 'Allow it on GitHub' } });
+  });
+
+  it('says nothing when the owner is covered', async () => {
+    const { store } = await opened(['acme']);
+
+    expect((await store.get(PROJECT))?.lastError ?? null).toBeNull();
+  });
+
+  it('shows waiting for the owner after the person pressed the button', async () => {
+    await opened(['andreabuttarelli']);
+
+    await askedHandler(callOf(['andreabuttarelli']), { project: PROJECT });
+    const body = await (await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT })).json();
+
+    expect(body.bar.text).toBe('Waiting for acme to approve Feega on GitHub. Your work is only on this machine.');
+  });
+
+  it('checks again by itself when the person comes back, shows saved, and saves the work to GitHub', async () => {
+    const { deps, store } = await opened(['andreabuttarelli']);
+    await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT });
+    const box = fakeBox({ 'a.txt': 'one' });
+    const gh = fakeGithub();
+    deps.github = async () => ({ ...gh, baseEntries: async () => [{ path: 'a.txt', mode: '100644', sha: createHash('sha1').update('one').digest('hex') }] });
+    deps.provider.run = async (_name, command) => ({ exitCode: 0, stderr: '', stdout: await box.run((command.args ?? []).join(' ')) });
+    await statusHandler(callOf(['andreabuttarelli']), { project: PROJECT });
+    expect((await store.get(PROJECT))?.lastError).toBe('no-write');
+    box.edit('board.json', '{"cards":1}');
+
+    const body = await (await statusHandler(callOf(['andreabuttarelli', 'acme']), { project: PROJECT })).json();
+
+    expect(body.saved.error).toBeNull();
+    expect(gh.moves).toHaveLength(1);
+  });
 });

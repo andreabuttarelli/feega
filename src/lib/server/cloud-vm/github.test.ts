@@ -383,6 +383,26 @@ test('installation pages are the html_url GitHub returns, so an org installation
   ]);
 });
 
+test('write installations carry the contents permission, the repository selection and a suspension', async () => {
+  const { send } = recorder([['/user/installations?', { total_count: 3, installations: [
+    { id: 7, account: { login: 'ada' }, html_url: 'u7', permissions: { contents: 'write' }, repository_selection: 'all' },
+    { id: 9, account: { login: 'acme' }, html_url: 'u9', permissions: { contents: 'read' }, repository_selection: 'selected', suspended_at: '2026-12-01T00:00:00Z' },
+    { id: 11, account: { login: 'zed' }, html_url: 'u11', permissions: {}, repository_selection: 'all' }
+  ] }]]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).writeInstallations(), [
+    { id: 7, owner: 'ada', url: 'u7', contentsWrite: true, selection: 'all', suspended: false },
+    { id: 9, owner: 'acme', url: 'u9', contentsWrite: false, selection: 'selected', suspended: true },
+    { id: 11, owner: 'zed', url: 'u11', contentsWrite: false, selection: 'all', suspended: false }
+  ]);
+});
+
+test('the repositories of an installation are their full names', async () => {
+  const { send } = recorder([['/user/installations/9/repositories?', { total_count: 1, repositories: [{ full_name: 'acme/site' }] }]]);
+
+  assert.deepEqual(await github(fixed('ghu_1'), { send }).installationRepos(9), ['acme/site']);
+});
+
 test('the id of an account that owns a repository is read from its public profile', async () => {
   const { send } = recorder([['/users/acme', { id: 55 }]]);
 

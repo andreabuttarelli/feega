@@ -50,6 +50,9 @@
       }
       return;
     }
+    if (action === BarAction.Allow) {
+      await post('asked').catch(() => null);
+    }
     if (action === BarAction.Retry) {
       await post('save');
       await poll();
