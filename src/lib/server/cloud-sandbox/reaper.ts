@@ -245,7 +245,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   const tally = empty();
   const nowMs = deps.nowMs();
 
-  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
+  await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
   const seen = await reapLive(deps, tally, nowMs);
   await reapStrays(deps, tally, seen);
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));

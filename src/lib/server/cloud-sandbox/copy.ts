@@ -3,6 +3,7 @@ import type { SavedWork } from './autosave';
 import { APP_DIR } from './bootstrap';
 import type { Run } from './collect';
 import { pathspecExcludes } from './project-paths';
+import { SECRET_CONTENT_ERE } from './secrets';
 
 export const COPY_BUCKET = 'cloud-work-archives';
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -20,7 +21,7 @@ export function copyIsNewest(saved: SavedWork): boolean {
     return false;
   }
 
-  return saved.lastSha === null || copyMadeAtMs(saved.copy) > saved.autosave.savedAtMs;
+  return saved.lastSha === null || copyMadeAtMs(saved.copy) >= saved.autosave.savedAtMs;
 }
 
 export type CopyStore = {
@@ -29,16 +30,27 @@ export type CopyStore = {
   remove: (path: string) => Promise<void>;
 };
 
-export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number } | { ok: false; message: string };
+export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number } | { ok: false; message: string; tooBig?: boolean };
 
 export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number };
 
+const LIST_FILE = '/tmp/feega-copy.list';
+const HELD_FILE = '/tmp/feega-copy.held';
+
 const buildScript = (): string =>
-  [`cd ${APP_DIR}`, `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`, `git ls-files -z | grep -zvE '${SECRET_PATHS}' | tar czf ${ARCHIVE_FILE} --null -T -`, `stat -c %s ${ARCHIVE_FILE}`].join('\n');
+  [
+    `cd ${APP_DIR}`,
+    `git add -A -- . ${pathspecExcludes()} > /dev/null 2>&1 || true`,
+    `git -c core.quotepath=off ls-files | grep -vE '${SECRET_PATHS}' > ${LIST_FILE} || true`,
+    `tr '\\n' '\\0' < ${LIST_FILE} | xargs -0 grep -lIE -e '${SECRET_CONTENT_ERE}' > ${HELD_FILE} 2> /dev/null || true`,
+    `grep -vxFf ${HELD_FILE} ${LIST_FILE} | tar czf ${ARCHIVE_FILE} -T -`,
+    `rm -f ${LIST_FILE} ${HELD_FILE}`,
+    `stat -c %s ${ARCHIVE_FILE}`
+  ].join('\n');
 
 const chunkScript = (index: number): string => `base64 -w0 ${ARCHIVE_FILE} | cut -c${index * COPY_CHUNK_CHARS + 1}-${(index + 1) * COPY_CHUNK_CHARS}`;
 
-const failed = (message: string): CopyResult => ({ ok: false, message });
+const failed = (message: string, tooBig = false): CopyResult => ({ ok: false, message, tooBig });
 
 async function readArchive(run: Run): Promise<string> {
   let joined = '';
@@ -59,7 +71,7 @@ export async function copyOut({ run, store, orgId, projectId, nowMs }: CopyAsk):
       return failed('The copy could not be built in the machine.');
     }
     if (bytes > COPY_MAX_BYTES) {
-      return failed(`The copy would be ${Math.round(bytes / 1_000_000)} MB, over the ${COPY_MAX_BYTES / 1_000_000} MB limit.`);
+      return failed(`The copy would be ${Math.round(bytes / 1_000_000)} MB, over the ${COPY_MAX_BYTES / 1_000_000} MB limit.`, true);
     }
 
     const archive = Buffer.from(await readArchive(run), 'base64');
