@@ -202,6 +202,8 @@ function mapRows(component: DesignComponent, pick: Pick, target: ExistingEntry |
     .map((prop) => ({ from: prop.key, label: prop.label, options: prop.kind === PropKind.Variant ? prop.options : [], link: pick.mapping.find((link) => link.from === prop.key) ?? { from: prop.key, to: null }, uncertain: asked.includes(prop.key) }));
 }
 
+const distinctFailures = (failures: Failure[]): Failure[] => [...new Map(failures.map((failure) => [`${failure.layer}|${failure.reason}`, failure])).values()];
+
 export function viewOf(offer: Offer): ComponentsView {
   const planned = planOf(offer);
   const notes = planned.warnings;
@@ -224,14 +226,14 @@ export function viewOf(offer: Offer): ComponentsView {
       confirmed: pick.confirmed
     };
   });
-  const images: ImageReport = { saved: offer.assets.length, folder: `${offer.project.publicDir}/${IMAGE_FOLDER}`, failed: offer.failed };
+  const images: ImageReport = { saved: offer.assets.length, folder: `${offer.project.publicDir}/${IMAGE_FOLDER}`, failed: distinctFailures(offer.failed) };
 
   const saved = new Map(planned.pages.map((page) => [page.screen, page.route]));
   const screens = offer.screens.map((screen): ScreenRow => {
     const want = routeSlug(offer.routes.get(screen.id)!);
     const route = saved.get(screen.name) ?? want;
 
-    return { id: screen.id, name: screen.name, sizes: screen.frames.map((frame) => `${frame.widthClass} ${Math.round(frame.width)}`), mode: offer.modes.get(screen.id)!, route: `${ROUTE_ROOT}${want}`, saved: `${ROUTE_ROOT}${route}`, clash: route !== want || (offer.project.pages?.taken ?? []).includes(want), previews: offer.shots.get(screen.id)!, why: whyOf(screen, want, offer.project), warnings: notes.filter((note) => note.startsWith(`${screen.name}: `)).map((note) => note.slice(screen.name.length + 2)) };
+    return { id: screen.id, name: screen.name, sizes: screen.frames.map((frame) => `${frame.widthClass} ${Math.round(frame.width)}`), mode: offer.modes.get(screen.id)!, route: `${ROUTE_ROOT}${want}`, saved: `${ROUTE_ROOT}${route}`, clash: route !== want || (offer.project.pages?.taken ?? []).includes(want), previews: offer.shots.get(screen.id)!, why: whyOf(screen, want, offer.project), warnings: [...new Set(notes.filter((note) => note.startsWith(`${screen.name}: `)).map((note) => note.slice(screen.name.length + 2)))] };
   });
 
   return { rows, screens: offer.screens.length ? screens : undefined, targets: targetOf(offer), images };
