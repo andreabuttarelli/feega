@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.1
+
+### Editing
+- Apps built with Tauri, Electron and Capacitor open and edit like any web project
+
+### First opening
+- Feega asks where your design lives, and the Figma question comes right after your first answer
+
+### Removed
+- The Figma Sites import is gone
+
 ## 0.9.0
 
 ### Agents
