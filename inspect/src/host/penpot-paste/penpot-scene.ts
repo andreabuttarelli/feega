@@ -70,6 +70,7 @@ const TEXT_TRANSFORM = new Set(['uppercase', 'lowercase', 'capitalize']);
 const STROKE_OFFSET: Record<string, (width: number) => number> = { inner: (width) => -width, center: (width) => -width / 2, outer: () => 0 };
 const DEFAULT_ALIGN = 'inner';
 const STROKE_STYLES: Record<string, string> = { dashed: 'dashed', dotted: 'dotted', mixed: 'dashed' };
+const DASH_PATTERNS: Record<string, (width: number) => string> = { dashed: (width) => `${width * 4} ${width * 2}`, dotted: (width) => `${width} ${width * 2}` };
 const HUGS = 'auto';
 const FILLS = 'fill';
 const WIDTH_HUGS = new Set(['auto-width']);
@@ -432,7 +433,7 @@ function vectorOf(shape: Json, layout: Layout, origin: Origin, walk: Walk): Desi
   const stroke = strokeOf(shape);
   const decls: Decl[] = [...placementOf(shape, layout, origin), ['width', px(width)], ['height', px(height)], ['overflow', 'visible'], ...opacityOf(shape)];
   const fill = gradient ? svgGradientOf(gradient, width, height) : (solidOf(shape.fills) ?? 'none');
-  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width, round: stroke.round } : undefined } };
+  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width, round: stroke.round, dash: DASH_PATTERNS[stroke.style]?.(stroke.width) } : undefined } };
 }
 
 function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNode[] {
