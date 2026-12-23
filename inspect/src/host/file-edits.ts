@@ -71,7 +71,10 @@ import { applyProps, type Applied } from '@feega/live-edit/apply-props';
 import { OpKind, type Place as OpPlace, type Proposal } from '@feega/plugin-api/protocol';
 import { figmaMessage } from './figma-paste/clipboard';
 import { figmaMarkup } from './figma-paste/markup';
+import { designMarkup, type DesignMarkup, type PasteOptions } from './design-paste/emit';
+import type { PenpotScene } from './penpot-paste/penpot-scene';
 import { ownsStyles, withComponentRules } from './figma-paste/style-block';
+import { DesignTool } from './design-tool';
 import { Styling, type ApplyAsk, type EditAsk, type ImpactAsk } from '../messages';
 import { StylingChoice } from '../settings';
 import { stylingOf } from './styling';
@@ -183,7 +186,7 @@ const NOTHING_TO_IMPORT = 'Nothing to import: every selected token already match
 
 export type ImportDraft = { path: string; content: string; encoding?: 'base64' };
 
-const importLabel = (tokens: number, files: number) => (files === 0 ? `${tokens} from Figma` : `${tokens} tokens and ${files} files from Figma`);
+const importLabel = (tokens: number, files: number, from: DesignTool) => (files === 0 ? `${tokens} from ${from}` : `${tokens} tokens and ${files} files from ${from}`);
 const MOTION_SCOPE = 'motion';
 const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the animation';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
@@ -191,8 +194,6 @@ const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
 export type Begun = { step: Step; what: Omit<Change, 'id' | 'files' | 'time'> };
 
 export type Snapshot = { root?: string; steps: { step: Step; change: Change }[]; undone: { step: Step; change: Change }[] };
-
-const FIGMA_LABEL = 'Figma';
 
 export type ActiveVariant = () => string | null;
 
@@ -482,7 +483,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return changes;
   }
 
-  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[], fonts: string[]): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
+  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[], fonts: string[], from: DesignTool): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
     const sources = await projectSources();
     const planned = rows.length ? await planImport(sources, rows, await homeOf(readNow())) : { changes: [], skipped: [] };
     const created = planned.changes.find((change) => change.before === '' && change.path.endsWith('.css'))?.path ?? null;
@@ -492,7 +493,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     if (!changes.length) {
       return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped, created: null };
     }
-    meta = { at: '', prop: 'tokens', value: importLabel(rows.length, drafts.length), scope: DESIGN_SCOPE };
+    meta = { at: '', prop: 'tokens', value: importLabel(rows.length, drafts.length, from), scope: DESIGN_SCOPE };
 
     return { written: await writtenAll(changes, ''), skipped: planned.skipped, created };
   }
@@ -928,24 +929,36 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
 
   async function figmaPasted(rawAt: string, html: string, place: OpPlace): Promise<Written> {
     const message = figmaMessage(html);
+    if (!message) {
+      return { ok: false, reason: 'the clipboard holds no Figma layers' };
+    }
+
+    return designPasted(rawAt, place, DesignTool.Figma, (options) => figmaMarkup(message, options));
+  }
+
+  function penpotPasted(rawAt: string, scene: PenpotScene, place: OpPlace): Promise<Written> {
+    return designPasted(rawAt, place, DesignTool.Penpot, (options) => designMarkup(scene.nodes, options, DesignTool.Penpot, scene.sheetId));
+  }
+
+  async function designPasted(rawAt: string, place: OpPlace, tool: DesignTool, markupOf: (options: PasteOptions) => DesignMarkup | null): Promise<Written> {
     const at = liveAtOf(rawAt);
-    if (!message || !at) {
-      return { ok: false, reason: message ? `${rawAt} is not a file:line:col inside the workspace` : 'the clipboard holds no Figma layers' };
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
     }
 
     const style = (await stylingOf(root, choice())) === Styling.Tailwind ? AddStyle.Tailwind : AddStyle.Plain;
-    const pasted = figmaMarkup(message, { file: at.file, style });
+    const pasted = markupOf({ file: at.file, style });
     if (!pasted) {
-      return { ok: false, reason: 'the copied Figma layers have nothing visible to paste' };
+      return { ok: false, reason: `the ${tool} layers have nothing visible to paste` };
     }
 
     const op = { kind: OpKind.Markup as const, at: rawAt, place, markup: pasted.markup };
     const sheet = pasted.sheet;
     if (!sheet || !ownsStyles(at.file)) {
-      return proposed({ label: FIGMA_LABEL, ops: [{ ...op, sheet }] }, '');
+      return proposed({ label: tool, ops: [{ ...op, sheet }] }, '');
     }
 
-    meta = { at: rawAt, prop: 'plugin', value: FIGMA_LABEL, scope: '' };
+    meta = { at: rawAt, prop: 'plugin', value: tool, scope: '' };
     const out = await proposalChanges([op], proposalDeps(''));
     return out.ok ? writtenAll(out.changes.map((c) => (c.path === at.file ? { ...c, after: withComponentRules(c.after, sheet) } : c)), '') : out;
   }
@@ -1035,6 +1048,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
   return {
     proposal: (proposal: Proposal, appDir: string) => inTurn(() => proposed(proposal, appDir)),
     figma: (at: string, html: string, place: OpPlace) => inTurn(() => figmaPasted(at, html, place)),
+    penpot: (at: string, scene: PenpotScene, place: OpPlace) => inTurn(() => penpotPasted(at, scene, place)),
     agentWrite: (path: string, content: string, agent: string) => inTurn(() => agentWritten(path, content, agent)),
     agentRecord: (path: string, before: string, after: string, agent: string) => inTurn(() => agentRecorded(path, before, after, agent)),
     agentApply: (deltas: AgentDelta[], agent: string, summary: string) => inTurn(() => agentApplied(deltas, agent, summary)),
@@ -1062,7 +1076,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     textDrift: (exceptions: Exception[]) => inTurn(() => scanned(`text${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedText(sources, exceptions))),
     buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
     typeScan: () => inTurn(() => scanned('type', scanTypography)),
-    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = []) => inTurn(() => tokensImported(rows, drafts, fonts)),
+    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = [], fonts: string[] = [], from: DesignTool = DesignTool.Figma) => inTurn(() => tokensImported(rows, drafts, fonts, from)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

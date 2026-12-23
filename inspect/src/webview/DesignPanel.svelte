@@ -12,6 +12,8 @@
   import { CARD_SWATCH_PX, Layout, layoutOf } from './design-look';
   import DesignEditor from './DesignEditor.svelte';
   import FigmaMark from './FigmaMark.svelte';
+  import PenTool from '@lucide/svelte/icons/pen-tool';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import DesignSample from './DesignSample.svelte';
   import DriftList from './DriftList.svelte';
   import Paged from './Paged.svelte';
@@ -23,9 +25,9 @@
   import { driftFor, styleBadge, totalLabel, unlinkedTotal } from './design-drift';
   import { tokenPreview } from './token-preview';
 
-  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void; components?: ComponentRow[]; onfocus?: (row: ComponentRow, props?: Record<string, PropValue>) => void; previews?: ComponentPreviews };
+  type Props = { items: DesignItem[] | null; palette: Palette; theme: string; onedit: (edit: DesignEdit) => void; onopen: (at: Source) => void; onpreview: (name: string, value: string | null) => void; onsettle: (name: string, value: string) => void; onfigma: () => void; onpenpot: () => void; drift?: DriftView | null; typography?: TypeRow[]; textDrift?: TextDriftView | null; buttons?: ButtonReport | null; onlink?: (scope: DriftScope, token: string, at?: DriftPlace) => void; onexcept?: (scope: DriftScope, token: string, at: DriftPlace) => void; onrestore?: (scope: DriftScope, token: string, at: DriftPlace) => void; onbutton?: (at: DriftPlace) => void; onagent?: (prompt: string) => void; components?: ComponentRow[]; onfocus?: (row: ComponentRow, props?: Record<string, PropValue>) => void; previews?: ComponentPreviews };
 
-  let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, drift = null, typography = [], textDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onrestore = () => undefined, onbutton = () => undefined, onagent = () => undefined, components = [], onfocus = () => undefined, previews: componentShots = NO_PREVIEWS }: Props = $props();
+  let { items, palette, theme, onedit, onopen, onpreview, onsettle, onfigma, onpenpot, drift = null, typography = [], textDrift = null, buttons = null, onlink = () => undefined, onexcept = () => undefined, onrestore = () => undefined, onbutton = () => undefined, onagent = () => undefined, components = [], onfocus = () => undefined, previews: componentShots = NO_PREVIEWS }: Props = $props();
 
   const KEEPS_OPEN = '[data-testid=design-card], [data-testid=design-editor], [role=dialog], .fill-popover';
 
@@ -40,6 +42,18 @@
   const groups = $derived(groupsOf(items ?? []));
   let selectedId = $state<string | null>(null);
   let openDrift = $state<string | null>(null);
+  let importing = $state(false);
+
+  const IMPORTS = [
+    { tool: 'figma', label: 'Figma', icon: FigmaMark, run: () => onfigma() },
+    { tool: 'penpot', label: 'Penpot', icon: PenTool, run: () => onpenpot() }
+  ];
+  const IMPORT_MENU = '.import-menu';
+
+  function imported(run: () => void) {
+    importing = false;
+    run();
+  }
 
   const total = $derived(unlinkedTotal(drift));
   const listed = $derived(driftFor(drift, openDrift ?? undefined));
@@ -74,12 +88,18 @@
   }
 
   function escape(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      importing = false;
+    }
     if (event.key === 'Escape' && selected) {
       select(null);
     }
   }
 
   function outside(event: PointerEvent) {
+    if (!(event.target as Element).closest(IMPORT_MENU)) {
+      importing = false;
+    }
     if (selected && !(event.target as Element).closest(KEEPS_OPEN)) {
       select(null);
     }
@@ -92,7 +112,21 @@
   <div class="gallery">
     <div class="hero">
       <h1>design system</h1>
-      <button type="button" class="quiet" data-testid="figma-open" onclick={onfigma}><FigmaMark />Import from Figma</button>
+      <div class="imports">
+        {#each IMPORTS as entry (entry.tool)}
+          <button type="button" class="quiet" data-testid="{entry.tool}-open" onclick={entry.run}><entry.icon size={14} />Import from {entry.label}</button>
+        {/each}
+      </div>
+      <div class="import-menu">
+        <button type="button" class="quiet" data-testid="import-menu" aria-haspopup="menu" aria-expanded={importing} onclick={() => (importing = !importing)}>Import<ChevronDown size={14} /></button>
+        {#if importing}
+          <div class="menu" role="menu" data-testid="import-menu-items">
+            {#each IMPORTS as entry (entry.tool)}
+              <button type="button" role="menuitem" data-import={entry.tool} onclick={() => imported(entry.run)}><entry.icon size={14} />{entry.label}</button>
+            {/each}
+          </div>
+        {/if}
+      </div>
     </div>
     {#if total > 0}
       <p class="total" data-testid="drift-total">{totalLabel(total)}</p>
@@ -168,6 +202,61 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--ui-space-3);
+  }
+
+  .imports {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--ui-space-2);
+  }
+
+  .import-menu {
+    display: none;
+    position: relative;
+  }
+
+  .menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    min-width: 140px;
+    padding: 4px;
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-menu);
+    box-shadow: 0 0 0 1px var(--ui-divider);
+  }
+
+  .menu button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: none;
+    color: var(--ui-text);
+    font: inherit;
+    font-size: var(--ui-text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .menu button:hover {
+    background: var(--ui-input);
+  }
+
+  @media (max-width: 640px) {
+    .imports {
+      display: none;
+    }
+
+    .import-menu {
+      display: block;
+    }
   }
 
   h1 {

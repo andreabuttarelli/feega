@@ -277,11 +277,18 @@ import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
 import { githubHost } from './github-account';
-import { figmaHost } from './figma-import';
+import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
 import { imageDownload } from './figma-download';
 import { figmaProject } from './figma-project';
 import { Styling as FigmaStyling } from '@feega/figma-components/emit-style';
 import { LINKS_FILE, parseLinks } from '@feega/figma-components/links';
+import { fileAccessKeys } from './penpot/access-keys';
+import { fileTrustedHosts } from './penpot/hosts';
+import { penpotCredentials } from './penpot/credentials';
+import { projectVars } from './data/env-file';
+import { HostPlace, penpotHost } from './penpot/penpot-import';
+import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../sources';
+import { DesignTool } from './design-tool';
 import { appsHost } from './apps-host';
 import { profileHost } from './onboarding-profile';
 import { welcomeHost, type SavedWelcome } from './welcome-host';
@@ -2147,22 +2154,20 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     return pagesFacts({ routes, root: rootPage, boards: await boardsOf(await readdir(join(root, BOARDS_DIR)).catch(() => []), (path) => access(join(root, BOARDS_DIR, path)).then(() => true, () => false)), srcApp: await access(join(appRootNow(), 'src/app')).then(() => true, () => false) });
   };
 
-  const figma = figmaHost({
-    api: platform.teams?.figma,
-    signedIn: async () => Boolean(await platform.account.read()),
-    shown: (view) => post({ kind: ToView.Figma, view }),
-    openExternal: platform.openExternal,
+  const reviewDeps: ReviewDeps = {
     scan: () => edits.designScan(),
-    write: async (rows, drafts, fonts) => {
-      const { written, skipped, created } = await edits.tokensImport(rows, drafts, fonts);
+    write: async (rows, drafts, fonts, from) => {
+      const { written, skipped, created } = await edits.tokensImport(rows, drafts, fonts, from);
       await edited(written, null);
       await showDesign();
       written.ok && (await platform.store(Stored.FigmaTokens, true));
       written.ok && drafts.length && (await componentsShown());
 
       return written.ok ? { ok: true, count: rows.length - skipped.length, skipped, created } : { ok: false, reason: written.reason };
-    },
-    components: () =>
+    }
+  };
+
+  const figmaComponents = (): ComponentsDeps | null =>
       platform.settings()[SettingKey.FigmaComponents] === true
         ? {
             project: async () => {
@@ -2181,7 +2186,27 @@ export function inspectSession(platform: Platform, project: string, startApp: st
             stored: async () => parseLinks(await readFile(join(appRootNow(), LINKS_FILE), 'utf8').catch(() => null)),
             download: imageDownload({ trusted: platform.teams ? new URL(platform.teams.teamUrl).origin : null })
           }
-        : null
+        : null;
+
+  const figma = figmaHost({
+    ...reviewDeps,
+    components: figmaComponents,
+    api: platform.teams?.figma,
+    signedIn: async () => Boolean(await platform.account.read()),
+    shown: (view) => post({ kind: ToView.Figma, view }),
+    openExternal: platform.openExternal
+  });
+  const penpot = penpotHost({
+    place: process.env[HOST_ENV] === CLOUD_SANDBOX_HOST ? HostPlace.Cloud : HostPlace.Local,
+    credentials: penpotCredentials({ vars: () => projectVars(root), keys: fileAccessKeys(), trusted: fileTrustedHosts() }),
+    paste: async (at, scene) => {
+      const out = await edits.penpot(at, scene, OpPlace.After);
+      await edited(out, null);
+
+      return out.ok ? { ok: true } : { ok: false, reason: out.reason };
+    },
+    present: (tokens, source, note) => figma.present(DesignTool.Penpot, tokens, async () => source, note),
+    shown: (view) => post({ kind: ToView.Penpot, view })
   });
   const drift = driftHost({ root: () => root, edits: () => edits, post, written: (out) => edited(out, null), designShown: () => showDesign() });
   let designRead = false;
@@ -2770,6 +2795,12 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
     [ToHost.FigmaPick]: (m) => figma.pick(m.id, m.edit),
+    [ToHost.PenpotOpen]: () => penpot.open(),
+    [ToHost.PenpotKey]: (m) => penpot.key(m.instance, m.key),
+    [ToHost.PenpotRead]: (m) => penpot.read(m.file, m.consent),
+    [ToHost.PenpotTokens]: () => penpot.tokens(),
+    [ToHost.PenpotBoard]: (m) => penpot.board(m.board, m.at),
+    [ToHost.PenpotApply]: (m) => figma.apply(m.keys),
     [ToHost.ComponentInsert]: componentInserted,
     [ToHost.AppsList]: (m) => {
       listedApps = m.filter;

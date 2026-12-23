@@ -2495,6 +2495,9 @@ compare la pagina col testid dell'editor.
 ## dev stays red because nothing runs on a merge to dev
 **Signal:** a release PR fails on tests a merged PR broke days ago (the branch panel read the old status format; two tools without an action class; 3 real type errors under CI's `.env`). **Cause:** CI runs only on main, so a merge to dev is never checked. **Move:** `npm run check:touched` before every merge to dev: tests of the changed files and of their direct importers, plus svelte-check of the touched project (errors in changed files only), killed at 120 s. It lends `.env.example` as `.env` for the check and removes it.
 
+## A check piped into grep prints nothing and looks green
+
+**Signal:** `timeout 300 npx tsc … 2>&1 | grep penpot` prints nothing, read as "no type errors". **Cause:** macOS has no `timeout`; the shell's "command not found" went into the pipe and grep dropped it, so the check never ran. **Move:** read the exit code or a summary line (`svelte-check found`, `Tests  N passed`) before filtering; on macOS run without `timeout` and use the tool's own time limit. When `check:touched` reports type errors in a whole file, compare with `origin/dev` in a detached worktree before calling them yours.
 ## A Svelte component declares an enum and the whole page fails to compile
 **Signal:** the page shows the Vite error overlay "TypeScript language features like enums are not natively supported"; unit tests stay green because they never compile the component. **Cause:** `enum` written inside a `.svelte` script (CmsSite `Problem`, ConfirmNotice `Phase`). **Move:** an enum lives in a `.ts` file next to the component and is imported. Open the view once in a browser before merging UI.
 

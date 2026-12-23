@@ -6,10 +6,11 @@ import type { FigmaFile, VariableNames } from './figma-file';
 import type { ImageUrls } from './images';
 import type { Links } from './links';
 import { matchComponents, Proposal, type ExistingComponent, type Match } from './match';
-import { planPages, type PageRequest, type PageResult } from './page-plan';
+import { figmaScreens, planPages, type PageRequest, type PageResult, type ScreenSource } from './page-plan';
 import { planOf } from './plan';
 import { readFigmaFile } from './read';
 import type { ProjectToken } from './tokens';
+import type { DesignFile } from './tree';
 
 export { Framework };
 export type ImportRequest = {
@@ -27,6 +28,8 @@ export type ImportRequest = {
   pages?: PageRequest;
 };
 
+export type DesignRequest = Omit<ImportRequest, 'file' | 'variables' | 'images'> & { design: DesignFile; screens?: ScreenSource[] };
+
 export type ImportPlan = { matches: Match[]; files: EmittedFile[]; links: Links; warnings: string[]; pages: PageResult[]; refs: Record<string, ComponentRef> };
 
 const generatedRef = (name: string, framework: Framework): ComponentRef =>
@@ -34,9 +37,10 @@ const generatedRef = (name: string, framework: Framework): ComponentRef =>
 
 const withoutProps = ({ name, path, named, mapping }: ExistingComponent): ComponentRef => ({ name, path, named, ...(mapping ? { mapping } : {}) });
 
-export function planImport(request: ImportRequest): ImportPlan {
-  const { file, framework, styling, tokens, directory } = request;
-  const design = readFigmaFile(file, request.variables, request.images);
+export const planImport = (request: ImportRequest): ImportPlan => planDesign({ ...request, design: readFigmaFile(request.file, request.variables, request.images), screens: figmaScreens(request.file, request.variables ?? {}, request.images ?? {}) });
+
+export function planDesign(request: DesignRequest): ImportPlan {
+  const { design, framework, styling, tokens, directory } = request;
   const proposed = matchComponents(design.components, request.existing, request.links);
   const matches = proposed.map((match): Match => {
     const action = request.decisions?.[match.component.id] ?? match.action;
@@ -58,7 +62,7 @@ export function planImport(request: ImportRequest): ImportPlan {
   const emit = framework === Framework.React ? emitReact : emitSvelte;
   const emitted = plans.filter(({ match }) => match.action === Proposal.Add).map(({ plan }) => emit(plan, resolve, styling));
   const components = emitted.flatMap((result) => result.files.map((file) => ({ ...file, path: `${directory}/${file.path}` })));
-  const pages = request.pages ? planPages({ file, variables: request.variables ?? {}, images: request.images ?? {}, tokens, framework, componentDir: directory, styling, resolve, request: request.pages }) : [];
+  const pages = request.pages && request.screens ? planPages({ screens: request.screens, tokens, framework, componentDir: directory, styling, resolve, request: request.pages }) : [];
   const files = [...components, ...pages.flatMap((page) => page.files)];
   const notes = [...new Set(emitted.flatMap((result) => result.notes))];
   const links = { ...request.links };

@@ -5,7 +5,8 @@ export enum TaintSource {
   Email = 'an email',
   GitHub = 'a GitHub issue or comment',
   Webhook = 'a webhook payload',
-  Scrape = 'a scraped page'
+  Scrape = 'a scraped page',
+  Design = 'a Penpot file'
 }
 
 type Row = { source: TaintSource; test: (tool: ToolFacts) => boolean };
@@ -20,6 +21,7 @@ const ROWS: Row[] = [
   { source: TaintSource.Email, test: titled(word('gmail|email|mail|inbox|imap')) },
   { source: TaintSource.Webhook, test: titled(word('webhook')) },
   { source: TaintSource.Scrape, test: titled(word('scrape|scraper|crawl|firecrawl|apify')) },
+  { source: TaintSource.Design, test: titled(word('feega_penpot')) },
   { source: TaintSource.Web, test: (tool) => tool.kind === 'fetch' },
   { source: TaintSource.Web, test: titled(word('webfetch|websearch|web[_ ]fetch|web[_ ]search|browse|browser')) },
   { source: TaintSource.Web, test: commanded(/\b(curl|wget)\b/) }

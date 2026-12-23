@@ -159,6 +159,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.Teams]: Show.Nobody,
   [ToView.Github]: Show.Nobody,
   [ToView.Figma]: Show.Nobody,
+  [ToView.Penpot]: Show.Nobody,
   [ToView.ConnectedApps]: Show.Nobody,
   [ToView.Profile]: Show.Nobody,
   [ToView.TeamInvited]: Show.Nobody,

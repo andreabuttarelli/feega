@@ -3,9 +3,10 @@ import type { EmittedFile, Framework, Resolve } from './emit-shared';
 import type { FigmaFile, VariableNames } from './figma-file';
 import type { ImageUrls } from './images';
 import { pageFiles, type Routing } from './page-files';
+import type { PageDoc } from './page-tree';
 import { readScreen } from './page-read';
 import { slug } from './safe';
-import { screensOf } from './screens';
+import { WidthClass, screensOf } from './screens';
 import type { ProjectToken } from './tokens';
 
 export enum ScreenMode {
@@ -20,7 +21,21 @@ export type PageRequest = { picks: ScreenPick[]; routing: Routing; routesDir: st
 
 export type PageResult = { screen: string; route: string; files: EmittedFile[]; warnings: string[] };
 
-export type PageInput = { file: FigmaFile; variables: VariableNames; images: ImageUrls; tokens: ProjectToken[]; framework: Framework; componentDir: string; styling: Styling; resolve: Resolve; request: PageRequest };
+export type FrameSource = { widthClass: WidthClass; width: number; height: number; doc: () => PageDoc };
+
+export type ScreenSource = { id: string; name: string; slug: string; warnings: string[]; frames: FrameSource[]; doc: () => PageDoc };
+
+export const figmaScreens = (file: FigmaFile, variables: VariableNames, images: ImageUrls): ScreenSource[] =>
+  screensOf(file).map((screen) => ({
+    id: screen.id,
+    name: screen.name,
+    slug: screen.slug,
+    warnings: screen.warnings,
+    frames: screen.frames.map((frame) => ({ widthClass: frame.widthClass, width: frame.width, height: frame.node.absoluteBoundingBox!.height, doc: () => readScreen(file, { ...screen, frames: [frame] }, variables, images) })),
+    doc: () => readScreen(file, screen, variables, images)
+  }));
+
+export type PageInput = { screens: ScreenSource[]; tokens: ProjectToken[]; framework: Framework; componentDir: string; styling: Styling; resolve: Resolve; request: PageRequest };
 
 export const ROOT_ROUTE = '/';
 
@@ -37,15 +52,15 @@ function freeRoute(base: string, taken: Set<string>, fallback: string): string {
   return route;
 }
 
-export function planPages({ file, variables, images, tokens, framework, componentDir, styling, resolve, request }: PageInput): PageResult[] {
+export function planPages({ screens, tokens, framework, componentDir, styling, resolve, request }: PageInput): PageResult[] {
   const taken = new Set(request.taken);
   const wanted = new Map(request.picks.filter((pick) => pick.mode === ScreenMode.Page).map((pick) => [pick.id, pick]));
   const target = { routing: request.routing, framework, routesDir: request.routesDir, componentDir, styling };
 
-  return screensOf(file)
+  return screens
     .filter((screen) => wanted.has(screen.id))
     .map((screen) => {
-      const doc = readScreen(file, screen, variables, images);
+      const doc = screen.doc();
       const route = freeRoute(routeSlug(wanted.get(screen.id)!.route ?? screen.name), taken, slug(screen.name, 'page'));
       const out = pageFiles(doc, route, target, resolve, tokens);
 

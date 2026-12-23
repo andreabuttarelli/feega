@@ -71,6 +71,7 @@ import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
 import type { GithubMenu } from './host/github-account';
 import type { FigmaView, PickEdit } from './host/figma-view';
+import type { EnvConsent, PenpotView } from './host/penpot/penpot-view';
 import type { AppFilter, AppsView } from './host/apps-view';
 import type { AnswerInput, InviteResult, ProfileView } from './host/onboarding-profile';
 import type { Team } from './host/teams';
@@ -437,6 +438,12 @@ export enum ToHost {
   FigmaDiff = 'figma-diff',
   FigmaApply = 'figma-apply',
   FigmaPick = 'figma-pick',
+  PenpotOpen = 'penpot-open',
+  PenpotKey = 'penpot-key',
+  PenpotRead = 'penpot-read',
+  PenpotTokens = 'penpot-tokens',
+  PenpotBoard = 'penpot-board',
+  PenpotApply = 'penpot-apply',
   AppsList = 'apps-list',
   AppsConnect = 'apps-connect',
   AppsDisconnect = 'apps-disconnect',
@@ -1011,6 +1018,7 @@ export enum ToView {
   Teams = 'teams',
   Github = 'github',
   Figma = 'figma',
+  Penpot = 'penpot',
   ConnectedApps = 'connected-apps',
   Profile = 'profile',
   TeamInvited = 'team-invited',
@@ -1233,6 +1241,12 @@ export type HostMessage =
   | { kind: ToHost.FigmaDiff; file: string }
   | { kind: ToHost.FigmaApply; keys: string[] }
   | { kind: ToHost.FigmaPick; id: string; edit: PickEdit }
+  | { kind: ToHost.PenpotOpen }
+  | { kind: ToHost.PenpotKey; instance: string; key: string }
+  | { kind: ToHost.PenpotRead; file: string; consent?: EnvConsent }
+  | { kind: ToHost.PenpotTokens }
+  | { kind: ToHost.PenpotBoard; board: string; at: string | null }
+  | { kind: ToHost.PenpotApply; keys: string[] }
   | { kind: ToHost.AppsList; filter: AppFilter }
   | { kind: ToHost.AppsConnect; toolkit: string }
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
@@ -1572,6 +1586,7 @@ export type ViewMessage =
   | { kind: ToView.Teams; teams: Team[]; manageUrl: string | null }
   | { kind: ToView.Github; menu: GithubMenu }
   | { kind: ToView.Figma; view: FigmaView }
+  | { kind: ToView.Penpot; view: PenpotView }
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }

@@ -1,4 +1,5 @@
-import { TokenKind, projectNameOf } from './token-names';
+import { Kind as TokenKind } from '../../../../packages/live-edit/src/import-kinds';
+import { kindOfName, projectNameOf } from '../../../../packages/live-edit/src/token-names';
 
 export type FigmaToken = { name: string; kind: TokenKind; value: string; mode?: string };
 
@@ -147,18 +148,12 @@ export function tokensOfStyles(data: unknown): FigmaToken[] {
 type Variable = { id: string; name: string; resolvedType: string; variableCollectionId: string; valuesByMode: Record<string, unknown> };
 type Collection = { defaultModeId: string; modes: { modeId: string; name: string }[] };
 
-const KIND_OF_FLOAT: [RegExp, TokenKind][] = [
-  [/radius|radii|corner/i, TokenKind.Radius],
-  [/spac|gap|margin|padding/i, TokenKind.Spacing],
-  [/size|text|font/i, TokenKind.Size]
-];
-
 function kindOf(variable: Variable): TokenKind | null {
   if (variable.resolvedType === 'COLOR') {
     return TokenKind.Color;
   }
 
-  return variable.resolvedType === 'FLOAT' ? (KIND_OF_FLOAT.find(([pattern]) => pattern.test(variable.name))?.[1] ?? null) : null;
+  return variable.resolvedType === 'FLOAT' ? kindOfName(variable.name) : null;
 }
 
 const isAlias = (value: unknown): value is { id: string } => isObject(value) && value.type === 'VARIABLE_ALIAS' && typeof value.id === 'string';

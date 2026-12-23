@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TokenKind } from './token-names';
+import { Kind as TokenKind } from '../../../../packages/live-edit/src/import-kinds';
 import { fileKeyOf, tokensOfStyles, tokensOfVariables } from './figma-tokens';
 import { COMPOSIO_STYLES, STYLES_FIXTURE, VARIABLES_FIXTURE } from './fixtures';
 

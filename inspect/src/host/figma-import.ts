@@ -3,7 +3,8 @@ import { diffTokens } from '@feega/live-edit/token-import';
 import { DiffAction, Kind, type DiffRow, type ImportRow, type ImportToken, type Skipped } from '@feega/live-edit/import-kinds';
 import type { Links } from '@feega/figma-components/links';
 import { Proposal } from '@feega/figma-components/match';
-import { chosenOf, draftsOf, madeOf, editOffer, openOffer, readyOf, viewOf, type Download, type Draft, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
+import { chosenOf, draftsOf, madeOf, editOffer, figmaSource, openDesign, readyOf, viewOf, type Download, type Draft, type DesignSource, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
+import { DesignTool } from './design-tool';
 import { FigmaStep, keyOf, type ComponentsView, type FigmaView, type PickEdit } from './figma-view';
 
 export { FigmaStep, keyOf, type FigmaView };
@@ -50,9 +51,11 @@ export type FigmaHostDeps = {
   shown: (view: FigmaView) => unknown;
   openExternal: (url: string) => unknown;
   scan: () => Promise<Item[]>;
-  write: (rows: ImportRow[], drafts: Draft[], fonts: string[]) => Promise<WriteResult>;
+  write: (rows: ImportRow[], drafts: Draft[], fonts: string[], from: DesignTool) => Promise<WriteResult>;
   components?: () => ComponentsDeps | null;
 };
+
+export type ReviewDeps = Pick<FigmaHostDeps, 'scan' | 'write'>;
 
 const SIGNED_OUT: FigmaView = { step: FigmaStep.SignedOut, team: null, connectedBy: null, canManage: false };
 
@@ -62,6 +65,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
   let offer: Offer | null = null;
   let unavailable: Pick<ComponentsView, 'unsupported' | 'error'> | null = null;
   let stamp = 0;
+  let tool = DesignTool.Figma;
   let last: FigmaStatus | null = null;
 
   const base = (): Pick<FigmaView, 'team' | 'connectedBy' | 'canManage'> => ({ team: last?.team ?? null, connectedBy: last?.connectedBy ?? null, canManage: last?.canManage ?? false });
@@ -94,11 +98,11 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     }
   }
 
-  async function offerComponents(file: string): Promise<void> {
+  async function offerComponents(load: (() => Promise<DesignSource>) | null): Promise<void> {
     offer = null;
     unavailable = null;
     const deps = components?.();
-    if (!api?.components || !deps) {
+    if (!load || !deps) {
       return;
     }
     const project = await deps.project();
@@ -107,10 +111,19 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
       return;
     }
     try {
-      offer = await openOffer(await api.components(file), project, await deps.stored(), deps.download);
+      offer = await openDesign(await load(), project, await deps.stored(), deps.download);
     } catch (error) {
       unavailable = { error: TEXT_OF_FAILURE[(error as Error).message] ?? COMPONENTS_UNAVAILABLE_TEXT };
     }
+  }
+
+  async function present(from: DesignTool, tokens: ImportToken[], load: (() => Promise<DesignSource>) | null, found?: string): Promise<void> {
+    tool = from;
+    offered = diffTokens(tokens, await scan());
+    note = found;
+    await offerComponents(load);
+    stamp++;
+    await shown(diffView());
   }
 
   async function diff(file: string): Promise<void> {
@@ -119,11 +132,8 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     }
     try {
       const imported = await api.tokens(file);
-      offered = diffTokens(imported.tokens, await scan());
-      note = imported.note;
-      await offerComponents(file);
-      stamp++;
-      await shown(diffView());
+      const parts = api.components;
+      await present(DesignTool.Figma, imported.tokens, parts ? async () => figmaSource(await parts(file)) : null, imported.note);
     } catch (error) {
       const message = (error as Error).message;
       if (message === Failure.NotConnected) {
@@ -154,7 +164,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
       return;
     }
     const fonts = rows.filter(({ kind }) => kind === Kind.Font).map(({ figma }) => figma);
-    const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })), drafts, fonts);
+    const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })), drafts, fonts, tool);
     if (!out.ok) {
       await shown(diffView(out.reason));
       return;
@@ -162,5 +172,5 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped, created: out.created ?? null, arrived: offer ? viewOf(offer).rows.filter((row) => row.action !== Proposal.Skip) : [], ...(offer && madeOf(offer, drafts)) } });
   }
 
-  return { status, connect, diff, pick, apply };
+  return { status, connect, diff, pick, apply, present };
 }

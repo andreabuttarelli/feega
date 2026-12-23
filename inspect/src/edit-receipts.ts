@@ -12,6 +12,7 @@ const TRACKED = new Set<ToHost>([
   ToHost.DesignApply,
   ToHost.DriftLink,
   ToHost.FigmaApply,
+  ToHost.PenpotApply,
   ToHost.SaveVariable,
   ToHost.Font,
   ToHost.FontReplace,
