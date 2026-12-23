@@ -8,10 +8,7 @@ import { PLUGIN_COMMAND, PluginAction, pluginArgsOf } from './plugin-args';
 import type { Change } from '../../inspect/src/host/wake/settings';
 import { SignalKind } from '../../inspect/src/host/signals/signal';
 import { Entry } from './project-choice';
-import { Check } from '../../cli/lib/figma-sites/import-site';
-import { IMPORT_URL_HINT, importUrlOf } from '../../cli/lib/figma-sites/import-url';
 import { SCORE_URL_HINT, scoreUrlOf } from './score/url';
-import { folderNameOf } from '../../cli/lib/figma-sites/project';
 
 export enum Run {
   Editor = 'editor',
@@ -25,7 +22,6 @@ export enum Run {
   DeviceId = 'device-id',
   PrComment = 'pr-comment',
   Check = 'check',
-  Import = 'import',
   Score = 'score',
   Host = 'host',
   Relay = 'relay',
@@ -77,7 +73,6 @@ export type Args =
   | { run: Run.Mcp }
   | { run: Run.DeviceId }
   | { run: Run.Check; url: string; routes: string[]; out: string }
-  | { run: Run.Import; url: string; dir: string; check: Check }
   | { run: Run.Score; url: string; output: Output; out: string }
   | { run: Run.Relay; command: RelayCommand.Key }
   | { run: Run.Relay; command: RelayCommand.Token; kind: Mint; sid?: string; role?: 'editor' | 'viewer'; name?: string; ttlS?: number; relay?: string; hostKey?: string }
@@ -247,19 +242,6 @@ the design problems as a report for pr-comment. Without --routes it checks
 the home page and the links found on it. Needs playwright in your project:
 npm i -D playwright && npx playwright install chromium`;
 
-const IMPORT_USAGE = `
-
-Usage: npx feega import <address> [dir] [--skip-check]
-
-Copies a Figma Sites site into an Astro project in [dir] (default: the
-site name, in this folder): every page, font, image and script is
-downloaded, so the result runs without figma.site. Then it builds the
-project and compares each page with the original at desktop and phone
-size, and fails if one differs or still asks another host for a file.
-Needs Node and a browser: it installs Playwright for itself on first use.
-
-  --skip-check  copy only: no build, no comparison`;
-
 const SCORE_USAGE = `
 
 Usage: npx feega score <address> [--json] [--out dir]
@@ -270,7 +252,7 @@ copy and AI-slop tells, and saves a screenshot of each size in [dir]
 (default: feega-score). --json prints the full result for a coding agent.
 Needs Node and a browser: it installs Playwright for itself on first use.`;
 
-export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + HOST_USAGE + RELAY_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + IMPORT_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
+export const usageOf = (command: string = NPX_COMMAND): string => (EDITOR_USAGE + PLUGIN_USAGE + MCP_USAGE + CONNECT_USAGE + REVIEW_USAGE + SIGN_IN_USAGE + DEVICE_ID_USAGE + HOST_USAGE + RELAY_USAGE + WAKE_USAGE + PR_COMMENT_USAGE + CHECK_USAGE + SCORE_USAGE).replaceAll(NPX_COMMAND, command);
 
 const MCP_COMMAND = 'mcp';
 const DEVICE_ID_COMMAND = 'device-id';
@@ -279,7 +261,6 @@ const CONNECT_COMMAND = 'connect';
 const REVIEW_COMMAND = 'review-link';
 const PR_COMMENT_COMMAND = 'pr-comment';
 const CHECK_COMMAND = 'check';
-const IMPORT_COMMAND = 'import';
 const SCORE_COMMAND = 'score';
 const WAKE_COMMAND = 'wake';
 const HOST_COMMAND = 'host';
@@ -295,7 +276,6 @@ const SCHEDULE_FLAGS: Record<string, Schedule> = { '--install': Schedule.Install
 const JSON_FLAG = '--json';
 const OUT_FLAG = '--out';
 const DEFAULT_SHOTS = 'feega-score';
-const SKIP_CHECK_FLAG = '--skip-check';
 const DEFAULT_REPORT = 'report.json';
 const NO_REPORT = 'pr-comment needs the report file';
 const LIVE_FLAG = '--live';
@@ -400,22 +380,6 @@ function scoreRun(rest: string[], cwd: string): Args {
   }
 
   return { run: Run.Score, url, output, out };
-}
-
-function importRun(rest: string[], cwd: string): Args {
-  const check = rest.includes(SKIP_CHECK_FLAG) ? Check.Skip : Check.Run;
-  const unknown = rest.find((arg) => arg.startsWith('-') && arg !== SKIP_CHECK_FLAG);
-  if (unknown) {
-    return { run: Run.Error, reason: `unknown option ${unknown}` };
-  }
-
-  const [address, folder] = rest.filter((arg) => !arg.startsWith('-'));
-  const url = importUrlOf(address ?? '');
-  if (!url) {
-    return { run: Run.Error, reason: IMPORT_URL_HINT };
-  }
-
-  return { run: Run.Import, url, dir: resolve(cwd, folder ?? folderNameOf(url)), check };
 }
 
 const VALUE_FLAGS: Record<string, (value: string) => Change | null> = {
@@ -587,10 +551,6 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === SCORE_COMMAND) {
     return scoreRun(rest.slice(1), cwd);
-  }
-
-  if (rest[0] === IMPORT_COMMAND) {
-    return importRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === PLUGIN_COMMAND) {

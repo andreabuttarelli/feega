@@ -38,10 +38,6 @@ export enum NodeStatus {
 
 export type NodeState = { status: NodeStatus; message: string };
 
-export const MIGRATE_STEP = 'importing from Figma Sites';
-export const MIGRATE_FAILED_STEP = 'import from Figma Sites failed';
-export const MIGRATE_DONE_STEP = 'imported from Figma Sites';
-
 export type ProjectState = { name: string; step: string; line: string; error: string; lines?: string[] };
 
 export type ShellState = { tabs: TabInfo[]; active: string | null; email: string | null; teams: Team[]; team: TeamDetail | null; github: GithubMenu | null; signingIn: boolean; skipped: boolean; recents: RecentInfo[]; home: HomeRow[]; preferences: Preferences; update: UpdateInfo; node: NodeState; project: ProjectState | null; invite: boolean; documents: string; fullScreen: boolean; editor: Settings };
@@ -83,7 +79,6 @@ export enum Channel {
   CheckNode = 'check-node',
   PickParent = 'pick-parent',
   CreateProject = 'create-project',
-  MigrateSite = 'migrate-site',
   DismissInvite = 'dismiss-invite',
   ClearProject = 'clear-project',
   Alert = 'alert',
