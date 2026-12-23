@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, showsAny, isTyping, glideView, groupBounds, panBy, revealView, WORKABLE_ZOOM, percentOf, stepView, viewChanged, wheelOf, zoomAround } from './canvas-view';
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CanvasKey, canvasKeyOf, fitView, showsAny, isTyping, glideView, groupBounds, panBy, revealView, WORKABLE_ZOOM, percentOf, stepView, viewChanged, wheelOf, pinchView, zoomAround } from './canvas-view';
 
 const press = (over: Partial<Parameters<typeof canvasKeyOf>[0]> = {}) => ({ key: '', code: '', shiftKey: false, metaKey: false, ctrlKey: false, ...over });
 const wheel = (over: Partial<Parameters<typeof wheelOf>[0]> = {}) => ({ deltaX: 0, deltaY: 0, ctrlKey: false, metaKey: false, ...over });
@@ -278,5 +278,42 @@ describe('revealView', () => {
     const view = { scale: 0.3, x: 200, y: 150 };
 
     expect(revealView(view, screen, { x: 0, y: 0, width: 400, height: 300 }, insets, WORKABLE_ZOOM)).toBe(view);
+  });
+});
+
+describe('pinchView', () => {
+  const view = { scale: 1, x: 0, y: 0 };
+
+  it('zooms by how much the fingers moved apart, around their middle', () => {
+    const next = pinchView(view, [{ x: 100, y: 100 }, { x: 200, y: 100 }], [{ x: 50, y: 100 }, { x: 250, y: 100 }]);
+
+    expect(next.scale).toBe(2);
+    expect({ x: (150 - next.x) / next.scale, y: (100 - next.y) / next.scale }).toEqual({ x: 150, y: 100 });
+  });
+
+  it('pans when both fingers move together', () => {
+    const next = pinchView(view, [{ x: 100, y: 100 }, { x: 200, y: 100 }], [{ x: 130, y: 90 }, { x: 230, y: 90 }]);
+
+    expect(next).toEqual({ scale: 1, x: 30, y: -10 });
+  });
+
+  it('keeps the world point under the middle of the fingers while both move', () => {
+    const start = { scale: 0.5, x: 40, y: 20 };
+    const from = [{ x: 100, y: 200 }, { x: 200, y: 200 }] as const;
+    const to = [{ x: 120, y: 260 }, { x: 320, y: 260 }] as const;
+    const world = { x: (150 - start.x) / start.scale, y: (200 - start.y) / start.scale };
+    const next = pinchView(start, from, to);
+
+    expect({ x: next.x + world.x * next.scale, y: next.y + world.y * next.scale }).toEqual({ x: 220, y: 260 });
+  });
+
+  it('stays within the zoom limits', () => {
+    const next = pinchView(view, [{ x: 100, y: 100 }, { x: 101, y: 100 }], [{ x: 0, y: 100 }, { x: 1000, y: 100 }]);
+
+    expect(next.scale).toBe(CANVAS_MAX_ZOOM);
+  });
+
+  it('leaves the view alone when the fingers start on one point', () => {
+    expect(pinchView(view, [{ x: 5, y: 5 }, { x: 5, y: 5 }], [{ x: 0, y: 0 }, { x: 90, y: 90 }])).toEqual(view);
   });
 });

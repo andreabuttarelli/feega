@@ -29,6 +29,7 @@
   import AgentFlash, { type CanvasFlash } from './AgentFlash.svelte';
   import type { DrawingPage } from './in-page';
   import { showsAny } from './place-cameras';
+  import { pinching } from './canvas-pinch';
   import { onDestroy, onMount, untrack } from 'svelte';
 
   type Snapshot = { url: string; capped: boolean; geometry?: Geometry };
@@ -844,6 +845,26 @@
     return { update, destroy };
   }
 
+  const fingers = pinching({ read: () => view, write: (next) => ((touched = true), (view = next)) });
+
+  const insideRoot = (e: Event) => e.target instanceof Node && root?.contains(e.target) === true;
+
+  function fingerDown(e: PointerEvent) {
+    if (still !== null || !insideRoot(e)) {
+      return;
+    }
+    fingers.down(e);
+    if (fingers.active()) {
+      onuser();
+      e.stopPropagation();
+    }
+  }
+
+  function fingerMove(e: PointerEvent) {
+    fingers.move(e);
+    fingers.active() && e.stopPropagation();
+  }
+
   function drag(start: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerId'>) {
     let last = { x: start.clientX, y: start.clientY };
     const move = (e: PointerEvent) => {
@@ -967,7 +988,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {onkeyup} {onmessage} onblur={() => (held = false)} onpointerdowncapture={hostHolds} ondragentercapture={hostHolds} onpointermovecapture={hostMoves} onpointerupcapture={hostLetsGo} onpointercancelcapture={hostLetsGo} ondropcapture={hostLetsGo} ondragendcapture={hostLetsGo} />
+<svelte:window {onkeydown} {onkeyup} {onmessage} onblur={() => (held = false)} onpointerdowncapture={(e) => (fingerDown(e), hostHolds())} onpointermovecapture={(e) => (fingerMove(e), hostMoves(e))} ondragentercapture={hostHolds} onpointerupcapture={(e) => (fingers.up(e), hostLetsGo())} onpointercancelcapture={(e) => (fingers.up(e), hostLetsGo())} ondropcapture={hostLetsGo} ondragendcapture={hostLetsGo} />
 
 <div
   class="canvas"
@@ -1030,6 +1051,7 @@
     position: absolute;
     inset: var(--canvas-top, var(--top-row)) 0 var(--canvas-bottom, 0) 0;
     z-index: 20;
+    touch-action: none;
     overflow: hidden;
     background-color: var(--canvas-bg, var(--ui-canvas-bg));
     background-image: radial-gradient(circle, var(--canvas-dot, color-mix(in srgb, var(--ui-text) 14%, transparent)) 1px, transparent 1px);
