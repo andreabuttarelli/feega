@@ -4,6 +4,7 @@ import { readVerdictInput, setVerdict, VerdictOutcome } from '$lib/server/cloud/
 import { namesOf, roleIn, sessionById } from '$lib/server/cloud/sessions';
 import { isSid } from '$lib/server/cloud/sid';
 import { snapshotKeyFor } from '$lib/server/cloud/snapshot-key';
+import { successorOf } from '$lib/server/cloud/successor';
 import { guestMintAllowed } from '$lib/server/cloud/guest-rate';
 import { LINK_GONE_MESSAGE } from '$lib/cloud/links';
 import { relayKey, relaySecret, relayTickets } from '$lib/server/cloud/relay-key';
@@ -107,6 +108,11 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
   if (outcome.kind === VisitKind.Enter) {
     markEntered(cookies, params.id, nowMs);
     throw redirect(SEE_OTHER, outcome.url);
+  }
+
+  const successor = await successorOf(visitorDb(), params.id, new Date(nowMs));
+  if (successor) {
+    throw redirect(SEE_OTHER, `/s/${successor}`);
   }
 
   return endedPage(params.id, outcome.ended);

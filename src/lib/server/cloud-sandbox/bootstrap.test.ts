@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { ADAPTER_DIR, BROWSERS_DIR, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
+import { ADAPTER_DIR, BROWSERS_DIR, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -206,6 +206,50 @@ describe('the app folder', () => {
     const run = (script: string) => execFileSync('bash', ['-c', `${inTmp(script, dir).split('\n').filter((l) => l.includes('FEEGA_APP') || l.includes('feega-app')).join('\n')}\necho "[$FEEGA_APP]"`]).toString().trim();
 
     expect(run(hostScript())).toBe('[apps/docs]');
+  });
+
+  describe('named after the project when the repository holds several apps', () => {
+    const appIn = (script: string, make: (dir: string) => void) => {
+      const dir = mkdtempSync(join(tmpdir(), 'app-hint-'));
+      make(dir);
+      const lines = inTmp(script, dir).split('\n').filter((l) => l.includes('FEEGA_APP') || l.includes('feega-app'));
+
+      return execFileSync('bash', ['-c', `cd ${dir}\n${lines.join('\n')}\necho "[$FEEGA_APP]"`]).toString().trim();
+    };
+    const folder = (name: string) => (dir: string) => {
+      mkdirSync(join(dir, name), { recursive: true });
+      writeFileSync(join(dir, name, 'package.json'), '{}');
+    };
+
+    it('starts the folder that carries the project name, without being asked', () => {
+      expect(appIn(hostScript(null, 'landing'), folder('landing'))).toBe('[landing]');
+    });
+
+    it('leaves the host to its own choice when no such folder holds an app', () => {
+      expect(appIn(hostScript(null, 'landing'), () => undefined)).toBe('[]');
+    });
+
+    it('keeps the remembered app over the name', () => {
+      const made = (dir: string) => (folder('landing')(dir), writeFileSync(join(dir, '.feega-app'), 'apps/docs\n'));
+
+      expect(appIn(hostScript(null, 'landing'), made)).toBe('[apps/docs]');
+    });
+
+    it('keeps an app that was chosen over the name', () => {
+      expect(hostScript('apps/web', 'landing')).not.toContain('landing/package.json');
+    });
+
+    it('reaches the host from the bootstrap and from a restart', () => {
+      expect(bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.5.9', appHint: 'landing' })).toContain('landing/package.json');
+      expect(hostRestart(null, 'landing')).toContain('landing/package.json');
+    });
+
+    it('is the project name as a plain folder, or nothing', () => {
+      expect(appHintOf('Landing')).toBe('landing');
+      expect(appHintOf('My Shop')).toBe('my-shop');
+      expect(appHintOf('a; ls')).toBeNull();
+      expect(appHintOf('')).toBeNull();
+    });
   });
 
   it('can be the repository root itself, which forgets the remembered app and names none', () => {
