@@ -167,6 +167,7 @@
   import PhoneSheet from './PhoneSheet.svelte';
   import PhoneTop from './PhoneTop.svelte';
   import PhoneNav from './PhoneNav.svelte';
+  import { Life } from './glance';
   import PhoneFrame from './PhoneFrame.svelte';
   import PhoneProject from './PhoneProject.svelte';
   import CloseButton from './CloseButton.svelte';
@@ -6011,7 +6012,7 @@ import { canvasSurface } from './canvas-surface';
   <PhoneTop name={pageNameOf(shownRoute)} line={phoneSaved} {mode} onleave={leave} onname={() => PHONE_TAB[NavTab.Pages]()} onmode={setMode}>
     {#snippet share()}{@render shareBlock(ShareLook.Round)}{/snippet}
   </PhoneTop>
-  <PhoneNav on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages} onpick={(tab) => PHONE_TAB[tab]()} />
+  <PhoneNav life={sheetOn !== null || wins.visible.length > 0 ? Life.Still : Life.Alive} on={sheetOn === SheetKind.Project ? projectTab : sheetOn === SheetKind.More ? NavTab.More : boardUp ? NavTab.Boards : active === SwitchMode.Flows ? NavTab.Flows : NavTab.Pages} onpick={(tab) => PHONE_TAB[tab]()} />
 {/if}
 
 <AgentImportAsk aside={barPx} lift={loneMore ? 0 : STRIP_CLEARANCE_PX} found={agentImport.found} asked={agentImport.asked} blocked={fromRequest || welcome.phase !== WelcomePhase.Closed || followable.length > 0 || reopened || boardUp || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />

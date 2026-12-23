@@ -1,3 +1,8 @@
+export enum Life {
+  Still = 'still',
+  Alive = 'alive'
+}
+
 export enum Look {
   Blink = 'blink',
   Up = 'up',
