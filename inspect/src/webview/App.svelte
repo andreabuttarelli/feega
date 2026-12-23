@@ -324,7 +324,7 @@ import { canvasSurface } from './canvas-surface';
   import { adoptViews, viewImage, views } from './board-view.svelte';
   import { boardContextOf } from './board-context';
   import { VIEWS as BOARD_VIEWS } from './board-kinds';
-  import { addToBoard, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
+  import { addToBoard, forgetView, boardOf, boardsAtNow, boardToast, boards, boardsChanged, connectBoards, heardBoards, linkNav, newBoard, openBoard, restoreBoardsAt, revealItem, saveExport, setFrameSize, watchResume } from './boards-state.svelte';
   import { parseBoardsAt } from './board-resume';
   import type { InnerActions } from './board-tree';
   import { exportScaleFit, insideFrameOf } from './board-inside';
@@ -3737,7 +3737,8 @@ import { canvasSurface } from './canvas-surface';
     toChat(() => undefined);
   }
 
-  const phonePages = $derived(pageItems(listedPages.filter((row) => row.route !== NOT_FOUND_PATH)));
+  const phoneSnap = (route: string) => (flowsCacheStamp, (sessionSnaps.get(`${route}::${Size.Phone}`) ?? sessionSnaps.get(`${route}::${Size.Desktop}`))?.url ?? null);
+  const phonePages = $derived(pageItems(listedPages.filter((row) => row.route !== NOT_FOUND_PATH), phoneSnap));
   const phoneBoards = $derived(boardItems(boards.list, boards.open));
   const phoneFlows = $derived(flowItems(flows.state.flows.map((entry) => entry.flow)));
   const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved }));
@@ -3748,13 +3749,26 @@ import { canvasSurface } from './canvas-surface';
     [NavTab.Flows]: (slug) => (pickSwitch(SwitchMode.Flows), (landing = { kind: FocusKind.Flow, slug }))
   };
 
+  const createPage = (route: string, item: string | null) =>
+    request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) });
+
+  async function phoneNew(tab: NavTab, name: string) {
+    if (tab === NavTab.Boards) {
+      const id = await newBoard();
+      id && phoneOpen(NavTab.Boards, id);
+      return;
+    }
+    await createPage(name, null);
+    sheets = [];
+  }
+
   function phoneOpen(tab: NavTab, id: string) {
     PHONE_OPEN[tab as NavTab.Pages](id);
     sheets = [];
   }
 
   const PHONE_TAB: Record<NavTab, () => void> = {
-    [NavTab.Pages]: () => ((projectTab = NavTab.Pages), sheetsOpen(SheetKind.Project)),
+    [NavTab.Pages]: () => ((projectTab = NavTab.Pages), askFlowsCache(), sheetsOpen(SheetKind.Project)),
     [NavTab.Boards]: () => ((projectTab = NavTab.Boards), sheetsOpen(SheetKind.Project)),
     [NavTab.Flows]: () => ((projectTab = NavTab.Flows), sheetsOpen(SheetKind.Project)),
     [NavTab.Feego]: () => ((sheets = []), openAgents()),
@@ -5623,7 +5637,7 @@ import { canvasSurface } from './canvas-surface';
     <PagesAndLayers share={pagesShare} onshare={(next) => (pagesShare = next)}>
       {#snippet pages()}
       <ProjectMenu workspace={workspaceView} onpick={(app) => ((url = ''), toHost({ kind: ToHost.PickApp, app, route }))} />
-      <PagesList onimport={openFigma} onwarm={(route) => (warmRoute = route)} pagesNav={nav.pages} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={(route, item) => request({ kind: ToHost.NewPage, route, item }, [ToView.PageCreated, ToView.Edited], { done: (reply) => reply.kind === ToView.PageCreated || (reply.kind === ToView.Edited && !reply.ok), failure: (reply) => (reply.kind === ToView.Edited && !reply.ok ? (reply.reason ?? 'Page not created') : null) })} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
+      <PagesList onimport={openFigma} onwarm={(route) => (warmRoute = route)} pagesNav={nav.pages} rows={listedPages} items={libraryItems} open={pageFolders} onfolders={(open) => ((pageFolders = open), savePrefs())} onopen={openPage} onlibrary={() => toHost({ kind: ToHost.LibraryList })} onweb={() => (addingWeb = true)} oncreate={createPage} problems={siteChecks.problems(listedPages)} onissue={(page) => openIssue(page, page.issues[0])} />
       <AddWebPage bind:editing={addingWeb} added={flowsView.externals} offers={externalOffers} oncheck={() => toHost({ kind: ToHost.ExternalOffersList })} onadd={addExternal} onremove={removeExternal} onopen={openExternal} />
       {/snippet}
       {#snippet layersTree()}
@@ -5657,7 +5671,7 @@ import { canvasSurface } from './canvas-surface';
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
     {#if phone && sheetOn === SheetKind.Project}
       <PhoneFrame title="your project" label="Your project" testid="phone-project" full onclose={sheetsClose}>
-        <PhoneProject tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} />
+        <PhoneProject tab={projectTab} pages={phonePages} boards={phoneBoards} flows={phoneFlows} ontab={(tab) => (projectTab = tab)} onopen={phoneOpen} onnew={phoneNew} />
       </PhoneFrame>
     {/if}
     {#if phone && sheetOn === SheetKind.More}

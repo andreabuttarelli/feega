@@ -123,7 +123,7 @@
     padding: 0;
     border: 0;
     border-radius: var(--ui-radius-full);
-    background: none;
+    background: var(--ui-input);
     color: var(--ui-text-2);
   }
 
