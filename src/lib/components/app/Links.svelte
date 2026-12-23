@@ -1,6 +1,6 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
-  import { LINK_KIND_EXPLAINER, LINK_KIND_NAME, LinkKind } from '$lib/cloud/link-kind';
+  import { LINK_KIND_EXPLAINER, LINK_KIND_NAME } from '$lib/cloud/link-kind';
   import { isOpenable, isRunning, LinkAccess, LinkFilter, LinkRelation, LinkStatus, matches, sharePathOf, type Link } from '$lib/cloud/links';
 
   const COPIED_MS = 1500;
@@ -47,8 +47,6 @@
     </header>
   {/if}
 
-  <p class="kinds" data-testid="link-kinds"><strong>{LINK_KIND_NAME[LinkKind.Live]}</strong> {LINK_KIND_EXPLAINER[LinkKind.Live]}<br /><strong>{LINK_KIND_NAME[LinkKind.Cloud]}</strong> {LINK_KIND_EXPLAINER[LinkKind.Cloud]}</p>
-
   {#if !links.length}
     <p class="empty" data-testid="links-empty">{$_('app.links.empty')}</p>
   {:else}
@@ -79,13 +77,6 @@
 </section>
 
 <style>
-  .kinds {
-    margin: 0 0 var(--sx-s5);
-    font-size: 14px;
-    line-height: 1.6;
-    color: var(--sx-ink-2);
-  }
-
   .kind {
     margin-left: var(--sx-s2);
     padding: 3px 9px;
@@ -226,7 +217,17 @@
       padding: 16px 18px;
     }
 
+    .info {
+      flex-basis: 100%;
+    }
+
+    .status {
+      min-width: 0;
+    }
+
     .actions {
+      flex: 1;
+      flex-wrap: wrap;
       min-width: 0;
     }
   }

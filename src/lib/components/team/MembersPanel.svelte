@@ -2,7 +2,9 @@
   import { _ } from 'svelte-i18n';
   import { enhance } from '$app/forms';
   import { Panel } from '$lib/components/ui/panel';
+  import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
   import { Button } from '$lib/components/ui/button';
+  import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import Face from '$lib/components/app/Face.svelte';
   import { OrgRoleName, type OrgRole } from '$lib/org-roles';
   import type { TeamPageData } from '$lib/server/team/page';
@@ -39,42 +41,42 @@
         <div class="who">
           <span class="name">{member.name?.trim() || member.email}{#if isSelf(member.userId)}{' '}<em>{$_('app.team.members.you')}</em>{/if}</span>
           {#if member.name?.trim()}<span class="email">{member.email}</span>{/if}
-        </div>
-
-        {#if editable(member)}
-          <form method="POST" action="?/setRole" use:enhance={submitting} class="role">
-            <input type="hidden" name="userId" value={member.userId} />
-            <select name="role" value={member.role} aria-label={$_('app.team.members.changeRole')} disabled={pending} onchange={(e) => e.currentTarget.form?.requestSubmit()}>
-              {#each data.assignable as role (role)}<option value={role}>{roleLabel(role)}</option>{/each}
-            </select>
-          </form>
-        {:else}
-          <span class="role label">{roleLabel(member.role)}</span>
-        {/if}
-
-        <div class="row-actions">
-          {#if transferable(member)}
-            {#if confirming === keyOf(Confirm.Transfer, member.userId)}
-              <form method="POST" action="?/transfer" use:enhance={submitting}>
-                <input type="hidden" name="userId" value={member.userId} />
-                <Button type="submit" variant="danger" size="sm" disabled={pending}>{$_('app.team.members.confirmTransfer')}</Button>
-              </form>
-              <Button variant="ghost" size="sm" onclick={() => (confirming = null)}>{$_('app.team.members.cancel')}</Button>
-            {:else}
-              <Button variant="ghost" size="sm" onclick={() => (confirming = keyOf(Confirm.Transfer, member.userId))}>{$_('app.team.members.transfer')}</Button>
-            {/if}
-          {/if}
-
           {#if editable(member)}
-            {#if confirming === keyOf(Confirm.Remove, member.userId)}
-              <form method="POST" action="?/remove" use:enhance={submitting}>
-                <input type="hidden" name="userId" value={member.userId} />
-                <Button type="submit" variant="danger" size="sm" disabled={pending}>{$_('app.team.members.confirmRemove')}</Button>
-              </form>
-              <Button variant="ghost" size="sm" onclick={() => (confirming = null)}>{$_('app.team.members.cancel')}</Button>
-            {:else}
-              <Button variant="ghost" size="sm" onclick={() => (confirming = keyOf(Confirm.Remove, member.userId))}>{$_('app.team.members.remove')}</Button>
-            {/if}
+            <form method="POST" action="?/setRole" use:enhance={submitting} class="role">
+              <input type="hidden" name="userId" value={member.userId} />
+              <select name="role" value={member.role} aria-label={$_('app.team.members.changeRole')} disabled={pending} onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+                {#each data.assignable as role (role)}<option value={role}>{roleLabel(role)}</option>{/each}
+              </select>
+            </form>
+          {:else}
+            <span class="role label">{roleLabel(member.role)}</span>
+          {/if}
+        </div>
+        <div class="row-actions">
+          {#if confirming === keyOf(Confirm.Transfer, member.userId)}
+            <form method="POST" action="?/transfer" use:enhance={submitting}>
+              <input type="hidden" name="userId" value={member.userId} />
+              <Button type="submit" variant="danger" size="sm" disabled={pending}>{$_('app.team.members.confirmTransfer')}</Button>
+            </form>
+            <Button variant="ghost" size="sm" onclick={() => (confirming = null)}>{$_('app.team.members.cancel')}</Button>
+          {:else if confirming === keyOf(Confirm.Remove, member.userId)}
+            <form method="POST" action="?/remove" use:enhance={submitting}>
+              <input type="hidden" name="userId" value={member.userId} />
+              <Button type="submit" variant="danger" size="sm" disabled={pending}>{$_('app.team.members.confirmRemove')}</Button>
+            </form>
+            <Button variant="ghost" size="sm" onclick={() => (confirming = null)}>{$_('app.team.members.cancel')}</Button>
+          {:else if transferable(member) || editable(member)}
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger class="more" aria-label={$_('app.projects.more')} data-testid="member-more"><EllipsisIcon size={16} /></DropdownMenu.Trigger>
+              <DropdownMenu.Content align="end" class="fd-menu">
+                {#if transferable(member)}
+                  <DropdownMenu.Item onSelect={() => (confirming = keyOf(Confirm.Transfer, member.userId))}>{$_('app.team.members.transfer')}</DropdownMenu.Item>
+                {/if}
+                {#if editable(member)}
+                  <DropdownMenu.Item onSelect={() => (confirming = keyOf(Confirm.Remove, member.userId))}>{$_('app.team.members.remove')}</DropdownMenu.Item>
+                {/if}
+              </DropdownMenu.Content>
+            </DropdownMenu.Root>
           {/if}
         </div>
       </li>
@@ -105,8 +107,8 @@
 
   li {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
     gap: var(--ui-space-3);
     padding: var(--ui-space-3) 0;
   }
@@ -151,7 +153,7 @@
   }
 
   .role.label {
-    padding: 0 var(--ui-space-2);
+    padding: 0;
     font-size: var(--ui-text-sm, 13px);
     color: var(--ui-text-secondary);
   }
@@ -176,14 +178,24 @@
     color: var(--ui-text-tertiary);
   }
 
-  @media (max-width: 640px) {
-    li {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .row-actions {
-      grid-column: 1 / -1;
-      justify-content: flex-start;
-    }
+  .row-actions :global(.more) {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: var(--ui-text-secondary);
+    cursor: pointer;
   }
+
+  .row-actions :global(.more:hover) {
+    background: var(--sx-hover);
+  }
+
+  .role select {
+    margin-top: var(--ui-space-1);
+  }
+
 </style>
