@@ -293,10 +293,11 @@
 
   h1 {
     margin: 0;
+    font-family: inherit;
     font-weight: 500;
     font-size: 40px;
     line-height: 1;
-    letter-spacing: -0.06em;
+    letter-spacing: -0.045em;
     text-align: center;
   }
 
