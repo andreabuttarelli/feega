@@ -308,9 +308,6 @@ async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise
   if (row.state !== SandboxState.Stopped || !sameKind || !KEEPS_DISK[row.provider] || !row.baseSha || !input.sha) {
     return false;
   }
-  if (row.baseSha !== input.sha && carryOnEnabled(deps.env)) {
-    return false;
-  }
 
   return (await deps.provider.view(row.providerName).catch(() => null))?.state === RunState.Stopped;
 }

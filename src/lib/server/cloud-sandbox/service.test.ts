@@ -1238,15 +1238,6 @@ describe('reopening a stopped machine that kept its disk', () => {
 
       expect(scripts(provider.calls).find((script) => script.includes('nohup node'))).not.toContain('npm install');
     });
-
-    it('rebuilds instead when a computer carried work that the disk does not have', async () => {
-      const { deps, provider } = await stopped(ProviderKind.Agent37);
-      deps.env = { ...deps.env, CARRY_ON: '1' };
-
-      await openSandbox(deps, input({ sha: MOVED }));
-
-      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
-    });
   });
 
   describe('with a host package that is a tarball of the template image', () => {
