@@ -37,6 +37,8 @@ export type PageMade = { name: string; route: string };
 
 export type BoardMade = { name: string; id: string };
 
+export type OpenTarget = { route?: string; board?: string };
+
 export type ScreenShot = { size: string; width: number; html: string; css: string };
 
 export type ScreenRow = { id: string; name: string; sizes: string[]; mode: ScreenMode; route: string; saved: string; clash: boolean; previews: ScreenShot[]; warnings: string[] };
