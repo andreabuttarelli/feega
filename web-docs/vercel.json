@@ -42,7 +42,12 @@
       "permanent": true
     },
     {
-      "source": "/getting-started/:path((?!what-is-feega|install|quick-start|desktop|library|new-project|move-from-lovable|migrate-from-figma-sites|first-opening).*)",
+      "source": "/getting-started/migrate-from-figma-sites",
+      "destination": "/tokens/import-from-figma/",
+      "permanent": true
+    },
+    {
+      "source": "/getting-started/:path((?!what-is-feega|install|quick-start|desktop|library|new-project|move-from-lovable|first-opening).*)",
       "destination": "/getting-started/what-is-feega/",
       "permanent": true
     },
