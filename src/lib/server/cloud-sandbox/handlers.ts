@@ -18,6 +18,9 @@ import { savedViewOf } from '$lib/cloud/client/saved-view';
 import { Pull, saveRow } from './save-row';
 import { SaveOutcome } from './save-out';
 import { chosenAppOf } from './bootstrap';
+import { settle } from './settled';
+import { Access, type AccessPort } from './write-access';
+import { checkWrite, markAsked, NO_WRITE, NO_WRITE_ASKED } from './write-check';
 import { StopCause, StopResult, Switched, activity, openSandbox, statusOf, stopSandbox, switchApp, unsavedOf, type Deps, type Opened } from './service';
 import { SandboxState } from './states';
 
@@ -28,6 +31,10 @@ const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null>
 };
 
 type Call = Pick<CloudCall, 'userId' | 'hub'> & { sessionToken?: string };
+
+type Installations = { writeInstallations?: AccessPort['installations']; installationRepos?: AccessPort['repos'] };
+
+const portOf = (hub: Installations | null): AccessPort | null => (hub?.writeInstallations && hub.installationRepos ? { installations: hub.writeInstallations, repos: hub.installationRepos } : null);
 
 type Known = { canEdit: boolean; deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null; branch: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
 
@@ -103,6 +110,9 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
     await grantProTry(supabase, project.orgId, deps.nowMs());
   }
   const facts = await githubFactsOf(call.hub, project.repo, project.branch);
+  if (deps.saved) {
+    await checkWrite({ port: portOf(call.hub as Installations | null), repo: project.repo, store: deps.saved, project, baseSha: facts?.sha ?? null, nowMs: deps.nowMs() });
+  }
   const saved = (await deps.saved?.get(project.id)) ?? null;
   const opened = await openSandbox(deps, {
     userId,
@@ -136,6 +146,33 @@ export async function appHandler(call: Call, body: Record<string, unknown>): Pro
   return switched === Switched.Restarted ? json({ outcome: switched }) : reject('not_running', Http.Conflict);
 }
 
+async function recheckAccess(call: Call, { deps, project }: Known): Promise<void> {
+  const row = await deps.saved?.get(project.id);
+  if (!deps.saved || !project.repo || (row?.lastError !== NO_WRITE && row?.lastError !== NO_WRITE_ASKED)) {
+    return;
+  }
+
+  const access = await checkWrite({ port: portOf(call.hub as Installations | null), repo: project.repo, store: deps.saved, project, baseSha: row.baseSha, nowMs: deps.nowMs() });
+  const sandbox = await deps.store.byProject(project.id);
+  if (access === Access.Allowed && sandbox?.state === SandboxState.Running && deps.github) {
+    await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github, nowMs: deps.nowMs }, sandbox.id);
+  }
+}
+
+export async function askedHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
+  const found = await known(call, body, OrgAction.Edit);
+  if (found instanceof Response) {
+    return found;
+  }
+
+  const { deps, project } = found;
+  if (deps.saved) {
+    await markAsked(deps.saved, project, null, deps.nowMs());
+  }
+
+  return json({ ok: true });
+}
+
 export async function statusHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
   const found = await known(call, body, OrgAction.View);
 
@@ -143,6 +180,7 @@ export async function statusHandler(call: Call, body: Record<string, unknown>): 
     return found;
   }
 
+  await recheckAccess(call, found);
   const status = await statusOf(found.deps, { projectId: found.project.id });
 
   return json({ ...status, bar: savedViewOf(status.saved, { nowMs: found.deps.nowMs(), member: found.canEdit }) });
