@@ -876,11 +876,7 @@ import { canvasSurface } from './canvas-surface';
     siteChecks.quiet = firstTurn || working > 0;
     if (wasWorking && working === 0) {
       firstTurn = false;
-      untrack(() => {
-        flowsCanvas?.refreshAll();
-        const def = chatDef();
-        ai.chat && def && wins.openChat(def, ai.chat);
-      });
+      untrack(() => flowsCanvas?.refreshAll());
     }
     wasWorking = working > 0;
   });

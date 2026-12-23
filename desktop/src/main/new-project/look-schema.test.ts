@@ -118,4 +118,13 @@ describe('lookFrom', () => {
     expect(result.ok && result.look.dash?.rows[0]).toEqual(['#1042', 'Lena', '38 euro']);
     expect(read({ table: { ...table, rows: [['#1042', 'Lena']] } }).ok).toBe(false);
   });
+
+  it('cuts a lede that runs long at a word instead of dropping the look', () => {
+    const lede = 'Small classes in a quiet studio, seven days a week. See the times, pick a mat and book in under a minute, then arrive early and unroll it.';
+    const result = read({ lede });
+
+    expect(result.ok && result.look.lede.length).toBeLessThanOrEqual(120);
+    expect(result.ok && lede.startsWith(result.look.lede)).toBe(true);
+    expect(result.ok && result.look.lede.endsWith(' ')).toBe(false);
+  });
 });

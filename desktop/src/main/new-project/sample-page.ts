@@ -128,7 +128,7 @@ export const pageCss = (look: Look, tone: Tone): string => {
 .pg *, .pg *::before, .pg *::after { box-sizing: inherit; }
 ${gaps.join('\n')}
 ${sizes.join('\n')}
-.pg-headline { font-family: var(--font-display); font-size: var(--h); line-height: 1.05; margin: 0; }
+.pg-headline { overflow-wrap: anywhere; font-family: var(--font-display); font-size: var(--h); line-height: 1.05; margin: 0; }
 .pg-sec { font-size: 14px; font-weight: 500; margin: 0 0 var(--gap); color: ${var_(muted)}; }
 .pg-line { margin: 0; font-size: 14px; color: ${var_(muted)}; }
 .pg-brand { font-family: var(--font-display); font-weight: 600; }
@@ -174,7 +174,7 @@ ${bars.join('\n')}
 .c-third .pg-side { display: none; }
 .c-second.pg-page .pg-hero, .c-second.pg-shop .pg-hero { align-items: center; text-align: center; }
 .c-second.pg-page .pg-lede { margin-inline: auto; }
-.c-third.pg-page, .c-third.pg-shop { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: 'nav nav' 'hero list'; align-items: start; }
+.c-third.pg-page, .c-third.pg-shop { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'nav nav' 'hero list'; align-items: start; }
 .c-third.pg-page .pg-nav, .c-third.pg-shop .pg-nav { grid-area: nav; }
 .c-third.pg-page .pg-hero, .c-third.pg-shop .pg-hero { grid-area: hero; }
 .c-third.pg-page .pg-section, .c-third.pg-shop .pg-section { grid-area: list; }
