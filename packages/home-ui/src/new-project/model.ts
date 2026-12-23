@@ -67,11 +67,28 @@ export const FREE_SLOTS = SLOTS.filter((slot) => slot !== CLEAN_SLOT);
 
 export type AgentCard = { role: string; doing: string; step: number; steps: number };
 
-export type MakerEvent = { kind: 'working'; slot: number; agent: AgentCard } | { kind: 'ready'; slot: number; look: Look };
+export enum RequestKind {
+  Site = 'site',
+  Dashboard = 'dashboard',
+  App = 'app',
+  Shop = 'shop',
+  Blog = 'blog'
+}
+
+export type LookRequest = { text: string; kind: RequestKind };
+
+export enum FailReason {
+  Timeout = 'timeout',
+  Unreadable = 'unreadable',
+  AgentGone = 'agent-gone',
+  Cancelled = 'cancelled'
+}
+
+export type MakerEvent = { kind: 'working'; slot: number; agent: AgentCard } | { kind: 'ready'; slot: number; look: Look } | { kind: 'failed'; slot: number; reason: FailReason };
 
 export type LookMaker = {
-  make: (request: string, round: number, slots: number[], onEvent: (event: MakerEvent) => void) => Promise<void>;
-  change: (look: Look, words: string, slot: number, onEvent: (event: MakerEvent) => void) => Promise<void>;
+  make: (request: LookRequest, round: number, slots: number[], onEvent: (event: MakerEvent) => void, signal: AbortSignal) => Promise<void>;
+  change: (look: Look, words: string, slot: number, onEvent: (event: MakerEvent) => void, signal: AbortSignal) => Promise<void>;
 };
 
 export type DesignImporter = {
@@ -85,15 +102,32 @@ export type Agents = { installed: () => Promise<DetectedAgent[]> };
 export type BuildLine = { text: string; detail: string; step: number; steps: number };
 
 export enum Framework {
-  Next = 'next',
   ReactVite = 'react-vite',
-  Astro = 'astro'
+  Next = 'next',
+  SvelteKit = 'sveltekit',
+  Vue = 'vue',
+  Astro = 'astro',
+  Nuxt = 'nuxt'
 }
 
-export type Options = { framework: Framework; folder: string; name: string };
+export const AUTOMATIC = 'automatic';
 
-export type BuildPlan = { request: string; look: Look; options: Options; source: Source };
+export type FrameworkChoice = Framework | typeof AUTOMATIC;
+
+export type Options = { framework: FrameworkChoice; folder: string; name: string };
+
+export type BuildPlan = { request: LookRequest; look: Look; framework: Framework; folder: string; name: string; source: Source };
+
+export enum BuildFailure {
+  FolderExists = 'folder-exists',
+  ScaffoldFailed = 'scaffold-failed',
+  AgentGone = 'agent-gone',
+  Timeout = 'timeout',
+  Cancelled = 'cancelled'
+}
+
+export type BuildResult = { ok: true; path: string } | { ok: false; reason: BuildFailure };
 
 export type Builder = {
-  build: (plan: BuildPlan, onLine: (line: BuildLine) => void) => Promise<void>;
+  build: (plan: BuildPlan, onLine: (line: BuildLine) => void, signal: AbortSignal) => Promise<BuildResult>;
 };

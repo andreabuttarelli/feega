@@ -5,6 +5,7 @@ import { buildView } from './build-view';
 import { defaultsFor, followRequest } from './defaults';
 import { Moment, Wait, chosenLook, reduce, start, type Action, type State } from './machine';
 import { looksView, type LooksView } from './looks-view';
+import { requestKindOf, resolveFramework } from './kinds';
 import { FREE_SLOTS, SLOTS, Source, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
 
 export type FlowDeps = {
@@ -30,6 +31,14 @@ export function createFlow(deps: FlowDeps): Flow {
   let link = '';
   let root: HTMLElement | null = null;
   let run = 0;
+  let controller = new AbortController();
+
+  const fresh = () => {
+    controller.abort();
+    controller = new AbortController();
+
+    return controller.signal;
+  };
 
   const paint = () => {
     if (!root?.isConnected && root) {
@@ -53,7 +62,7 @@ export function createFlow(deps: FlowDeps): Flow {
 
   const makeLooks = async (slots: number[]) => {
     run += 1;
-    await deps.maker.make(state.request, state.round, slots, onMaker(run));
+    await deps.maker.make({ text: state.request, kind: requestKindOf(state.request) }, state.round, slots, onMaker(run), fresh());
   };
 
   const readImport = async () => {
@@ -81,8 +90,12 @@ export function createFlow(deps: FlowDeps): Flow {
       return;
     }
     apply({ kind: 'choose' });
-    await deps.builder.build({ request: state.request, look, options: state.options, source: state.source }, (line) => apply({ kind: 'line', line }));
-    apply({ kind: 'finished' });
+    const { options } = state;
+    const plan = { request: { text: state.request, kind: requestKindOf(state.request) }, look, framework: resolveFramework(state.request, options.framework), folder: options.folder, name: options.name, source: state.source };
+    const result = await deps.builder.build(plan, (line) => apply({ kind: 'line', line }), fresh());
+    if (result.ok) {
+      apply({ kind: 'finished' });
+    }
   };
 
   const type = (request: string) => {
@@ -126,6 +139,7 @@ export function createFlow(deps: FlowDeps): Flow {
     choose: () => void choose(),
     back: () => {
       run += 1;
+      fresh();
       apply({ kind: 'back' });
     },
     openChange: (slot: number | null) => {
@@ -147,7 +161,7 @@ export function createFlow(deps: FlowDeps): Flow {
         return;
       }
       looks = { ...looks, changing: null };
-      void deps.maker.change(column.look, words, slot, onMaker(run));
+      void deps.maker.change(column.look, words, slot, onMaker(run), controller.signal);
     }
   };
 
