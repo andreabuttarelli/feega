@@ -43,7 +43,9 @@ export type AllMade = Partial<Record<StepId, Made[]>>;
 
 export type Missing = Partial<Record<StepId, number>>;
 
-export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: AllMade; askOrigin: boolean; error?: string };
+export type AiNote = { line: string; buyUrl: string | null };
+
+export type Welcome = { phase: Phase; scanned: boolean; goals: Goal[]; steps: Step[]; wish: string; facts: Facts | null; missing: Missing; apps: AppClue[]; components: Component[]; dataFiles: string[]; made: AllMade; askOrigin: boolean; note?: AiNote; error?: string };
 
 export const FRESH: Welcome = { phase: Phase.New, scanned: false, goals: [], steps: [], wish: '', facts: null, missing: {}, apps: [], components: [], dataFiles: [], made: {}, askOrigin: false };
 

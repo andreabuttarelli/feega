@@ -3,6 +3,7 @@ import { canEdit, isGuest } from '../../../../packages/share-protocol/src/visito
 import { CLIENT_ROLE, viewAllowed } from '../content/content-role';
 import { Audience } from '../data/data-model';
 import { AccountState, ToView, VisitorKind } from '../../messages';
+import { ownerMayHear, Place, Standing, standingOf } from './standing';
 
 type View = { kind?: string; [key: string]: unknown };
 
@@ -262,9 +263,14 @@ const treated = (treatment: Treatment, text: string, message: View, origin: stri
   return visible ? { text } : hidden();
 };
 
-export function viewForVisitor(text: string, origin: string, visitor: VisitorInfo, webUrl: string, host?: string): Filtered {
+const meantForOthers = (message: View, visitor: VisitorInfo): boolean => typeof message.for === 'string' && message.for !== visitor.userId;
+
+export function viewForVisitor(text: string, origin: string, visitor: VisitorInfo, webUrl: string, host?: string, standing: Standing = standingOf(visitor, Place.Computer)): Filtered {
   try {
     const message = JSON.parse(text) as View;
+    if (standing === Standing.Owner && ownerMayHear(message?.kind)) {
+      return meantForOthers(message, visitor) ? hidden() : { text };
+    }
     if (visitor.role === CLIENT_ROLE && !viewAllowed(message?.kind)) {
       return hidden();
     }

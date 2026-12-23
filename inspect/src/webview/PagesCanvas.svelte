@@ -297,6 +297,7 @@
   }
 
 
+  const FIRST_REQUEST_MARKER = '.feega/first-request.json';
   const LIVE_RETAKE_MS = 1500;
   const INVALIDATE_DEBOUNCE_MS = 400;
   const retakeTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -376,6 +377,7 @@
       scheduleInvalidate(pictures);
       pictures.forEach(retakeLive);
       rerun(keys.filter((key) => layout.frames.some((f) => f.key === key && f.variant && cards.isCard(f))));
+      changed.files.includes(FIRST_REQUEST_MARKER) && refreshAll();
     }
   });
 
@@ -472,6 +474,15 @@
   const FOCUS_REACH = 2200;
 
   let pointer = $state<{ x: number; y: number } | null>(null);
+
+  const REFRESH_SETTLE_MS = 2000;
+
+  export function refreshAll() {
+    const keys = layout.frames.map((f) => f.key);
+    scheduleInvalidate(keys);
+    keys.forEach(retakeLive);
+    setTimeout(() => rerun(keys), REFRESH_SETTLE_MS);
+  }
 
   export function locate(selector: string) {
     return shell?.locate(selector) ?? Promise.resolve(null);

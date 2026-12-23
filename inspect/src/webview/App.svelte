@@ -867,6 +867,23 @@ import { canvasSurface } from './canvas-surface';
   let ledger: Ledger = { day: '', runs: {}, keys: [] };
   let fixesHeld = $state(false);
   const working = $derived(ai.chats.filter((chat) => chat.running).length);
+  let wasWorking = false;
+
+  let firstTurn = $state(false);
+  let fromRequest = $state(false);
+
+  $effect(() => {
+    siteChecks.quiet = firstTurn || working > 0;
+    if (wasWorking && working === 0) {
+      firstTurn = false;
+      untrack(() => {
+        flowsCanvas?.refreshAll();
+        const def = chatDef();
+        ai.chat && def && wins.openChat(def, ai.chat);
+      });
+    }
+    wasWorking = working > 0;
+  });
   const localDay = () => new Date().toLocaleDateString('sv');
 
   function startFixes(source: ProjectReport | null, start: FixStart) {
@@ -1426,7 +1443,7 @@ import { canvasSurface } from './canvas-surface';
   const keptCopy = keepSame<CopyFinding[]>();
   const keptPalette = keepSame<Palette>();
   const copyList = $derived(keptCopy(copyFindings(formItems(outline, probed).filter((one) => (one.kind === FormKind.Short || one.kind === FormKind.Long) && !one.locked && one.patch === Patch.Text).map((one) => ({ at: one.at, tag: one.tag, text: one.source ?? one.value })))));
-  const detected = $derived([...checkProblems(hubIssues), ...copyProblems(copyList), ...driftProblems(DriftScope.Colour, drift, designResolved), ...driftProblems(DriftScope.Text, textDrift, designResolved), ...buttonProblems(buttons?.detached ?? []), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
+  const detected = $derived(siteChecks.quiet ? [] : [...checkProblems(hubIssues), ...copyProblems(copyList), ...driftProblems(DriftScope.Colour, drift, designResolved), ...driftProblems(DriftScope.Text, textDrift, designResolved), ...buttonProblems(buttons?.detached ?? []), ...personaProblems(personasShared.notes, shownRoute), ...designProblems([...designSource, ...(designBrowser?.route === shownRoute ? designBrowser.findings : [])], designResolved)]);
   const ignoredSplit = $derived(splitIgnored(detected, ignoredEntries));
   const allProblems = $derived(ignoredSplit.live);
   const ignoredProblemList = $derived([...ignoredSplit.ignored, ...driftIgnoredProblems(DriftScope.Colour, drift), ...driftIgnoredProblems(DriftScope.Text, textDrift)]);
@@ -1439,7 +1456,7 @@ import { canvasSurface } from './canvas-surface';
   const hubFacts = $derived({
     route: hubPage?.route ?? shownRoute,
     pages,
-    findings: findings.filter((one) => !DRIFT_CHECKS.has(one.check)).length,
+    findings: siteChecks.quiet ? 0 : findings.filter((one) => !DRIFT_CHECKS.has(one.check)).length,
     issues: { errors: allProblems.filter((one) => one.origin !== ProblemOrigin.Persona && one.severity === SiteSeverity.Error).length, total: allProblems.filter((one) => one.origin !== ProblemOrigin.Persona).length, checked: hubProblems?.checked ?? false },
     fields: fieldsOnPage((contentState?.fields ?? []).map((field) => ({ at: field.at, value: field.value })), hubPage?.file),
     changes
@@ -3436,7 +3453,7 @@ import { canvasSurface } from './canvas-surface';
     [ToView.TreeScoped]: treesHeard,
     [ToView.Alert]: (m) => void pageAlerts.show(m.alert),
     [ToView.AlertClear]: (m) => pageAlerts.clear(m.chat),
-    [ToView.ShowChat]: (m) => !hides(Part.Agent) && openAgents(),
+    [ToView.ShowChat]: (m) => ((firstTurn = true), (fromRequest = true), hides(Part.Agent) ? toHost({ kind: ToHost.ChatReady }) : (chatAsk = m.ask ?? '')),
     [ToView.AiChat]: aiHeard,
     [ToView.AiImagePicked]: aiHeard,
     [ToView.AiImageData]: aiHeard,
@@ -3578,6 +3595,30 @@ import { canvasSurface } from './canvas-surface';
     settingsSlug = null;
     wins.deliver(def, deliver);
   }
+
+  let chatAsk = $state<string | null>(null);
+  let followChat = $state(false);
+
+  $effect(() => {
+    const started = ai.chat;
+    if (followChat && started) {
+      followChat = false;
+      untrack(() => {
+        const def = chatDef();
+        def && wins.openChat(def, started);
+      });
+    }
+  });
+
+  $effect(() => {
+    if (chatAsk !== null && prefsHeard && roster.defs.length > 0) {
+      const ask = chatAsk;
+      chatAsk = null;
+      untrack(() => toChat((store) => ask && aiSaid(ask, null, store)));
+      followChat = true;
+      toHost({ kind: ToHost.ChatReady });
+    }
+  });
 
   function openAgents() {
     toChat(() => undefined);
@@ -5854,7 +5895,7 @@ import { canvasSurface } from './canvas-surface';
   {/if}
   {#if slug === QUICK_ASK_SLUG}
   <WelcomeCard {welcome} name={roster.defs.find((def) => def.slug === QUICK_ASK_SLUG)?.name ?? ''} facts={welcomeFacts} agent={setupAgent} signedIn={account.state === AccountState.SignedIn} working={welcome.phase === WelcomePhase.Working} onstart={startSetup} onlater={(ask) => toHost({ kind: ToHost.WelcomeLater, ask })} onfinish={() => toHost({ kind: ToHost.WelcomeFinish })} onclose={() => toHost({ kind: ToHost.WelcomeClose })} ontry={(goal, made) => PLACES[GOALS[goal].place](made)} asks={postAsks(staticRoutes)} onask={(text) => toChat((store) => aiDraft(text, store))} onconnect={(app) => (account.state === AccountState.SignedIn ? toHost({ kind: ToHost.ConnectApp, toolkit: app.toolkit }) : openConnectors())} onagent={() => (reopened = true)} onsignin={() => toHost({ kind: ToHost.SignIn })} onfigma={openFigma} arrived={figma?.step === FigmaStep.Applied ? (figma.applied?.kinds ?? null) : null} />
-  <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
+  <ProfileAsk view={welcome.phase === WelcomePhase.Closed && !reopened && !fromRequest ? profileView : null} edited={welcomed || changes.length > 0} {editing} pointerAt={canvasPointerAt} onanswer={(answer) => toHost({ kind: ToHost.ProfileAnswer, ...answer })} onskip={() => toHost({ kind: ToHost.ProfileSkip })} />
   {/if}
 {/snippet}
 <AreaBoundary><ChatWindows windows={wins} offer={chatOffer} {opening} greeting={welcome.phase === WelcomePhase.New} defs={roster.defs} chats={ai.chats} unread={agentFocus.unread} preview={pageUrlOf(route, url)} bind:area={winArea} bind:settingsSlug cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onsave={(next) => toHost({ kind: ToHost.AgentDefSave, agent: next })} onremove={removeAgentDef} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} /></AreaBoundary>
@@ -5903,7 +5944,7 @@ import { canvasSurface } from './canvas-surface';
   </nav>
 {/if}
 
-<AgentImportAsk aside={barPx} lift={loneMore ? 0 : STRIP_CLEARANCE_PX} found={agentImport.found} asked={agentImport.asked} blocked={welcome.phase !== WelcomePhase.Closed || followable.length > 0 || reopened || boardUp || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
+<AgentImportAsk aside={barPx} lift={loneMore ? 0 : STRIP_CLEARANCE_PX} found={agentImport.found} asked={agentImport.asked} blocked={fromRequest || welcome.phase !== WelcomePhase.Closed || followable.length > 0 || reopened || boardUp || !!treesState.compare || (!!profileView?.ask && changes.length > 0)} onadd={importAgents} onignore={ignoreAgents} onlater={() => toHost({ kind: ToHost.AgentImportAsked })} />
 {#if reopened}
   <OnboardingDialog start={OnboardingStep.Agents} {account} profile={profileView} invited={teamInvited} oninvite={(invite) => toHost({ kind: ToHost.TeamInvite, ...invite })} {support} {agents} local={ai.agents} {adapters} oncopy={copyText} onlink={(url) => external.link(url)} onaccount={(kind, provider) => toHost(kind === ToHost.SignIn ? { kind, provider } : { kind })} onsupport={external.support} onstep={heardStep} ondone={() => (reopened = false)} />
 {/if}

@@ -242,6 +242,7 @@ import { CAUTION, PRESETS, Policy, policyOf } from './ai/permission-policy';
 import { governanceReader, rulesFor } from './governance/config';
 import { storedSpend } from './governance/spend-store';
 import { openAcpAgent } from './ai/acp-session';
+import { FIRST_REQUEST_FILE, designPrefsFor, readFirstRequest, takeFirstRequest } from './first-request';
 import { briefFor } from './ai/skills/skill-index';
 import { skillInbox } from './ai/skills/skill-inbox';
 import { agentTools } from './ai/agent-tools';
@@ -309,6 +310,9 @@ import { inviteHost } from './invite/invite-host';
 import { handoffFacts } from './handoff-facts';
 import { homedir } from 'node:os';
 import { feegaHome } from './feega-home';
+import { personOnboardingStore } from './onboarding';
+import { aiNoteOf } from './cloud-ai-note';
+import { machineCredential } from './machine-credential';
 import { browserIcons } from './chrome-session/browser-icons';
 import { appDirsOf } from './chrome-session/browsers';
 import { runTool } from './chrome-session/keychain';
@@ -1671,7 +1675,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function agentFixes(agent: AcpId) {
     return agentHandedOff(agent, await gitChanges.fixPrompt());
   }
-  async function agentHandedOff(agent: AcpId, prompt: string | null) {
+  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string) {
     if (!prompt) {
       return;
     }
@@ -1679,7 +1683,28 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     aiStats?.started(agent);
     await ai.start(agent);
     aiStats?.sent();
-    await ai.send(prompt, null, []);
+    await ai.send(prompt, null, [], undefined, undefined, [], brief);
+  }
+
+  const startedFromRequest = readFirstRequest(root) !== null;
+  const newProjectPrefs = startedFromRequest ? designPrefsFor(platform.stored<Prefs>(Stored.Prefs) ?? undefined) : null;
+  newProjectPrefs && void platform.store(Stored.Prefs, newProjectPrefs);
+
+  function showFirstRequest() {
+    const first = readFirstRequest(root);
+    first && post({ kind: ToView.ShowChat, chat: '', ask: first.request });
+  }
+
+  async function firstRequestHandedOff() {
+    const first = takeFirstRequest(root);
+
+    if (!first) {
+      return;
+    }
+    await agentHandedOff(first.agent, first.request, first.prompt);
+    const chat = ai.activeId();
+    chat && ai.open(chat);
+    await live.reported([FIRST_REQUEST_FILE]);
   }
 
   const invite = inviteHost({
@@ -1867,9 +1892,24 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const FIRST_DRAW_MS = 600;
 
-  const welcome = welcomeHost({
-    onboarding: platform.onboarding,
-    store: { load: () => platform.stored<SavedWelcome>(Stored.Welcome), save: (saved) => platform.store(Stored.Welcome, saved) },
+  const welcomeShared = platform.projectChoice === ProjectChoice.Host;
+  const welcomes = new Map<string, ReturnType<typeof welcomeHost>>();
+  const welcomeOf = (userId?: string) => (welcomeShared && userId ? welcomes.get(userId) ?? welcomeMade(userId) : welcome);
+
+  function welcomeMade(userId: string) {
+    const kept: { saved?: SavedWelcome } = {};
+    const made = welcomeBuilt({ userId, onboarding: personOnboardingStore(root, userId), store: { load: () => kept.saved, save: (saved) => void (kept.saved = saved) } });
+    welcomes.set(userId, made);
+
+    return made;
+  }
+
+  const welcome = welcomeBuilt({ onboarding: platform.onboarding, store: { load: () => platform.stored<SavedWelcome>(Stored.Welcome), save: (saved) => platform.store(Stored.Welcome, saved) } });
+
+  function welcomeBuilt({ userId, onboarding, store }: { userId?: string; onboarding: typeof platform.onboarding; store: { load: () => SavedWelcome | undefined; save: (saved: SavedWelcome) => unknown } }) {
+    return welcomeHost({
+    onboarding,
+    store,
     inventory: () => inventoryOf(root),
     clues: () => projectClues(root, workspace),
     known: async () => knownOf({ root, figmaTokens: platform.stored<boolean>(Stored.FigmaTokens) }),
@@ -1877,14 +1917,16 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     components: async () => (await listComponents(root, async () => [])).map(({ name, file }) => ({ name, file })),
     talked: () => ai.talked(),
     drawn: () => new Promise((done) => setTimeout(done, FIRST_DRAW_MS)),
+    note: () => (welcomeShared ? aiNoteOf({ credential: machineCredential(process.env), credits: async () => (await platform.teams?.credits?.()) ?? null }) : Promise.resolve(null)),
     stop: () => ai.endRun(QUICK_ASK_SLUG),
     setup: (text) => ai.setup(QUICK_ASK_SLUG, text),
     exchange: async (typed, reply) => {
       const chat = ai.chatIdOf(QUICK_ASK_SLUG);
       chat ? ai.exchange(chat, typed, reply, { origin: MessageOrigin.User, setup: true }) : await ai.announce(QUICK_ASK_SLUG, reply);
     },
-    shown: (view) => (trackWelcome(view.phase), post({ kind: ToView.Welcome, welcome: view }), SETTING_UP.includes(view.phase) || proposalsHeard())
+    shown: (view) => (trackWelcome(view.phase), post({ kind: ToView.Welcome, welcome: view, ...(userId && { for: userId }) }), SETTING_UP.includes(view.phase) || proposalsHeard())
   });
+  }
 
   function trackWelcome(phase: WelcomePhase) {
     if (phase === welcomePhase) {
@@ -2788,7 +2830,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), void welcome.open(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.ChatReady]: () => void firstRequestHandedOff(),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -2880,11 +2923,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.TeamInvite]: (m) => profile.invite({ emails: m.emails, role: m.role }),
     [ToHost.WelcomeStart]: (m) => {
       m.ask.goals.forEach((choice) => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Chat, outcome: 'completed', choice }));
-      void welcome.start(m.ask);
+      void welcomeOf(author?.userId).start(m.ask);
     },
-    [ToHost.WelcomeLater]: (m) => void welcome.later(m.ask),
-    [ToHost.WelcomeFinish]: () => void welcome.finish(),
-    [ToHost.WelcomeClose]: () => void welcome.close(),
+    [ToHost.WelcomeLater]: (m) => void welcomeOf(author?.userId).later(m.ask),
+    [ToHost.WelcomeFinish]: () => void welcomeOf(author?.userId).finish(),
+    [ToHost.WelcomeClose]: () => void welcomeOf(author?.userId).close(),
     [ToHost.OnboardingStep]: (m) => (usage?.track(UsageKind.OnboardingStep, { step: m.step, outcome: 'viewed' }), m.step === OnboardingStep.Agents && void ai.prepare()),
     [ToHost.Support]: (m) => supportAct(m.item, m.opensIn),
     [ToHost.SkillHintDismiss]: dismissSkillHint,
@@ -3085,7 +3128,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ImportText]: (m) => void chatImport.text(m),
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
-    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), welcome.phase() === WelcomePhase.New ? ai.hold(m.agent, await roleOf(m.slug), m.request) : ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
+    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), welcomeOf(author?.userId).phase() === WelcomePhase.New ? ai.hold(m.agent, await roleOf(m.slug), m.request) : ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
     [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug))),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider(), team), await saveAgent(root, m.agent), sendAgentDefs()),
@@ -3099,7 +3142,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
     [ToHost.Propose]: (m) => void asks.propose(fixesOffer(m)),
     [ToHost.ConnectApp]: connectApp,
-    [ToHost.AiSend]: (m) => (aiStats?.sent(), void welcome.talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
+    [ToHost.AiSend]: (m) => (aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),
     [ToHost.AgentRunEnter]: (m) => entry.enter(m.id),
     [ToHost.AgentRunLeave]: () => entry.leave(),

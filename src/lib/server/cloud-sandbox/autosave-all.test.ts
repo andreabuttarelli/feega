@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SandboxRow } from './ledger-db';
-import { autosaveAll, type AutosaveDeps } from './autosave-all';
-import { memorySaved } from './autosave';
+import { autosaveAll, autosaveMachine, type AutosaveDeps } from './autosave-all';
+import { memorySaved, Urgency } from './autosave';
 import { SandboxState } from './states';
 import { fakeBox } from './testing/fake-box';
 import { fakeGithub } from './testing/fake-github-write';
@@ -59,5 +59,27 @@ describe('autosaving every running machine', () => {
     delete (all as Partial<AutosaveDeps>).saved;
 
     expect(await autosaveAll(all)).toEqual({ machines: 0, ticked: 0, noGithub: 0 });
+  });
+});
+
+describe('saving one machine when it says things settled', () => {
+  it('saves a change that is a few seconds old, without waiting for a quiet minute', async () => {
+    const gh = fakeGithub();
+    const { all, saved } = deps([row()], async () => ({ ...gh, baseEntries: async () => [] }));
+    await autosaveMachine(all, row(), Urgency.Quiet);
+    expect((await saved.get('p1'))?.lastSha).toBeNull();
+
+    const box = fakeBox({ 'a.txt': 'one', 'new.txt': 'fresh' });
+    const sooner = { ...all, provider: { run: async (_name: string, command: { args?: string[] }) => ({ exitCode: 0, stderr: '', stdout: await box.run(command.args!.join(' ')) }) } as never };
+    await autosaveMachine(sooner, row(), Urgency.Now);
+
+    expect((await saved.get('p1'))?.lastSha).not.toBeNull();
+  });
+
+  it('does nothing for a machine whose GitHub is not connected', async () => {
+    const { all, ran } = deps([row()], async () => null);
+
+    expect(await autosaveMachine(all, row(), Urgency.Now)).toBeNull();
+    expect(ran).toEqual([]);
   });
 });

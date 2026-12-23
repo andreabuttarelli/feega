@@ -1,0 +1,34 @@
+import { nodePorts } from '../../../../cli/lib/scaffold/node-ports';
+import type { Catalog } from '../../../../packages/library/src/catalog';
+import { openAcpAgent } from '../../../../inspect/src/host/ai/acp-session';
+import { looksFor } from '../../../../packages/home-ui/src/new-project/scripted';
+import { agentLink } from './agent-link';
+import { agentTurn, type AgentTurn } from './agent-turn';
+import { builder } from './builder';
+import { registerNewProject, type NewProjectPush } from './ipc';
+import { lookMaker } from './look-maker';
+
+export type NewProjectHostDeps = {
+  env: NodeJS.ProcessEnv;
+  catalog: () => Promise<Catalog>;
+  open: (dir: string) => void;
+  handle: Parameters<typeof registerNewProject>[0];
+  push: (message: NewProjectPush) => void;
+};
+
+const LOOK_TIMEOUT_MS = 90_000;
+
+const FIRST_LOOK = 0;
+
+export function newProjectHost({ env, catalog, open, handle, push }: NewProjectHostDeps) {
+  const link = agentLink(env);
+
+  const turn: AgentTurn = async (prompt, signal) => agentTurn({ open: openAcpAgent, launch: await link.launch(), timeoutMs: LOOK_TIMEOUT_MS })(prompt, signal);
+
+  registerNewProject(handle, {
+    maker: lookMaker({ turn, clean: (request) => looksFor(request.text, FIRST_LOOK)[FIRST_LOOK] }),
+    builder: builder({ catalog, ports: nodePorts, agent: link.connected, open }),
+    agents: link.installed,
+    push
+  });
+}
