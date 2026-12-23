@@ -15,6 +15,8 @@ export type StyleSources = { file: FigmaFile; variables: VariableNames; images: 
 
 const BYTE = 255;
 const ALPHA_OPAQUE = 0.999;
+const SPACE_BETWEEN = 'SPACE_BETWEEN';
+
 const ALIGN: Record<string, string> = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' };
 const TEXT_ALIGN: Record<string, string> = { LEFT: 'left', CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify' };
 const TEXT_CASE: Record<string, string> = { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' };
@@ -63,7 +65,7 @@ function padding({ paddingTop = 0, paddingRight = 0, paddingBottom = 0, paddingL
 
 function gapDecls(node: FigmaNode): Decl[] {
   const wrapped = node.layoutWrap === 'WRAP';
-  const main = node.itemSpacing ?? 0;
+  const main = node.primaryAxisAlignItems === SPACE_BETWEEN ? 0 : (node.itemSpacing ?? 0);
   const cross = wrapped ? (node.counterAxisSpacing ?? main) : main;
   const spacing: Decl[] = main === cross ? (main ? [['gap', plain(px(main))]] : []) : [['gap', plain(`${px(cross)} ${px(main)}`)]];
 

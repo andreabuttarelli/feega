@@ -58,7 +58,7 @@ export function planImport(request: ImportRequest): ImportPlan {
   const emit = framework === Framework.React ? emitReact : emitSvelte;
   const emitted = plans.filter(({ match }) => match.action === Proposal.Add).map(({ plan }) => emit(plan, resolve, styling));
   const components = emitted.flatMap((result) => result.files.map((file) => ({ ...file, path: `${directory}/${file.path}` })));
-  const pages = request.pages ? planPages({ file, variables: request.variables ?? {}, images: request.images ?? {}, tokens, framework, componentDir: directory, resolve, request: request.pages }) : [];
+  const pages = request.pages ? planPages({ file, variables: request.variables ?? {}, images: request.images ?? {}, tokens, framework, componentDir: directory, styling, resolve, request: request.pages }) : [];
   const files = [...components, ...pages.flatMap((page) => page.files)];
   const notes = [...new Set(emitted.flatMap((result) => result.notes))];
   const links = { ...request.links };

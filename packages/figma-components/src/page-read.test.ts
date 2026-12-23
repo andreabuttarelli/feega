@@ -30,6 +30,14 @@ const read = (frames: FigmaNode[] = [landing()], images = { abc123: '/figma/abc1
 const find = (node: PageNode, name: string): PageNode | undefined => (node.name === name ? node : node.children.map((child) => find(child, name)).find(Boolean));
 
 describe('a Figma frame read as a page', () => {
+  it('spaces a space-between container by its alignment, not its stored gap', () => {
+    const spread = { ...row('5:1', 'Footer', { itemSpacing: 12, primaryAxisAlignItems: 'SPACE_BETWEEN' }), children: [label('5:2', '© 2026')] };
+    const { root } = read([{ ...landing(), children: [spread] }]);
+
+    expect(literalOf(find(root, 'Footer')!.decls, 'gap')).toBeUndefined();
+    expect(literalOf(find(root, 'Footer')!.decls, 'justify-content')).toBe('space-between');
+  });
+
   it('uses landmarks, a main and headings', () => {
     const { root } = read();
 

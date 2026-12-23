@@ -1,3 +1,4 @@
+import type { Styling } from './emit-style';
 import type { EmittedFile, Framework, Resolve } from './emit-shared';
 import type { FigmaFile, VariableNames } from './figma-file';
 import type { ImageUrls } from './images';
@@ -19,7 +20,7 @@ export type PageRequest = { picks: ScreenPick[]; routing: Routing; routesDir: st
 
 export type PageResult = { screen: string; route: string; files: EmittedFile[]; warnings: string[] };
 
-export type PageInput = { file: FigmaFile; variables: VariableNames; images: ImageUrls; tokens: ProjectToken[]; framework: Framework; componentDir: string; resolve: Resolve; request: PageRequest };
+export type PageInput = { file: FigmaFile; variables: VariableNames; images: ImageUrls; tokens: ProjectToken[]; framework: Framework; componentDir: string; styling: Styling; resolve: Resolve; request: PageRequest };
 
 function freeRoute(base: string, taken: Set<string>): string {
   let route = base;
@@ -31,10 +32,10 @@ function freeRoute(base: string, taken: Set<string>): string {
   return route;
 }
 
-export function planPages({ file, variables, images, tokens, framework, componentDir, resolve, request }: PageInput): PageResult[] {
+export function planPages({ file, variables, images, tokens, framework, componentDir, styling, resolve, request }: PageInput): PageResult[] {
   const taken = new Set(request.taken);
   const wanted = new Map(request.picks.filter((pick) => pick.mode === ScreenMode.Page).map((pick) => [pick.id, pick]));
-  const target = { routing: request.routing, framework, routesDir: request.routesDir, componentDir };
+  const target = { routing: request.routing, framework, routesDir: request.routesDir, componentDir, styling };
 
   return screensOf(file)
     .filter((screen) => wanted.has(screen.id))

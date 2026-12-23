@@ -175,8 +175,8 @@ describe('Figma screens become pages that render like the design', () => {
     rmSync(SCRATCH, { recursive: true, force: true });
   });
 
-  const plan = (framework: Framework, routing: Routing, routesDir: string) =>
-    planImport({ file, images: SCREEN_IMAGES, tokens: [], existing: [], links: {}, framework, styling: Styling.ScopedCss, directory: framework === Framework.React ? 'src/components/figma' : 'src/lib/components/figma', pages: { picks: screensOf(file).map((screen) => ({ id: screen.id, mode: ScreenMode.Page })), routing, routesDir, taken: [] } });
+  const plan = (framework: Framework, routing: Routing, routesDir: string, styling = Styling.ScopedCss) =>
+    planImport({ file, images: SCREEN_IMAGES, tokens: [], existing: [], links: {}, framework, styling, directory: framework === Framework.React ? 'src/components/figma' : 'src/lib/components/figma', pages: { picks: screensOf(file).map((screen) => ({ id: screen.id, mode: ScreenMode.Page })), routing, routesDir, taken: [] } });
 
   const frames = () => screensOf(file).flatMap((screen) => screen.frames.map((frame) => ({ screen, frame })));
 
@@ -219,6 +219,27 @@ describe('Figma screens become pages that render like the design', () => {
       }
     }, TIMEOUT_MS);
   }
+
+  it('Next app routes with Tailwind 4: every screen, every size, matches the expected render', async () => {
+    const { compile } = await import('@tailwindcss/node');
+    const dir = mkdtempSync(join(SCRATCH, 'run-'));
+    const emitted = plan(Framework.React, Routing.NextApp, 'app', Styling.Tailwind);
+    const classes = [...emitted.files.map((one) => one.content).join('').matchAll(/className="([^"]*)"/g)].flatMap((found) => found[1]!.split(' '));
+    const css = (await compile('@import "tailwindcss";', { base: process.cwd(), onDependency: () => undefined })).build(classes);
+    const rendered = new Map<string, string>();
+    for (const result of emitted.pages) {
+      rendered.set(result.screen, (await reactPage(dir, emitted.files, `app/${result.route}/page.tsx`)).replace('<style>', `<style>${css}`));
+    }
+
+    for (const { screen, frame } of frames()) {
+      const height = Math.ceil(frame.node.absoluteBoundingBox!.height);
+      const expected = await shot(context, pageOf('', referenceHtml(frame.node, SCREEN_IMAGES)), frame.width, height, image);
+      const actual = await shot(context, rendered.get(screen.name)!, frame.width, height, image);
+      await sideBySide(`tailwind-next__${screen.slug}-${frame.widthClass}`, [expected, actual], ['Figma expected render', 'Our page (Tailwind 4)']);
+
+      expect({ screen: screen.name, size: frame.widthClass, share: await differing(expected, actual) <= MAX_DIFFERING_SHARE }).toEqual({ screen: screen.name, size: frame.widthClass, share: true });
+    }
+  }, TIMEOUT_MS);
 
   for (const framework of [Framework.React, Framework.Svelte]) {
     it(`board frames in ${framework}: the frame renders like the design at its own size`, async () => {

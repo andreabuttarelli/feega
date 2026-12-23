@@ -1,4 +1,5 @@
 import { renderPage } from './emit-page';
+import type { Styling } from './emit-style';
 import { Framework, indent, type ComponentRef, type EmittedFile, type Resolve } from './emit-shared';
 import type { PageDoc } from './page-tree';
 import { literal, pascal } from './safe';
@@ -10,7 +11,7 @@ export enum Routing {
   Pages = 'pages'
 }
 
-export type PageTarget = { routing: Routing; framework: Framework; routesDir: string; componentDir: string };
+export type PageTarget = { routing: Routing; framework: Framework; routesDir: string; componentDir: string; styling?: Styling };
 
 export type PageOut = { route: string; files: EmittedFile[]; notes: string[] };
 
@@ -56,18 +57,18 @@ const prefixOf = (route: string) => `${route}-page`;
 
 type Placement = { dir: string; page: string; css: string | null; stylesheet: string | null };
 
-function placementOf(route: string, name: string, target: PageTarget): Placement {
+function placementOf(route: string, name: string, target: PageTarget, styled: boolean): Placement {
   const dir = target.routing === Routing.Pages ? target.routesDir : `${target.routesDir}/${route}`;
   const ext = target.framework === Framework.React ? 'tsx' : 'svelte';
   if (target.routing === Routing.SvelteKit) {
     return { dir, page: `${dir}/+page.svelte`, css: null, stylesheet: null };
   }
   if (target.routing === Routing.NextApp) {
-    return { dir, page: `${dir}/page.tsx`, css: `${dir}/page.css`, stylesheet: './page.css' };
+    return styled ? { dir, page: `${dir}/page.tsx`, css: `${dir}/page.css`, stylesheet: './page.css' } : { dir, page: `${dir}/page.tsx`, css: null, stylesheet: null };
   }
   const stem = pascal(name, 'Page');
 
-  return target.framework === Framework.React ? { dir, page: `${dir}/${stem}.tsx`, css: `${dir}/${route}.css`, stylesheet: `./${route}.css` } : { dir, page: `${dir}/${stem}.${ext}`, css: null, stylesheet: null };
+  return target.framework === Framework.React && styled ? { dir, page: `${dir}/${stem}.tsx`, css: `${dir}/${route}.css`, stylesheet: `./${route}.css` } : { dir, page: `${dir}/${stem}.${ext}`, css: null, stylesheet: null };
 }
 
 function reactSource(name: string, markup: string[], imports: string[], stylesheet: string | null, withMetadata: boolean): string {
@@ -81,14 +82,14 @@ function reactSource(name: string, markup: string[], imports: string[], styleshe
 function svelteSource(name: string, markup: string[], imports: string[], css: string, titled: boolean): string {
   const script = imports.length ? ['<script lang="ts">', ...indent(imports, 1), '</script>', ''] : [];
   const title = titled ? [`<svelte:head>`, `  <title>${name.replace(/[<>&{}]/g, '')}</title>`, '</svelte:head>', ''] : [];
-  const style = ['', '<style>', ...indent(css.trimEnd().split('\n'), 1), '</style>'];
+  const style = css ? ['', '<style>', ...indent(css.trimEnd().split('\n'), 1), '</style>'] : [];
 
   return `${[...script, ...title, ...markup, ...style].join('\n')}\n`;
 }
 
 export function pageFiles(doc: PageDoc, route: string, target: PageTarget, resolve: Resolve, tokens: ProjectToken[]): PageOut {
-  const rendered = renderPage(doc, target.framework, resolve, tokens, prefixOf(route));
-  const place = placementOf(route, doc.name, target);
+  const rendered = renderPage(doc, target.framework, resolve, tokens, prefixOf(route), target.styling);
+  const place = placementOf(route, doc.name, target, rendered.css !== '');
   const imports = rendered.imports.map((ref) => importLine(ref, importPathOf(ref, place.dir, target), target.framework));
   const files: EmittedFile[] = [];
 

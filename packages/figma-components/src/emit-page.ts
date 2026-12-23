@@ -1,10 +1,12 @@
 import { instance as reactInstance } from './emit-react';
 import { Framework, attrValue, indent, quoted, vectorLines, type ComponentRef, type Resolve } from './emit-shared';
 import { instance as svelteInstance } from './emit-svelte';
-import { hasStyle, pageCss } from './page-css';
+import { Styling, utility } from './emit-style';
+import { hasStyle, pageCss, safeDecls } from './page-css';
 import { PageKind, type PageDoc, type PageNode } from './page-tree';
 import { GENERIC_NAME } from './semantics';
 import { assetUrl, literal, slug } from './safe';
+import { WidthClass } from './screens';
 import type { ProjectToken } from './tokens';
 
 type Dialect = {
@@ -43,13 +45,24 @@ function classesOf(doc: PageDoc, prefix: string): Map<PageNode, string> {
   return classes;
 }
 
-export function renderPage(doc: PageDoc, framework: Framework, resolve: Resolve, tokens: ProjectToken[], prefix: string): Rendered {
+const MEDIA_PREFIX: Record<string, string> = { [WidthClass.Tablet]: 'max-[1023px]:', [WidthClass.Phone]: 'max-[599px]:' };
+
+function utilities(node: PageNode, tokens: ProjectToken[]): string {
+  const base = safeDecls(node.decls, tokens).map((decl) => utility(decl));
+  const queried = Object.entries(MEDIA_PREFIX).flatMap(([widthClass, prefix]) => safeDecls(node.media[widthClass as WidthClass] ?? [], tokens).map((decl) => `${prefix}${utility(decl)}`));
+
+  return [...base, ...queried].join(' ');
+}
+
+export function renderPage(doc: PageDoc, framework: Framework, resolve: Resolve, tokens: ProjectToken[], prefix: string, styling: Styling = Styling.ScopedCss): Rendered {
   const dialect = DIALECTS[framework];
   const classes = classesOf(doc, prefix);
   const scope = { notes: [] as string[], owner: doc.name, resolve, imports: new Map<string, ComponentRef>() };
 
+  const classNameOf = (node: PageNode) => (styling === Styling.Tailwind ? utilities(node, tokens) : classes.get(node)!);
+
   const open = (node: PageNode, extra = '') => {
-    const named = hasStyle(node, tokens) ? ` ${dialect.classAttr}=${attrValue(classes.get(node)!)}` : '';
+    const named = hasStyle(node, tokens) ? ` ${dialect.classAttr}=${attrValue(classNameOf(node))}` : '';
 
     return `<${node.tag}${named}${extra}`;
   };
@@ -67,7 +80,7 @@ export function renderPage(doc: PageDoc, framework: Framework, resolve: Resolve,
       return src ? [`${open(node)} src=${attrValue(src)} alt=${alt} />`] : [];
     }
     if (node.kind === PageKind.Vector) {
-      return vectorLines(node.vector!, dialect, hasStyle(node, tokens) ? classes.get(node) : undefined);
+      return vectorLines(node.vector!, dialect, hasStyle(node, tokens) ? classNameOf(node) : undefined);
     }
     if (node.kind === PageKind.Instance) {
       const lines = dialect.instance(node.instance!, scope);
@@ -82,7 +95,7 @@ export function renderPage(doc: PageDoc, framework: Framework, resolve: Resolve,
   }
 
   const markup = render(doc.root);
-  const css = pageCss(doc, classes, tokens, { selector: dialect.boxing(prefix) });
+  const css = styling === Styling.Tailwind ? '' : pageCss(doc, classes, tokens, { selector: dialect.boxing(prefix) });
 
   return { markup, css, imports: [...scope.imports.values()], notes: scope.notes };
 }

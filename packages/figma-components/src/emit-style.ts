@@ -26,7 +26,7 @@ const TAILWIND: Record<string, (value: string) => string | null> = {
   'font-weight': (value) => `font-[${tailwindValue(value)}]`
 };
 
-const utility = (decl: CssDecl): string => (decl[1] === 'unset' ? null : TAILWIND[decl[0]]?.(decl[1])) ?? arbitrary(decl);
+export const utility = (decl: CssDecl): string => (decl[1] === 'unset' ? null : TAILWIND[decl[0]]?.(decl[1])) ?? arbitrary(decl);
 
 export const classOf = (plan: Plan): Map<string, string> => {
   const map = new Map<string, string>();
