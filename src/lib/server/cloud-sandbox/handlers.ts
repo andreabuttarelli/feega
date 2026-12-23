@@ -191,6 +191,26 @@ export async function stayHandler(call: Call, body: Record<string, unknown>): Pr
   return json(await activity(deps, { projectId: project.id, userId }));
 }
 
+export async function leaveHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
+  const found = await known(call, body, OrgAction.Edit);
+  if (found instanceof Response) {
+    return found;
+  }
+
+  const { deps, project } = found;
+  const row = await deps.store.byProject(project.id);
+  if (row?.state !== SandboxState.Running) {
+    return reject('not_running', Http.Conflict);
+  }
+  if (!deps.saved || !deps.github) {
+    return json({ ok: true, saved: null });
+  }
+
+  const saved = await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github, nowMs: deps.nowMs }, row.id);
+
+  return json({ ok: true, saved });
+}
+
 export async function stopHandler(call: Call, body: Record<string, unknown>): Promise<Response> {
   const found = await known(call, body, OrgAction.Edit);
   if (found instanceof Response) {
