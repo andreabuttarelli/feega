@@ -120,6 +120,7 @@ const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_TIMEOUT = 'timeout';
+const ERROR_CHARS = 300;
 const STAGE_STOP_FAILED = 'stop_failed';
 const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
 const HOST_DOWN: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted]);
@@ -132,6 +133,8 @@ const REFUSAL_OF: Record<Availability, Refusal | null> = {
 };
 
 const CAP_REFUSAL: Record<CapHit, Refusal> = { [CapHit.Daily]: Refusal.CapDaily, [CapHit.Monthly]: Refusal.CapMonthly };
+
+const BUILDING_STATES: ReadonlySet<SandboxState> = new Set([SandboxState.Creating, SandboxState.Installing, SandboxState.Starting]);
 
 const READY_STAGES: ReadonlySet<Stage | null> = new Set([Stage.Ready, Stage.ReadyNoApp]);
 
@@ -148,8 +151,6 @@ const REBUILD_SUFFIX = '-b';
 export const namesOf = (orgId: string, projectId: string): string[] => [nameOf(orgId, projectId), `${nameOf(orgId, projectId)}${REBUILD_SUFFIX}`];
 
 const successorOf = (orgId: string, projectId: string, current: string): string => namesOf(orgId, projectId).find((name) => name !== current) as string;
-
-class NotProven extends Error {}
 
 type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 
@@ -284,6 +285,43 @@ export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<
   }
   await bookSessions(deps, row);
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
+  if (BUILDING_STATES.has(row.state)) {
+    await backToOld(deps, row);
+  }
+}
+
+const otherOf = (row: SandboxRow): string => successorOf(row.orgId, row.projectId, row.providerName);
+
+const isThere = async (deps: Deps, name: string): Promise<boolean> => {
+  const view = await deps.provider.view(name).catch(() => null);
+
+  return view !== null && view.state !== RunState.Missing;
+};
+
+async function backToOld(deps: Deps, row: SandboxRow): Promise<void> {
+  const old = otherOf(row);
+  if (!(await isThere(deps, old))) {
+    return;
+  }
+
+  await deps.provider.remove(row.providerName).catch(() => undefined);
+  await deps.store.patch(row.id, [SandboxState.Failed], { providerName: old });
+}
+
+async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
+  const old = otherOf(row);
+  if (!(await isThere(deps, old))) {
+    return;
+  }
+
+  const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
+  if (answers?.exitCode !== 0) {
+    await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
+
+    return;
+  }
+
+  await deps.provider.remove(old).catch((error) => noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, `old machine not removed: ${String(error)}`));
 }
 
 async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: { path: string; baseSha: string }): Promise<Starting> {
@@ -438,24 +476,10 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   return true;
 }
 
-async function replaceOld(deps: Deps, old: SandboxRow, name: string): Promise<void> {
-  const answers = await deps.provider.run(name, { cmd: 'bash', args: ['-c', holdsWorkProbe()] });
-  if (answers.exitCode !== 0) {
-    throw new NotProven(name);
-  }
-
-  await deps.provider.remove(old.providerName).catch((error) => noteReconcile(deps, ReconcileAction.KeepOld, { row: old, providerName: old.providerName }, `old machine not removed: ${String(error)}`));
-}
-
 async function clearLeftover(deps: Deps, name: string): Promise<void> {
   if ((await deps.provider.view(name)).state !== RunState.Missing) {
     await deps.provider.remove(name);
   }
-}
-
-async function keepOld(deps: Deps, claimed: SandboxRow, old: SandboxRow, name: string): Promise<void> {
-  await deps.provider.remove(name).catch(() => undefined);
-  await deps.store.patch(claimed.id, statesFrom(SandboxState.Failed), { providerName: old.providerName, provider: old.provider });
 }
 
 async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
@@ -489,16 +513,11 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await deliverCredential(deps, moved ?? claimed);
     await bootstrap(deps, name, share, starting);
-    if (row) {
-      await replaceOld(deps, row, name);
-    }
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {
-    if (row && made) {
-      await keepOld(deps, claimed, row, name);
-    }
-    await fail(deps, claimed, FAILED_STAGE_CREATE);
+    console.error(JSON.stringify({ event: 'sandbox_create_failed', project: input.project.id, machine: name, rebuild: Boolean(row), made, reason: String(error).slice(0, ERROR_CHARS) }));
+    await fail(deps, made ? { ...claimed, providerName: name } : claimed, FAILED_STAGE_CREATE);
     throw error;
   }
 }
@@ -903,6 +922,7 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const moved = await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs });
   if (moved) {
     await logTiming(deps, moved);
+    await retireOld(deps, moved);
   }
 
   return moved ?? row;
