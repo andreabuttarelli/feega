@@ -48,7 +48,7 @@ const cardLine = (row: HomeRow, fallback: string) => presenceBlock({ ...row, lin
 const openAccountProject = (host: HomeHost, row: HomeRow) => (row.action === HomeAction.PushToGitHub ? Promise.resolve() : host.openInBrowser(row.projectId ?? ''));
 
 const cloneCorner = (host: HomeHost, row: HomeRow) =>
-  row.action === HomeAction.PushToGitHub ? [] : [el('button', { class: 'corner', text: 'Clone', on: () => void host.clone(row.projectId ?? '') })];
+  row.action === HomeAction.PushToGitHub ? [] : [el('button', { class: 'corner', text: 'get a copy', on: () => void host.clone(row.projectId ?? '') })];
 
 const localCard = (host: HomeHost, row: HomeRow) =>
   el(
@@ -65,6 +65,12 @@ const accountCard = (host: HomeHost, row: HomeRow) => {
     ...cloneCorner(host, row)
   );
   card.querySelector('.corner')?.addEventListener('click', (event) => event.stopPropagation());
+  card.tabIndex = 0;
+  card.addEventListener('keydown', (event) => {
+    if (event.target === card && event.key === 'Enter') {
+      void openAccountProject(host, row);
+    }
+  });
 
   return card;
 };

@@ -2,8 +2,8 @@ import type { ChangelogEntry } from './index';
 
 const entry: ChangelogEntry = {
   date: '2026-12-23',
-  title: 'Simpler project cards',
-  items: ['Click anywhere on a project card to open it, with plain wording and the details in the menu.']
+  title: 'A simpler home',
+  items: ['Click a project card to open it, with plain wording, no framework chips, and computers under Settings.']
 };
 
 export default entry;
