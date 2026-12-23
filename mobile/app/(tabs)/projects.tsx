@@ -7,7 +7,8 @@ import { LOGO_PATHS, type Logo } from '../../../packages/desktop-ui/src/logos';
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
 import { EmptyAction, Home, emptyActionOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
-import { cardOfProject, machineOfProject, statusLine } from '../../src/state/project-cards';
+import { useOpenCloud } from '../../src/cloud/use-open';
+import { Tap, cardOfProject, machineOfProject, statusLine, tapOf } from '../../src/state/project-cards';
 import type { Proposal, Thread } from '../../src/transport/types';
 import { Column } from '../../src/layout';
 import { MONO, TAP, color, face, radius, space, type } from '../../src/theme';
@@ -105,8 +106,16 @@ export default function Projects() {
 
   const listed = [...threads, ...proposals];
 
-  const open = (name: string) => {
-    setProject(name);
+  const cloud = useOpenCloud();
+
+  const open = (item: ProjectRow) => {
+    if (tapOf(item.name, listed) === Tap.Cloud) {
+      void cloud.open(item);
+
+      return;
+    }
+
+    setProject(item.name);
     router.navigate('/');
   };
 
@@ -115,6 +124,7 @@ export default function Projects() {
       <Centered width={Column.List}>
         <FlatList
           data={rows}
+          extraData={cloud.line}
           keyExtractor={(row) => row.id}
           contentContainerStyle={styles.list}
           ListEmptyComponent={<Empty load={load} note={note} retry={fetchRows} />}
@@ -130,7 +140,7 @@ export default function Projects() {
             const card = cardOfProject(item, threads, proposals, machineOfProject(item.name, listed, linked));
 
             return (
-              <Pressable accessibilityRole="button" accessibilityLabel={item.name} style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => open(item.name)}>
+              <Pressable accessibilityRole="button" accessibilityLabel={item.name} style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => open(item)}>
                 <Tile framework={item.framework} />
                 <View style={styles.body}>
                   <View style={styles.top}>
@@ -138,7 +148,7 @@ export default function Projects() {
                     {item.live ? <View style={styles.live} /> : null}
                     <Text style={styles.time}>{card.time}</Text>
                   </View>
-                  <Text style={card.working > 0 ? styles.busy : styles.status} numberOfLines={1}>{statusLine(card)}</Text>
+                  <Text style={card.working > 0 || cloud.line?.id === item.id ? styles.busy : styles.status} numberOfLines={2}>{cloud.line?.id === item.id && cloud.line.line ? cloud.line.line : statusLine(card)}</Text>
                   <Text style={styles.meta} numberOfLines={1}>{[item.framework, card.where].filter(Boolean).join(' · ')}</Text>
                 </View>
               </Pressable>
