@@ -1063,7 +1063,7 @@ export function aiChat(deps: AiChatDeps) {
     chat.busy = true;
     workdirOf(chat) && deps.runs?.began(record.id);
     refs.forEach((ref, i) => post({ kind: ToView.AiImageData, ...ref, data: images[i]!.data }));
-    if (record.id === active && (resumedFresh || refs.length || peer || by || fromQueue)) {
+    if (record.id === active && (resumedFresh || from === 0 || refs.length || peer || by || fromQueue)) {
       snapshot(chat);
     }
     state(chat);

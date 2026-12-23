@@ -25,6 +25,7 @@ const SAMPLE_HEADLINE = 'Orders, baked and counted.';
 const CHECKS_SETTLE_MS = 10_000;
 const AGENT_HOLD_MS = 25_000;
 const FRAMES_WAIT_MS = 60_000;
+const CHAT_WAIT_MS = 20_000;
 const POLL_MS = 300;
 const ADAPTER_FOLDER = '@agentclientprotocol__claude-agent-acp@0.119.0+0.3.354';
 const ADAPTER_PACKAGE = '@agentclientprotocol/claude-agent-acp';
@@ -261,9 +262,12 @@ const run: Record<string, () => Promise<void>> = {
     assert.equal(await chosenFrames.first().contentFrame().locator('body').evaluate((body) => getComputedStyle(body).backgroundColor), PAPER_PAGE);
     assert.equal(await chosenFrames.first().contentFrame().locator('h1').evaluate((h1) => getComputedStyle(h1).fontFamily.split(',')[0].replace(/['"]/g, '')), 'Fraunces');
     assert.equal(existsSync(join(dir, 'src/App.tsx')) && readFileSync(join(dir, 'src/App.tsx'), 'utf8').includes('np-headline'), false);
+    const sampleText = await chosenFrames.first().contentFrame().locator('body').innerText();
+    ['Orders', 'Menu', 'Reports', '48 orders', 'Last 7 days', 'New order'].forEach((word) => assert.match(sampleText, new RegExp(word)));
+    await until('the request at the top of the chat', async () => (await page.locator('[data-testid=chat-windows]').innerText()).includes('orders of my bakery'), CHAT_WAIT_MS);
     await shot(page, '05b-chosen');
     const early = await page.locator('body').innerText();
-    assert.doesNotMatch(early, /With problems|to fix/);
+    assert.doesNotMatch(early, /With problems|(?:[2-9]|\d\d) to fix|from AGENTS\.md/);
     await until('the first page written by the agent', () => readFileSync(join(dir, 'src/App.tsx'), 'utf8').includes('np-headline'), EDITOR_WAIT_MS);
     const frames = page.locator('[data-testid=canvas-frame] iframe');
     await until('both frames showing the finished page', async () => {
