@@ -23,15 +23,22 @@ export const SECRET_CONTENT_ERE = [
   '(^|[^A-Za-z0-9])feega_[A-Za-z0-9]{24,}'
 ].join('|');
 
+export function reasonOfName(path: string): HeldReason | null {
+  if (ENV_FILE.test(path) && !ENV_EXAMPLE.test(path)) {
+    return HeldReason.EnvFile;
+  }
+
+  return KEY_FILE.test(path) ? HeldReason.KeyFile : null;
+}
+
 function reasonOf(change: Change): HeldReason | null {
   if ('deleted' in change) {
     return null;
   }
-  if (ENV_FILE.test(change.path) && !ENV_EXAMPLE.test(change.path)) {
-    return HeldReason.EnvFile;
-  }
-  if (KEY_FILE.test(change.path)) {
-    return HeldReason.KeyFile;
+
+  const byName = reasonOfName(change.path);
+  if (byName) {
+    return byName;
   }
 
   const text = Buffer.from(change.base64.slice(0, Math.ceil((SCAN_BYTES * 4) / 3)), 'base64').toString('latin1');
