@@ -33,7 +33,13 @@ export type LinkTarget = { file: string; name: string; props: { key: string; opt
 
 export type ImageReport = { saved: number; folder: string; failed: { layer: string; reason: string }[] };
 
-export type ScreenRow = { id: string; name: string; sizes: string[]; mode: ScreenMode; warnings: string[] };
+export type PageMade = { name: string; route: string };
+
+export type BoardMade = { name: string; id: string };
+
+export type ScreenShot = { size: string; width: number; html: string; css: string };
+
+export type ScreenRow = { id: string; name: string; sizes: string[]; mode: ScreenMode; route: string; saved: string; clash: boolean; previews: ScreenShot[]; warnings: string[] };
 
 export type ComponentsView = { rows: ComponentRow[]; screens?: ScreenRow[]; targets: LinkTarget[]; images: ImageReport; unsupported?: string; error?: string };
 
@@ -47,7 +53,7 @@ export type FigmaView = {
   components?: ComponentsView;
   note?: string;
   error?: string;
-  applied?: { count: number; components?: number; kinds: Kind[]; skipped: Skipped[]; created?: string | null; arrived?: ComponentRow[] };
+  applied?: { count: number; components?: number; kinds: Kind[]; skipped: Skipped[]; created?: string | null; arrived?: ComponentRow[]; pages?: PageMade[]; boards?: BoardMade[] };
 };
 
 export const keyOf = (row: { name: string; mode?: string }) => `${row.name}|${row.mode ?? ''}`;
@@ -56,8 +62,9 @@ export enum EditOp {
   Choose = 'choose',
   Map = 'map',
   Confirm = 'confirm',
-  Screen = 'screen'
+  Screen = 'screen',
+  Route = 'route'
 }
 
 export type PickEdit = { op: EditOp.Choose; action: Proposal; target?: string } | { op: EditOp.Map; link: PropLink } | { op: EditOp.Confirm }
-  | { op: EditOp.Screen; id: string; mode: ScreenMode };
+  | { op: EditOp.Screen; id: string; mode: ScreenMode } | { op: EditOp.Route; id: string; route: string };

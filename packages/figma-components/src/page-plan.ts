@@ -14,7 +14,7 @@ export enum ScreenMode {
   Skip = 'skip'
 }
 
-export type ScreenPick = { id: string; mode: ScreenMode };
+export type ScreenPick = { id: string; mode: ScreenMode; route?: string };
 
 export type PageRequest = { picks: ScreenPick[]; routing: Routing; routesDir: string; taken: string[] };
 
@@ -41,7 +41,7 @@ export function planPages({ file, variables, images, tokens, framework, componen
     .filter((screen) => wanted.has(screen.id))
     .map((screen) => {
       const doc = readScreen(file, screen, variables, images);
-      const route = freeRoute(slug(screen.name, 'page'), taken);
+      const route = freeRoute(slug(wanted.get(screen.id)!.route ?? screen.name, 'page'), taken);
       const out = pageFiles(doc, route, target, resolve, tokens);
 
       return { screen: screen.name, route, files: out.files, warnings: [...doc.warnings, ...out.notes] };

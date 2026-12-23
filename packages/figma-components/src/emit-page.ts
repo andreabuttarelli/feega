@@ -25,7 +25,7 @@ export type Rendered = { markup: string[]; css: string; imports: ComponentRef[];
 
 const textExpression = (text: string) => quoted(text)?.slice(1, -1) ?? `{${literal(text)}}`;
 
-function classesOf(doc: PageDoc, prefix: string): Map<PageNode, string> {
+export function classesOf(doc: PageDoc, prefix: string): Map<PageNode, string> {
   const taken = new Set([prefix]);
   const classes = new Map<PageNode, string>([[doc.root, prefix]]);
   const visit = (node: PageNode) => {

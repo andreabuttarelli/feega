@@ -6,7 +6,7 @@ import { studioScreens } from '@feega/figma-components/fixtures-screens';
 import { Framework } from '@feega/figma-components/import-plan';
 import { Routing } from '@feega/figma-components/page-files';
 import { ScreenMode } from '@feega/figma-components/page-plan';
-import { draftsOf, editOffer, openOffer, viewOf, type ProjectView } from './figma-components';
+import { draftsOf, editOffer, madeOf, openOffer, viewOf, type ProjectView } from './figma-components';
 import { EditOp } from './figma-view';
 
 const file = studioScreens((text, style) => ({ w: text.length * (style.fontSize ?? 14) * 0.55, h: style.lineHeightPx ?? 20 }));
@@ -24,16 +24,37 @@ const project: ProjectView = {
 const open = () => openOffer({ file, variables: {}, images: {} }, project, {}, async () => ({ ok: false, reason: 'offline' }));
 
 describe('screens in the Figma import', () => {
-  it('lists the screens with their sizes and writes nothing until one is chosen', async () => {
+  it('offers every screen as a page by default, with its route and a preview per size', async () => {
     const offer = await open();
+    const rows = viewOf(offer).screens!;
+    const home = rows.find((row) => row.name === 'Home')!;
 
-    expect(viewOf(offer).screens!.map((row) => [row.name, row.sizes, row.mode])).toContainEqual(['Home', ['desktop 1440', 'phone 390'], ScreenMode.Skip]);
+    expect(rows.map((row) => row.mode)).toEqual(rows.map(() => ScreenMode.Page));
+    expect([home.sizes, home.route, home.saved, home.clash]).toEqual([['desktop 1440', 'phone 390'], '/home', '/home-2', true]);
+    expect(home.previews.map((preview) => preview.size)).toEqual(['desktop', 'phone']);
+    expect(home.previews[0]!.html).toContain('Design in your codebase');
+    expect(rows.find((row) => row.name === 'Pricing')!.clash).toBe(false);
+  });
+
+  it('writes nothing for a skipped screen and never overwrites a taken route', async () => {
+    const offer = await open();
+    for (const row of viewOf(offer).screens!) {
+      editOffer(offer, '', { op: EditOp.Screen, id: row.id, mode: ScreenMode.Skip });
+    }
     expect(draftsOf(offer).some((draft) => draft.path.startsWith('src/routes') || draft.path.startsWith('.feega/boards'))).toBe(false);
+
+    editOffer(offer, '', { op: EditOp.Screen, id: 'screen-pricing', mode: ScreenMode.Page });
+    editOffer(offer, '', { op: EditOp.Route, id: 'screen-pricing', route: '/home' });
+    const paths = draftsOf(offer).map((draft) => draft.path);
+
+    expect(paths).toContain('src/routes/home-2/+page.svelte');
+    expect(paths).not.toContain('src/routes/home/+page.svelte');
+    editOffer(offer, '', { op: EditOp.Route, id: 'screen-pricing', route: '/plans' });
+    expect(draftsOf(offer).map((draft) => draft.path)).toContain('src/routes/plans/+page.svelte');
   });
 
   it('writes a page next to a taken route and a board with real frames and components in one set of drafts', async () => {
     const offer = await open();
-    editOffer(offer, '', { op: EditOp.Screen, id: 'screen-home', mode: ScreenMode.Page });
     editOffer(offer, '', { op: EditOp.Screen, id: 'screen-pricing', mode: ScreenMode.Board });
     const drafts = draftsOf(offer);
     const paths = drafts.map((draft) => draft.path);
@@ -45,5 +66,16 @@ describe('screens in the Figma import', () => {
     const component = layout.items.find((item) => item.kind === 'component')!;
     const spec = parseComponent(drafts.find((draft) => draft.path.endsWith(component.source))!.content)!;
     expect(paths).toContain(spec.file);
+  });
+
+  it('says which pages and boards were made, so the view can open them', async () => {
+    const offer = await open();
+    editOffer(offer, '', { op: EditOp.Screen, id: 'screen-sign-in', mode: ScreenMode.Board });
+    editOffer(offer, '', { op: EditOp.Screen, id: 'screen-pricing', mode: ScreenMode.Skip });
+    editOffer(offer, '', { op: EditOp.Screen, id: 'screen-landing-messy', mode: ScreenMode.Skip });
+    const made = madeOf(offer, draftsOf(offer));
+
+    expect(made.pages).toEqual([{ name: 'Home', route: '/home-2' }]);
+    expect(made.boards).toEqual([{ id: 'sign-in', name: 'Sign in' }]);
   });
 });

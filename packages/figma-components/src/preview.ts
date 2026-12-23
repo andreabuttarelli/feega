@@ -9,23 +9,23 @@ export type VariantPreview = { label: string; html: string };
 
 export type ComponentPreview = { css: string; variants: VariantPreview[]; states: string[] };
 
-type Values = Record<string, string | boolean>;
+export type Values = Record<string, string | boolean>;
 
 const STATE_KEY = 'state';
 const LABEL_SEPARATOR = ' / ';
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' };
 
-const escaped = (text: string) => text.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
+export const escaped = (text: string) => text.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
 
 const classAttr = (name: string | undefined) => (name ? ` class="${escaped(name)}"` : '');
 
-function vectorHtml(node: VectorNode, name: string | undefined): string {
+export function vectorHtml(node: VectorNode, name: string | undefined): string {
   const paths = node.paths.map(({ d, evenOdd }) => `<path d="${d}" fill="${node.fill}"${evenOdd ? ' fill-rule="evenodd"' : ''}></path>`).join('');
 
   return `<svg${classAttr(name)} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" aria-hidden="true">${paths}</svg>`;
 }
 
-export function previewOf(component: DesignComponent, components: DesignComponent[], tokens: ProjectToken[]): ComponentPreview {
+export function rendererOf(components: DesignComponent[], tokens: ProjectToken[]) {
   const byId = new Map(components.map((candidate) => [candidate.id, candidate]));
   const planned = new Map<string, { plan: Plan; styles: Styles }>();
   const shown: string[] = [];
@@ -83,6 +83,11 @@ export function previewOf(component: DesignComponent, components: DesignComponen
     return `<${tag}${classAttr(name)}${image}${data}>${children.map((child) => renderNode(child, plan, styles, values, false)).join('')}</${tag}>`;
   }
 
+  return { planFor, renderComponent, css: () => shown.map((id) => scopedCss(planned.get(id)!.plan)).join('\n') };
+}
+
+export function previewOf(component: DesignComponent, components: DesignComponent[], tokens: ProjectToken[]): ComponentPreview {
+  const { planFor, renderComponent, css } = rendererOf(components, tokens);
   const { plan } = planFor(component);
   const combos = new Map<string, Values>();
   for (const variant of component.variants) {
@@ -93,7 +98,7 @@ export function previewOf(component: DesignComponent, components: DesignComponen
   const stateAxis = component.props.find((prop) => prop.key === STATE_KEY && prop.kind === PropKind.Variant);
 
   return {
-    css: shown.map((id) => scopedCss(planned.get(id)!.plan)).join('\n'),
+    css: css(),
     variants,
     states: (stateAxis?.options ?? []).filter((option) => !ENABLED_STATES.has(option))
   };
