@@ -13,6 +13,7 @@
   import { Scheme } from './focus';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import PhoneFrame from './PhoneFrame.svelte';
+  import { pageNameOf } from './phone';
 
   type Props = {
     route: string;
@@ -63,6 +64,7 @@
     <section>
       <h3>page</h3>
       <div class="group">
+        <div class="row"><b data-testid="more-page-name">{pageNameOf(route)}</b></div>
         <form class="row" onsubmit={(e) => (e.preventDefault(), ongo(address))}>
           <input class="address" bind:value={address} aria-label="page path" spellcheck="false" autocapitalize="off" autocomplete="off" enterkeyhint="go" />
         </form>
@@ -154,8 +156,13 @@
     min-width: 0;
   }
 
+  b {
+    font-weight: 500;
+  }
+
   .address {
     box-sizing: border-box;
+    font-size: 16px;
     width: 100%;
     height: 36px;
     padding: 0 12px;

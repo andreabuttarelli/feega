@@ -54,6 +54,7 @@ await tap(page.locator('[data-testid="sheet-scrim"]'), { x: 20, y: 60 });
 await page.waitForTimeout(500);
 assert.equal(await page.locator('[data-testid="phone-sheet"]').count(), 0, 'a tap outside closes the sheet');
 
+await page.evaluate(`window.postMessage({ kind: 'ai-chats', chats: [] }, '*')`);
 await page.evaluate(`window.postMessage({ kind: 'agent-defs', agents: [{ slug: 'designer', name: 'Feego', role: 'Asks', provider: 'opencode', instructions: 'Help.' }] }, '*')`);
 await page.waitForTimeout(500);
 await tap(page.locator('[data-testid="phone-feego"]'));
