@@ -3,6 +3,11 @@ import { kebab, type Plan } from './plan';
 import { literal } from './safe';
 import { PropKind, type PropDef, type VectorNode } from './tree';
 
+export enum Framework {
+  React = 'react',
+  Svelte = 'svelte'
+}
+
 export type EmittedFile = { path: string; content: string };
 
 export type PropLink = { from: string; to: string | null; values?: Record<string, string> };

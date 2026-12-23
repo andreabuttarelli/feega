@@ -4,7 +4,9 @@ import type { Plan, PlanNode } from './plan';
 import { literal } from './safe';
 import { NodeKind, PropKind, type InstanceNode } from './tree';
 
-type Scope = { notes: string[]; plan: Plan; styles: Styles; resolve: Resolve; imports: Map<string, ComponentRef> };
+export type InstanceScope = { notes: string[]; owner: string; resolve: Resolve; imports: Map<string, ComponentRef> };
+
+type Scope = InstanceScope & { plan: Plan; styles: Styles };
 
 const textExpression = (text: string) => quoted(text)?.slice(1, -1) ?? `{${literal(text)}}`;
 
@@ -27,10 +29,10 @@ function wrap(lines: string[], shownBy: string | undefined): string[] {
   return [`{${shownBy} && (`, ...indent(lines, 1), ')}'];
 }
 
-function instance(node: InstanceNode, scope: Scope): string[] {
+export function instance(node: InstanceNode, scope: InstanceScope): string[] {
   const target = scope.resolve(node.componentId);
   if (!target) {
-    scope.notes.push(`${scope.plan.name}: "${node.name}" left out, its component was not imported`);
+    scope.notes.push(`${scope.owner}: "${node.name}" left out, its component was not imported`);
 
     return [];
   }
@@ -101,7 +103,7 @@ function typeOf(plan: Plan): string[] {
 
 export function emitReact(plan: Plan, resolve: Resolve, styling: Styling): Emit {
   const styles = stylesOf(plan, styling);
-  const scope: Scope = { notes: [], plan, styles, resolve, imports: new Map() };
+  const scope: Scope = { notes: [], owner: plan.name, plan, styles, resolve, imports: new Map() };
   const body = render(plan.root, scope, true);
   const names = [...valuePropsOf(plan), ...swapPropsOf(plan)].map((prop) => (prop.kind === PropKind.Swap ? prop.key : `${prop.key} = ${defaultOf(prop)}`));
   const needsNode = swapPropsOf(plan).length > 0;

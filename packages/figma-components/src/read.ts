@@ -26,7 +26,7 @@ type Context = {
 
 const option = (value: string) => slug(value, 'default');
 
-const asLayout = (node: FigmaNode): Layout | null => (node.layoutMode === Layout.Row || node.layoutMode === Layout.Column ? node.layoutMode : null);
+const asLayout = (node: FigmaNode): Layout | null => (node.layoutMode === Layout.Row || node.layoutMode === Layout.Column || node.layoutMode === Layout.Grid ? node.layoutMode : null);
 
 function walk(node: FigmaNode, visit: (node: FigmaNode, insideSet: boolean) => void, insideSet = false) {
   visit(node, insideSet);
@@ -216,17 +216,28 @@ function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys
   return { id: set.id, name: set.name, description, props, variants, warnings: context.warnings };
 }
 
-export function readFigmaFile(file: FigmaFile, variables: VariableNames = {}, images: ImageUrls = {}): DesignFile {
+function baseOf(file: FigmaFile, variables: VariableNames, images: ImageUrls): Omit<Context, 'keys' | 'warnings'> {
   const sources: StyleSources = { file, variables, images };
   const names = new Set(Object.keys(file.components ?? {}));
-  const components: DesignComponent[] = [];
   const known = new Set<string>();
   walk(file.document, (node, insideSet) => {
     if (node.type === COMPONENT_SET || (node.type === COMPONENT && !insideSet)) {
       known.add(node.name.toLowerCase());
     }
   });
-  const base = { sources, names, known };
+
+  return { sources, names, known };
+}
+
+export function readFrame(file: FigmaFile, node: FigmaNode, variables: VariableNames = {}, images: ImageUrls = {}): { root: BoxNode; warnings: string[] } {
+  const context: Context = { ...baseOf(file, variables, images), keys: new Map(), warnings: [] };
+
+  return { root: rootOf(node, context), warnings: context.warnings };
+}
+
+export function readFigmaFile(file: FigmaFile, variables: VariableNames = {}, images: ImageUrls = {}): DesignFile {
+  const components: DesignComponent[] = [];
+  const base = baseOf(file, variables, images);
 
   walk(file.document, (node, insideSet) => {
     const description = (file.componentSets?.[node.id] ?? file.components?.[node.id])?.description ?? '';

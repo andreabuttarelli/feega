@@ -1,6 +1,7 @@
 import type { DiffRow, Kind, Skipped } from '@feega/live-edit/import-kinds';
 import type { PropLink } from '@feega/figma-components/emit-shared';
 import type { Proposal } from '@feega/figma-components/match';
+import type { ScreenMode } from '@feega/figma-components/page-plan';
 
 export enum FigmaStep {
   SignedOut = 'signed-out',
@@ -32,7 +33,9 @@ export type LinkTarget = { file: string; name: string; props: { key: string; opt
 
 export type ImageReport = { saved: number; folder: string; failed: { layer: string; reason: string }[] };
 
-export type ComponentsView = { rows: ComponentRow[]; targets: LinkTarget[]; images: ImageReport; unsupported?: string; error?: string };
+export type ScreenRow = { id: string; name: string; sizes: string[]; mode: ScreenMode; warnings: string[] };
+
+export type ComponentsView = { rows: ComponentRow[]; screens?: ScreenRow[]; targets: LinkTarget[]; images: ImageReport; unsupported?: string; error?: string };
 
 export type FigmaView = {
   step: FigmaStep;
@@ -52,7 +55,9 @@ export const keyOf = (row: { name: string; mode?: string }) => `${row.name}|${ro
 export enum EditOp {
   Choose = 'choose',
   Map = 'map',
-  Confirm = 'confirm'
+  Confirm = 'confirm',
+  Screen = 'screen'
 }
 
-export type PickEdit = { op: EditOp.Choose; action: Proposal; target?: string } | { op: EditOp.Map; link: PropLink } | { op: EditOp.Confirm };
+export type PickEdit = { op: EditOp.Choose; action: Proposal; target?: string } | { op: EditOp.Map; link: PropLink } | { op: EditOp.Confirm }
+  | { op: EditOp.Screen; id: string; mode: ScreenMode };

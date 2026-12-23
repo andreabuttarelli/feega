@@ -18,10 +18,10 @@ const nameOf = (pick: Pick) => Object.entries(pick).map(([axis, option]) => `${a
 
 type Made = { nodes: FigmaNode[]; components: NonNullable<FigmaFile['components']>; sets: NonNullable<FigmaFile['componentSets']> };
 
-function variantSet(id: string, name: string, axes: Record<string, string[]>, make: (pick: Pick, id: string) => FigmaNode): Made {
+function variantSet(id: string, name: string, axes: Record<string, string[]>, make: (pick: Pick, id: string) => FigmaNode, extra: NonNullable<FigmaNode['componentPropertyDefinitions']> = {}): Made {
   const children = combos(axes).map((pick, at) => ({ ...make(pick, `${id}:${at + 1}`), id: `${id}:${at + 1}`, name: nameOf(pick), type: 'COMPONENT' as const }));
   const definitions = Object.fromEntries(Object.entries(axes).map(([axis, options]) => [axis, { type: 'VARIANT' as const, defaultValue: options[0]!, variantOptions: options }]));
-  const set: FigmaNode = { id, name, type: 'COMPONENT_SET', componentPropertyDefinitions: definitions, children };
+  const set: FigmaNode = { id, name, type: 'COMPONENT_SET', componentPropertyDefinitions: { ...definitions, ...extra }, children };
 
   return { nodes: [set], components: Object.fromEntries(children.map((child) => [child.id, { name: child.name, componentSetId: id }])), sets: { [id]: { name } } };
 }
@@ -32,8 +32,10 @@ function single(id: string, name: string, make: (id: string) => FigmaNode): Made
 
 const fixed = (side: number): Partial<FigmaNode> => ({ layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', absoluteBoundingBox: { x: 0, y: 0, width: side, height: side } });
 
-const label = (id: string, characters: string, ink: string, size = 14, weight = 600): FigmaNode =>
-  text(id, characters, { fills: [solid(ink)], style: { fontFamily: 'Inter', fontWeight: weight, fontSize: size, lineHeightPx: Math.round(size * 1.4) } });
+const label = (id: string, characters: string, ink: string, size = 14, weight = 600, extra: Partial<FigmaNode> = {}): FigmaNode =>
+  text(id, characters, { fills: [solid(ink)], style: { fontFamily: 'Inter', fontWeight: weight, fontSize: size, lineHeightPx: Math.round(size * 1.4) }, ...extra });
+
+export const BUTTON_LABEL = 'Label#10:9';
 
 const pill = (id: string, fill: string, ink: string, words: string, extra: Partial<FigmaNode> = {}): FigmaNode => ({
   ...row(id, 'x', { fills: [solid(fill)], cornerRadius: 999, paddingTop: 4, paddingBottom: 4, paddingLeft: 12, paddingRight: 12, ...extra }),
@@ -48,8 +50,8 @@ const button = () =>
     const [fill, ink] = BUTTONS[Kind!]!;
     const pad = Size === 'Large' ? 14 : 10;
 
-    return { ...row(id, 'x', { fills: [solid(fill)], cornerRadius: 10, paddingTop: pad, paddingBottom: pad, paddingLeft: pad + 6, paddingRight: pad + 6 }), children: [label(`${id}:t`, 'Get started', ink, Size === 'Large' ? 16 : 14)] };
-  });
+    return { ...row(id, 'x', { fills: [solid(fill)], cornerRadius: 10, paddingTop: pad, paddingBottom: pad, paddingLeft: pad + 6, paddingRight: pad + 6 }), children: [label(`${id}:t`, 'Get started', ink, Size === 'Large' ? 16 : 14, 600, { componentPropertyReferences: { characters: BUTTON_LABEL } })] };
+  }, { [BUTTON_LABEL]: { type: 'TEXT', defaultValue: 'Get started' } });
 
 const iconButton = () =>
   variantSet('20:0', 'Icon button', { Tone: ['Blue', 'Orange'] }, ({ Tone }, id) => ({ ...row(id, 'x', { fills: [solid(Tone === 'Blue' ? BLUE : ORANGE)], cornerRadius: 12, paddingLeft: 0, paddingRight: 0, ...fixed(40) }), children: [label(`${id}:t`, '+', WHITE, 20)] }));

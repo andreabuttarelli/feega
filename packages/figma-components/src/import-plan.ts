@@ -1,20 +1,17 @@
 import { emitReact } from './emit-react';
 import { emitSvelte } from './emit-svelte';
-import type { ComponentRef, EmittedFile, PropLink, Resolve } from './emit-shared';
+import { Framework, type ComponentRef, type EmittedFile, type PropLink, type Resolve } from './emit-shared';
 import type { Styling } from './emit-style';
 import type { FigmaFile, VariableNames } from './figma-file';
 import type { ImageUrls } from './images';
 import type { Links } from './links';
 import { matchComponents, Proposal, type ExistingComponent, type Match } from './match';
+import { planPages, type PageRequest, type PageResult } from './page-plan';
 import { planOf } from './plan';
 import { readFigmaFile } from './read';
 import type { ProjectToken } from './tokens';
 
-export enum Framework {
-  React = 'react',
-  Svelte = 'svelte'
-}
-
+export { Framework };
 export type ImportRequest = {
   file: FigmaFile;
   variables?: VariableNames;
@@ -27,9 +24,10 @@ export type ImportRequest = {
   directory: string;
   decisions?: Record<string, Proposal>;
   mappings?: Record<string, PropLink[]>;
+  pages?: PageRequest;
 };
 
-export type ImportPlan = { matches: Match[]; files: EmittedFile[]; links: Links; warnings: string[] };
+export type ImportPlan = { matches: Match[]; files: EmittedFile[]; links: Links; warnings: string[]; pages: PageResult[]; refs: Record<string, ComponentRef> };
 
 const generatedRef = (name: string, framework: Framework): ComponentRef =>
   framework === Framework.React ? { name, path: `./${name}`, named: true } : { name, path: `./${name}.svelte`, named: false };
@@ -59,12 +57,14 @@ export function planImport(request: ImportRequest): ImportPlan {
   const resolve: Resolve = (id) => refs.get(id);
   const emit = framework === Framework.React ? emitReact : emitSvelte;
   const emitted = plans.filter(({ match }) => match.action === Proposal.Add).map(({ plan }) => emit(plan, resolve, styling));
-  const files = emitted.flatMap((result) => result.files.map((file) => ({ ...file, path: `${directory}/${file.path}` })));
+  const components = emitted.flatMap((result) => result.files.map((file) => ({ ...file, path: `${directory}/${file.path}` })));
+  const pages = request.pages ? planPages({ file, variables: request.variables ?? {}, images: request.images ?? {}, tokens, framework, componentDir: directory, resolve, request: request.pages }) : [];
+  const files = [...components, ...pages.flatMap((page) => page.files)];
   const notes = [...new Set(emitted.flatMap((result) => result.notes))];
   const links = { ...request.links };
   for (const { component, target } of matches.filter((match) => match.action === Proposal.Link && match.target)) {
     links[component.id] = target!;
   }
 
-  return { matches, files, links, warnings: [...design.warnings, ...notes] };
+  return { matches, files, links, warnings: [...design.warnings, ...notes, ...pages.flatMap((page) => page.warnings)], pages, refs: Object.fromEntries(refs) };
 }
