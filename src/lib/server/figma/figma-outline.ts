@@ -6,7 +6,6 @@ export type Outline = { pages: OutlinePage[]; maps: { components: Json; componen
 
 const READABLE_KINDS = new Set(['COMPONENT', 'COMPONENT_SET', 'SECTION']);
 const MIN_SCREEN_WIDTH = 320;
-const MIN_SCREEN_HEIGHT = 480;
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -31,7 +30,7 @@ function worthReading(node: Json): boolean {
   }
   const box = mapOf(node.absoluteBoundingBox);
 
-  return node.type === 'FRAME' && Number(box.width) >= MIN_SCREEN_WIDTH && Number(box.height) >= MIN_SCREEN_HEIGHT;
+  return node.type === 'FRAME' && Number(box.width) >= MIN_SCREEN_WIDTH;
 }
 
 export function outlineOf(data: unknown): Outline {
