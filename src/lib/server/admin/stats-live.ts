@@ -22,7 +22,7 @@ const SOURCE_TTL_MS = 60_000;
 
 const liveSandbox: SandboxCostSource = {
   sessionsSince: async (sinceMs) =>
-    (await sandboxStore(sandboxDb()).allSessionsSince(sinceMs)).map(({ orgId, startedAtMs, stoppedAtMs, costMicros, costIsWorstCase }) => ({ orgId, startedAtMs, stoppedAtMs, costMicros, costIsWorstCase }))
+    (await sandboxStore(sandboxDb()).allSessionsSince(sinceMs)).map(({ orgId, provider, startedAtMs, stoppedAtMs, costMicros, costIsWorstCase }) => ({ orgId, provider, startedAtMs, stoppedAtMs, costMicros, costIsWorstCase }))
 };
 
 const stats = memoizeSource(statsDb, SOURCE_TTL_MS);

@@ -1,8 +1,9 @@
+import type { ProviderKind } from '../cloud-sandbox/provider';
 import { runningCost } from '../cloud-sandbox/cost';
 import { DAY_WINDOW_MS, HOUR_MS, MONTH_WINDOW_MS } from '../cloud-sandbox/limits';
 import { Standing, standingOf, type GlobalCaps, type GlobalSpend } from './global-cap';
 
-export type MachineSpend = { orgId: string; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
+export type MachineSpend = { provider: ProviderKind; orgId: string; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
 
 export type AiSpend = { orgId: string; atMs: number; micros: number };
 

@@ -35,7 +35,19 @@ describe('what a provider session cost', () => {
 
 describe('a session still running', () => {
   it('accrues at worst case from its start to now', () => {
-    expect(runningCost({ startedAtMs: 0 }, HOUR)).toBe(340_800);
+    expect(runningCost({ startedAtMs: 0, provider: ProviderKind.Vercel }, HOUR)).toBe(340_800);
+  });
+});
+
+describe('a session still running on Agent37', () => {
+  it('costs what Agent37 charges, not what Vercel charges: six hours are about ten cents', () => {
+    const hours6 = 6 * HOUR;
+
+    const agent37 = runningCost({ startedAtMs: 0, provider: ProviderKind.Agent37 }, hours6);
+
+    expect(agent37).toBeGreaterThan(90_000);
+    expect(agent37).toBeLessThan(110_000);
+    expect(runningCost({ startedAtMs: 0, provider: ProviderKind.Vercel }, hours6)).toBeGreaterThan(agent37 * 10);
   });
 });
 

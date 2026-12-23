@@ -1004,6 +1004,19 @@ describe('starting again after a failed start', () => {
     expect(world.provider.boxes.get(`${old}-b`)?.state).toBe(RunState.Running);
   });
 
+  it('books the sessions of the old machine before it removes it', async () => {
+    const world = await failedOnce();
+    const old = nameOf(ORG, PROJECT);
+    world.provider.sessionList.set(old, [{ id: 'old-session', startedAtMs: NOW - 3_600_000, stoppedAtMs: NOW - 1_800_000, durationMs: 1_800_000, activeCpuMs: null, ingressBytes: null, egressBytes: null, stopReason: null }]);
+    await openSandbox(world.deps, input());
+
+    await ready(world);
+
+    const booked = (await world.store.sessionsSince(ORG, 0)).find((one) => one.providerSessionId === 'old-session');
+    expect(booked).toMatchObject({ stoppedAtMs: NOW - 1_800_000, durationMs: 1_800_000 });
+    expect(world.provider.boxes.has(old)).toBe(false);
+  });
+
   it('keeps the old machine when the new one is ready but does not hold the work', async () => {
     const world = await failedOnce();
     const old = nameOf(ORG, PROJECT);

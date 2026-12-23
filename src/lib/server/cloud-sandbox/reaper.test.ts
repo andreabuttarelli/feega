@@ -506,3 +506,67 @@ describe('cleaning saved work from the reaper', () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('a session left open by a machine that no longer exists', () => {
+  const HOURS = 60 * MINUTE;
+  const ghostOf = async (world: ReturnType<typeof setup>, over: Record<string, unknown> = {}) => {
+    const row = (await world.store.byProject(PROJECT))!;
+    const ghost = { providerSessionId: 'ghost', sandboxId: row.id, orgId: ORG, projectId: PROJECT, startedAtMs: NOW - 6 * HOURS, stoppedAtMs: null, stopReason: null, durationMs: null, activeCpuMs: null, ingressBytes: null, egressBytes: null, costMicros: 0, costIsWorstCase: true, reconciledAtMs: null, ...over };
+    await world.store.book(ghost);
+
+    return ghost;
+  };
+  const stored = async (world: ReturnType<typeof setup>) => (await world.store.sessionsSince(ORG, 0)).find((one) => one.providerSessionId === 'ghost')!;
+
+  it('closes it where the row stopped, never at the tick that noticed', async () => {
+    const world = setup();
+    const name = await running(world);
+    await ghostOf(world);
+    const row = (await world.store.byProject(PROJECT))!;
+    await world.store.move(row.id, [row.state], SandboxState.Failed, { failedStage: 'create', stoppedAtMs: NOW - 5 * HOURS });
+    world.provider.boxes.delete(name);
+    world.clock.nowMs = NOW + 2 * HOURS;
+
+    await reap(world.deps);
+
+    expect(await stored(world)).toMatchObject({ stoppedAtMs: NOW - 5 * HOURS, durationMs: HOURS });
+  });
+
+  it('closes it where the next boot of the row began when the row is running again', async () => {
+    const world = setup();
+    await running(world);
+    await ghostOf(world, { startedAtMs: NOW - 2 * 60 * MINUTE });
+    const row = (await world.store.byProject(PROJECT))!;
+    await world.store.patch(row.id, [row.state], { startedAtMs: NOW - 60 * MINUTE });
+
+    await reap(world.deps);
+
+    expect(await stored(world)).toMatchObject({ stoppedAtMs: NOW - 60 * MINUTE });
+  });
+
+  it('uses the end the provider reports when it knows it', async () => {
+    const world = setup();
+    const name = await running(world);
+    await ghostOf(world);
+    const row = (await world.store.byProject(PROJECT))!;
+    await world.store.move(row.id, [row.state], SandboxState.Stopped, { stoppedAtMs: NOW });
+    world.provider.kill(name);
+    world.provider.sessionList.set(name, [session({ id: 'ghost', startedAtMs: NOW - 6 * HOURS, stoppedAtMs: NOW - 4 * HOURS, durationMs: 2 * HOURS })]);
+
+    await reap(world.deps);
+
+    expect(await stored(world)).toMatchObject({ stoppedAtMs: NOW - 4 * HOURS, durationMs: 2 * HOURS });
+  });
+
+  it('leaves alone the session of a machine that is running right now', async () => {
+    const world = setup();
+    const name = await running(world);
+    const view = await world.provider.view(name);
+    await ghostOf(world, { providerSessionId: view.sessionId, startedAtMs: NOW });
+
+    await reap(world.deps);
+
+    const open = (await world.store.sessionsSince(ORG, 0)).find((one) => one.providerSessionId === view.sessionId)!;
+    expect(open.stoppedAtMs).toBeNull();
+  });
+});
