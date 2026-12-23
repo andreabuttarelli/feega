@@ -139,6 +139,14 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const box = running(name);
       log('run', name, command);
       const script = command.args?.join(' ') ?? '';
+      if (script.includes('cat /vercel/.feega-rebuild-of')) {
+        return { exitCode: 0, stdout: String(box.files.get('/vercel/.feega-rebuild-of') ?? ''), stderr: '' };
+      }
+      if (script.includes('rm -f /vercel/.feega-rebuild-of')) {
+        box.files.delete('/vercel/.feega-rebuild-of');
+
+        return { exitCode: 0, stdout: '', stderr: '' };
+      }
       if (script.includes('rm -f /vercel/.feega-stage')) {
         box.stage = null;
       }

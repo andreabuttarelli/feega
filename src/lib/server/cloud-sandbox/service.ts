@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, HOST_TARBALL, Stage, appHintOf, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -277,17 +277,16 @@ export async function switchApp(deps: Deps, input: SwitchInput): Promise<Switche
 }
 
 export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<void> {
+  const rebuiltOver = BUILDING_STATES.has(row.state) ? await rebuiltFrom(deps, row) : null;
   if (!(await confirmedStopped(deps, row.providerName))) {
     await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops while failing at ${stage}`);
   }
   await bookSessions(deps, row);
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
-  if (BUILDING_STATES.has(row.state)) {
-    await backToOld(deps, row);
+  if (rebuiltOver) {
+    await retreatTo(deps, row, rebuiltOver);
   }
 }
-
-const otherOf = (row: SandboxRow): string => successorOf(row.orgId, row.projectId, row.providerName);
 
 const isThere = async (deps: Deps, name: string): Promise<boolean> => {
   const view = await deps.provider.view(name).catch(() => null);
@@ -295,22 +294,26 @@ const isThere = async (deps: Deps, name: string): Promise<boolean> => {
   return view !== null && view.state !== RunState.Missing;
 };
 
-async function backToOld(deps: Deps, row: SandboxRow): Promise<void> {
-  const old = otherOf(row);
-  if (!(await isThere(deps, old))) {
-    return;
-  }
+async function rebuiltFrom(deps: Deps, row: SandboxRow): Promise<string | null> {
+  const answer = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', rebuildMarkProbe()] }).catch(() => null);
+  const old = answer?.stdout.trim() ?? '';
+  const known = namesOf(row.orgId, row.projectId).includes(old) && old !== row.providerName;
 
+  return known && (await isThere(deps, old)) ? old : null;
+}
+
+async function retreatTo(deps: Deps, row: SandboxRow, old: string): Promise<void> {
   await deps.provider.remove(row.providerName).catch(() => undefined);
   await deps.store.patch(row.id, [SandboxState.Failed], { providerName: old });
 }
 
 async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
-  const old = otherOf(row);
-  if (!(await isThere(deps, old))) {
+  const old = await rebuiltFrom(deps, row);
+  if (!old) {
     return;
   }
 
+  await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
   const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
   if (answers?.exitCode !== 0) {
     await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
@@ -459,6 +462,9 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
+    if (row) {
+      await deps.provider.write(name, REBUILD_MARK, row.providerName);
+    }
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await deliverCredential(deps, moved ?? claimed);

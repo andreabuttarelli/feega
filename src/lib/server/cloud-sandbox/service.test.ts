@@ -1118,6 +1118,63 @@ describe('starting again after a failed start', () => {
   });
 });
 
+describe('a failed resume after a rebuild that kept the old machine', () => {
+  const rebuiltAndStopped = async () => {
+    const world = setup();
+    world.deps.kind = ProviderKind.Agent37;
+    await openSandbox(world.deps, input());
+    const first = (await world.store.byProject(PROJECT))!;
+    await world.store.move(first.id, [first.state], SandboxState.Failed, { failedStage: 'starting', stoppedAtMs: NOW });
+    await openSandbox(world.deps, input());
+    world.provider.emptyDisks();
+    const fresh = (await world.store.byProject(PROJECT))!;
+    world.provider.setStage(fresh.providerName, 'ready');
+    await statusOf(world.deps, { projectId: PROJECT });
+    const running = (await world.store.byProject(PROJECT))!;
+    await world.store.move(running.id, [running.state], SandboxState.Stopped, { stoppedAtMs: NOW });
+    world.provider.kill(running.providerName);
+
+    return { ...world, old: nameOf(ORG, PROJECT), current: running.providerName };
+  };
+
+  it('keeps the newest machine and its work, and never goes back to the stale one', async () => {
+    const world = await rebuiltAndStopped();
+    expect(world.provider.boxes.has(world.old)).toBe(true);
+
+    await openSandbox(world.deps, input());
+    world.provider.setStage(world.current, 'failed:start:feega: no dev script');
+    await statusOf(world.deps, { projectId: PROJECT });
+
+    expect(await world.store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Failed, providerName: world.current });
+    expect(world.provider.boxes.has(world.current)).toBe(true);
+    expect(world.provider.calls.filter((call) => call.op === 'remove').map((call) => call.name)).not.toContain(world.current);
+  });
+
+  it('keeps its own disk when the stale machine was only a leftover of an older attempt', async () => {
+    const world = await rebuiltAndStopped();
+    world.provider.kill(world.old);
+
+    await openSandbox(world.deps, input());
+    world.provider.setStage(world.current, 'failed:start:feega: no dev script');
+    await statusOf(world.deps, { projectId: PROJECT });
+
+    expect(await world.store.byProject(PROJECT)).toMatchObject({ providerName: world.current });
+    expect(world.provider.boxes.has(world.current)).toBe(true);
+  });
+
+  it('keeps its own disk when the resume fails and no other machine exists', async () => {
+    const world = await rebuiltAndStopped();
+    world.provider.boxes.delete(world.old);
+
+    await openSandbox(world.deps, input());
+    world.provider.setStage(world.current, 'failed:start:feega: no dev script');
+    await statusOf(world.deps, { projectId: PROJECT });
+
+    expect(await world.store.byProject(PROJECT)).toMatchObject({ state: SandboxState.Failed, providerName: world.current });
+    expect(world.provider.boxes.has(world.current)).toBe(true);
+  });
+});
+
 describe('a running sandbox whose share session the relay has closed', () => {
   const running = async () => {
     const world = setup();
