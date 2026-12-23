@@ -382,7 +382,7 @@ import { canvasSurface } from './canvas-surface';
   import Breadcrumb from './Breadcrumb.svelte';
   import { pillPlace } from './pill-place';
   import { SettingKey, type ReportFacts, type Settings } from '../settings';
-  import { AppShell, Opens, Writes, nativeNotice, opensOf, writesOf } from '../app-shell';
+  import { AppShell, Opens, Writes, nativeNotice, opensOf, styleNotice, writesOf } from '../app-shell';
   import { Group, ROWS, type Hint, type Row } from './controls';
   import { hintBoxes } from './hint-boxes';
   import { DropKind, dropOf, DROP_MESSAGES, type Drop } from './reorder';
@@ -835,6 +835,7 @@ import { canvasSurface } from './canvas-surface';
   const hubPage = $derived(pages.find((one) => one.route === shownRoute) ?? pages.find((one) => one.dynamic && matchRoute(one.route, shownRoute)));
   const hubProblems = $derived(siteChecks.problems(pages).find((one) => one.route === (hubPage?.route ?? shownRoute)));
   const nativeLine = $derived(nativeNotice(shell, (hubProblems?.issues ?? []).filter((issue) => issue.kind === IssueKind.Exception).map((issue) => issue.message)));
+  const styleLine = $derived(styleNotice(shell));
   const hubIssues = $derived(hubProblems?.issues ?? []);
   let sourcesShown = $state<ProblemOrigin[]>([...SOURCES]);
   let badgeVisibility = $state(BadgeVisibility.Shown);
@@ -5684,6 +5685,7 @@ import { canvasSurface } from './canvas-surface';
             </div>
           </div>
           {#if picked}
+            {#if styleLine}<p class="style-note" data-testid="style-note">{styleLine}</p>{/if}
             <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {others} {breakpoints} {scales} {palette} {baseline} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
           {/if}
         {:else if picked}
@@ -5715,6 +5717,7 @@ import { canvasSurface } from './canvas-surface';
           </div>
           {/if}
           {#if held}<PreviewBar {held} onapply={applyHeld} oncancel={cancelHeld} onmute={muteHeld} onelement={elementMessage(held) ? elementHeld : null} />{/if}
+          {#if styleLine}<p class="style-note" data-testid="style-note">{styleLine}</p>{/if}
           <Properties {format} {formatHint} onformat={changeFormat} {translation} ontranslate={translate} onopentranslations={openTranslations} pick={picked} {breakpoints} {scales} {palette} {elementState} {baseline} onstate={chooseState} onpreview={preview} onchange={change} onsavevar={saveVar} onhint={(h) => (hint = h)} onfont={pickFont} onfontreplace={replaceFont} onfontload={loadFont} onnotice={showToast} device={frameScope?.device} onreset={resetOverride} onresettext={resetText} {rereading} />
           <ClassesSection pick={picked} {changes} onselect={select} closed={sectionsClosed} ontoggle={toggleSection} />
           <Attributes pick={picked} {palette} closed={sectionsClosed} ontoggle={toggleSection} />
@@ -7076,6 +7079,12 @@ import { canvasSurface } from './canvas-surface';
     color: inherit;
     font: inherit;
     font-size: var(--ui-text-sm);
+  }
+
+  .style-note {
+    margin: var(--ui-space-2) var(--ui-space-3);
+    color: var(--ui-text-3);
+    font-size: 12px;
   }
 
   .flow-broken,

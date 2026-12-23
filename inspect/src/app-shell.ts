@@ -18,13 +18,13 @@ export enum Writes {
 
 type Shell = Exclude<AppShell, AppShell.None>;
 
-type ShellRow = { label: string; packages: string[]; marker: RegExp | null; opens: Opens; writes: Writes; missing: RegExp };
+type ShellRow = { label: string; styleNote: string | null; packages: string[]; marker: RegExp | null; opens: Opens; writes: Writes; missing: RegExp };
 
 const SHELLS: Record<Shell, ShellRow> = {
-  [AppShell.Capacitor]: { label: 'Capacitor', packages: ['@capacitor/core'], marker: null, opens: Opens.Phone, writes: Writes.Base, missing: /plugin is not implemented on web|UNIMPLEMENTED/ },
-  [AppShell.Tauri]: { label: 'Tauri', packages: ['@tauri-apps/api', '@tauri-apps/cli'], marker: null, opens: Opens.Full, writes: Writes.Frame, missing: /__TAURI|tauri-apps|reading 'invoke'|reading 'transformCallback'/ },
-  [AppShell.Electron]: { label: 'Electron', packages: ['electron', 'electron-vite'], marker: null, opens: Opens.Full, writes: Writes.Frame, missing: /Cannot read properties of undefined|window\.electron|electronAPI|ipcRenderer/ },
-  [AppShell.Expo]: { label: 'Expo', packages: ['expo'], marker: /^app\.(json|config\.[cm]?[jt]s)$/, opens: Opens.Phone, writes: Writes.Base, missing: /Cannot find native module|requireNativeModule|TurboModuleRegistry|NativeModule|not available on web|not supported on web|isn't supported on web/ }
+  [AppShell.Capacitor]: { label: 'Capacitor', styleNote: null, packages: ['@capacitor/core'], marker: null, opens: Opens.Phone, writes: Writes.Base, missing: /plugin is not implemented on web|UNIMPLEMENTED/ },
+  [AppShell.Tauri]: { label: 'Tauri', styleNote: null, packages: ['@tauri-apps/api', '@tauri-apps/cli'], marker: null, opens: Opens.Full, writes: Writes.Frame, missing: /__TAURI|tauri-apps|reading 'invoke'|reading 'transformCallback'/ },
+  [AppShell.Electron]: { label: 'Electron', styleNote: null, packages: ['electron', 'electron-vite'], marker: null, opens: Opens.Full, writes: Writes.Frame, missing: /Cannot read properties of undefined|window\.electron|electronAPI|ipcRenderer/ },
+  [AppShell.Expo]: { label: 'Expo', styleNote: 'Styles written in StyleSheet are not editable yet. Text and props are.', packages: ['expo'], marker: /^app\.(json|config\.[cm]?[jt]s)$/, opens: Opens.Phone, writes: Writes.Base, missing: /Cannot find native module|requireNativeModule|TurboModuleRegistry|NativeModule|not available on web|not supported on web|isn't supported on web/ }
 };
 
 const rowOf = (shell: AppShell): ShellRow | null => (shell === AppShell.None ? null : SHELLS[shell]);
@@ -53,3 +53,5 @@ export function nativeNotice(shell: AppShell, errors: string[]): string | null {
 
   return `This page uses ${row.label} features that only exist in the app. The rest can be edited here.`;
 }
+
+export const styleNotice = (shell: AppShell): string | null => rowOf(shell)?.styleNote ?? null;

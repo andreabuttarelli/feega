@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AppShell, Opens, Writes, nativeNotice, opensOf, shellOf, writesOf } from './app-shell';
+import { AppShell, Opens, Writes, nativeNotice, opensOf, styleNotice, shellOf, writesOf } from './app-shell';
 
 const manifest = (dependencies: Record<string, string>) => JSON.stringify({ dependencies });
 
@@ -67,7 +67,9 @@ describe('nativeNotice', () => {
     [AppShell.Tauri, "Unhandled rejection: Cannot read properties of undefined (reading 'invoke')", 'Tauri'],
     [AppShell.Tauri, 'x (/node_modules/.vite/deps/@tauri-apps_api_core.js:12)', 'Tauri'],
     [AppShell.Electron, "Cannot read properties of undefined (reading 'process') (/src/components/Versions.tsx:4)", 'Electron'],
-    [AppShell.Capacitor, 'Unhandled rejection: "Camera" plugin is not implemented on web', 'Capacitor']
+    [AppShell.Capacitor, 'Unhandled rejection: "Camera" plugin is not implemented on web', 'Capacitor'],
+    [AppShell.Expo, "Cannot find native module 'ExpoSecureStore'", 'Expo'],
+    [AppShell.Expo, 'Invariant Violation: TurboModuleRegistry.getEnforcing(...): NativeModule not found', 'Expo']
   ])('names %s when the page throws on its native side', (shell, message, label) => {
     expect(nativeNotice(shell, [message])).toBe(SAYS(label));
   });
@@ -79,5 +81,15 @@ describe('nativeNotice', () => {
 
   it('stays quiet in a plain web project', () => {
     expect(nativeNotice(AppShell.None, ["Cannot read properties of undefined (reading 'invoke')"])).toBeNull();
+  });
+});
+
+describe('styleNotice', () => {
+  it('tells Expo apps that stylesheet styles are not editable yet', () => {
+    expect(styleNotice(AppShell.Expo)).toBe('Styles written in StyleSheet are not editable yet. Text and props are.');
+  });
+
+  it('stays silent for the other shells', () => {
+    expect([AppShell.None, AppShell.Capacitor, AppShell.Tauri, AppShell.Electron].map(styleNotice)).toEqual([null, null, null, null]);
   });
 });
