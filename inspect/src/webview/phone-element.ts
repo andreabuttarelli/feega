@@ -21,15 +21,21 @@ export enum Tile {
   Link = 'link'
 }
 
-export enum Opens {
-  Control = 'control',
-  More = 'more'
-}
-
 export enum Detent {
   Low = 'low',
   Tall = 'tall',
   Closed = 'closed'
+}
+
+export enum Fold {
+  Size = 'size',
+  Space = 'space',
+  Text = 'text',
+  Colour = 'colour',
+  Background = 'background',
+  Border = 'border',
+  Effects = 'effects',
+  Link = 'link'
 }
 
 export const PULL_PX = 60;
@@ -50,14 +56,14 @@ const BY_ROLE: Record<Role, Kind> = {
 };
 
 const NAMES: Record<Kind, string> = {
-  [Kind.Heading]: 'Heading',
-  [Kind.Text]: 'Text',
-  [Kind.Button]: 'Button',
-  [Kind.Link]: 'Link',
-  [Kind.Image]: 'Image',
-  [Kind.Icon]: 'Icon',
-  [Kind.Field]: 'Field',
-  [Kind.Box]: 'Section'
+  [Kind.Heading]: 'heading',
+  [Kind.Text]: 'text',
+  [Kind.Button]: 'button',
+  [Kind.Link]: 'link',
+  [Kind.Image]: 'image',
+  [Kind.Icon]: 'icon',
+  [Kind.Field]: 'field',
+  [Kind.Box]: 'section'
 };
 
 const TILES: Record<Kind, Tile[]> = {
@@ -69,16 +75,6 @@ const TILES: Record<Kind, Tile[]> = {
   [Kind.Icon]: [Tile.Colour, Tile.Size],
   [Kind.Field]: [Tile.Text, Tile.Size, Tile.Space, Tile.Corners],
   [Kind.Box]: [Tile.Colour, Tile.Size, Tile.Space, Tile.Corners]
-};
-
-const OPENS: Record<Tile, Opens> = {
-  [Tile.Colour]: Opens.Control,
-  [Tile.Text]: Opens.Control,
-  [Tile.Size]: Opens.Control,
-  [Tile.Space]: Opens.Control,
-  [Tile.Corners]: Opens.Control,
-  [Tile.Image]: Opens.More,
-  [Tile.Link]: Opens.More
 };
 
 const COLOUR_ROW: Record<Kind, string> = {
@@ -125,8 +121,6 @@ export const nameOf = (kind: Kind) => NAMES[kind];
 
 export const tilesOf = (kind: Kind) => TILES[kind];
 
-export const opensOf = (tile: Tile) => OPENS[tile];
-
 export const colourRowOf = (kind: Kind) => COLOUR_ROW[kind];
 
 export const detentAfter = (from: Detent.Low | Detent.Tall, dy: number): Detent => {
@@ -158,3 +152,73 @@ export const scrollFor = ({ top, bottom, visibleTop, visibleBottom }: Span) => {
 type Screen = { innerHeight: number; viewHeight: number; offsetTop: number };
 
 export const keyboardInset = ({ innerHeight, viewHeight, offsetTop }: Screen) => Math.max(0, innerHeight - viewHeight - offsetTop);
+
+const BOX_FOLDS = [Fold.Size, Fold.Space, Fold.Background, Fold.Border, Fold.Effects];
+
+const FOLDS: Record<Kind, Fold[]> = {
+  [Kind.Heading]: [Fold.Size, Fold.Space, Fold.Text, Fold.Colour, Fold.Effects],
+  [Kind.Text]: [Fold.Size, Fold.Space, Fold.Text, Fold.Colour, Fold.Effects],
+  [Kind.Button]: [Fold.Size, Fold.Space, Fold.Text, Fold.Background, Fold.Border, Fold.Effects],
+  [Kind.Link]: [Fold.Size, Fold.Space, Fold.Text, Fold.Colour, Fold.Link, Fold.Effects],
+  [Kind.Image]: [Fold.Size, Fold.Border, Fold.Effects],
+  [Kind.Icon]: [Fold.Size, Fold.Colour, Fold.Effects],
+  [Kind.Field]: [Fold.Size, Fold.Space, Fold.Text, Fold.Background, Fold.Border, Fold.Effects],
+  [Kind.Box]: BOX_FOLDS
+};
+
+export const FOLD_ROWS: Record<Fold, string[]> = {
+  [Fold.Size]: ['width', 'height'],
+  [Fold.Space]: ['padding-all', 'margin-all', 'gap'],
+  [Fold.Text]: ['font-size', 'font-weight', 'text-align', 'line-height', 'letter-spacing'],
+  [Fold.Colour]: [],
+  [Fold.Background]: [],
+  [Fold.Border]: ['border', 'radius'],
+  [Fold.Effects]: ['opacity'],
+  [Fold.Link]: []
+};
+
+export const LIMIT_ROWS = ['min-width', 'max-width', 'min-height', 'max-height'];
+
+export const foldsOf = (kind: Kind) => FOLDS[kind];
+
+export const centerFor = ({ top, bottom, visibleTop, visibleBottom }: Span) => {
+  const middle = (top + bottom) / 2 - (visibleTop + visibleBottom) / 2;
+
+  return Math.min(middle, top - (visibleTop + EDGE_PX));
+};
+
+export const ROW_LABEL: Record<string, string> = {
+  width: 'width',
+  height: 'height',
+  'min-width': 'min width',
+  'max-width': 'max width',
+  'min-height': 'min height',
+  'max-height': 'max height',
+  'padding-all': 'padding',
+  'margin-all': 'margin',
+  gap: 'gap',
+  'font-size': 'size',
+  'font-weight': 'weight',
+  'text-align': 'align',
+  'line-height': 'line height',
+  'letter-spacing': 'letter spacing',
+  border: 'border width',
+  radius: 'corners',
+  opacity: 'opacity',
+  color: 'text colour',
+  fill: 'colour',
+  'icon-colour': 'colour'
+};
+
+export const CHOICE_LABEL: Record<string, Record<string, string>> = {
+  'font-weight': { '300': 'Light', '400': 'Regular', '500': 'Medium', '600': 'Semibold', '700': 'Bold', '800': 'Extra bold' },
+  'text-align': { 'text-left': 'Left', 'text-center': 'Center', 'text-right': 'Right' }
+};
+
+const SLIDER_MAX_PX = 300;
+const SLIDER_MAX_SIZE_PX = 1200;
+const SIZE_ROW = /width|height/;
+
+export const sliderMax = (name: string, rowMax: number) => Math.min(rowMax, SIZE_ROW.test(name) ? SLIDER_MAX_SIZE_PX : SLIDER_MAX_PX);
+
+export const chosenChoice = (name: string, value: string) => (name === 'text-align' && value === '' ? 'text-left' : value);

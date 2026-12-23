@@ -812,6 +812,13 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
       const wired = m as unknown as { at: string; instance?: number };
       await reply({ kind: ToView.Wiring, at: wired.at, instance: wired.instance, wiring: await wiringOf(appRoot, wired.at, wired.instance, { set: await breakpointsOf(appRoot), style: textStyleOf(styling) }) });
     }
+    if (m.kind === ToHost.Attribute || m.kind === ToHost.Link) {
+      const sent = m as unknown as Extract<HostMessage, { kind: ToHost.Attribute | ToHost.Link }>;
+      const out = sent.kind === ToHost.Attribute ? await edits.attribute(sent.at, sent.name, sent.value) : await edits.link(sent.at, sent.edit, sent.instance);
+      saves.push(out);
+      await history();
+      await reply(out.ok ? { kind: ToView.Edited, ok: true, written: out.written } : { kind: ToView.Edited, ok: false, reason: out.reason });
+    }
     if (m.kind === ToHost.Edit) {
       classes.invalidate();
       const ask = m.ask!;

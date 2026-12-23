@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import type { Locator } from '@playwright/test';
 import { openPhone } from './phone-kit.mts';
 
-const { panel, page, shot, inPage, errors, screen, engine, root } = await openPhone();
-const PAGE_FILE = join(root, 'src/routes/+page.svelte');
+const HERO = '<img id="hero" alt="" width="240" height="120" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27240%27 height=%27120%27%3E%3Crect width=%27240%27 height=%27120%27 fill=%27%23ff5100%27/%3E%3C/svg%3E" />';
+const PAGE = 'src/routes/+page.svelte';
+const withHero = (root: string) => writeFileSync(join(root, PAGE), readFileSync(join(root, PAGE), 'utf8').replace('<ArrowRight size={32} />', `${HERO}\n    <ArrowRight size={32} />`));
+const { panel, page, shot, inPage, errors, screen, engine, root } = await openPhone(withHero);
+const PAGE_FILE = join(root, PAGE);
 const written = () => readFileSync(PAGE_FILE, 'utf8');
 const TARGET_PX = 44;
 const TITLE_RULE = /\.title\s*\{([^}]*)\}/;
@@ -36,7 +39,7 @@ async function still(target: Locator) {
 async function waitFor(check: () => boolean, what: string) {
   const until = Date.now() + WRITE_MS;
   while (!check()) {
-    assert.ok(Date.now() < until, `timed out waiting for ${what}`);
+    assert.ok(Date.now() < until, `timed out waiting for ${what}; hero line: ${written().split('\n').find((line) => line.includes('hero'))?.slice(0, 120)}`);
     await page.waitForTimeout(200);
   }
 }
@@ -47,10 +50,6 @@ const title = inPage().locator('#title');
 const titleBox = async () => (await title.boundingBox())!;
 const clear = (sel: string) => page.locator(`[data-testid="${sel}"]`);
 
-const HERO = '<img id="hero" alt="" width="240" height="120" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27240%27 height=%27120%27%3E%3Crect width=%27240%27 height=%27120%27 fill=%27%23ff5100%27/%3E%3C/svg%3E" />';
-writeFileSync(PAGE_FILE, written().replace('<ArrowRight size={32} />', `${HERO}\n    <ArrowRight size={32} />`));
-await inPage().locator('#hero').waitFor({ timeout: WRITE_MS });
-await page.waitForTimeout(1500);
 await tapEdit();
 async function tapEdit() {
   await page.locator('[data-testid="phone-mode"]').tap();
@@ -149,6 +148,49 @@ for (const [selector, name, tiles] of TILES_OF) {
   await page.goBack();
   await page.waitForTimeout(400);
 }
+
+async function pickAndOpen(selector: string, tile: string) {
+  await inPage().locator(selector).scrollIntoViewIfNeeded();
+  const spot = centre((await inPage().locator(selector).boundingBox())!);
+  await touchTap(spot.x, spot.y);
+  await still(sheet);
+  await clear(`phone-tile-${tile}`).tap();
+  await clear('phone-control').waitFor();
+  await still(sheet);
+}
+
+await pickAndOpen('#hero', 'image');
+await clear('phone-image').waitFor();
+await shot('11-image');
+await clear('phone-photo-alt').fill('A red block');
+await clear('phone-photo-alt').press('Enter');
+await waitFor(() => written().includes('alt="A red block"'), 'the description in the source');
+await clear('phone-photo-project').tap();
+await clear('phone-photo-list').waitFor();
+await shot('12-from-project');
+await page.goBack();
+await page.waitForTimeout(400);
+
+await pickAndOpen('#docs', 'link');
+await clear('phone-link').waitFor();
+await page.waitForFunction(() => (document.querySelector('[data-testid="phone-link-address"]') as HTMLInputElement | null)?.value === '#docs');
+await shot('13-link');
+await clear('phone-link-address').fill('/about');
+await clear('phone-link-address').blur();
+await waitFor(() => written().includes('href="/about"'), 'the new address in the source');
+await page.goBack();
+await page.waitForTimeout(400);
+
+for (const tile of ['size', 'space', 'corners']) {
+  await pickAndOpen('#cta', tile);
+  const ranges = await clear('phone-control').locator('input[type=range]').count();
+  assert.ok(ranges >= 1, `${tile} has a slider`);
+  const slider = (await clear('phone-control').locator('input[type=range]').first().boundingBox())!;
+  assert.ok(slider.height >= TARGET_PX - 1, `the ${tile} slider is a ${TARGET_PX} px target`);
+  await shot(`14-${tile}`);
+  await page.goBack();
+  await page.waitForTimeout(400);
+}
 await inPage().locator('html').evaluate('window.scrollTo(0, 0)');
 await inPage().locator('html').evaluate('window.scrollTo(0, 420)');
 await page.waitForTimeout(500);
@@ -171,6 +213,13 @@ await page.waitForFunction(() => document.querySelector('[data-testid="phone-ele
 await still(sheet);
 await clear('phone-more-list').waitFor();
 await shot('7-tall');
+const folds = await page.locator('[data-testid^="phone-fold-"]').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+assert.ok(folds.length >= 4 && folds.every((h) => h >= 48), `groups are 48 px rows, got ${folds}`);
+assert.equal(await sheet.getByText('Min W').count(), 0, 'no desktop abbreviations in the phone list');
+await clear('phone-fold-size').tap();
+await clear('phone-limits').waitFor();
+await shot('7b-size-fold');
+await clear('phone-fold-size').tap();
 assert.ok((await sheetBox()).height > screen.height * 0.7, 'the tall sheet covers most of the screen');
 const gripTall = centre((await clear('phone-element-grip').boundingBox())!);
 await press(gripTall.x, gripTall.y);
@@ -183,6 +232,13 @@ await touchTap(second.x, second.y);
 await clear('phone-done').waitFor();
 await still(clear('phone-done-bar'));
 await shot('8-writing');
+await page.waitForTimeout(600);
+const writing = (await docs.boundingBox())!;
+const barTop = (await clear('phone-done-bar').boundingBox())!.y;
+const frameTop = (await clear('app-frame').boundingBox())!.y;
+const middle = (frameTop + barTop) / 2;
+assert.ok(Math.abs(writing.y + writing.height / 2 - middle) < 80, `the text being written sits in the middle of what is left, at ${writing.y + writing.height / 2} of ${middle}`);
+assert.equal(await clear('text-edit-hint').count(), 0, 'no desktop hint while writing');
 const bar = (await clear('phone-done-bar').boundingBox())!;
 assert.ok(bar.y + bar.height <= screen.height + 1 && bar.height >= TARGET_PX, 'the done bar is on screen');
 await page.keyboard.type('Docs for you');
