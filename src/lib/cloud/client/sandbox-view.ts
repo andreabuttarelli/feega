@@ -105,6 +105,7 @@ const BY_REFUSAL: Record<string, Entry> = {
   killed: blocked('Sandboxes are switched off by Feega right now.'),
   unconfigured: blocked('Feega Cloud sandboxes are not set up yet, so none can start.'),
   cap_daily: blocked('Your team reached its daily sandbox limit. Try again tomorrow.'),
+  cloud_full: blocked('Cloud is full for today.'),
   cap_monthly: blocked('Your team reached its monthly sandbox limit.'),
   email_unconfirmed: blocked('Confirm your email to open a sandbox.'),
   account_too_new: blocked('Sandboxes open 24 hours after sign-up, or right away on Feega Cloud.'),

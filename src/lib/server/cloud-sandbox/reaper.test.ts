@@ -6,6 +6,7 @@ import { reap, stopAll } from './reaper';
 import { RunState } from './provider';
 import { Outcome, activity, nameOf, openSandbox, statusOf, type Deps } from './service';
 import { SandboxState } from './states';
+import { Standing } from '../spend/global-cap';
 import { fakeProvider } from './testing/fake-provider';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
@@ -159,6 +160,17 @@ describe('the reaper', () => {
     world.provider.boxes.get(name)!.deadlineMs = NOW + 3 * 3_600_000;
     const row = (await world.store.byProject(PROJECT))!;
     await world.store.move(row.id, [SandboxState.Running], SandboxState.Running, { deadlineAtMs: NOW + 3 * 3_600_000 });
+
+    const tally = await reap(world.deps);
+
+    expect(tally.capped).toBe(1);
+    expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+  });
+
+  it('stops every running sandbox once the global cap is reached', async () => {
+    const world = setup();
+    const name = await running(world);
+    world.deps.spend = { read: async () => ({ caps: { dailyMicros: 1, monthlyMicros: 1 }, spend: { hourMicros: 0, dayMicros: 1, monthMicros: 1 }, standing: Standing.Full }) };
 
     const tally = await reap(world.deps);
 

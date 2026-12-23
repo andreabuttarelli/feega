@@ -11,6 +11,7 @@ export type ProxyDeps = {
   buyUrl: string;
   user: string | null;
   wait: (ms: number) => Promise<unknown>;
+  full: () => Promise<boolean>;
 };
 
 enum Failure {
@@ -62,7 +63,9 @@ const bodyOf = (raw: string): Body | null => {
   }
 };
 
-const unavailable = () => failure(HTTP_UNAVAILABLE, Failure.Unavailable, 'Feega models are not available right now.');
+const CLOUD_FULL = 'Cloud is full for today.';
+
+const unavailable = (message = 'Feega models are not available right now.') => failure(HTTP_UNAVAILABLE, Failure.Unavailable, message);
 
 const unsold = (model: string) => failure(HTTP_BAD_REQUEST, Failure.InvalidRequest, `Feega credits do not cover the model ${model}.`);
 
@@ -101,6 +104,10 @@ export async function forwardMessages(request: Request, orgId: string, deps: Pro
   }
   if (!deps.upstream.key) {
     return unavailable();
+  }
+
+  if (await deps.full()) {
+    return unavailable(CLOUD_FULL);
   }
 
   const requestId = deps.newId();
