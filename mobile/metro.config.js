@@ -7,7 +7,7 @@ checkReleaseEnv(process.argv, process.env);
 
 const config = getDefaultConfig(__dirname);
 
-config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../packages/swipe-model'), path.resolve(__dirname, '../packages/desktop-ui')];
+config.watchFolders = [...config.watchFolders, path.resolve(__dirname, '../packages/swipe-model'), path.resolve(__dirname, '../packages/desktop-ui'), path.resolve(__dirname, '../packages/app-bridge')];
 config.resolver.nodeModulesPaths = [path.resolve(__dirname, 'node_modules')];
 
 module.exports = process.env.FEEGA_STORE_SHOTS ? require('./store/metro-demo')(config) : config;
