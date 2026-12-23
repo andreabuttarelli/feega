@@ -1,5 +1,6 @@
 import { Runtime } from '$lib/cloud/client/runtime';
 import { Agent37Region } from './agent37-provider';
+import { AGENT37_BASE_TEMPLATE } from './limits';
 import { ProviderKind } from './provider';
 import type { Credentials } from './vercel-provider';
 
@@ -33,6 +34,8 @@ export function providerKindOf(env: Env): ProviderKind {
 }
 
 export const agent37KeyOf = (env: Env): string | null => env.AGENT37_API_KEY || null;
+
+export const agent37TemplateOf = (env: Env): string => env.AGENT37_TEMPLATE || AGENT37_BASE_TEMPLATE;
 
 export const agent37RegionOf = (env: Env): Agent37Region => Object.values(Agent37Region).find((region) => region === env.AGENT37_REGION) ?? Agent37Region.Eu;
 

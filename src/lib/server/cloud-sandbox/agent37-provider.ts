@@ -11,9 +11,9 @@ export enum Agent37Region {
   India = 'ap-south'
 }
 
-type Config = { http: Http; key: string; region: Agent37Region; nowMs: () => number };
+type Config = { http: Http; key: string; region: Agent37Region; nowMs: () => number; template?: string };
 
-type Instance = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { disk: number } };
+type Instance = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { disk: number }; slept_at?: number };
 
 type Event = { type: string; at: number };
 
@@ -47,10 +47,12 @@ const NOT_FOUND = 404;
 const FAILED_REQUEST = 400;
 const MIN_IDLE_SECONDS = 300;
 const SECOND_MS = 1000;
+const BILLED_MINUTE_MS = 60 * SECOND_MS;
 const DEADLINE_KEY = 'feega_deadline_ms';
 const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY]);
 const WRITE_CHUNK_BYTES = 60_000;
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const PLATFORM_ENV: Record<string, string> = { AGENT37_MANAGED_TOKEN: '' };
 
 const STATE_OF: Record<string, RunState> = {
   provisioning: RunState.Pending,
@@ -70,6 +72,8 @@ const STATE_OF: Record<string, RunState> = {
 const STOPPABLE: ReadonlySet<string> = new Set(['running', 'starting']);
 
 const START_EVENTS: ReadonlySet<string> = new Set(['instance.started', 'instance.woke']);
+
+const ENDED: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Failed]);
 
 const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 
@@ -113,7 +117,9 @@ export function commandLine({ cmd, args = [], env = {}, cwd }: Command): string 
   return `${cwd ? `cd ${quoted(cwd)} && ` : ''}exec ${program}`;
 }
 
-function intervalsOf(events: Event[]): { startedAtMs: number | null; stoppedAtMs: number | null; durationMs: number } {
+type Span = { startedAtMs: number | null; stoppedAtMs: number | null; durationMs: number; openedAtMs: number | null };
+
+function intervalsOf(events: Event[]): Span {
   let openedAt: number | null = null;
   let first: number | null = null;
   let lastClosed: number | null = null;
@@ -132,10 +138,29 @@ function intervalsOf(events: Event[]): { startedAtMs: number | null; stoppedAtMs
     }
   }
 
-  return { startedAtMs: first, stoppedAtMs: openedAt === null ? lastClosed : null, durationMs: total };
+  return { startedAtMs: first, stoppedAtMs: openedAt === null ? lastClosed : null, durationMs: total, openedAtMs: openedAt };
 }
 
-export function agent37Provider({ http, key, region, nowMs }: Config): SandboxProvider {
+const billedEnd = (openedAtMs: number, observedMs: number): number => openedAtMs + Math.max(1, Math.ceil((observedMs - openedAtMs) / BILLED_MINUTE_MS)) * BILLED_MINUTE_MS;
+
+const observedStopOf = (box: Instance, nowMs: number): number => (box.status === 'sleeping' && box.slept_at ? Math.min(nowMs, box.slept_at * SECOND_MS) : nowMs);
+
+function closedByState(span: Span, box: Instance, createdMs: number, nowMs: number): Span {
+  if (!ENDED.has(stateOf(box))) {
+    return span;
+  }
+
+  const opened = span.openedAtMs ?? (span.startedAtMs === null ? createdMs : null);
+  if (opened === null) {
+    return span;
+  }
+
+  const end = billedEnd(opened, observedStopOf(box, nowMs));
+
+  return { startedAtMs: span.startedAtMs ?? opened, stoppedAtMs: end, durationMs: span.durationMs + (end - opened), openedAtMs: null };
+}
+
+export function agent37Provider({ http, key, region, nowMs, template = AGENT37_BASE_TEMPLATE }: Config): SandboxProvider {
   const ids = new Map<string, string>();
 
   const call = async <T>(plane: Plane, method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> => {
@@ -208,21 +233,13 @@ export function agent37Provider({ http, key, region, nowMs }: Config): SandboxPr
         resources: { cpu: VCPUS, memory: MEMORY_GB, disk: AGENT37_DISK_GB },
         region,
         name: spec.name,
+        env: PLATFORM_ENV,
         metadata: { ...spec.tags, [DEADLINE_KEY]: String(deadline) },
         network: networkOf(spec.networkPolicy),
         auto_sleep: true,
         idle_timeout_seconds: Math.max(MIN_IDLE_SECONDS, Math.ceil(spec.timeoutMs / SECOND_MS))
       };
-      const headers = { 'Idempotency-Key': spec.name };
-      const from = (template: string) => call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, headers);
-      const preferred = spec.baseSnapshotId ?? AGENT37_BASE_TEMPLATE;
-      const box = await from(preferred).catch((error) => {
-        if (preferred === AGENT37_BASE_TEMPLATE || !missing(error)) {
-          throw error;
-        }
-
-        return from(AGENT37_BASE_TEMPLATE);
-      });
+      const box = await call<Instance>(Plane.Api, 'POST', '/instances', { ...body, template }, { 'Idempotency-Key': spec.name });
       ids.set(spec.name, box.id);
 
       return { ...viewOf(box), name: spec.name, deadlineMs: deadline };
@@ -314,7 +331,7 @@ export function agent37Provider({ http, key, region, nowMs }: Config): SandboxPr
       const createdMs = box.created * SECOND_MS;
       const query = `from=${dayOf(createdMs)}&to=${dayOf(nowMs())}`;
       const { events } = await call<{ events: Event[] }>(Plane.Api, 'GET', `/instances/${box.id}/events?${query}`);
-      const span = intervalsOf(events);
+      const span = closedByState(intervalsOf(events), box, createdMs, nowMs());
 
       return [{ id: box.id, startedAtMs: span.startedAtMs ?? createdMs, stoppedAtMs: span.stoppedAtMs, durationMs: span.stoppedAtMs === null ? null : span.durationMs, activeCpuMs: null, ingressBytes: null, egressBytes: null, stopReason: null }];
     },

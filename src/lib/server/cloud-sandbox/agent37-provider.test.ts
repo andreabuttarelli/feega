@@ -19,6 +19,14 @@ const open = () => {
 const spec = (over: Partial<CreateSpec> = {}): CreateSpec => ({ name: 'fs-a', tags: TAGS, timeoutMs: TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: null }), ...over });
 
 describe('the Agent37 provider, create', () => {
+  it('blanks the platform managed token, so the agent user cannot read a credential that spends our wallet', async () => {
+    const { fake, provider } = open();
+
+    await provider.create(spec());
+
+    expect(fake.seen[0].body).toMatchObject({ env: { AGENT37_MANAGED_TOKEN: '' } });
+  });
+
   it('creates a full VM at the shape Feega runs, in the chosen region, and keys the call by name', async () => {
     const { fake, provider } = open();
 
@@ -39,12 +47,21 @@ describe('the Agent37 provider, create', () => {
     expect(fake.seen[0].body?.metadata).toEqual({ ...TAGS, feega_deadline_ms: String(fake.clock.nowMs + TIMEOUT_MS) });
   });
 
-  it('starts from the base template when the named one is gone', async () => {
-    const { fake, provider } = open();
+  it('creates from the template it is configured with and ignores a Vercel snapshot id', async () => {
+    const fake = fakeAgent37();
+    const provider = agent37Provider({ http: fake.http, key: KEY, region: Agent37Region.Eu, nowMs: () => fake.clock.nowMs, template: 'feega-base-0-9-1' });
 
-    await provider.create(spec({ baseSnapshotId: 'gone-template' }));
+    await provider.create(spec({ baseSnapshotId: 'snap_vercel_1' }));
 
-    expect(fake.seen.map((call) => call.body?.template)).toEqual(['gone-template', 'agent37-base']);
+    expect(fake.seen.map((call) => call.body?.template)).toEqual(['feega-base-0-9-1']);
+  });
+
+  it('fails when its template is gone instead of starting a machine without the host', async () => {
+    const fake = fakeAgent37();
+    const provider = agent37Provider({ http: fake.http, key: KEY, region: Agent37Region.Eu, nowMs: () => fake.clock.nowMs, template: 'gone-template' });
+
+    await expect(provider.create(spec())).rejects.toMatchObject({ status: 404 });
+    expect(fake.seen.map((call) => call.body?.template)).toEqual(['gone-template']);
   });
 
   it('surfaces an empty wallet as a typed error', async () => {
