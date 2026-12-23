@@ -6,19 +6,35 @@
   import type { AgentDef } from '../agents/agent-def';
   import AiPanel from './AiPanel.svelte';
   import CloudSteps from './CloudSteps.svelte';
+  import PhoneVersions, { type Shown } from './PhoneVersions.svelte';
   import type { CloudAgent } from './cloud-agent';
   import type { ChatState } from './ai-state.svelte';
   import { Height, Pull, heightAfterPull, keyboardOf, sheetPx } from './phone-feego';
 
   type Shared = Pick<ComponentProps<typeof AiPanel>, 'where' | 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'offer'>;
-  type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; onsee: (paths: string[]) => void; onclose: () => void };
+  type Props = Shared & { open: boolean; def: AgentDef | null; store: ChatState | null; cloud?: CloudAgent | null; onundo?: (id: string) => void; versions?: Shown[]; onseeversion?: (variant: string) => void; onkeepversions?: () => void; onuseversion?: (id: string) => void; onsee: (paths: string[]) => void; onclose: () => void };
 
-  let { open, def, store, cloud = null, onundo = () => undefined, onsee, onclose, ...shared }: Props = $props();
+  let { open, def, store, cloud = null, onundo = () => undefined, versions = [], onseeversion = () => undefined, onkeepversions = () => undefined, onuseversion = () => undefined, onsee, onclose, ...shared }: Props = $props();
 
   let height = $state(Height.Full);
   let from = $state<number | null>(null);
   let pull = $state(0);
   let history = $state(false);
+  let seen = $state<number | null>(null);
+
+  const seeVersion = (at: number) => {
+    seen = at;
+    height = Height.Strip;
+    onseeversion(versions[at].variant);
+  };
+  const keepMine = () => {
+    seen = null;
+    onkeepversions();
+  };
+  const useVersion = (at: number) => {
+    seen = null;
+    onuseversion(versions[at].id);
+  };
   let viewport = $state({ layout: 0, visual: 0, offsetTop: 0 });
 
   const keyboard = $derived(keyboardOf(viewport));
@@ -105,6 +121,7 @@
       <AiPanel phone onsee={see} onedit={onclose} {store} title={def?.name ?? 'Feego'} role={def?.role} seed={def?.slug} slug={def?.slug ?? null} taking={open} bind:historyOpen={history} {...shared}>
         {#snippet extra()}
           {#if cloud}<CloudSteps agent={cloud} {onundo} />{/if}
+          {#if versions.length}<PhoneVersions {versions} {seen} onsee={seeVersion} onkeep={keepMine} onuse={useVersion} />{/if}
         {/snippet}
       </AiPanel>
     {:else if def}

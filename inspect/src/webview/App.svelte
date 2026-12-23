@@ -172,8 +172,10 @@
   import PhoneSheet from './PhoneSheet.svelte';
   import PhoneFeego from './PhoneFeego.svelte';
   import { Where as FeegoWhere } from './phone-gate';
+  import { peekLine, versionsOf } from './phone-versions';
   import PhoneTop from './PhoneTop.svelte';
   import PhoneNav from './PhoneNav.svelte';
+  import FeegoMark from './FeegoMark.svelte';
   import { Life } from './glance';
   import PhoneFrame from './PhoneFrame.svelte';
   import PhoneProject from './PhoneProject.svelte';
@@ -3414,10 +3416,11 @@ import { canvasSurface } from './canvas-surface';
   const pageAlerts = browserAlerts(showChat, desktopBridge());
 
   const fileAsks = fileAsker(toHost);
-  type HeardElsewhere = ToView.Swipes | ToView.SwipesOutcome | ToView.SwipesChange | ToView.FilesFound | ToView.MessageRefused | ToView.ProposalPicture | ToView.PairFileData;
+  type HeardElsewhere = ToView.Swipes | ToView.SwipesOutcome | ToView.SwipesChange | ToView.FilesFound | ToView.MessageRefused | ToView.PairFileData;
 
   const handlers: { [K in Exclude<ToView, HeardElsewhere>]: (m: Extract<ViewMessage, { kind: K }>) => void } = {
     [ToView.App]: (m) => ((previewGeneration = m.generation ?? 0), (document.title = tabTitle(m.project)), m.startNote && showToast(m.startNote), project !== '' && m.project !== project && (modePicked = true), restore(m.prefs), askFlowsCache(), (route = m.route ?? route), (url = m.url), (replacesProject(project, m.project) && ((projectRoutes = []), (projectComponents = []), (componentsListing = Listing.Loading)), m.project !== project && (sessionSnaps.clear(), (layers = []), enterProject(m.project), TREE_RETRY_MS.forEach((wait) => setTimeout(() => bridge.tree(), wait)))), (project = m.project), (styling = m.styling), (breakpoints = m.breakpoints), (scales = m.scales), (tabRow = m.tabRow ?? TabRow.Shown), (themes = m.themes), (themeName = stillThere(m.themes.map((t) => t.name), themeName)), showTheme(), toHost({ kind: ToHost.PageVariantsList }), toHost({ kind: ToHost.ProposalsList }), toHost({ kind: ToHost.RoutinesList })),
+    [ToView.ProposalPicture]: (m) => m.png && String(m.side) === AFTER_PICTURE && (versionPictures = { ...versionPictures, [m.id]: m.png }),
     [ToView.RevertNeeds]: (m) => (revertNeeds = m),
     [ToView.Workspace]: (m) => (setHostedHosts(Object.keys(m.hosts)), (hostedHosts = Object.keys(m.hosts)), (workspaceView = { layout: m.layout, projects: m.projects, current: m.current })),
     [ToView.Apps]: (m) => (appChoices = m.apps.length ? { apps: m.apps, current: m.current } : null),
@@ -4175,6 +4178,27 @@ import { canvasSurface } from './canvas-surface';
   let pageVariantView = $state<VariantsView | null>(null);
   let pageVariantRefused = $state<string | null>(null);
   let proposals = $state<Proposal[]>([]);
+  const AFTER_PICTURE = 'after';
+  let versionPictures = $state<Record<string, string>>({});
+  const phoneVersions = $derived(versionsOf(proposals, route).map((one) => ({ ...one, png: versionPictures[one.id] ?? null })));
+  const pictured = new Set<string>();
+  $effect(() => {
+    for (const one of phoneVersions) {
+      if (!pictured.has(one.id)) {
+        pictured.add(one.id);
+        toHost({ kind: ToHost.ProposalPictures, id: one.id });
+      }
+    }
+  });
+  const keepMine = () => {
+    phoneVersions.forEach((one) => toHost({ kind: ToHost.ProposalDiscard, id: one.id }));
+    toHost({ kind: ToHost.PageVariantUse, id: null });
+  };
+  const useVersion = (id: string) => {
+    phoneVersions.filter((one) => one.id !== id).forEach((one) => toHost({ kind: ToHost.ProposalDiscard, id: one.id }));
+    toHost({ kind: ToHost.PageVariantUse, id: null });
+    toHost({ kind: ToHost.ProposalAccept, id });
+  };
   let proposalRefused = $state<string | null>(null);
   let proposalOverview = $state<ProposalOverview | null>(null);
   let routineRows = $state<RoutineRow[]>([]);
@@ -5810,9 +5834,16 @@ import { canvasSurface } from './canvas-surface';
         <CarryNotice view={carry} layout={Layout.Phone} {...carryActions} />
       </div>
     {/if}
+    {#if phone && sheetOn === null && phoneVersions.length}
+      <div class="versions-peek" role="status" data-testid="phone-versions-peek">
+        <FeegoMark size={36} life={Life.Alive} />
+        <span class="peek-line">{peekLine(phoneVersions.length)}</span>
+        <button type="button" class="peek-go" data-testid="phone-versions-see" onclick={showFeego}>see them</button>
+      </div>
+    {/if}
     {#if phone && feegoSeen}
       {@const def = chatDef()}
-      <PhoneFeego open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
+      <PhoneFeego versions={phoneVersions} onseeversion={(variant) => toHost({ kind: ToHost.PageVariantUse, id: variant })} onkeepversions={keepMine} onuseversion={useVersion} open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
       <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onheight={(px) => (elementPx = px)} onlift={reveal} />
@@ -7149,6 +7180,38 @@ import { canvasSurface } from './canvas-surface';
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .versions-peek {
+    position: fixed;
+    right: calc(14px + env(safe-area-inset-right));
+    bottom: 104px;
+    left: calc(14px + env(safe-area-inset-left));
+    z-index: 29;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px;
+    border-radius: 30px;
+    background: #1c1c1e;
+    color: #fff;
+  }
+
+  .peek-line {
+    flex: 1;
+    font-size: 16px;
+    line-height: 1.25;
+  }
+
+  .peek-go {
+    min-height: 44px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 22px;
+    background: #ff5100;
+    color: #fff;
+    font: inherit;
+    font-weight: 500;
   }
 
   .carry-note {
