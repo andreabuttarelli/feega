@@ -24,6 +24,7 @@ export const FEEGA_PLACES: Record<string, Row> = {
   plugins: saved('project plugins'),
   'skills-proposed': saved('skills an agent proposed'),
   proposals: saved('pending proposals the team reviews'),
+  welcomed: saved('one mark per person who saw the welcome, so a rebuilt machine does not repeat it'),
   'swarm.json': saved('agent team'),
   'design.json': saved('design settings'),
   'nav.json': saved('navigation'),

@@ -123,3 +123,22 @@ describe('the session page of a Cloud project while its machine restarts (produc
     expect(guest).toMatchObject({ sid: 'sharedl2nk', resting: true });
   });
 });
+
+describe('every way a member reaches a Cloud project ends in its running project', () => {
+  const closed = { ...SESSION_BASE, status: 'closed', started_at: '2026-12-23T16:00:00Z', closed_at: '2026-12-23T16:30:00Z', expires_at: '2026-12-24T04:00:00Z' };
+  const live = { ...SESSION_BASE, status: 'live', started_at: '2026-12-23T16:36:34Z', closed_at: null, expires_at: '2026-12-24T04:36:34Z' };
+  const expired = { ...SESSION_BASE, status: 'live', started_at: '2026-12-22T08:00:00Z', closed_at: null, expires_at: '2026-12-22T20:00:00Z' };
+
+  it.each([
+    ['an old tab on a closed session, the project live again', 'tpa', [{ ...closed, id: 'tab2old2aa' }, { ...live, id: 'livenow2aa' }], 'tab2old2aa', '/s/livenow2aa'],
+    ['an old link on a closed session, the machine stopped', 'tpb', [{ ...closed, id: 'link2old2a' }], 'link2old2a', '/app/sandbox/tpb'],
+    ['a bookmark on a session that expired while the machine slept', 'tpc', [{ ...expired, id: 'mark2old2a' }], 'mark2old2a', '/app/sandbox/tpc']
+  ])('%s', async (_name, project, sessions, sid, where) => {
+    mocks.db.tables.share_sessions.push(...sessions.map((session) => ({ ...session, team_project_id: project })));
+    vi.setSystemTime(Date.parse('2026-12-23T18:21:05Z'));
+
+    const arrived = await redirectOf(arrive(new Jar(), '', sid));
+
+    expect(arrived).toEqual(expect.objectContaining({ status: SEE_OTHER, location: where }));
+  });
+});
