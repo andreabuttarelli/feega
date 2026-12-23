@@ -112,5 +112,6 @@ export enum Channel {
   NewProjectChange = 'np-change',
   NewProjectBuild = 'np-build',
   NewProjectCancel = 'np-cancel',
-  NewProjectEvent = 'np-event'
+  NewProjectEvent = 'np-event',
+  FigmaTokens = 'np-figma-tokens'
 }

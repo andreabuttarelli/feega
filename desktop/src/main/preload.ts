@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('feega', {
     cancel: (id: number): Promise<void> => call(Channel.NewProjectCancel, id),
     onEvent: (listener: (message: NewProjectPush) => void) => ipcRenderer.on(Channel.NewProjectEvent, (_event, message: NewProjectPush) => listener(message))
   },
+  figmaTokens: (file: string) => call(Channel.FigmaTokens, file),
   onSettings: (listener: () => void) => ipcRenderer.on(Channel.ShowSettings, () => listener()),
   onState: (listener: (state: ShellState) => void) => ipcRenderer.on(Channel.State, (_event, state) => listener(state))
 });

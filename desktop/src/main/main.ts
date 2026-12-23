@@ -61,6 +61,7 @@ import { execFile } from 'node:child_process';
 import { projectCreator, type NewProjectAsk } from './project-creator';
 import { newProjectHost } from './new-project/host';
 import { cliEnv } from './cli-env';
+import { figmaTokens } from './new-project/figma-tokens';
 import { catalogAt, nodePorts } from '../../../cli/lib/scaffold/node-ports';
 
 const DEFAULT_SIZE = { width: 1440, height: 900 };
@@ -523,6 +524,7 @@ app.whenReady().then(() => {
     handle: (channel, handler) => ipcMain.handle(channel, handler as Parameters<typeof ipcMain.handle>[1]),
     push: (message) => window.webContents.send(Channel.NewProjectEvent, message)
   });
+  ipcMain.handle(Channel.FigmaTokens, (_event, file: string) => figmaTokens({ api: teamsApi.figma, openExternal: (url) => (shellUrlAllowed(url) ? shell.openExternal(url) : undefined) })(file));
   ipcMain.handle(Channel.ClearProject, () => {
     project = null;
     publish();

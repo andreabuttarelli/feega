@@ -96,6 +96,33 @@ export async function runScenes({ open, shot, wanted, agents }: Kit) {
     await page.close();
   }
 
+  for (const [name, request] of [['09-app', 'a planner app for my week'], ['10-shop', 'a shop for my ceramics studio']]) {
+    if (wanted(name)) {
+      const page = await open(true, agents);
+      await toForm(page);
+      await typeRequest(page, request);
+      await page.locator('.np-area').press('Enter');
+      await page.waitForTimeout(DONE_MS);
+      await shot(page, name);
+      await page.close();
+    }
+  }
+
+  for (const [name, faults, waitMs] of [['11-failed', '2:timeout', DONE_MS], ['12-slow', '', 2400]] as const) {
+    if (wanted(name)) {
+      const page = await open(true, agents);
+      await page.evaluate(([faultList]) => {
+        localStorage.setItem('feega.newProjectFaults', faultList);
+        localStorage.setItem('feega.newProjectSlowMs', '900');
+      }, [faults]);
+      await toForm(page);
+      await toLooks(page);
+      await page.waitForTimeout(waitMs);
+      await shot(page, name);
+      await page.close();
+    }
+  }
+
   if (wanted('07-no-agent')) {
     const page = await open(true, []);
     await toForm(page);

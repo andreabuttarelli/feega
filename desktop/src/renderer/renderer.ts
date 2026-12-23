@@ -2,8 +2,9 @@ import { FolderEntry } from '../../../packages/home-ui/src/host';
 import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
-import { newProjectFlowOn, scriptedAgentIds } from '../../../packages/home-ui/src/new-project/flag';
-import { REAL_PACE, scriptedAgents, scriptedBuilder, scriptedImporter, scriptedMaker } from '../../../packages/home-ui/src/new-project/scripted';
+import { newProjectFlowOn, scriptedAgentIds, scriptedFaults, slowMs } from '../../../packages/home-ui/src/new-project/flag';
+import { figmaImporter, type FigmaTokens } from '../../../packages/home-ui/src/new-project/figma-look';
+import { REAL_PACE, type Faults, scriptedAgents, scriptedBuilder, scriptedImporter, scriptedMaker } from '../../../packages/home-ui/src/new-project/scripted';
 import { barInset, desktopHost } from './home-host';
 import { hostPorts, type HostBridge } from './new-project-ports';
 import library from 'feega:library-items';
@@ -69,6 +70,7 @@ type Bridge = {
   openUrl: (url: string) => Promise<void>;
   copy: (text: string) => Promise<void>;
   newProject?: HostBridge;
+  figmaTokens?: FigmaTokens['tokens'];
   onSettings: (listener: () => void) => void;
   onState: (listener: (state: ShellState) => void) => void;
 };
@@ -589,18 +591,21 @@ const dashboardView = (state: ShellState): View => inShell(state, homeDashboard(
 let legacyForm = false;
 let flow: Flow | null = null;
 
+const figmaTokensOf = (host: object) => (host as { figmaTokens?: FigmaTokens['tokens'] }).figmaTokens;
+
 const portsOf = () => {
   if (bridge.newProject) {
     return hostPorts(bridge.newProject);
   }
 
-  return { maker: scriptedMaker(REAL_PACE), agents: scriptedAgents(scriptedAgentIds()), builder: scriptedBuilder(REAL_PACE) };
+  return { maker: scriptedMaker(REAL_PACE, scriptedFaults() as Faults), agents: scriptedAgents(scriptedAgentIds()), builder: scriptedBuilder(REAL_PACE) };
 };
 
 const flowOf = (state: ShellState): Flow => {
   flow ??= createFlow({
     documents: state.documents,
-    importer: scriptedImporter(REAL_PACE),
+    slowMs: slowMs(),
+    importer: figmaTokensOf(bridge) ? figmaImporter({ tokens: figmaTokensOf(bridge)! }) : scriptedImporter(REAL_PACE),
     ...portsOf(),
     pickFolder: () => bridge.pickParent(),
     connect: async () => undefined,

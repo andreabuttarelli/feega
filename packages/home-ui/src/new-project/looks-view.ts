@@ -1,7 +1,7 @@
 import { el, pill } from '../dom';
-import { Wait, allReady, chosenLook, type Column, type State } from './machine';
-import { Device, SLOTS, Source, type Look } from './model';
-import { avatarSvg, toneOf } from './avatar';
+import { Wait, chosenLook, settled, type Column, type State } from './machine';
+import { Device, FailReason, SLOTS, Source, type Look } from './model';
+import { agentAvatar } from './avatar';
 import { sampleOf, swatches } from './sample';
 
 export type LooksHandlers = {
@@ -12,6 +12,8 @@ export type LooksHandlers = {
   change: (slot: number, words: string) => void;
   openChange: (slot: number | null) => void;
   open: (slot: number | null) => void;
+  stop: () => void;
+  retry: (slot: number) => void;
   use: (slot: number) => void;
 };
 
@@ -35,7 +37,24 @@ const working = (column: Extract<Column, { wait: Wait.Working }>) =>
     'div',
     { class: 'np-frame busy' },
     el('div', { class: 'np-skeleton' }, el('i'), el('i'), el('i'), el('b')),
-    el('div', { class: 'np-agent' }, el('span', { class: 'np-avatar', html: avatarSvg(toneOf(column.role)) }), el('span', { class: 'np-agent-name', text: column.role }), el('span', { class: 'np-agent-doing', text: column.doing }))
+    el('div', { class: 'np-agent' }, el('span', { class: 'np-avatar' }, agentAvatar(column.role)), el('span', { class: 'np-agent-name', text: column.role }), el('span', { class: 'np-agent-doing', text: column.slow ? SLOW_TEXT : column.doing }))
+  );
+
+const SLOW_TEXT = 'Taking longer than usual';
+
+const FAIL_TEXT: Record<FailReason, string> = {
+  [FailReason.Timeout]: 'This took too long.',
+  [FailReason.Unreadable]: 'The answer could not be used.',
+  [FailReason.AgentGone]: 'Your agent stopped.',
+  [FailReason.Cancelled]: 'Stopped.'
+};
+
+const failedColumn = (slot: number, reason: FailReason, on: LooksHandlers) =>
+  el(
+    'div',
+    { class: 'np-col waiting failed' },
+    el('div', { class: 'np-frame busy' }, el('div', { class: 'np-skeleton' }, el('i'), el('i'), el('i'), el('b')), el('div', { class: 'np-agent' }, el('span', { class: 'np-agent-name', text: FAIL_TEXT[reason] }), pill('Try again', 'outline small', () => on.retry(slot)))),
+    el('div', { class: 'np-meta' }, el('div', { class: 'np-name', text: 'No look here' }), el('div', { class: 'np-mood', text: 'The other looks are fine. Use one, or try this one again.' }))
   );
 
 const WAITING_TEXT = 'Waiting for an agent';
@@ -88,6 +107,10 @@ const column = (state: State, view: LooksView, slot: number, on: LooksHandlers) 
   const entry = state.columns[slot];
   if (entry?.wait === Wait.Ready) {
     return readyColumn(state, view, slot, entry.look, on);
+  }
+
+  if (entry?.wait === Wait.Failed) {
+    return failedColumn(slot, entry.reason, on);
   }
 
   const busy = entry?.wait === Wait.Working ? entry : undefined;
@@ -177,9 +200,10 @@ const bar = (state: State, on: LooksHandlers) => {
   const choose = pill(state.source === Source.NewLook ? 'Use this look' : 'Use this design system', 'np-cta', on.choose);
   choose.toggleAttribute('disabled', !ready);
   const more = pill('Two more', 'outline', on.more);
-  more.toggleAttribute('disabled', !allReady(state));
+  more.toggleAttribute('disabled', !settled(state));
+  const working = SLOTS.some((slot) => state.columns[slot]?.wait !== Wait.Ready && state.columns[slot]?.wait !== Wait.Failed);
 
-  return el('div', { class: 'np-bar' }, el('button', { class: 'np-link-action', text: 'Change the request', on: on.back }), el('span', { class: 'grow' }), ...(state.source === Source.NewLook ? [more] : []), choose);
+  return el('div', { class: 'np-bar' }, el('button', { class: 'np-link-action', text: 'Change the request', on: on.back }), el('span', { class: 'grow' }), ...(working ? [pill('Stop', 'outline', on.stop)] : []), ...(state.source === Source.NewLook ? [more] : []), choose);
 };
 
 export const looksView = (state: State, view: LooksView, on: LooksHandlers) =>

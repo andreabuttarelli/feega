@@ -1,5 +1,7 @@
+import { requestKindOf } from './kinds';
+import { shaped } from './shapes';
 import { Brief, CLEAN, CONTENT, FREE, GENERIC_ITEMS, GENERIC_NAV, STAGES, briefOf } from './fixtures';
-import { CLEAN_SLOT, FREE_SLOTS, Source, type Agents, type Builder, type DesignImporter, type Imported, type Look, type LookMaker } from './model';
+import { CLEAN_SLOT, FREE_SLOTS, FailReason, Source, type Agents, type Builder, type DesignImporter, type Imported, type Look, type LookMaker } from './model';
 
 export type Pace = { stepMs: number };
 
@@ -33,7 +35,7 @@ const contentOf = (look: Look, request: string, brief: Brief): Pick<Look, 'lede'
 const fitted = (look: Look, request: string): Look => {
   const brief = briefOf(request);
 
-  return { ...look, ...contentOf(look, request, brief), brand: brandOf(look, request, brief), headline: headlineOf(look, request, brief) };
+  return shaped({ ...look, ...contentOf(look, request, brief), brand: brandOf(look, request, brief), headline: headlineOf(look, request, brief) }, requestKindOf(request));
 };
 
 const GENERIC_LEDE = 'Made for you, in your own words.';
@@ -66,7 +68,9 @@ const reworked = (look: Look, words: string): Look => {
   return { ...tweaked, id: `${look.id}-v2`, name: `${look.name}, changed`, mood: words.trim() };
 };
 
-export const scriptedMaker = (pace: Pace): LookMaker => ({
+export type Faults = Record<number, FailReason>;
+
+export const scriptedMaker = (pace: Pace, faults: Faults = {}): LookMaker => ({
   make: async (asked, round, slots, onEvent) => {
     const request = asked.text;
     const looks = looksFor(request, round);
@@ -78,7 +82,8 @@ export const scriptedMaker = (pace: Pace): LookMaker => ({
           onEvent({ kind: 'working', slot, agent: { role: stage.role, doing: stage.doing, step: at + 1, steps: stages.length } });
           await sleep(pace.stepMs * (1 + (slot - CLEAN_SLOT) * SPREAD_MS));
         }
-        onEvent({ kind: 'ready', slot, look: looks[slot] });
+        const reason = faults[slot];
+        onEvent(reason ? { kind: 'failed', slot, reason } : { kind: 'ready', slot, look: looks[slot] });
       })
     );
   },
