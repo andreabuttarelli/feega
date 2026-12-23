@@ -20,6 +20,7 @@ export enum SettingKey {
   NotifyPhone = 'feegaInspect.notifyPhone',
   RouteGenerators = 'feegaInspect.routeGenerators',
   Motion = 'feegaInspect.motion',
+  FigmaComponents = 'feegaInspect.figmaComponents',
   AutoReplayFlows = 'feegaInspect.autoReplayFlows',
   ChatDetail = 'feegaInspect.chatDetail',
   EditDestination = 'feegaInspect.editDestination',
@@ -186,6 +187,12 @@ export const SETTINGS: SettingRow[] = [
     key: SettingKey.Motion, group: SettingGroup.General,
     label: 'Motion timeline (experimental)',
     hint: 'A timeline for the animations and transitions of the page: scrub them, change keyframes, duration, delay and easing, and write them back to CSS or Tailwind classes.',
+    fallback: false
+  },
+  {
+    key: SettingKey.FigmaComponents, group: SettingGroup.General,
+    label: 'Figma components (experimental)',
+    hint: 'Import Figma components, with their variants and properties, as React or Svelte components, or link them to the ones your project already has.',
     fallback: false
   }
 ];
