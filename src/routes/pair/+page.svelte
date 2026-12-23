@@ -10,7 +10,7 @@
   import { Screen, Way } from '$lib/phone/screens';
   import { Local, nounOf, TROUBLE_WORDS, type Trouble } from '$lib/phone/words';
 
-  type Found = { name: string; platform: string | null; hostId: string; hostKey: string };
+  type Found = { name: string; platform: string | null; hostId: string; keyPrint: string };
 
   const COMMAND = 'npx feega pair';
   const CLOUD_PATH = '/app';
@@ -36,7 +36,7 @@
   const ask = async (computer: Computer) => {
     const body = new FormData();
     body.set('hostId', computer.hostId);
-    body.set('hostKey', computer.hostKey);
+    body.set('keyPrint', computer.keyPrint);
     try {
       const reply = await fetch('?/open', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } });
       const result = deserialize(await reply.text());
@@ -83,7 +83,7 @@
   const linkOf = (text: string) => {
     const parsed = parsePhoneLink(text);
 
-    return parsed ? { hostId: parsed.hostId, hostKey: parsed.hostKey } : null;
+    return parsed ? { hostId: parsed.hostId, keyPrint: parsed.keyPrint } : null;
   };
 
   const usePasted = () => {

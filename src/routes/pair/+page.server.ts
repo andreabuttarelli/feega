@@ -3,7 +3,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { env } from '$env/dynamic/private';
 import type { Actions, PageServerLoad } from './$types';
 import { phoneQrOn, PHONE_QR_SWITCH } from '../../../packages/share-protocol/src/phone-link';
-import { isHostPublicKey } from '../../../packages/share-protocol/src/host-proof';
 import { isSid } from '../../../packages/share-protocol/src/sid';
 import { loginPathFor } from '$lib/return-path';
 import { PhoneOutcome } from '$lib/phone/outcome';
@@ -11,6 +10,7 @@ import { attachPhone, phoneAttachPorts } from '$lib/server/cloud/phone-attach';
 
 const NOT_FOUND = 404;
 const BAD_REQUEST = 400;
+const KEY_PRINT = /^[A-Za-z0-9_-]{22}$/;
 
 const switchedOn = () => phoneQrOn(env[PHONE_QR_SWITCH]);
 
@@ -34,11 +34,11 @@ export const actions: Actions = {
     const db = user ? await locals.db() : null;
     const form = await request.formData();
     const hostId = String(form.get('hostId') ?? '');
-    const hostKey = String(form.get('hostKey') ?? '');
-    if (!user || !db || !isSid(hostId) || !isHostPublicKey(hostKey)) {
+    const keyPrint = String(form.get('keyPrint') ?? '');
+    if (!user || !db || !isSid(hostId) || !KEY_PRINT.test(keyPrint)) {
       return fail(BAD_REQUEST, { outcome: PhoneOutcome.KeyMismatch });
     }
 
-    return attachPhone(phoneAttachPorts(db as unknown as SupabaseClient, user.id), { hostId, hostKey }, user.id, Date.now());
+    return attachPhone(phoneAttachPorts(db as unknown as SupabaseClient, user.id), { hostId, keyPrint }, user.id, Date.now());
   }
 };

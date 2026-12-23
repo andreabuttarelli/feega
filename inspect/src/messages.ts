@@ -69,6 +69,7 @@ import type { AuditScope, DesignAuditResult } from './host/design-audit/design-a
 import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
+import type { PhoneRow, PhoneState } from './host/phone-port';
 import type { GithubMenu } from './host/github-account';
 import type { CarryView } from './host/carry-session';
 import type { Consent } from '../../packages/carry-on/src/consent';
@@ -424,6 +425,9 @@ export enum ToHost {
   MotionEdit = 'motion-edit',
   MotionAdd = 'motion-add',
   ShareShow = 'share-show',
+  PairShow = 'pair-show',
+  PairRemove = 'pair-remove',
+  PairBrowsersOff = 'pair-browsers-off',
   ClientPreview = 'client-preview',
   ClientPreviewRevoke = 'client-preview-revoke',
   CloudAction = 'cloud-action',
@@ -1057,6 +1061,7 @@ export enum ToView {
   Externals = 'externals',
   ExternalOffers = 'external-offers',
   Share = 'share',
+  Pair = 'pair',
   Library = 'library',
   Plugin = 'plugin',
   Plugins = 'plugins',
@@ -1539,6 +1544,9 @@ export type HostMessage =
   | { kind: ToHost.GitCommit; message: string; scope: GitScope; after: GitAfter }
   | { kind: ToHost.GitPush }
   | { kind: ToHost.ShareShow }
+  | { kind: ToHost.PairShow }
+  | { kind: ToHost.PairRemove; id: string }
+  | { kind: ToHost.PairBrowsersOff }
   | { kind: ToHost.ClientPreview; days: number }
   | { kind: ToHost.ClientPreviewRevoke; id: string }
   | { kind: ToHost.CloudAction; action: CloudAction }
@@ -1640,6 +1648,7 @@ export type ViewMessage =
   | { kind: ToView.Comments; enabled: boolean; comments: CloudComment[]; review?: CloudRevisions; error?: string }
   | { kind: ToView.FieldHolds; held: string[] }
   | { kind: ToView.Publish; targets: TargetFacts[]; running: DeployTarget | null; failed: DeployFailure | null }
+  | { kind: ToView.Pair; state: PhoneState; link?: string; phones: PhoneRow[] }
   | { kind: ToView.Share; state: ShareState; available: boolean; name: string; visibility: ShareVisibility; orgSharing: boolean; linkSharing: boolean; teamUrl: string; upgradeUrl: string; url?: string; expiresAt?: string; visitors: Present[]; notice: boolean; error?: string; cloudProject?: string }
   | { kind: ToView.Library; items: LibraryEntry[] }
   | { kind: ToView.ContentState; state: ContentState }

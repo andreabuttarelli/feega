@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { HostCommand } from '../args';
+import { hostKeyPrint } from './key-print';
 import { Reply, type HostApi } from './api';
 import { HostAuth, runHostCommand, type HostCommandDeps } from './command';
 import { isSid } from '../../../packages/share-protocol/src/sid';
@@ -281,7 +282,7 @@ describe('npx feega pair', () => {
 
     const shown = said.find((line) => line.startsWith('code:'))!.slice('code:'.length);
     const parsed = parsePhoneLink(shown);
-    expect(parsed).toMatchObject({ origin: 'https://oh.feega.app', hostId: 'abcdefghij', hostKey: (await files.key()).publicKey });
+    expect(parsed).toMatchObject({ origin: 'https://oh.feega.app', hostId: 'abcdefghij', keyPrint: hostKeyPrint((await files.key()).publicKey) });
     expect(shown.split('#')[0]).toBe('https://oh.feega.app/pair');
   });
 
@@ -309,7 +310,7 @@ describe('npx feega pair', () => {
     const { deps, said } = pairing({
       showCode: (link) => void shown.push(link),
       link: async (opening) => {
-        const token = new URLSearchParams(shown.at(-1)!.split('#')[1]).get('t')!;
+        const { token } = parsePhoneLink(shown.at(-1)!)!;
         opening.phones!.enroll({ token, name: 'iPhone', publicKey: (await (await import('../../../packages/share-protocol/src/host-proof')).hostKeyPair()).publicKey });
 
         return LinkEnd.Stopped;

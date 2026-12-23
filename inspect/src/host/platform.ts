@@ -13,6 +13,7 @@ import type { Catalog } from '../../../packages/library/src/catalog';
 import type { ProFetch } from './pro-insert';
 import type { AccountStore } from './account';
 import type { CommentsCloud } from './comments';
+import type { PhonePort } from './phone-port';
 import type { SharePort } from './share/share-port-factory';
 import type { ProjectsApi } from './projects-sync';
 import type { CarryApi } from '../../../packages/carry-on/src/host';
@@ -121,6 +122,7 @@ export type Platform = Transport & {
   notifyUser?: (message: Outgoing) => Promise<NotifyOutcome>;
   notifyPhone?: (events: PushEvent[]) => Promise<PhoneOutcome>;
   share?: SharePort;
+  phone?: PhonePort;
   onboarding: OnboardingStore;
   profile?: ProfileStore;
   notices?: NoticeHost;

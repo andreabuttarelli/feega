@@ -65,7 +65,9 @@ import { askLine, installGlobal, interactive, openUrl, runChild } from './termin
 import { runSignIn } from './sign-in-cli';
 import { hostApi } from './host/api';
 import { HostAction, proofHeader } from '../../packages/share-protocol/src/host-proof';
-import { HostAuth, runHostCommand } from './host/command';
+import { HostAuth, phoneHost, runHostCommand } from './host/command';
+import { phonePort } from './host/phone-port';
+import type { PhonePort } from '../../inspect/src/host/phone-port';
 import { keyStore, operatorApi, operatorKeyOf, runRelayCommand } from './host/operator';
 import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
@@ -73,7 +75,7 @@ import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
 import { PhoneGate } from '../../inspect/src/host/share/phone-gate';
 import { fileStorage, openBook, phoneBookPath } from '../../inspect/src/host/phone/device-book';
-import { Pairing } from '../../inspect/src/host/phone/pairing';
+import { linkPorts, Pairing } from '../../inspect/src/host/phone/pairing';
 import { Challenges } from '../../inspect/src/host/phone/proof';
 import { PHONE_QR_SWITCH, phoneQrOn } from '../../packages/share-protocol/src/phone-link';
 import { terminalCode } from './host/terminal-code';
@@ -270,6 +272,41 @@ async function hostEditor(root: string, notifyUser: Platform['notifyUser'], noti
   return { editorUrl: editor.url, appUrl, routines: editing.routines, post: (message: ViewMessage) => void transport.send(message), close: async () => (await editing.stop(), await editor.close()) };
 }
 
+function editorPhone(root: string, editor: { editorUrl: string; appUrl: () => string | undefined; post: (message: ViewMessage) => void }): PhonePort | undefined {
+  if (!phoneQrOn(process.env[PHONE_QR_SWITCH])) {
+    return undefined;
+  }
+
+  const web = process.env.FEEGA_WEB_URL ?? CLOUD_BASE;
+  const files = hostFiles(feegaHome());
+  const store = fileAccountStore();
+  const api = hostApi(web, fetch);
+  const abort = new AbortController();
+  const options = { roots: [root] };
+  const deps = { mode: HostAuth.Account, options, files, api, web, relay: relayUrlOf(process.env), hostname: hostname(), version: FEEGA_VERSION, platform: process.platform, bearer: () => callerTokenOf(process.env, store), signIn: async () => 1, say };
+
+  return phonePort({
+    register: () => phoneHost(deps),
+    keys: () => files.key(),
+    gate: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges() }),
+    access: async (id, remote) => (await callerTokenOf(process.env, store).then((bearer) => (bearer ? api.access(bearer, id, { remote }) : false))),
+    link: ({ config, privateKey, publicKey, phones }) =>
+      keepLinked({
+        id: config.id,
+        privateKey,
+        version: FEEGA_VERSION,
+        platform: process.platform,
+        heartbeatMs: HEARTBEAT_MS,
+        signal: abort.signal,
+        api,
+        say,
+        now: Date.now,
+        sleep: pause,
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl(), root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => api.owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+      })
+  });
+}
+
 async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number> {
   const web = args.web ?? process.env.FEEGA_WEB_URL ?? CLOUD_BASE;
   const store = fileAccountStore();
@@ -296,7 +333,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
     signIn: () => runSignIn({ say, openBrowser: openUrl, store, signal: abort.signal, mode: SignInMode.Device, appUrl: web }),
     say,
     phoneQr: phoneQrOn(process.env[PHONE_QR_SWITCH]),
-    phones: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(), challenges: new Challenges() }),
+    phones: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(linkPorts), challenges: new Challenges() }),
     showCode: (link) => say(terminalCode(link)),
     sleep: pause,
     service: { install: (job) => installService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job), uninstall: (job) => uninstallService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job) },
@@ -447,9 +484,10 @@ async function main(): Promise<number> {
 
   async function edit(root: string): Promise<boolean> {
     const host = wiring.platform(nodePlatform({ root, launcher: join(__dirname, 'launcher'), version: FEEGA_VERSION, transport, print: say, account, share: ports.share, cloud: ports.cloud, projects: accountApi, carry: accountApi.carry, teams: accountApi, plugins: { root: pluginsRoot(), dev: () => args.devPlugins ?? [] } }));
+    let appUrlNow: string | undefined;
     const sandboxed = hostMode.mode === HostMode.Sandbox;
     const chooseApp = sandboxed ? sandboxChooser(say, async (workspace) => appChoicesIn(await factsOf(workspace))) : (apps: string[]) => askApp(apps.map((app) => ({ label: app || '.', app })));
-    const platform = { ...host, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher };
+    const platform = { ...host, chooseApp, chooseScript: askScript, projectChoice: sandboxed ? ProjectChoice.Host : ProjectChoice.Switcher, phone: sandboxed ? undefined : editorPhone(root, { editorUrl: editor.url, appUrl: () => (appUrlNow), post: (message: ViewMessage) => void transport.send(message) }) };
     await killOrphans(memoOf(platform));
     const editing = inspectSession(platform, root, sandboxed ? startAppOf(process.env) : null);
     session = editing;
@@ -459,6 +497,7 @@ async function main(): Promise<number> {
     const sharing = sandboxed ? editing.share(basename(root)) : null;
     say(args.url ? `feega: attaching to ${args.url}` : 'feega: starting its dev server…');
     const started = await (args.url ? editing.attachUrl(args.url) : editing.start());
+    appUrlNow = 'refused' in started ? undefined : started.url;
     if ('refused' in started && started.attachRefused) {
       await editing.stop();
       return false;
