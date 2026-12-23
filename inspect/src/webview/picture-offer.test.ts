@@ -40,7 +40,7 @@ describe('pictureOffer', () => {
     expect(encode).toHaveBeenCalledWith('data:image/png;base64,b', 'page');
   });
 
-  it('does not capture again before the gap has passed', async () => {
+  it('holds a newer page until the gap has passed, then captures it', async () => {
     const { offer, encode } = setup();
 
     offer.snaps([entry('a')]);
@@ -51,10 +51,9 @@ describe('pictureOffer', () => {
     expect(encode).toHaveBeenCalledTimes(1);
 
     await vi.advanceTimersByTimeAsync(REPEAT_MS);
-    offer.snaps([entry('c')]);
-    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
 
     expect(encode).toHaveBeenCalledTimes(2);
+    expect(encode).toHaveBeenLastCalledWith('data:image/png;base64,b', 'page');
   });
 
   it('sends nothing when the picture does not fit the budget', async () => {
@@ -65,5 +64,25 @@ describe('pictureOffer', () => {
     await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
 
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('takes the home page when a whole batch of pages arrives', async () => {
+    const { offer, encode } = setup();
+
+    offer.snaps([entry('/about::desktop'), entry('/::desktop'), entry('/pricing::desktop')]);
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
+
+    expect(encode).toHaveBeenCalledWith('data:image/png;base64,/::desktop', 'page');
+  });
+
+  it('takes the home page when pages arrive one by one', async () => {
+    const { offer, encode } = setup();
+
+    offer.snaps([entry('/::desktop')]);
+    await vi.advanceTimersByTimeAsync(QUIET_MS / 2);
+    offer.snaps([entry('/theme::desktop')]);
+    await vi.advanceTimersByTimeAsync(QUIET_MS + 1);
+
+    expect(encode).toHaveBeenCalledWith('data:image/png;base64,/::desktop', 'page');
   });
 });

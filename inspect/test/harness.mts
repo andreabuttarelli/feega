@@ -6,6 +6,8 @@ import { overviewOf } from '../src/host/proposals/overview.ts';
 import { loadFlows } from '../src/host/flow-files.ts';
 import { outbox as outboxOf } from '../src/host/swipes/outbox.ts';
 import { swipesSession } from '../src/host/swipes/session.ts';
+import { pictureUploader } from '../src/host/picture-upload.ts';
+import { saveLocalPicture } from '../src/host/local-picture.ts';
 import { PROPOSALS_DIR } from '../src/host/proposals/proposal-store.ts';
 import { watchUnder } from '../src/host/variants-watch.ts';
 import { projectLive } from '../src/host/project-live.ts';
@@ -154,7 +156,7 @@ export const LIGHT = ':root{--vscode-editor-background:#ffffff;--vscode-foregrou
 
 export type AiOverride = { env: () => AgentEnv; open: OpenAgent; agents?: () => Promise<AgentDef[]>; home?: string };
 
-export type PanelOptions = { trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
+export type PanelOptions = { pictureTeamId?: string; trees?: (message: { kind: ToHost }) => Promise<boolean>; approvalExpiryMs?: number; pageShares?: PageShareApi; agentHome?: string; backupHome?: string; startupSwitch?: string; opensOnFlows?: boolean; session?: boolean; runs?: boolean; destination?: { project: string; saved?: SavedDestination; fallback?: EditDestination }; content?: 'client'; signIn?: { home: string; appDirs?: string[]; defaultBrowser?: () => Promise<Browser | null>; password: Password; icons?: (browsers: Browser[]) => Promise<Partial<Record<Browser, string>>> }; attach?: string; voiceSetup?: (post: (message: ViewMessage) => void) => ReturnType<typeof voiceSetup>; voice?: { spawn: (on: (event: HelperEvent) => void, recordTo: string) => Promise<{ stop: () => void }>; transcribe: (audio: string) => Promise<{ text: string; segments: { text: string; t: number; d: number }[] } | null>; stream: Streamer; audioFile: string } };
 
 const CLIENT = { userId: 'client-1', name: 'Cleo Rossi', role: 'client' as const };
 const WEB = 'https://www.feega.app';
@@ -220,6 +222,15 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     files: { ensure: async () => undefined, write: async (path, text) => void talkFiles.set(path, text), remove: async (path) => void talkFiles.delete(path) },
     post: (m) => (m.kind === ToView.TalkDone && talkSent.push(m.text), void deliver(m))
   });
+  const pictureOutcomes: string[] = [];
+  const sendPicture = pictureUploader({
+    projectId: () => options.pictureTeamId ?? null,
+    signedIn: async () => options.pictureTeamId !== undefined,
+    upload: async (id, picture) => void pictureUploads.push({ id, picture }),
+    saveLocal: (picture) => saveLocalPicture(appRoot, picture, process.env.FEEGA_HOME),
+    now: Date.now
+  });
+  const pictureUploads: { id: string; picture: { data: string; mime: string; kind: string; hash: string } }[] = [];
   const deliver = (m: unknown) => page.evaluate((msg) => window.postMessage(msg, '*'), m);
   const profileServer = { signedIn: false, answers: null as AnswerInput | null, skipped: false, sent: [] as AnswerInput[], usage: [] as string[] };
   const profileStore = memoryProfileStore();
@@ -934,6 +945,9 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     if (m.kind === ToHost.FlowsShow) {
       await flows.show();
     }
+    if (m.kind === ToHost.ProjectPicture) {
+      pictureOutcomes.push(await sendPicture(m.picture as never));
+    }
     if (m.kind === ToHost.AgentAnswer) {
       viewAsks.answer(m as never);
     }
@@ -1047,7 +1061,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
   const delegateBridge = () => startBridge({ selection: () => null, changes: () => [], screenshot: async () => null, context: async () => null, delegate: { start: (ask) => ai!.delegate(ask) } });
   const peer = async (from: string, to: string, text: string) => ai?.message({ from: aiStored.find((r) => r.slug === from)?.id ?? '', to, text, reply: ReplyTo.Thread });
   const startAs = async (slug: string) => ai?.start(AcpId.OpenCode, { slug, prompt: `You are ${slug}.`, team: '' });
-  return { swipeTasks, swipeRuns, swipeOffers, swipeOutbox, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
+  return { pictureOutcomes, pictureUploads, swipeTasks, swipeRuns, swipeOffers, swipeOutbox, profileServer, profileStore, signInProfile, applied, talkSent, talkFiles, notes, book, runs, ai, page, frame, reply, edits, variants, pickAt, saves, copied, close, styling, url: running.url, refusals, asClient, swarmBridge, flowBridge, delegateBridge, peer, startAs };
 }
 
 export async function pageMenu(page: Page, entry: string) {

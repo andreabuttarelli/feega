@@ -1,4 +1,4 @@
-export const MIN_GAP_MS = 5 * 60_000;
+export const MIN_GAP_MS = 60_000;
 
 export type PicturePayload = { data: string; mime: string; kind: string; hash: string };
 
