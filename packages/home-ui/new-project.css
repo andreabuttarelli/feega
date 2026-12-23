@@ -1251,3 +1251,35 @@
     transform: scaleY(0.1);
   }
 }
+
+.np-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+}
+
+.np-choice {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  color: var(--sx-ink-2);
+  text-align: left;
+}
+
+.np-choice:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.np-choice.on {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--sx-ink);
+}
+
+.np-choice small {
+  font-size: 12px;
+  color: var(--sx-ink-2);
+}

@@ -5,8 +5,9 @@ import { buildView } from './build-view';
 import { defaultsFor, followRequest } from './defaults';
 import { Moment, Wait, chosenLook, reduce, start, type Action, type State } from './machine';
 import { looksView, type LooksView } from './looks-view';
+import { rememberFramework, rememberedFramework } from './flag';
 import { requestKindOf, resolveFramework } from './kinds';
-import { FREE_SLOTS, SLOTS, Source, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
+import { AUTOMATIC, FREE_SLOTS, Framework, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
 
 export type FlowDeps = {
   documents: string;
@@ -24,8 +25,17 @@ export type Flow = { view: () => View; state: () => State };
 
 const FLOW_KEY = 'new-project-flow';
 
+const KNOWN = new Set<string>([AUTOMATIC, ...Object.values(Framework)]);
+
+const remembered = (fallback: FrameworkChoice) => {
+  const stored = rememberedFramework();
+
+  return stored !== null && KNOWN.has(stored) ? (stored as FrameworkChoice) : fallback;
+};
+
 export function createFlow(deps: FlowDeps): Flow {
-  let state = start(defaultsFor('', deps.documents));
+  const initial = defaultsFor('', deps.documents);
+  let state = start({ ...initial, framework: remembered(initial.framework) });
   let agents: DetectedAgent[] | null = null;
   let looks: LooksView = { changing: null, opened: null };
   let link = '';
@@ -113,7 +123,12 @@ export function createFlow(deps: FlowDeps): Flow {
     source: (source: Source) => apply({ kind: 'source', source }),
     link: (value: string) => void (link = value),
     toggleOptions: () => apply({ kind: 'options', open: !state.optionsOpen }),
-    option: (change: Partial<State['options']>) => apply({ kind: 'option', change }),
+    option: (change: Partial<State['options']>) => {
+      if (change.framework) {
+        rememberFramework(change.framework);
+      }
+      apply({ kind: 'option', change });
+    },
     pickFolder: async () => {
       const folder = await deps.pickFolder();
       if (folder) {

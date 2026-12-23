@@ -3,6 +3,7 @@ import { el, pill } from '../dom';
 import { FRAMEWORK_LABEL } from './defaults';
 import { EXAMPLES, PLACEHOLDERS } from './fixtures';
 import { canSubmit, type State } from './machine';
+import { frameworkFor } from './kinds';
 import { AUTOMATIC, Framework, Source, type DetectedAgent, type FrameworkChoice } from './model';
 
 export type AskHandlers = {
@@ -121,7 +122,15 @@ const optionsPanel = (state: State, on: AskHandlers) => {
   const name = field('np-input', 'my-project') as HTMLInputElement;
   name.value = state.options.name;
   name.addEventListener('input', () => on.option({ name: name.value }));
-  const frameworks = el('div', { class: 'np-seg small' }, ...Object.values(Framework).map((framework) => el('button', { class: `np-seg-item${framework === state.options.framework ? ' on' : ''}`, text: FRAMEWORK_LABEL[framework], on: () => on.option({ framework }) })));
+  const choices: [FrameworkChoice, string, string][] = [
+    [AUTOMATIC, 'Automatic, we pick', state.request.trim() ? FRAMEWORK_LABEL[frameworkFor(state.request)] : ''],
+    ...Object.values(Framework).map((framework): [FrameworkChoice, string, string] => [framework, FRAMEWORK_LABEL[framework], ''])
+  ];
+  const frameworks = el(
+    'div',
+    { class: 'np-choices' },
+    ...choices.map(([choice, label, hint]) => el('button', { class: `np-choice${choice === state.options.framework ? ' on' : ''}`, on: () => on.option({ framework: choice }) }, el('span', { text: label }), ...(hint ? [el('small', { text: hint })] : [])))
+  );
   const row = (label: string, ...children: HTMLElement[]) => el('div', { class: 'np-opt' }, el('span', { class: 'np-opt-label', text: label }), ...children);
 
   return el(
@@ -130,7 +139,7 @@ const optionsPanel = (state: State, on: AskHandlers) => {
     row('Built with', frameworks),
     row('Name', name),
     row('Folder', el('button', { class: 'np-folder', text: state.options.folder.replace(/^\/Users\/[^/]+/, '~'), on: on.pickFolder })),
-    el('p', { class: 'np-panel-note', text: 'We pick these from your request. You can rename later.' })
+    el('p', { class: 'np-panel-note', text: 'We pick these from your request. Change them any time.' })
   );
 };
 
