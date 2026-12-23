@@ -1,3 +1,5 @@
+import { Home, type ProjectRow } from '../projects';
+
 export enum HomeView {
   Grid = 'grid',
   Empty = 'empty',
@@ -10,6 +12,13 @@ export const homeViewOf = ({ subscribed, count }: { subscribed: boolean; count: 
   }
 
   return subscribed ? HomeView.Empty : HomeView.Locked;
+};
+
+export const gridRowsOf = (rows: ProjectRow[], computerConnected: boolean): ProjectRow[] => {
+  const cloud = rows.filter((row) => row.where === Home.Cloud);
+  const computer = computerConnected ? rows.filter((row) => row.where === Home.Computer) : [];
+
+  return [...cloud, ...computer];
 };
 
 const UNIT_LINE: Record<string, (amount: number) => string> = {

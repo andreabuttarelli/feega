@@ -3,6 +3,10 @@ import { HostKind, listHosts, type Api, type Host } from '../transport/relay';
 export const AUTO_RETRIES = 2;
 export const RETRY_WAIT_MS = 4000;
 export const OPEN_LIMIT_MS = 180_000;
+export const SLOW_AFTER_MS = 60_000;
+export const SLOW_LINE = 'This takes longer than usual';
+export const OFFLINE_LINE = 'No connection. Check your internet and try again.';
+const OFFLINE_STRIKES = 3;
 
 const LINK_LIMIT_MS = 30_000;
 const BOOT_POLL_MS = 1500;
@@ -21,6 +25,7 @@ export enum Result {
   Ready = 'ready',
   NeedsPlan = 'needs-plan',
   Blocked = 'blocked',
+  Cancelled = 'cancelled',
   Failed = 'failed'
 }
 
@@ -28,7 +33,7 @@ export type Outcome = { result: Result.Ready; host: Host } | { result: Exclude<R
 
 export type Clock = { now(): number; sleep(ms: number): Promise<void> };
 
-export type Opening = { api: Api; projectId: string; say(line: string): void; clock: Clock };
+export type Opening = { api: Api; projectId: string; say(line: string): void; stage?(state: string | null): void; cancelled?(): boolean; clock: Clock };
 
 type Reply = { status: number; body: Record<string, unknown> } | null;
 
@@ -141,10 +146,13 @@ enum Phase {
   Watch = 'watch'
 }
 
-export async function openCloud({ api, projectId, say, clock }: Opening): Promise<Outcome> {
+export async function openCloud({ api, projectId, say, stage: seen, cancelled, clock }: Opening): Promise<Outcome> {
   const deadline = clock.now() + OPEN_LIMIT_MS;
   let phase = Phase.Open;
   let retries = 0;
+  let silent = 0;
+  let lastStage = '';
+  let movedAt = clock.now();
 
   say(STARTING);
 
@@ -162,11 +170,20 @@ export async function openCloud({ api, projectId, say, clock }: Opening): Promis
   };
 
   while (clock.now() < deadline) {
+    if (cancelled?.()) {
+      return { result: Result.Cancelled, line: '' };
+    }
+
     if (phase === Phase.Open) {
       const reply = await call(api, 'POST', OPEN_PATH, { project: projectId });
       const refusal = reply ? refusalOf(reply) : null;
       if (refusal) {
         return refusal;
+      }
+
+      silent = reply ? 0 : silent + 1;
+      if (silent >= OFFLINE_STRIKES) {
+        return failedWith(OFFLINE_LINE);
       }
 
       if (!reply || reply.status >= SERVER_ERROR_FROM) {
@@ -183,7 +200,13 @@ export async function openCloud({ api, projectId, say, clock }: Opening): Promis
     }
 
     const reply = await call(api, 'GET', `${STATUS_PATH}?project=${encodeURIComponent(projectId)}`);
+    silent = reply ? 0 : silent + 1;
+    if (silent >= OFFLINE_STRIKES) {
+      return failedWith(OFFLINE_LINE);
+    }
+
     const state = typeof reply?.body.state === 'string' ? reply.body.state : null;
+    seen?.(state);
 
     if (state && SERVING.has(state)) {
       say(OPENING_EDITOR);
@@ -202,7 +225,13 @@ export async function openCloud({ api, projectId, say, clock }: Opening): Promis
       continue;
     }
 
-    say(state && STAGE_LINE[state] ? STAGE_LINE[state] : STARTING);
+    const stage = state ?? '';
+    if (stage !== lastStage) {
+      lastStage = stage;
+      movedAt = clock.now();
+    }
+
+    say(clock.now() - movedAt >= SLOW_AFTER_MS ? SLOW_LINE : state && STAGE_LINE[state] ? STAGE_LINE[state] : STARTING);
     await clock.sleep(state && BOOTING.has(state) ? BOOT_POLL_MS : STEADY_POLL_MS);
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HostKind, type Api, type Host } from '../transport/relay';
-import { AUTO_RETRIES, OPEN_LIMIT_MS, RETRY_WAIT_MS, Result, openCloud, type Clock } from './open';
+import { AUTO_RETRIES, OPEN_LIMIT_MS, RETRY_WAIT_MS, SLOW_AFTER_MS, SLOW_LINE, OFFLINE_LINE, Result, openCloud, type Clock } from './open';
 
 type Answer = { status: number; body?: unknown } | 'offline';
 
@@ -39,7 +39,10 @@ function rig(script: { open?: Answer[]; status?: Answer[]; hosts?: Host[][] }) {
   const clock: Clock = { now: () => nowMs, sleep: async (ms) => void (slept.push(ms), (nowMs += ms)) };
   const said: string[] = [];
 
-  return { api, calls, slept, said, clock, run: () => openCloud({ api, projectId: PROJECT, say: (line) => said.push(line), clock }) };
+  const stages: (string | null)[] = [];
+  const stop = { now: false };
+
+  return { api, calls, slept, said, stages, stop, clock, run: () => openCloud({ api, projectId: PROJECT, say: (line) => said.push(line), stage: (value) => stages.push(value), cancelled: () => stop.now, clock }) };
 }
 
 const started = { status: 200, body: { outcome: 'started', sid: null, state: 'creating' } };
@@ -120,6 +123,56 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(outcome).toEqual({ result: Result.Failed, line: 'This is taking too long, so the machine was stopped. Try again in a minute.' });
     expect(callsTo(r, 'sandbox/stop')).toHaveLength(1);
     expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(OPEN_LIMIT_MS);
+  });
+
+  it('says it takes longer than usual when the stage does not change for a minute', async () => {
+    const r = rig({ open: [started], status: [state('starting')] });
+
+    await r.run();
+
+    expect(r.said).toContain(SLOW_LINE);
+    expect(r.said.indexOf(SLOW_LINE)).toBeGreaterThan(r.said.length / 2 - SLOW_AFTER_MS);
+  });
+
+  it('does not say it is slow while the stages keep moving', async () => {
+    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')], hosts: [[HOST]] });
+
+    await r.run();
+
+    expect(r.said).not.toContain(SLOW_LINE);
+  });
+
+  it('fails with a plain offline line when the network is gone, without waiting three minutes', async () => {
+    const r = rig({ open: ['offline'], status: ['offline'] });
+
+    const outcome = await r.run();
+
+    expect(outcome).toMatchObject({ result: Result.Failed });
+    expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(OPEN_LIMIT_MS);
+  });
+
+  it('fails with the offline line when the status stops answering', async () => {
+    const r = rig({ open: [started], status: ['offline'] });
+
+    expect(await r.run()).toEqual({ result: Result.Failed, line: OFFLINE_LINE });
+    expect(r.slept.reduce((sum, ms) => sum + ms, 0)).toBeLessThan(OPEN_LIMIT_MS);
+  });
+
+  it('reports each stage it sees so the bar can follow the server', async () => {
+    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('running')], hosts: [[HOST]] });
+
+    await r.run();
+
+    expect(r.stages.slice(0, 3)).toEqual(['creating', 'installing', 'running']);
+  });
+
+  it('stops asking the server once the person leaves', async () => {
+    const r = rig({ open: [started], status: [state('starting')] });
+    r.stop.now = true;
+
+    expect(await r.run()).toEqual({ result: Result.Cancelled, line: '' });
+    expect(callsTo(r, 'sandbox/status')).toHaveLength(0);
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
   });
 
   it('keeps the machine on when it is up but its link is slow to appear', async () => {
