@@ -1,7 +1,7 @@
 import { el, pill } from '../dom';
 import { Wait, allReady, chosenLook, type Column, type State } from './machine';
 import { Device, SLOTS, Source, type Look } from './model';
-import { avatarSvg, toneOf } from './avatar';
+import { agentAvatar } from './avatar';
 import { sampleOf, swatches } from './sample';
 
 export type LooksHandlers = {
@@ -35,7 +35,7 @@ const working = (column: Extract<Column, { wait: Wait.Working }>) =>
     'div',
     { class: 'np-frame busy' },
     el('div', { class: 'np-skeleton' }, el('i'), el('i'), el('i'), el('b')),
-    el('div', { class: 'np-agent' }, el('span', { class: 'np-avatar', html: avatarSvg(toneOf(column.role)) }), el('span', { class: 'np-agent-name', text: column.role }), el('span', { class: 'np-agent-doing', text: column.doing }))
+    el('div', { class: 'np-agent' }, el('span', { class: 'np-avatar' }, agentAvatar(column.role)), el('span', { class: 'np-agent-name', text: column.role }), el('span', { class: 'np-agent-doing', text: column.doing }))
   );
 
 const WAITING_TEXT = 'Waiting for an agent';
