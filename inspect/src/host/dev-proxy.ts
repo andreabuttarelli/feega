@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createServer, request as httpRequest, type Server, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
+import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type OutgoingHttpHeaders, type ServerResponse } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { connect } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
@@ -14,7 +14,6 @@ import { OPEN_EXTERNAL } from '../messages';
 import { landedOnLogin } from '../login-page';
 import { oauthReady, readOauthCookies, type CarriedCookie } from './oauth-return';
 import { rejectsRequest } from './local-guard';
-import type { OriginPorts } from './preview-origin';
 import { visitorPolicy } from './visitor-policy';
 import { inPreview, requestHeaders, responseHeaders, type Origins } from './preview-headers';
 
@@ -51,22 +50,7 @@ export enum ProxyRole {
   External = 'external'
 }
 
-export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies; stable?: string };
-
-let originPorts: OriginPorts | null = null;
-
-export const useOriginPorts = (ports: OriginPorts | null) => void (originPorts = ports);
-
-async function listenOn(server: Server, wanted: number | null): Promise<void> {
-  const open = (port: number) =>
-    new Promise<boolean>((resolve) => {
-      server.once('error', () => resolve(false));
-      server.listen(port, HOST, () => (server.removeAllListeners('error'), resolve(true)));
-    });
-  if (wanted === null || !(await open(wanted))) {
-    await open(0);
-  }
-}
+export type ProxyOptions = { variant?: string; bridge?: PageBridge; role?: ProxyRole; externals?: ExternalOrigins; cookies?: OriginCookies };
 
 const OAUTH_WAIT_PATH = '/__feega/oauth-wait';
 const BROWSER_PAGE_PATH = '/__feega/browser-sign-in';
@@ -718,7 +702,7 @@ export async function devProxy(targetUrl: string, bridgeDir: string, stamp: Stam
     socket.on('error', () => upstream.destroy());
   });
 
-  await listenOn(server, options.stable && originPorts ? await originPorts.portFor(options.stable) : null);
+  await new Promise<void>((resolve) => server.listen(0, HOST, resolve));
   const { port } = server.address() as { port: number };
   origins.preview = `http://${HOST}:${port}`;
   return { url: `${origins.preview}/`, jar, onLogin: (listener) => void logins.push(listener), close: () => ((gate.closed = true), server.closeAllConnections(), server.close()) };

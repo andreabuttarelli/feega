@@ -290,7 +290,7 @@ async function staticSite(root: string, folder: string, launcherSource: string, 
   const site = await serveStatic(join(root, folder), (page, path) => stampFile(page, posix.join(folder, path)));
   const bridgeDir = join(root, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
-  const proxy = await devProxy(site.url, bridgeDir, undefined, { stable: root });
+  const proxy = await devProxy(site.url, bridgeDir);
   const plan: RunPlan = { ok: true, framework: Framework.Generic, manager: Manager.Npm, why: '', notice: null, appDir: '', installDir: '', install: [], exec: [], dev: [], env: {}, node: NodeLine.Node24, port: site.port, defaultPort: site.port };
   hooks.log(`feega: serving ${folder || 'the folder'} as a static site\n`);
 
@@ -336,7 +336,7 @@ async function pageOf(url: string): Promise<string | null> {
 async function attachedTo(url: string, plan: RunPlan, appRoot: string, launcherSource: string): Promise<Running> {
   const bridgeDir = join(appRoot, LAUNCHER_DIR);
   await copyLauncher(launcherSource, bridgeDir);
-  const proxy = await devProxy(url, bridgeDir, textStamp(appRoot), { stable: appRoot });
+  const proxy = await devProxy(url, bridgeDir, textStamp(appRoot));
   return { url: proxy.url, upstream: url, jar: proxy.jar, onLogin: proxy.onLogin, plan, launch: LAUNCH[plan.framework], attached: true, pid: null, command: `already running on ${url}`, stop: proxy.close, exited: () => undefined };
 }
 
@@ -479,7 +479,7 @@ async function attempt(root: string, launcherSource: string, hooks: StartHooks, 
     hooks.log(`feega: ${appErrorReport(reply.status, recent)}\n`, LogStream.Err);
   }
   const shown = launch === Launch.Command ? command : launch === Launch.Vite ? 'vite (Feega launcher)' : commandShown(planned.dev, planned.port);
-  const proxy = await devProxy(opened, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge, stable: appRoot });
+  const proxy = await devProxy(opened, bridgeDir, row.bridge === PageBridge.Present ? undefined : textStamp(appRoot), { bridge: row.bridge });
   const stop = () => (proxy.close(), stopGroup(child));
   time.done('started');
   return { url: proxy.url, upstream: opened, jar: proxy.jar, onLogin: proxy.onLogin, plan: planned, launch, attached: false, pid: child.pid ?? null, command: shown, stop, exited: exitReporter(child) };
