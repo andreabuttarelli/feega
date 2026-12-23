@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { modeTitle } from '../state/who';
-import { effortOf, highlightModels, modelOf } from '../state/models';
+import { effortOf, groupsOf, highlightModels, modelOf } from '../state/models';
 import { LineAction, lineOf } from '../state/upgrade';
 import { useTransport } from '../transport/context';
 import type { ChatSetup } from '../transport/types';
@@ -41,8 +41,13 @@ export function ModelSheet({ thread, setup, agentName, onClose }: Props) {
       {model ? (
         <>
           <SheetLabel text="Model" />
-          {[...shown, ...(more ? rest : [])].map((value) => (
-            <SheetRow key={value.id} title={value.name} note={value.description} selected={value.id === model.current} onPress={() => void transport.setConfig(thread, model.id, value.id)} />
+          {groupsOf([...shown, ...(more ? rest : [])]).map((group) => (
+            <View key={group.label ?? ''}>
+              {group.label ? <SheetLabel text={group.label} /> : null}
+              {group.values.map((value) => (
+                <SheetRow key={value.id} title={value.name} note={value.description} selected={value.id === model.current} onPress={() => void transport.setConfig(thread, model.id, value.id)} />
+              ))}
+            </View>
           ))}
           {rest.length > 0 && !more ? <SheetRow title="More models" note={`${rest.length} more`} chevron onPress={() => setMore(true)} /> : null}
         </>
