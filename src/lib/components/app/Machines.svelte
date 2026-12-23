@@ -202,13 +202,14 @@
 
   .top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sx-s3);
   }
 
   .info {
     display: flex;
-    flex: 1;
+    flex: 1 1 200px;
     flex-direction: column;
     gap: 4px;
     min-width: 0;
@@ -257,12 +258,13 @@
   }
 
   .status.live {
-    color: var(--sx-blue);
+    color: #7aa2ff;
   }
 
   .actions,
   .rename {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sx-s2);
   }
@@ -368,6 +370,10 @@
   }
 
   @media (max-width: 767px) {
+    .pair-row .name-input {
+      flex: 1 1 100%;
+    }
+
     li {
       padding: 16px 18px;
     }

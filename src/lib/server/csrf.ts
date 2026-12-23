@@ -15,7 +15,7 @@ const EXEMPT_PATHS = new Set(['/oauth/token', '/oauth/revoke']);
 const FORM_CONTENT_TYPES = ['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain'];
 const MUTATING = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
-function carriesBearer(request: Request): boolean {
+export function carriesBearer(request: Request): boolean {
   return /^Bearer\s+\S/i.test(request.headers.get('authorization') ?? '');
 }
 

@@ -2565,3 +2565,16 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 ## The sandbox page shows paused, or an old failure, before it knows anything
 **Signal:** every project open flashes "Paused", and a failure from days ago greets a new visit. **Cause:** the page drew from its empty first status, which reads as a stopped machine, and started only stopped machines. **Move:** nothing but the opening screen is drawn until the first status and the first open have settled; failed and deleted machines start on arrival; a failed start tries again by itself twice, never after a refusal, and the server refuses a fourth start of one project inside 15 minutes (`sandbox-view.test.ts`, `service.test.ts`).
 
+
+
+## A repository holds a symlink into its own folder, and the app's server dies with ELOOP
+**Signal:** the machine and the host run, the app's dev server crashes with `ELOOP: too many symbolic links, stat /vercel/app/packages/source-map/source-map/source-map/...`, the page keeps waiting. **Cause:** `packages/source-map/source-map -> ../../packages/source-map` was committed on 2026-11-25 by accident; the boot unpacks the repository with the link and a file scan follows it forever. Our start code creates no link. **Move:** the boot script drops every symlink whose target is its own folder or an ancestor right after unpacking, before any install (`bootstrap.test.ts`), and the page reads the real stage, so `starting` is no longer shown as `installing`.
+
+## A machine held for unsaved work never stops
+**Signal:** a machine stays on past four hours, or long after nobody works in it, while its work cannot be saved. **Cause:** idle, overdue, expired and capped stops require a save, a refused stop pushes the deadline five minutes on, and nothing ever ended the hold. **Move:** an hour after the stop was due, the stop is forced and tries the save once (`left-open.test.ts`, `StopCause.Forced`).
+
+## Nothing a person does in the editor reaches the machine lease
+**Signal:** the stop warning and `Stay` exist only on the sandbox page, which the browser leaves for the editor; `/api/cloud/sandbox/activity` has no caller. **Cause:** `activity-receiver.ts` was written for an editor embedded in the sandbox page and never wired when the page began redirecting to the relay origin. **Move:** open. The host must report input, agent runs and tasks, and the editor must show the one-minute warning; until then a machine stops seven to twelve minutes after it starts unless `Stay` is pressed on the sandbox page.
+
+## Picking an app restarts the host on a share the old host closes
+**Signal:** the host, restarted on the same sid after an app was picked, is refused with 410. **Cause:** a stopping host sends Close and the relay keeps a closed session closed for good (`relay.test.ts`, "stays closed when the host connects again"). Locally the Close did not land on five SIGTERM restarts against the current relay and the 2026-12-15 build, so the race is timing-dependent. **Move:** every host restart (`switchApp`, `reshare`) starts a new share session, stores its sid on the row, closes the old one; `/s/<old>` sends people to the live session of the same project (`successor.ts`). A project whose name is a folder with a `package.json` starts that app without asking.

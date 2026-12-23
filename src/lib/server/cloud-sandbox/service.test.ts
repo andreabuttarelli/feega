@@ -678,6 +678,14 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'timeout', failedReason: expect.stringContaining('15 minutes') });
   });
 
+  it('shows the stage the machine reports: starting once the host is starting, not installing', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'starting');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Starting });
+  });
+
   it('keeps waiting before the ceiling', async () => {
     const { deps, provider, clock } = setup();
     await openSandbox(deps, input());
@@ -766,6 +774,14 @@ describe('the app a sandbox opens', () => {
     expect(runsOf(provider.calls).join('\n')).toContain('export FEEGA_APP=apps/web');
   });
 
+  it('names the folder that carries the project name to the host, so a repository with several apps opens it without asking', async () => {
+    const { deps, provider } = setup();
+
+    await openSandbox(deps, input({ project: { id: PROJECT, name: 'Landing', repo: 'acme/shop' } }));
+
+    expect(runsOf(provider.calls).join('\n')).toContain('elif [ -f landing/package.json ]; then export FEEGA_APP=landing;');
+  });
+
   it('is named to the host again when a stopped sandbox wakes', async () => {
     const { deps, provider, store } = setup();
     await openSandbox(deps, input());
@@ -778,20 +794,47 @@ describe('the app a sandbox opens', () => {
     expect(runsOf(provider.calls).join('\n')).toContain('export FEEGA_APP=apps/docs');
   });
 
-  it('restarts the host of a running sandbox on the chosen app, on the same share', async () => {
+  it('restarts the host of a running sandbox on the chosen app', async () => {
     const { deps, provider } = setup();
     await openSandbox(deps, input());
     provider.setStage(nameOf(ORG, PROJECT), 'ready');
     await statusOf(deps, { projectId: PROJECT });
     provider.calls.length = 0;
 
-    expect(await switchApp(deps, { projectId: PROJECT, orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.Restarted);
+    expect(await switchApp(deps, { projectId: PROJECT, projectName: 'shop', orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.Restarted);
 
     const text = runsOf(provider.calls).join('\n');
     expect(text).toContain('export FEEGA_APP=apps/web');
     expect(text).toContain('rm -f /vercel/feega.pid');
-    expect(text).toContain('FEEGA_SHARE_SID');
-    expect(text).toContain('host-sid1');
+  });
+
+  it('restarts the host on a new share session, because the old one is closed for good when the old host stops', async () => {
+    const { deps, provider, store, closed } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(deps, { projectId: PROJECT });
+    provider.calls.length = 0;
+
+    await switchApp(deps, { projectId: PROJECT, projectName: 'shop', orgId: ORG, userId: 'ada', appDir: 'apps/web' });
+
+    const text = runsOf(provider.calls).join('\n');
+    expect(text).toContain('host-sid2');
+    expect(text).not.toContain('host-sid1');
+    expect((await store.byProject(PROJECT))!.shareSessionId).toBe('sid2');
+    expect(closed).toEqual(['sid1']);
+  });
+
+  it('keeps the new session when closing the old one fails', async () => {
+    const { deps, provider, store } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(deps, { projectId: PROJECT });
+    deps.shares.close = async () => {
+      throw new Error('db down');
+    };
+
+    expect(await switchApp(deps, { projectId: PROJECT, projectName: 'shop', orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.Restarted);
+    expect((await store.byProject(PROJECT))!.shareSessionId).toBe('sid2');
   });
 
   it('is not switched when the sandbox is not running', async () => {
@@ -799,7 +842,7 @@ describe('the app a sandbox opens', () => {
     await openSandbox(deps, input());
     provider.calls.length = 0;
 
-    expect(await switchApp(deps, { projectId: PROJECT, orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.NotRunning);
+    expect(await switchApp(deps, { projectId: PROJECT, projectName: 'shop', orgId: ORG, userId: 'ada', appDir: 'apps/web' })).toBe(Switched.NotRunning);
     expect(mutating(provider.calls)).toEqual([]);
   });
 });

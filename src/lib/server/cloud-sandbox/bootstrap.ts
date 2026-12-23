@@ -73,7 +73,7 @@ const STAGES: readonly string[] = Object.values(Stage);
 
 export type Archive = { url: string; ticket: string };
 
-export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; archive?: Archive | null };
+export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir?: string | null; appHint?: string | null; archive?: Archive | null };
 
 export type Failure = { stage: string; reason: string };
 
@@ -126,9 +126,19 @@ export function chosenAppOf(raw: string): string | null {
   return raw.trim() === ROOT_CHOICE ? '' : appFolderOf(raw);
 }
 
-function appExport(appDir: string | null): string[] {
+export function appHintOf(projectName: string): string | null {
+  return appFolderOf(projectName.trim().toLowerCase().replace(/\s+/g, '-'));
+}
+
+function remembered(hint: string | null): string {
+  const named = hint ? ` elif [ -f ${hint}/package.json ]; then export ${APP_ENV}=${hint};` : '';
+
+  return `if [ -s ${APP_FILE} ]; then export ${APP_ENV}="$(cat ${APP_FILE})";${named} fi`;
+}
+
+function appExport(appDir: string | null, hint: string | null): string[] {
   if (appDir === null) {
-    return [`if [ -s ${APP_FILE} ]; then export ${APP_ENV}="$(cat ${APP_FILE})"; fi`];
+    return [remembered(hint)];
   }
   if (appDir === '') {
     return [`: > ${APP_FILE}`, `unset ${APP_ENV}`];
@@ -141,19 +151,19 @@ function appExport(appDir: string | null): string[] {
   return [`echo ${folder} > ${APP_FILE}`, `export ${APP_ENV}=${folder}`];
 }
 
-export function hostScript(appDir: string | null = null): string {
+export function hostScript(appDir: string | null = null, hint: string | null = null): string {
   return [
     `if [ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then exit 0; fi`,
     `cd ${APP_DIR}`,
     `export ${NO_UPDATE_ENV}=1`,
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
-    ...appExport(appDir),
+    ...appExport(appDir, hint),
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
     `echo $! > ${HOST_PID}`
   ].join('\n');
 }
 
-export function hostRestart(appDir: string | null): string {
+export function hostRestart(appDir: string | null, hint: string | null = null): string {
   return [
     `rm -f ${HOST_LOG}`,
     `if [ -f ${HOST_PID} ]; then`,
@@ -163,7 +173,7 @@ export function hostRestart(appDir: string | null): string {
     '  true',
     'fi',
     `rm -f ${HOST_PID}`,
-    hostScript(appDir)
+    hostScript(appDir, hint)
   ].join('\n');
 }
 
@@ -201,7 +211,13 @@ function fetchLine(repo: string, sha: string, archive: Archive | null): string {
   return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${REPO_ARCHIVE} "${url}?repo=${repo}&sha=${sha}"`;
 }
 
-export function bootstrapScript({ repo, sha, hostPackage, appDir = null, archive = null }: Bootstrap): string {
+export function dropLoopLinks(dir: string): string {
+  const own = 'case "$(cd "$(dirname "$link")" && pwd -P)/" in "$(readlink -f "$link")"/*) rm -f "$link";; esac';
+
+  return `find ${dir} -type l -not -path '*/node_modules/*' -not -path '*/.git/*' | while read -r link; do ${own}; done`;
+}
+
+export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint = null, archive = null }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
@@ -222,6 +238,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, archive
     fetchLine(name, commit, archive),
     `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
     `rm -f ${REPO_ARCHIVE}`,
+    dropLoopLinks(APP_DIR),
     seedEnv(),
     'git init -q',
     `git remote add origin https://github.com/${name}.git`,
@@ -232,7 +249,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, archive
     `touch ${BASELINE_FILE}`,
     `echo ${Stage.Starting} > ${STAGE_FILE}`,
     `step ${Step.Start}`,
-    hostScript(appDir),
+    hostScript(appDir, appHint),
     `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 1; done`,
     `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
     `${readyStage()} > ${STAGE_FILE}`
