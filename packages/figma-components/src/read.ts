@@ -327,7 +327,7 @@ function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys
       continue;
     }
     seen.add(identity);
-    variants.push({ values, root: rootOf(member, context) });
+    variants.push({ values, root: rootOf(member, context), sourceId: member.id });
   }
 
   const defaults = JSON.stringify(Object.fromEntries([...axes].map(([key, axis]) => [key, String(axis.fallback)])));
