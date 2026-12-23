@@ -131,7 +131,7 @@ export async function appHandler(call: Call, body: Record<string, unknown>): Pro
   }
 
   const { deps, project, userId } = found;
-  const switched = await switchApp(deps, { projectId: project.id, orgId: project.orgId, userId, appDir });
+  const switched = await switchApp(deps, { projectId: project.id, projectName: project.name, orgId: project.orgId, userId, appDir });
 
   return switched === Switched.Restarted ? json({ outcome: switched }) : reject('not_running', Http.Conflict);
 }

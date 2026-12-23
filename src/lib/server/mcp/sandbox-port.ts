@@ -121,7 +121,7 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, githu
         return { ok: false, reason: appDir === null ? BAD_APP : NOT_AVAILABLE };
       }
 
-      const switched = await switchApp(deps, { projectId: project.id, orgId: project.orgId, userId: caller.userId, appDir });
+      const switched = await switchApp(deps, { projectId: project.id, projectName: project.name, orgId: project.orgId, userId: caller.userId, appDir });
 
       return switched === Switched.Restarted ? { ok: true, paused: null } : { ok: false, reason: NOT_RUNNING };
     }
