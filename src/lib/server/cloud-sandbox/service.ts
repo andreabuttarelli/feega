@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, HOST_TARBALL, Stage, appHintOf, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, holdsWorkProbe, HOST_FILE_MISSING, hostEnv, hostRestart, REBUILD_MARK, clearRebuildMark, rebuildMarkProbe, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -117,6 +117,7 @@ const NAME_HEX = 24;
 const FAILED_STAGE_CREATE = 'create';
 const FAILED_STAGE_WAKE = 'wake';
 const FAILED_STAGE_TIMEOUT = 'timeout';
+const ERROR_CHARS = 300;
 const STAGE_STOP_FAILED = 'stop_failed';
 const QUIET: ReadonlySet<RunState> = new Set([RunState.Stopped, RunState.Stopping, RunState.Missing, RunState.Failed]);
 const HOST_DOWN: ReadonlySet<SandboxState> = new Set([SandboxState.Stopping, SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted]);
@@ -129,6 +130,8 @@ const REFUSAL_OF: Record<Availability, Refusal | null> = {
 };
 
 const CAP_REFUSAL: Record<CapHit, Refusal> = { [CapHit.Daily]: Refusal.CapDaily, [CapHit.Monthly]: Refusal.CapMonthly };
+
+const BUILDING_STATES: ReadonlySet<SandboxState> = new Set([SandboxState.Creating, SandboxState.Installing, SandboxState.Starting]);
 
 const READY_STAGES: ReadonlySet<Stage | null> = new Set([Stage.Ready, Stage.ReadyNoApp]);
 
@@ -145,8 +148,6 @@ const REBUILD_SUFFIX = '-b';
 export const namesOf = (orgId: string, projectId: string): string[] => [nameOf(orgId, projectId), `${nameOf(orgId, projectId)}${REBUILD_SUFFIX}`];
 
 const successorOf = (orgId: string, projectId: string, current: string): string => namesOf(orgId, projectId).find((name) => name !== current) as string;
-
-class NotProven extends Error {}
 
 type Started = Exclude<Opened, { outcome: Outcome.Refused }>;
 
@@ -276,11 +277,51 @@ export async function switchApp(deps: Deps, input: SwitchInput): Promise<Switche
 }
 
 export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<void> {
+  const rebuiltOver = BUILDING_STATES.has(row.state) ? await rebuiltFrom(deps, row) : null;
   if (!(await confirmedStopped(deps, row.providerName))) {
     await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops while failing at ${stage}`);
   }
   await bookSessions(deps, row);
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
+  if (rebuiltOver) {
+    await retreatTo(deps, row, rebuiltOver);
+  }
+}
+
+const isThere = async (deps: Deps, name: string): Promise<boolean> => {
+  const view = await deps.provider.view(name).catch(() => null);
+
+  return view !== null && view.state !== RunState.Missing;
+};
+
+async function rebuiltFrom(deps: Deps, row: SandboxRow): Promise<string | null> {
+  const answer = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', rebuildMarkProbe()] }).catch(() => null);
+  const old = answer?.stdout.trim() ?? '';
+  const known = namesOf(row.orgId, row.projectId).includes(old) && old !== row.providerName;
+
+  return known && (await isThere(deps, old)) ? old : null;
+}
+
+async function retreatTo(deps: Deps, row: SandboxRow, old: string): Promise<void> {
+  await deps.provider.remove(row.providerName).catch(() => undefined);
+  await deps.store.patch(row.id, [SandboxState.Failed], { providerName: old });
+}
+
+async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
+  const old = await rebuiltFrom(deps, row);
+  if (!old) {
+    return;
+  }
+
+  await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', clearRebuildMark()] }).catch(() => undefined);
+  const answers = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', holdsWorkProbe()] }).catch(() => null);
+  if (answers?.exitCode !== 0) {
+    await noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, 'the new machine does not hold the work yet');
+
+    return;
+  }
+
+  await deps.provider.remove(old).catch((error) => noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, `old machine not removed: ${String(error)}`));
 }
 
 async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: NonNullable<SavedWork['copy']>): Promise<Starting> {
@@ -388,24 +429,10 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   return true;
 }
 
-async function replaceOld(deps: Deps, old: SandboxRow, name: string): Promise<void> {
-  const answers = await deps.provider.run(name, { cmd: 'bash', args: ['-c', holdsWorkProbe()] });
-  if (answers.exitCode !== 0) {
-    throw new NotProven(name);
-  }
-
-  await deps.provider.remove(old.providerName).catch((error) => noteReconcile(deps, ReconcileAction.KeepOld, { row: old, providerName: old.providerName }, `old machine not removed: ${String(error)}`));
-}
-
 async function clearLeftover(deps: Deps, name: string): Promise<void> {
   if ((await deps.provider.view(name)).state !== RunState.Missing) {
     await deps.provider.remove(name);
   }
-}
-
-async function keepOld(deps: Deps, claimed: SandboxRow, old: SandboxRow, name: string): Promise<void> {
-  await deps.provider.remove(name).catch(() => undefined);
-  await deps.store.patch(claimed.id, statesFrom(SandboxState.Failed), { providerName: old.providerName, provider: old.provider });
 }
 
 async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
@@ -435,20 +462,18 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
       deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
     made = true;
+    if (row) {
+      await deps.provider.write(name, REBUILD_MARK, row.providerName);
+    }
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { providerName: name, hostVersion: deps.host.spec, shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await deliverCredential(deps, moved ?? claimed);
     await bootstrap(deps, name, share, starting);
-    if (row) {
-      await replaceOld(deps, row, name);
-    }
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {
-    if (row && made) {
-      await keepOld(deps, claimed, row, name);
-    }
-    await fail(deps, claimed, FAILED_STAGE_CREATE);
+    console.error(JSON.stringify({ event: 'sandbox_create_failed', project: input.project.id, machine: name, rebuild: Boolean(row), made, reason: String(error).slice(0, ERROR_CHARS) }));
+    await fail(deps, made ? { ...claimed, providerName: name } : claimed, FAILED_STAGE_CREATE);
     throw error;
   }
 }
@@ -854,7 +879,12 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
 
   const view = await deps.provider.view(row.providerName);
 
-  return (await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs })) ?? row;
+  const running = await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs });
+  if (running) {
+    await retireOld(deps, running);
+  }
+
+  return running ?? row;
 }
 
 async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
