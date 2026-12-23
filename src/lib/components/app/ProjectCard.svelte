@@ -10,6 +10,7 @@
   import { presenceText } from '$lib/projects/presence-text';
   import { agoAt } from '../../../../packages/desktop-ui/src/ago';
   import { splitPresence } from '../../../../packages/home-ui/src/presence-split';
+  import { tintOf as tileTintOf } from '../../../../packages/project-tint/src';
   import { initialOf, positionOf, tintOf } from '../../../../packages/home-ui/src/project-picture';
 
   const COPIED_MS = 1500;
@@ -30,6 +31,8 @@
   const shown = $derived(project.presence.find(isLit) ?? project.presence[0]);
   const desktopOnly = $derived(actions.primary === CardAction.OpenDesktop);
   const openHref = $derived(actions.primary === CardAction.OpenBrowser ? browserHref : desktopHref);
+  const tile = $derived(tileTintOf(project.name));
+  const offline = $derived(desktopOnly && !(shown && isLit(shown)));
   const picture = $derived(failed ? null : (project.picture ?? null));
   const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
@@ -40,13 +43,16 @@
   }
 </script>
 
-<article class="card" data-testid="project-card" bind:this={card}>
-  <div class="shot" data-testid="card-picture" data-tint={tintOf(project.id)}>
+<article class="card" class:offline data-testid="project-card" bind:this={card}>
+  <div class="shot" data-testid="card-picture" data-tint={tintOf(project.id)} style:--tile-bg={tile.background} style:--tile-ink={tile.ink} style:--tile-accent={tile.accent} style:--tile-block={tile.block}>
     {#if picture}
       <img src={picture.url} alt={project.name} width="640" height="400" loading="lazy" decoding="async" style:object-position={positionOf(picture.kind)} onerror={() => (failed = true)} />
     {:else}
       <span class="initial" aria-hidden="true">{initialOf(project.name)}</span>
       <span class="title" aria-hidden="true">{project.name}</span>
+      <span class="accent"></span>
+      <span class="block"></span>
+      <span class="block"></span>
     {/if}
   </div>
 
@@ -292,7 +298,9 @@
     min-width: 220px;
   }
 
-  .title {
+  .title,
+  .accent,
+  .block {
     display: none;
   }
 
@@ -317,8 +325,15 @@
       aspect-ratio: 171 / 186;
       padding: 16px 14px;
       border: 0;
+      gap: 8px;
       border-radius: 20px;
+      background: var(--tile-bg);
+      color: var(--tile-ink);
       text-align: left;
+    }
+
+    .card.offline {
+      display: none;
     }
 
     .initial {
@@ -334,6 +349,30 @@
       letter-spacing: -0.03em;
       -webkit-line-clamp: 4;
       -webkit-box-orient: vertical;
+    }
+
+    .accent {
+      display: block;
+      flex: none;
+      width: 56px;
+      height: 14px;
+      margin-top: 4px;
+      border-radius: 7px;
+      background: var(--tile-accent);
+    }
+
+    .block {
+      display: block;
+      flex: none;
+      align-self: stretch;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--tile-block);
+      opacity: 0.9;
+    }
+
+    .dot.idle {
+      display: none;
     }
 
     .body {

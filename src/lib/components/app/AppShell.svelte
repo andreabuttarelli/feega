@@ -30,9 +30,9 @@
   import { SettingsSection } from '$lib/settings/sections';
   import type { AppShell as Shell } from '$lib/server/dashboard/app-shell';
 
-  type Props = { profile: Shell['profile']; org: Shell['org']; workspaces: Shell['workspaces']; pathname: string; children: Snippet; home?: boolean };
+  type Props = { profile: Shell['profile']; org: Shell['org']; workspaces: Shell['workspaces']; pathname: string; children: Snippet; home?: boolean; locked?: boolean };
 
-  let { profile, org, workspaces, pathname, children, home = false }: Props = $props();
+  let { profile, org, workspaces, pathname, children, home = false, locked = false }: Props = $props();
 
   const ICONS: Record<NavItem, Component<{ size?: number }>> = {
     [NavItem.Projects]: FolderIcon,
@@ -67,7 +67,9 @@
 <div class="shell fd" class:home class:solo={workspaces.length < 2}>
   {#if home}
     <h1 class="phone-title">{$_('app.nav.projects')}</h1>
-    <a class="own" href={MACHINES_PATH} data-testid="own-device"><LaptopIcon size={20} />{$_('app.home.ownDevice')}</a>
+    {#if !locked}
+      <a class="own" href={MACHINES_PATH} data-testid="own-device"><LaptopIcon size={20} />{$_('app.home.ownDevice')}</a>
+    {/if}
   {/if}
   <a class="brand" href={DASHBOARD_PATH} aria-label="feega"><FeegaMark size={20} /><Wordmark /></a>
 
@@ -505,6 +507,7 @@
 
     .shell.home {
       grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-rows: auto auto 1fr;
       grid-template-areas:
         'title own account'
         'team team team'

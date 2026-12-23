@@ -19,7 +19,7 @@
     <div class="stack">{@render children()}</div>
   </div>
 {:else}
-  <AppShell profile={data.profile} org={data.org} workspaces={data.workspaces} pathname={$page.url.pathname} home={$page.url.pathname === DASHBOARD_PATH}>
+  <AppShell profile={data.profile} org={data.org} workspaces={data.workspaces} pathname={$page.url.pathname} home={$page.url.pathname === DASHBOARD_PATH} locked={$page.data.subscribed === false && !$page.data.projects?.length}>
     {#if data.emailUnproven}
       <ConfirmNotice />
     {/if}
