@@ -32,6 +32,10 @@ const CARD_RATIO = 0.9;
 const GREEN = '#34c759';
 const DOT = 8;
 const COLUMNS = 2;
+const MARGIN = 18;
+const COLUMN_GAP = 12;
+
+const pairsOf = (rows: ProjectRow[]): ProjectRow[][] => rows.flatMap((_, at) => (at % COLUMNS === 0 ? [rows.slice(at, at + COLUMNS)] : []));
 const TILE_FONT = 17;
 const TILE_LEADING = 20;
 const TILE_TRACK = -0.3;
@@ -137,19 +141,22 @@ export default function Projects() {
           </View>
         ) : shown === HomeView.Grid ? (
           <FlatList
-            data={rows}
-            numColumns={COLUMNS}
+            data={pairsOf(rows)}
             extraData={cloud.line}
-            keyExtractor={(row) => row.id}
-            columnWrapperStyle={styles.columns}
+            keyExtractor={(pair) => pair[0].id}
             contentContainerStyle={styles.list}
-            renderItem={({ item }) => {
-              const card = cardOfProject(item, threads, proposals, machineOfProject(item.name, listed, linked));
-              const onComputer = item.where === Home.Computer;
-              const where = onComputer ? `on your ${card.where.split(' · ')[0] || 'computer'}` : '';
+            renderItem={({ item: pair }) => (
+              <View style={styles.columns}>
+                {pair.map((item) => {
+                    const card = cardOfProject(item, threads, proposals, machineOfProject(item.name, listed, linked));
+                    const onComputer = item.where === Home.Computer;
+                    const where = onComputer ? `on your ${card.where.split(' · ')[0] || 'computer'}` : '';
 
-              return <Card item={item} where={where} line={agoLine(item.activity, item.live)} busy={cloud.line?.id === item.id} onPress={() => open(item)} />;
-            }}
+                    return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} busy={cloud.line?.id === item.id} onPress={() => open(item)} />;
+                })}
+                {pair.length < COLUMNS ? <View style={styles.card} /> : null}
+              </View>
+            )}
           />
         ) : shown === HomeView.Empty ? (
           <Art title="nothing here yet" line="Say what you want to make. Feego starts it for you.">
@@ -168,8 +175,8 @@ export default function Projects() {
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: space.gutter, paddingBottom: space.s8, paddingTop: space.s2 },
-  columns: { gap: space.s4, marginBottom: space.s6 },
+  list: { paddingHorizontal: MARGIN, paddingBottom: space.s8, paddingTop: space.s2 },
+  columns: { flexDirection: 'row', gap: COLUMN_GAP, marginBottom: space.s6 },
   card: { flex: 1 },
   pressed: { opacity: 0.7 },
   tile: { aspectRatio: 1 / CARD_RATIO, borderRadius: radius.lg * 2, padding: space.s4, gap: space.s2, overflow: 'hidden', marginBottom: space.s3 },

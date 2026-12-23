@@ -7,8 +7,9 @@ import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { Navigation, StatusBar, Haptic, appFlagScript, navigationOf } from '../../packages/app-bridge/src/bridge';
 import { useApp } from '../src/app-state';
 import { handleWeb, type Ports } from '../src/editor/handle';
-import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, failureLine, lineOf } from '../src/editor/lines';
-import { Wait } from '../src/editor/Wait';
+import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, failureLine } from '../src/editor/lines';
+import { OpeningScreen } from '../src/editor/OpeningScreen';
+import { openingOf } from '../src/editor/opening';
 import { SessionFailure, allowedOrigins, openEditorSession } from '../src/editor/session';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
@@ -168,8 +169,7 @@ export default function Editor() {
             </View>
           ) : (
             <View style={styles.center}>
-              <Wait />
-              <Text style={styles.line}>{lineOf(phase, name)}</Text>
+              <OpeningScreen name={name} opening={openingOf(phase)} />
               {phase === Phase.Stuck ? <Button label="Back to projects" look={ButtonLook.Secondary} onPress={leave} /> : null}
             </View>
           )}

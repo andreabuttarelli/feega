@@ -4,7 +4,8 @@ import { AccessibilityInfo, AppState, Image, StyleSheet } from 'react-native';
 import { BOX_COLORS, BOX_COLS, BOX_FPS, BOX_ROWS, boxCells } from '../../../../packages/pixel-art/src/feego-box';
 import { cellsToPixels, indexedBmp } from './bmp';
 
-const CELL_PX = 4;
+const CELL_PX = 6;
+const SHOWN_CELL = 4;
 const WIDTH = BOX_COLS * CELL_PX;
 const HEIGHT = BOX_ROWS * CELL_PX;
 const STILL_SECONDS = 2;
@@ -51,5 +52,5 @@ export function PixelBox() {
 }
 
 const styles = StyleSheet.create({
-  art: { width: WIDTH, height: HEIGHT }
+  art: { width: BOX_COLS * SHOWN_CELL, height: BOX_ROWS * SHOWN_CELL }
 });

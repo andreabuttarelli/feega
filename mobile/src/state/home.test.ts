@@ -35,6 +35,12 @@ describe('tintOf', () => {
     expect(tintOf('bakery')).toEqual(tintOf('bakery'));
   });
 
+  it('spreads different projects over the six colours', () => {
+    const names = ['feega-site', 'shop', 'atlas-docs', 'journal', 'studio-pages', 'notes-app', 'leads', 'bakery', 'portfolio', 'landing', 'blog', 'docs'];
+
+    expect(new Set(names.map((name) => tintOf(name).background)).size).toBeGreaterThanOrEqual(4);
+  });
+
   it('pairs a background with a readable ink', () => {
     expect(tintOf('leads')).toMatchObject({ background: expect.stringMatching(/^#/), ink: expect.stringMatching(/^#/) });
   });
