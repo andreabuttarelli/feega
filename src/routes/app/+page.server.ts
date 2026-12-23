@@ -6,7 +6,7 @@ export const load: PageServerLoad = async ({ cookies, locals: { safeGetSession, 
   const { user } = await safeGetSession();
   const client = user ? await db() : null;
   if (!user || !client) {
-    return { projects: [] };
+    return { projects: [], subscribed: false };
   }
 
   return projectsHome(client, user.id, cookies.get(ORG_COOKIE) ?? null);

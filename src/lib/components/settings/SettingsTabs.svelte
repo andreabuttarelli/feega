@@ -41,4 +41,17 @@
     background: var(--sx-pill);
     color: var(--ui-text);
   }
+
+  @media (max-width: 767.98px) {
+    .tabs {
+      gap: 2px;
+    }
+
+    .tabs a {
+      display: grid;
+      place-items: center;
+      min-height: 44px;
+      padding: 0 10px;
+    }
+  }
 </style>

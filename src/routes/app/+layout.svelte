@@ -5,6 +5,7 @@
   import ConfirmNotice from '$lib/components/app/ConfirmNotice.svelte';
   import { isEditorPath } from '$lib/projects/paths';
   import { isAdminPath } from '$lib/admin/pages';
+  import { DASHBOARD_PATH } from '$lib/settings/paths';
 
   let { data, children } = $props();
 
@@ -18,7 +19,7 @@
     <div class="stack">{@render children()}</div>
   </div>
 {:else}
-  <AppShell profile={data.profile} org={data.org} workspaces={data.workspaces} pathname={$page.url.pathname}>
+  <AppShell profile={data.profile} org={data.org} workspaces={data.workspaces} pathname={$page.url.pathname} home={$page.url.pathname === DASHBOARD_PATH} locked={$page.data.subscribed === false && !$page.data.projects?.length}>
     {#if data.emailUnproven}
       <ConfirmNotice />
     {/if}

@@ -4,6 +4,9 @@
   import DownloadCard from '$lib/components/app/DownloadCard.svelte';
   import ConnectClaude from '$lib/components/app/ConnectClaude.svelte';
   import ProjectCard from '$lib/components/app/ProjectCard.svelte';
+  import PixelBox from '$lib/components/app/PixelBox.svelte';
+  import { BILLING_PATH } from '$lib/billing-path';
+  import { MACHINES_PATH } from '$lib/app/nav';
   import { TOUR_REPLAY_PATH } from '$lib/onboarding/tour';
   import { NEW_PROJECT_PATH } from '$lib/projects/paths';
   import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
@@ -19,27 +22,29 @@
 <svelte:head><title>Projects · Feega</title></svelte:head>
 
 <div class="page" data-testid="projects">
-  <AppHead title={$_('app.projects.title')} />
+  <div class="desk">
+    <AppHead title={$_('app.projects.title')} />
 
-  {#if !data.projects.length}
-    <div class="download" data-testid="download-first"><DownloadCard /></div>
-  {/if}
+    {#if !data.projects.length}
+      <div class="download" data-testid="download-first"><DownloadCard /></div>
+    {/if}
 
-  <div class="starts" class:secondary={!data.projects.length}>
-    <a class="start new" href={NEW_PROJECT_FLOW_PATH} data-testid="start-new">
-      <span class="art">{@html STACK_ART}</span>
-      <span class="text">
-        <span class="name">{$_('app.projects.newProject')}</span>
-        <span class="hint">{$_('app.projects.newProjectHint')}</span>
-      </span>
-    </a>
-    <a class="start open" href={NEW_PROJECT_PATH} data-sveltekit-reload data-testid="start-open">
-      <span class="art">{@html FOLDER}</span>
-      <span class="text">
-        <span class="name">{$_('app.projects.openRepo')}</span>
-        <span class="hint">{$_('app.projects.openRepoHint')}</span>
-      </span>
-    </a>
+    <div class="starts" class:secondary={!data.projects.length}>
+      <a class="start new" href={NEW_PROJECT_FLOW_PATH} data-testid="start-new">
+        <span class="art">{@html STACK_ART}</span>
+        <span class="text">
+          <span class="name">{$_('app.projects.newProject')}</span>
+          <span class="hint">{$_('app.projects.newProjectHint')}</span>
+        </span>
+      </a>
+      <a class="start open" href={NEW_PROJECT_PATH} data-sveltekit-reload data-testid="start-open">
+        <span class="art">{@html FOLDER}</span>
+        <span class="text">
+          <span class="name">{$_('app.projects.openRepo')}</span>
+          <span class="hint">{$_('app.projects.openRepoHint')}</span>
+        </span>
+      </a>
+    </div>
   </div>
 
   {#if data.projects.length}
@@ -48,21 +53,34 @@
         <ProjectCard {project} />
       {/each}
     </div>
+    <a class="phone-link" href={NEW_PROJECT_PATH} data-sveltekit-reload data-testid="phone-open-repo">{$_('app.home.openRepo')}</a>
   {:else}
-    <p class="empty" data-testid="projects-empty">{$_('app.projects.empty')}</p>
+    <div class="desk"><p class="empty" data-testid="projects-empty">{$_('app.projects.empty')}</p></div>
+
+    <section class="phone-empty" data-testid={data.subscribed ? 'phone-empty' : 'phone-locked'}>
+      <PixelBox />
+      <div class="phone-text">
+        <h2>{data.subscribed ? $_('app.home.emptyTitle') : $_('app.home.lockedTitle')}</h2>
+        <p>{data.subscribed ? $_('app.home.emptyLead') : $_('app.home.lockedLead')}</p>
+      </div>
+      {#if data.subscribed}
+        <a class="go" href={NEW_PROJECT_FLOW_PATH} data-testid="phone-make">{$_('app.home.makeButton')}</a>
+      {:else}
+        <a class="go" href={BILLING_PATH} data-testid="phone-get-cloud">{$_('app.home.getCloud')}</a>
+        <a class="go quiet" href={MACHINES_PATH} data-testid="phone-own-device">{$_('app.home.useOwnDevice')}</a>
+      {/if}
+    </section>
+
+    <aside class="tour desk" data-testid="tour-card">
+      <div class="text">
+        <p class="name">{$_('app.tour.title')}</p>
+        <p class="hint">{$_('app.tour.body')}</p>
+      </div>
+      <a class="watch" href={TOUR_REPLAY_PATH} data-sveltekit-reload>{$_('app.tour.watch')}</a>
+    </aside>
   {/if}
 
-  {#if !data.projects.length}
-  <aside class="tour" data-testid="tour-card">
-    <div class="text">
-      <p class="name">{$_('app.tour.title')}</p>
-      <p class="hint">{$_('app.tour.body')}</p>
-    </div>
-    <a class="watch" href={TOUR_REPLAY_PATH} data-sveltekit-reload>{$_('app.tour.watch')}</a>
-  </aside>
-  {/if}
-
-  <ConnectClaude />
+  <div class="desk"><ConnectClaude /></div>
 </div>
 
 <style>
@@ -73,6 +91,83 @@
 
   .page > :global(*:not(.glow)) {
     position: relative;
+  }
+
+  .phone-empty,
+  .phone-link {
+    display: none;
+  }
+
+  .desk {
+    display: contents;
+  }
+
+  @media (max-width: 767.98px) {
+    .page .desk {
+      display: none;
+    }
+
+    .page .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px 12px;
+      padding-top: 14px;
+    }
+
+    .phone-empty {
+      display: block;
+      padding-top: 64px;
+      text-align: center;
+    }
+
+    .phone-text h2 {
+      margin: 14px 0 0;
+      text-wrap: balance;
+      font-family: inherit;
+      font-size: 34px;
+      font-weight: 500;
+      line-height: 1.02;
+      letter-spacing: -0.045em;
+    }
+
+    .phone-text p {
+      max-width: 300px;
+      margin: 12px auto 24px;
+      font-size: 17px;
+      line-height: 1.4;
+      color: var(--sx-ink-2);
+    }
+
+    .go {
+      display: grid;
+      place-items: center;
+      min-height: 58px;
+      border-radius: 29px;
+      background: var(--sx-accent);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    .go.quiet {
+      min-height: 54px;
+      margin-top: 10px;
+      border-radius: 27px;
+      background: #1f1f1f;
+      font-size: 17px;
+      font-weight: 400;
+    }
+
+    .phone-link {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      margin-top: 18px;
+      color: var(--sx-ink-2);
+      font-size: 15px;
+      text-decoration: none;
+    }
   }
 
   .starts {
