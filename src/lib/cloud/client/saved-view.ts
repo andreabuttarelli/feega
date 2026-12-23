@@ -7,7 +7,7 @@ export enum BarAction {
   Download = 'download'
 }
 
-export type SavedView = { kind: 'saved'; text: string; href: string | null } | { kind: 'bar'; text: string; button: { label: string; action: BarAction } | null; extra: { label: string; action: BarAction } | null };
+export type SavedView = ({ kind: 'saved'; text: string; href: string | null } | { kind: 'bar'; text: string; button: { label: string; action: BarAction } | null; extra: { label: string; action: BarAction } | null }) & { notes?: string[] };
 
 const FAILURES_BEFORE_BAR = 3;
 const MINUTE_MS = 60_000;
@@ -42,7 +42,14 @@ const copySentence = (summary: SavedSummary, nowMs: number): string => {
   return ` A private copy is kept for ${days} day${days === 1 ? '' : 's'}.`;
 };
 
-export function savedViewOf(summary: SavedSummary | null, { nowMs, member }: { nowMs: number; member: boolean }): SavedView | null {
+export function savedViewOf(summary: SavedSummary | null, ask: { nowMs: number; member: boolean }): SavedView | null {
+  const view = lineOf(summary, ask);
+  const notes = summary?.notes ?? [];
+
+  return view && notes.length > 0 ? { ...view, notes } : view;
+}
+
+function lineOf(summary: SavedSummary | null, { nowMs, member }: { nowMs: number; member: boolean }): SavedView | null {
   if (!summary) {
     return null;
   }

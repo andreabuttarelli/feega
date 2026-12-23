@@ -268,6 +268,14 @@
   </p>
 {/if}
 
+{#if savedView?.notes}
+  <aside class="notes" role="status" data-testid="saved-notes">
+    {#each savedView.notes as note (note)}
+      <p>{note}</p>
+    {/each}
+  </aside>
+{/if}
+
 {#if notice}
   <aside class="toast" role="status" data-testid="sandbox-swap-notice">
     <span>{notice}</span>
@@ -326,6 +334,18 @@
     margin: 0;
     font-size: 13px;
     color: rgb(255 255 255 / 0.7);
+  }
+
+  .notes {
+    position: fixed;
+    inset: auto 16px 48px auto;
+    max-width: 360px;
+    font-size: 13px;
+    color: rgb(255 255 255 / 0.85);
+  }
+
+  .notes p {
+    margin: 0 0 6px;
   }
 
   .toast {

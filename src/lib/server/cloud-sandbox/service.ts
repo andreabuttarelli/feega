@@ -16,14 +16,16 @@ import { LeaseMove, leaseOf, warningIn } from './lease';
 import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
-import type { SavedStore } from './autosave';
+import { memorySaved, type SavedStore } from './autosave';
+import { sentenceOf } from './clash';
+import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
 import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
 import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
-import { NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
+import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
 import { SandboxState, isLive, statesFrom } from './states';
 
 export type SharedSession = { sid: string; url: string; expiresAtMs: number; ended: boolean };
@@ -63,7 +65,9 @@ export type Deps = {
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
-export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; resumeSha?: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
+type Starting = OpenInput & { resumeSha?: string | null };
+
+export type OpenInput = { userId: string; orgId: string; project: { id: string; name: string; repo: string }; sha: string | null; githubToken: string | null; account: Account; allowance: Allowance; appDir?: string | null };
 
 export enum Outcome {
   Refused = 'refused',
@@ -196,11 +200,11 @@ async function upgradeHost(deps: Deps, name: string): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
 }
 
-const fetchShaOf = ({ resumeSha, sha }: OpenInput): string | null => resumeSha ?? sha;
+const fetchShaOf = ({ resumeSha, sha }: Starting): string | null => resumeSha ?? sha;
 
-const brokeringOf = (deps: Deps, input: OpenInput): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string } : null);
+const brokeringOf = (deps: Deps, input: Starting): Brokering | null => (!deps.archive && input.githubToken && fetchShaOf(input) ? { token: input.githubToken, repo: input.project.repo, sha: fetchShaOf(input) as string } : null);
 
-async function bootstrap(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
+async function bootstrap(deps: Deps, name: string, share: SharedSession, input: Starting): Promise<void> {
   const env = await envOf(deps, share, hostedOf(input));
   const hostPackage = deps.host.bytes ? HOST_TARBALL : deps.host.spec;
 
@@ -256,6 +260,63 @@ export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
 }
 
+async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
+  const saved = (await deps.saved?.get(input.project.id)) ?? null;
+  const start = await startPointOf({ gh: (await deps.github?.(input.orgId)) ?? null, store: deps.saved ?? memorySaved(), project: { id: input.project.id, repo: input.project.repo }, saved, headSha: input.sha });
+
+  return { ...input, sha: start.sha ?? input.sha, resumeSha: start.resumeSha };
+}
+
+const RESUME_WAIT_ATTEMPTS = 60;
+const RESUME_WAIT_MS = 1000;
+
+async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise<boolean> {
+  const sameKind = row.provider === (deps.kind ?? ProviderKind.Vercel);
+  if (row.state !== SandboxState.Stopped || !sameKind || !KEEPS_DISK[row.provider] || !row.baseSha || row.baseSha !== input.sha) {
+    return false;
+  }
+
+  return (await deps.provider.view(row.providerName).catch(() => null))?.state === RunState.Stopped;
+}
+
+async function runningAgain(deps: Deps, name: string): Promise<boolean> {
+  for (let attempt = 0; attempt < RESUME_WAIT_ATTEMPTS; attempt++) {
+    if ((await deps.provider.view(name)).state === RunState.Running) {
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RESUME_WAIT_MS));
+  }
+
+  return false;
+}
+
+async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: OpenInput): Promise<boolean> {
+  if (!(await resumable(deps, row, input))) {
+    return false;
+  }
+
+  const name = row.providerName;
+  try {
+    await deps.provider.start(name);
+    if (!(await runningAgain(deps, name))) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  const nowMs = deps.nowMs();
+  const share = await sharedFor(deps, input);
+  const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
+  const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null });
+  await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
+  await deliverCredential(deps, moved ?? claimed);
+  await upgradeHost(deps, name);
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
+
+  return true;
+}
+
 async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Promise<Started> {
   const nowMs = deps.nowMs();
   const name = nameOf(input.orgId, input.project.id);
@@ -267,6 +328,11 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   }
 
   try {
+    if (row && (await resumed(deps, row, claimed, input))) {
+      return opened(Outcome.Started, await deps.store.byProject(input.project.id), (await deps.store.byProject(input.project.id))?.shareSessionId);
+    }
+
+    const starting = await startingFrom(deps, input);
     if (row) {
       await deps.provider.remove(name);
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
@@ -274,12 +340,12 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const [share, view] = await Promise.all([
       sharedFor(deps, input),
-      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, input) }), baseSnapshotId: deps.baseSnapshotId })
+      deps.provider.create({ name, tags: { app: TAG_APP, org: input.orgId, project: input.project.id }, timeoutMs: SANDBOX_TIMEOUT_MS, networkPolicy: networkPolicyOf({ github: brokeringOf(deps, starting) }), baseSnapshotId: deps.baseSnapshotId })
     ]);
-    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
+    const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: starting.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
     await deliverCredential(deps, moved ?? claimed);
-    await bootstrap(deps, name, share, input);
+    await bootstrap(deps, name, share, starting);
 
     return opened(Outcome.Started, moved, share.sid);
   } catch (error) {
@@ -697,6 +763,7 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     error: saved.lastError,
     copyUntilMs: saved.copy?.expiresAtMs ?? null,
     hasCopy: Boolean(saved.copy),
+    notes: (saved.clashes ?? []).map(sentenceOf),
     allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };
 }
