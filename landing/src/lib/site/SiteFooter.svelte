@@ -6,7 +6,6 @@
   import { PRICING_PATH } from './paths';
   import { AGENCIES_PATH } from './agencies';
   import { HEADLESS_PATH } from './headless';
-  import { FIGMA_SITES_PATH } from './figma-sites';
   import { AGENTS_PATH } from './agents';
   import { CONNECTORS_PATH } from './connectors';
   import { MCP_PATH } from './mcp';
@@ -46,7 +45,6 @@
       <a href={TEMPLATES_PATH}>templates</a>
       <a href={AGENCIES_PATH}>agencies</a>
       <a href={HEADLESS_PATH}>headless commerce</a>
-      <a href={FIGMA_SITES_PATH}>import from figma sites</a>
       <a href={AGENTS_PATH}>agents</a>
       <a href={CONNECTORS_PATH}>connectors</a>
       <a href={MCP_PATH}>mcp</a>

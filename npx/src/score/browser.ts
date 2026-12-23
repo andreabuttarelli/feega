@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { launchChromium } from '../../../cli/lib/figma-sites/playwright-runtime';
+import { launchChromium } from './playwright-runtime';
 import type { Grade } from '../../../packages/site-grade/src/types';
 import type { OpenGrader } from './command';
 

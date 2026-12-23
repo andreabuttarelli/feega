@@ -1,6 +1,5 @@
-import { FolderEntry, MigrateState } from '../../../packages/home-ui/src/host';
-import { migrateProgressView } from '../../../packages/home-ui/src/migrate-view';
-import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, migrateView as homeMigrate, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
+import { FolderEntry } from '../../../packages/home-ui/src/host';
+import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { barInset, desktopHost } from './home-host';
 import library from 'feega:library-items';
@@ -18,7 +17,7 @@ import { el, pill, run, type View } from '../../../packages/home-ui/src/dom';
 import { ICON_HOME } from './nav-icons';
 import type { SignInProvider } from '../../../inspect/src/messages';
 import { ViewKind, projectTabOn, shellTitleOf } from '../../../inspect/src/webview/views';
-import { Link, MIGRATE_DONE_STEP, MIGRATE_FAILED_STEP, MIGRATE_STEP, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
+import { Link, NodeStatus, TabStatus, UpdateState, type ShellState, type TabInfo, type UpdateInfo, type ViewInfo } from '../main/types';
 import { Control, controlOf, groupedSettings, type SettingKey, type SettingRow, type SettingValue } from '../../../inspect/src/settings';
 import { teamPage, type TeamHomeBridge } from './team-home';
 import { NavItem, shellView } from './app-shell';
@@ -61,7 +60,6 @@ type Bridge = {
   checkNode: () => Promise<boolean>;
   pickParent: () => Promise<string | null>;
   createProject: (ask: { parent: string; name: string; stack: Stack; template: Template }) => Promise<void>;
-  migrateSite: (ask: { url: string; parent: string }) => Promise<void>;
   dismissInvite: () => Promise<void>;
   clearProject: () => Promise<void>;
   openUrl: (url: string) => Promise<void>;
@@ -96,7 +94,6 @@ enum Route {
   Settings = 'settings',
   Team = 'team',
   NewProject = 'new-project',
-  Migrate = 'migrate',
   Marketplace = 'marketplace'
 }
 
@@ -557,7 +554,7 @@ const rerender = () => {
 
 const homeHost = desktopHost(bridge, bridge.platform);
 applyChrome(document.documentElement.style, homeHost);
-const homeNav = { newProject: () => showRoute(Route.NewProject), migrate: () => showRoute(Route.Migrate), home: () => showRoute(Route.Home) };
+const homeNav = { newProject: () => showRoute(Route.NewProject), home: () => showRoute(Route.Home) };
 const homeOptions = { kicker: 'feega desktop', lead: null, folder: FolderEntry.Native, actions: HeadActions.Hidden };
 const homeModel = (state: ShellState) => ({ rows: state.home, documents: state.documents });
 
@@ -583,26 +580,7 @@ const dashboardView = (state: ShellState): View => inShell(state, homeDashboard(
 
 const newProjectView = (state: ShellState): View => inShell(state, homeNewProject(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
 
-const migrateSiteView = (state: ShellState): View => inShell(state, homeMigrate(homeModel(state), homeHost, homeNav, homeOptions, draft, rerender), NavItem.Projects);
-
 const teamView = (state: ShellState): View => inShell(state, { key: 'team', build: () => teamPage(state, bridge) }, NavItem.Team);
-
-const MIGRATE_STATE: Record<string, MigrateState> = { [MIGRATE_STEP]: MigrateState.Running, [MIGRATE_DONE_STEP]: MigrateState.Done, [MIGRATE_FAILED_STEP]: MigrateState.Failed };
-
-const migratingView = (state: ShellState, migrateState: MigrateState): View => {
-  const project = state.project!;
-  const open = async () => {
-    await bridge.clearProject();
-    await homeHost.open(project.line);
-  };
-
-  const retry = async () => {
-    await bridge.clearProject();
-    showRoute(Route.Migrate);
-  };
-
-  return migrateProgressView({ name: project.name, state: migrateState, lines: project.lines ?? [], reason: project.error }, { open: run(open), retry: run(retry) });
-};
 
 const creatingView = (state: ShellState): View => ({
   key: 'creating',
@@ -670,11 +648,6 @@ const viewOf = (state: ShellState): View => {
     return nodeView(state);
   }
   if (state.project) {
-    const migrateState = MIGRATE_STATE[state.project.step];
-    if (migrateState) {
-      return migratingView(state, migrateState);
-    }
-
     return state.project.error ? projectFailedView(state) : creatingView(state);
   }
   if (route === Route.Settings) {
@@ -692,9 +665,6 @@ const viewOf = (state: ShellState): View => {
   }
   if (route === Route.Team) {
     return teamView(state);
-  }
-  if (route === Route.Migrate) {
-    return migrateSiteView(state);
   }
   return route === Route.NewProject ? newProjectView(state) : dashboardView(state);
 };

@@ -4,7 +4,6 @@ import { LinkMode } from '../../inspect/src/host/review-link';
 import { Browser, HostCommand, Output, RelayCommand, Run, Schedule, SignInMode, argsOf, opensBrowser, usageOf } from './args';
 import { Mint } from '../../packages/share-protocol/src/operator';
 import { Entry } from './project-choice';
-import { Check } from '../../cli/lib/figma-sites/import-site';
 
 describe('whether the browser opens by itself', () => {
   it('opens in a terminal a person is using', () => {
@@ -139,22 +138,8 @@ describe('npx feega check', () => {
 });
 
 describe('npx feega import', () => {
-  it('takes the address and names the folder after the site', () => {
-    expect(argsOf(['import', 'https://simon.figma.site'], resolve('/w'))).toEqual({ run: Run.Import, url: 'https://simon.figma.site/', dir: resolve('/w', 'simon'), check: Check.Run });
-  });
-
-  it('takes a folder and --skip-check', () => {
-    expect(argsOf(['import', 'carlymoss.figma.site', 'site', '--skip-check'], resolve('/w'))).toEqual({ run: Run.Import, url: 'https://carlymoss.figma.site/', dir: resolve('/w', 'site'), check: Check.Skip });
-  });
-
-  it('needs an address and refuses unknown options', () => {
-    expect(argsOf(['import'], '/w')).toMatchObject({ run: Run.Error });
-    expect(argsOf(['import', 'not a url'], '/w')).toMatchObject({ run: Run.Error });
-    expect(argsOf(['import', 'https://a.figma.site', '--x'], '/w')).toMatchObject({ run: Run.Error });
-  });
-
-  it('is named in the help', () => {
-    expect(usageOf()).toContain('npx feega import <address> [dir]');
+  it('says the import is gone and where the tokens import is', () => {
+    expect(argsOf(['import', 'https://a.figma.site'], '/w')).toEqual({ run: Run.Error, reason: 'the Figma Sites import is gone. To bring Figma colours, text styles and shadows, use Import from Figma in the Tokens tab.' });
   });
 });
 

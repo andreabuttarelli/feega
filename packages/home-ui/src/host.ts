@@ -11,16 +11,6 @@ export type HomeRow = { name: string; framework: string; dir: string | null; at:
 
 export type NewProjectAsk = { parent: string; name: string; stack: Stack; template: Template };
 
-export type MigrateAsk = { url: string; parent: string };
-
-export enum MigrateState {
-  Running = 'running',
-  Done = 'done',
-  Failed = 'failed'
-}
-
-export type MigrateProgress = { state: MigrateState; lines: string[]; reason: string };
-
 export type HomeModel = { rows: HomeRow[]; documents: string };
 
 export enum FolderEntry {
@@ -36,5 +26,4 @@ export type HomeHost = {
   create: (ask: NewProjectAsk) => Promise<void>;
   openInBrowser: (projectId: string) => Promise<void>;
   clone: (projectId: string) => Promise<void>;
-  migrate: (ask: MigrateAsk) => Promise<void>;
 };
