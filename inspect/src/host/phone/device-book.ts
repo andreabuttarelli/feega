@@ -107,8 +107,10 @@ export class DeviceBook {
     this.removals.forEach((handle) => handle(id));
   }
 
-  onRemoved(handle: (id: string) => void): void {
+  onRemoved(handle: (id: string) => void): () => void {
     this.removals.push(handle);
+
+    return () => void (this.removals = this.removals.filter((each) => each !== handle));
   }
 
   touch(id: string): void {

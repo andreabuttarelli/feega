@@ -43,6 +43,8 @@ export async function operatorKeyOf(env: NodeJS.ProcessEnv, store: KeyStore): Pr
 export function operatorApi({ key, relay }: { key: string; relay: string }): HostApi {
   return {
     pair: async () => ({ refused: SELF_HOSTED }),
+    confirm: async () => false,
+    access: async () => false,
     token: async (id) => ({ reply: Reply.Token, token: await mintToken({ key, kind: Mint.Host, sid: id }), origin: originOf(relay, id) }),
     revoke: async () => false,
     owner: async () => ({ reply: OwnerReply.Refused })
