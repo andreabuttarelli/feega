@@ -31,3 +31,21 @@ export const scriptedAgentIds = (): string[] => {
     return DEFAULT_AGENTS;
   }
 };
+
+export const FRAMEWORK_KEY = 'feega.newProjectFramework';
+
+export const rememberedFramework = (): string | null => {
+  try {
+    return globalThis.localStorage?.getItem(FRAMEWORK_KEY) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export const rememberFramework = (choice: string) => {
+  try {
+    globalThis.localStorage?.setItem(FRAMEWORK_KEY, choice);
+  } catch {
+    return;
+  }
+};
