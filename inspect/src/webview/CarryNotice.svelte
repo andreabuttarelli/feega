@@ -1,13 +1,16 @@
 <script lang="ts">
   import File from '@lucide/svelte/icons/file';
+  import X from '@lucide/svelte/icons/x';
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import { Consent, Keep } from '../../../packages/carry-on/src/choice';
   import { Kind } from '../../../packages/carry-on/src/names';
   import type { CarryView } from '../host/carry-session';
   import CloseButton from './CloseButton.svelte';
+  import { Layout } from './phone';
 
   type Props = {
     view: CarryView;
+    layout?: Layout;
     onanswer: (consent: Consent) => void;
     onbring: () => void;
     onundo: () => void;
@@ -17,7 +20,7 @@
     onlater: () => void;
   };
 
-  let { view, onanswer, onbring, onundo, onkeep, onlink, ondismiss, onlater }: Props = $props();
+  let { view, layout = Layout.Desktop, onanswer, onbring, onundo, onkeep, onlink, ondismiss, onlater }: Props = $props();
 
   const LEAVES_AFTER_MS = 10_000;
   const ICONS = { [Kind.Page]: File, [Kind.Board]: LayoutGrid };
@@ -35,6 +38,15 @@
   });
 </script>
 
+{#snippet closer()}
+  {#if layout === Layout.Phone}
+    <button type="button" class="x" aria-label="Close" data-testid="carry-close" onclick={ondismiss}><X size={18} /></button>
+  {:else}
+    <CloseButton onclose={ondismiss} />
+  {/if}
+{/snippet}
+
+<div class="carry" class:phone={layout === Layout.Phone}>
 {#if view.ask}
   <p data-testid="carry-ask">{view.ask}</p>
   <div class="row">
@@ -66,7 +78,7 @@
     <div class="head" data-testid="carry-done">
       <p>Brought from {brought.from}.</p>
       {#if brought.undoRef}<button type="button" data-testid="carry-undo" onclick={onundo}>Undo</button>{/if}
-      <CloseButton onclose={ondismiss} />
+      {@render closer()}
     </div>
   {:else}
     {#each brought.clashes as clash (clash.path)}
@@ -91,15 +103,23 @@
   {@const notice = view.notice}
   <div class="head" data-testid="carry-notice">
     <p>{notice.message}</p>
-    <CloseButton onclose={ondismiss} />
+    {@render closer()}
   </div>
   {#if notice.fixUrl}
     {@const url = notice.fixUrl}
     <div class="row"><button type="button" class="primary" data-testid="carry-fix" onclick={() => onlink(url)}>Fix it on GitHub</button></div>
   {/if}
 {/if}
+</div>
 
 <style>
+  .carry {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
   p {
     flex: 1;
     margin: 0;
@@ -196,5 +216,47 @@
 
   .quiet {
     font-style: italic;
+  }
+
+  .phone {
+    font-size: 16px;
+  }
+
+  .phone .row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .phone button:not(.x) {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 16px;
+  }
+
+  .phone .clash {
+    grid-template-columns: 1fr;
+  }
+
+  .phone .names li {
+    min-height: 36px;
+  }
+
+  .phone summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .x {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-radius-full);
+    background: none;
+    color: var(--ui-text-2);
   }
 </style>
