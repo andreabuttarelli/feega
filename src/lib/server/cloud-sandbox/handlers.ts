@@ -125,8 +125,9 @@ export async function appHandler(call: Call, body: Record<string, unknown>): Pro
   }
 
 
+  const sameApp = body.app === undefined;
   const appDir = typeof body.app === 'string' ? chosenAppOf(body.app) : null;
-  if (appDir === null) {
+  if (!sameApp && appDir === null) {
     return reject('invalid_app', Http.BadRequest);
   }
 

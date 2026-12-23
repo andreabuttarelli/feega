@@ -4,6 +4,10 @@
   import { BarAction, savedViewOf } from '$lib/cloud/client/saved-view';
   import type { SavedSummary } from '$lib/cloud/saved-summary';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
+  import KeysAlert from '$lib/cloud/ui/KeysAlert.svelte';
+  import KeysPanel from '$lib/cloud/ui/KeysPanel.svelte';
+  import { keysAlertOf } from '$lib/cloud/client/keys-alert';
+  import { envPathOf } from '$lib/projects/paths';
   import { Step, nextStepOf, opensOnArrival } from '$lib/cloud/client/sandbox-open';
   import { Action, Phase, backoffMs, bootOf, branchOf, creditsNoticeOf, enterEditor, noticeOf, pollMsOf, problemOf, viewOf, type Reply, type View } from '$lib/cloud/client/sandbox-view';
 
@@ -58,6 +62,47 @@
   const boot = $derived(bootOf(view, waitMs));
   const creditsNotice = $derived(creditsNoticeOf({ state: status.state, creditsOutUntilMs: status.creditsOutUntilMs ?? null, nowMs: now, savedBranch: branchOf(status.saved?.linkUrl) }));
   const toast = $derived(view.phase === Phase.Warning ? view : null);
+
+  const DISMISSED_KEY = `feega-keys-dismissed:${data.project}`;
+  const remembered = (): boolean => {
+    try {
+      return localStorage.getItem(DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  let dismissed = $state(remembered());
+  let later = $state(false);
+  let panelOpen = $state(false);
+  let asked = $state(false);
+
+  const keysApp = $derived(status.app ? { state: status.app.state, reason: status.app.reason, env: status.app.env ?? [], named: status.app.named ?? [], output: status.app.output ?? '' } : null);
+  const keysAlert = $derived(view.phase === Phase.Ready || view.phase === Phase.NoApp ? keysAlertOf({ app: keysApp, canAct: data.canManage, dismissed }) : null);
+
+  function notNow() {
+    try {
+      localStorage.setItem(DISMISSED_KEY, '1');
+    } catch {
+      /* the choice only lasts for this visit */
+    }
+    dismissed = true;
+    later = true;
+    if (status.sid) {
+      location.assign(`/s/${status.sid}`);
+    }
+  }
+
+  async function askTeammate() {
+    await navigator.clipboard?.writeText(`${location.origin}${envPathOf(data.project)}`).catch(() => undefined);
+    asked = true;
+  }
+
+  async function keysSaved() {
+    panelOpen = false;
+    later = false;
+    status = { ...status, app: { state: 'starting', reason: null } };
+    await poll();
+  }
   const EDITOR_LOADER = 'opening the editor';
 
   const phaseKey = $derived(`${status.state}:${status.app?.state ?? ''}:${opening}`);
@@ -93,6 +138,9 @@
   }
 
   $effect(() => {
+    if (keysAlert && !later) {
+      return;
+    }
     enterEditor({ view, sid: status.sid, replace: (href) => location.replace(href) });
   });
 
@@ -182,6 +230,14 @@
 <svelte:head><title>{data.name} - Feega</title></svelte:head>
 
 <BootStatus repo={data.name} phase={boot?.phase ?? EDITOR_LOADER} failure="" exit={null} refused={null} crash={null} problem={boot?.problem ?? null} onretry={() => act(view.action)} onchoose={choose} log={() => ''} />
+
+{#if keysAlert && !panelOpen}
+  <KeysAlert alert={keysAlert} {asked} onadd={() => (panelOpen = true)} onask={askTeammate} onlater={notNow} />
+{/if}
+
+{#if panelOpen && keysAlert}
+  <KeysPanel project={data.project} names={keysAlert.names} onsaved={keysSaved} onclose={() => (panelOpen = false)} />
+{/if}
 
 {#if savedView?.kind === 'bar'}
   <aside class="bar" role="alert" data-testid="saved-bar">
