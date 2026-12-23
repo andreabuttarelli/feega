@@ -2571,3 +2571,7 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 ## Two release workflows wait on each other until the job times out
 Signal: a release run's `verify` job is cancelled at its timeout and the desktop draft never publishes, because the desktop waited for the whole extension run (which includes `verify`) while `verify` polled the desktop feed.
 Move: a job waits only for the specific jobs it needs, never for a whole run; a check of another workflow's output runs at the end of the workflow that produces it, warning only. `verify-release.sh` has one polling budget below the job timeout. Held by `scripts/release-skips.test.ts`.
+
+## The Figma import was only ever run on fixtures
+Signal: a real file shows an empty review panel (Svelte `each_key_duplicate`) and icons missing from screens, while fixture suites are green.
+Move: real Figma repeats names (many layers called Vector), values (two styles with one colour) and sends stroke-only vectors with the shape in `strokeGeometry`. Keyed lists in the review take distinct values, and `vectorOf` reads `strokeGeometry` when `fillGeometry` is empty. Held by `real-shapes.test.ts` and `FigmaImport.strip.dom.test.ts`.
