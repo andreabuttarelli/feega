@@ -64,6 +64,8 @@ export type FigmaNode = {
   effects?: FigmaEffect[];
   opacity?: number;
   style?: FigmaTextStyle;
+  characterStyleOverrides?: number[];
+  styleOverrideTable?: Record<string, FigmaTextStyle & { fills?: FigmaPaint[] }>;
   fillGeometry?: { path: string; windingRule?: string }[];
   strokeGeometry?: { path: string; windingRule?: string }[];
   size?: { x: number; y: number };

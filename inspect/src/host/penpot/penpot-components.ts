@@ -18,7 +18,6 @@ const TRANSLUCENT = /^rgba\((\d{1,3}), (\d{1,3}), (\d{1,3}), ([\d.]+)\)$/;
 const HEX_RADIX = 16;
 const HEX_DIGITS = 2;
 const CHANNEL_MAX = 255;
-const SQUARE_CAPS = false;
 const DEFAULT_OPTION = 'default';
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -82,7 +81,7 @@ function vectorOf(node: DrawnVector, warnings: string[]): DesignNode {
     width: art.width,
     height: art.height,
     fill: unfilled ? UNFILLED : (paint?.hex ?? CURRENT_COLOUR),
-    paths: [{ d: art.path, evenOdd: art.evenOdd, ...(alpha !== undefined && { opacity: alpha }), ...(art.stroke && stroke && { stroke: { colour: stroke.hex, width: art.stroke.width, round: SQUARE_CAPS } }) }]
+    paths: [{ d: art.path, evenOdd: art.evenOdd, ...(alpha !== undefined && { opacity: alpha }), ...(art.stroke && stroke && { stroke: { colour: stroke.hex, width: art.stroke.width, round: art.stroke.round === true } }) }]
   };
 }
 
