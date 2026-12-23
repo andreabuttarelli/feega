@@ -1,4 +1,4 @@
-import { NOT_CONNECTED, NO_WRITE, type SavedSummary } from '../saved-summary';
+import { NOT_CONNECTED, NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '../saved-summary';
 
 export enum BarAction {
   Connect = 'connect',
@@ -42,6 +42,8 @@ const CONNECT: Bar = { text: () => "GitHub isn't connected. Your work isn't save
 
 const FAILING: Bar = { text: (summary) => (summary.savedAtMs ? `Not saved since ${timeOf(summary.savedAtMs)}.` : 'Not saved yet.'), label: 'Try again', action: BarAction.Retry, copy: Copy.Append };
 
+const WAITING: Bar = { text: (summary, nowMs) => `Waiting for ${summary.owner ?? 'the owner'} to approve Feega on GitHub. ${safetyOf(summary, nowMs)}`, label: 'Allow it on GitHub', action: BarAction.Allow, copy: Copy.Own };
+
 const REFUSALS: Record<string, Bar> = {
   [NO_WRITE]: refused("GitHub won't let Feega save this project yet.", 'Allow it on GitHub', BarAction.Allow),
   protected: refused("GitHub's branch rules block Feega's branch. Allow branches named feega/*."),
@@ -53,6 +55,10 @@ const REFUSALS: Record<string, Bar> = {
 function barOf(summary: SavedSummary): Bar | null {
   if (summary.error === NOT_CONNECTED) {
     return CONNECT;
+  }
+
+  if (summary.error === NO_WRITE_ASKED) {
+    return WAITING;
   }
 
   const refusal = summary.error ? REFUSALS[summary.error.split(':')[0]] : undefined;
