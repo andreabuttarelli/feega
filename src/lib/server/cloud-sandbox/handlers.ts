@@ -155,7 +155,7 @@ async function recheckAccess(call: Call, { deps, project }: Known): Promise<void
   const access = await checkWrite({ port: portOf(call.hub as Installations | null), repo: project.repo, store: deps.saved, project, baseSha: row.baseSha, nowMs: deps.nowMs() });
   const sandbox = await deps.store.byProject(project.id);
   if (access === Access.Allowed && sandbox?.state === SandboxState.Running && deps.github) {
-    await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github, nowMs: deps.nowMs }, sandbox.id);
+    await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github, nowMs: deps.nowMs }, sandbox.id);
   }
 }
 

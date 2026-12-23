@@ -1,9 +1,10 @@
 import type { BaseEntry } from './collect';
+import { Visibility } from './visibility';
 import { AUTOSAVE_REF_PREFIX, GithubRefusal, GithubRefused, type Entry, type GithubWrite } from './save-out';
 
 type Options = { token: () => Promise<string>; send?: typeof fetch };
 
-export type GithubSave = GithubWrite & { baseEntries: (repo: string, commit: string) => Promise<BaseEntry[]> };
+export type GithubSave = GithubWrite & { baseEntries: (repo: string, commit: string) => Promise<BaseEntry[]>; visibility?: (repo: string) => Promise<Visibility> };
 
 enum Http {
   Forbidden = 403,
@@ -44,6 +45,13 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
 
   return {
     defaultBranch: async (repo) => (await call('GET', `/repos/${repo}`)).default_branch,
+    visibility: async (repo) => {
+      try {
+        return (await call('GET', `/repos/${repo}`)).private === true ? Visibility.Private : Visibility.Public;
+      } catch {
+        return Visibility.Unknown;
+      }
+    },
     blob: async (repo, base64) => (await call('POST', `/repos/${repo}/git/blobs`, { content: base64, encoding: 'base64' })).sha,
     baseTree: async (repo, commit) => (await call('GET', `/repos/${repo}/git/commits/${commit}`)).tree.sha,
     tree: async (repo, base, entries: Entry[]) => (await call('POST', `/repos/${repo}/git/trees`, { base_tree: base, tree: entries })).sha,
