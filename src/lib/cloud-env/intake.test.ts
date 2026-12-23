@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Kind } from './keys';
-import { Refusal, intakeOf, tickedOf, type Source } from './intake';
+import { Refusal, intakeOf, saveLabel, tickedOf, type Source } from './intake';
 
 const WANTED = ['PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'STRIPE_SECRET_KEY'];
 const NEEDED = ['PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_ANON_KEY'];
@@ -82,5 +82,12 @@ describe('what the ticks leave to save', () => {
     }
 
     expect(tickedOf(read.found.map((key) => ({ ...key, include: false })), {})).toEqual([]);
+  });
+});
+
+describe('the main button', () => {
+  it('says how many keys it saves', () => {
+    expect(saveLabel(1)).toBe('Save 1 key and start the site');
+    expect(saveLabel(2)).toBe('Save 2 keys and start the site');
   });
 });

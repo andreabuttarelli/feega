@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dragCarriesFiles, pastedSources, sourcesOf } from './browser-intake';
+import { dragCarriesFiles, labelOf, pastedSources, sourcesOf } from './browser-intake';
 
 const fakeFile = (name: string, text: string) => ({ name, text: async () => text });
 
@@ -20,5 +20,10 @@ describe('what the browser hands over', () => {
     expect(dragCarriesFiles(['Files'])).toBe(true);
     expect(dragCarriesFiles(['text/plain'])).toBe(false);
     expect(dragCarriesFiles([])).toBe(false);
+  });
+
+  it('names what was read for the one line summary', () => {
+    expect(labelOf([{ name: '.env', text: '' }, { name: '.env.local', text: '' }])).toBe('.env, .env.local');
+    expect(labelOf(pastedSources('A=1'))).toBe('pasted text');
   });
 });
