@@ -84,7 +84,7 @@ describe('trying again by itself after a failed start', () => {
     expect(view.message).toBe('trying again');
   });
 
-  it.each(['needs_plan', 'not_allowed', 'killed', 'cap_daily', 'cap_monthly', 'email_unconfirmed', 'no_commit', 'env_unreadable', 'unsaved_changes', 'too_many_starts', 'limit_concurrent'])('never tries again after the refusal %s', (why) => {
+  it.each(['needs_plan', 'not_allowed', 'killed', 'cap_daily', 'cap_monthly', 'email_unconfirmed', 'no_commit', 'env_unreadable', 'unsaved_changes', 'too_many_starts', 'limit_concurrent', 'cloud_full', 'no_machines'])('never tries again after the refusal %s', (why) => {
     const refusal = problemOf({ status: 200, body: { outcome: 'refused', why, detail: 'TOKEN' } }, 'p1', 'shop')!;
 
     expect(refusal.phase).toBe(Phase.Blocked);
@@ -135,7 +135,7 @@ describe('a phase that takes too long', () => {
   it('shows the slow phase with a retry button on the opening screen', () => {
     const boot = bootOf(slow('installing', SLOW_PHASE_MS + SECOND), 0);
 
-    expect(boot?.problem).toMatchObject({ title: 'Taking longer than usual', action: { label: 'Retry' } });
+    expect(boot?.problem).toMatchObject({ title: 'Taking longer than usual', action: { label: 'Try again' } });
   });
 
   it('says the app start is slow too', () => {

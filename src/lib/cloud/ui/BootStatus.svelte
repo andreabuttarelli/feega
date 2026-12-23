@@ -1,6 +1,8 @@
 <script lang="ts">
   import { _ } from 'svelte-i18n';
   import CloudOffer from './CloudOffer.svelte';
+  import OpeningScreen from './OpeningScreen.svelte';
+  import type { Step } from '../../../../packages/opening-progress/src';
   import FeegaMark from '$lib/components/FeegaMark.svelte';
   import AppHead from '$lib/components/app/AppHead.svelte';
   import { DASHBOARD_PATH } from '$lib/settings/paths';
@@ -10,9 +12,11 @@
   import { CrashAction, crashScreenOf, type Explained } from '../client/crash-screen';
   import { frameworkIconPath } from '../../../../packages/desktop-ui/src/framework-logo';
 
-  type Props = { repo: string; phase: string; failure: string; exit: DevExit | null; refused: Refusal | null; crash: Explained | null; onretry: () => void; log: () => string; problem?: Problem | null; onchoose?: (dir: string) => void };
+  type OpeningView = { steps: Step[]; usable: boolean; leaveSafe: boolean; memoryKey: string };
 
-  let { repo, phase, failure, exit, refused, crash, onretry, log, problem = null, onchoose = () => undefined }: Props = $props();
+  type Props = { repo: string; phase: string; failure: string; exit: DevExit | null; refused: Refusal | null; crash: Explained | null; onretry: () => void; log: () => string; problem?: Problem | null; onchoose?: (dir: string) => void; opening?: OpeningView | null };
+
+  let { repo, phase, failure, exit, refused, crash, onretry, log, problem = null, onchoose = () => undefined, opening = null }: Props = $props();
 
   const view = $derived(bootViewOf(phase));
   const name = $derived(repo.split('/').pop() ?? repo);
@@ -116,6 +120,8 @@
       <a class="fd-pill" href={DASHBOARD_PATH}>{$_('app.cloud.boot.back')}</a>
     </div>
   </section>
+{:else if opening}
+  <OpeningScreen {name} {...opening} />
 {:else}
   <section class="loader" data-testid="boot-starting">
     <FeegaMark size={28} />
