@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import type { AppReport } from '$lib/cloud/client/sandbox-failure';
   import { BarAction, savedViewOf } from '$lib/cloud/client/saved-view';
+  import { leaveOnPageHide } from '$lib/cloud/leave-beacon';
   import type { SavedSummary } from '$lib/cloud/saved-summary';
   import BootStatus from '$lib/cloud/ui/BootStatus.svelte';
   import KeysChip from '$lib/cloud/ui/KeysChip.svelte';
@@ -244,8 +245,9 @@
       settled = true;
     });
     const ticker = setInterval(() => (now = Date.now()), TICK_MS);
+    const stopLeaving = leaveOnPageHide(() => data.project, (url, blob) => navigator.sendBeacon(url, blob));
 
-    return () => clearInterval(ticker);
+    return () => (clearInterval(ticker), stopLeaving());
   });
 
   $effect(() => {

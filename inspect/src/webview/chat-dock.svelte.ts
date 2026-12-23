@@ -4,9 +4,9 @@ import { openAgent } from './agent-open';
 import { chatState, claim, forget, type ChatState } from './ai-state.svelte';
 import { MAX_COLUMNS, closeColumn, openColumn } from './chat-columns';
 
-export type DockDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; cap?: () => number; changed?: () => void };
+export type DockDeps = { tohost: (message: HostMessage) => void; chats: () => ChatRow[]; listed: () => boolean; cap?: () => number; changed?: () => void };
 
-export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () => undefined }: DockDeps) {
+export function chatDock({ tohost, chats, listed, cap = () => MAX_COLUMNS, changed = () => undefined }: DockDeps) {
   let slugs = $state<string[]>([]);
   let focus = $state<string | null>(null);
   const stores = new Map<string, ChatState>();
@@ -26,6 +26,9 @@ export function chatDock({ tohost, chats, cap = () => MAX_COLUMNS, changed = () 
   }
 
   function show(def: AgentDef, chat?: string) {
+    if (!chat && !stores.has(def.slug) && !listed()) {
+      return;
+    }
     const next = openColumn(slugs, def.slug, cap());
     slugs.filter((slug) => !next.slugs.includes(slug)).forEach(release);
     if (!stores.has(def.slug)) {

@@ -1697,14 +1697,20 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     first && post({ kind: ToView.ShowChat, chat: '', ask: first.request });
   }
 
+  let firstChat: string | null = null;
+
+  const firstRequestChat = (agent: AcpId): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent) ? firstChat : null);
+
   async function firstRequestHandedOff() {
     const first = takeFirstRequest(root);
 
     if (!first) {
       return;
     }
+    await welcomeOf(author?.userId).close();
     await agentHandedOff(first.agent, first.request, first.prompt);
     const chat = ai.activeId();
+    firstChat = chat;
     chat && ai.open(chat);
     await live.reported([FIRST_REQUEST_FILE]);
   }
@@ -3137,7 +3143,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ImportText]: (m) => void chatImport.text(m),
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
-    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), welcomeOf(author?.userId).phase() === WelcomePhase.New ? ai.hold(m.agent, await roleOf(m.slug), m.request) : ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
+    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent) ? ai.open(firstRequestChat(m.agent)!) : welcomeOf(author?.userId).phase() === WelcomePhase.New ? ai.hold(m.agent, await roleOf(m.slug), m.request) : ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
     [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug))),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider(), team), await saveAgent(root, m.agent), sendAgentDefs()),

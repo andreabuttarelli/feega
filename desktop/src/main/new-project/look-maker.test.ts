@@ -163,4 +163,34 @@ describe('lookMaker', () => {
     expect(prompts[0]).toContain('rounder and warmer');
     expect(readyOf(events, CLEAN)?.kind).toBe(LookKind.Clean);
   });
+
+  it('asks again once when the answer cannot be used, and shows the second one', async () => {
+    let call = 0;
+    const events = await collect(async () => (call++ === 0 ? 'not json at all' : other()), [FIRST_FREE]);
+
+    expect(readyOf(events, FIRST_FREE)?.kind).toBe(LookKind.Free);
+    expect(failedOf(events, FIRST_FREE)).toBeUndefined();
+  });
+
+  it('gives up after the second unusable answer', async () => {
+    let calls = 0;
+    const events = await collect(async () => (calls++, 'not json at all'), [FIRST_FREE]);
+
+    expect(calls).toBe(2);
+    expect(failedOf(events, FIRST_FREE)).toBe(FailReason.Unreadable);
+  });
+
+  it('turns down a purple look nobody asked for, and takes it when asked', async () => {
+    const violet = () => reply({ name: 'Dusk', palette: { page: '#1a1030', surface: '#241845', ink: '#f1efe9', muted: '#a79cc4', accent: '#9b5cff', onAccent: '#ffffff', line: '#3a2a66', spot: '#9b5cff' }, layout: 'glow' });
+    let calls = 0;
+    const unasked = await collect(async () => (calls++, violet()), [FIRST_FREE]);
+
+    expect(calls).toBe(2);
+    expect(failedOf(unasked, FIRST_FREE)).toBe(FailReason.Unreadable);
+
+    const events: MakerEvent[] = [];
+    await lookMaker({ turn: async () => violet(), clean: (asked) => looksFor(asked.text, 0)[0] }).make({ text: 'a purple site for my yoga studio', kind: RequestKind.Site }, 0, [FIRST_FREE], (event) => events.push(event), NEVER);
+
+    expect(readyOf(events, FIRST_FREE)?.kind).toBe(LookKind.Free);
+  });
 });

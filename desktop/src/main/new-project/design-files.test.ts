@@ -16,6 +16,17 @@ describe('withDesign', () => {
     expect(files['src/index.css']).toContain('--radius: 0.75rem;');
   });
 
+  it('paints the chart bars with the spot colour of the look, as the preview does', () => {
+    const spot = { ...look, palette: { ...look.palette, accent: '#112233', spot: '#aa5500' } };
+    const react = withDesign(Stack.ReactVite, spot, base('src/index.css'));
+    const plain = withDesign(Stack.Astro, spot, base('src/styles/global.css'));
+
+    expect(react['src/index.css']).toContain('--chart-1: #aa5500;');
+    expect(react['src/index.css']).toMatch(/\.pg-bar \{[^}]*var\(--chart-1\)/);
+    expect(plain['src/styles/global.css']).toContain('--color-spot: #aa5500;');
+    expect(plain['src/styles/global.css']).toMatch(/\.pg-bar \{[^}]*var\(--color-spot\)/);
+  });
+
   it('writes the plain token names outside React', () => {
     const files = withDesign(Stack.Astro, look, base('src/styles/global.css'));
 

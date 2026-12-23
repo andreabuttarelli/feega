@@ -4,7 +4,7 @@ process.env.DO_NOT_TRACK = '1';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -15,9 +15,11 @@ const DESKTOP = process.env.DESKTOP_APP ?? here('..');
 const electronPath: string = process.env.ELECTRON_BIN ?? createRequire(import.meta.url)('electron');
 const SHOTS = process.env.SHOTS_DIR ?? join(tmpdir(), 'new-project-host-shots');
 const CASE = process.env.CASE ?? 'full';
+const SCRATCH_ROOT = process.env.NP_SCRATCH ?? join(homedir(), 'Documents', 'feega-try', 'scratch');
 const NPM_CACHE = process.env.NPM_CACHE ?? join(tmpdir(), 'new-project-host-npm-cache');
 const FAKE_AGENT = here('./new-project-agent.mjs');
 const REQUEST = 'a dashboard to follow the orders of my bakery';
+const SITE_REQUEST = 'a site for my yoga studio with class times and booking';
 const LOOK_WAIT_MS = 90_000;
 const INSTALL_WAIT_MS = 300_000;
 const EDITOR_WAIT_MS = 120_000;
@@ -36,7 +38,8 @@ const PAPER_PAGE = 'rgb(246, 241, 231)';
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(NPM_CACHE, { recursive: true });
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'np-host-')));
+mkdirSync(SCRATCH_ROOT, { recursive: true });
+const scratch = realpathSync(mkdtempSync(join(SCRATCH_ROOT, 'np-host-')));
 const userData = join(scratch, 'user');
 const home = join(scratch, 'home');
 const docs = join(scratch, 'Documents');
@@ -204,6 +207,25 @@ const run: Record<string, () => Promise<void>> = {
     await shot(shell, '01-install-failed');
   },
 
+  site: async () => {
+    await shell.locator('.np-area').fill(SITE_REQUEST);
+    await shell.locator('.np-area').dispatchEvent('input');
+    await shell.locator('.np-area').press('Enter');
+    await until('three looks', async () => (await columnsReady()) === 3, LOOK_WAIT_MS);
+    await shell.locator('.np-col').nth(1).click();
+    await shell.getByText('Use this look').first().click();
+    let editor: Page | undefined;
+    await until('the editor', () => {
+      editor = app.context().pages().find((page) => /^http:\/\/127\.0\.0\.1/.test(page.url()));
+
+      return editor !== undefined;
+    }, INSTALL_WAIT_MS + EDITOR_WAIT_MS);
+    const frames = editor!.locator('[data-testid=canvas-frame] iframe');
+    const painted = async () => ((await frames.first().contentFrame().locator('body').innerText().catch(() => '')).trim().length > 0);
+    await until('the first page painted in the desktop frame', painted, FRAMES_WAIT_MS);
+    await shot(editor!, '01-site-first-page');
+  },
+
   full: async () => {
     await typeRequest();
     await shell.locator('.np-agent').first().waitFor();
@@ -226,6 +248,8 @@ const run: Record<string, () => Promise<void>> = {
     assert.doesNotMatch(await shell.locator('.np-cols, .np-col').first().evaluate((node) => node.parentElement!.innerText), /Alpha|Beta|Gamma/);
     await shell.locator('.np-col').nth(1).click();
     await shell.locator('.np-desktop').waitFor();
+    const previewBars = await shell.locator('.np-desktop .s-bars i').first().evaluate((bar) => getComputedStyle(bar).backgroundColor);
+    const previewTable = await shell.locator('.np-desktop .s-table').first().isVisible();
     await shot(shell, '03-one-look-open');
     await shell.getByText('Use this look').first().click();
     await sleep(800);
@@ -260,6 +284,8 @@ const run: Record<string, () => Promise<void>> = {
       return count === 2 && texts.every((text) => text.includes(SAMPLE_HEADLINE));
     }, FRAMES_WAIT_MS);
     assert.equal(await chosenFrames.first().contentFrame().locator('body').evaluate((body) => getComputedStyle(body).backgroundColor), PAPER_PAGE);
+    assert.equal(await chosenFrames.first().contentFrame().locator('.pg-bar').first().evaluate((bar) => getComputedStyle(bar).backgroundColor), previewBars);
+    assert.equal(await chosenFrames.first().contentFrame().locator('.pg-table').first().isVisible(), previewTable);
     assert.equal(await chosenFrames.first().contentFrame().locator('h1').evaluate((h1) => getComputedStyle(h1).fontFamily.split(',')[0].replace(/['"]/g, '')), 'Fraunces');
     assert.equal(existsSync(join(dir, 'src/App.tsx')) && readFileSync(join(dir, 'src/App.tsx'), 'utf8').includes('np-headline'), false);
     const sampleText = await chosenFrames.first().contentFrame().locator('body').innerText();
@@ -283,16 +309,15 @@ const run: Record<string, () => Promise<void>> = {
     await shot(page, '06-editor');
     assert.doesNotMatch(await page.locator('body').innerText(), /With problems|(?:[2-9]|\d\d) to fix/);
     let thread = '';
-    await until('the chat shows the request and next step', async () => (thread = await page.locator('[data-testid=chat-windows]').innerText()).includes('Next:') && thread.includes('orders of my bakery'), EDITOR_WAIT_MS).catch(async (error) => {
-      await shot(page, '06-chat-stuck');
-      throw error;
-    });
+    await until('the chat shows the request and next step', async () => (thread = await page.locator('[data-testid=chat-windows]').innerText()).includes('Next:') && thread.includes('orders of my bakery'), EDITOR_WAIT_MS);
     console.log('thread', thread.slice(0, 500));
     assert.match(thread, /dashboard to follow the orders of my bakery/);
     assert.match(thread, /Next:/);
     const everything = await page.locator('body').innerText();
     assert.doesNotMatch(everything, /I'm Feego|What do you want to do first/);
     assert.equal(existsSync(join(dir, '.feega', 'first-request.json')), false);
+    await page.reload();
+    await until('the thread back after a reload', async () => (thread = await page.locator('[data-testid=chat-windows]').innerText()).includes('orders of my bakery'), CHAT_WAIT_MS);
     const colour = await frames.first().contentFrame().locator('body').evaluate((body) => getComputedStyle(body).backgroundColor);
     assert.equal(colour, PAPER_PAGE);
     assert.equal(await page.locator('[data-testid=canvas-frame]').count(), 2);

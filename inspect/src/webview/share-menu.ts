@@ -6,7 +6,8 @@ export enum ShareItem {
 
 export enum ShareLook {
   Label = 'label',
-  Icon = 'icon'
+  Icon = 'icon',
+  Round = 'round'
 }
 
 export const SHARE_ITEM_LABEL: Record<ShareItem, string> = {
