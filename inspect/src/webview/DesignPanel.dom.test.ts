@@ -31,7 +31,7 @@ const note: DesignItem = { id: '--note', kind: Kind.Other, token: '--note', valu
 const heading: DesignItem = { id: 'h1', kind: Kind.TextStyle, value: '48px / 600', parts: { size: '48px', weight: '600' }, count: 1, uses: [{ ...use, part: 'size' }] };
 const palette: Palette = { document: [], tokens: [], fonts: [], missing: [] };
 
-function show(items: DesignItem[], extra: { drift?: DriftView; typography?: TypeRow[]; palette?: Palette; textDrift?: TextDriftView; buttons?: ButtonReport; components?: ComponentRow[]; previews?: ComponentPreviews; onfigma?: () => void; onpenpot?: () => void } = {}) {
+function show(items: DesignItem[], extra: { drift?: DriftView; typography?: TypeRow[]; palette?: Palette; textDrift?: TextDriftView; buttons?: ButtonReport; components?: ComponentRow[]; previews?: ComponentPreviews } = {}) {
   document.head.insertAdjacentHTML('beforeend', `<style>${SOURCE_CSS}</style>`);
   const edits: DesignEdit[] = [];
   const opened: Source[] = [];
@@ -42,7 +42,7 @@ function show(items: DesignItem[], extra: { drift?: DriftView; typography?: Type
   const buttonExceptions: DriftPlace[] = [];
   const focused: ComponentRow[] = [];
   const props: (Record<string, unknown> | undefined)[] = [];
-  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: Source) => opened.push(at), onrestore: (scope: DriftScope, token: string, at: DriftPlace) => restored.push([scope, token, at]), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onpenpot: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), onfocus: (row: ComponentRow, withProps?: Record<string, unknown>) => (focused.push(row), props.push(withProps)), ...extra } });
+  mounted = mount(DesignPanel, { target: document.body, props: { items, palette, theme: 'light', onedit: (edit: DesignEdit) => edits.push(edit), onopen: (at: Source) => opened.push(at), onrestore: (scope: DriftScope, token: string, at: DriftPlace) => restored.push([scope, token, at]), onpreview: () => undefined, onsettle: () => undefined, onfigma: () => undefined, onlink: (scope: DriftScope, token: string, at?: DriftPlace) => linked.push([scope, token, at]), onexcept: (scope: DriftScope, token: string, at: DriftPlace) => excepted.push([scope, token, at]), onbutton: (at: DriftPlace) => buttonExceptions.push(at), onagent: (prompt: string) => asked.push(prompt), onfocus: (row: ComponentRow, withProps?: Record<string, unknown>) => (focused.push(row), props.push(withProps)), ...extra } });
   flushSync();
 
   return { edits, opened, linked, excepted, restored, asked, buttonExceptions, focused, props };
@@ -57,21 +57,6 @@ const click = (el: Element) => {
 };
 
 describe('design system page', () => {
-  it('offers Figma and Penpot from one Import menu', () => {
-    const chosen: string[] = [];
-    show([brand], { onfigma: () => chosen.push('figma'), onpenpot: () => chosen.push('penpot') });
-
-    expect(one('import-menu-items')).toBeNull();
-    one('import-menu')!.click();
-    flushSync();
-    expect([...document.querySelectorAll('[data-testid=import-menu-items] [role=menuitem]')].map((item) => item.textContent?.trim())).toEqual(['Figma', 'Penpot']);
-
-    (document.querySelector('[data-testid=import-menu-items] [data-import=penpot]') as HTMLElement).click();
-    flushSync();
-    expect(chosen).toEqual(['penpot']);
-    expect(one('import-menu-items')).toBeNull();
-  });
-
   it('has no bar of its own and no editor until a style is chosen', () => {
     show([brand]);
 
