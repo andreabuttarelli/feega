@@ -24,7 +24,7 @@ The photo library picker is the system one (PHPicker). It shows only what the pe
 
 ## What leaves the phone
 
-A picture goes only to the person's own computer, inside the sealed channel (X25519 + XChaCha20-Poly1305) over the local network or the relay. It is resized to at most 1600 px on the long side, re-encoded as JPEG and stripped of location data (EXIF). Nothing is sent to Feega servers: the relay carries ciphertext it cannot read, and the pictures are not stored there.
+A picture goes only to the person's own computer, inside the sealed channel (X25519 + ChaCha20-Poly1305, protocol 2, done by Apple's CryptoKit) over the local network or the relay. It is resized to at most 1600 px on the long side, re-encoded as JPEG and stripped of location data (EXIF). Nothing is sent to Feega servers: the relay carries ciphertext it cannot read, and the pictures are not stored there.
 
 The agent on the computer may send the picture on to its model provider (for example Anthropic for Claude Code). That is the computer's agent acting for its owner, not the app.
 

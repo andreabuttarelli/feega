@@ -80,7 +80,7 @@ npx feega relay token --client --sid <host id> --relay wss://my.relay:8443 --rol
 
 ## What the relay can and cannot see
 
-The editing conversation between a client and your host is sealed end to end, by default. At the start the client and the host agree a key with X25519, and the host signs that exchange with its own key, so a relay in the middle cannot swap in its own. Every message after that is sealed with XChaCha20-Poly1305, and the relay only forwards ciphertext. The client learns the host key when it attaches, in the part of the address after the `#`, which browsers never send to a server.
+The editing conversation between a client and your host is sealed end to end, by default. At the start the client and the host agree a key with X25519, and the host signs that exchange with its own key, so a relay in the middle cannot swap in its own. Every message after that is sealed with XChaCha20-Poly1305, and the relay only forwards ciphertext. The Feega phone app speaks protocol 2 instead: ChaCha20-Poly1305 with one key per direction and a counter nonce, which the host answers alongside protocol 1. The client learns the host key when it attaches, in the part of the address after the `#`, which browsers never send to a server.
 
 A sealed host refuses clients that do not seal. To also serve them:
 

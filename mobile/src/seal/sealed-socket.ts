@@ -1,4 +1,4 @@
-import { Channel, HELLO_KIND, clientFinish, clientStart, type ClientStart, type Welcome } from './seal';
+import { Channel, HELLO_KIND, Refusal, clientFinish, clientStart, type ClientStart, type Welcome } from './seal';
 
 const CONNECTING = 0;
 const OPEN = 1;
@@ -10,15 +10,16 @@ export type SealableSocket = {
   readyState: number;
   send: (text: string) => void;
   close?: () => void;
-  refused?: () => boolean;
+  refusal?: () => Refusal | null;
   addEventListener: (type: string, handler: (event: Event) => void) => void;
 };
 
 function welcomeOf(text: string): Welcome | null {
   try {
-    const message = JSON.parse(text) as { kind?: unknown; eph?: unknown; sig?: unknown };
+    const message = JSON.parse(text) as { kind?: unknown; eph?: unknown; sig?: unknown; v?: unknown };
+    const versioned = message.v === undefined || typeof message.v === 'number';
 
-    return message.kind === HELLO_KIND && typeof message.eph === 'string' && typeof message.sig === 'string' ? { eph: message.eph, sig: message.sig } : null;
+    return message.kind === HELLO_KIND && typeof message.eph === 'string' && typeof message.sig === 'string' && versioned ? { eph: message.eph, sig: message.sig, v: message.v as number | undefined } : null;
   } catch {
     return null;
   }
@@ -29,9 +30,14 @@ export function sealedSocket(raw: SealableSocket, { hostKey, hostId }: { hostKey
   const held: string[] = [];
   let start: ClientStart | null = null;
   let channel: Channel | null = null;
-  let refused = false;
+  let refusal: Refusal | null = null;
 
   const emit = (type: string, event: Event) => (handlers[type] ?? []).forEach((handle) => handle(event));
+
+  const sealAndSend = (text: string) => {
+    const wire = channel?.sealText(text) ?? null;
+    wire === null ? raw.close?.() : raw.send(wire);
+  };
 
   raw.addEventListener('open', () => {
     start = clientStart();
@@ -47,22 +53,22 @@ export function sealedSocket(raw: SealableSocket, { hostKey, hostId }: { hostKey
       return;
     }
 
-    const welcome = start && !refused ? welcomeOf(text) : null;
+    const welcome = start && !refusal ? welcomeOf(text) : null;
     if (!welcome || !start) {
       return;
     }
 
-    channel = clientFinish(hostKey, hostId, start, welcome);
-    if (!channel) {
-      refused = true;
+    const finished = clientFinish(hostKey, hostId, start, welcome);
+    if (!(finished instanceof Channel)) {
+      refusal = finished;
       held.length = 0;
       raw.close?.();
 
       return;
     }
 
-    const open = channel;
-    held.splice(0).forEach((line) => raw.send(open.sealText(line)));
+    channel = finished;
+    held.splice(0).forEach(sealAndSend);
     emit('open', {});
   });
 
@@ -72,15 +78,15 @@ export function sealedSocket(raw: SealableSocket, { hostKey, hostId }: { hostKey
     },
     send: (text) => {
       if (channel) {
-        raw.send(channel.sealText(text));
+        sealAndSend(text);
 
         return;
       }
 
-      refused || held.length >= HELD_LIMIT || held.push(text);
+      refusal || held.length >= HELD_LIMIT || held.push(text);
     },
     close: () => raw.close?.(),
-    refused: () => refused,
+    refusal: () => refusal,
     addEventListener: (type, handler) => void (handlers[type] ??= []).push(handler)
   };
 }

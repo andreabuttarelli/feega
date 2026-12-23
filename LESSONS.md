@@ -2537,3 +2537,6 @@ compare la pagina col testid dell'editor.
 ## A skipped job skips every job after it, and the run still says success
 Signal: a release run ends green in two minutes with e2e, marketplace, npm and release "skipped". A job without its own `if` gets `success()`, which is false when any ancestor was skipped, even through a job that passed.
 Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.result == 'success'`, held by `scripts/release-skips.test.ts`. A gate that waits for another run checks that the publishing job succeeded, not that the run did.
+
+## An RFC 8032 signature test fails on iOS with two equal-looking 64-byte values
+**Signal:** the Ed25519 vector test passes through noble and fails through CryptoKit on the simulator: `("64 bytes") is not equal to ("64 bytes")`. **Cause:** CryptoKit signs Ed25519 with randomness, so its signature for the RFC 8032 message is valid but never the RFC bytes; noble and WebCrypto are deterministic. **Move:** compare signatures only where the signer is deterministic (host WebCrypto); through the port, check that the RFC public key verifies what `sign` makes and that it verifies the RFC signature. `mobile/src/seal/vector-suite.ts` does both.
