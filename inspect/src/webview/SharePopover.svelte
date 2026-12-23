@@ -2,6 +2,8 @@
   import { Popover } from 'bits-ui';
   import { pending } from './pending';
   import ExternalLink from '@lucide/svelte/icons/external-link';
+  import Share from '@lucide/svelte/icons/share';
+  import { app as inApp, buyVia } from './app-mode';
   import type { VisitorRole } from '../../../packages/share-protocol/src/frame';
   import { avatarUrlOf, isGuest } from '../../../packages/share-protocol/src/visitor';
   import type { ShareVisibility } from '../host/share-port';
@@ -98,11 +100,12 @@
         <button type="button" class="primary big" data-testid="share-signin" disabled={view.action !== SignInLabel.Idle} onclick={onsignin}>{cta}</button>
         <p class="note small" data-testid="share-signin-note">The editor works without signing in.</p>
       {:else if view.state === PopoverState.Upgrade && share}
-        <button type="button" class="primary big" data-testid="share-upgrade" onclick={() => onopen(share.upgradeUrl)}>{cta}</button>
+        <button type="button" class="primary big" data-testid="share-upgrade" onclick={() => buyVia(inApp, share.upgradeUrl, onopen)}>{cta}</button>
       {:else if view.state === PopoverState.Live && share}
         <div class="row field link">
           <input readonly value={share.url} aria-label="Share link" data-testid="share-link" onfocus={(e) => e.currentTarget.select()} />
           <button type="button" class="icon" aria-label="Open in a browser" title="Open in a browser" data-testid="share-open" onclick={() => share.url && onopen(share.url)}><ExternalLink size={13} /></button>
+          {#if inApp}<button type="button" class="icon" aria-label="Share link" title="Share link" data-testid="share-native" onclick={() => share.url && inApp.share(share.url)}><Share size={13} /></button>{/if}
           <CopyButton text={share.url ?? ''} label="Copy link" testid="share-copy" />
         </div>
         <div class="row qr-row">

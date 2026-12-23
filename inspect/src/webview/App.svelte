@@ -32,6 +32,8 @@
   import type { Styles } from './controls';
   import X from '@lucide/svelte/icons/x';
   import { onMount, tick, untrack } from 'svelte';
+  import { Haptic } from '../../../packages/app-bridge/src/bridge';
+  import { app as inApp, barOf, savedEdge } from './app-mode';
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
   import { typingGuard } from './typing-guard';
@@ -396,6 +398,8 @@ import { canvasSurface } from './canvas-surface';
   import { fontCss } from './fonts';
   import MissingFont from './MissingFont.svelte';
   import CarryNotice from './CarryNotice.svelte';
+  import type { Consent, Keep } from '../../../packages/carry-on/src/choice';
+  import { CarryPlace, asksSheet, carryPlaceOf, carryTitle, notNowOf } from './carry-phone';
   import type { CarryView } from '../host/carry-session';
   import { SvelteSet } from 'svelte/reactivity';
   import { layerState, passThrough, type LayerFlag, type SavedLayers } from './layer-state';
@@ -978,6 +982,7 @@ import { canvasSurface } from './canvas-surface';
 
   let firstTurn = $state(false);
   let fromRequest = $state(false);
+  $effect(() => document.documentElement.toggleAttribute('data-new-project', fromRequest));
 
   $effect(() => {
     siteChecks.quiet = firstTurn || working > 0;
@@ -1098,6 +1103,38 @@ import { canvasSurface } from './canvas-surface';
   let skillHint = $state<string | null>(null);
   let telemetryNotice = $state<string | null>(null);
   let carry = $state<CarryView | null>(null);
+  const carryBusy = $derived(mode === Mode.Design || editing || (sheetOn !== null && sheetOn !== SheetKind.Carry));
+  const carryPlace = $derived(phone ? carryPlaceOf(carry, carryBusy) : CarryPlace.Hidden);
+  const CARRY_AFTER_SHEET_MS = 400;
+  let carryClosed: CarryView | null = null;
+  let carryWasOpen = false;
+  $effect(() => {
+    const open = sheetOn === SheetKind.Carry;
+    if (carryWasOpen && !open && carry && asksSheet(carry)) {
+      carryClosed = carry;
+      toHost(notNowOf(carry));
+    }
+    carryWasOpen = open;
+    if (open && !(phone && carry && asksSheet(carry))) {
+      sheetsClose();
+    }
+    if (carryPlace !== CarryPlace.Sheet || sheetOn !== null || carry === carryClosed) {
+      return;
+    }
+
+    const wait = setTimeout(() => sheetsOpen(SheetKind.Carry), CARRY_AFTER_SHEET_MS);
+
+    return () => clearTimeout(wait);
+  });
+  const carryActions = {
+    onanswer: (consent: Consent) => toHost({ kind: ToHost.CarryAnswer, consent }),
+    onbring: () => toHost({ kind: ToHost.CarryBring }),
+    onlater: () => toHost({ kind: ToHost.CarryLater }),
+    onundo: () => toHost({ kind: ToHost.CarryUndo }),
+    onkeep: (path: string, copy: string, keep: Keep) => toHost({ kind: ToHost.CarryKeep, path, copy, keep }),
+    onlink: (url: string) => external.link(url),
+    ondismiss: () => toHost({ kind: ToHost.CarryDismiss })
+  };
   const carryShown = $derived(carry !== null && Boolean(carry.ask || carry.offer || carry.brought || carry.notice));
   let notices = $state<{ notices: Notices; updateHow: string | null } | null>(null);
   let contentState = $state<ContentState | null>(null);
@@ -1401,6 +1438,7 @@ import { canvasSurface } from './canvas-surface';
   const scanAgents = () => toHost({ kind: ToHost.AgentImportRescan });
 
   onMount(() => {
+    inApp?.ready();
     toHost({ kind: ToHost.AiList });
     toHost({ kind: ToHost.AgentDefsList });
     toHost({ kind: ToHost.GitRefresh });
@@ -3768,6 +3806,28 @@ import { canvasSurface } from './canvas-surface';
   const phoneFlows = $derived(flowItems(flows.state.flows.map((entry) => entry.flow)));
   const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved }));
 
+  let lastSaveLine: string = SaveLine.Saved;
+  $effect(() => {
+    const now = phoneSaved;
+    savedEdge(lastSaveLine, now) && inApp?.haptic(Haptic.Save);
+    lastSaveLine = now;
+  });
+
+  let lastSelection = '';
+  $effect(() => {
+    const now = selectionId;
+    now && now !== lastSelection && inApp?.haptic(Haptic.Select);
+    lastSelection = now;
+  });
+
+  $effect(() => {
+    void [phone, shownScheme, themeName];
+    void tick().then(() => {
+      const top = document.querySelector('[data-testid="phone-top"]');
+      inApp?.statusBar(barOf(top ? getComputedStyle(top).backgroundColor : ''));
+    });
+  });
+
   const PHONE_OPEN: Record<NavTab.Pages | NavTab.Boards | NavTab.Flows, (id: string) => void> = {
     [NavTab.Pages]: (id) => (pickSwitch(SwitchMode.Design), go(id)),
     [NavTab.Boards]: (id) => showBoardItem(id, undefined),
@@ -5702,6 +5762,16 @@ import { canvasSurface } from './canvas-surface';
     {@render followPill()}
     <LiveStrip oncompare={mainTarget ? () => void openCompare(mainTarget) : undefined} item={treesState.compare ? null : treeItem} branch={currentBranch()} follow={worktrees.follow} ontoggle={() => (worktrees.follow = !worktrees.follow)} />
     <SwitchVeil switching={ai.switching} runs={ai.runs} entered={ai.entered} chats={ai.chats} defs={roster.defs} oncancel={() => toHost({ kind: ToHost.AgentRunLeave })} />
+    {#if phone && carry && sheetOn === SheetKind.Carry}
+      <PhoneFrame title={carryTitle(carry)} label="Carry on" testid="phone-carry" onclose={sheetsClose}>
+        <CarryNotice view={carry} layout={Layout.Phone} {...carryActions} onlater={sheetsClose} ondismiss={sheetsClose} />
+      </PhoneFrame>
+    {/if}
+    {#if phone && carry && carryPlace === CarryPlace.Note}
+      <div class="carry-note" role="status" data-testid="phone-carry-note">
+        <CarryNotice view={carry} layout={Layout.Phone} {...carryActions} />
+      </div>
+    {/if}
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
       <PhoneElement pick={picked} {palette} {editing} more={phoneMore} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onheight={(px) => (elementPx = px)} onlift={reveal} />
     {/if}
@@ -5810,9 +5880,9 @@ import { canvasSurface } from './canvas-surface';
       {/if}
       {#if shown !== ViewKind.PagesCanvas}{@render addMenuView()}{/if}
       {#if editing}<div class="toast" role="status" data-testid="text-edit-hint"><span>{TEXT_EDIT_HINT}</span></div>{:else if toast && !figmaOpen}<div class="toast" class:acts={toastAction !== null} role="status"><span>{toast}</span>{#if toastAction}<button type="button" class="toast-action" data-testid="toast-action" onclick={() => (toastAction?.run(), (toast = null))}>{toastAction.label}</button>{/if}<CloseButton onclose={() => (toast = null)} /></div>{/if}
-      {#if carry && carryShown}
+      {#if carry && carryShown && !phone}
         <div class="carry-card" role="status" data-testid="carry">
-          <CarryNotice view={carry} onanswer={(consent) => toHost({ kind: ToHost.CarryAnswer, consent })} onbring={() => toHost({ kind: ToHost.CarryBring })} onlater={() => toHost({ kind: ToHost.CarryLater })} onundo={() => toHost({ kind: ToHost.CarryUndo })} onkeep={(path, copy, keep) => toHost({ kind: ToHost.CarryKeep, path, copy, keep })} onlink={(url) => external.link(url)} ondismiss={() => toHost({ kind: ToHost.CarryDismiss })} />
+          <CarryNotice view={carry} {...carryActions} />
         </div>
       {/if}
       {#if starShown}<StarPrompt onstar={() => closeStar(true)} ondismiss={() => closeStar(false)} />{/if}
@@ -7023,6 +7093,21 @@ import { canvasSurface } from './canvas-surface';
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .carry-note {
+    position: fixed;
+    right: calc(14px + env(safe-area-inset-right));
+    bottom: 104px;
+    left: calc(14px + env(safe-area-inset-left));
+    z-index: 29;
+    padding: 6px 8px 6px 16px;
+    border: 1px solid var(--ui-divider);
+    border-radius: 22px;
+    background: var(--ui-bg);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+    color: var(--ui-text);
+    visibility: visible;
   }
 
   .carry-card {

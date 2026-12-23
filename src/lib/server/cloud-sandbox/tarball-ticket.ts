@@ -27,9 +27,12 @@ export type Redeemed = { ok: true; orgId: string } | { ok: false; refusal: Ticke
 
 const hashOf = (token: string): string => createHash('sha256').update(token).digest('hex');
 
+export const holdTicket = ({ store, token, orgId, repo, sha, expiresAtMs }: { store: TicketStore; token: string; orgId: string; repo: string; sha: string; expiresAtMs: number }): Promise<void> =>
+  store.add(hashOf(token), { orgId, repo, sha, expiresAtMs });
+
 export async function issueTicket({ store, orgId, repo, sha, nowMs }: { store: TicketStore; orgId: string; repo: string; sha: string; nowMs: number }): Promise<string> {
   const token = randomBytes(TOKEN_BYTES).toString('base64url');
-  await store.add(hashOf(token), { orgId, repo, sha, expiresAtMs: nowMs + TICKET_TTL_MS });
+  await holdTicket({ store, token, orgId, repo, sha, expiresAtMs: nowMs + TICKET_TTL_MS });
 
   return token;
 }

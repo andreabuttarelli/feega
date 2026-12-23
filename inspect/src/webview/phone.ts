@@ -24,7 +24,8 @@ export enum SheetKind {
   Project = 'project',
   Element = 'element',
   Feego = 'feego',
-  More = 'more'
+  More = 'more',
+  Carry = 'carry'
 }
 
 export enum SaveLine {

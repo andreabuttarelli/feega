@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PresenceKind, SandboxPhase } from '$lib/projects/card';
+import { CarryReady, PresenceKind, SandboxPhase } from '$lib/projects/card';
 import { cardOf } from './card-of';
 import type { ProjectEntry } from './list';
 import { Surface } from './store';
@@ -83,5 +83,19 @@ describe('cardOf', () => {
 
   it('shows not edited yet for a project never edited', () => {
     expect(cardOf(entry()).presence).toEqual([{ kind: PresenceKind.Idle, who: null, avatar: null, at: null }]);
+  });
+});
+
+describe('cardOf carried work', () => {
+  it('says nothing for a project with no carried work', () => {
+    expect(cardOf(entry()).ready).toBeNull();
+  });
+
+  it('says the work is ready here when some was carried', () => {
+    expect(cardOf(entry({ carryReadyAt: '2026-12-03T09:30:00Z' })).ready).toBe(CarryReady.Here);
+  });
+
+  it('says it takes Pro when the plan asks for it', () => {
+    expect(cardOf(entry({ carryReadyAt: '2026-12-03T09:30:00Z' }), CarryReady.NeedsPro).ready).toBe(CarryReady.NeedsPro);
   });
 });

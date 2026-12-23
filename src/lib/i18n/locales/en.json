@@ -128,7 +128,9 @@
       "desktopOnly": "Opens on your computer",
       "openDesktop": "Open on your computer",
       "envVars": "Keys",
-      "copyLive": "Copy share link"
+      "copyLive": "Copy share link",
+      "carryReady": "Your work is ready here",
+      "carryPro": "Go Pro to open it"
     },
     "download": {
       "title": "Feega runs on your computer",

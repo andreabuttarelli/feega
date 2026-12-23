@@ -1,0 +1,118 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { json } from '@sveltejs/kit';
+
+const mocks = vi.hoisted(() => ({ call: null as unknown, env: {} as Record<string, string | undefined> }));
+
+vi.mock('$env/dynamic/private', () => ({ env: mocks.env }));
+vi.mock('$lib/server/cli-auth', () => ({
+  openOrg: async () => (mocks.call ? { call: mocks.call } : { error: json({ error: 'Missing or invalid Authorization header' }, { status: 401 }) })
+}));
+
+import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
+import { hashOf } from '$lib/server/mobile/session-code';
+import { GET as enter } from '../../../../mobile/enter/+server';
+import { POST as mint } from './+server';
+
+const ORG = 'org-1';
+const HID = 'abcdefghij';
+const SECRET = 'relay-secret';
+const ADA = 'ada';
+const APP = 'https://oh.feega.app';
+
+const seed = (): FakeDb =>
+  fakeDb({
+    orgs_members: [
+      { org_id: ORG, user_id: ADA, role: 'owner' },
+      { org_id: 'org-2', user_id: 'mallory', role: 'owner' }
+    ],
+    hosts: [{ id: HID, org_id: ORG, owner_user_id: ADA, name: 'Studio', kind: 'cloud', shared: true, revoked_at: null }],
+    host_members: [],
+    profiles: [{ id: ADA, name: 'Ada', email: 'ada@x.test' }],
+    mobile_session_codes: []
+  });
+
+const as = (userId: string, db: FakeDb, orgId = ORG) => {
+  mocks.call = { supabase: db, user: { id: userId }, orgId };
+};
+
+const post = (body: unknown) => mint({ request: new Request(`${APP}/api/v1/mobile/session`, { method: 'POST', body: JSON.stringify(body) }), url: new URL(`${APP}/api/v1/mobile/session`) } as never);
+
+const takeFrom = (db: FakeDb) => ({
+  rpc: async (_name: string, { p_hash }: { p_hash: string }) => {
+    const row = (db.tables.mobile_session_codes as Record<string, unknown>[]).find((one) => one.code_hash === p_hash && !one.used_at);
+    if (!row) {
+      return { data: [], error: null };
+    }
+
+    row.used_at = new Date().toISOString();
+
+    return { data: [{ target: row.target, user_id: row.user_id, org_id: row.org_id, expires_at: row.expires_at }], error: null };
+  }
+});
+
+const open = (code: string, db: FakeDb) => enter({ url: new URL(`${APP}/mobile/enter?code=${code}`), locals: { supabase: takeFrom(db) } } as never);
+
+beforeEach(() => {
+  mocks.call = null;
+  for (const key of Object.keys(mocks.env)) {
+    delete mocks.env[key];
+  }
+  mocks.env.RELAY_SIGNING_SECRET = SECRET;
+});
+
+describe('POST /api/v1/mobile/session', () => {
+  it('needs a signed-in person', async () => {
+    expect((await post({ host: HID })).status).toBe(401);
+  });
+
+  it('answers a one-time link and never the editor ticket', async () => {
+    const db = seed();
+    as(ADA, db);
+
+    const reply = await post({ host: HID });
+    const body = (await reply.json()) as { url: string; editorOrigin: string };
+
+    expect(reply.status).toBe(200);
+    expect(new URL(body.url).pathname).toBe('/mobile/enter');
+    expect(body.url).not.toContain('token=');
+    expect(body.editorOrigin).toMatch(/^https?:\/\//);
+  });
+
+  it('binds the code to the person who asked', async () => {
+    const db = seed();
+    as(ADA, db);
+
+    const body = (await (await post({ host: HID })).json()) as { url: string };
+    const code = new URL(body.url).searchParams.get('code')!;
+
+    expect(db.tables.mobile_session_codes).toEqual([expect.objectContaining({ code_hash: hashOf(code), user_id: ADA, org_id: ORG })]);
+  });
+
+  it('refuses a host of another team', async () => {
+    const db = seed();
+    as('mallory', db, 'org-2');
+
+    expect((await post({ host: HID })).status).toBe(404);
+    expect(db.tables.mobile_session_codes).toEqual([]);
+  });
+});
+
+describe('GET /mobile/enter', () => {
+  it('sends the web view to the editor once, then says the link is used', async () => {
+    const db = seed();
+    as(ADA, db);
+    const body = (await (await post({ host: HID })).json()) as { url: string };
+    const code = new URL(body.url).searchParams.get('code')!;
+
+    const first = await open(code, db);
+    const second = await open(code, db);
+
+    expect(first.status).toBe(303);
+    expect(first.headers.get('location')).toContain('/__feega/auth?token=');
+    expect(second.status).toBe(410);
+  });
+
+  it('turns away a missing code', async () => {
+    expect((await open('', seed())).status).toBe(410);
+  });
+});

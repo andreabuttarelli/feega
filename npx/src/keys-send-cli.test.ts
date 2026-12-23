@@ -16,6 +16,7 @@ describe('the cloud answers npx feega keys send hears', () => {
 
   it.each([
     ['invalid_code', 'This code has expired or is not valid. Open the keys dialog for a new one.'],
+    ['code_used', 'This code was already used. Open the keys dialog for a new one.'],
     ['wrong_project', 'This folder is not the project the code is for. Run the command in the folder of that project.'],
     ['view_only', 'Only owners and admins of the team can send keys.'],
     ['unknown_key', 'The code was not made for one of these keys.']

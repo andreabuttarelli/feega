@@ -168,7 +168,7 @@ describe('a machine somebody works in', () => {
     expect(lasted!).toBeLessThanOrEqual(MAX_SESSION_MS + REAP_EVERY_MS);
   });
 
-  it('is held for its unsaved work for an hour at most, then stopped, when nobody works in it', async () => {
+  it('is held for its unsaved work for twenty minutes at most, then stopped, when nobody works in it', async () => {
     const w = world();
     await running(w);
     w.deps.saveOut = async () => false;
@@ -181,7 +181,28 @@ describe('a machine somebody works in', () => {
     expect(lasted!).toBeLessThanOrEqual(IDLE_WINDOW_MS + REAP_GRACE_MS + HOLD_FOR_SAVE_MS + REAP_EVERY_MS);
   });
 
-  it('is stopped at the four hour maximum, plus an hour to save, even when its work cannot be saved', async () => {
+  it('retries the save at every reaper pass for twenty minutes, then stops it and keeps its disk', async () => {
+    const w = world();
+    await running(w);
+    let saves = 0;
+    w.deps.saveOut = async () => {
+      saves++;
+
+      return false;
+    };
+    const original = w.provider.run.bind(w.provider);
+    w.provider.run = async (name, command) => (command.args?.join(' ').includes('-newer') ? { exitCode: 0, stdout: '3', stderr: '' } : original(name, command));
+
+    const lasted = await lived(w, 3 * 60, async () => undefined);
+
+    expect(lasted).not.toBeNull();
+    expect(lasted!).toBeLessThanOrEqual(IDLE_WINDOW_MS + REAP_GRACE_MS + 20 * MINUTE + REAP_EVERY_MS);
+    expect(saves).toBeGreaterThanOrEqual(3);
+    expect((await w.provider.view(nameOf(ORG, PROJECT))).state).toBe(RunState.Stopped);
+    expect(w.provider.calls.filter((call) => call.op === 'remove')).toEqual([]);
+  });
+
+  it('is stopped at the four hour maximum, plus twenty minutes to save, even when its work cannot be saved', async () => {
     const w = world();
     await running(w);
     w.deps.saveOut = async () => false;

@@ -165,6 +165,21 @@ describe('the AI panel in the session', () => {
     await session.stop();
   });
 
+  it('leaves no empty chat behind when the window started one before the first request', async () => {
+    const { send, dir, events, sent, session } = setup();
+    writeFirstRequest(dir, { agent: AcpId.OpenCode, request: 'echo the first page', prompt: 'with this design system' });
+
+    await send({ kind: ToHost.Ready });
+    await send({ kind: ToHost.AiStart, agent: AcpId.OpenCode, slug: 'designer' });
+    await send({ kind: ToHost.ChatReady });
+    await eventually(() => events().some((e) => e.kind === AgentEventKind.Done));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const lists = sent.flatMap((m) => (m.kind === ToView.AiChats ? [m.chats] : []));
+    expect(lists.at(-1)).toHaveLength(1);
+    await session.stop();
+  });
+
   it('opens the agent, streams a reply and returns to ready', async () => {
     const { send, events, states, session } = setup();
 

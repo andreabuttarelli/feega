@@ -310,6 +310,7 @@ const run: Record<string, () => Promise<void>> = {
     assert.doesNotMatch(await page.locator('body').innerText(), /With problems|(?:[2-9]|\d\d) to fix/);
     let thread = '';
     await until('the chat shows the request and next step', async () => (thread = await page.locator('[data-testid=chat-windows]').innerText()).includes('Next:') && thread.includes('orders of my bakery'), EDITOR_WAIT_MS);
+    assert.equal(await page.locator('[data-testid=overlay-role]').first().isVisible().catch(() => false), false);
     console.log('thread', thread.slice(0, 500));
     assert.match(thread, /dashboard to follow the orders of my bakery/);
     assert.match(thread, /Next:/);
