@@ -1677,13 +1677,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function agentFixes(agent: AcpId) {
     return agentHandedOff(agent, await gitChanges.fixPrompt());
   }
-  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string) {
+  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string, started?: (chat: string | undefined) => void) {
     if (!prompt) {
       return;
     }
     aiAgent = agent;
     aiStats?.started(agent);
     await ai.start(agent);
+    started?.(ai.activeId());
     aiStats?.sent();
     await ai.send(prompt, null, [], undefined, undefined, [], brief);
   }
@@ -1708,9 +1709,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return;
     }
     await welcomeOf(author?.userId).close();
-    await agentHandedOff(first.agent, first.request, first.prompt);
+    await agentHandedOff(first.agent, first.request, first.prompt, (started) => (firstChat = started ?? null));
     const chat = ai.activeId();
-    firstChat = chat;
     chat && ai.open(chat);
     await live.reported([FIRST_REQUEST_FILE]);
   }
