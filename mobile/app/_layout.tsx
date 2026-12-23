@@ -40,6 +40,7 @@ function Routes() {
         <Stack.Screen name="thread/[id]" />
         <Stack.Screen name="run/[id]" />
         <Stack.Screen name="page" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="editor" options={{ gestureEnabled: true, fullScreenGestureEnabled: false, animation: 'slide_from_right', contentStyle: { backgroundColor: color.panel } }} />
       </Stack.Protected>
     </Stack>
   );

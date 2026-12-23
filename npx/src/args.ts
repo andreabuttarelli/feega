@@ -44,7 +44,8 @@ export enum HostCommand {
   Install = 'install',
   Uninstall = 'uninstall',
   Revoke = 'revoke',
-  Status = 'status'
+  Status = 'status',
+  Pair = 'pair'
 }
 
 export enum RelayCommand {
@@ -283,6 +284,7 @@ const IMPORT_COMMAND = 'import';
 const IMPORT_GONE = 'the Figma Sites import is gone. To bring Figma colours, text styles and shadows, use Import from Figma in the Tokens tab.';
 const WAKE_COMMAND = 'wake';
 const HOST_COMMAND = 'host';
+const PAIR_COMMAND = 'pair';
 const SEAL_FLAG = '--allow-unsealed';
 const RELAY_COMMAND = 'relay';
 const TOKEN_KINDS: Record<string, Mint> = { '--host': Mint.Host, '--client': Mint.Client };
@@ -473,6 +475,18 @@ function hostRun(rest: string[], cwd: string): Args {
   return { run: Run.Host, command, roots: found.roots, web: found.web, relay: found.relay, name: found.name, allowUnsealed: listed.includes(SEAL_FLAG) ? true : undefined };
 }
 
+function pairRun(rest: string[], cwd: string): Args {
+  const parsed = hostRun(rest, cwd);
+  if (parsed.run !== Run.Host) {
+    return parsed;
+  }
+  if (parsed.command !== HostCommand.Run) {
+    return { run: Run.Error, reason: 'pair takes no subcommand. Run npx feega pair in your project.' };
+  }
+
+  return { ...parsed, command: HostCommand.Pair, roots: parsed.roots.length ? parsed.roots : [cwd] };
+}
+
 function relayRun(rest: string[]): Args {
   const [word, ...flags] = rest;
   if (word === RelayCommand.Key && flags.length === 0) {
@@ -588,6 +602,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === HOST_COMMAND) {
     return hostRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === PAIR_COMMAND) {
+    return pairRun(rest.slice(1), cwd);
   }
 
   if (rest[0] === RELAY_COMMAND) {

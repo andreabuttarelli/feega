@@ -31,7 +31,7 @@
   .nav {
     position: fixed;
     right: calc(14px + env(safe-area-inset-right));
-    bottom: calc(24px + env(safe-area-inset-bottom));
+    bottom: 24px;
     left: calc(14px + env(safe-area-inset-left));
     z-index: 30;
     display: grid;

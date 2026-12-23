@@ -1736,6 +1736,14 @@ export function aiChat(deps: AiChatDeps) {
     refreshProviders: announceProviders,
     rows: () => (load(), rows()),
     activeChat: (): string | null => active,
+    dropEmpty: (keep: string) => {
+      const empty = [...chats.values()].filter((c) => c.record.id !== keep && c.record.items.length === 0 && !c.busy && !c.opening);
+      empty.forEach((c) => (c.live?.close(), chats.delete(c.record.id)));
+      if (empty.length > 0) {
+        persist();
+        postChats();
+      }
+    },
     list: () => {
       load();
       post({ kind: ToView.AiPolicy, policy: deps.policy.get() });

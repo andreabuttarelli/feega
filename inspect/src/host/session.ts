@@ -1711,7 +1711,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     await welcomeOf(author?.userId).close();
     await agentHandedOff(first.agent, first.request, first.prompt, (started) => (firstChat = started ?? null));
     const chat = ai.activeId();
-    chat && ai.open(chat);
+    chat && (ai.dropEmpty(chat), ai.open(chat));
     await live.reported([FIRST_REQUEST_FILE]);
   }
 
@@ -3155,7 +3155,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.AgentStateSet]: async (m) => (await setAgentState(root, firstProvider(), m.slug, m.state, team), sendAgentDefs()),
     [ToHost.AgentImportAsked]: () => agentImporting.answered(),
     [ToHost.AgentImportRescan]: () => agentImporting.rescan(),
-    [ToHost.Propose]: (m) => void asks.propose(fixesOffer(m)),
+    [ToHost.Propose]: (m) => void (startedFromRequest || asks.propose(fixesOffer(m))),
     [ToHost.ConnectApp]: connectApp,
     [ToHost.AiSend]: (m) => (aiStats?.sent(), void welcomeOf(author?.userId).talked().then((brief) => sentFromPanel(m, brief)).then(proposalsHeard)),
     [ToHost.AgentRunApprove]: async (m) => (await entry.leave(), runsNow?.approve(m.id)),

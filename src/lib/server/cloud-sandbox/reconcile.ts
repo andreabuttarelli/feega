@@ -10,13 +10,14 @@ export enum ReconcileAction {
   RestopParked = 'restop_parked',
   StopStray = 'stop_stray',
   RemoveOrphan = 'remove_orphan',
+  StopOrphan = 'stop_orphan',
   StopUnverified = 'stop_unverified',
   DeleteIdle = 'delete_idle',
   DeleteSnapshot = 'delete_snapshot',
   RemoveLeftover = 'remove_leftover'
 }
 
-export const ORPHAN_ACTIONS: ReadonlySet<ReconcileAction | AlertKind> = new Set([ReconcileAction.StopStray, ReconcileAction.RemoveOrphan]);
+export const ORPHAN_ACTIONS: ReadonlySet<ReconcileAction | AlertKind> = new Set([ReconcileAction.StopStray, ReconcileAction.StopOrphan, ReconcileAction.RemoveOrphan]);
 
 export type ReconcileRecord = { action: ReconcileAction | AlertKind; providerName: string; sandboxId: string | null; orgId: string | null; projectId: string | null; reason: string };
 
