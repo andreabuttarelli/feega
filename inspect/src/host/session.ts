@@ -28,7 +28,7 @@ import { collectionsHost } from './collections/collections-host';
 import { answer as answerBoards } from '../../../packages/boards/src/files';
 import { BOARDS_DIR } from '../../../packages/boards/src/model';
 import { fromBoardItem } from './item-edit';
-import { boardsOf, pagesFacts, rootOf } from './figma-facts';
+import { boardsOf, pagesFacts, rootPageOf } from './figma-facts';
 
 const BOARD_SETTLE_MS = 1200;
 import { WRITING_OPS } from '../../../packages/md-collections/src/types';
@@ -266,6 +266,7 @@ import { personasHost } from './personas-host';
 import { swarmCommands } from './swarm-commands';
 import { machineEnv, type AgentEnv } from './agents';
 import { listRoutes, listRoutesFast, listedFiles } from './project-routes';
+import { pageOfFile } from './page-route';
 import { pageRenderer, realRender } from './render-page';
 import { proposalPictures } from './proposals/pictures';
 import { Viewport } from '../../../packages/share-protocol/src/ask';
@@ -2140,8 +2141,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const pagesNow = async () => {
     const routes = await routesNow();
-    const rootFile = routes.find((one) => one.route === '/')?.file;
-    const rootPage = rootOf(rootFile ? await readFile(join(appRootNow(), rootFile), 'utf8').catch(() => null) : null);
+    const rootFile = (await listedFiles(appRootNow())).find((file) => pageOfFile(file)?.route === '/');
+    const rootPage = rootPageOf(rootFile ? await readFile(join(appRootNow(), rootFile), 'utf8').catch(() => null) : null);
 
     return pagesFacts({ routes, root: rootPage, boards: await boardsOf(await readdir(join(root, BOARDS_DIR)).catch(() => []), (path) => access(join(root, BOARDS_DIR, path)).then(() => true, () => false)), srcApp: await access(join(appRootNow(), 'src/app')).then(() => true, () => false) });
   };

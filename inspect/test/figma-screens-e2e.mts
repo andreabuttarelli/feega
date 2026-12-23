@@ -161,6 +161,16 @@ await shot('k6-boards.png');
 
 assert.ok(exists('.feega/boards/sign-in/board.json'));
 
+await page.locator('[data-testid=editor-modes] [data-mode=design]').click();
+await page.waitForTimeout(3 * SECONDS);
+await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+await page.waitForTimeout(6 * SECONDS);
+await shot('k7b-undo-after-board.png');
+for (const path of created) {
+  assert.ok(!exists(path), `${path} gone after one undo`);
+}
+assert.equal(readFileSync(aboutFile, 'utf8'), aboutBefore);
+
 await browser.close();
 host.kill();
 fake.close();

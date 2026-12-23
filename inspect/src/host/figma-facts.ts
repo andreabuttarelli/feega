@@ -8,7 +8,7 @@ const ROUTE_ROOT = /^\//;
 
 const STARTER_MARKERS = [/Welcome to SvelteKit/, /svelte\.dev\/docs\/kit/, /Get started by editing/, /Welcome to Astro/, /Vite \+ (React|Svelte|Vue)/, /Edit <code>src\/App/];
 
-export const rootOf = (source: string | null): RootPage => {
+export const rootPageOf = (source: string | null): RootPage => {
   if (source === null) {
     return RootPage.Free;
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RootPage } from './figma-components';
-import { boardsOf, pagesFacts, rootOf } from './figma-facts';
+import { boardsOf, pagesFacts, rootPageOf } from './figma-facts';
 
 describe('what the project already has, for the Figma import', () => {
   it('takes the static top-level routes and the board folders, and leaves dynamic and nested ones free', () => {
@@ -27,17 +27,17 @@ describe('boards already on disk', () => {
 
 describe('the page at /', () => {
   it('is free when there is none', () => {
-    expect(rootOf(null)).toBe(RootPage.Free);
+    expect(rootPageOf(null)).toBe(RootPage.Free);
   });
 
   it('is the framework starter when it still says so', () => {
-    expect(rootOf('<h1>Welcome to SvelteKit</h1>\n<p>Visit <a href="https://svelte.dev/docs/kit">svelte.dev/docs/kit</a></p>')).toBe(RootPage.Starter);
-    expect(rootOf('<p>Get started by editing <code>src/app/page.tsx</code></p>')).toBe(RootPage.Starter);
-    expect(rootOf('<h1>Vite + React</h1><button>count is {count}</button>')).toBe(RootPage.Starter);
+    expect(rootPageOf('<h1>Welcome to SvelteKit</h1>\n<p>Visit <a href="https://svelte.dev/docs/kit">svelte.dev/docs/kit</a></p>')).toBe(RootPage.Starter);
+    expect(rootPageOf('<p>Get started by editing <code>src/app/page.tsx</code></p>')).toBe(RootPage.Starter);
+    expect(rootPageOf('<h1>Vite + React</h1><button>count is {count}</button>')).toBe(RootPage.Starter);
   });
 
   it('is yours when it is anything else', () => {
-    expect(rootOf('<h1>Acme, plumbing since 1994</h1>')).toBe(RootPage.Yours);
+    expect(rootPageOf('<h1>Acme, plumbing since 1994</h1>')).toBe(RootPage.Yours);
   });
 
   it('only a root that is yours takes the empty route', () => {
