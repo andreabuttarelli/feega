@@ -1,5 +1,6 @@
 import type { FigmaFile, FigmaNode, FigmaPropertyDefinition, VariableNames } from './figma-file';
 import { imagePaints, imageRefOf, type ImageUrls } from './images';
+import { OverrideKind, claimKey, overridesOf, valueAt, type Override, type Overrides } from './overrides';
 import { camel, hexColour, pathData, slug } from './safe';
 import { isStateName } from './states';
 import { absoluteDecls, boxDecls, Layout, textDecls, vectorFill, type Frame, type StyleSources } from './style-decls';
@@ -22,6 +23,10 @@ type Context = {
   warnings: string[];
   names: Set<string>;
   known: Set<string>;
+  overrides: Overrides;
+  keepHidden: boolean;
+  claims: Map<string, string>;
+  trail: number[];
 };
 
 const option = (value: string) => slug(value, 'default');
@@ -57,6 +62,15 @@ function propsOf(definitions: Record<string, FigmaPropertyDefinition>, keys: Map
   });
 }
 
+function overrideProps(id: string, base: Omit<Context, 'keys' | 'warnings' | 'claims' | 'trail'>, claims: Map<string, string>): PropDef[] {
+  return (base.overrides.get(id) ?? []).map((override): PropDef => {
+    claims.set(claimKey(override.kind, override.path), override.key);
+    const fallback = override.kind === OverrideKind.Image ? (base.sources.images[String(override.fallback)] ?? '') : override.fallback;
+
+    return { key: override.key, label: override.label, kind: override.kind === OverrideKind.Visible ? PropKind.Boolean : PropKind.Text, options: [], fallback };
+  });
+}
+
 function parseVariantName(name: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const part of name.split(VARIANT_SEPARATOR)) {
@@ -70,17 +84,25 @@ function parseVariantName(name: string): Record<string, string> {
   return values;
 }
 
+const HIDDEN: BoxNode['decls'][number] = ['display', { literal: 'none' }];
+
+function hiddenCopy(node: FigmaNode, parent: Frame, context: Context): DesignNode | null {
+  const shown = convert({ ...node, visible: true }, parent, context);
+
+  return shown && 'decls' in shown ? { ...shown, decls: [...shown.decls, HIDDEN] } : shown;
+}
+
 function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode | null {
   const refs = node.componentPropertyReferences ?? {};
-  const shownBy = refs.visible ? context.keys.get(refs.visible) : undefined;
+  const shownBy = (refs.visible ? context.keys.get(refs.visible) : undefined) ?? context.claims.get(claimKey(OverrideKind.Visible, context.trail));
   if (node.visible === false && !shownBy) {
-    return null;
+    return context.keepHidden ? hiddenCopy(node, parent, context) : null;
   }
   const name = node.name;
   const placed = [...absoluteDecls(node, parent)];
 
   if (node.type === 'TEXT') {
-    const textBy = refs.characters ? context.keys.get(refs.characters) : undefined;
+    const textBy = (refs.characters ? context.keys.get(refs.characters) : undefined) ?? context.claims.get(claimKey(OverrideKind.Text, context.trail));
 
     return { kind: NodeKind.Text, name, shownBy, textBy, text: node.characters ?? '', decls: [...placed, ...textDecls(node, parent, context.sources)] };
   }
@@ -140,7 +162,19 @@ function instanceProps(node: FigmaNode, context: Context): Pick<InstanceNode, 'p
     }
   }
 
+  for (const override of context.overrides.get(setOf(node.componentId!, context)) ?? []) {
+    const value = valueAt(node, override);
+    const url = override.kind === OverrideKind.Image && typeof value === 'string' ? context.sources.images[value] : value;
+    if (url !== null && url !== undefined && url !== '' && url !== fallbackOf(override, context)) {
+      props[override.key] = url;
+    }
+  }
+
   return { props, swaps };
+}
+
+function fallbackOf(override: Override, context: Context): string | boolean {
+  return override.kind === OverrideKind.Image ? (context.sources.images[String(override.fallback)] ?? '') : override.fallback;
 }
 
 function box(node: FigmaNode, parent: Frame, context: Context, placed: BoxNode['decls'], shownBy?: string): BoxNode {
@@ -155,9 +189,16 @@ function box(node: FigmaNode, parent: Frame, context: Context, placed: BoxNode['
     context.warnings.push(`"${node.name}" has an image fill, not imported: images need the Figma connection to download`);
   }
   const frame: Frame = { layout, box: node.absoluteBoundingBox };
-  const children = (node.children ?? []).flatMap((child) => convert(child, frame, context) ?? []);
+  const imageBy = context.claims.get(claimKey(OverrideKind.Image, context.trail));
+  const children = (node.children ?? []).flatMap((child, at) => {
+    context.trail.push(at);
+    const converted = convert(child, frame, context);
+    context.trail.pop();
 
-  return { kind: NodeKind.Box, name: node.name, shownBy, decls: [...placed, ...boxDecls(node, parent, context.sources)], children };
+    return converted ?? [];
+  });
+
+  return { kind: NodeKind.Box, name: node.name, shownBy, imageBy, decls: [...placed, ...boxDecls(node, parent, context.sources)], children };
 }
 
 function looksDetached(node: FigmaNode, context: Context): boolean {
@@ -170,18 +211,20 @@ function rootOf(node: FigmaNode, context: Context): BoxNode {
   return box(node, frame, context, []);
 }
 
-function standalone(node: FigmaNode, base: Omit<Context, 'keys' | 'warnings'>, description: string): DesignComponent {
+function standalone(node: FigmaNode, base: Omit<Context, 'keys' | 'warnings' | 'claims' | 'trail'>, description: string): DesignComponent {
   const keys = new Map<string, string>();
-  const props = propsOf(node.componentPropertyDefinitions ?? {}, keys);
-  const context: Context = { ...base, keys, warnings: [] };
+  const claims = new Map<string, string>();
+  const props = [...propsOf(node.componentPropertyDefinitions ?? {}, keys), ...overrideProps(node.id, base, claims)];
+  const context: Context = { ...base, keys, claims, trail: [], warnings: [] };
 
   return { id: node.id, name: node.name, description, props, variants: [{ values: {}, root: rootOf(node, context) }], warnings: context.warnings };
 }
 
-function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys' | 'warnings'>, description: string): DesignComponent {
+function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys' | 'warnings' | 'claims' | 'trail'>, description: string): DesignComponent {
   const keys = new Map<string, string>();
-  const props = propsOf(set.componentPropertyDefinitions ?? {}, keys);
-  const context: Context = { ...base, keys, warnings: [] };
+  const claims = new Map<string, string>();
+  const props = [...propsOf(set.componentPropertyDefinitions ?? {}, keys), ...overrideProps(set.id, base, claims)];
+  const context: Context = { ...base, keepHidden: true, keys, claims, trail: [], warnings: [] };
   const axes = new Map(props.filter((prop) => prop.kind === PropKind.Variant).map((prop) => [prop.key, prop]));
   const seen = new Set<string>();
   const variants: Variant[] = [];
@@ -216,7 +259,7 @@ function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys
   return { id: set.id, name: set.name, description, props, variants, warnings: context.warnings };
 }
 
-function baseOf(file: FigmaFile, variables: VariableNames, images: ImageUrls): Omit<Context, 'keys' | 'warnings'> {
+function baseOf(file: FigmaFile, variables: VariableNames, images: ImageUrls): Omit<Context, 'keys' | 'warnings' | 'claims' | 'trail'> {
   const sources: StyleSources = { file, variables, images };
   const names = new Set(Object.keys(file.components ?? {}));
   const known = new Set<string>();
@@ -226,11 +269,11 @@ function baseOf(file: FigmaFile, variables: VariableNames, images: ImageUrls): O
     }
   });
 
-  return { sources, names, known };
+  return { sources, names, known, overrides: overridesOf(file), keepHidden: false };
 }
 
 export function readFrame(file: FigmaFile, node: FigmaNode, variables: VariableNames = {}, images: ImageUrls = {}): { root: BoxNode; warnings: string[] } {
-  const context: Context = { ...baseOf(file, variables, images), keys: new Map(), warnings: [] };
+  const context: Context = { ...baseOf(file, variables, images), keys: new Map(), claims: new Map(), trail: [], warnings: [] };
 
   return { root: rootOf(node, context), warnings: context.warnings };
 }

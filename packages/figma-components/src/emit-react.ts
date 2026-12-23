@@ -18,6 +18,8 @@ function attribute(key: string, value: string | boolean): string {
   return quoted(value) ? `${key}=${quoted(value)}` : `${key}={${literal(value)}}`;
 }
 
+const backgroundStyle = (key: string) => ' style={{ backgroundImage: `url(${' + key + '})` }}';
+
 function wrap(lines: string[], shownBy: string | undefined): string[] {
   if (!shownBy) {
     return lines;
@@ -69,7 +71,8 @@ function render(planNode: PlanNode, scope: Scope, root = false): string[] {
     return wrap([`<span${classAttr}>${content}</span>`], node.shownBy);
   }
   const extra = root ? [...dataAttrs(scope.plan).map(({ name, key }) => ` ${name}={${key}}`), ' {...rest}'].join('') : '';
-  const open = `<${root ? scope.plan.tag : 'div'}${classAttr}${extra}`;
+  const image = node.kind === NodeKind.Box && node.imageBy ? backgroundStyle(node.imageBy) : '';
+  const open = `<${root ? scope.plan.tag : 'div'}${classAttr}${image}${extra}`;
   if (planNode.children.length === 0) {
     return wrap([`${open} />`], node.shownBy);
   }

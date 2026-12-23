@@ -71,7 +71,7 @@ const select = () =>
 const checkbox = () =>
   variantSet('15:0', 'Checkbox', { Checked: ['Off', 'On'] }, ({ Checked }, id) => ({
     ...row(id, 'x', { fills: [solid(Checked === 'On' ? BLUE : WHITE)], strokes: [solid(Checked === 'On' ? BLUE : '#a8a29e')], strokeWeight: 2, cornerRadius: 6, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, ...fixed(22) }),
-    children: [label(`${id}:t`, Checked === 'On' ? '✓' : '', WHITE, 14)]
+    children: [{ id: `${id}:t`, name: 'Tick', type: 'VECTOR', visible: Checked === 'On', fillGeometry: [{ path: 'M3 8L7 12L13 4L11.6 2.6L7 9.2L4.4 6.6Z', windingRule: 'NONZERO' }], fills: [solid(WHITE)], absoluteBoundingBox: { x: 0, y: 0, width: 16, height: 16 } }]
   }));
 
 const badge = () => variantSet('12:0', 'Badge', { Tone: Object.keys(TONES) }, ({ Tone }, id) => pill(id, TONES[Tone!]![0], TONES[Tone!]![1], 'New'));

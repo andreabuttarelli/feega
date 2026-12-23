@@ -78,7 +78,9 @@ export function previewOf(component: DesignComponent, components: DesignComponen
     const tag = root ? plan.tag : 'div';
     const data = root ? dataAttrs(plan).map(({ name: attr, key }) => ` ${attr}="${escaped(String(values[key]))}"`).join('') : '';
 
-    return `<${tag}${classAttr(name)}${data}>${children.map((child) => renderNode(child, plan, styles, values, false)).join('')}</${tag}>`;
+    const image = node.imageBy && typeof values[node.imageBy] === 'string' ? ` style="background-image: url(&quot;${escaped(String(values[node.imageBy]))}&quot;)"` : '';
+
+    return `<${tag}${classAttr(name)}${image}${data}>${children.map((child) => renderNode(child, plan, styles, values, false)).join('')}</${tag}>`;
   }
 
   const { plan } = planFor(component);

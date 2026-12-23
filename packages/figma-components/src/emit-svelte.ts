@@ -68,7 +68,9 @@ function render(planNode: PlanNode, scope: Scope, root = false): string[] {
   const extra = root ? [...dataAttrs(scope.plan).map(({ name, key }) => ` ${name}={${key}}`), ' {...rest}'].join('') : '';
   const inner = planNode.children.flatMap((child) => render(child, scope));
 
-  return wrap([`<${tag}${classAttr}${extra}>`, ...indent(inner, 1), `</${tag}>`], node.shownBy);
+  const image = node.kind === NodeKind.Box && node.imageBy ? ` style:background-image="url({${node.imageBy}})"` : '';
+
+  return wrap([`<${tag}${classAttr}${image}${extra}>`, ...indent(inner, 1), `</${tag}>`], node.shownBy);
 }
 
 function script(plan: Plan, imports: ComponentRef[]): string[] {
