@@ -39,6 +39,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
   const started: unknown[] = [];
   const ended = new Set<string>();
   const relayClosed = new Set<string>();
+  const hostMissing = new Set<string>();
   const expiry = { ms: NOW + 12 * 3_600_000 };
   let fresh: string | null = null;
   const deps: Deps = {
@@ -57,11 +58,12 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
       touch: async (sid) => void touched.push(sid),
       close: async (sid) => void closed.push(sid),
       closed: async (sid) => relayClosed.has(sid),
+      hostUp: async (sid) => !hostMissing.has(sid),
       hostToken: async ({ sid, expMs }) => `host-${sid}-${expMs}`
     }
   };
 
-  return { deps, provider, store, db, clock, touched, closed, started, ended, relayClosed, expiry, setFresh: (sid: string | null) => (fresh = sid) };
+  return { deps, provider, store, db, clock, touched, closed, started, ended, relayClosed, hostMissing, expiry, setFresh: (sid: string | null) => (fresh = sid) };
 }
 
 const mutating = (calls: { op: string }[]) => calls.filter((call) => ['create', 'run', 'write', 'extend', 'retarget', 'stop', 'remove'].includes(call.op));
@@ -102,6 +104,15 @@ describe('opening a sandbox', () => {
     await openSandbox({ ...deps, baseSnapshotId: 'snap_base' }, input());
 
     expect(provider.calls.find((call) => call.op === 'create')!.args).toEqual(expect.objectContaining({ baseSnapshotId: 'snap_base' }));
+  });
+
+  it('starts the watcher that tells the server when the work settled', async () => {
+    const { deps, provider } = setup();
+
+    await openSandbox(deps, input());
+
+    const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+    expect(scripts.some((script) => script.includes('/api/v1/cloud/sandbox/settled'))).toBe(true);
   });
 
   it('creates 2 vCPU, open egress with the GitHub token brokered, tagged with org and project', async () => {
@@ -549,7 +560,7 @@ describe('stopping with the save-out function', () => {
 
     await openSandbox(deps, input({ sha: 'abc123' }));
 
-    expect(JSON.stringify(provider.calls.filter((call) => call.op === 'run').at(-1)!.args)).toContain('tarball/def456');
+    expect(provider.calls.filter((call) => call.op === 'run').some((call) => JSON.stringify(call.args).includes('tarball/def456'))).toBe(true);
   });
 
   it('keeps the machine on when the credits run out and the work could not be saved out', async () => {
@@ -1069,6 +1080,43 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
   });
 
+  it('wipes the last run before the row says starting, so its ready stage and share line are never read as this start (production, 23 December 2026)', async () => {
+    const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+    provider.setStage(name, 'ready');
+
+    await openSandbox(deps, input());
+
+    const order = provider.calls.map((call) => call.op);
+    const wipe = provider.calls.findIndex((call) => call.op === 'run' && JSON.stringify(call.args).includes('rm -f /vercel/.feega-stage /vercel/feega.log /vercel/feega.pid'));
+    expect(wipe).toBeGreaterThan(order.indexOf('start'));
+    expect(wipe).toBeLessThan(order.indexOf('extend'));
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+  });
+
+  it('stays starting while the relay does not have the host of this session, even when the machine says ready', async () => {
+    const { deps, provider, name, hostMissing } = await stopped(ProviderKind.Agent37);
+    const opened = await openSandbox(deps, input());
+    hostMissing.add((opened as { sid: string }).sid);
+    provider.setStage(name, 'ready');
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+
+    hostMissing.clear();
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Running);
+  });
+
+  it('reports a running machine as starting for a moment when its host is missing, never as a ready editor', async () => {
+    const { deps, provider, name, hostMissing } = await stopped(ProviderKind.Agent37);
+    const opened = await openSandbox(deps, input());
+    provider.setStage(name, 'ready');
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Running);
+
+    hostMissing.add((opened as { sid: string }).sid);
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+  });
+
   it("gets today's host and a fresh share session on the old disk", async () => {
     const { deps, provider } = await stopped(ProviderKind.Agent37);
 
@@ -1077,6 +1125,7 @@ describe('reopening a stopped machine that kept its disk', () => {
     const scripts = provider.calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
     expect(scripts.some((script) => script.includes('npm install --prefix /vercel/feegahost') && script.includes('feega@0.5.9'))).toBe(true);
     expect(scripts.some((script) => script.includes('nohup node'))).toBe(true);
+    expect(scripts.some((script) => script.includes('/api/v1/cloud/sandbox/settled'))).toBe(true);
   });
 
   it('removes and creates again on a provider whose stop loses the disk', async () => {

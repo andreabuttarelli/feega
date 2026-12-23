@@ -4,7 +4,8 @@ import { readVerdictInput, setVerdict, VerdictOutcome } from '$lib/server/cloud/
 import { namesOf, roleIn, sessionById } from '$lib/server/cloud/sessions';
 import { isSid } from '$lib/server/cloud/sid';
 import { snapshotKeyFor } from '$lib/server/cloud/snapshot-key';
-import { successorOf } from '$lib/server/cloud/successor';
+import { cloudProjectOf, successorOf } from '$lib/server/cloud/successor';
+import { SANDBOX_PATH } from '$lib/projects/paths';
 import { guestMintAllowed } from '$lib/server/cloud/guest-rate';
 import { LINK_GONE_MESSAGE } from '$lib/cloud/links';
 import { relayKey, relaySecret, relayTickets } from '$lib/server/cloud/relay-key';
@@ -38,10 +39,11 @@ function addressOf(getClientAddress: () => string): string {
   }
 }
 
-function endedPage(sid: string, ended: Ended) {
+async function endedPage(sid: string, ended: Ended) {
   const secret = relaySecret();
+  const resting = (await cloudProjectOf(visitorDb(), sid)) !== null;
 
-  return { sid, ...ended, snapshotKey: secret && ended.snapshot ? snapshotKeyFor(sid, secret, new Date()) : null };
+  return { sid, ...ended, resting, snapshotKey: secret && ended.snapshot ? snapshotKeyFor(sid, secret, new Date()) : null };
 }
 
 export const load: PageServerLoad = async ({ params, url, cookies, getClientAddress, locals: { safeGetSession, db } }) => {
@@ -63,7 +65,7 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
       throw redirect(SEE_OTHER, guest.url);
     }
     if (guest?.kind === VisitKind.Ended) {
-      return endedPage(params.id, guest.ended);
+      return await endedPage(params.id, guest.ended);
     }
 
     stashReturn(cookies, here);
@@ -113,6 +115,11 @@ export const load: PageServerLoad = async ({ params, url, cookies, getClientAddr
   const successor = await successorOf(visitorDb(), params.id, new Date(nowMs));
   if (successor) {
     throw redirect(SEE_OTHER, `/s/${successor}`);
+  }
+
+  const project = await cloudProjectOf(visitorDb(), params.id);
+  if (project) {
+    throw redirect(SEE_OTHER, `${SANDBOX_PATH}/${project}`);
   }
 
   return endedPage(params.id, outcome.ended);

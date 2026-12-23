@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, STAGE_FILE, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -18,9 +18,10 @@ import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { memorySaved, type SavedStore } from './autosave';
 import { sentenceOf } from './clash';
+import { settleWatcher } from './settle-watcher';
 import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
-import { NO_WRITE, type SavedSummary } from '$lib/cloud/saved-summary';
+import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
 import type { CopyStore } from './copy';
 import type { GithubSave } from './github-write';
@@ -38,6 +39,7 @@ export type SharePort = {
   touch: (sid: string, nowMs: number) => Promise<void>;
   close: (sid: string, nowMs: number) => Promise<void>;
   closed?: (sid: string) => Promise<boolean>;
+  hostUp?: (sid: string) => Promise<boolean>;
   hostToken: (input: { sid: string; orgId: string; hostId: string; expMs: number }) => Promise<string>;
 };
 
@@ -128,8 +130,8 @@ const CAP_REFUSAL: Record<CapHit, Refusal> = { [CapHit.Daily]: Refusal.CapDaily,
 const READY_STAGES: ReadonlySet<Stage | null> = new Set([Stage.Ready, Stage.ReadyNoApp]);
 
 const PROBE_OF: Partial<Record<SandboxState, string>> = {
-  [SandboxState.Creating]: `cat ${STAGE_FILE}`,
-  [SandboxState.Installing]: `cat ${STAGE_FILE}`,
+  [SandboxState.Creating]: stageProbe(),
+  [SandboxState.Installing]: stageProbe(),
   [SandboxState.Starting]: wakeProbe()
 };
 
@@ -215,6 +217,11 @@ async function bootstrap(deps: Deps, name: string, share: SharedSession, input: 
   const archive = deps.archive ? { url: deps.archive.url, ticket: await deps.archive.issue({ orgId: input.orgId, repo: input.project.repo, sha: fetchShaOf(input) as string }) } : null;
 
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', bootstrapScript({ repo: input.project.repo, sha: fetchShaOf(input) as string, hostPackage, appDir: input.appDir ?? null, appHint: appHintOf(input.project.name), archive })], env, detached: true });
+  await watchSettling(deps, name, env);
+}
+
+async function watchSettling(deps: Deps, name: string, env: Record<string, string>): Promise<void> {
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', settleWatcher()], env }).catch(() => undefined);
 }
 
 export enum Switched {
@@ -305,6 +312,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
     return false;
   }
 
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', lastRunWipe()] });
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, input);
   const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
@@ -312,7 +320,9 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
   await deliverCredential(deps, moved ?? claimed);
   await upgradeHost(deps, name);
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
+  const env = await envOf(deps, share, hostedOf(input));
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null, appHintOf(input.project.name))], env, detached: true });
+  await watchSettling(deps, name, env);
 
   return true;
 }
@@ -720,6 +730,14 @@ const readinessOf = (app: AppStatus | null): Readiness => (app?.state === 'down'
 
 const overdue = (deps: Deps, row: SandboxRow): boolean => deps.nowMs() - (row.startedAtMs ?? row.createdAtMs) > STUCK_MS;
 
+async function hostMissing(deps: Deps, row: SandboxRow): Promise<boolean> {
+  if (!row.shareSessionId || !deps.shares.hostUp) {
+    return false;
+  }
+
+  return !(await deps.shares.hostUp(row.shareSessionId));
+}
+
 async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   const output = await readStage(deps, row);
   const stage = output === null ? null : stageOf(output);
@@ -738,7 +756,7 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   if (stage === Stage.Starting && row.state === SandboxState.Installing) {
     return (await deps.store.move(row.id, [SandboxState.Installing], SandboxState.Starting)) ?? row;
   }
-  if (!READY_STAGES.has(stage)) {
+  if (!READY_STAGES.has(stage) || (await hostMissing(deps, row))) {
     return row;
   }
 
@@ -764,7 +782,8 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
     copyUntilMs: saved.copy?.expiresAtMs ?? null,
     hasCopy: Boolean(saved.copy),
     notes: (saved.clashes ?? []).map(sentenceOf),
-    allowUrl: saved.lastError === NO_WRITE ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
+    owner: row.repo.split('/')[0],
+    allowUrl: saved.lastError === NO_WRITE || saved.lastError === NO_WRITE_ASKED ? ((await deps.installUrl?.(row.orgId, row.repo)) ?? null) : null
   };
 }
 
@@ -776,6 +795,9 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
   const running = row.state === SandboxState.Running;
+  if (running && (await hostMissing(deps, row))) {
+    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
+  }
   if (running && row.shareSessionId) {
     await deps.shares.touch(row.shareSessionId, deps.nowMs());
   }

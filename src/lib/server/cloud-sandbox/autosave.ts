@@ -2,7 +2,7 @@ import { APP_DIR } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { Clash } from './clash';
 import type { GithubSave } from './github-write';
-import { AUTOSAVE_REF_PREFIX, GithubRefused, type Change, type Entry } from './save-out';
+import { AUTOSAVE_REF_PREFIX, GithubRefused, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
 import { pathspecExcludes } from './project-paths';
 import { holdBack, type Held } from './secrets';
 
@@ -20,6 +20,11 @@ export enum Verdict {
   Idle = 'idle',
   Wait = 'wait',
   Save = 'save'
+}
+
+export enum Urgency {
+  Quiet = 'quiet',
+  Now = 'now'
 }
 
 export type Autosave = {
@@ -58,12 +63,13 @@ export type TickContext = {
   store: SavedStore;
   busy: Set<string>;
   nowMs: number;
+  urgency?: Urgency;
   project: { id: string; orgId: string; repo: string; baseSha: string; name: string };
 };
 
 export const freshAutosave = (savedTree: string | null, nowMs: number): Autosave => ({ seenTree: savedTree, changedAtMs: nowMs, dirtySinceMs: null, savedTree, savedAtMs: nowMs, failures: 0, retryAtMs: 0 });
 
-export function observe(state: Autosave, tree: string, nowMs: number): { state: Autosave; verdict: Verdict } {
+export function observe(state: Autosave, tree: string, nowMs: number, urgency: Urgency = Urgency.Quiet): { state: Autosave; verdict: Verdict } {
   if (tree === state.savedTree) {
     return { state: { ...state, seenTree: tree, dirtySinceMs: null }, verdict: Verdict.Idle };
   }
@@ -74,7 +80,7 @@ export function observe(state: Autosave, tree: string, nowMs: number): { state: 
     return { state: next, verdict: Verdict.Wait };
   }
 
-  const quiet = nowMs - next.changedAtMs >= QUIET_MS;
+  const quiet = urgency === Urgency.Now || nowMs - next.changedAtMs >= QUIET_MS;
   const overdue = nowMs - (next.dirtySinceMs ?? nowMs) >= MAX_GAP_MS;
 
   return { state: next, verdict: quiet || overdue ? Verdict.Save : Verdict.Wait };
@@ -117,6 +123,17 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
 }
 
+function errorOf(project: TickContext['project'], error: unknown): string {
+  if (!(error instanceof GithubRefused)) {
+    return error instanceof Error ? error.message : 'save failed';
+  }
+
+  const code = errorCodeOf(notSavedBy(error)) as string;
+  logRefused(project, code);
+
+  return code;
+}
+
 export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
   const { project, store, busy, nowMs, run } = ctx;
   if (busy.has(project.id)) {
@@ -127,7 +144,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
   try {
     const tree = (await run(treeScript())).trim();
     const previous = await store.get(project.id);
-    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs);
+    const { state, verdict } = observe(previous?.autosave ?? freshAutosave(tree, nowMs), tree, nowMs, ctx.urgency);
     const base: SavedWork = previous ?? { orgId: project.orgId, baseSha: project.baseSha, autosave: state, ref: '', lastSha: null, held: [], lastError: null };
     if (verdict !== Verdict.Save) {
       await store.put(project.id, { ...base, baseSha: project.baseSha, autosave: state });
@@ -138,7 +155,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     try {
       await store.put(project.id, await write(ctx, state, tree, previous));
     } catch (error) {
-      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: error instanceof GithubRefused ? error.refusal : error instanceof Error ? error.message : 'save failed' });
+      await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: errorOf(project, error) });
     }
 
     return Verdict.Save;

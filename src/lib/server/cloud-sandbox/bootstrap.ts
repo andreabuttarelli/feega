@@ -19,6 +19,7 @@ export const CREDENTIAL_FILE = '/vercel/.feega-credential';
 
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
+export const MACHINE_MADE_FILE = '/vercel/.feega-machine-made';
 const UNKNOWN_CHANGES = 1;
 export const HOST_TARBALL = '/vercel/feega-host.tgz';
 
@@ -77,7 +78,7 @@ export type Bootstrap = { repo: string; sha: string; hostPackage: string; appDir
 
 export type Failure = { stage: string; reason: string };
 
-export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string };
+export type AppStatus = { state: 'up' | 'down' | 'starting'; reason: string | null; apps: AppChoice[]; env: string[]; named: string[]; output: string; answer: number | null };
 
 export type HostShare = { sid: string; hostToken: string; url: string; expiresAt: string; project: string };
 
@@ -162,6 +163,8 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
     `echo $! > ${HOST_PID}`
   ].join('\n');
 }
+
+export const lastRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG} ${HOST_PID}`;
 
 export function hostRestart(appDir: string | null, hint: string | null = null): string {
   return [
@@ -252,6 +255,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, appHint
     hostScript(appDir, appHint),
     `for i in $(seq 1 ${READY_WAIT_SECONDS}); do grep -q '${SHARE_LIVE}' ${HOST_LOG} && break; kill -0 "$(cat ${HOST_PID})" 2>/dev/null || break; sleep 1; done`,
     `if ! grep -q '${SHARE_LIVE}' ${HOST_LOG}; then if kill -0 "$(cat ${HOST_PID})" 2>/dev/null; then WHY=${Step.Share}; else WHY=${Step.Start}; fi; echo "${FAILED_PREFIX}$WHY:$(host_line)" > ${STAGE_FILE}; exit 1; fi`,
+    `( ${machineMadeScript()} )`,
     `${readyStage()} > ${STAGE_FILE}`
   ].join('\n');
 }
@@ -262,6 +266,9 @@ const APPS_PREFIX = 'apps:';
 const ENV_PREFIX = 'env:';
 const NAMED_PREFIX = 'named:';
 const OUTPUT_PREFIX = 'output:';
+const ANSWER_PREFIX = 'answer:';
+const OUTPUT_LINE_BREAK = '|';
+const ANSWER_TIMEOUT_S = 3;
 const OUTPUT_CHARS = 300;
 const MISSING_WORDS = 'undefined|not configured|not set|missing|required|non configurata';
 const STARTING = 'starting';
@@ -279,7 +286,7 @@ export function appProbe(): string {
     `  local named=$(echo "$names" | while read -r n; do [ -n "$n" ] && grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local others=$(echo "$names" | while read -r n; do [ -n "$n" ] && ! grep -q -F "$n" ${HOST_LOG} && echo "$n"; done | tr '\\n' ',' | sed 's/,$//')`,
     `  local env=$(echo "$named,$others" | sed 's/^,//; s/,$//; s/,,/,/')`,
-    `  local out=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -iE '${MISSING_WORDS}' | tail -n 3 | tr '\\n' ' ' | tr -d '\\r' | cut -c1-${OUTPUT_CHARS})`,
+    `  local out=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -iE '${MISSING_WORDS}' | tail -n 3 | tr '\\n' '${OUTPUT_LINE_BREAK}' | tr -d '\\r' | cut -c1-${OUTPUT_CHARS})`,
     `  local line=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep -E '${APP_STARTED}' | tail -n 1)`,
     '  if [ -n "$line" ]; then',
     "    local port=$(echo \"$line\" | grep -o 'app on http://[^ ]*' | grep -oE '[0-9]+/?$' | tr -d / | head -n 1)",
@@ -290,6 +297,7 @@ export function appProbe(): string {
     `    if [ -n "$env" ]; then echo "${ENV_PREFIX}$env"; fi`,
     `    if [ -n "$named" ]; then echo "${NAMED_PREFIX}$named"; fi`,
     `    if [ -n "$out" ]; then echo "${OUTPUT_PREFIX}$out"; fi`,
+    `    echo "${ANSWER_PREFIX}$(curl -s -o /dev/null -w '%{http_code}' --max-time ${ANSWER_TIMEOUT_S} http://127.0.0.1:$port/ 2>/dev/null)"`,
     '    return',
     '  fi',
     `  local why=$(${NO_COLOR} ${HOST_LOG} 2>/dev/null | grep '^feega:' | grep -v -F ${skipped} | tail -n 1 | tr -d '\\r' | cut -c1-${LAST_LINE_CHARS})`,
@@ -305,20 +313,25 @@ export function appProbe(): string {
 }
 
 function readyStage(): string {
-  return `if [ "$(${appProbe()})" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
+  return `if [ "$(${appProbe()} | head -n 1)" = up ]; then echo ${Stage.Ready}; else echo ${Stage.ReadyNoApp}; fi`;
+}
+
+export function stageProbe(): string {
+  return [`stage=$(cat ${STAGE_FILE} 2>/dev/null)`, `case "$stage" in ${Stage.Ready}|${Stage.ReadyNoApp}) ${readyStage()};; *) echo "$stage";; esac`].join('\n');
 }
 
 export function appOf(output: string): AppStatus | null {
   const [first, ...rest] = output.trim().split('\n');
   const valueOf = (prefix: string) => rest.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? '';
   const listOf = (prefix: string) => valueOf(prefix).split(',').filter(Boolean);
-  const keys = () => ({ env: listOf(ENV_PREFIX), named: listOf(NAMED_PREFIX), output: valueOf(OUTPUT_PREFIX) });
+  const answerOf = () => Number(valueOf(ANSWER_PREFIX)) || null;
+  const keys = () => ({ env: listOf(ENV_PREFIX), named: listOf(NAMED_PREFIX), output: valueOf(OUTPUT_PREFIX), answer: answerOf() });
 
   if (first === 'up') {
     return { state: first, reason: null, apps: [], ...keys() };
   }
   if (first === STARTING) {
-    return { state: first, reason: null, apps: [], env: [], named: [], output: '' };
+    return { state: first, reason: null, apps: [], env: [], named: [], output: '', answer: null };
   }
   if (!first.startsWith(DOWN_PREFIX)) {
     return null;
@@ -332,7 +345,23 @@ export function changesProbe(): string {
 
   return [
     `[ -f ${BASELINE_FILE} ] || { echo ${UNKNOWN_CHANGES}; exit 0; }`,
-    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | wc -l`
+    `cd ${APP_DIR}`,
+    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
+    `  grep -qxF "$(git hash-object "$file") \${file#${APP_DIR}/}" ${MACHINE_MADE_FILE} 2>/dev/null || echo changed`,
+    'done | wc -l'
+  ].join('\n');
+}
+
+export function machineMadeScript(): string {
+  const pruned = findPrunes(APP_DIR);
+
+  return [
+    `[ -f ${MACHINE_MADE_FILE} ] && exit 0`,
+    `[ -f ${BASELINE_FILE} ] || exit 0`,
+    `cd ${APP_DIR}`,
+    `find ${APP_DIR} \\( ${pruned} \\) -prune -o -type f -newer ${BASELINE_FILE} -print | while read -r file; do`,
+    `  echo "$(git hash-object "$file") \${file#${APP_DIR}/}"`,
+    `done > ${MACHINE_MADE_FILE}`
   ].join('\n');
 }
 

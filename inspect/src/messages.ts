@@ -425,6 +425,7 @@ export enum ToHost {
   ClientPreviewRevoke = 'client-preview-revoke',
   CloudAction = 'cloud-action',
   Ready = 'ready',
+  ChatReady = 'chat-ready',
   Edit = 'edit',
   EditMany = 'edit-many',
   DesignRead = 'design-read',
@@ -1232,6 +1233,7 @@ export enum AccountState {
 
 export type HostMessage =
   | { kind: ToHost.Ready }
+  | { kind: ToHost.ChatReady }
   | { kind: ToHost.Edit; ask: EditAsk; gate?: Gate }
   | { kind: ToHost.EditMany; asks: EditAsk[]; google: boolean }
   | { kind: ToHost.DesignRead }
@@ -1601,7 +1603,7 @@ export type ViewMessage =
   | { kind: ToView.ConnectedApps; view: AppsView }
   | { kind: ToView.Profile; profile: ProfileView | null }
   | { kind: ToView.TeamInvited; results: InviteResult[] }
-  | { kind: ToView.Welcome; welcome: Welcome }
+  | { kind: ToView.Welcome; welcome: Welcome; for?: string }
   | { kind: ToView.StarPrompt; allowed: boolean }
   | { kind: ToView.Support; done: SupportItem[] }
   | { kind: ToView.Agents; found: AgentId[] }
@@ -1725,7 +1727,7 @@ export type ViewMessage =
   | { kind: ToView.Approvals; approvals: ApprovalRow[] }
   | { kind: ToView.Alert; alert: Alert }
   | { kind: ToView.AlertClear; chat: string }
-  | { kind: ToView.ShowChat; chat: string }
+  | { kind: ToView.ShowChat; chat: string; ask?: string }
   | { kind: ToView.AgentAsk; id: number; ask: AgentAsk; selection: boolean; file?: AgentFileAsk; selectors?: string[]; canvas?: CanvasShotAsk; flow?: string }
   | { kind: ToView.AgentFile; id: number; text: string | null; error: string | null }
   | { kind: ToView.SwarmAct; persona: string; action: SwarmAction }

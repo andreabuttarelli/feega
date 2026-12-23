@@ -16,6 +16,17 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
+{#if data.resting}
+  <main class="page resting" data-testid="link-resting">
+    <header>
+      <a class="lockup" href="/" aria-label="feega"><FeegaMark size={24} /><Wordmark /></a>
+    </header>
+    <div class="title">
+      <h1>this link is resting</h1>
+      <p>The owner has to open the project.</p>
+    </div>
+  </main>
+{:else}
 <main class="page">
   <header>
     <a class="lockup" href="/" aria-label="feega"><FeegaMark size={24} /><Wordmark /></a>
@@ -90,6 +101,7 @@
     </aside>
   </div>
 </main>
+{/if}
 
 <style>
   .page {
@@ -219,6 +231,9 @@
     padding: var(--ui-space-4);
     font-size: 14px;
     color: var(--ui-text-tertiary);
+  }
+  .resting .title {
+    padding: var(--ui-space-4);
   }
   @media (max-width: 800px) {
     .body {

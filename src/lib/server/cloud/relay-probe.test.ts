@@ -35,13 +35,13 @@ describe('what the relay says about a share session', () => {
     expect(await probe(origin)).toBe(RelayView.Answering);
   });
 
-  it('is not closed when the host is offline: the relay refuses with 503, or sends the offline page', async () => {
+  it('says the host is missing, not closed, when the relay refuses with 503 or sends the offline page', async () => {
     const busy = await relay((_request, response) => void response.writeHead(503).end('the host is offline'));
-    expect(await probe(busy)).toBe(RelayView.Answering);
+    expect(await probe(busy)).toBe(RelayView.HostMissing);
 
     await new Promise<void>((resolve) => server!.close(() => resolve()));
     const offline = await relay((_request, response) => void response.writeHead(302, { location: `https://oh.feega.app/s/${SID}?offline=1` }).end());
-    expect(await probe(offline)).toBe(RelayView.Answering);
+    expect(await probe(offline)).toBe(RelayView.HostMissing);
   });
 
   it('is unreachable when nothing answers, so a silent relay never makes anyone reshare', async () => {

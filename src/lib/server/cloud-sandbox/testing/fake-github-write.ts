@@ -12,7 +12,7 @@ export type FakeGithub = GithubWrite & {
   moves: string[];
   merged: Set<string>;
   deleted: string[];
-  refuse: { create?: GithubRefusal; update?: GithubRefusal; pull?: GithubRefusal };
+  refuse: { create?: GithubRefusal; update?: GithubRefusal; pull?: GithubRefusal; move?: GithubRefusal };
   protectedBranches: Set<string>;
 };
 
@@ -56,7 +56,13 @@ export function fakeGithub(defaultBranch = 'main'): FakeGithub {
     deleted: [],
     isMerged: async (_repo, sha) => fake.merged.has(sha),
     deleteRef: async (_repo, ref) => void (fake.refs.delete(ref), fake.deleted.push(ref)),
-    moveRef: async (_repo, ref, sha) => void (fake.refs.set(ref, sha), fake.moves.push(ref)),
+    moveRef: async (_repo, ref, sha) => {
+      if (fake.refuse.move) {
+        throw new GithubRefused(fake.refuse.move);
+      }
+      fake.refs.set(ref, sha);
+      fake.moves.push(ref);
+    },
     findPull: async (_repo, head) => {
       const index = fake.pulls.findIndex((pull) => pull.head === head);
 

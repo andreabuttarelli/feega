@@ -4,6 +4,7 @@ import { Audience, signToken, type RelayKey } from './token';
 export enum RelayView {
   Closed = 'closed',
   Answering = 'answering',
+  HostMissing = 'host_missing',
   Unreachable = 'unreachable'
 }
 
@@ -17,20 +18,26 @@ const TIMEOUT_MS = 8000;
 const MS_PER_SECOND = 1000;
 const REDIRECT_FROM = 300;
 const REDIRECT_TO = 400;
+const HOST_OFFLINE = 503;
 
-function backToWebPage(response: Response, sid: string): boolean {
+function webPageOf(response: Response, sid: string): URL | null {
   if (response.status < REDIRECT_FROM || response.status >= REDIRECT_TO) {
-    return false;
+    return null;
   }
 
   const location = response.headers.get('location');
-  if (!location) {
-    return false;
+  const target = location ? new URL(location, 'http://relay.invalid') : null;
+
+  return target?.pathname === `/s/${sid}` ? target : null;
+}
+
+function viewOf(response: Response, sid: string): RelayView {
+  const page = webPageOf(response, sid);
+  if (page) {
+    return page.searchParams.has('offline') ? RelayView.HostMissing : RelayView.Closed;
   }
 
-  const target = new URL(location, 'http://relay.invalid');
-
-  return target.pathname === `/s/${sid}` && !target.searchParams.has('offline');
+  return response.status === HOST_OFFLINE ? RelayView.HostMissing : RelayView.Answering;
 }
 
 export async function relayViewOf({ sid, origin, secret, now, fetch: get }: Probe): Promise<RelayView> {
@@ -41,7 +48,7 @@ export async function relayViewOf({ sid, origin, secret, now, fetch: get }: Prob
     const response = await get(`${origin}${PROBE_PATH}`, { redirect: 'manual', headers: { cookie: `${HOST_VISIT_COOKIE}=${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     await response.body?.cancel();
 
-    return backToWebPage(response, sid) ? RelayView.Closed : RelayView.Answering;
+    return viewOf(response, sid);
   } catch {
     return RelayView.Unreachable;
   }

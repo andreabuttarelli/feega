@@ -23,8 +23,8 @@ describe('what the person sees about saving', () => {
     expect(savedViewOf(summary({ error: 'github-not-connected', savedAtMs: null }), { nowMs: NOW, member: true })).toEqual({ kind: 'bar', text: "GitHub isn't connected. Your work isn't saved outside this machine.", button: { label: 'Connect GitHub', action: BarAction.Connect }, extra: null });
   });
 
-  it('shows Allow access when GitHub refuses the write', () => {
-    expect(savedViewOf(summary({ error: 'no-write' }), { nowMs: NOW, member: true })).toEqual({ kind: 'bar', text: "Feega can't write to this repository.", button: { label: 'Allow access', action: BarAction.Allow }, extra: null });
+  it('says plainly that GitHub will not let Feega save, with the button to allow it', () => {
+    expect(savedViewOf(summary({ error: 'no-write' }), { nowMs: NOW, member: true })).toEqual({ kind: 'bar', text: "GitHub won't let Feega save this project yet. Your work is only on this machine.", button: { label: 'Allow it on GitHub', action: BarAction.Allow }, extra: null });
   });
 
   it('waits for a few failures before saying it is not saving', () => {
@@ -35,7 +35,7 @@ describe('what the person sees about saving', () => {
   it('says a private copy is kept, truthfully, with the days left', () => {
     const view = savedViewOf(summary({ error: 'no-write', copyUntilMs: NOW + 14 * DAY, hasCopy: true }), { nowMs: NOW, member: true });
 
-    expect(view).toMatchObject({ kind: 'bar', text: "Feega can't write to this repository. A private copy is kept for 14 days." });
+    expect(view).toMatchObject({ kind: 'bar', text: "GitHub won't let Feega save this project yet. Your work is safe with us for 14 days." });
   });
 
   it('gives a visitor the text without the button', () => {
@@ -52,7 +52,7 @@ describe('what the person sees about saving', () => {
   it('still offers the copy after its 14 days while it exists', () => {
     const view = savedViewOf(summary({ error: 'no-write', copyUntilMs: NOW - DAY, hasCopy: true }), { nowMs: NOW, member: true });
 
-    expect(view).toMatchObject({ text: "Feega can't write to this repository. A private copy is still kept.", extra: { action: BarAction.Download } });
+    expect(view).toMatchObject({ text: "GitHub won't let Feega save this project yet. Your work is safe with us for now.", extra: { action: BarAction.Download } });
   });
 
   it('has no download without a copy', () => {
@@ -63,5 +63,20 @@ describe('what the person sees about saving', () => {
     const view = savedViewOf(summary({ notes: ['a.txt changed on GitHub and here. Your version stays.'] }), { nowMs: NOW, member: true });
 
     expect(view).toMatchObject({ kind: 'saved', notes: ['a.txt changed on GitHub and here. Your version stays.'] });
+  });
+
+  it.each([
+    ['protected', "GitHub's branch rules block Feega's branch. Allow branches named feega/*. Your work is only on this machine."],
+    ['moved', 'The saved branch changed on GitHub, so Feega did not overwrite it. Your work is only on this machine.'],
+    ['too-big', 'Some files are too big to save to GitHub from here. Remove them or add them to .gitignore. Your work is only on this machine.'],
+    ['failed:502', 'GitHub did not accept the save. Your work is only on this machine.']
+  ])('tells the person about a refusal of kind %s and offers to try again', (error, text) => {
+    expect(savedViewOf(summary({ error }), { nowMs: NOW, member: true })).toMatchObject({ kind: 'bar', text, button: { label: 'Try again', action: BarAction.Retry } });
+  });
+
+  it('says it waits for the owner after the person asked, with the same button to go back to GitHub', () => {
+    const view = savedViewOf(summary({ error: 'no-write:asked', owner: 'anomaliaso', hasCopy: true, copyUntilMs: NOW + 3 * DAY }), { nowMs: NOW, member: true });
+
+    expect(view).toMatchObject({ kind: 'bar', text: 'Waiting for anomaliaso to approve Feega on GitHub. Your work is safe with us for 3 days.', button: { label: 'Allow it on GitHub', action: BarAction.Allow } });
   });
 });

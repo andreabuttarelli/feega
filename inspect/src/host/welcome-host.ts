@@ -2,7 +2,7 @@ import { Onboarding } from '../messages';
 import type { AppClue } from '../welcome/app-clues';
 import { TALK_BRIEF, setupBrief } from '../welcome/brief';
 import { originDue, type Known } from '../welcome/origin';
-import { FRESH, GOALS, Phase, StepId, type Component, type Facts, type Goal, type Made, type Missing, type Step, type Welcome } from '../welcome/welcome';
+import { FRESH, GOALS, Phase, type AiNote, StepId, type Component, type Facts, type Goal, type Made, type Missing, type Step, type Welcome } from '../welcome/welcome';
 import type { OnboardingStore } from './onboarding';
 
 export type Inventory = { flows: Made[]; boards: Made[]; views: Made[] };
@@ -20,6 +20,7 @@ export type WelcomeDeps = {
   known: () => Promise<Omit<Known, 'asked'>>;
   components: () => Promise<Component[]>;
   drawn: () => Promise<unknown>;
+  note?: () => Promise<AiNote | null>;
   talked: () => boolean;
   stop: () => Promise<unknown>;
   setup: (text: string) => Promise<{ reply: string } | { error: string }>;
@@ -99,8 +100,8 @@ export function welcomeHost(deps: WelcomeDeps) {
     }
     await show(FRESH);
     await deps.drawn();
-    const [apps, dataFiles, components, known] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => []), deps.known().catch(() => ({ figmaTokens: false, team: false }))]);
-    current.phase === Phase.New && (await show({ ...FRESH, scanned: true, apps, dataFiles, components, askOrigin: originDue({ ...known, asked: false }) }));
+    const [apps, dataFiles, components, known, note] = await Promise.all([deps.clues().catch(() => []), deps.dataFiles().catch(() => []), deps.components().catch(() => []), deps.known().catch(() => ({ figmaTokens: false, team: false })), deps.note?.().catch(() => null) ?? null]);
+    current.phase === Phase.New && (await show({ ...FRESH, scanned: true, apps, dataFiles, components, askOrigin: originDue({ ...known, asked: false }), ...(note && { note }) }));
   }
 
   async function run(ask: SetupAsk, before: Inventory): Promise<void> {

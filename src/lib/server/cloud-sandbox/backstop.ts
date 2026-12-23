@@ -1,4 +1,5 @@
-import { emptySaved } from './autosave';
+import { Urgency, emptySaved } from './autosave';
+import { autosaveMachine } from './autosave-all';
 import { copyOut, type CopyStore } from './copy';
 import type { SandboxRow } from './ledger-db';
 import { Pull, keptOf, saveRow, type SaveDeps } from './save-row';
@@ -53,6 +54,7 @@ export async function saveOrCopy(deps: BackstopDeps, row: SandboxRow): Promise<B
   if (!deps.saved || !row.baseSha) {
     return { stop: true, how: Backstop.Off };
   }
+  await autosaveMachine({ ...deps, github: deps.github ?? (async () => null) }, row, Urgency.Now).catch(() => null);
   if (keptOf(await saveRow(deps, row, Pull.Skip))) {
     return { stop: true, how: Backstop.Saved };
   }
