@@ -3,6 +3,11 @@ export enum ProviderKind {
   Agent37 = 'agent37'
 }
 
+export const KEEPS_DISK: Record<ProviderKind, boolean> = {
+  [ProviderKind.Vercel]: false,
+  [ProviderKind.Agent37]: true
+};
+
 export enum RunState {
   Missing = 'missing',
   Pending = 'pending',
@@ -53,6 +58,7 @@ export interface SandboxProvider {
   view(name: string): Promise<ProviderView>;
   create(spec: CreateSpec): Promise<ProviderView>;
   stop(name: string): Promise<void>;
+  start(name: string): Promise<ProviderView>;
   remove(name: string): Promise<void>;
   extend(name: string, ms: number): Promise<ProviderView>;
   retarget(name: string, policy: NetworkPolicy): Promise<void>;
