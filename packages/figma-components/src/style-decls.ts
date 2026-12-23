@@ -1,0 +1,176 @@
+import type { FigmaColor, FigmaFile, FigmaNode, FigmaPaint, VariableNames } from './figma-file';
+import { fontFamily } from './safe';
+import type { Decl, Value } from './tree';
+
+export enum Layout {
+  Row = 'HORIZONTAL',
+  Column = 'VERTICAL'
+}
+
+export type Frame = { layout: Layout | null; box?: { x: number; y: number } };
+
+export type StyleSources = { file: FigmaFile; variables: VariableNames };
+
+const BYTE = 255;
+const ALPHA_OPAQUE = 0.999;
+const ALIGN: Record<string, string> = { MIN: 'flex-start', CENTER: 'center', MAX: 'flex-end', SPACE_BETWEEN: 'space-between', BASELINE: 'baseline' };
+const TEXT_ALIGN: Record<string, string> = { LEFT: 'left', CENTER: 'center', RIGHT: 'right', JUSTIFIED: 'justify' };
+const TEXT_CASE: Record<string, string> = { UPPER: 'uppercase', LOWER: 'lowercase', TITLE: 'capitalize' };
+
+const px = (value: number) => `${Math.round(value * 100) / 100}px`;
+
+const plain = (literal: string): Value => ({ literal });
+
+function colour({ r, g, b, a = 1 }: FigmaColor, opacity = 1): string {
+  const alpha = a * opacity;
+  const hex = [r, g, b].map((channel) => Math.round(channel * BYTE).toString(16).padStart(2, '0')).join('');
+  if (alpha >= ALPHA_OPAQUE) {
+    return `#${hex}`;
+  }
+
+  const [red, green, blue] = [r, g, b].map((channel) => Math.round(channel * BYTE));
+
+  return `rgba(${red}, ${green}, ${blue}, ${Math.round(alpha * 100) / 100})`;
+}
+
+function solid(paints: FigmaPaint[] | undefined): FigmaPaint | undefined {
+  return paints?.find((paint) => paint.type === 'SOLID' && paint.visible !== false && paint.color);
+}
+
+function paintValue(paint: FigmaPaint, node: FigmaNode, styleKey: string, sources: StyleSources): Value {
+  const literal = colour(paint.color!, paint.opacity);
+  const variable = paint.boundVariables?.color?.id;
+  const styleId = node.styles?.[styleKey];
+  const ref = (variable && sources.variables[variable]) || (styleId && sources.file.styles?.[styleId]?.name) || undefined;
+
+  return ref ? { literal, ref } : { literal };
+}
+
+function padding({ paddingTop = 0, paddingRight = 0, paddingBottom = 0, paddingLeft = 0 }: FigmaNode): string | null {
+  if (!paddingTop && !paddingRight && !paddingBottom && !paddingLeft) {
+    return null;
+  }
+  if (paddingTop === paddingBottom && paddingLeft === paddingRight) {
+    return paddingTop === paddingLeft ? px(paddingTop) : `${px(paddingTop)} ${px(paddingLeft)}`;
+  }
+
+  return [paddingTop, paddingRight, paddingBottom, paddingLeft].map(px).join(' ');
+}
+
+function layoutDecls(node: FigmaNode, parent: Frame): Decl[] {
+  const decls: Decl[] = [];
+  const mode = node.layoutMode === Layout.Row || node.layoutMode === Layout.Column ? node.layoutMode : null;
+  if (mode) {
+    decls.push(['display', plain('flex')], ['flex-direction', plain(mode === Layout.Row ? 'row' : 'column')]);
+    if (node.itemSpacing) {
+      decls.push(['gap', plain(px(node.itemSpacing))]);
+    }
+    decls.push(['justify-content', plain(ALIGN[node.primaryAxisAlignItems ?? 'MIN'] ?? 'flex-start')], ['align-items', plain(ALIGN[node.counterAxisAlignItems ?? 'MIN'] ?? 'flex-start')]);
+    const inner = padding(node);
+    if (inner) {
+      decls.push(['padding', plain(inner)]);
+    }
+  }
+  if (!mode) {
+    if (node.children?.length) {
+      decls.push(['position', plain('relative')]);
+    }
+    const box = node.absoluteBoundingBox;
+    if (box) {
+      decls.push(['width', plain(px(box.width))], ['height', plain(px(box.height))]);
+    }
+  }
+
+  return [...decls, ...sizeDecls(node, parent)];
+}
+
+function sizeDecls(node: FigmaNode, parent: Frame): Decl[] {
+  const box = node.absoluteBoundingBox;
+  const decls: Decl[] = [];
+  const horizontal = node.layoutSizingHorizontal;
+  const vertical = node.layoutSizingVertical;
+  if (parent.layout && (horizontal === 'FILL' || vertical === 'FILL')) {
+    const mainFilled = parent.layout === Layout.Row ? horizontal === 'FILL' : vertical === 'FILL';
+    decls.push(mainFilled ? ['flex', plain('1 1 0')] : ['align-self', plain('stretch')]);
+  }
+  if (box && horizontal === 'FIXED') {
+    decls.push(['width', plain(px(box.width))]);
+  }
+  if (box && vertical === 'FIXED') {
+    decls.push(['height', plain(px(box.height))]);
+  }
+
+  return decls;
+}
+
+export function absoluteDecls(node: FigmaNode, parent: Frame): Decl[] {
+  const box = node.absoluteBoundingBox;
+  if (parent.layout || !parent.box || !box) {
+    return [];
+  }
+
+  return [['position', plain('absolute')], ['left', plain(px(box.x - parent.box.x))], ['top', plain(px(box.y - parent.box.y))]];
+}
+
+function paintDecls(node: FigmaNode, sources: StyleSources): Decl[] {
+  const decls: Decl[] = [];
+  const fill = solid(node.fills);
+  if (fill) {
+    decls.push(['background-color', paintValue(fill, node, 'fill', sources)]);
+  }
+  const stroke = solid(node.strokes);
+  if (stroke && node.strokeWeight) {
+    decls.push(['border', plain(`${px(node.strokeWeight)} solid ${colour(stroke.color!, stroke.opacity)}`)]);
+  }
+  if (node.cornerRadius) {
+    decls.push(['border-radius', plain(px(node.cornerRadius))]);
+  }
+  const shadows = (node.effects ?? []).filter((effect) => effect.type === 'DROP_SHADOW' && effect.visible !== false && effect.color);
+  if (shadows.length) {
+    decls.push(['box-shadow', plain(shadows.map((s) => `${px(s.offset?.x ?? 0)} ${px(s.offset?.y ?? 0)} ${px(s.radius ?? 0)} ${px(s.spread ?? 0)} ${colour(s.color!)}`).join(', '))]);
+  }
+  if (node.opacity !== undefined && node.opacity < 1) {
+    decls.push(['opacity', plain(String(Math.round(node.opacity * 100) / 100))]);
+  }
+
+  return decls;
+}
+
+export function boxDecls(node: FigmaNode, parent: Frame, sources: StyleSources): Decl[] {
+  return [...layoutDecls(node, parent), ...paintDecls(node, sources)];
+}
+
+export function textDecls(node: FigmaNode, parent: Frame, sources: StyleSources): Decl[] {
+  const style = node.style ?? {};
+  const decls: Decl[] = [];
+  const family = style.fontFamily ? fontFamily(style.fontFamily) : null;
+  if (family) {
+    decls.push(['font-family', plain(family)]);
+  }
+  if (style.fontSize) {
+    decls.push(['font-size', plain(px(style.fontSize))]);
+  }
+  if (style.fontWeight) {
+    decls.push(['font-weight', plain(String(style.fontWeight))]);
+  }
+  if (style.lineHeightPx) {
+    decls.push(['line-height', plain(px(style.lineHeightPx))]);
+  }
+  if (style.letterSpacing) {
+    decls.push(['letter-spacing', plain(px(style.letterSpacing))]);
+  }
+  const align = TEXT_ALIGN[style.textAlignHorizontal ?? ''];
+  if (align && align !== 'left') {
+    decls.push(['text-align', plain(align)]);
+  }
+  const transform = TEXT_CASE[style.textCase ?? ''];
+  if (transform) {
+    decls.push(['text-transform', plain(transform)]);
+  }
+  const fill = solid(node.fills);
+  if (fill) {
+    decls.push(['color', paintValue(fill, node, 'fill', sources)]);
+  }
+
+  return [...decls, ...sizeDecls(node, parent).filter(([property]) => property === 'flex' || property === 'align-self')];
+}
