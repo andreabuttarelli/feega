@@ -257,6 +257,28 @@
     .import-menu {
       display: block;
     }
+
+    .gallery {
+      gap: 24px;
+      padding: 16px 16px calc(var(--phone-nav-room, 140px) + env(safe-area-inset-bottom));
+    }
+
+    .hero {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .total {
+      margin-top: 0;
+    }
+
+    .grid[data-layout='cards'] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .card[data-layout='rows'] .visual {
+      width: 96px;
+    }
   }
 
   h1 {
