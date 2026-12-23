@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { leaseKeeper } from '../../../../inspect/src/lease/keeper';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { sandboxStore } from './ledger-db';
 import { HOLD_FOR_SAVE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, WARNING_LEAD_MS } from './limits';
+import { LeaseMode, leaseHandler } from './machine-lease';
+import { mintCredential } from './machine-credential';
+import type { MachineAuth } from './machine-auth';
 import { reap } from './reaper';
 import { activity, nameOf, openSandbox, statusOf, type Deps } from './service';
 import { RunState } from './provider';
@@ -188,6 +192,106 @@ describe('a machine somebody works in', () => {
 
     expect(lasted).not.toBeNull();
     expect(lasted!).toBeLessThanOrEqual(MAX_SESSION_MS + HOLD_FOR_SAVE_MS + REAP_EVERY_MS);
+  });
+});
+
+describe('an editor that reports use once a minute through the machine credential', () => {
+  const SECRET = 'relay-secret';
+
+  const editorOf = async (w: World) => {
+    const row = (await w.store.byProject(PROJECT))!;
+    const auth: MachineAuth = { secret: SECRET, nowMs: () => w.clock.nowMs, live: async (id) => (await w.store.live()).find((entry) => entry.id === id) ?? null };
+    const pending: Promise<Response>[] = [];
+    const send = async (mode: LeaseMode) => {
+      const token = await mintCredential({ sbx: row.id, org: ORG, sub: 'ada' }, SECRET, w.clock.nowMs);
+
+      return leaseHandler(new Request('https://oh.feega.app/api/v1/me/lease', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ mode }) }), { auth, deps: w.deps });
+    };
+    const keeper = leaseKeeper({ now: () => w.clock.nowMs, report: () => void pending.push(send(LeaseMode.Use)) });
+
+    return { keeper, send, flush: () => Promise.all(pending.splice(0)) };
+  };
+
+  it('keeps its machine for 30 minutes of editing, then stops it within the idle window once the editing ends', async () => {
+    const w = world();
+    await running(w);
+    const { keeper, flush } = await editorOf(w);
+    const EDITED_MS = 30 * MINUTE;
+
+    const lasted = await lived(w, 60, async (world, at) => {
+      if (at - NOW <= EDITED_MS) {
+        keeper.use();
+      }
+      keeper.tick();
+      await flush();
+    });
+
+    expect(lasted).not.toBeNull();
+    expect(lasted!).toBeGreaterThan(EDITED_MS);
+    expect(lasted!).toBeLessThanOrEqual(EDITED_MS + STOPS_WITHIN_MS);
+  });
+
+  it('stops the machine of a visible tab nobody touches within ten minutes of opening it', async () => {
+    const w = world();
+    await running(w);
+    const { keeper, flush } = await editorOf(w);
+
+    const lasted = await lived(w, 30, async () => {
+      keeper.tick();
+      await flush();
+      await statusOf(w.deps, { projectId: PROJECT });
+    });
+
+    expect(lasted).not.toBeNull();
+    expect(lasted!).toBeLessThanOrEqual(10 * MINUTE);
+  });
+
+  it('answers how long is left without extending when only asked', async () => {
+    const w = world();
+    await running(w);
+    const { send } = await editorOf(w);
+    const before = (await w.store.byProject(PROJECT))!.deadlineAtMs;
+    w.clock.nowMs = NOW + 2 * MINUTE;
+
+    const reply = await (await send(LeaseMode.Peek)).json();
+
+    expect((await w.store.byProject(PROJECT))!.deadlineAtMs).toBe(before);
+    expect(reply).toEqual({ stopsInMs: before! - w.clock.nowMs });
+  });
+
+  it('answers a use with the new time left', async () => {
+    const w = world();
+    await running(w);
+    const { send } = await editorOf(w);
+    w.clock.nowMs = NOW + 4 * MINUTE;
+
+    const reply = await (await send(LeaseMode.Use)).json();
+
+    expect(reply).toEqual({ stopsInMs: IDLE_WINDOW_MS });
+  });
+
+  it('refuses a credential for another sandbox and extends nothing', async () => {
+    const w = world();
+    await running(w);
+    const before = (await w.store.byProject(PROJECT))!.deadlineAtMs;
+    w.clock.nowMs = NOW + 4 * MINUTE;
+    const token = await mintCredential({ sbx: 'someone-else', org: ORG, sub: 'ada' }, SECRET, w.clock.nowMs);
+    const auth: MachineAuth = { secret: SECRET, nowMs: () => w.clock.nowMs, live: async (id) => (await w.store.live()).find((entry) => entry.id === id) ?? null };
+
+    const response = await leaseHandler(new Request('https://oh.feega.app/api/v1/me/lease', { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ mode: LeaseMode.Use }) }), { auth, deps: w.deps });
+
+    expect(response.status).toBe(401);
+    expect((await w.store.byProject(PROJECT))!.deadlineAtMs).toBe(before);
+  });
+
+  it('refuses a call with no credential', async () => {
+    const w = world();
+    await running(w);
+    const auth: MachineAuth = { secret: SECRET, nowMs: () => w.clock.nowMs, live: async () => null };
+
+    const response = await leaseHandler(new Request('https://oh.feega.app/api/v1/me/lease', { method: 'POST', body: JSON.stringify({ mode: LeaseMode.Use }) }), { auth, deps: w.deps });
+
+    expect(response.status).toBe(401);
   });
 });
 
