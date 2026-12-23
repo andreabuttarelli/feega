@@ -4,7 +4,7 @@ import { applyStoreEvent, GrantResult, STORE_PLAN_CREDITS, StoreOutcome, TRIAL_C
 const ORG = '0b1f6a52-7c1e-4b0e-9d58-3b0a8d9c1e11';
 const FAR = 9_999_999_999_999;
 
-function ports(revoked = 0) {
+function ports(revoked = 0, sandboxSpent = 0) {
   const seen = new Set<string>();
   const grants: { orgId: string; credits: number; transactionId: string }[] = [];
   const trials: { orgId: string; credits: number; transactionId: string }[] = [];
@@ -35,6 +35,7 @@ function ports(revoked = 0) {
 
       return GrantResult.Saved;
     },
+    sandboxCredits: async () => sandboxSpent,
     revoke: async (transactionId) => {
       revokes.push(transactionId);
 
@@ -171,6 +172,51 @@ describe('applyStoreEvent', () => {
 
       expect(grants).toHaveLength(1);
       expect(trials).toHaveLength(0);
+    });
+  });
+
+  describe('sandbox events', () => {
+    const sandbox = (over: Record<string, unknown> = {}) => event({ environment: 'SANDBOX', ...over });
+    const allowed = new Set([ORG]);
+
+    it('grants nothing to an org that is not listed', async () => {
+      const { port, grants, trials } = ports();
+
+      expect(await applyStoreEvent(port, sandbox(), new Set())).toBe(StoreOutcome.Ignored);
+      expect(grants).toHaveLength(0);
+      expect(trials).toHaveLength(0);
+    });
+
+    it('grants a listed org at most one Small plan, under its own transaction id', async () => {
+      const { port, grants } = ports();
+      await applyStoreEvent(port, sandbox({ product_id: 'app.feega.mobile.credits.l.monthly' }), allowed);
+
+      expect(grants).toMatchObject([{ orgId: ORG, credits: STORE_PLAN_CREDITS['app.feega.mobile.credits.s.monthly'], transactionId: 'sandbox:tx-1' }]);
+    });
+
+    it('stops granting once the month holds the Small plan already', async () => {
+      const { port, grants } = ports(0, STORE_PLAN_CREDITS['app.feega.mobile.credits.s.monthly']);
+
+      expect(await applyStoreEvent(port, sandbox(), allowed)).toBe(StoreOutcome.Ignored);
+      expect(grants).toHaveLength(0);
+    });
+
+    it('revokes a listed refund under the sandbox id and ignores an unlisted one', async () => {
+      const refund = sandbox({ type: 'CANCELLATION', cancel_reason: 'CUSTOMER_SUPPORT' });
+      const listed = ports(1);
+      const unlisted = ports(1);
+
+      expect(await applyStoreEvent(listed.port, refund, allowed)).toBe(StoreOutcome.Revoked);
+      expect(listed.revokes).toEqual(['sandbox:tx-1']);
+      expect(await applyStoreEvent(unlisted.port, refund, new Set())).toBe(StoreOutcome.Ignored);
+      expect(unlisted.revokes).toHaveLength(0);
+    });
+
+    it('treats a production event as before whatever the list says', async () => {
+      const { port, grants } = ports();
+      await applyStoreEvent(port, event({ environment: 'PRODUCTION' }), new Set());
+
+      expect(grants).toHaveLength(1);
     });
   });
 });

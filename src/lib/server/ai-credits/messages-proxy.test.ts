@@ -79,7 +79,8 @@ function setup(reply: () => Response | Promise<Response> = upstreamReply) {
     })(),
     buyUrl: 'https://oh.test/app/settings/billing',
     user: USER,
-    wait: async () => undefined
+    wait: async () => undefined,
+    full: async () => false
   };
 
   return { deps, send, ledger };
@@ -102,6 +103,19 @@ describe('refusing before anything is spent', () => {
     expect(response.status).toBe(402);
     expect(await response.json()).toMatchObject({ type: 'error', error: { type: 'insufficient_credits', buy_url: 'https://oh.test/app/settings/billing' } });
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 Cloud is full and reserves nothing when the global cap is reached', async () => {
+    const { deps, send, ledger } = setup();
+    deps.full = async () => true;
+    ledger.outcome = Reserve.Ok;
+
+    const response = await forwardMessages(messages(), ORG, deps);
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ type: 'error', error: { message: 'Cloud is full for today.' } });
+    expect(send).not.toHaveBeenCalled();
+    expect(ledger.calls).not.toContain('reserve');
   });
 
   it('answers 402 that trial credits do not pay for AI, and never calls the upstream', async () => {

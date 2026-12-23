@@ -2,6 +2,8 @@ import { env } from '$env/dynamic/private';
 import { appOrigin } from '$lib/server/app-url';
 import { BILLING_PATH } from '$lib/billing-path';
 import { KEY_VAR, aiOffered } from './abuse-policy';
+import { Standing } from '$lib/server/spend/global-cap';
+import { globalGate } from '$lib/server/spend/global-gate-db';
 import { creditLedger } from './ledger-db';
 import type { ProxyDeps } from './messages-proxy';
 
@@ -19,5 +21,6 @@ export const proxyDeps = (url: URL, user: string | null): ProxyDeps => ({
   newId: () => crypto.randomUUID(),
   buyUrl: `${appOrigin(url)}${BILLING_PATH}`,
   user,
-  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  full: async () => (await globalGate().read()).standing === Standing.Full
 });

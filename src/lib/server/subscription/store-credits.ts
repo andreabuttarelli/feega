@@ -6,6 +6,9 @@ const STRIPE_STORE = 'STRIPE';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REFUND_REASON = 'CUSTOMER_SUPPORT';
 const TRIAL_PERIOD = 'TRIAL';
+const SANDBOX_ENVIRONMENT = 'SANDBOX';
+const SANDBOX_PREFIX = 'sandbox:';
+const SANDBOX_PLAN = 'app.feega.mobile.credits.s.monthly';
 
 export const TRIAL_CREDITS = 300;
 
@@ -35,6 +38,7 @@ export type StoreCreditsPort = {
   grantTrial: (grant: { orgId: string; credits: number; transactionId: string; periodEnd: Date }) => Promise<GrantResult>;
   grant: (grant: { orgId: string; credits: number; transactionId: string; periodEnd: Date; purchasedAt: Date }) => Promise<GrantResult>;
   revoke: (transactionId: string) => Promise<number>;
+  sandboxCredits: (orgId: string, since: Date) => Promise<number>;
 };
 
 enum EventType {
@@ -55,6 +59,7 @@ const eventSchema = z.object({
       expiration_at_ms: z.number().nullish(),
       purchased_at_ms: z.number().nullish(),
       period_type: z.string().optional(),
+      environment: z.string().optional(),
       entitlement_ids: z.array(z.string()).nullish()
     })
     .passthrough()
@@ -71,8 +76,26 @@ const OUTCOME_OF_GRANT: Record<GrantResult, StoreOutcome> = {
   [GrantResult.TrialUsed]: StoreOutcome.TrialUsed
 };
 
+const sandboxCap = (): number => STORE_PLAN_CREDITS[SANDBOX_PLAN];
+
+const monthStart = (): Date => {
+  const now = new Date();
+
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+};
+
+const isSandbox = (event: Event): boolean => event.environment === SANDBOX_ENVIRONMENT;
+
+function refuseSandbox(event: Event, reason: string): StoreOutcome {
+  console.warn(JSON.stringify({ event: 'store_sandbox_ignored', reason, type: event.type, orgId: event.app_user_id ?? null }));
+
+  return StoreOutcome.Ignored;
+}
+
 async function granted(port: StoreCreditsPort, event: Event): Promise<StoreOutcome> {
-  const credits = STORE_PLAN_CREDITS[event.product_id ?? ''];
+  const sandbox = isSandbox(event);
+  const planCredits = STORE_PLAN_CREDITS[event.product_id ?? ''];
+  const credits = sandbox && planCredits ? Math.min(planCredits, sandboxCap()) : planCredits;
   const orgId = event.app_user_id;
   if (!credits || !orgId || !UUID.test(orgId) || !event.transaction_id || !event.expiration_at_ms) {
     return StoreOutcome.Ignored;
@@ -81,6 +104,10 @@ async function granted(port: StoreCreditsPort, event: Event): Promise<StoreOutco
   const periodEnd = new Date(event.expiration_at_ms);
   if (periodEnd.getTime() <= Date.now()) {
     return StoreOutcome.Ignored;
+  }
+
+  if (sandbox && (await port.sandboxCredits(orgId, monthStart())) + credits > sandboxCap()) {
+    return refuseSandbox(event, 'monthly_cap');
   }
 
   if (event.period_type === TRIAL_PERIOD) {
@@ -106,7 +133,9 @@ const HANDLERS: Record<EventType, (port: StoreCreditsPort, event: Event) => Prom
 
 const isHandled = (type: string): type is EventType => type in HANDLERS;
 
-export async function applyStoreEvent(port: StoreCreditsPort, payload: unknown): Promise<StoreOutcome> {
+const prefixed = (event: Event): Event => (event.transaction_id ? { ...event, transaction_id: `${SANDBOX_PREFIX}${event.transaction_id}` } : event);
+
+export async function applyStoreEvent(port: StoreCreditsPort, payload: unknown, sandboxOrgs: ReadonlySet<string> = new Set()): Promise<StoreOutcome> {
   const parsed = eventSchema.safeParse(payload);
   if (!parsed.success) {
     return StoreOutcome.Invalid;
@@ -117,5 +146,13 @@ export async function applyStoreEvent(port: StoreCreditsPort, payload: unknown):
     return StoreOutcome.Ignored;
   }
 
-  return HANDLERS[event.type](port, event);
+  if (!isSandbox(event)) {
+    return HANDLERS[event.type](port, event);
+  }
+
+  if (!event.app_user_id || !sandboxOrgs.has(event.app_user_id)) {
+    return refuseSandbox(event, 'org_not_listed');
+  }
+
+  return HANDLERS[event.type](port, prefixed(event));
 }

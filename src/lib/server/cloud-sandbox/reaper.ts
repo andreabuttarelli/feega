@@ -6,7 +6,7 @@ import { NotReady, type SandboxRow } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
-import { StopCause, StopResult, closeRow, fail, headroom, noteReconcile, stopSandbox, type Deps } from './service';
+import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
 export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number };
@@ -154,6 +154,7 @@ function warnLong(row: SandboxRow, nowMs: number): void {
 async function reapLive(deps: Deps, tally: Tally, nowMs: number): Promise<Set<string>> {
   const capped = new Map<string, boolean>();
   const seen = new Set<string>();
+  const full = await cloudFull(deps);
 
   for (const row of await deps.store.live()) {
     seen.add(row.providerName);
@@ -161,7 +162,7 @@ async function reapLive(deps: Deps, tally: Tally, nowMs: number): Promise<Set<st
     await attempt(tally, row.providerName, async () => {
       const view = await deps.provider.view(row.providerName);
       if (!capped.has(row.orgId)) {
-        capped.set(row.orgId, (await headroom(deps, row.orgId)) !== null);
+        capped.set(row.orgId, full || (await headroom(deps, row.orgId)) !== null);
       }
 
       const verdict = verdictOf({ row, view, nowMs, overCap: capped.get(row.orgId) ?? false });

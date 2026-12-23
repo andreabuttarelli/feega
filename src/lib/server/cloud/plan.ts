@@ -63,6 +63,7 @@ export const SANDBOX_ALLOWANCE: Record<PlanState, Allowance> = {
 
 export enum TrialMode {
   On = 'on',
+  Paid = 'paid',
   Off = 'off'
 }
 
@@ -70,12 +71,14 @@ const TRIAL_SANDBOX: Allowance = { concurrentPerUser: 1, concurrentPerOrg: 1, da
 
 const OF_PAID_PLAN: ReadonlySet<PlanState> = new Set([PlanState.TeamPaid, PlanState.Bypass]);
 
+const ALLOWANCE_OF_TRIAL: Partial<Record<TrialMode, Allowance>> = { [TrialMode.On]: TRIAL_SANDBOX, [TrialMode.Paid]: PAID_SANDBOX };
+
 export function allowanceOf(state: PlanState, trial: TrialMode): Allowance {
-  if (trial === TrialMode.On && !OF_PAID_PLAN.has(state)) {
-    return TRIAL_SANDBOX;
+  if (OF_PAID_PLAN.has(state)) {
+    return SANDBOX_ALLOWANCE[state];
   }
 
-  return SANDBOX_ALLOWANCE[state];
+  return ALLOWANCE_OF_TRIAL[trial] ?? SANDBOX_ALLOWANCE[state];
 }
 
 const REFUSAL_OF: Record<CloudAction, PlanRefusal> = {

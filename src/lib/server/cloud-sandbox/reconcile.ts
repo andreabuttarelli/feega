@@ -1,3 +1,5 @@
+import type { AlertKind } from '../spend/owner-alert';
+
 export enum ReconcileAction {
   Close = 'close',
   FailStuck = 'fail_stuck',
@@ -14,8 +16,8 @@ export enum ReconcileAction {
   RemoveLeftover = 'remove_leftover'
 }
 
-export const ORPHAN_ACTIONS: ReadonlySet<ReconcileAction> = new Set([ReconcileAction.StopStray, ReconcileAction.RemoveOrphan]);
+export const ORPHAN_ACTIONS: ReadonlySet<ReconcileAction | AlertKind> = new Set([ReconcileAction.StopStray, ReconcileAction.RemoveOrphan]);
 
-export type ReconcileRecord = { action: ReconcileAction; providerName: string; sandboxId: string | null; orgId: string | null; projectId: string | null; reason: string };
+export type ReconcileRecord = { action: ReconcileAction | AlertKind; providerName: string; sandboxId: string | null; orgId: string | null; projectId: string | null; reason: string };
 
-export type ReconcileRow = { id: string; action: ReconcileAction; providerName: string; reason: string; atMs: number };
+export type ReconcileRow = { id: string; action: ReconcileAction | AlertKind; providerName: string; reason: string; atMs: number };

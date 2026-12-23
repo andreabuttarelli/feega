@@ -21,6 +21,8 @@ import { sandboxDb } from './service-db';
 import { sharesDb } from './shares-db';
 import { ticketStore } from './tarball-live';
 import { issueTicket } from './tarball-ticket';
+import { globalGate, ownerAlertPort } from '../spend/global-gate-db';
+import { alertOwner } from '../spend/owner-alert';
 
 const DEFAULT_HOST_PACKAGE = 'feega@latest';
 const DEFAULT_REGION = 'fra1';
@@ -50,6 +52,8 @@ export function sandboxDeps(): Deps | null {
     host: { spec: env.SANDBOX_HOST_PACKAGE || DEFAULT_HOST_PACKAGE, ...(env.SANDBOX_HOST_TARBALL && { bytes: readFileSync(env.SANDBOX_HOST_TARBALL) }) },
     region: env.SANDBOX_REGION || DEFAULT_REGION,
     baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null,
+    spend: globalGate(),
+    ownerAlert: (kind, text) => alertOwner(ownerAlertPort(), kind, text, Date.now()),
     ...(kind === ProviderKind.Agent37 && { archive: { url: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${ARCHIVE_PATH}`, issue: (ask) => issueTicket({ store: ticketStore(), nowMs: Date.now(), ...ask }) } })
   };
 

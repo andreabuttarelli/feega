@@ -4,6 +4,7 @@ import { GrantResult, type StoreCreditsPort } from './store-credits';
 const FOREIGN_KEY_VIOLATION = '23503';
 const STORE_REF = 'rc:';
 const WHOLE_REFUND = 1;
+const SANDBOX_REF = 'sandbox:';
 
 const TRIAL_USED = 'trial_used';
 const ALREADY_SAVED = 'already_saved';
@@ -35,6 +36,14 @@ export function storeCreditsPort(client: SupabaseClient): StoreCreditsPort {
       }
 
       return data ? GrantResult.Saved : GrantResult.AlreadySaved;
+    },
+    sandboxCredits: async (orgId, since) => {
+      const { data, error } = await client.from('credit_ledger').select('amount').eq('org_id', orgId).eq('kind', 'grant').like('stripe_invoice_id', `${STORE_REF}${SANDBOX_REF}%`).gte('created_at', since.toISOString());
+      if (error) {
+        throw new Error(`sandbox credits unreadable for ${orgId}: ${error.message}`);
+      }
+
+      return (data ?? []).reduce((sum, row) => sum + Number((row as { amount: number }).amount), 0);
     },
     revoke: async (transactionId) => {
       const { data, error } = await client.rpc('revoke_monthly_credits', { _invoice_id: `${STORE_REF}${transactionId}`, _refunded: WHOLE_REFUND, _paid: WHOLE_REFUND });
