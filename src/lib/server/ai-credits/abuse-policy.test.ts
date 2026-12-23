@@ -24,6 +24,16 @@ describe('whether Feega models are offered at all', () => {
   });
 });
 
+describe('offering the models through the gateway', () => {
+  it.each([{ AI_GATEWAY_API_KEY: 'gw-key' }, { VERCEL: '1' }, { VERCEL_OIDC_TOKEN: 'oidc' }])('is on with the switch and %o, no Anthropic key needed', (auth) => {
+    expect(aiOffered({ [SWITCH_VAR]: '1', ...auth })).toBe(true);
+  });
+
+  it('is off with those but without the switch', () => {
+    expect(aiOffered({ AI_GATEWAY_API_KEY: 'gw-key', VERCEL: '1' })).toBe(false);
+  });
+});
+
 describe('the limits', () => {
   it('give a team more room than one person, and a day more than a minute', () => {
     expect(LIMITS.orgMinute).toBeGreaterThan(LIMITS.userMinute);

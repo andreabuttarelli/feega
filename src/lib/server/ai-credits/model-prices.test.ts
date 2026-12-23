@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CREDITS_PER_USD_OF_COST, MARKUP_PERCENT, MODEL_PRICES, millicreditsFor, priceOf, type TokenUsage } from './model-prices';
+import { CREDITS_PER_USD_OF_COST, MARKUP_PERCENT, MODEL_PRICES, gatewayIdOf, millicreditsFor, priceOf, type TokenUsage } from './model-prices';
 import { MAX_OUTPUT_TOKENS } from './abuse-policy';
 import { CONFIRMED_MAX_OUTPUT_TOKENS, CONFIRMED_MODEL_IDS, MODELS_PAGE, PRICING_FETCHED_ON, PRICING_PAGE, PUBLISHED_PRICES } from './model-prices.fixture';
 
@@ -76,5 +76,17 @@ describe('what a request costs in credits', () => {
   it('costs nothing for no tokens and rounds a fraction up', () => {
     expect(millicreditsFor('claude-sonnet-5-6', NONE)).toBe(0);
     expect(millicreditsFor('claude-sonnet-5-6', { ...NONE, input: 1 })).toBe(1);
+  });
+});
+
+describe('the gateway ids of the sold models', () => {
+  it('name each sold model in the gateway catalogue form, with dots', () => {
+    expect(MODEL_PRICES.map((row) => row.gateway)).toEqual(['anthropic/claude-opus-5.6', 'anthropic/claude-sonnet-5.6', 'anthropic/claude-haiku-5.5']);
+  });
+
+  it('finds the gateway id of a dated or latest alias, and of nothing unsold', () => {
+    expect(gatewayIdOf('claude-sonnet-5-6-20261001')).toBe('anthropic/claude-sonnet-5.6');
+    expect(gatewayIdOf('claude-haiku-5-5-latest')).toBe('anthropic/claude-haiku-5.5');
+    expect(gatewayIdOf('claude-sonnet-5')).toBeUndefined();
   });
 });

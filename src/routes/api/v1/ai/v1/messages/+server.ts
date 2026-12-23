@@ -13,5 +13,5 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return caller;
   }
 
-  return forwardMessages(request, caller.orgId, proxyDeps(url, caller.userId));
+  return forwardMessages(request, caller.orgId, proxyDeps(request, url, caller.userId));
 };

@@ -13,5 +13,5 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return caller;
   }
 
-  return forwardCountTokens(request, proxyDeps(url, caller.userId));
+  return forwardCountTokens(request, proxyDeps(request, url, caller.userId));
 };

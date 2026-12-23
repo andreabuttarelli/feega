@@ -32,7 +32,7 @@ Not blockers but known: Cloud agents run on Feega credits only (section 6); the 
 | 3 | Saved-work real case | agent runs, founder watches |
 | 4 | Stripe live objects | founder |
 | 5 | RevenueCat and App Store | founder, agent reads |
-| 6 | AI provider key with its own limit, then `FEEGA_AI_ENABLED` | founder |
+| 6 | Vercel AI Gateway credits and a project budget, then `FEEGA_AI_ENABLED` | founder |
 | 7 | First-day test | founder buys, agent watches |
 | 8 | App Review | founder |
 
@@ -82,8 +82,8 @@ Crons in `vercel.json`: the reaper `/api/v1/cloud/sandbox/reap` every 5 minutes 
 | Name | Needed | Effect |
 |---|---|---|
 | `FEEGA_AI_ENABLED` | yes | `1`, `true` or `on`. Turns on credit plans, machine charging, the grace stop, the notices, Pro credits per editor, the AI route and `/api/v1/billing/credit-plan`. |
-| `FEEGA_AI_UPSTREAM_KEY` | yes | The model provider key. Without it `aiOffered` is false even with the switch on. |
-| `FEEGA_AI_UPSTREAM_URL` | no | Default `https://api.anthropic.com`. The proxy sends the key as `x-api-key` and posts to `/v1/messages`. If the provider is OpenRouter, this URL and its header scheme must be tested first; the code names no OpenRouter. |
+| `FEEGA_AI_UPSTREAM_KEY` | no | Optional. Set, the proxy talks to Anthropic directly with this key. Unset (default), it uses the Vercel AI Gateway, authenticated with the project's OIDC token read from each request, or `AI_GATEWAY_API_KEY` if set. `aiOffered` needs `FEEGA_AI_ENABLED` and either way of authenticating. |
+| `FEEGA_AI_UPSTREAM_URL` | no | Default `https://ai-gateway.vercel.sh` (gateway) or `https://api.anthropic.com` (key). Only for a fake upstream in tests. |
 | `STRIPE_SECRET_KEY` | yes | Live key. Credit plan prices are found by lookup key, so no price id variable is needed for credits. |
 | `STRIPE_PRICE_CLOUD_MONTHLY`, `STRIPE_PRICE_CLOUD_ANNUAL`, `STRIPE_PRICE_CLOUD_MONTHLY_USD`, `STRIPE_PRICE_CLOUD_ANNUAL_USD` | yes for Pro seats | Price ids printed by `scripts/stripe-setup-prices.mjs`. USD is sold only when both USD ids are set. |
 | `STRIPE_PORTAL_CONFIGURATION`, `STRIPE_RETENTION_COUPON` | optional | Billing portal and cancel offer. |
@@ -227,7 +227,7 @@ The older bar and wiring were never run in a browser (`agent37-migration.md`, "N
 | Anomaly flags | per user 16 h, 20 opens, 3 dollars a day; per team 32 h, 40 opens, 6 dollars | `anomaly.ts`, table `cloud_sandbox_flags` | flag only, nothing is stopped; visible in `/app/admin/stats/sandboxes` |
 | Machine credits | 20 credits an hour, charged by the minute from the reaper (at most 120 minutes a tick); empty balance starts a one hour grace (`CREDITS_GRACE_MS`), then a save-first stop | `machine-billing.ts`, `charge-and-stop.ts` | prepaid balance |
 | AI credits | reserve before the call at the worst case (input estimate plus `max_tokens`, at most 64,000), settle after; stale holds closed after 30 minutes | `messages-proxy.ts` | prepaid balance; per team 240 a minute and 10,000 a day, per user 90 and 4,000; only models in the price table (`isSold`); trial credits refused for AI |
-| Provider key | `FEEGA_AI_UPSTREAM_KEY` | the provider's own dashboard | founder sets a monthly limit there; the code cannot |
+| Gateway budget | Vercel dashboard, AI Gateway | founder buys credits and sets a project budget there; the code cannot |
 
 Paths that spend without a cap, each a blocker or a decision:
 
@@ -236,10 +236,10 @@ Paths that spend without a cap, each a blocker or a decision:
 3. B4: no alert. Caps stop spending but nobody is told. Needed before the first day: a notice to the owner (mail or Telegram) when a team hits a cap, when `credits_out_grace_started` happens, and when an anomaly is flagged. Until then the founder reads `/app/admin/stats/sandboxes` and Vercel logs at the times in section 7.
 4. A save that cannot finish keeps a machine on until the 6 hour backstop: bounded, about 2 dollars on a busy machine. Accepted.
 5. Hourly reconcile settles a failed settle after 30 minutes; the loss is bounded by the hold. Accepted.
-6. The provider key limit is outside the code. Not set means unbounded model spend if the key leaks or the proxy has a bug.
+6. The gateway credits and the project budget are outside the code. Empty credits make the gateway answer 402 or 429: the person reads "Feega's AI is full for today", the hold is released and the owner gets one mail a day. A budget set too high bounds nothing.
 7. Trial credits: 300 per team, once, machine only, from an Apple ID's one free trial: about 15 hours, 2 to 5 dollars of Vercel time. Accepted.
 
-Check before step 6: set the provider key limit (founder), set the caps in section 1, confirm the one-team list, and have the alert from B4 or the manual schedule.
+Check before step 6: buy gateway credits and set the project budget (founder), set the caps in section 1, confirm the one-team list, and have the alert from B4 or the manual schedule.
 
 Back: `SANDBOX_KILL=1` and redeploy, then `stop-all` only if needed (`curl` with `Authorization: Bearer $CRON_SECRET` to `/api/v1/cloud/sandbox/stop-all`, secret never echoed); unset `FEEGA_AI_ENABLED` for credits; revoke the provider key for an instant AI stop.
 
@@ -281,7 +281,7 @@ Setup (all already done in steps 2 to 6): `SPEND_DAILY_CAP_USD=5`, `SPEND_MONTHL
 | 7 | Sandbox purchase from a TestFlight build with an Apple sandbox tester, after B1 and B2 are fixed | credits as the chosen rule gives; one grant only | RevenueCat customer, `credit_ledger` |
 | 8 | With a machine open, refund the 20 EUR in Stripe | after the next hourly reconcile the grant is revoked, the balance is zero, the notice shows the stop time in local time; after one hour the machine saves and stops | credits page, logs `credits_out_grace_started`, ledger |
 
-Watch at 10 minutes, 1 hour and the end of the day: Vercel logs for `machine_charged`, `credits_warning`, `credits_out_grace_started`, `credits_out_kept_unsaved_work`, `sandbox_reconcile`, `sandbox_running_long`, `sandbox_reap_error`; `/app/admin/stats/sandboxes` for flags and snapshot bytes; the Vercel Sandbox usage page; Stripe payments; the model provider's usage page; RevenueCat customer events.
+Watch at 10 minutes, 1 hour and the end of the day: Vercel logs for `machine_charged`, `credits_warning`, `credits_out_grace_started`, `credits_out_kept_unsaved_work`, `sandbox_reconcile`, `sandbox_running_long`, `sandbox_reap_error`; `/app/admin/stats/sandboxes` for flags and snapshot bytes; the Vercel Sandbox usage page; Stripe payments; the gateway usage page; RevenueCat customer events.
 
 Stop rules, any one:
 
@@ -289,11 +289,11 @@ Stop rules, any one:
 2. A grant from a SANDBOX event arrives with real credits.
 3. A machine row is live more than 4 hours, or more than one is live for the team.
 4. Charged minutes differ from machine time by more than 10 percent.
-5. A flag in `cloud_sandbox_flags`, a cap hit, or a provider spend above 2 dollars before the day ends.
+5. A flag in `cloud_sandbox_flags`, a cap hit, or a gateway spend above 2 dollars before the day ends.
 6. Any work is lost, or a reopened machine lacks the last edit.
 7. `sandbox_reap_error` more than twice in an hour, or the reaper answering anything but 200.
 
-Stop actions in order: revoke the provider key (AI stops now); set `SANDBOX_KILL=1` and redeploy; wait one reaper tick for saves, then `stop-all`; unset `FEEGA_AI_ENABLED` and redeploy. Never roll a migration back.
+Stop actions in order: set the gateway project budget to 0 or remove the credits (AI stops now); set `SANDBOX_KILL=1` and redeploy; wait one reaper tick for saves, then `stop-all`; unset `FEEGA_AI_ENABLED` and redeploy. Never roll a migration back.
 
 ## Shortest path to App Review buying in the sandbox and using Cloud
 
@@ -309,7 +309,7 @@ Founder:
 1. Create the demo account at least 24 hours before submitting: confirmed email, a team, a connected GitHub repo with a project, GitHub App installed with write. Put its login in the App Review notes.
 2. RevenueCat: products, offering `credits`, packages, entitlement `credits`, webhook URL and the secret under `REVENUECAT_WEBHOOK_SECRET`; sandbox events on.
 3. App Store Connect: the three subscriptions in group "Feega credits" with the one-week free intro offer, attached to the build; the review note says Cloud needs the demo account and a purchase in the sandbox.
-4. Set `FEEGA_AI_ENABLED=1` with the provider key and its limit (the credit-plan route answers 404 until then, and the phone says "not open"), and add the demo team to `SANDBOX_ORG_IDS`, then redeploy and run section 7 rows 6 and 7.
+4. Set `FEEGA_AI_ENABLED=1` with the gateway credits and budget in place (the credit-plan route answers 404 until then, and the phone says "not open"), and add the demo team to `SANDBOX_ORG_IDS`, then redeploy and run section 7 rows 6 and 7.
 
 Nothing else is on the path: Stripe live objects are for web buyers and do not block the phone.
 
@@ -318,7 +318,7 @@ Nothing else is on the path: Stripe live objects are for web buyers and do not b
 1. Vercel, project settings, Environment Variables, Production: set `SPEND_DAILY_CAP_USD=5`, `SPEND_MONTHLY_CAP_USD=20`, `OWNER_ALERT_EMAIL`, `CREDITS_SANDBOX_ORG_IDS` (demo and test team ids).
 2. Same page: set `SANDBOX_ORG_IDS` to the test team, `SANDBOX_DAILY_CAP_USD=1`, `SANDBOX_MONTHLY_CAP_USD=3`, `SANDBOX_SAVE_OUT=1`.
 3. Terminal: `SANDBOX_HOST_PACKAGE=feega@<current> npm run sandbox:base`, copy the printed id into `SANDBOX_BASE_SNAPSHOT_ID` on Vercel.
-4. Model provider dashboard: create a key with a 5 dollar limit, put it in `FEEGA_AI_UPSTREAM_KEY` on Vercel.
+4. Vercel dashboard, AI Gateway, Credits: buy credits; Project, AI Gateway, Budget: set 5 dollars. No key to copy.
 5. Stripe, Product catalog, live mode: run the credits setup script from section 2 and check the lookup keys exist.
 6. RevenueCat dashboard, Webhooks: point to `/api/v1/billing/revenuecat` with the shared secret; Products and Offerings: the three credit plans.
 7. App Store Connect, the app, In-App Purchases: add the three credit plans, status Ready to Submit.
@@ -326,3 +326,13 @@ Nothing else is on the path: Stripe live objects are for web buyers and do not b
 9. Vercel, Environment Variables: set `FEEGA_AI_ENABLED=1` last, redeploy.
 10. Run the first-day test (section 7) with the agent watching; stop rules decide.
 11. App Store Connect, the build, App Review: submit with the demo account (24 h old) once the test is clean.
+
+## The model upstream: Vercel AI Gateway
+
+Default when `FEEGA_AI_UPSTREAM_KEY` is unset (`upstream.ts`, one table per kind). The proxy sends `POST https://ai-gateway.vercel.sh/v1/messages` with `Authorization: Bearer <OIDC token of the request>` (header `x-vercel-oidc-token`, env `VERCEL_OIDC_TOKEN` locally); nothing is stored or logged. Each body is rewritten: model to the gateway id, and `providerOptions.gateway` forced to `only: [anthropic]` (no other provider, no model fallback), `zeroDataRetention: true`, `disallowPromptTraining: true`; any `providerOptions`, `models` or BYOK the caller sent is dropped. Beta headers pass through.
+
+Catalogue read on 2026-12-23 (`/v1/models`, no auth) against `model-prices.ts`, per million tokens: Opus `anthropic/claude-opus-5.6` 4 in, 20 out, 0.2 cache read, 5 cache write; Sonnet `anthropic/claude-sonnet-5.6` 2, 10, 0.1, 2.5; Haiku `anthropic/claude-haiku-5.5` 0.1, 0.5, 0.01, 0.125, and 0.5, 2.5, 0.05, 0.625 above 100,000 prompt tokens. All equal ours: no list price differs, the 15 percent holds. Differences that are not prices: the gateway lists one cache write price (the 5 minute one), ours also has a 1 hour price (8 and 4) the gateway does not list, and how it bills a 1 hour write is not documented: check the first day usage page. Regional inference costs 10 percent more at the gateway; we do not ask for a region. Fast and batch variants are not sold.
+
+Risk to check on the first chat: the zero data retention filter with only Anthropic as provider fails the request if the gateway does not count Anthropic as ZDR for this account. Then the chat shows the gateway error; drop `zeroDataRetention` in `upstream.ts` or enable ZDR on the Vercel team, and say which.
+
+Proof: `machine-claude.test.ts` (opt in: `FEEGA_REAL_CLAUDE=<path of the claude binary in the adapter install>`) runs the real Claude Code against a fake gateway through our proxy: the file is edited, every request carries the Bearer token, a gateway model id and the pinned provider, credits are reserved and settled. No real gateway call was made; streaming usage with cache fields from the real gateway is read as Anthropic's format and is first seen in the first-day test.

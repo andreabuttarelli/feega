@@ -2,11 +2,13 @@ import { CHARS_PER_INPUT_TOKEN, LIMITS, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS } fr
 import { Reserve, type Ledger } from './ledger';
 import { creditsOfMillicredits, isSold, millicreditsFor, type TokenUsage } from './model-prices';
 import { metered, type Metered } from './usage-meter';
+import { Scope, UPSTREAMS, rewritten, type Upstream } from './upstream';
 
 export type ProxyDeps = {
   ledger: Omit<Ledger, 'balance' | 'closeStale' | 'grantCheckout'>;
   send: typeof fetch;
-  upstream: { url: string; key: string };
+  upstream: Upstream;
+  alert: (why: string) => Promise<void>;
   newId: () => string;
   buyUrl: string;
   user: string | null;
@@ -39,7 +41,7 @@ type Body = { model?: string; max_tokens?: number };
 const failure = (status: number, type: Failure, message: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}): Response =>
   Response.json({ type: 'error', error: { type, message, ...extra } }, { status, headers });
 
-const headersFor = (request: Request, key: string): Headers => {
+const headersFor = (request: Request, upstream: Upstream): Headers => {
   const headers = new Headers();
   FORWARDED.forEach((name) => {
     const value = request.headers.get(name);
@@ -50,7 +52,7 @@ const headersFor = (request: Request, key: string): Headers => {
   if (!headers.has('anthropic-version')) {
     headers.set('anthropic-version', DEFAULT_API_VERSION);
   }
-  headers.set('x-api-key', key);
+  Object.entries(UPSTREAMS[upstream.kind].headers(upstream.key)).forEach(([name, value]) => headers.set(name, value));
 
   return headers;
 };
@@ -64,6 +66,8 @@ const bodyOf = (raw: string): Body | null => {
 };
 
 const CLOUD_FULL = 'Cloud is full for today.';
+
+const AI_FULL = "Feega's AI is full for today.";
 
 const unavailable = (message = 'Feega models are not available right now.') => failure(HTTP_UNAVAILABLE, Failure.Unavailable, message);
 
@@ -117,7 +121,7 @@ export async function forwardMessages(request: Request, orgId: string, deps: Pro
   }
 
   const marked = deps.ledger.markForwarded(requestId).catch((error) => console.error('[ai-credits] mark forwarded failed', requestId, error));
-  const reply = await send(deps, `${deps.upstream.url}${MESSAGES_PATH}`, request, raw).catch(() => null);
+  const reply = await send(deps, MESSAGES_PATH, request, raw, Scope.Messages).catch(() => null);
   await marked;
   if (!reply) {
     await release(deps, requestId);
@@ -127,7 +131,7 @@ export async function forwardMessages(request: Request, orgId: string, deps: Pro
   if (!reply.ok) {
     await release(deps, requestId);
 
-    return reply;
+    return UPSTREAMS[deps.upstream.kind].outOfFunds.has(reply.status) ? await outOfFunds(deps, reply.status) : reply;
   }
 
   const price = (seen: Metered) => millicreditsFor(seen.model, seen.usage) ?? millicreditsFor(body.model!, seen.usage) ?? 0;
@@ -162,12 +166,19 @@ export async function forwardCountTokens(request: Request, deps: ProxyDeps): Pro
     return unavailable();
   }
 
-  const reply = await send(deps, `${deps.upstream.url}${COUNT_PATH}`, request, raw).catch(() => null);
+  const reply = await send(deps, COUNT_PATH, request, raw, Scope.Count).catch(() => null);
 
   return reply ?? failure(HTTP_BAD_GATEWAY, Failure.Unavailable, 'Could not reach the model provider.');
 }
 
-const send = (deps: ProxyDeps, url: string, request: Request, raw: string): Promise<Response> => deps.send(url, { method: 'POST', headers: headersFor(request, deps.upstream.key), body: raw });
+const send = (deps: ProxyDeps, path: string, request: Request, raw: string, scope: Scope): Promise<Response> =>
+  deps.send(`${deps.upstream.url}${path}`, { method: 'POST', headers: headersFor(request, deps.upstream), body: rewritten(deps.upstream.kind, raw, scope) });
+
+async function outOfFunds(deps: ProxyDeps, status: number): Promise<Response> {
+  await deps.alert(`The AI gateway answered ${status}.`).catch((error) => console.error('[ai-credits] owner alert failed', error));
+
+  return unavailable(AI_FULL);
+}
 
 async function release(deps: ProxyDeps, requestId: string): Promise<void> {
   try {

@@ -1,23 +1,28 @@
 import { env } from '$env/dynamic/private';
 import { appOrigin } from '$lib/server/app-url';
 import { BILLING_PATH } from '$lib/billing-path';
-import { KEY_VAR, aiOffered } from './abuse-policy';
+import { aiOffered } from './abuse-policy';
+import { alertOwner, AlertKind } from '$lib/server/spend/owner-alert';
+import { ownerAlertPort } from '$lib/server/spend/global-gate-db';
+import { upstreamOf } from './upstream';
 import { Standing } from '$lib/server/spend/global-cap';
 import { globalGate } from '$lib/server/spend/global-gate-db';
 import { creditLedger } from './ledger-db';
 import type { ProxyDeps } from './messages-proxy';
 
-const DEFAULT_UPSTREAM = 'https://api.anthropic.com';
+const OIDC_HEADER = 'x-vercel-oidc-token';
+const OIDC_ENV = 'VERCEL_OIDC_TOKEN';
 const HTTP_NOT_FOUND = 404;
 
 export const offered = (): boolean => aiOffered(env);
 
 export const notOffered = (): Response => Response.json({ type: 'error', error: { type: 'not_found_error', message: 'Feega models are not available.' } }, { status: HTTP_NOT_FOUND });
 
-export const proxyDeps = (url: URL, user: string | null): ProxyDeps => ({
+export const proxyDeps = (request: Request, url: URL, user: string | null): ProxyDeps => ({
   ledger: creditLedger(),
   send: fetch,
-  upstream: { url: env.FEEGA_AI_UPSTREAM_URL || DEFAULT_UPSTREAM, key: env[KEY_VAR] ?? '' },
+  upstream: upstreamOf(env, request.headers.get(OIDC_HEADER) || env[OIDC_ENV] || null),
+  alert: (why) => alertOwner(ownerAlertPort(), AlertKind.AiUpstreamOut, why, Date.now()),
   newId: () => crypto.randomUUID(),
   buyUrl: `${appOrigin(url)}${BILLING_PATH}`,
   user,

@@ -18,4 +18,6 @@ const ON_VALUES = ['1', 'true', 'on'];
 
 type Env = Record<string, string | undefined>;
 
-export const aiOffered = (env: Env): boolean => ON_VALUES.includes((env[SWITCH_VAR] ?? '').toLowerCase()) && Boolean(env[KEY_VAR]);
+const GATEWAY_AUTH_VARS = [KEY_VAR, 'AI_GATEWAY_API_KEY', 'VERCEL_OIDC_TOKEN', 'VERCEL'];
+
+export const aiOffered = (env: Env): boolean => ON_VALUES.includes((env[SWITCH_VAR] ?? '').toLowerCase()) && GATEWAY_AUTH_VARS.some((name) => Boolean(env[name]));
