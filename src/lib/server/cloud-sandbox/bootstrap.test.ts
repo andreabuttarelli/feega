@@ -1,14 +1,17 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer as createHttp } from 'node:http';
 import { createServer, type Server } from 'node:net';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { ADAPTER_DIR, BROWSERS_DIR, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
+import { ADAPTER_DIR, BROWSERS_DIR, appHintOf, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, stageProbe, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
+const runAsync = async (script: string, dir: string): Promise<string> => (await promisify(execFile)('bash', ['-c', inTmp(script, dir)])).stdout;
 
 describe('readiness', () => {
   it('means the host is live on the relay: the bootstrap waits for the share-live line, not for the editor port', () => {
@@ -26,50 +29,84 @@ describe('readiness', () => {
 
   describe('the wake probe against a real host log', () => {
     const DEAD_PID = '2147483646';
-    const probeOn = (log: string, pid: string | number = process.pid) => {
+    const probeOn = async (log: string, pid: string | number = process.pid) => {
       const dir = mkdtempSync(join(tmpdir(), 'wake-'));
       writeFileSync(join(dir, 'feega.log'), log);
       writeFileSync(join(dir, 'feega.pid'), `${pid}\n`);
 
-      return execFileSync('bash', ['-c', inTmp(wakeProbe(), dir)]).toString().trim();
+      return (await runAsync(wakeProbe(), dir)).trim();
     };
 
-    let listener: Server;
+    let listener: ReturnType<typeof createHttp>;
     let appUp = '';
 
     beforeAll(async () => {
-      listener = createServer();
+      listener = createHttp((_, res) => res.end('ok'));
       await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve));
       appUp = `feega: started the dev server (npm run dev); app on http://127.0.0.1:${(listener.address() as { port: number }).port}/\n`;
     });
 
     afterAll(() => listener.close());
 
-    it('says ready once the share is live and the app answers', () => {
-      expect(probeOn(`${appUp}feega: editor ready\nfeega: share live\n`)).toBe('ready');
+    it('says ready once the share is live and the app answers', async () => {
+      expect(await probeOn(`${appUp}feega: editor ready\nfeega: share live\n`)).toBe('ready');
     });
 
-    it('says ready-no-app when the share is live and the host started no app, never ready', () => {
-      expect(probeOn('feega: this repository holds 9 apps: choose one\nfeega: editor ready\nfeega: share live\n')).toBe('ready-no-app');
+    it('says ready-no-app when the share is live and the host started no app, never ready', async () => {
+      expect(await probeOn('feega: this repository holds 9 apps: choose one\nfeega: editor ready\nfeega: share live\n')).toBe('ready-no-app');
     });
 
-    it('says ready-no-app when the app was started but nothing listens on its port', () => {
-      expect(probeOn('feega: started the dev server (npm run dev); app on http://127.0.0.1:1/\nfeega: share live\n')).toBe('ready-no-app');
+    it('says ready-no-app when the app was started but nothing listens on its port', async () => {
+      expect(await probeOn('feega: started the dev server (npm run dev); app on http://127.0.0.1:1/\nfeega: share live\n')).toBe('ready-no-app');
     });
 
-    it('says starting while the log still holds the share line of a host that died with the last session', () => {
-      expect(probeOn(`${appUp}feega: editor ready\nfeega: share live\n`, DEAD_PID)).toBe('starting');
+    it('says starting while the log still holds the share line of a host that died with the last session', async () => {
+      expect(await probeOn(`${appUp}feega: editor ready\nfeega: share live\n`, DEAD_PID)).toBe('starting');
     });
 
-    it('says starting while neither line is there', () => {
-      expect(probeOn('feega: starting its dev server\n')).toBe('starting');
+    it('says starting while neither line is there', async () => {
+      expect(await probeOn('feega: starting its dev server\n')).toBe('starting');
     });
 
-    it('reports the share failure as a failed stage with the line', () => {
-      const out = probeOn('feega: editor ready\nfeega: share failed: the relay refused the connection (410)\n');
+    it('reports the share failure as a failed stage with the line', async () => {
+      const out = await probeOn('feega: editor ready\nfeega: share failed: the relay refused the connection (410)\n');
 
       expect(failureOf(out)).toEqual({ stage: 'share', reason: 'feega: share failed: the relay refused the connection (410)' });
     });
+  });
+});
+
+describe('the stage probe against a real stage file', () => {
+  let app: ReturnType<typeof createHttp>;
+  let log = '';
+
+  beforeAll(async () => {
+    app = createHttp((_, res) => res.end('ok'));
+    await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
+    log = `feega: started the dev server (npm run dev); app on http://127.0.0.1:${(app.address() as { port: number }).port}/\nfeega: share live\n`;
+  });
+
+  afterAll(() => app.close());
+
+  const stageWith = async (stage: string, hostLog: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'stage-'));
+    writeFileSync(join(dir, 'feega.log'), hostLog);
+    writeFileSync(join(dir, '.feega-stage'), `${stage}\n`);
+
+    return (await runAsync(stageProbe(), dir)).trim();
+  };
+
+  it('follows the app after the file said ready-no-app, because the file is written once (production, 23 December 2026)', async () => {
+    expect(await stageWith('ready-no-app', log)).toBe('ready');
+  });
+
+  it('keeps what the file says while the machine is still installing or failed', async () => {
+    expect(await stageWith('installing', log)).toBe('installing');
+    expect(await stageWith('failed:install:no space', log)).toBe('failed:install:no space');
+  });
+
+  it('says ready-no-app again when the app stops answering', async () => {
+    expect(await stageWith('ready', 'feega: started the dev server (npm run dev); app on http://127.0.0.1:1/\nfeega: share live\n')).toBe('ready-no-app');
   });
 });
 
@@ -329,10 +366,11 @@ describe('the app probe', () => {
   });
 
   it('reads up, and down with the reason the host gave', () => {
-    expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [], env: [], named: [], output: '' });
-    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [], env: [], named: [], output: '' });
-    expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [], env: [], named: [], output: '' });
-    expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '' });
+    expect(appOf('up\nanswer:200\n')).toMatchObject({ answer: 200 });
+    expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [], env: [], named: [], output: '', answer: null });
+    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [], env: [], named: [], output: '', answer: null });
+    expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [], env: [], named: [], output: '', answer: null });
+    expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '', answer: null });
     expect(appOf('')).toBeNull();
     expect(appOf('weird')).toBeNull();
   });
@@ -546,7 +584,7 @@ describe('the app probe against a real host log', () => {
   it('says the apps to choose from, and does not take that line for the reason', () => {
     const out = probeOn('feega: this repository holds 2 apps: choose one\nfeega: apps: apps/web:next,apps/docs:astro\nfeega: share live\n');
 
-    expect(appOf(out)).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '' });
+    expect(appOf(out)).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '', answer: null });
   });
 
   it('lists the variables left empty, for the page to say', () => {
@@ -555,44 +593,62 @@ describe('the app probe against a real host log', () => {
     writeFileSync(join(dir, '.feega-env'), 'AUTH_SECRET\nSTRIPE_KEY\n');
     const out = execFileSync('bash', ['-c', inTmp(appProbe(), dir)]).toString();
 
-    expect(appOf(out)).toMatchObject({ state: 'down', env: ['AUTH_SECRET', 'STRIPE_KEY'], named: [], output: '' });
+    expect(appOf(out)).toMatchObject({ state: 'down', env: ['AUTH_SECRET', 'STRIPE_KEY'], named: [], output: '', answer: null });
   });
 
   describe('with the app answering', () => {
-    let app: Server;
+    let app: ReturnType<typeof createHttp>;
+    let broken: ReturnType<typeof createHttp>;
     let log = '';
+    let brokenLog = '';
+
+    const logOf = (server: ReturnType<typeof createHttp>) => `feega: started the dev server (npm run dev); app on http://127.0.0.1:${(server.address() as { port: number }).port}/\nfeega: share live\n`;
 
     beforeAll(async () => {
-      app = createServer();
+      app = createHttp((_, res) => res.end('ok'));
+      broken = createHttp((_, res) => {
+        res.statusCode = 500;
+        res.end('Error: RESEND_API_KEY is required');
+      });
       await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
-      log = `feega: started the dev server (npm run dev); app on http://127.0.0.1:${(app.address() as { port: number }).port}/\nfeega: share live\n`;
+      await new Promise<void>((resolve) => broken.listen(0, '127.0.0.1', resolve));
+      log = logOf(app);
+      brokenLog = logOf(broken);
     });
 
-    afterAll(() => app.close());
+    afterAll(() => {
+      app.close();
+      broken.close();
+    });
 
-    const upWith = (names: string, extra = '') => {
+    const upWith = async (names: string, extra = '', base = log) => {
       const dir = mkdtempSync(join(tmpdir(), 'app-'));
-      writeFileSync(join(dir, 'feega.log'), log + extra);
+      writeFileSync(join(dir, 'feega.log'), base + extra);
       writeFileSync(join(dir, '.feega-env'), names);
 
-      return appOf(execFileSync('bash', ['-c', inTmp(appProbe(), dir)]).toString());
+      return appOf(await runAsync(appProbe(), dir));
     };
 
-    it('still lists the variables left empty, the site is up and broken', () => {
-      expect(upWith('AUTH_SECRET\nSTRIPE_KEY\n')).toEqual({ state: 'up', reason: null, apps: [], env: ['AUTH_SECRET', 'STRIPE_KEY'], named: [], output: '' });
+    it('still lists the variables left empty, the site is up and broken', async () => {
+      expect(await upWith('AUTH_SECRET\nSTRIPE_KEY\n')).toEqual({ state: 'up', reason: null, apps: [], env: ['AUTH_SECRET', 'STRIPE_KEY'], named: [], output: '', answer: 200 });
     });
 
-    it('lists first the variables the app names in its own output', () => {
-      expect(upWith('AUTH_SECRET\nPUBLIC_SUPABASE_ANON_KEY\nSTRIPE_KEY\n', 'feega: app: PUBLIC_SUPABASE_ANON_KEY non configurata\n')?.env).toEqual(['PUBLIC_SUPABASE_ANON_KEY', 'AUTH_SECRET', 'STRIPE_KEY']);
+    it('lists first the variables the app names in its own output', async () => {
+      expect((await upWith('AUTH_SECRET\nPUBLIC_SUPABASE_ANON_KEY\nSTRIPE_KEY\n', 'feega: app: PUBLIC_SUPABASE_ANON_KEY non configurata\n'))?.env).toEqual(['PUBLIC_SUPABASE_ANON_KEY', 'AUTH_SECRET', 'STRIPE_KEY']);
     });
 
-    it('reports nothing when no variable was left empty', () => {
-      expect(upWith('')).toEqual({ state: 'up', reason: null, apps: [], env: [], named: [], output: '' });
+    it('says what the app answers, so empty keys that stop nothing are told from a site that is broken', async () => {
+      expect((await upWith('RESEND_API_KEY\n', 'feega: app: RESEND_API_KEY is not set\n'))?.answer).toBe(200);
+      expect((await upWith('RESEND_API_KEY\n', '', brokenLog))?.answer).toBe(500);
+    });
+
+    it('reports nothing when no variable was left empty', async () => {
+      expect(await upWith('')).toEqual({ state: 'up', reason: null, apps: [], env: [], named: [], output: '', answer: 200 });
     });
   });
 
   it('says starting while the host has not shared yet, as after a restart on another app', () => {
-    expect(appOf(probeOn('feega: editing /vercel/app\nfeega: starting its dev server\n'))).toEqual({ state: 'starting', reason: null, apps: [], env: [], named: [], output: '' });
+    expect(appOf(probeOn('feega: editing /vercel/app\nfeega: starting its dev server\n'))).toEqual({ state: 'starting', reason: null, apps: [], env: [], named: [], output: '', answer: null });
   });
 });
 
