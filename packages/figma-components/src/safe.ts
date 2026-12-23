@@ -6,7 +6,7 @@ const CSS_PROPERTIES = new Set([
   'display', 'flex-direction', 'flex-wrap', 'flex', 'gap', 'grid-template-columns', 'max-width', 'margin', 'object-fit', 'list-style', 'text-decoration', 'row-gap', 'column-gap', 'justify-content', 'align-items', 'align-self',
   'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'width', 'height', 'min-width', 'min-height',
   'background-color', 'background-image', 'background-size', 'background-position', 'color', 'border', 'border-color', 'border-radius', 'box-shadow', 'opacity', 'position', 'left', 'top',
-  'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'box-sizing', 'cursor', 'overflow'
+  'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'box-sizing', 'cursor', 'overflow', 'transform', 'transform-origin'
 ]);
 
 const CSS_VALUE_CHARS = /^[#A-Za-z0-9.,%()\s\-"/]+$/;
@@ -62,8 +62,19 @@ export function cssValue(value: string): string | null {
   return trimmed;
 }
 
+const FALLBACKS: [RegExp, string][] = [
+  [/mono|code|courier|consolas/i, 'ui-monospace, monospace'],
+  [/(^|\s)serif|times|georgia|garamond|playfair|merriweather|lora|baskerville/i, 'serif'],
+  [/^(sf pro|sf ui|san francisco|\.sf|helvetica neue|segoe)/i, 'system-ui, sans-serif']
+];
+const SANS = 'sans-serif';
+
+const fallbackOf = (name: string): string => FALLBACKS.find(([pattern]) => pattern.test(name))?.[1] ?? SANS;
+
 export function fontFamily(name: string): string | null {
-  return FONT_FAMILY.test(name.trim()) ? `"${name.trim()}", sans-serif` : null;
+  const clean = name.trim();
+
+  return FONT_FAMILY.test(clean) ? `"${clean}", ${fallbackOf(clean)}` : null;
 }
 
 export function tokenName(name: string): string | null {

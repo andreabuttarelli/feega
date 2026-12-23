@@ -1,3 +1,5 @@
+import { readImportNodes } from './figma-read';
+import { stylesOf } from './figma-styles';
 import { tokensOfStyles, tokensOfVariables, type FigmaToken } from './figma-tokens';
 import { FigmaPortError, type FigmaPort } from './port';
 
@@ -24,7 +26,8 @@ function merged(styles: FigmaToken[], variables: FigmaToken[]): FigmaToken[] {
 }
 
 export async function importTokens(port: FigmaPort, orgId: string, fileKey: string): Promise<ImportedTokens> {
-  const styles = tokensOfStyles(await port.extractStyles(orgId, fileKey));
+  const read = await readImportNodes(port, orgId, fileKey);
+  const styles = tokensOfStyles(stylesOf(read.outline, { nodes: read.nodes }));
 
   try {
     const variables = tokensOfVariables(await port.localVariables(orgId, fileKey));

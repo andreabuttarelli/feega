@@ -44,7 +44,7 @@ export function kindOf(name: string, value: string): Kind {
 const HINTS: [RegExp, string][] = [
   [/SUPABASE_URL$/, 'The address of your Supabase project. In Supabase, open Project Settings, then API, and copy the Project URL.'],
   [/SUPABASE_ANON_KEY$|SUPABASE_PUBLISHABLE_KEY$/, 'The public key of your Supabase project. In Supabase, open Project Settings, then API, and copy the anon public key.'],
-  [/SUPABASE_SERVICE_ROLE_KEY$/, 'The private admin key of your Supabase project. In Supabase, open Project Settings, then API, and copy the service role key. Anyone holding it can read and change all your data.'],
+  [/SUPABASE_SERVICE_ROLE_KEY$/, 'The private admin key of your Supabase project. In Supabase, open Project Settings, then API, and copy the service role key. Anyone holding it can read and change all your data. You can leave this empty unless the site needs admin access.'],
   [/STRIPE_SECRET_KEY$/, 'Your Stripe private key. In Stripe, open Developers, then API keys. Use the test key while you build.'],
   [/STRIPE_PUBLISHABLE_KEY$|STRIPE_PUBLIC_KEY$/, 'Your Stripe public key. In Stripe, open Developers, then API keys.'],
   [/STRIPE_WEBHOOK_SECRET$/, 'The signing secret of your Stripe webhook. In Stripe, open Developers, then Webhooks.'],

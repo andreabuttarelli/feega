@@ -1,4 +1,4 @@
-import { classValue, dataAttrs, stylesOf, type Styles } from './emit-shared';
+import { classValue, dataAttrs, shapeLines, stylesOf, type Styles } from './emit-shared';
 import { scopedCss, Styling } from './emit-style';
 import { planOf, type Plan, type PlanNode } from './plan';
 import type { ProjectToken } from './tokens';
@@ -20,9 +20,9 @@ export const escaped = (text: string) => text.replace(/[&<>"']/g, (char) => ESCA
 const classAttr = (name: string | undefined) => (name ? ` class="${escaped(name)}"` : '');
 
 export function vectorHtml(node: VectorNode, name: string | undefined): string {
-  const paths = node.paths.map(({ d, evenOdd }) => `<path d="${d}" fill="${node.fill}"${evenOdd ? ' fill-rule="evenodd"' : ''}></path>`).join('');
+  const paths = shapeLines(node, { classAttr: 'class', evenOdd: 'fill-rule', clipPath: 'clip-path' }).join('').replaceAll(' />', '></path>');
 
-  return `<svg${classAttr(name)} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" aria-hidden="true">${paths}</svg>`;
+  return `<svg${classAttr(name)} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" overflow="visible" aria-hidden="true">${paths}</svg>`;
 }
 
 export function rendererOf(components: DesignComponent[], tokens: ProjectToken[]) {

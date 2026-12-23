@@ -125,7 +125,7 @@ function home(lookup: Lookup, phone: boolean): FigmaNode {
     words('ftt', 'Everything in one place', { size: phone ? 28 : 36, weight: 700 }),
     grid('ftg', 'Cards', { w: 'fill', gap: 24, cols: phone ? 1 : 3 }, ...[1, 2, 3].map((at) => instance(lookup, `ftg${at}`, 'Card', {}, { layoutSizingHorizontal: 'FILL' }))));
 
-  return col('home', phone ? 'Home / Phone' : 'Home / Desktop', { w: phone ? 390 : 1440, h: 'hug', fill: WHITE }, header('hd', lookup, phone), hero, features, footer('fo', phone));
+  return col(phone ? 'homephone' : 'home', phone ? 'Home / Phone' : 'Home / Desktop', { w: phone ? 390 : 1440, h: 'hug', fill: WHITE }, header('hd', lookup, phone), hero, features, footer('fo', phone));
 }
 
 function pricing(lookup: Lookup): FigmaNode {

@@ -18,9 +18,9 @@
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
+  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
 
-  let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource }: Props = $props();
 
   const POLL_MS = 3000;
   const SWATCHES_SHOWN = 12;
@@ -51,9 +51,9 @@
   const madeScreens = $derived([...(view?.applied?.pages ?? []).map((one) => ({ name: one.name, previews: one.previews, where: one.route })), ...(view?.applied?.boards ?? []).map((one) => ({ name: one.name, previews: one.previews, where: 'board' }))]);
   const screensKept = $derived(screens.filter((row) => row.mode !== ScreenMode.Skip).length);
   const empty = $derived(!rows.length && !shownParts.length && !screens.length);
-  const swatches = $derived(rows.filter((row) => row.kind === Kind.Color && row.figma).slice(0, SWATCHES_SHOWN).map((row) => row.figma!));
+  const swatches = $derived([...new Set(rows.filter((row) => row.kind === Kind.Color && row.figma).map((row) => row.figma!))].slice(0, SWATCHES_SHOWN));
   const typeface = $derived(rows.find((row) => row.kind === Kind.Font)?.figma);
-  const radii = $derived(rows.filter((row) => row.kind === Kind.Radius).map((row) => row.figma));
+  const radii = $derived([...new Set(rows.filter((row) => row.kind === Kind.Radius).map((row) => row.figma))]);
   const readKey = $derived(view?.stamp ?? rows);
 
   $effect(() => {
@@ -96,6 +96,53 @@
     ondiff(file);
   }
 
+  const FIGMA_COPY_MARK = '(figma)';
+  const takesPaste = $derived(source === ImportSource.Figma && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied && !loading);
+
+  function paste(event: ClipboardEvent) {
+    const html = event.clipboardData?.getData('text/html') ?? '';
+    if (!takesPaste || !html.includes(FIGMA_COPY_MARK)) {
+      return;
+    }
+    event.preventDefault();
+    loading = true;
+    onpaste(html);
+  }
+
+  const FIG_FILE = /\.fig$/i;
+  const CHUNK = 0x8000;
+
+  const base64Of = (bytes: Uint8Array) => btoa(Array.from({ length: Math.ceil(bytes.length / CHUNK) }, (_, at) => String.fromCharCode(...bytes.subarray(at * CHUNK, (at + 1) * CHUNK))).join(''));
+
+  const bytesOf = (blob: Blob) =>
+    new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blob);
+    });
+
+  const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i;
+  const takesDrop = $derived(source === ImportSource.Figma && view?.step !== FigmaStep.Applied && !loading);
+
+  async function drop(event: DragEvent) {
+    event.preventDefault();
+    const files = [...(event.dataTransfer?.files ?? [])];
+    const figFile = files.find((one) => FIG_FILE.test(one.name));
+    if (!takesDrop) {
+      return;
+    }
+    if (figFile && takesPaste) {
+      loading = true;
+      onfile(base64Of(new Uint8Array(await bytesOf(figFile))));
+      return;
+    }
+    const pictures = files.filter((one) => PICTURE_FILE.test(one.name));
+    if (pictures.length) {
+      onpictures(await Promise.all(pictures.map(async (one) => ({ name: one.name, base64: base64Of(new Uint8Array(await bytesOf(one))) }))));
+    }
+  }
+
   const isColour = (row: DiffRow) => row.kind === Kind.Color;
 </script>
 
@@ -113,7 +160,7 @@
   </label>
 {/snippet}
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} onpaste={paste} ondragover={(event) => event.preventDefault()} ondrop={drop} />
 
 <div class="view" role="dialog" aria-modal="true" aria-label="Import from Figma" data-testid="figma-import">
   <div class="panel" class:wide={!!parts} data-step={view?.step ?? 'loading'}>
@@ -230,6 +277,10 @@
         {#each view.applied.skipped as miss (miss.name + (miss.mode ?? ''))}<p class="note">{miss.name}: {miss.reason}</p>{/each}
       {/if}
 
+      {#if takesPaste}
+        <p class="paste" data-testid="figma-paste">Or paste screens copied in Figma, or drop a .fig file or its pictures here.</p>
+      {/if}
+
       {#if view?.error}<p class="error" data-testid="figma-error">{view.error}</p>{/if}
     </div>
 
@@ -307,6 +358,13 @@
   }
 
   .choice,
+  .paste {
+    align-self: center;
+    margin: var(--ui-space-4) 0 0;
+    color: var(--ui-muted, #8a8a8a);
+    font-size: var(--ui-text-sm, 13px);
+  }
+
   .hero {
     align-self: center;
     width: min(560px, 100%);

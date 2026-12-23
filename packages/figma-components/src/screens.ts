@@ -19,6 +19,7 @@ const DEVICE_WORDS = /\b(desktop|laptop|web|tablet|ipad|phone|mobile|iphone|andr
 const EMPTY_BRACKETS = /[([]\s*[)\]]/g;
 const EDGE_SEPARATORS = /^[\s/|\-–—·_:]+|[\s/|\-–—·_:]+$/g;
 const INNER_SPACES = /\s{2,}/g;
+const NAMING_WORD = /[A-Za-z]{4,}/;
 const CONTAINERS = new Set(['CANVAS', 'SECTION']);
 
 export const widthClassOf = (width: number): WidthClass => WIDTH_CLASSES.find(([min]) => width >= min)![1];
@@ -26,7 +27,7 @@ export const widthClassOf = (width: number): WidthClass => WIDTH_CLASSES.find(([
 export function screenName(name: string): string {
   const stripped = name.replace(DEVICE_WORDS, ' ').replace(EMPTY_BRACKETS, ' ').replace(INNER_SPACES, ' ').replace(EDGE_SEPARATORS, '');
 
-  return stripped || name.trim();
+  return NAMING_WORD.test(stripped) ? stripped : name.trim();
 }
 
 function topFrames(node: FigmaNode): FigmaNode[] {

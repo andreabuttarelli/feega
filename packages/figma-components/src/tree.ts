@@ -27,7 +27,7 @@ export type BoxNode = Shared & ImageBy & { kind: NodeKind.Box; decls: Decl[]; ch
 
 export type TextNode = Shared & { kind: NodeKind.Text; decls: Decl[]; text: string; textBy?: string };
 
-export type VectorPath = { d: string; evenOdd: boolean };
+export type VectorPath = { d: string; evenOdd: boolean; fill?: string; stroke?: { colour: string; width: number; round: boolean }; transform?: string; opacity?: number; clip?: { d: string; transform?: string }[] };
 
 export type VectorNode = Shared & { kind: NodeKind.Vector; decls: Decl[]; width: number; height: number; fill: string; paths: VectorPath[] };
 

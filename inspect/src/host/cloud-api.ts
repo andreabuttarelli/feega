@@ -42,7 +42,8 @@ export class CloudError extends Error {
   constructor(
     readonly failure: CloudFailure,
     message: string,
-    readonly status?: number
+    readonly status?: number,
+    readonly retryAfter?: number
   ) {
     super(message);
   }
@@ -113,7 +114,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       headers: { authorization: `Bearer ${bearer}`, ...(body !== undefined && { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body)
     });
-    const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
+    const payload = (await response.json().catch(() => ({}))) as { error?: string; message?: string; retryAfter?: number };
     if (payload.error === SEATS_EXHAUSTED) {
       throw new CloudError(CloudFailure.SeatsExhausted, 'No editor seats left', response.status);
     }
@@ -130,7 +131,7 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
       throw new CloudError(CloudFailure.NotSignedIn, 'not signed in to Feega', response.status);
     }
     if (!response.ok) {
-      throw new CloudError(CloudFailure.Http, payload.message ?? payload.error ?? `request failed (${response.status})`, response.status);
+      throw new CloudError(CloudFailure.Http, payload.message ?? payload.error ?? `request failed (${response.status})`, response.status, payload.retryAfter);
     }
     return payload as T;
   }

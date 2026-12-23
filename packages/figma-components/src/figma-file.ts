@@ -5,6 +5,7 @@ export type FigmaAlias = { type: string; id: string };
 export type FigmaPaint = {
   type: string;
   visible?: boolean;
+  isMask?: boolean;
   color?: FigmaColor;
   imageRef?: string;
   opacity?: number;
@@ -34,6 +35,7 @@ export type FigmaNode = {
   name: string;
   type: string;
   visible?: boolean;
+  isMask?: boolean;
   children?: FigmaNode[];
   characters?: string;
   layoutMode?: string;
@@ -56,11 +58,16 @@ export type FigmaNode = {
   fills?: FigmaPaint[];
   strokes?: FigmaPaint[];
   strokeWeight?: number;
+  strokeCap?: string;
+  strokeCenterline?: boolean;
   strokeAlign?: string;
   effects?: FigmaEffect[];
   opacity?: number;
   style?: FigmaTextStyle;
   fillGeometry?: { path: string; windingRule?: string }[];
+  strokeGeometry?: { path: string; windingRule?: string }[];
+  size?: { x: number; y: number };
+  relativeTransform?: number[][];
   absoluteBoundingBox?: { x: number; y: number; width: number; height: number };
   componentId?: string;
   componentProperties?: Record<string, FigmaPropertyValue>;
