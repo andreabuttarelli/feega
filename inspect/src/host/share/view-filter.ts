@@ -167,6 +167,7 @@ export const VIEW_RULES: Record<ToView, Treatment> = {
   [ToView.TeamInvited]: Show.Nobody,
   [ToView.CloudState]: Show.Nobody,
   [ToView.Share]: Show.Nobody,
+  [ToView.Pair]: Show.Nobody,
   [ToView.DataList]: toClientList,
   [ToView.DataResult]: toClientResult,
   [ToView.DashboardList]: Show.Nobody,

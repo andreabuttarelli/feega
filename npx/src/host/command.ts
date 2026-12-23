@@ -4,6 +4,7 @@ import { phoneLinkOf, PHONE_LINK_TTL_MS } from '../../../packages/share-protocol
 import { newSid } from '../../../packages/share-protocol/src/sid';
 import type { PhoneGate } from '../../../inspect/src/host/share/phone-gate';
 import { HostCommand } from '../args';
+import { hostKeyPrint } from './key-print';
 import { Reply, type HostApi } from './api';
 import type { HostConfig, HostFiles } from './files';
 import { LinkEnd } from './link';
@@ -50,7 +51,7 @@ const unsealedOf = (allow: true | undefined) => (allow ? { allowUnsealed: true a
 
 const hostsPage = (web: string) => `${web.replace(/\/+$/, '')}${HOSTS_PATH}`;
 
-async function signedIn(deps: HostCommandDeps): Promise<string | null> {
+async function signedIn(deps: Pick<HostCommandDeps, 'bearer' | 'signIn'>): Promise<string | null> {
   const known = await deps.bearer();
   if (known) {
     return known;
@@ -113,7 +114,9 @@ async function paired(deps: HostCommandDeps): Promise<HostConfig | null> {
 
 const SIGN_IN_FIRST = 'feega pair: sign in first, then run npx feega pair again.';
 
-async function phoneHost(deps: HostCommandDeps): Promise<HostConfig | null> {
+export type PhoneHostDeps = Pick<HostCommandDeps, 'mode' | 'options' | 'files' | 'api' | 'web' | 'relay' | 'hostname' | 'version' | 'platform' | 'bearer' | 'signIn' | 'say'>;
+
+export async function phoneHost(deps: PhoneHostDeps): Promise<HostConfig | null> {
   const { files, options, say } = deps;
   if (deps.mode === HostAuth.Operator) {
     say('feega pair: a phone connects through your Feega account. Sign in, without your own relay key.');
@@ -160,7 +163,7 @@ async function phoneHost(deps: HostCommandDeps): Promise<HostConfig | null> {
 
 function offerCodes(deps: HostCommandDeps, gate: PhoneGate, config: HostConfig, publicKey: string): () => void {
   const abort = new AbortController();
-  const show = () => deps.showCode(phoneLinkOf(config.web, { hostId: config.id, hostKey: publicKey, token: gate.open() }));
+  const show = () => deps.showCode(phoneLinkOf(config.web, { hostId: config.id, keyPrint: hostKeyPrint(publicKey), token: gate.open() }));
   gate.onEnrolled((device) => {
     deps.say(`feega pair: ${device.name} connected. It reconnects by itself while this stays running.`);
     abort.abort();

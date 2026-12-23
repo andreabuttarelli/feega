@@ -22,7 +22,7 @@
 <div class="settings-frame">
   <div class="content settings-shell">
     <PageHead {title} subtitle={null} />
-    <AppHead {title} lead={subtitleKey ? $_(subtitleKey) : null} />
+    <div class="head"><AppHead {title} lead={subtitleKey ? $_(subtitleKey) : null} /></div>
     <SettingsTabs />
     {#if !editable}<Notice>View only: ask an admin of this organisation for edit access.</Notice>{/if}
     <div class="settings" inert={!editable}>
@@ -30,3 +30,11 @@
     </div>
   </div>
 </div>
+
+<style>
+  @media (max-width: 767.98px) {
+    .head {
+      display: none;
+    }
+  }
+</style>

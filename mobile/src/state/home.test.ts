@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HomeView, agoLine, homeViewOf, tintOf } from './home';
+import { Home, type ProjectRow } from '../projects';
+import { HomeView, agoLine, gridRowsOf, homeViewOf, tintOf } from './home';
 
 describe('homeViewOf', () => {
   it('shows the grid when a subscriber has projects', () => {
@@ -43,5 +44,18 @@ describe('tintOf', () => {
 
   it('pairs a background with a readable ink', () => {
     expect(tintOf('leads')).toMatchObject({ background: expect.stringMatching(/^#/), ink: expect.stringMatching(/^#/) });
+  });
+});
+
+describe('gridRowsOf', () => {
+  const row = (id: string, where: Home): ProjectRow => ({ id, name: id, framework: null, activity: '1h', by: null, where, live: false });
+  const rows = [row('a', Home.Computer), row('b', Home.Cloud), row('c', Home.Computer), row('d', Home.Cloud)];
+
+  it('puts Cloud projects first and hides computer projects while the computer is off', () => {
+    expect(gridRowsOf(rows, false).map((one) => one.id)).toEqual(['b', 'd']);
+  });
+
+  it('adds the computer projects after the Cloud ones while the computer is connected', () => {
+    expect(gridRowsOf(rows, true).map((one) => one.id)).toEqual(['b', 'd', 'a', 'c']);
   });
 });

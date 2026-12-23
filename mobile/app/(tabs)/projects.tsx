@@ -5,9 +5,10 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from '
 import { deviceOnline } from '../../src/account';
 import { useApp } from '../../src/app-state';
 import { EmptyAction, Home, emptyActionOf, listProjects, noteOf, type ProjectRow } from '../../src/projects';
+import { CloudOpening } from '../../src/cloud/CloudOpening';
 import { useOpenCloud } from '../../src/cloud/use-open';
 import { useBilling } from '../../src/purchases/billing';
-import { HomeView, agoLine, homeViewOf, tintOf } from '../../src/state/home';
+import { HomeView, agoLine, gridRowsOf, homeViewOf, tintOf } from '../../src/state/home';
 import { Tap, cardOfProject, machineOfProject, tapOf } from '../../src/state/project-cards';
 import { CloudStep, cloudStepOf } from '../../src/start/cloud-step';
 import type { Proposal, Thread } from '../../src/transport/types';
@@ -19,6 +20,7 @@ import { AccountPill } from '../../src/ui/AccountPill';
 import { Body, Screen } from '../../src/ui/kit/Screen';
 import { Button, ButtonLook } from '../../src/ui/Button';
 import { OwnComputerSheet } from '../../src/ui/OwnComputerSheet';
+import { EdgeFade } from '../../src/ui/kit/EdgeFade';
 import { PixelBox } from '../../src/ui/pixel/PixelBox';
 
 enum Load {
@@ -33,6 +35,7 @@ const GREEN = '#34c759';
 const DOT = 8;
 const COLUMNS = 2;
 const MARGIN = 18;
+const BAR_CLEARANCE = 128;
 const COLUMN_GAP = 12;
 
 const pairsOf = (rows: ProjectRow[]): ProjectRow[][] => rows.flatMap((_, at) => (at % COLUMNS === 0 ? [rows.slice(at, at + COLUMNS)] : []));
@@ -125,7 +128,15 @@ export default function Projects() {
     router.navigate('/');
   };
 
-  const shown = homeViewOf({ subscribed, count: rows.length });
+  const gridRows = gridRowsOf(rows, linked.some((link) => link.online));
+  const retry = () => {
+    const found = rows.find((row) => row.id === cloud.shown?.id);
+    if (found) {
+      open(found);
+    }
+  };
+
+  const shown = homeViewOf({ subscribed, count: gridRows.length });
 
   const actions = shown === HomeView.Locked ? [<AccountPill key="account" />] : [<DevicePill key="device" onPress={() => setPairing(true)} />, <AccountPill key="account" />];
 
@@ -140,24 +151,27 @@ export default function Projects() {
             {emptyActionOf(note) === EmptyAction.SignIn ? <Button label="Sign in" onPress={() => router.push('/login')} /> : <Button label="Try again" look={ButtonLook.Secondary} onPress={fetchRows} />}
           </View>
         ) : shown === HomeView.Grid ? (
-          <FlatList
-            data={pairsOf(rows)}
-            extraData={cloud.line}
-            keyExtractor={(pair) => pair[0].id}
-            contentContainerStyle={styles.list}
-            renderItem={({ item: pair }) => (
-              <View style={styles.columns}>
-                {pair.map((item) => {
-                    const card = cardOfProject(item, threads, proposals, machineOfProject(item.name, listed, linked));
-                    const onComputer = item.where === Home.Computer;
-                    const where = onComputer ? `on your ${card.where.split(' · ')[0] || 'computer'}` : '';
+          <View style={styles.grid}>
+            <FlatList
+              data={pairsOf(gridRows)}
+              extraData={cloud.shown}
+              keyExtractor={(pair) => pair[0].id}
+              contentContainerStyle={styles.list}
+              renderItem={({ item: pair }) => (
+                <View style={styles.columns}>
+                  {pair.map((item) => {
+                      const card = cardOfProject(item, threads, proposals, machineOfProject(item.name, listed, linked));
+                      const onComputer = item.where === Home.Computer;
+                      const where = onComputer ? `on your ${card.where.split(' · ')[0] || 'computer'}` : '';
 
-                    return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} busy={cloud.line?.id === item.id} onPress={() => open(item)} />;
-                })}
-                {pair.length < COLUMNS ? <View style={styles.card} /> : null}
-              </View>
-            )}
-          />
+                      return <Card key={item.id} item={item} where={where} line={agoLine(item.activity, item.live)} busy={cloud.shown?.id === item.id} onPress={() => open(item)} />;
+                  })}
+                  {pair.length < COLUMNS ? <View style={styles.card} /> : null}
+                </View>
+              )}
+            />
+            <EdgeFade />
+          </View>
         ) : shown === HomeView.Empty ? (
           <Art title="nothing here yet" line="Say what you want to make. Feego starts it for you.">
             <Button label="make something" onPress={() => router.navigate('/')} />
@@ -169,17 +183,19 @@ export default function Projects() {
           </Art>
         )}
       </Centered>
+      <CloudOpening shown={cloud.shown} onRetry={() => retry()} onLeave={cloud.cancel} />
       {pairing ? <OwnComputerSheet onClose={() => setPairing(false)} /> : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: MARGIN, paddingBottom: space.s8, paddingTop: space.s2 },
+  grid: { flex: 1 },
+  list: { paddingHorizontal: MARGIN, paddingBottom: BAR_CLEARANCE, paddingTop: space.s2 },
   columns: { flexDirection: 'row', gap: COLUMN_GAP, marginBottom: space.s6 },
-  card: { flex: 1 },
+  card: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.7 },
-  tile: { aspectRatio: 1 / CARD_RATIO, borderRadius: radius.lg * 2, padding: space.s4, gap: space.s2, overflow: 'hidden', marginBottom: space.s3 },
+  tile: { width: '100%', aspectRatio: 1 / CARD_RATIO, borderRadius: radius.lg * 2, padding: space.s4, gap: space.s2, overflow: 'hidden', marginBottom: space.s3 },
   tileTitle: { fontFamily: face.strong, fontSize: TILE_FONT, lineHeight: TILE_LEADING, letterSpacing: TILE_TRACK },
   accent: { width: 56, height: 14, borderRadius: radius.lg, marginTop: space.s1 },
   block: { height: 26, borderRadius: radius.lg, opacity: 0.9 },

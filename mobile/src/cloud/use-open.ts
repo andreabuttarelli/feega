@@ -1,14 +1,27 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
+import { progressOf, type Memory } from '../../../packages/opening-progress/src';
 import { useApp } from '../app-state';
-import { Result, openCloud, realClock } from './open';
+import type { Opening } from '../editor/opening';
+import { Result, SLOW_LINE, openCloud, realClock } from './open';
+import { stepsOfStage } from './steps';
 
 export type Line = { id: string; line: string };
 
+export type Shown = { id: string; name: string; opening: Opening; failure: string | null };
+
+const FIRST_WORDS = 'waking it up';
+
 export function useOpenCloud() {
   const { api, setProject } = useApp();
-  const [line, setLine] = useState<Line | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   const busy = useRef(false);
+  const cancelled = useRef(false);
+
+  const cancel = () => {
+    cancelled.current = true;
+    setShown(null);
+  };
 
   const open = async (project: { id: string; name: string }) => {
     const current = api();
@@ -23,29 +36,62 @@ export function useOpenCloud() {
     }
 
     busy.current = true;
-    setLine({ id: project.id, line: '' });
+    cancelled.current = false;
+    let stage: string | null = null;
+    let stageSince = realClock.now();
+    let memory: Memory | null = null;
+    let slow = false;
+
+    const show = (failure: string | null) => {
+      const progress = progressOf({ steps: stepsOfStage(stage, stageSince), nowMs: realClock.now(), memory });
+      memory = progress.memory;
+      setShown({ id: project.id, name: project.name, failure, opening: { words: slow ? SLOW_LINE : progress.label || FIRST_WORDS, progress: progress.fraction, percent: progress.percent } });
+    };
+
+    show(null);
     try {
-      const outcome = await openCloud({ api: current, projectId: project.id, say: (text) => setLine({ id: project.id, line: text }), clock: realClock });
+      const outcome = await openCloud({
+        api: current,
+        projectId: project.id,
+        say: (text) => {
+          slow = text === SLOW_LINE;
+          show(null);
+        },
+        stage: (next) => {
+          if (next !== stage) {
+            stage = next;
+            stageSince = realClock.now();
+          }
+          show(null);
+        },
+        cancelled: () => cancelled.current,
+        clock: realClock
+      });
+
+      if (outcome.result === Result.Cancelled) {
+        return;
+      }
+
       if (outcome.result === Result.NeedsPlan) {
-        setLine(null);
+        setShown(null);
         router.push('/paywall');
 
         return;
       }
 
       if (outcome.result === Result.Ready) {
-        setLine(null);
+        setShown(null);
         setProject(project.name);
         router.push({ pathname: '/editor', params: { host: outcome.host.id, name: project.name } });
 
         return;
       }
 
-      setLine({ id: project.id, line: outcome.line });
+      show(outcome.line);
     } finally {
       busy.current = false;
     }
   };
 
-  return { open, line };
+  return { open, cancel, shown };
 }

@@ -64,7 +64,7 @@ A reply to a file the phone asked for (`phone-file-data`) is posted to every own
 
 # One QR, from anywhere (`npx feega pair`, behind `FEEGA_PHONE_QR=1`)
 
-The computer shows a QR. It is an `https://oh.feega.app/pair#h=<host id>&k=<host key>&t=<token>` link. Scanning it with the Feega app, or with the iPhone Camera, connects the phone over the relay, on the same Wi-Fi or not.
+The computer shows a QR. It is an `https://oh.feega.app/pair#<host id>.<key print>.<code>` link: the host id, a 16 byte print (SHA-256, first 16 bytes) of the host key, and a 12 byte one-use code. The print keeps the QR small. The phone takes the full host key from the account and refuses it unless it matches the print. Scanning it with the Feega app, or with the iPhone Camera, connects the phone over the relay, on the same Wi-Fi or not.
 
 ## What it grants, and for how long
 
@@ -85,7 +85,7 @@ It registers this computer for the signed-in account with the existing pair and 
 - **A stolen phone.** It holds the device key and a signed-in account. Remove it on the computer: its live session ends in the same moment (close code 1008) and its next try is refused (`unknown-device`). Signing out of the account on the phone, or turning remote access off, also ends it. Unlocking the phone is the protection of the key at rest.
 - **Removal.** `remove` deletes the device from the book and closes every live seat bound to it. The 15 second owner recheck also drops a seat whose device is gone.
 - **Another account.** A different account gets `not-the-owner`. The phone says so in plain words and nothing is enrolled.
-- **The relay.** It sees who connects, when, and sizes. The token, the grant, the device key, the challenge and every chat travel inside the sealed channel, whose keys are signed by the host key the QR carries. The phone compares that key with the one the server gives it. A relay in the middle fails the pin. The relay is unchanged: the production build of 15/12/2026 is enough.
+- **The relay.** It sees who connects, when, and sizes. The token, the grant, the device key, the challenge and every chat travel inside the sealed channel, whose keys are signed by the host key the QR carries. The phone compares the print in the QR with the key the server gives it. A relay in the middle fails the pin. The relay is unchanged: the production build of 15/12/2026 is enough.
 - **A teammate.** `pair` makes the computer private to its owner, so an org member cannot attach to it. A computer that was already shared keeps the sharing it had.
 - **A browser phone (oh.feega.app).** A page on `oh.feega.app` cannot open the owner channel: the relay refuses any socket whose origin is not the host page. A browser phone therefore connects as the account's visitor, like a desktop browser, and `remove` cannot cut that seat on its own. See "Not covered".
 

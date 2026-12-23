@@ -20,7 +20,9 @@ A Release bundle (`expo export:embed --dev false`) fails with the name of the mi
 cd mobile
 npm ci
 npx expo prebuild --platform ios --clean
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(node scripts/build-number.mjs)" ios/Feega/Info.plist
+BUILD_NUMBER="$(node scripts/build-number.mjs)"
+test -n "$BUILD_NUMBER" || { echo "empty build number"; exit 1; }
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" ios/Feega/Info.plist
 cd ios
 xcodebuild -workspace Feega.xcworkspace -scheme Feega -configuration Release \
   -destination generic/platform=iOS -archivePath <out>.xcarchive -derivedDataPath <dd> \

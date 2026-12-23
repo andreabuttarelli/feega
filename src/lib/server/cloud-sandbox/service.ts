@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -18,6 +18,7 @@ import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
 import { sentenceOf, type Clash } from './clash';
+import { factsOf as openingFactsOf, openingOf as buildOpening, timingOf, usualOf, type Facts as OpeningFacts, type Opening, type Usual } from './opening-steps';
 import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, deltaScript, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
 import { settleWatcher } from './settle-watcher';
 import { gunzipSync } from 'node:zlib';
@@ -111,7 +112,7 @@ export enum Readiness {
   NoApp = 'ready-no-app'
 }
 
-export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null };
+export type Status = { saved: SavedSummary | null; state: SandboxState | null; sid: string | null; deadlineMs: number | null; warnInMs: number | null; failedStage: string | null; failedReason: string | null; app: AppStatus | null; readiness: Readiness | null; creditsOutUntilMs: number | null; opening: Opening | null };
 
 const TAG_APP = 'feega-sandbox';
 const NAME_PREFIX = 'fs-';
@@ -863,8 +864,21 @@ async function advance(deps: Deps, row: SandboxRow): Promise<SandboxRow> {
   }
 
   const view = await deps.provider.view(row.providerName);
+  const moved = await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs });
+  if (moved) {
+    await logTiming(deps, moved);
+  }
 
-  return (await deps.store.move(row.id, [SandboxState.Installing, SandboxState.Starting], SandboxState.Running, { deadlineAtMs: view.deadlineMs ?? row.deadlineAtMs })) ?? row;
+  return moved ?? row;
+}
+
+async function logTiming(deps: Deps, row: SandboxRow): Promise<void> {
+  if (row.startedAtMs === null) {
+    return;
+  }
+
+  const { facts } = await openingProbed(deps, row);
+  console.info(JSON.stringify(timingOf({ projectId: row.projectId, startedAtMs: row.startedAtMs, nowMs: deps.nowMs(), marks: facts?.marks ?? {} })));
 }
 
 async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary | null> {
@@ -890,16 +904,39 @@ async function savedSummaryOf(deps: Deps, row: SandboxRow): Promise<SavedSummary
   };
 }
 
+const SETTLING_APP = 'starting';
+
+async function openingProbed(deps: Deps, row: SandboxRow): Promise<{ facts: OpeningFacts | null; usual: Usual }> {
+  try {
+    const { stdout } = await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', openingProbe()] });
+
+    return { facts: openingFactsOf(stdout), usual: usualOf(stdout) };
+  } catch {
+    return { facts: null, usual: usualOf('') };
+  }
+}
+
+async function openingOf(deps: Deps, row: SandboxRow, app: AppStatus | null): Promise<Opening | null> {
+  const settling = row.state !== SandboxState.Running || app?.state === SETTLING_APP;
+  if (!settling) {
+    return null;
+  }
+
+  const { facts, usual } = row.state === SandboxState.Creating ? { facts: null, usual: usualOf('') } : await openingProbed(deps, row);
+
+  return buildOpening({ state: row.state, facts, usual, startedAtMs: row.startedAtMs });
+}
+
 export async function statusOf(deps: Deps, { projectId }: { projectId: string }): Promise<Status> {
   const first = await deps.store.byProject(projectId);
   if (!first) {
-    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
+    return { state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
   }
 
   const row = [SandboxState.Creating, SandboxState.Installing, SandboxState.Starting].includes(first.state) ? await advance(deps, first) : first;
   const running = row.state === SandboxState.Running;
   if (running && (await hostMissing(deps, row))) {
-    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null };
+    return { state: SandboxState.Starting, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null };
   }
   if (running && row.shareSessionId) {
     await deps.shares.touch(row.shareSessionId, deps.nowMs());
@@ -907,8 +944,9 @@ export async function statusOf(deps: Deps, { projectId }: { projectId: string })
 
   const failure = row.state === SandboxState.Failed && row.failedStage ? parseFailure(row.failedStage) : null;
   const app = running ? await readApp(deps, row) : null;
+  const opening = await openingOf(deps, row, app);
 
-  return { state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
+  return { opening, state: row.state, sid: row.shareSessionId, deadlineMs: row.deadlineAtMs, warnInMs: running ? warningIn(row.deadlineAtMs, deps.nowMs()) : null, failedStage: failure?.stage ?? null, failedReason: failure?.reason || null, app, readiness: running ? readinessOf(app) : null, creditsOutUntilMs: row.creditsOutAtMs === null ? null : row.creditsOutAtMs + CREDITS_GRACE_MS, saved: running ? await savedSummaryOf(deps, row) : null };
 }
 
 export async function activity(deps: Deps, { projectId, userId }: { projectId: string; userId: string }): Promise<{ extended: boolean }> {

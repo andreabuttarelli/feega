@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { keyPrintOf } from '../../../../packages/share-protocol/src/phone-link';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrgRole } from '$lib/org-roles';
 import { Admission, admit } from './host-access';
@@ -28,7 +30,11 @@ const REFUSALS: Partial<Record<Admission, PhoneOutcome>> = {
   [Admission.Removed]: PhoneOutcome.OtherAccount
 };
 
-export async function attachPhone({ find, attach }: PhoneAttachPorts, link: { hostId: string; hostKey: string }, userId: string, now: number): Promise<PhoneAnswer> {
+const sha256 = (data: Uint8Array) => new Uint8Array(createHash('sha256').update(data).digest());
+
+const matches = (hostKey: string | null, keyPrint: string): boolean => hostKey !== null && keyPrintOf(hostKey, sha256) === keyPrint;
+
+export async function attachPhone({ find, attach }: PhoneAttachPorts, link: { hostId: string; keyPrint: string }, userId: string, now: number): Promise<PhoneAnswer> {
   const found = await find(link.hostId);
   if (!found || found.host.owner_user_id !== userId) {
     return { outcome: PhoneOutcome.OtherAccount };
@@ -38,7 +44,7 @@ export async function attachPhone({ find, attach }: PhoneAttachPorts, link: { ho
   if (verdict.admission !== Admission.Admitted) {
     return { outcome: REFUSALS[verdict.admission] ?? PhoneOutcome.OtherAccount };
   }
-  if (found.host.public_key !== link.hostKey) {
+  if (!matches(found.host.public_key, link.keyPrint)) {
     return { outcome: PhoneOutcome.KeyMismatch };
   }
 
@@ -52,7 +58,7 @@ export async function attachPhone({ find, attach }: PhoneAttachPorts, link: { ho
     return { outcome: PhoneOutcome.Unavailable };
   }
 
-  return attached.hostKey === link.hostKey ? { outcome: PhoneOutcome.Ready, url: attached.url, name: found.host.name, platform: found.host.platform } : { outcome: PhoneOutcome.KeyMismatch };
+  return matches(attached.hostKey, link.keyPrint) ? { outcome: PhoneOutcome.Ready, url: attached.url, name: found.host.name, platform: found.host.platform } : { outcome: PhoneOutcome.KeyMismatch };
 }
 
 export function phoneAttachPorts(db: SupabaseClient, userId: string): PhoneAttachPorts {

@@ -27,6 +27,8 @@ The code is a link on oh.feega.app. It works once and expires after two minutes.
 
 The phone connects again by itself later. When the computer is off or asleep, the phone says so and offers Cloud.
 
+In the editor, open **Share** and choose **Your phone** (the first entry). A dialog shows the QR code, a countdown, and a new code by itself when the old one runs out. Each connected phone is listed with **remove**. When a phone connects, the dialog says so. **phone browsers** lists phones that use oh.feega.app in a browser: **sign out** turns off phone access for this computer, which signs every phone and browser out at once, and opening the dialog again turns it back on.
+
 Every phone of the Feega app that you connect this way is listed on the computer with **Remove**. Removing it ends its live session at once, and its next try is refused. A phone that opens oh.feega.app in the browser is not listed yet: to cut it, turn off phone access for the computer in your account.
 
 ## It lasts

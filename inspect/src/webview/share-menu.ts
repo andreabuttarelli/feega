@@ -1,7 +1,8 @@
 export enum ShareItem {
   Share = 'share',
   Invite = 'invite',
-  Handoff = 'handoff'
+  Handoff = 'handoff',
+  Phone = 'phone'
 }
 
 export enum ShareLook {
@@ -13,5 +14,6 @@ export enum ShareLook {
 export const SHARE_ITEM_LABEL: Record<ShareItem, string> = {
   [ShareItem.Share]: 'Share project',
   [ShareItem.Invite]: 'Invite people',
-  [ShareItem.Handoff]: 'Hand off to client'
+  [ShareItem.Handoff]: 'Hand off to client',
+  [ShareItem.Phone]: 'Your phone'
 };
