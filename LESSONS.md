@@ -2624,3 +2624,6 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 
 ## A rebuild removed the old machine before it had a new one
 **Signal:** a project reopened after a new commit comes back empty, or its machine is gone and `create` failed (instance limit, provider error): the disk with the work was deleted first. **Cause:** `create()` called `provider.remove` on the old machine, then created the new one under the same name. **Move:** the new machine gets the other name of the pair (`namesOf`), is created and bootstrapped, must answer `holdsWorkProbe`, and only then is the old one removed; any failure removes the new one and keeps the old disk and the old row name.
+
+## A machine installed an old host from npm because the host package variable was unset
+**Signal:** a Cloud site opens but never connects, `boot.log` shows `npm install` of `feega`, and the row says `host_version feega@0.6.6` (2026-12-23). **Cause:** without `SANDBOX_HOST_PACKAGE` the server fell back to the newest changelog heading, which was old, and that host waits for the site before sharing. **Move:** Agent37 does not open without an image tarball (`availabilityOf`), every start writes the package on the row, and a test runs the install step against a marker equal to the variable and expects no `npm`.

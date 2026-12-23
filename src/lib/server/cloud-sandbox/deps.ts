@@ -7,7 +7,7 @@ import { providerKindOf } from './config';
 import { ProviderKind } from './provider';
 import { routedProvider } from './routed-provider';
 import { providersOf } from './runtime';
-import { deployedVersion, hostPackageOf } from './host-package';
+import { deployedVersion, hostPackageOf, isImageTarball } from './host-package';
 import { githubWrite } from './github-write';
 import { supabaseSaved } from './saved-db';
 import { teamInstallationUrl } from '$lib/server/github-account/team-live';
@@ -28,12 +28,16 @@ import { alertOwner } from '../spend/owner-alert';
 
 const DEFAULT_REGION = 'fra1';
 const SAVE_OUT_ON = '1';
+const NO_HOST_PACKAGE = 'Agent37 machines refused: SANDBOX_HOST_PACKAGE must be the host tarball on the template image (/vercel/<name>.tgz), not a version from npm';
 const ARCHIVE_ORIGIN = 'https://oh.feega.app';
 const ARCHIVE_PATH = '/api/v1/cloud/sandbox/tarball';
 
 export function sandboxDeps(): Deps | null {
   const providers = providersOf();
   const kind = providerKindOf(env);
+  if (kind === ProviderKind.Agent37 && !isImageTarball(env.SANDBOX_HOST_PACKAGE)) {
+    console.error(NO_HOST_PACKAGE);
+  }
   const secret = env.RELAY_SIGNING_SECRET;
   if (!providers[kind] || !secret) {
     return null;

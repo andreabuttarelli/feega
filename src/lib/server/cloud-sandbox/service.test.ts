@@ -1282,6 +1282,31 @@ describe('reopening a stopped machine that kept its disk', () => {
     });
   });
 
+  describe('the host package written on the row', () => {
+    const TARBALL = '/vercel/feega-host-0.9.1-g.tgz';
+
+    it('is updated when a stopped machine starts again, so a stale marker shows', async () => {
+      const { deps, provider, name, store } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      provider.boxes.get(name)!.files.set(TARBALL, 'tgz');
+      const row = (await store.byProject(PROJECT))!;
+      await store.patch(row.id, [SandboxState.Stopped], { hostVersion: 'feega@0.6.6' });
+
+      await openSandbox(deps, input());
+
+      expect((await store.byProject(PROJECT))?.hostVersion).toBe(TARBALL);
+    });
+
+    it('is updated when a machine is made new', async () => {
+      const { deps, store } = setup();
+      deps.host = { spec: TARBALL };
+
+      await openSandbox(deps, input());
+
+      expect((await store.byProject(PROJECT))?.hostVersion).toBe(TARBALL);
+    });
+  });
+
   describe('with a host package that is a tarball of the template image', () => {
     const TARBALL = '/vercel/feega-host-0.9.1-c.tgz';
 

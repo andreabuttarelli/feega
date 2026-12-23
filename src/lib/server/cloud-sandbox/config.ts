@@ -1,5 +1,6 @@
 import { Runtime } from '$lib/cloud/client/runtime';
 import { Agent37Region } from './agent37-provider';
+import { isImageTarball } from './host-package';
 import { AGENT37_BASE_TEMPLATE } from './limits';
 import { ProviderKind } from './provider';
 import type { Credentials } from './vercel-provider';
@@ -41,7 +42,7 @@ export const agent37RegionOf = (env: Env): Agent37Region => Object.values(Agent3
 
 const CONFIGURED: Record<ProviderKind, (env: Env) => boolean> = {
   [ProviderKind.Vercel]: (env) => credentialsOf(env) !== null,
-  [ProviderKind.Agent37]: (env) => agent37KeyOf(env) !== null
+  [ProviderKind.Agent37]: (env) => agent37KeyOf(env) !== null && isImageTarball(env.SANDBOX_HOST_PACKAGE)
 };
 
 const allowedOrgs = (env: Env) => (env.SANDBOX_ORG_IDS ?? '').split(SEPARATOR).map((id) => id.trim()).filter(Boolean);
