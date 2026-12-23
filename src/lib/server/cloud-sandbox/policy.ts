@@ -2,7 +2,7 @@ import type { BrokeredRule, NetworkRules, PathMatch } from './provider';
 
 const ANY_HOST = '*';
 
-export type Brokering = { token: string; repo: string; sha: string };
+export type Brokering = { token: string; repo: string; sha: string; alsoSha?: string | null };
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -25,7 +25,8 @@ function brokered(github: Brokering | null): Record<string, BrokeredRule[]> {
   }
 
   const transform = [{ headers: { Authorization: `Bearer ${github.token}` } }];
-  const ruleOf = (pathOf: (repo: string, sha: string) => PathMatch): BrokeredRule[] => [{ match: { method: ['GET'], path: pathOf(github.repo, github.sha) }, transform }];
+  const shas = [github.sha, github.alsoSha].filter((sha): sha is string => Boolean(sha));
+  const ruleOf = (pathOf: (repo: string, sha: string) => PathMatch): BrokeredRule[] => shas.map((sha) => ({ match: { method: ['GET'], path: pathOf(github.repo, sha) }, transform }));
 
   return Object.fromEntries(Object.entries(BROKERED_PATH).map(([host, pathOf]) => [host, ruleOf(pathOf)]));
 }
