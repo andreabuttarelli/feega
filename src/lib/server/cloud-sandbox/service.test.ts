@@ -1220,6 +1220,36 @@ describe('reopening a stopped machine that kept its disk', () => {
       expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
     });
 
+    describe('with a route that sends only the changed files', () => {
+      const withDelta = (issued: unknown[]): Deps['archive'] => ({ ...archive(issued)!, deltaUrl: 'https://oh.feega.app/api/v1/cloud/sandbox/delta' });
+
+      it('asks for the new commit alone and leaves the two archives', async () => {
+        const { deps, provider, store } = await stopped(ProviderKind.Agent37);
+        const issued: unknown[] = [];
+        deps.archive = withDelta(issued);
+        provider.answer('update-delta.json', report());
+
+        await openSandbox(deps, input({ sha: MOVED }));
+
+        expect(issued).toEqual([{ orgId: ORG, repo: 'acme/shop', sha: MOVED }]);
+        expect(scripts(provider.calls).some((script) => script.includes('/delta?repo=acme/shop&from=abc123&to=fff999'))).toBe(true);
+        expect(scripts(provider.calls).some((script) => script.includes('update-old.tgz'))).toBe(false);
+        expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
+      });
+
+      it('goes on with the two archives when the changed files cannot be had', async () => {
+        const { deps, provider, store } = await stopped(ProviderKind.Agent37);
+        deps.archive = withDelta([]);
+        provider.answer('update-delta.json', { exitCode: 3, stdout: '', stderr: '' });
+        provider.answer('update-old.tgz', report());
+
+        await openSandbox(deps, input({ sha: MOVED }));
+
+        expect(scripts(provider.calls).some((script) => script.includes('update-old.tgz'))).toBe(true);
+        expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
+      });
+    });
+
     it('starts the host only after the files are in', async () => {
       const { deps, provider } = await stopped(ProviderKind.Agent37);
       provider.answer('update-old.tgz', report());

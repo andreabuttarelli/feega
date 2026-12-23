@@ -222,6 +222,13 @@ export function fetchLine(repo: string, sha: string, archive: Archive | null, fi
   return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${file} "${url}?repo=${repo}&sha=${sha}"`;
 }
 
+export function deltaFetchLine({ repo, from, to, ticket, url, file }: { repo: string; from: string; to: string; ticket: string; url: string; file: string }): string {
+  const target = plain(ARCHIVE_URL, url, 'delta url');
+  const bearer = plain(TICKET, ticket, 'delta ticket');
+
+  return `curl -fsSL -H "Authorization: Bearer ${bearer}" -o ${file} "${target}?repo=${repo}&from=${from}&to=${to}"`;
+}
+
 export function dropLoopLinks(dir: string): string {
   const own = 'case "$(cd "$(dirname "$link")" && pwd -P)/" in "$(readlink -f "$link")"/*) rm -f "$link";; esac';
 

@@ -25,6 +25,7 @@ export enum SheetKind {
   Element = 'element',
   Feego = 'feego',
   More = 'more',
+  Add = 'add',
   Carry = 'carry'
 }
 

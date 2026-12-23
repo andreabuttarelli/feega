@@ -21,6 +21,14 @@ The bottom bar has **pages**, **boards**, **Feego** in the middle, **flows** and
 
 Tap the page name, or **pages**, **boards** or **flows** in the bottom bar, to open your project. Each page, board and flow is a card, and the one you are on has an orange outline. A page shows a picture once you have opened it, and until then its name on the page's own colour. Under a page you see when it was last edited, or **working now** while an agent edits it; the address appears only when two pages share a name. Tap a card to open it. With more than twelve cards a search field appears. **new page** asks for a name and opens the page; **new board** opens an empty board.
 
+## Boards
+
+A board fills the screen. Drag with one finger on empty space to move around, pinch with two fingers to zoom, and move both fingers together to pan. Tap an item to select it: a card opens with its text, duplicate, delete and a field to ask Feego about it. The orange **+** adds a note, a picture, a link, or a page of your app.
+
+## Flows
+
+A flow is a path from top to bottom: where it starts, then each step with its picture. Tap a step to open its page. Pick another flow from **flows** in your project.
+
 ## More
 
 The **more** sheet holds the page name and address, back, forward and reload, a **go to** list for components and data, appearance, undo and redo, the live link, open in browser, **publish** and the Feega menu with settings and your account.

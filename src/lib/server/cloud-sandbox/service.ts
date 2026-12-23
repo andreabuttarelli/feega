@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, HOST_TARBALL, Stage, appHintOf, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -18,7 +18,7 @@ import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
 import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
 import { sentenceOf, type Clash } from './clash';
-import { UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
+import { UPDATE_DELTA_FILE, UPDATE_NEW_ARCHIVE, UPDATE_OLD_ARCHIVE, behindClash, deltaScript, reinstallScript, reportOf, updateScript, type UpdateReport } from './update-in-place';
 import { settleWatcher } from './settle-watcher';
 import { gunzipSync } from 'node:zlib';
 import { carryCopyPrefix } from '../../../../packages/carry-on/src/copy-path';
@@ -69,7 +69,7 @@ export type Deps = {
   spend?: SpendGate;
   credential?: (row: SandboxRow) => Promise<{ token: string; expiresAtMs: number }>;
   ownerAlert?: (kind: AlertKind, text: string) => Promise<void>;
-  archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
+  archive?: { url: string; deltaUrl?: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
 
 type Starting = OpenInput & { resumeSha?: string | null; restore?: { link: string; kind: CopyKind; oldSha: string | null } | null };
@@ -347,14 +347,32 @@ async function runningAgain(deps: Deps, name: string): Promise<boolean> {
   return false;
 }
 
+async function reportOfRun(deps: Deps, name: string, script: string): Promise<UpdateReport | null> {
+  try {
+    const done = await deps.provider.run(name, { cmd: 'bash', args: ['-c', script] });
+
+    return done.exitCode === 0 ? (reportOf(done.stdout) ?? EMPTY_REPORT) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function updateByDelta(deps: Deps, name: string, input: OpenInput, from: string, to: string): Promise<UpdateReport | null> {
+  const ticket = await deps.archive!.issue({ orgId: input.orgId, repo: input.project.repo, sha: to });
+
+  return reportOfRun(deps, name, deltaScript({ fetchDelta: deltaFetchLine({ repo: input.project.repo, from, to, ticket, url: deps.archive!.deltaUrl as string, file: UPDATE_DELTA_FILE }) }));
+}
+
 async function updateDisk(deps: Deps, name: string, row: SandboxRow, input: OpenInput): Promise<UpdateReport | null> {
   const [from, to] = [row.baseSha as string, input.sha as string];
 
   try {
-    const script = updateScript({ fetchOld: fetchLine(input.project.repo, from, await archiveOf(deps, input, from), UPDATE_OLD_ARCHIVE), fetchNew: fetchLine(input.project.repo, to, await archiveOf(deps, input, to), UPDATE_NEW_ARCHIVE) });
-    const done = await deps.provider.run(name, { cmd: 'bash', args: ['-c', script] });
+    const quick = deps.archive?.deltaUrl ? await updateByDelta(deps, name, input, from, to) : null;
+    if (quick) {
+      return quick;
+    }
 
-    return done.exitCode === 0 ? (reportOf(done.stdout) ?? EMPTY_REPORT) : null;
+    return await reportOfRun(deps, name, updateScript({ fetchOld: fetchLine(input.project.repo, from, await archiveOf(deps, input, from), UPDATE_OLD_ARCHIVE), fetchNew: fetchLine(input.project.repo, to, await archiveOf(deps, input, to), UPDATE_NEW_ARCHIVE) }));
   } catch {
     return null;
   }
