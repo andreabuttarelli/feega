@@ -86,6 +86,16 @@ describe('figmaHost paste', () => {
     expect(last(views).error).toBe('That is not a Figma file. Save one from Figma with File, Save local copy.');
   });
 
+  it('names in one line the fonts that are neither Google nor installed here', async () => {
+    const text = (id: string, family: string) => ({ id, name: id, type: 'TEXT', characters: 'Hi', style: { fontFamily: family, fontWeight: 400, fontSize: 14 } });
+    const document = { id: '0:0', name: 'Doc', type: 'DOCUMENT', children: [{ id: '0:1', name: 'Page', type: 'CANVAS', children: [text('1:1', 'Wanted Sans'), text('1:2', 'Inter'), text('1:3', 'SF Pro')] }] };
+    const { host, views } = setup({ components: async () => ({ file: { document }, variables: {}, images: {} }) as never }, true, COMPONENTS);
+
+    await host.diff('key');
+
+    expect(last(views).note).toContain('Fonts not found: Wanted Sans, SF Pro. Use Inter instead.');
+  });
+
   it('says what is not in a paste', async () => {
     const { host, views } = setup({}, false, COMPONENTS);
 
@@ -222,5 +232,64 @@ describe('figmaHost', () => {
     await host.diff('nope');
 
     expect(last(views).error).toBe('That is not a Figma file link.');
+  });
+
+  describe('pictures', () => {
+    const HEX = '0102030405060708090a0b0c0d0e0f1011121314';
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const guid = (localID: number) => ({ sessionID: 1, localID });
+    const message = {
+      meta: {},
+      blobs: [],
+      nodes: [
+        { guid: guid(0), type: 'DOCUMENT' },
+        { guid: guid(1), type: 'CANVAS', parentIndex: { guid: guid(0), position: '!' } },
+        { guid: guid(2), type: 'FRAME', name: 'Home', size: { x: 1440, y: 900 }, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }, parentIndex: { guid: guid(1), position: '!' } },
+        { guid: guid(3), type: 'RECTANGLE', name: 'Hero', size: { x: 320, y: 180 }, transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }, fillPaints: [{ type: 'IMAGE', image: { hash: Array.from({ length: 20 }, (_, at) => at + 1), name: 'hero.png' } }], parentIndex: { guid: guid(2), position: '!' } }
+      ]
+    } as never;
+
+    it('asks for each picture by its name when the copy has no bytes', async () => {
+      const { host, views } = setup({}, false, COMPONENTS);
+
+      await host.fromMessage(message, 'unreadable');
+
+      expect(last(views).components?.images.failed).toEqual([{ layer: 'Hero', reason: 'add this picture: hero.png' }]);
+    });
+
+    it('takes the pictures it is given from a .fig file by hash', async () => {
+      const { host, views } = setup({}, false, COMPONENTS);
+
+      await host.fromMessage(message, 'unreadable', new Map([[HEX, PNG]]));
+
+      expect(last(views).components?.images).toMatchObject({ saved: 1, failed: [] });
+    });
+
+    it('matches dropped files to pictures by name, whatever the extension or case', async () => {
+      const { host, views } = setup({}, false, COMPONENTS);
+      await host.fromMessage(message, 'unreadable');
+
+      await host.pictures([{ name: 'Hero.JPG', base64: PNG.toString('base64') }]);
+
+      expect(last(views).components?.images).toMatchObject({ saved: 1, failed: [] });
+    });
+
+    it('says so when no dropped file matches', async () => {
+      const { host, views } = setup({}, false, COMPONENTS);
+      await host.fromMessage(message, 'unreadable');
+
+      await host.pictures([{ name: 'other.png', base64: PNG.toString('base64') }]);
+
+      expect(last(views).error).toBe('No dropped file matches a picture: hero.png.');
+    });
+
+    it('ignores a dropped file that is not a picture', async () => {
+      const { host, views } = setup({}, false, COMPONENTS);
+      await host.fromMessage(message, 'unreadable');
+
+      await host.pictures([{ name: 'hero.png', base64: Buffer.from('not an image').toString('base64') }]);
+
+      expect(last(views).components?.images.saved).toBe(0);
+    });
   });
 });

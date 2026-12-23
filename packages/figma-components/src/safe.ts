@@ -62,8 +62,19 @@ export function cssValue(value: string): string | null {
   return trimmed;
 }
 
+const FALLBACKS: [RegExp, string][] = [
+  [/mono|code|courier|consolas/i, 'ui-monospace, monospace'],
+  [/(^|\s)serif|times|georgia|garamond|playfair|merriweather|lora|baskerville/i, 'serif'],
+  [/^(sf pro|sf ui|san francisco|\.sf|helvetica neue|segoe)/i, 'system-ui, sans-serif']
+];
+const SANS = 'sans-serif';
+
+const fallbackOf = (name: string): string => FALLBACKS.find(([pattern]) => pattern.test(name))?.[1] ?? SANS;
+
 export function fontFamily(name: string): string | null {
-  return FONT_FAMILY.test(name.trim()) ? `"${name.trim()}", sans-serif` : null;
+  const clean = name.trim();
+
+  return FONT_FAMILY.test(clean) ? `"${clean}", ${fallbackOf(clean)}` : null;
 }
 
 export function tokenName(name: string): string | null {

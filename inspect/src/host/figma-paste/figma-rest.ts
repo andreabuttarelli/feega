@@ -1,3 +1,4 @@
+import { pictureExtension } from './picture-kind';
 import { numberOf } from '@feega/live-edit/known-values';
 import type { FigmaEffect, FigmaFile, FigmaNode as Rest, FigmaPaint } from '@feega/figma-components/figma-file';
 import type { Effect, FigmaMessage, FigmaNode, Guid, Matrix, NodePatch, Paint } from './clipboard';
@@ -11,7 +12,9 @@ export enum PasteFailure {
   Empty = 'empty'
 }
 
-export type PasteRead = { ok: true; file: FigmaFile; notes: string[] } | { ok: false; failure: PasteFailure };
+export type Picture = { ref: string; name: string; bytes?: Uint8Array };
+
+export type PasteRead = { ok: true; file: FigmaFile; notes: string[]; pictures: Picture[] } | { ok: false; failure: PasteFailure };
 
 enum Axis {
   Horizontal = 'HORIZONTAL',
@@ -56,7 +59,9 @@ const PATH_SEPARATOR = '/';
 const VARIANT_SEPARATOR = ',';
 const PAIR_SEPARATOR = '=';
 const IDENTITY: Matrix = { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 };
-const NO_IMAGES_NOTE = 'Images are not in a paste: image fills stay empty.';
+const HEX_DIGITS = 2;
+const HASH_MAX_BYTES = 64;
+const hexOf = (hash: unknown): string => (Array.isArray(hash) || hash instanceof Uint8Array) && hash.length > 0 && hash.length <= HASH_MAX_BYTES ? Array.from(hash as ArrayLike<number>, (byte) => (Number(byte) & 0xff).toString(16).padStart(HEX_DIGITS, '0')).join('') : '';
 const TOO_DEEP_NOTE = 'Some layers were nested too deep and were left out.';
 const LIBRARY_NOTE = 'Some components live in a library the paste does not carry: they are drawn as plain layers.';
 
@@ -69,7 +74,7 @@ type Scene = { byKey: Map<string, FigmaNode>; children: Map<string, FigmaNode[]>
 
 type Scope = { trail: string[]; patches: Map<string, NodePatch[]> } | null;
 
-type Budget = { left: number; notes: Set<string>; over: boolean; components: NonNullable<FigmaFile['components']>; sets: NonNullable<FigmaFile['componentSets']> };
+type Budget = { pictures: Map<string, Picture>; blobs: Uint8Array[]; left: number; notes: Set<string>; over: boolean; components: NonNullable<FigmaFile['components']>; sets: NonNullable<FigmaFile['componentSets']> };
 
 type Parent = { abs: Matrix; mode: string | undefined; box: Rest['absoluteBoundingBox']; setKey?: string };
 
@@ -123,9 +128,13 @@ function paintOf(paint: Paint, size: { x: number; y: number }, budget: Budget): 
     return { ...common, color: colour };
   }
   if (paint.type === 'IMAGE') {
-    budget.notes.add(NO_IMAGES_NOTE);
+    const ref = hexOf(paint.image?.hash);
+    if (ref && !budget.pictures.has(ref)) {
+      const bytes = paint.image?.dataBlob === undefined ? undefined : budget.blobs[paint.image.dataBlob];
+      budget.pictures.set(ref, { ref, name: String(paint.image?.name ?? ref).slice(0, 200), ...(pictureExtension(bytes) && { bytes }) });
+    }
 
-    return { ...common, imageRef: '' };
+    return { ...common, imageRef: ref };
   }
   if (!/^GRADIENT_(LINEAR|RADIAL)$/.test(paint.type) || !paint.transform || !paint.stops?.length) {
     return null;
@@ -336,7 +345,7 @@ export function restOfPaste(message: FigmaMessage): PasteRead {
     return { ok: false, failure: PasteFailure.TooBig };
   }
   const scene = sceneOf(message);
-  const budget: Budget = { left: MAX_NODES, notes: new Set(), over: false, components: {}, sets: {} };
+  const budget: Budget = { pictures: new Map(), blobs: message.blobs, left: MAX_NODES, notes: new Set(), over: false, components: {}, sets: {} };
   const root: Parent = { abs: IDENTITY, mode: undefined, box: undefined };
   const pages = message.nodes.filter((node) => node.type === 'CANVAS' && !node.internalOnly);
   const holders = message.nodes.filter((node) => node.type === 'CANVAS' && node.internalOnly);
@@ -350,5 +359,5 @@ export function restOfPaste(message: FigmaMessage): PasteRead {
     return { ok: false, failure: PasteFailure.Empty };
   }
 
-  return { ok: true, file: { document: { id: '0:0', name: 'Document', type: 'DOCUMENT', children: canvases }, components: budget.components, componentSets: budget.sets }, notes: [...budget.notes] };
+  return { ok: true, file: { document: { id: '0:0', name: 'Document', type: 'DOCUMENT', children: canvases }, components: budget.components, componentSets: budget.sets }, notes: [...budget.notes], pictures: [...budget.pictures.values()] };
 }

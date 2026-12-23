@@ -5,15 +5,22 @@ import type { Links } from '@feega/figma-components/links';
 import { Proposal } from '@feega/figma-components/match';
 import { chosenOf, draftsOf, madeOf, editOffer, figmaSource, openDesign, readyOf, viewOf, type Download, type Draft, type DesignSource, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
 import { DesignTool } from './design-tool';
+import { isGoogleFont } from './google-font';
+import type { FigmaFile } from '@feega/figma-components/figma-file';
 import { figmaMessage, type FigmaMessage } from './figma-paste/clipboard';
-import { figFileMessage } from './figma-paste/fig-file';
-import { PasteFailure, restOfPaste } from './figma-paste/figma-rest';
+import { figFileImages, figFileMessage } from './figma-paste/fig-file';
+import { pictureExtension } from './figma-paste/picture-kind';
+import { PasteFailure, restOfPaste, type Picture } from './figma-paste/figma-rest';
 import { tokensOfPaste } from './figma-paste/paste-tokens';
 import { FigmaStep, keyOf, type ComponentsView, type FigmaView, type PickEdit } from './figma-view';
 
 export { FigmaStep, keyOf, type FigmaView };
 
 export type FigmaStatus = { team: string; connected: boolean; connectedBy: string | null; canManage: boolean };
+
+export type DroppedPicture = { name: string; base64: string };
+
+type Pasted = { tokens: ImportToken[]; file: FigmaFile; notes: string[]; pictures: Picture[]; bytes: Map<string, Buffer> };
 
 export type ImportedTokens = { tokens: ImportToken[]; outcome: string; note?: string };
 
@@ -47,6 +54,17 @@ const PASTE_FAILURE_TEXT: Record<PasteFailure, string> = {
   [PasteFailure.TooBig]: 'That copy is too large. Copy fewer screens at once.',
   [PasteFailure.Empty]: 'Nothing is drawn in that copy.'
 };
+const missingFontsLine = (families: string[]): string => {
+  const missing = [...new Set(families)].filter((family) => !isGoogleFont(family));
+
+  return missing.length ? `Fonts not found: ${missing.join(', ')}. Use Inter instead.` : '';
+};
+const PASTED_URL = 'pasted:';
+const ADD_PICTURE_TEXT = 'add this picture';
+const NO_MATCH_TEXT = 'No dropped file matches a picture';
+const MAX_DROPPED = 200;
+const MAX_DROPPED_BYTES = 64 * 1024 * 1024;
+const stemOf = (name: string): string => name.toLowerCase().replace(/\.[a-z0-9]{1,5}$/, '');
 const NOT_A_FILE_TEXT = 'That is not a Figma file. Save one from Figma with File, Save local copy.';
 const PASTE_NOTE = 'From a copy: variables, images and library components are not in it.';
 
@@ -96,6 +114,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
   let tool = DesignTool.Figma;
   let last: FigmaStatus | null = null;
   let entry = FigmaStep.SignedOut;
+  let pasted: Pasted | null = null;
 
   const base = (): Pick<FigmaView, 'team' | 'connectedBy' | 'canManage'> => ({ team: last?.team ?? null, connectedBy: last?.connectedBy ?? null, canManage: last?.canManage ?? false });
 
@@ -128,6 +147,13 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     }
   }
 
+  const pastedOr = (download: Download): Download => async (url) => {
+    const bytes = url.startsWith(PASTED_URL) ? pasted?.bytes.get(url.slice(PASTED_URL.length)) : undefined;
+    const extension = pictureExtension(bytes);
+
+    return bytes && extension ? { ok: true, bytes, extension } : url.startsWith(PASTED_URL) ? { ok: false, reason: ADD_PICTURE_TEXT } : download(url);
+  };
+
   async function offerComponents(load: (() => Promise<DesignSource>) | null): Promise<void> {
     offer = null;
     unavailable = null;
@@ -141,7 +167,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
       return;
     }
     try {
-      offer = await openDesign(await load(), project, await deps.stored(), deps.download);
+      offer = await openDesign(await load(), project, await deps.stored(), pastedOr(deps.download));
     } catch (error) {
       unavailable = { error: textOf(error as Error, COMPONENTS_UNAVAILABLE_TEXT) };
     }
@@ -150,8 +176,8 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
   async function present(from: DesignTool, tokens: ImportToken[], load: (() => Promise<DesignSource>) | null, found?: string): Promise<void> {
     tool = from;
     offered = diffTokens(tokens, await scan());
-    note = found;
     await offerComponents(load);
+    note = [found, missingFontsLine(offer?.source.fonts ?? [])].filter(Boolean).join(' ') || undefined;
     stamp++;
     await shown(diffView());
   }
@@ -179,10 +205,11 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
   }
 
   async function file(base64: string): Promise<void> {
-    await fromMessage(figFileMessage(Buffer.from(base64, 'base64')), NOT_A_FILE_TEXT);
+    const bytes = Buffer.from(base64, 'base64');
+    await fromMessage(figFileMessage(bytes), NOT_A_FILE_TEXT, figFileImages(bytes));
   }
 
-  async function fromMessage(message: FigmaMessage | null, unreadable: string): Promise<void> {
+  async function fromMessage(message: FigmaMessage | null, unreadable: string, given: Map<string, Buffer> = new Map()): Promise<void> {
     const read = message ? restOfPaste(message) : null;
     if (!message || !read) {
       await shown({ ...base(), step: entry, error: unreadable });
@@ -192,8 +219,44 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
       await shown({ ...base(), step: entry, error: PASTE_FAILURE_TEXT[read.failure] });
       return;
     }
-    const imported: ImportedComponents = { file: read.file, variables: {}, images: {} };
-    await present(DesignTool.Figma, tokensOfPaste(message), async () => figmaSource(imported), [PASTE_NOTE, ...read.notes].join(' '));
+    const held = new Map<string, Buffer>(read.pictures.flatMap(({ ref, bytes }) => (bytes ? [[ref, Buffer.from(bytes)] as [string, Buffer]] : [])));
+    pasted = { tokens: tokensOfPaste(message), file: read.file, notes: read.notes, pictures: read.pictures, bytes: new Map([...held, ...given]) };
+    await showPasted();
+  }
+
+  async function showPasted(): Promise<void> {
+    if (!pasted) {
+      return;
+    }
+    const { tokens, file: design, notes, pictures, bytes } = pasted;
+    const names = new Map(pictures.map(({ ref, name }) => [ref, name]));
+    const images = Object.fromEntries([...bytes.keys()].map((ref) => [ref, `${PASTED_URL}${ref}`]));
+    const imported: ImportedComponents = { file: design, variables: {}, images, imageReason: (ref) => `${ADD_PICTURE_TEXT}: ${names.get(ref) ?? ref}` };
+    await present(DesignTool.Figma, tokens, async () => figmaSource(imported), [PASTE_NOTE, ...notes].join(' '));
+  }
+
+  async function pictures(files: DroppedPicture[]): Promise<void> {
+    if (!pasted) {
+      return;
+    }
+    const byName = new Map(pasted.pictures.map(({ ref, name }) => [stemOf(name), ref]));
+    let total = 0;
+    let matched = 0;
+    for (const { name, base64 } of files.slice(0, MAX_DROPPED)) {
+      const bytes = Buffer.from(base64, 'base64');
+      const ref = byName.get(stemOf(name));
+      total += bytes.length;
+      if (!ref || total > MAX_DROPPED_BYTES || !pictureExtension(bytes)) {
+        continue;
+      }
+      pasted.bytes.set(ref, bytes);
+      matched++;
+    }
+    if (!matched) {
+      await shown({ ...diffView(), error: `${NO_MATCH_TEXT}: ${pasted.pictures.map(({ name }) => name).join(', ')}.` });
+      return;
+    }
+    await showPasted();
   }
 
   async function pick(id: string, edit: PickEdit): Promise<void> {
@@ -224,5 +287,5 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped, created: out.created ?? null, arrived: offer ? viewOf(offer).rows.filter((row) => row.action !== Proposal.Skip) : [], ...(offer && madeOf(offer, drafts)) } });
   }
 
-  return { status, connect, diff, paste, file, pick, apply, present };
+  return { status, connect, diff, paste, file, fromMessage, pictures, pick, apply, present };
 }

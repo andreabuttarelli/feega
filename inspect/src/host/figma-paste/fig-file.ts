@@ -4,6 +4,8 @@ import { messageOfArchive, type FigmaMessage } from './clipboard';
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 
 const MAX_ENTRIES = 4096;
+const IMAGE_FOLDER = 'images/';
+const HASH_NAME = /^[0-9a-f]{40}$/i;
 const CANVAS_ENTRY = 'canvas.fig';
 const ARCHIVE_HEADER = 'fig-kiwi';
 const END_SIGNATURE = 0x06054b50;
@@ -74,4 +76,27 @@ export function figFileMessage(file: Buffer): FigmaMessage | null {
   } catch {
     return null;
   }
+}
+
+export function figFileImages(file: Buffer): Map<string, Buffer> {
+  const found = new Map<string, Buffer>();
+  if (file.length > MAX_FILE_BYTES || file.length < END_BYTES || file.subarray(0, ARCHIVE_HEADER.length).toString('latin1') === ARCHIVE_HEADER) {
+    return found;
+  }
+  let total = 0;
+  try {
+    for (const entry of directoryOf(file) ?? []) {
+      const hash = entry.name.startsWith(IMAGE_FOLDER) ? entry.name.slice(IMAGE_FOLDER.length) : '';
+      const bytes = HASH_NAME.test(hash) ? unzipped(file, entry) : null;
+      if (!bytes || total + bytes.length > MAX_FILE_BYTES) {
+        continue;
+      }
+      total += bytes.length;
+      found.set(hash.toLowerCase(), bytes);
+    }
+  } catch {
+    return found;
+  }
+
+  return found;
 }

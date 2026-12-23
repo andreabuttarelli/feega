@@ -138,4 +138,44 @@ describe('the design the paste fixtures hold', () => {
 
     expect(all.some((node) => node.fillGeometry?.length)).toBe(true);
   });
+
+  describe('pictures', () => {
+    const HASH = Array.from({ length: 20 }, (_, at) => at + 1);
+    const HEX = '0102030405060708090a0b0c0d0e0f1011121314';
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const picture = (image: object) => frame(2, { size: { x: 320, y: 180 }, fillPaints: [{ type: 'IMAGE', image } as never] });
+
+    it('keeps the hash as the reference and lists the picture with its name', () => {
+      const out = restOfPaste(made(picture({ hash: HASH, name: 'hero.png' })));
+
+      expect(out.ok && out.pictures).toEqual([{ ref: HEX, name: 'hero.png' }]);
+      expect(out.ok && pageOf(out.file)[0]!.fills![0]).toMatchObject({ type: 'IMAGE', imageRef: HEX });
+    });
+
+    it('takes the bytes when the copy holds them', () => {
+      const message = { ...made(picture({ hash: HASH, name: 'hero.png', dataBlob: 0 })), blobs: [PNG] };
+      const out = restOfPaste(message);
+
+      expect(out.ok && out.pictures[0]!.bytes).toEqual(PNG);
+    });
+
+    it('ignores bytes that are not a picture', () => {
+      const message = { ...made(picture({ hash: HASH, name: 'x', dataBlob: 0 })), blobs: [new Uint8Array([1, 2, 3])] };
+      const out = restOfPaste(message);
+
+      expect(out.ok && out.pictures[0]!.bytes).toBeUndefined();
+    });
+
+    it('lists a picture once however many layers use it', () => {
+      const out = restOfPaste(made(picture({ hash: HASH, name: 'a.png' }), { ...picture({ hash: HASH, name: 'a.png' }), guid: GUID(3) }));
+
+      expect(out.ok && out.pictures).toHaveLength(1);
+    });
+
+    it('drops a hash that is not a hash', () => {
+      const out = restOfPaste(made(picture({ hash: 'x"y', name: 'a.png' })));
+
+      expect(out.ok && out.pictures).toEqual([]);
+    });
+  });
 });

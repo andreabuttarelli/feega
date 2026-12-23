@@ -2797,6 +2797,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
     [ToHost.FigmaImportPaste]: (m) => figma.paste(m.html),
     [ToHost.FigmaImportFile]: (m) => figma.file(m.base64),
+    [ToHost.FigmaImportPictures]: (m) => figma.pictures(m.files),
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
     [ToHost.FigmaPick]: (m) => figma.pick(m.id, m.edit),
     [ToHost.PenpotOpen]: () => penpot.open(),

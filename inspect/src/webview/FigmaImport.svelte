@@ -18,9 +18,9 @@
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
-  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
+  type Props = { view: FigmaView | null; onsignin: () => void; onconnect: () => void; ondiff: (file: string) => void; onpaste: (html: string) => void; onfile: (base64: string) => void; onpictures: (files: { name: string; base64: string }[]) => void; onapply: (keys: string[]) => void; onpick: (id: string, edit: PickEdit) => void; onrecheck: () => void; onclose: () => void; onplace: (name: string) => void; onopen: (target: OpenTarget) => void; onundo: () => void; withPenpot?: boolean; penpotFlow?: Snippet; onsource?: (source: ImportSource) => void };
 
-  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource }: Props = $props();
+  let { view, onsignin, onconnect, ondiff, onpaste, onfile, onpictures, onapply, onpick, onrecheck, onclose, onplace, onopen, onundo, withPenpot = false, penpotFlow, onsource }: Props = $props();
 
   const POLL_MS = 3000;
   const SWATCHES_SHOWN = 12;
@@ -122,14 +122,25 @@
       reader.readAsArrayBuffer(blob);
     });
 
+  const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i;
+  const takesDrop = $derived(source === ImportSource.Figma && view?.step !== FigmaStep.Applied && !loading);
+
   async function drop(event: DragEvent) {
     event.preventDefault();
-    const dropped = [...(event.dataTransfer?.files ?? [])].find((one) => FIG_FILE.test(one.name));
-    if (!dropped || !takesPaste) {
+    const files = [...(event.dataTransfer?.files ?? [])];
+    const figFile = files.find((one) => FIG_FILE.test(one.name));
+    if (!takesDrop) {
       return;
     }
-    loading = true;
-    onfile(base64Of(new Uint8Array(await bytesOf(dropped))));
+    if (figFile && takesPaste) {
+      loading = true;
+      onfile(base64Of(new Uint8Array(await bytesOf(figFile))));
+      return;
+    }
+    const pictures = files.filter((one) => PICTURE_FILE.test(one.name));
+    if (pictures.length) {
+      onpictures(await Promise.all(pictures.map(async (one) => ({ name: one.name, base64: base64Of(new Uint8Array(await bytesOf(one))) }))));
+    }
   }
 
   const isColour = (row: DiffRow) => row.kind === Kind.Color;
@@ -149,7 +160,7 @@
   </label>
 {/snippet}
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} onpaste={paste} />
+<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} onpaste={paste} ondragover={(event) => event.preventDefault()} ondrop={drop} />
 
 <div class="view" role="dialog" aria-modal="true" aria-label="Import from Figma" data-testid="figma-import">
   <div class="panel" class:wide={!!parts} data-step={view?.step ?? 'loading'}>
@@ -162,13 +173,6 @@
     </header>
 
     <div class="body">
-      {#if takesPaste}
-        <section class="paste" data-testid="figma-paste" ondragover={(event) => event.preventDefault()} ondrop={drop}>
-          <p class="lead">Copy your screens in Figma, then paste here.</p>
-          <p class="muted">Select frames in Figma, copy them, and paste with Cmd or Ctrl V. No account, no limit. A saved .fig file works too: drop it here.</p>
-        </section>
-        <p class="or muted" data-testid="figma-or">Or connect Figma</p>
-      {/if}
       {#if source === null}
         <div class="choice" data-testid="import-source">
           <div class="sources">
@@ -273,6 +277,10 @@
         {#each view.applied.skipped as miss (miss.name + (miss.mode ?? ''))}<p class="note">{miss.name}: {miss.reason}</p>{/each}
       {/if}
 
+      {#if takesPaste}
+        <p class="paste" data-testid="figma-paste">Or paste screens copied in Figma, or drop a .fig file or its pictures here.</p>
+      {/if}
+
       {#if view?.error}<p class="error" data-testid="figma-error">{view.error}</p>{/if}
     </div>
 
@@ -351,22 +359,10 @@
 
   .choice,
   .paste {
-    display: flex;
-    flex-direction: column;
-    gap: var(--ui-space-2);
-    padding: var(--ui-space-6);
-    border: 1px dashed var(--ui-border);
-    border-radius: var(--ui-radius-lg, 12px);
-    text-align: center;
-  }
-
-  .paste .lead {
-    font-size: var(--ui-text-lg, 20px);
-    font-weight: 600;
-  }
-
-  .or {
-    text-align: center;
+    align-self: center;
+    margin: var(--ui-space-4) 0 0;
+    color: var(--ui-muted, #8a8a8a);
+    font-size: var(--ui-text-sm, 13px);
   }
 
   .hero {

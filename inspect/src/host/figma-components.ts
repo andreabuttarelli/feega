@@ -26,11 +26,11 @@ export enum RootPage {
 
 export type ProjectView = { tokens: ProjectToken[]; existing: ExistingEntry[]; framework: Framework; styling: Styling; directory: string; publicDir: string; pages?: { routing: Routing; routesDir: string; taken: string[]; boards: string[]; root: RootPage } };
 
-export type ImportedComponents = { file: FigmaFile; variables: VariableNames; images: ImageUrls; imagesUnreadable?: boolean };
+export type ImportedComponents = { file: FigmaFile; variables: VariableNames; images: ImageUrls; imagesUnreadable?: boolean; imageReason?: (ref: string) => string };
 
 export type ImageRef = { ref: string; layer: string };
 
-export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
+export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; imageReason?: (ref: string) => string; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
 
 type Layer = { style?: { fontFamily?: string }; children?: Layer[] };
 
@@ -38,11 +38,12 @@ function familiesIn(layer: Layer): string[] {
   return [...(layer.style?.fontFamily ? [layer.style.fontFamily] : []), ...(layer.children ?? []).flatMap(familiesIn)];
 }
 
-export const figmaSource = ({ file, variables, images, imagesUnreadable }: ImportedComponents): DesignSource => ({
+export const figmaSource = ({ file, variables, images, imagesUnreadable, imageReason }: ImportedComponents): DesignSource => ({
   images,
   imageRefs: imageNodesOf(file),
   fonts: [...new Set(familiesIn(file.document))],
   imagesUnreadable,
+  imageReason,
   read: (urls) => ({ design: readFigmaFile(file, variables, urls), screens: figmaScreens(file, variables, urls) })
 });
 
@@ -93,7 +94,7 @@ async function fetchAssets(input: DesignSource, project: ProjectView, download: 
   for (const { ref, layer } of input.imageRefs) {
     const url = input.images[ref];
     if (!url) {
-      failed.push({ layer, reason: input.imagesUnreadable ? NO_IMAGE_LIST : NO_LINK });
+      failed.push({ layer, reason: input.imageReason?.(ref) ?? (input.imagesUnreadable ? NO_IMAGE_LIST : NO_LINK) });
       continue;
     }
     if (done.has(ref)) {

@@ -13,8 +13,8 @@ afterEach(() => {
 
 const none = () => undefined;
 
-function open(view: FigmaView | null, onpaste: (html: string) => void = none, onfile: (base64: string) => void = none) {
-  mounted = mount(FigmaImport, { target: document.body, props: { view, onsignin: none, onconnect: none, ondiff: none, onpaste, onfile, onapply: none, onpick: none, onrecheck: none, onclose: none, onplace: none, onopen: none, onundo: none } });
+function open(view: FigmaView | null, onpaste: (html: string) => void = none, onfile: (base64: string) => void = none, onpictures: (files: { name: string; base64: string }[]) => void = none) {
+  mounted = mount(FigmaImport, { target: document.body, props: { view, onsignin: none, onconnect: none, ondiff: none, onpaste, onfile, onpictures, onapply: none, onpick: none, onrecheck: none, onclose: none, onplace: none, onopen: none, onundo: none } });
   flushSync();
 }
 
@@ -32,15 +32,24 @@ function pasted(html: string, text = '') {
 const FIGMA_COPY = '<meta charset="utf-8"><span data-metadata="(figmeta)e30=(/figmeta)"></span><span data-buffer="(figma)ZmlnLWtpd2k=(/figma)"></span>';
 
 describe.each([FigmaStep.SignedOut, FigmaStep.Disconnected, FigmaStep.Connected])('the import view at step %s', (step) => {
-  it('offers the paste first, and connecting Figma second', () => {
+  it('keeps connecting as the main choice and offers the paste as one plain line after it', () => {
     open(view(step));
 
-    const zone = document.querySelector('[data-testid=figma-paste]')!;
-    const next = document.querySelector('[data-testid=figma-signin], [data-testid=figma-connect], [data-testid=figma-file]')!;
+    const line = document.querySelector('[data-testid=figma-paste]')!;
+    const main = document.querySelector('[data-testid=figma-signin], [data-testid=figma-connect], [data-testid=figma-file]')!;
 
-    expect(zone).not.toBeNull();
-    expect(zone.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(zone.textContent).toMatch(/copy your screens in figma/i);
+    expect(main.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.tagName).toBe('P');
+    expect(line.textContent).toMatch(/paste screens copied in figma, or drop a \.fig file/i);
+    expect(document.body.textContent).not.toMatch(/no account|no limit/i);
+  });
+});
+
+describe('the import view before the account answers', () => {
+  it('still asks the account first', () => {
+    open(null);
+
+    expect(document.body.textContent).toMatch(/checking your feega account/i);
   });
 });
 
@@ -78,7 +87,7 @@ describe('dropping a .fig file on the import view', () => {
   const drop = async (...files: File[]) => {
     const event = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', { value: { files } });
-    document.querySelector('[data-testid=figma-paste]')!.dispatchEvent(event);
+    (document.querySelector('[data-testid=figma-paste]') ?? document.body).dispatchEvent(event);
     await new Promise((resolve) => setTimeout(resolve, 20));
 
     return event;
@@ -101,5 +110,14 @@ describe('dropping a .fig file on the import view', () => {
     await drop(new File(['x'], 'photo.png'));
 
     expect(seen).toEqual([]);
+  });
+
+  it('hands dropped pictures to the host by name, also once the review is open', async () => {
+    const seen: { name: string; base64: string }[][] = [];
+    open({ ...view(FigmaStep.Diff), rows: [] }, none, none, (files) => seen.push(files));
+
+    await drop(new File([new Uint8Array([1, 2, 3])], 'hero.png'), new File(['x'], 'notes.txt'));
+
+    expect(seen).toEqual([[{ name: 'hero.png', base64: btoa('\u0001\u0002\u0003') }]]);
   });
 });

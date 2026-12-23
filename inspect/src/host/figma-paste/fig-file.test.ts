@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { figmaMessage } from './clipboard';
-import { figFileMessage, MAX_FILE_BYTES } from './fig-file';
+import { figFileImages, figFileMessage, MAX_FILE_BYTES } from './fig-file';
 
 const html = readFileSync(new URL('./dashboard.fixture.html', import.meta.url), 'utf8');
 const archive = Buffer.from(html.match(/\(figma\)([A-Za-z0-9+/=]+)\(\/figma\)/)![1]!, 'base64');
@@ -76,5 +76,29 @@ describe('a saved .fig file', () => {
     const bomb = zip([{ name: 'canvas.fig', data: Buffer.alloc(MAX_FILE_BYTES * 2), claimed: 100 }]);
 
     expect(figFileMessage(bomb)).toBeNull();
+  });
+});
+
+describe('the pictures inside a .fig file', () => {
+  const HEX = '0102030405060708090a0b0c0d0e0f1011121314';
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+
+  it('are the entries under images, named by their hash', () => {
+    const file = zip([{ name: 'canvas.fig', data: archive }, { name: `images/${HEX}`, data: PNG }, { name: 'images/not-a-hash!', data: PNG }, { name: 'meta.json', data: Buffer.from('{}') }]);
+
+    expect([...figFileImages(file).keys()]).toEqual([HEX]);
+    expect(figFileImages(file).get(HEX)).toEqual(PNG);
+  });
+
+  it('are none in a bare archive or in something that is not a file', () => {
+    expect(figFileImages(archive).size).toBe(0);
+    expect(figFileImages(Buffer.from('nope')).size).toBe(0);
+  });
+
+  it('stop at the size limit', () => {
+    const big = Buffer.alloc(MAX_FILE_BYTES / 2 + 1, 1);
+    const file = zip([{ name: `images/${HEX}`, data: big }, { name: 'images/aa', data: big }]);
+
+    expect(figFileImages(file).size).toBe(1);
   });
 });

@@ -118,6 +118,20 @@ describe('a shape with a fill and a stroke', () => {
     expect(page).toContain(`fill="${RED}"`);
   });
 
+  it('keeps an inside stroke inside the shape, since Figma sends it twice as wide and centred on the edge', () => {
+    const inside = shape('2:2', 'ELLIPSE', 'M5 0A5 5 0 1 1 0 5Z', { strokes: [solid(RED)], strokeAlign: 'INSIDE', strokeGeometry: [{ path: 'M5 -1A6 6 0 1 1 -1 5Z' }] });
+    const page = pageOf(inside);
+
+    expect(page).toContain('<clipPath');
+    expect(page).toContain('<path d="M5 0A5 5 0 1 1 0 5Z" />');
+  });
+
+  it('leaves a centred stroke whole', () => {
+    const centred = shape('2:2', 'ELLIPSE', 'M5 0A5 5 0 1 1 0 5Z', { strokes: [solid(RED)], strokeAlign: 'CENTER', strokeGeometry: [{ path: 'M5 -1A6 6 0 1 1 -1 5Z' }] });
+
+    expect(pageOf(centred)).not.toContain('<clipPath');
+  });
+
   it('a boolean operation is the single path Figma computed', () => {
     const merged = group('2:1', 'BOOLEAN_OPERATION', [shape('2:2', 'ELLIPSE', 'M0 0L5 0L5 5Z'), shape('2:3', 'ELLIPSE', 'M3 3L8 3L8 8Z')], { fillGeometry: [{ path: 'M0 0L8 0L8 8Z', windingRule: 'EVENODD' }], fills: [solid(RED)] });
     const page = pageOf(merged);
