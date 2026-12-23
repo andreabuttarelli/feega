@@ -192,11 +192,7 @@ export const pickerOf = (configs: ConfigView[], category: ConfigCategory): Confi
 
 export const ZERO_RETENTION_TITLE = 'Zero data retention: the provider does not store your prompts';
 
-export const valueHint = (value: ModeView): string => {
-  const cost = value.credits === undefined ? '' : `about ${value.credits} ${value.credits === 1 ? 'credit' : 'credits'} an edit`;
-
-  return [value.description, cost].filter(Boolean).join(' · ');
-};
+export const creditsOf = (credits: number): string => `~${credits} ${credits === 1 ? 'credit' : 'credits'}`;
 
 export type ValueGroup = { label: string | null; values: ModeView[] };
 

@@ -31,7 +31,7 @@ function prepared(): string {
 }
 
 process.env.FAKE_MODELS = JSON.stringify([
-  { value: 'default', name: 'Default', description: 'Sonnet 5.6' },
+  { value: 'sonnet', name: 'Default', description: 'Sonnet 5.6' },
   { value: 'opus', name: 'Opus', description: 'Most capable' },
   { value: 'haiku', name: 'Haiku', description: 'Fastest' }
 ]);

@@ -27,10 +27,25 @@ const priced = (value: ModeView, group: string, edits: Record<string, number>, m
   return { ...value, group, ...(credits !== undefined && { credits }), ...(zeroRetention && { zeroRetention }) };
 };
 
-const claudeRows = (values: ModeView[], edits: Record<string, number>): ModeView[] => values.map((value) => priced(value, ANTHROPIC, edits, CLAUDE_MODEL_OF_VALUE[value.id]));
+const DEFAULT_NOTE = 'Default';
+
+const DEFAULT_CLAUDE = 'claude-sonnet-5-6';
+
+const shortLabel = (model: FeegaModel): string => model.label.replace(/^Claude /, '');
+
+const namedClaude = (value: ModeView): ModeView => {
+  const model = modelOf(CLAUDE_MODEL_OF_VALUE[value.id] ?? '');
+  if (!model) {
+    return value;
+  }
+
+  return { ...value, name: shortLabel(model), description: model.id === DEFAULT_CLAUDE ? DEFAULT_NOTE : value.description };
+};
+
+const claudeRows = (values: ModeView[], edits: Record<string, number>): ModeView[] => values.map((value) => priced(namedClaude(value), ANTHROPIC, edits, CLAUDE_MODEL_OF_VALUE[value.id]));
 
 const ownClaudeRows = (edits: Record<string, number>): ModeView[] =>
-  FEEGA_MODELS.filter((model) => model.maker === ANTHROPIC).map((model) => priced({ id: CLAUDE_VALUE_OF_MODEL[model.id], name: model.label, description: '' }, ANTHROPIC, edits, model.id));
+  FEEGA_MODELS.filter((model) => model.maker === ANTHROPIC).map((model) => priced({ id: CLAUDE_VALUE_OF_MODEL[model.id], name: shortLabel(model), description: '' }, ANTHROPIC, edits, model.id));
 
 const cheaperFirst = (a: FeegaModel, b: FeegaModel): number => Number(b.makerDefault ?? false) - Number(a.makerDefault ?? false);
 
