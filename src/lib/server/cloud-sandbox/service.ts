@@ -246,7 +246,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
   const nowMs = deps.nowMs();
   const name = nameOf(input.orgId, input.project.id);
   const claimed = row
-    ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs })
+    ? await deps.store.move(row.id, [SandboxState.Stopped, SandboxState.Failed, SandboxState.Deleted], SandboxState.Creating, { failedStage: null, startedAtMs: nowMs, chargedMinutes: 0 })
     : await deps.store.insert({ orgId: input.orgId, projectId: input.project.id, provider: deps.kind ?? ProviderKind.Vercel, providerName: name, region: deps.region, repo: input.project.repo, shareSessionId: null, hostVersion: deps.host.spec, createdBy: input.userId, baseSha: input.sha }, nowMs);
   if (!claimed) {
     return opened(Outcome.Busy, await deps.store.byProject(input.project.id));
@@ -390,11 +390,17 @@ export async function bookSessions(deps: Deps, row: SandboxRow): Promise<Provide
   return sessions;
 }
 
+function stopOf(sessions: ProviderSession[], row: SandboxRow, nowMs: number): number {
+  const stops = sessions.flatMap((one) => (one.stoppedAtMs === null || one.stoppedAtMs < (row.startedAtMs ?? 0) ? [] : [Math.min(one.stoppedAtMs, nowMs)]));
+
+  return stops.length ? Math.max(...stops) : nowMs;
+}
+
 export async function closeRow(deps: Deps, row: SandboxRow): Promise<void> {
-  await bookSessions(deps, row);
+  const sessions = await bookSessions(deps, row);
   const snapshotBytes = await deps.provider.snapshotBytes(row.providerName).catch(() => null);
 
-  await deps.store.move(row.id, statesFrom(SandboxState.Stopped), SandboxState.Stopped, { stoppedAtMs: deps.nowMs(), ...(snapshotBytes !== null && { snapshotBytes }) });
+  await deps.store.move(row.id, statesFrom(SandboxState.Stopped), SandboxState.Stopped, { stoppedAtMs: stopOf(sessions, row, deps.nowMs()), ...(snapshotBytes !== null && { snapshotBytes }) });
 
   if (row.shareSessionId) {
     await deps.shares.close(row.shareSessionId, deps.nowMs());
