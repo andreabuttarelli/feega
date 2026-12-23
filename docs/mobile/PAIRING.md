@@ -61,3 +61,34 @@ Everything between the phone and the host after the hello is sealed (X25519 and 
 An owner device can start agents and answer their permission requests on the computer: that is the feature. The one-use ledger of grant ids lives in memory, so a host restart inside the 60 seconds of a grant forgets it. A message above 1 MiB sealed (about 768 KB of text) is refused by the app with a plain message; chunking is for later. `OWNER_GRANT_SECRET` must be set on the server for the feature to exist; without it attach returns no grant and the app says so.
 
 A reply to a file the phone asked for (`phone-file-data`) is posted to every owner seat of the session, not only the seat that asked. Two paired phones of the same owner both receive it. Visitors never do. Routing it to the asking seat alone is not done.
+
+# One QR, from anywhere (`npx feega pair`, behind `FEEGA_PHONE_QR=1`)
+
+The computer shows a QR. It is an `https://oh.feega.app/pair#h=<host id>&k=<host key>&t=<token>` link. Scanning it with the Feega app, or with the iPhone Camera, connects the phone over the relay, on the same Wi-Fi or not.
+
+## What it grants, and for how long
+
+- The QR alone grants nothing. A phone needs two things: the account that owns the computer (the server checks it and mints a 60 second `ownerGrant`, as before) and the token in the QR.
+- The token is 24 random bytes, lives 120 seconds, works once, and the computer closes the code after 5 wrong tries. It sits in the fragment, which browsers and the relay never send, so no server log has it.
+- Redeeming the token enrols the phone's own key (Ed25519, kept in the iPhone secure store). The phone is then a named, removable device. It stays until someone removes it.
+- Every later connection of that phone sends its grant and its device id, receives a fresh 32 byte challenge (30 seconds, once) and signs it. A grant without a known device is refused (`device-required`), so on a computer running `pair` the account alone is not enough.
+- The phone gets the same standing as any owner phone: the kinds in `phone-standing.ts`, nothing else.
+
+## What `npx feega pair` changes in the account
+
+It registers this computer for the signed-in account with the existing pair and confirm calls, sets it private to its owner (`shared: false`) and turns remote access on. It never asks for a typed code. If the computer is already a host, only remote access is turned on and its folders and sharing are left alone. No new table, route or relay code.
+
+## Threats
+
+- **A photo of the QR.** Inside two minutes, and only if nobody scanned first, the holder needs the owner's Feega account as well: the owner check runs before the token is used up, so a stranger with the photo cannot burn it or enrol. After two minutes, or after one scan, the photo is dead. The computer shows "connected" with the phone's name as soon as it is used, and the list has a remove button.
+- **Replay.** A recorded frame fails the channel counter. A recorded grant fails the one-use ledger and expires in 60 seconds. A recorded challenge answer fails because the challenge was used. A used token is gone.
+- **A stolen phone.** It holds the device key and a signed-in account. Remove it on the computer: its live session ends in the same moment (close code 1008) and its next try is refused (`unknown-device`). Signing out of the account on the phone, or turning remote access off, also ends it. Unlocking the phone is the protection of the key at rest.
+- **Removal.** `remove` deletes the device from the book and closes every live seat bound to it. The 15 second owner recheck also drops a seat whose device is gone.
+- **Another account.** A different account gets `not-the-owner`. The phone says so in plain words and nothing is enrolled.
+- **The relay.** It sees who connects, when, and sizes. The token, the grant, the device key, the challenge and every chat travel inside the sealed channel, whose keys are signed by the host key the QR carries. The phone compares that key with the one the server gives it. A relay in the middle fails the pin. The relay is unchanged: the production build of 15/12/2026 is enough.
+- **A teammate.** `pair` makes the computer private to its owner, so an org member cannot attach to it. A computer that was already shared keeps the sharing it had.
+- **A browser phone (oh.feega.app).** A page on `oh.feega.app` cannot open the owner channel: the relay refuses any socket whose origin is not the host page. A browser phone therefore connects as the account's visitor, like a desktop browser, and `remove` cannot cut that seat on its own. See "Not covered".
+
+## Not covered
+
+First scan is trust on first use, inside the two minute window and behind the account check. The one-use ledger of grants and the open code live in memory: a restart forgets them, and `pair` shows a new code. A browser signed in to the owner's account can open the editor as any owner browser can; removing a phone does not sign that browser out of the account.

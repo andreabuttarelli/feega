@@ -433,8 +433,6 @@ export function appOf(output: string): AppStatus | null {
   return { state: 'down', reason: first.slice(DOWN_PREFIX.length) || null, apps: appsOfLine(`${APPS_LINE} ${valueOf(APPS_PREFIX)}`), ...keys() };
 }
 
-export const holdsWorkProbe = (): string => `git -C ${APP_DIR} rev-parse --is-inside-work-tree`;
-
 export function changesProbe(): string {
   const pruned = findPrunes(APP_DIR);
 
