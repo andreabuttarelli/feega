@@ -13,11 +13,11 @@
   import { Side, dockedRect, type Rect } from './window-geometry';
 
   type Shared = Pick<ComponentProps<typeof ChatWindow>, 'context' | 'focusTick' | 'onclearcontext' | 'tohost' | 'capture' | 'onconnect' | 'opening' | 'greeting' | 'offer'>;
-  type Props = Shared & { settingsSlug: string | null; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: ComponentProps<typeof ChatWindow>['cloud']; onundo?: (id: string) => void; windows: ReturnType<typeof chatWindows>; defs: AgentDef[]; chats: ChatRow[]; unread: Unread; preview: string; area: Rect };
+  type Props = Shared & { settingsSlug: string | null; onsave: (def: AgentDef) => void; onremove: (def: AgentDef) => void; cloud?: ComponentProps<typeof ChatWindow>['cloud']; onundo?: (id: string) => void; windows: ReturnType<typeof chatWindows>; defs: AgentDef[]; chats: ChatRow[]; unread: Unread; preview: string; area: Rect; phone?: boolean };
 
   const FALLBACK_RAIL_PX = 44;
 
-  let { windows, defs, chats, unread, preview, area = $bindable(), settingsSlug = $bindable(), onsave, onremove, cloud = null, onundo, ...shared }: Props = $props();
+  let { windows, defs, chats, unread, preview, area = $bindable(), phone = false, settingsSlug = $bindable(), onsave, onremove, cloud = null, onundo, ...shared }: Props = $props();
 
   let layer = $state<HTMLElement>();
   let width = $state(0);
@@ -54,7 +54,7 @@
   });
 </script>
 
-<div class="layer" bind:this={layer} bind:clientWidth={width} bind:clientHeight={height} data-testid="chat-windows">
+<div class="layer" class:phone bind:this={layer} bind:clientWidth={width} bind:clientHeight={height} data-testid="chat-windows">
   {#each floating as one (one.slug)}
     {@const store = windows.store(one.slug)}
     {@const rect = windows.frame(one)}
@@ -96,6 +96,16 @@
 </div>
 
 <style>
+  .layer.phone :global(.window) {
+    top: calc(52px + env(safe-area-inset-top)) !important;
+    right: 0 !important;
+    bottom: calc(104px + env(safe-area-inset-bottom)) !important;
+    left: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    border-radius: 22px 22px 0 0;
+  }
+
   .layer {
     position: fixed;
     top: 0;
