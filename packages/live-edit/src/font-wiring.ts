@@ -1,6 +1,10 @@
 import type { FileChange, ReadFile } from './files';
 
-export const GLOBAL_SHEETS = [
+const RENDERER_ROOT = 'src/renderer/';
+
+const withRenderer = (paths: string[]): string[] => [...paths, ...paths.map((path) => RENDERER_ROOT + path)];
+
+export const GLOBAL_SHEETS = withRenderer([
   'src/app.css',
   'src/index.css',
   'src/style.css',
@@ -13,12 +17,12 @@ export const GLOBAL_SHEETS = [
   'src/app/globals.css',
   'styles/globals.css',
   'app/app.css'
-];
+]);
 
 const GOOGLE_CSS = 'https://fonts.googleapis.com/css2';
 const WEIGHTS = 'wght@300..800';
 
-const ENTRIES = ['src/routes/+layout.svelte', 'src/main.ts', 'src/main.js', 'src/main.tsx', 'src/main.jsx', 'app/layout.tsx', 'app/layout.jsx', 'src/app/layout.tsx', 'src/App.vue'];
+const ENTRIES = withRenderer(['src/routes/+layout.svelte', 'src/main.ts', 'src/main.js', 'src/main.tsx', 'src/main.jsx', 'app/layout.tsx', 'app/layout.jsx', 'src/app/layout.tsx', 'src/App.vue']);
 const CSS_IMPORT = /import\s+['"]([^'"]+\.css)['"]/;
 const CSS_IMPORTS = new RegExp(CSS_IMPORT.source, 'g');
 const ALIASES: Record<string, string> = { '$lib/': 'src/lib/', '@/': 'src/', '~/': 'src/' };

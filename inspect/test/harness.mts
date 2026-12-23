@@ -1,5 +1,6 @@
 process.env.FEEGA_NO_AUTO_SETUP = '1';
 import { insideFrame } from '../../npx/test/aim.mjs';
+import { AppShell } from '../src/app-shell.ts';
 import { proposalInbox } from '../src/host/proposals/inbox.ts';
 import { overviewOf } from '../src/host/proposals/overview.ts';
 import { loadFlows } from '../src/host/flow-files.ts';
@@ -255,7 +256,7 @@ export async function openPanel(appRoot: string, theme = DARK, cloud?: CommentsC
     shown: async (routes) => void reply({ kind: ToView.Routes, routes })
   });
   const settingValues = new Map<SettingKey, unknown>(SETTINGS.map((r) => [r.key, r.key === SettingKey.Motion && process.env.MOTION_ON ? true : r.fallback]));
-  const settingsShown = () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling } });
+  const settingsShown = () => reply({ kind: ToView.Settings, values: Object.fromEntries(settingValues), facts: { version: '0.1.0', framework: 'sveltekit', styling }, shell: AppShell.None });
   let closed = false;
   void watchServer({ started: running, restarts: new RestartWatch(), current: () => !closed, act: (step) => shownFor(step, { info: undefined, output: '', exit: null, upstream: running.upstream, attached: false }).forEach(reply) });
   const picks = new Map<number, (p: Pick | null) => void>();

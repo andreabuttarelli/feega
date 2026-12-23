@@ -327,6 +327,12 @@ describe('a root that holds no app of its own', () => {
     expect(runPlan(one, null, SANDBOX)).toMatchObject({ ok: true, appDir: 'templates/basic', framework: Framework.Vite });
   });
 
+  it('runs the renderer of an electron-vite app as a Vite app, never the electron script', () => {
+    const shell = repo({ 'package.json': { scripts: { dev: 'electron-vite dev' }, devDependencies: { 'electron-vite': '6', electron: '41' } } }, ['package-lock.json', 'electron.vite.config.ts']);
+
+    expect(runPlan(shell, null, SANDBOX)).toMatchObject({ ok: true, framework: Framework.Vite });
+  });
+
   it('still plans the root when the root has a dev script of its own', () => {
     const rooted = repo({ 'package.json': { scripts: { dev: 'node server.js' } }, 'examples/web/package.json': { scripts: { dev: 'vite' }, devDependencies: { vite: '6' } } }, ['package-lock.json']);
 

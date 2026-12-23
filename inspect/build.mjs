@@ -69,6 +69,7 @@ await esbuild({ entryPoints: [here('launcher/capture-lib.entry.js')], outfile: `
 await cp(here('launcher/launch.mjs'), `${LAUNCHER}launch.mjs`);
 await cp(here('launcher/die-with-parent.mjs'), `${LAUNCHER}die-with-parent.mjs`);
 await cp(here('launcher/own-plugin.mjs'), `${LAUNCHER}own-plugin.mjs`);
+await cp(here('launcher/renderer-config.mjs'), `${LAUNCHER}renderer-config.mjs`);
 await cp(here('launcher/next-preload.cjs'), `${LAUNCHER}next-preload.cjs`);
 await cp(here('launcher/astro.mjs'), `${LAUNCHER}astro.mjs`);
 await cp(here('launcher/nuxt-layer'), `${LAUNCHER}nuxt-layer`, { recursive: true });

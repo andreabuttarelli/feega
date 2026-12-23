@@ -89,7 +89,7 @@ const FRAMEWORKS: Record<Framework, FrameworkRow> = {
   [Framework.Gatsby]: { needs: [['gatsby']], config: /^gatsby-config\.[cm]?[jt]s$/, scripts: ['develop', 'dev', 'start'], flags: SHORT_FLAGS, port: 8000, bin: ['gatsby', 'develop'] },
   [Framework.Angular]: { needs: [['@angular/cli']], config: /^angular\.json$/, scripts: ['start', 'dev'], flags: PORT_HOST_FLAGS, port: 4200, bin: ['ng', 'serve'] },
   [Framework.Cra]: { needs: [['react-scripts']], config: null, scripts: ['start', 'dev'], flags: NO_FLAGS, port: 3000, bin: ['react-scripts', 'start'] },
-  [Framework.Vite]: { needs: [['vite']], config: /^vite\.config\.[cm]?[jt]s$/, scripts: ['dev', 'start'], flags: VITE_FLAGS, port: 5173, bin: ['vite'] },
+  [Framework.Vite]: { needs: [['vite'], ['electron-vite']], config: /^(electron\.)?vite\.config\.[cm]?[jt]s$/, scripts: ['dev', 'start'], flags: VITE_FLAGS, port: 5173, bin: ['vite'] },
   [Framework.Generic]: { needs: [], config: null, scripts: DEV_SCRIPTS, flags: NO_FLAGS, port: 3000, bin: null }
 };
 
