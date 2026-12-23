@@ -10,7 +10,7 @@ display and body (font names from: ${ALLOWED_FONTS.join(', ')}),
 displayWeight (integer 300 to 900), displayTracking (em value such as -0.04em), displayCase ("none" or "uppercase"),
 radius (integer pixels, 0 to 28),
 headline, lede, button, section (short real copy for this request, no placeholder text; headline and lede under 100 characters),
-nav (2 to 4 labels), items (exactly 3 of {title, line}),
+nav (2 to 4 labels), items (exactly 3 of {title, line}: real entries of what the request is about, for an app its own rows with names or amounts, never generic tasks),
 layout (one of: poster, glow, board),
 density (compact, regular or roomy), scale (small, regular or large: the size of the headline),
 table {head: 3 short column names, rows: 4 rows of 3 short cells} with realistic rows for this request, like real orders or people, never Alpha or Beta.`;
