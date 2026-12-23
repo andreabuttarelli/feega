@@ -187,7 +187,7 @@
     <div class="frame"></div>
   {:else}
     {#key waiting}
-      <PixelFace mood={waiting ? WaveMood.Waiting : WaveMood.Done} />
+      <PixelFace mood={waiting ? WaveMood.Waiting : WaveMood.Done} lifted={trouble !== null} />
     {/key}
   {/if}
 
@@ -221,7 +221,7 @@
       {#if screen === Screen.Busy}
         <p class="lead">Looking for your computer…</p>
       {:else}
-        <div class="seg">
+        <div class="tabs">
           <button type="button" aria-pressed={way === Way.App} class:on={way === Way.App} onclick={() => (way = Way.App)}>Feega app</button>
           <button type="button" aria-pressed={way === Way.Terminal} class:on={way === Way.Terminal} onclick={() => (way = Way.Terminal)}>terminal</button>
         </div>
@@ -294,9 +294,9 @@
   h1 {
     margin: 0;
     font-weight: 500;
-    font-size: 38px;
+    font-size: 40px;
     line-height: 1;
-    letter-spacing: -0.045em;
+    letter-spacing: -0.06em;
     text-align: center;
   }
 
@@ -308,7 +308,7 @@
     text-align: center;
   }
 
-  .seg {
+  .tabs {
     display: grid;
     width: 232px;
     height: 44px;
@@ -319,7 +319,7 @@
     background: #191919;
   }
 
-  .seg button {
+  .tabs button {
     border: 0;
     padding: 0;
     border-radius: 18px;
@@ -330,7 +330,7 @@
     white-space: nowrap;
   }
 
-  .seg .on {
+  .tabs .on {
     background: #343434;
     color: var(--paper);
   }

@@ -2,9 +2,9 @@
   import { onMount } from 'svelte';
   import { DOT, STAGE, STEPS_PER_SECOND, TONE_RGB, WaveMood, eyeAt, stepOf, waveOf, type Frame } from '../../../packages/pixel-wave/src/wave';
 
-  type Props = { mood?: WaveMood };
+  type Props = { mood?: WaveMood; lifted?: boolean };
 
-  let { mood = WaveMood.Waiting }: Props = $props();
+  let { mood = WaveMood.Waiting, lifted = false }: Props = $props();
 
   const DENSITY = 3;
   const REST_SECONDS = 1.9;
@@ -85,7 +85,7 @@
   });
 </script>
 
-<div class="stage" aria-hidden="true">
+<div class="stage" class:lifted aria-hidden="true">
   <canvas bind:this={canvas} width={STAGE.width * DENSITY} height={STAGE.height * DENSITY}></canvas>
   <div class="face" style="--x: {eye.x}px; --y: {eye.y}px"><i></i><i></i></div>
 </div>
@@ -99,6 +99,10 @@
     height: 520px;
     transform: translateX(-50%);
     pointer-events: none;
+  }
+
+  .lifted {
+    transform: translateX(-50%) translateY(-56px);
   }
 
   canvas {
