@@ -1,8 +1,9 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { color, face, radius, space, type } from '../theme';
-import { Wait } from './Wait';
+import { PixelWave } from '../ui/pixel/PixelWave';
 import { LEAVE_LINE, barCells, percentLine, titleOf, type Opening } from './opening';
 
+const STAGE = { width: 390, height: 300, cx: 195, cy: 150 };
 const CELLS = 24;
 const CELL_HEIGHT = 12;
 const CELL_GAP = 3;
@@ -15,7 +16,8 @@ export function OpeningScreen({ name, opening }: Props) {
 
   return (
     <View style={styles.center}>
-      <Wait />
+      <PixelWave stage={STAGE} />
+      <View style={styles.inset}>
       <Text style={styles.title}>{titleOf(name)}</Text>
       <View style={styles.bar} accessibilityRole="progressbar" accessibilityLabel={opening.words}>
         {Array.from({ length: CELLS }, (_, at) => (
@@ -27,12 +29,14 @@ export function OpeningScreen({ name, opening }: Props) {
         <Text style={styles.percent}>{percentLine(opening.percent)}</Text>
       </View>
       <Text style={styles.leave}>{LEAVE_LINE}</Text>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  center: { alignItems: 'center', gap: space.s4, paddingHorizontal: space.gutter, alignSelf: 'stretch' },
+  center: { alignItems: 'center', gap: space.s4, alignSelf: 'stretch' },
+  inset: { alignSelf: 'stretch', alignItems: 'center', gap: space.s4, paddingHorizontal: space.gutter },
   title: { ...type.large, textAlign: 'center' },
   bar: { flexDirection: 'row', gap: CELL_GAP, alignSelf: 'stretch' },
   cell: { flex: 1, height: CELL_HEIGHT, borderRadius: radius.sm },
