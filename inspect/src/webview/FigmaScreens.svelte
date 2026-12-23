@@ -11,7 +11,9 @@
 
   const FULL_SHARE = 1;
 
-  const staged = (shot: ScreenShot) => `<div style="width:${shot.width}px;overflow:hidden">${shot.html}</div>`;
+  const FOLD: Record<string, number> = { desktop: 900, tablet: 1024, phone: 844 };
+
+  const staged = (shot: ScreenShot) => `<div style="width:${shot.width}px;max-height:${FOLD[shot.size] ?? 900}px;overflow:hidden">${shot.html}</div>`;
 
   const commit = (row: ScreenRow, text: string) => text.trim() !== row.route && onpick(row.id, { op: EditOp.Route, id: row.id, route: text });
 </script>
@@ -114,7 +116,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 300px;
+    height: 340px;
     overflow: hidden;
     border-radius: var(--ui-radius-sm);
     background: var(--ground-dark);

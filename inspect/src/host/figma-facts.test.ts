@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pagesFacts } from './figma-facts';
+import { boardsOf, pagesFacts } from './figma-facts';
 
 describe('what the project already has, for the Figma import', () => {
   it('takes the static top-level routes and the board folders, and leaves dynamic and nested ones free', () => {
@@ -10,5 +10,15 @@ describe('what the project already has, for the Figma import', () => {
     });
 
     expect(facts).toEqual({ taken: ['about'], boards: ['pricing', 'notes'], srcApp: true });
+  });
+});
+
+describe('boards already on disk', () => {
+  it('ignores folders left empty by an undo', async () => {
+    const present = new Set(['pricing/board.json']);
+
+    const boards = await boardsOf(['pricing', 'sign-in'], async (path) => present.has(path));
+
+    expect(boards).toEqual(['pricing']);
   });
 });
