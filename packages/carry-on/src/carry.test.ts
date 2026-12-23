@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startCarry, Sent, type CarryPorts } from './carry';
+import { Consent } from './consent';
 import { PAUSE_MS } from './scheduler';
 import { realRepo, type RealRepo } from './testing/real-repo';
 import type { SnapshotBody } from './wire';
@@ -32,6 +33,7 @@ function setup(sends: Sent[] = []) {
   repos.push(repo);
   const base = repo.sync(['rev-parse', 'HEAD']).trim();
   const bodies: SnapshotBody[] = [];
+  const answer = { consent: Consent.On };
   const timers: { fn: () => void; ms: number }[] = [];
   const ports: CarryPorts = {
     cwd: repo.dir,
@@ -39,6 +41,7 @@ function setup(sends: Sent[] = []) {
     launch,
     project: 'p1',
     place: 'laptop-1',
+    consent: () => answer.consent,
     base: async () => base,
     send: async (body) => {
       bodies.push(body);
@@ -60,7 +63,7 @@ function setup(sends: Sent[] = []) {
     }
   };
 
-  return { repo, base, bodies, timers, ports, fireTimer, sentCount };
+  return { repo, base, bodies, timers, ports, answer, fireTimer, sentCount };
 }
 
 describe('carrying the work of a computer in the background', () => {
@@ -133,6 +136,40 @@ describe('carrying the work of a computer in the background', () => {
 
     expect(bodies).toHaveLength(0);
     expect(timers).toHaveLength(1);
+    carry.stop();
+  });
+
+  it('sends nothing until the person has said yes for the project', async () => {
+    const { repo, ports, answer, bodies, fireTimer, sentCount } = setup();
+    answer.consent = Consent.Unasked;
+    const carry = startCarry(ports);
+    repo.write(BOARD, 'board\n');
+    carry.changed();
+
+    fireTimer();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(bodies).toHaveLength(0);
+
+    answer.consent = Consent.On;
+    carry.changed();
+    fireTimer();
+    await sentCount(1);
+
+    expect(bodies).toHaveLength(1);
+    carry.stop();
+  });
+
+  it('sends nothing while the switch is off', async () => {
+    const { repo, ports, answer, bodies, fireTimer } = setup();
+    answer.consent = Consent.Off;
+    const carry = startCarry(ports);
+    repo.write(BOARD, 'board\n');
+    carry.changed();
+
+    fireTimer();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    expect(bodies).toHaveLength(0);
     carry.stop();
   });
 });
