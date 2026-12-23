@@ -115,6 +115,6 @@ describe('a Penpot board in code', () => {
     expect(markup?.sheet?.css).toContain('font-size: 10px;');
     expect(markup?.sheet?.css).toContain('color: #888888;');
     expect(markup?.markup).toContain('57 minutes ago');
-    expect(markup?.sheet?.css).toContain('padding-left: 5.6px;');
+    expect(markup?.sheet?.css).toContain('padding-left: 5px;');
   });
 });

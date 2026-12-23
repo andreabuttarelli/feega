@@ -4,9 +4,9 @@ import { gzipSync } from 'node:zlib';
 import { APP_DIR, CopyKind } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { GithubSave } from './github-write';
-import { pathspecExcludes } from './project-paths';
+import { pathspecExcludes } from '../../../../packages/carry-on/src/project-paths';
 import type { Change } from './save-out';
-import { SECRET_CONTENT_ERE, holdBack } from './secrets';
+import { SECRET_CONTENT_ERE, holdBack } from '../../../../packages/carry-on/src/secrets';
 
 export const COPY_BUCKET = 'cloud-work-archives';
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;

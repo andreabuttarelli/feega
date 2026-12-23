@@ -19,7 +19,7 @@ const FALLBACK_NAME = 'layer';
 const round = (n: number) => Math.round(numberOf(n) * DIGITS) / DIGITS;
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '{': '&#123;', '}': '&#125;', '`': '&#96;' };
 const escaped = (text: string) => text.replace(/[&<>{}`]/g, (c) => ENTITIES[c]);
-const SVG_JSX: Record<string, string> = { 'fill-rule': 'fillRule', 'stroke-width': 'strokeWidth', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity' };
+const SVG_JSX: Record<string, string> = { 'fill-rule': 'fillRule', 'stroke-width': 'strokeWidth', 'stroke-linecap': 'strokeLinecap', 'stroke-linejoin': 'strokeLinejoin', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity' };
 
 const WEIGHT_NAMES: Record<string, string> = { '100': 'thin', '200': 'extralight', '300': 'light', '400': 'normal', '500': 'medium', '600': 'semibold', '700': 'bold', '800': 'extrabold', '900': 'black' };
 const KEYWORDS: Record<string, string> = { 'display:flex': 'flex', 'display:grid': 'grid', 'flex-direction:column': 'flex-col', 'flex-wrap:wrap': 'flex-wrap', 'flex-grow:1': 'grow', 'align-self:stretch': 'self-stretch', 'position:absolute': 'absolute', 'position:relative': 'relative', 'overflow:hidden': 'overflow-hidden', 'margin:0': 'm-0', 'max-width:100%': 'max-w-full', 'font-style:italic': 'italic' };
@@ -100,7 +100,7 @@ function svgOf({ name, decls, art }: VectorNode, emit: Emit, pad: string): strin
   const defs = gradient && id ? [`${pad}${INDENT}<defs>`, ...gradientLines(gradient, id, named).map((line) => `${pad}${INDENT}${INDENT}${line}`), `${pad}${INDENT}</defs>`] : [];
   const paint = id ? `url(#${id})` : (fill as string);
   const rule = evenOdd ? ` ${named('fill-rule')}="evenodd"` : '';
-  const outline = stroke ? ` stroke="${stroke.colour}" ${named('stroke-width')}="${round(stroke.width)}"` : '';
+  const outline = stroke ? ` stroke="${stroke.colour}" ${named('stroke-width')}="${round(stroke.width)}"${stroke.round ? ` ${named('stroke-linecap')}="round" ${named('stroke-linejoin')}="round"` : ''}` : '';
   const attrs = classed(name, decls, emit);
   return [`${pad}<svg${attrs} viewBox="0 0 ${round(width)} ${round(height)}" fill="none">`, ...defs, `${pad}${INDENT}<path d="${path}" fill="${paint}"${rule}${outline} />`, `${pad}</svg>`];
 }

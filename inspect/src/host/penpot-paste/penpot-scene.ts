@@ -27,7 +27,7 @@ enum Shape {
   Skipped = 'skipped'
 }
 
-const CONTAINERS = new Set(['frame', 'group']);
+const CONTAINERS = new Set(['frame', 'group', 'path', 'bool']);
 
 const SHAPES: Record<string, Shape> = {
   frame: Shape.Box,
@@ -81,7 +81,8 @@ const TRACKS: Record<string, (value: number) => string> = {
 };
 
 const FLOWING = new Set([Layout.Flex, Layout.Grid]);
-const SPACE_EM = 0.28;
+const MIN_PAINTED_SIDE = 1;
+const SPACE_EM = 0.25;
 const BOX = ['x', 'y', 'width', 'height'];
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -165,7 +166,7 @@ function shadowOf(shape: Json): string | null {
     .join(', ');
 }
 
-function strokeOf(shape: Json): { colour: string; width: number; offset: number } | null {
+function strokeOf(shape: Json): { colour: string; width: number; offset: number; round: boolean } | null {
   const stroke = listOf(shape.strokes).map(objectOf).find((each) => !each.hidden && numberOf(each.strokeWidth) > 0);
   const colour = stroke && colourOf(stroke.strokeColor, stroke.strokeOpacity);
   if (!stroke || !colour) {
@@ -173,7 +174,7 @@ function strokeOf(shape: Json): { colour: string; width: number; offset: number 
   }
 
   const width = numberOf(stroke.strokeWidth);
-  return { colour, width, offset: (STROKE_OFFSET[textOf(stroke.strokeAlignment)] ?? STROKE_OFFSET.inner)(width) };
+  return { colour, width, round: stroke.strokeCapStart === 'round' || stroke.strokeCapEnd === 'round', offset: (STROKE_OFFSET[textOf(stroke.strokeAlignment)] ?? STROKE_OFFSET.inner)(width) };
 }
 
 function placementOf(shape: Json, layout: Layout, origin: Origin): Decl[] {
@@ -392,12 +393,12 @@ function vectorOf(shape: Json, layout: Layout, origin: Origin, walk: Walk): Desi
     return null;
   }
 
-  const [width, height] = [numberOf(shape.width), numberOf(shape.height)];
+  const [width, height] = [numberOf(shape.width), numberOf(shape.height)].map((side) => Math.max(side, MIN_PAINTED_SIDE));
   const gradient = gradientFillOf(shape.fills);
   const stroke = strokeOf(shape);
   const decls: Decl[] = [...placementOf(shape, layout, origin), ['width', px(width)], ['height', px(height)], ['overflow', 'visible'], ...opacityOf(shape)];
   const fill = gradient ? svgGradientOf(gradient, width, height) : (solidOf(shape.fills) ?? 'none');
-  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width } : undefined } };
+  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width, round: stroke.round } : undefined } };
 }
 
 function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNode[] {
