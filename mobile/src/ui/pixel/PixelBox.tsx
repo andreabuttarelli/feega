@@ -1,8 +1,8 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { AccessibilityInfo, AppState, Image, StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, StyleSheet } from 'react-native';
 import { BOX_COLORS, BOX_COLS, BOX_FPS, BOX_ROWS, boxCells } from '../../../../packages/pixel-art/src/feego-box';
 import { cellsToPixels, indexedBmp } from './bmp';
+import { useMoving } from './use-moving';
 
 const CELL_PX = 6;
 const SHOWN_CELL = 4;
@@ -12,24 +12,6 @@ const STILL_SECONDS = 2;
 const FRAME_MS = 1000 / BOX_FPS;
 
 const frameUri = (seconds: number): string => `data:image/bmp;base64,${indexedBmp(WIDTH, HEIGHT, BOX_COLORS, cellsToPixels(boxCells(seconds), BOX_COLS, BOX_ROWS, CELL_PX))}`;
-
-function useMoving(): boolean {
-  const [focused, setFocused] = useState(true);
-  const [active, setActive] = useState(AppState.currentState === 'active');
-  const [still, setStill] = useState(false);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
-    void AccessibilityInfo.isReduceMotionEnabled().then(setStill);
-    const motion = AccessibilityInfo.addEventListener('reduceMotionChanged', setStill);
-
-    return () => (sub.remove(), motion.remove());
-  }, []);
-
-  useFocusEffect(useCallback(() => (setFocused(true), () => setFocused(false)), []));
-
-  return focused && active && !still;
-}
 
 export function PixelBox() {
   const moving = useMoving();
