@@ -5,6 +5,7 @@ const TOOLKIT = 'figma';
 const FILE_TOOL = 'FIGMA_GET_FILE_JSON';
 const NODES_TOOL = 'FIGMA_GET_FILE_NODES';
 const VARIABLES_TOOL = 'FIGMA_GET_LOCAL_VARIABLES';
+const IMAGE_FILLS_TOOL = 'FIGMA_GET_IMAGE_FILLS';
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_FORBIDDEN = 403;
@@ -136,6 +137,8 @@ export function composioFigma({ apiKey, authConfigId, fetcher = fetch }: Composi
 
       return sectionsOf(styles, nodes);
     },
-    localVariables: (orgId, fileKey) => run(orgId, VARIABLES_TOOL, { file_key: fileKey })
+    localVariables: (orgId, fileKey) => run(orgId, VARIABLES_TOOL, { file_key: fileKey }),
+    file: (orgId, fileKey) => run(orgId, FILE_TOOL, { file_key: fileKey, response_detail: 'full', geometry: 'paths' }),
+    imageUrls: (orgId, fileKey) => run(orgId, IMAGE_FILLS_TOOL, { file_key: fileKey })
   };
 }
