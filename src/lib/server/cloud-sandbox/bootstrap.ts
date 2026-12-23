@@ -163,6 +163,8 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
   ].join('\n');
 }
 
+export const lastRunWipe = (): string => `rm -f ${STAGE_FILE} ${HOST_LOG} ${HOST_PID}`;
+
 export function hostRestart(appDir: string | null, hint: string | null = null): string {
   return [
     `rm -f ${HOST_LOG}`,

@@ -39,6 +39,7 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
   const started: unknown[] = [];
   const ended = new Set<string>();
   const relayClosed = new Set<string>();
+  const hostMissing = new Set<string>();
   const expiry = { ms: NOW + 12 * 3_600_000 };
   let fresh: string | null = null;
   const deps: Deps = {
@@ -57,11 +58,12 @@ function setup(env: Record<string, string | undefined> = READY_ENV) {
       touch: async (sid) => void touched.push(sid),
       close: async (sid) => void closed.push(sid),
       closed: async (sid) => relayClosed.has(sid),
+      hostUp: async (sid) => !hostMissing.has(sid),
       hostToken: async ({ sid, expMs }) => `host-${sid}-${expMs}`
     }
   };
 
-  return { deps, provider, store, db, clock, touched, closed, started, ended, relayClosed, expiry, setFresh: (sid: string | null) => (fresh = sid) };
+  return { deps, provider, store, db, clock, touched, closed, started, ended, relayClosed, hostMissing, expiry, setFresh: (sid: string | null) => (fresh = sid) };
 }
 
 const mutating = (calls: { op: string }[]) => calls.filter((call) => ['create', 'run', 'write', 'extend', 'retarget', 'stop', 'remove'].includes(call.op));
@@ -1076,6 +1078,43 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect(ops(provider.calls)).not.toContain('create');
     expect(provider.boxes.get(name)!.state).toBe(RunState.Running);
     expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
+  });
+
+  it('wipes the last run before the row says starting, so its ready stage and share line are never read as this start (production, 23 December 2026)', async () => {
+    const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+    provider.setStage(name, 'ready');
+
+    await openSandbox(deps, input());
+
+    const order = provider.calls.map((call) => call.op);
+    const wipe = provider.calls.findIndex((call) => call.op === 'run' && JSON.stringify(call.args).includes('rm -f /vercel/.feega-stage /vercel/feega.log /vercel/feega.pid'));
+    expect(wipe).toBeGreaterThan(order.indexOf('start'));
+    expect(wipe).toBeLessThan(order.indexOf('extend'));
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+  });
+
+  it('stays starting while the relay does not have the host of this session, even when the machine says ready', async () => {
+    const { deps, provider, name, hostMissing } = await stopped(ProviderKind.Agent37);
+    const opened = await openSandbox(deps, input());
+    hostMissing.add((opened as { sid: string }).sid);
+    provider.setStage(name, 'ready');
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+
+    hostMissing.clear();
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Running);
+  });
+
+  it('reports a running machine as starting for a moment when its host is missing, never as a ready editor', async () => {
+    const { deps, provider, name, hostMissing } = await stopped(ProviderKind.Agent37);
+    const opened = await openSandbox(deps, input());
+    provider.setStage(name, 'ready');
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Running);
+
+    hostMissing.add((opened as { sid: string }).sid);
+
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
   });
 
   it("gets today's host and a fresh share session on the old disk", async () => {
