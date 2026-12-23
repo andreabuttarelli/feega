@@ -27,6 +27,8 @@ export enum ToolState {
   Failed = 'failed'
 }
 
+export class Unreachable extends Error {}
+
 export enum Verdict {
   Accept = 'accept',
   Discard = 'discard',

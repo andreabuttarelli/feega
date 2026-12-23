@@ -1,7 +1,7 @@
 import { Check, Clock, Pencil, Undo2, X } from 'lucide-react-native';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useApp } from '../../src/app-state';
 import { Column } from '../../src/layout';
 import { Feel, feel } from '../../src/haptics';
@@ -44,6 +44,9 @@ export default function Swipes() {
   const { top, behind } = deck;
   const { done, total } = deck.progress;
   const decided = (decision: Decision) => deck.decide(decision);
+  const visit = useRef(deck.visit);
+  visit.current = deck.visit;
+  useFocusEffect(useCallback(() => () => visit.current(), []));
 
   const actions = [
     <HeaderAction key="later" label="Later" onPress={() => card.current?.fling(Decision.Later)}>
