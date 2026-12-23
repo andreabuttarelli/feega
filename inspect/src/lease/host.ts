@@ -20,6 +20,7 @@ export function leaseHost({ now, report, warn }: Ports): LeaseHost {
   let used = false;
   let peeked = false;
   let reportedAt = -Infinity;
+  let usedAt = -Infinity;
   let deadlineAt: number | null = null;
   let asking = false;
 
@@ -40,9 +41,14 @@ export function leaseHost({ now, report, warn }: Ports): LeaseHost {
     }
   }
 
-  function ask() {
+  async function ask() {
+    if ((deadlineAt === null ? Infinity : deadlineAt - now()) > LEASE_WARN_MS) {
+      return;
+    }
+
+    await send(used ? 'use' : 'peek');
     const left = deadlineAt === null ? Infinity : deadlineAt - now();
-    if (left > LEASE_WARN_MS) {
+    if (left > LEASE_WARN_MS || now() - usedAt < LEASE_WARN_MS) {
       return;
     }
 
@@ -53,6 +59,10 @@ export function leaseHost({ now, report, warn }: Ports): LeaseHost {
   return {
     use: () => {
       used = true;
+      usedAt = now();
+      if (asking || reportedAt === -Infinity) {
+        void send('use');
+      }
     },
     stay: () => send('use'),
     tick: async () => {
@@ -66,7 +76,7 @@ export function leaseHost({ now, report, warn }: Ports): LeaseHost {
         return;
       }
 
-      ask();
+      await ask();
     }
   };
 }

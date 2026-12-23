@@ -7,11 +7,19 @@
     lease.seconds = null;
     toHost({ kind: ToHost.Stay });
   };
+
+  const touched = () => {
+    if (lease.seconds !== null) {
+      stay();
+    }
+  };
 </script>
+
+<svelte:window onpointerdowncapture={touched} onkeydowncapture={touched} />
 
 {#if lease.seconds !== null}
   <aside class="still" role="alertdialog" aria-label="Still there?" data-testid="still-there">
-    <p><b>Still there?</b> This machine stops in {lease.seconds} seconds.</p>
+    <p><b>Still there?</b> Your project goes to sleep in {lease.seconds} seconds.</p>
     <button type="button" onclick={stay} data-testid="still-there-stay">Stay</button>
   </aside>
 {/if}
@@ -53,7 +61,7 @@
     padding: 8px 18px;
     border: 0;
     border-radius: 999px;
-    background: var(--ui-accent);
+    background: var(--ui-orange);
     color: #fff;
     font: inherit;
     font-weight: 500;
