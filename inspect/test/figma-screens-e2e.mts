@@ -98,6 +98,7 @@ const route = (name: string) => screen(name).locator('[data-testid=figma-screen-
 async function readFile_() {
   await page.locator('[data-testid=design-system-mode]').click();
   await page.locator('[data-testid=figma-open]').click();
+  await page.locator('[data-testid=import-source-figma]').click();
   await page.locator('[data-testid=figma-file]').fill(`https://www.figma.com/design/${FILE_KEY}/Fixture`);
   await page.locator('[data-testid=figma-read]').click();
   await page.locator('[data-testid=figma-screen]').first().waitFor({ timeout: 60 * SECONDS });
