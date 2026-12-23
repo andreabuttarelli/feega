@@ -176,7 +176,7 @@ const bar = (state: State, on: LooksHandlers) => {
   const ready = chosenLook(state) !== null;
   const choose = pill(state.source === Source.NewLook ? 'Use this look' : 'Use this design system', 'np-cta', on.choose);
   choose.toggleAttribute('disabled', !ready);
-  const more = pill('Three more', 'outline', on.more);
+  const more = pill('Two more', 'outline', on.more);
   more.toggleAttribute('disabled', !allReady(state));
 
   return el('div', { class: 'np-bar' }, el('button', { class: 'np-link-action', text: 'Change the request', on: on.back }), el('span', { class: 'grow' }), ...(state.source === Source.NewLook ? [more] : []), choose);
