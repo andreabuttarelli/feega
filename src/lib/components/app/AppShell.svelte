@@ -7,6 +7,7 @@
   import UsersIcon from '@lucide/svelte/icons/users';
   import GlobeIcon from '@lucide/svelte/icons/globe';
   import SettingsIcon from '@lucide/svelte/icons/settings';
+  import LaptopIcon from '@lucide/svelte/icons/laptop';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import ChevronsUpDownIcon from '@lucide/svelte/icons/chevrons-up-down';
   import CheckIcon from '@lucide/svelte/icons/check';
@@ -20,7 +21,8 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { signOutForm } from '$lib/auth/sign-out-form';
   import { TOUR_REPLAY_PATH } from '$lib/onboarding/tour';
-  import { activeNav, NAV_ITEMS, NavItem } from '$lib/app/nav';
+  import { activeNav, MACHINES_PATH, NAV_ITEMS, NavItem, PHONE_BAR, PHONE_MENU } from '$lib/app/nav';
+  import { NEW_PROJECT_FLOW_PATH } from '$lib/app-routes';
   import { chooseWorkspace } from '$lib/dashboard/api';
   import { teamMenu, TeamMenuKind } from '$lib/app/team-menu';
   import { DASHBOARD_PATH, DASHBOARD_SETTINGS_HOME, TEAM_PATH } from '$lib/settings/paths';
@@ -28,9 +30,9 @@
   import { SettingsSection } from '$lib/settings/sections';
   import type { AppShell as Shell } from '$lib/server/dashboard/app-shell';
 
-  type Props = { profile: Shell['profile']; org: Shell['org']; workspaces: Shell['workspaces']; pathname: string; children: Snippet };
+  type Props = { profile: Shell['profile']; org: Shell['org']; workspaces: Shell['workspaces']; pathname: string; children: Snippet; home?: boolean };
 
-  let { profile, org, workspaces, pathname, children }: Props = $props();
+  let { profile, org, workspaces, pathname, children, home = false }: Props = $props();
 
   const ICONS: Record<NavItem, Component<{ size?: number }>> = {
     [NavItem.Projects]: FolderIcon,
@@ -48,6 +50,7 @@
   const label = $derived(profile.name?.trim() || profile.email);
   const active = $derived(activeNav(pathname));
   const teamEntries = $derived(teamMenu(workspaces, org.id));
+  const phoneMenu = $derived(NAV_ITEMS.filter((item) => PHONE_MENU.includes(item.id)));
 
   async function switchTeam(orgId: string) {
     if (orgId === org.id) {
@@ -61,7 +64,11 @@
   }
 </script>
 
-<div class="shell fd">
+<div class="shell fd" class:home class:solo={workspaces.length < 2}>
+  {#if home}
+    <h1 class="phone-title">{$_('app.nav.projects')}</h1>
+    <a class="own" href={MACHINES_PATH} data-testid="own-device"><LaptopIcon size={20} />{$_('app.home.ownDevice')}</a>
+  {/if}
   <a class="brand" href={DASHBOARD_PATH} aria-label="feega"><FeegaMark size={20} /><Wordmark /></a>
 
   <DropdownMenu.Root>
@@ -92,11 +99,12 @@
   <nav class="nav" data-testid="app-nav" aria-label="Feega">
     {#each NAV_ITEMS as item (item.id)}
       {@const Icon = ICONS[item.id]}
-      <a href={item.href} aria-current={item.id === active ? 'page' : undefined}>
+      <a href={item.href} data-nav={item.id} data-phone={PHONE_BAR.includes(item.id) ? 'bar' : 'off'} aria-current={item.id === active ? 'page' : undefined}>
         <Icon size={18} />
         <span class="nav-text">{$_(item.labelKey)}</span>
       </a>
     {/each}
+    <a class="feego" href={NEW_PROJECT_FLOW_PATH} aria-label={$_('app.home.make')} data-testid="feego-make"><i></i><i></i></a>
   </nav>
 
   <DropdownMenu.Root>
@@ -107,6 +115,9 @@
         <span class="email">{profile.email}</span>
       </DropdownMenu.Label>
       <DropdownMenu.Separator />
+      {#each phoneMenu as item (item.id)}
+        <DropdownMenu.Item class="phone-only"><a class="entry" href={item.href}>{$_(item.labelKey)}</a></DropdownMenu.Item>
+      {/each}
       <DropdownMenu.Item><a class="entry" href={DASHBOARD_SETTINGS_HOME}>{$_('app.account.settings')}</a></DropdownMenu.Item>
       <DropdownMenu.Item><a class="entry" href={TEAM_PATH}>{$_('app.account.team')}</a></DropdownMenu.Item>
       <DropdownMenu.Item><a class="entry" href={dashboardSettingsHref(SettingsSection.Billing)}>{$_('app.account.billing')}</a></DropdownMenu.Item>
@@ -332,9 +343,16 @@
     text-transform: lowercase;
   }
 
+  .phone-title,
+  .own,
+  .nav .feego,
+  .shell :global(.phone-only) {
+    display: none;
+  }
+
   @media (max-width: 767px) {
     :global(:root[data-shell='app']) {
-      --bottom-nav-clearance: calc(var(--sx-s4) + 64px + var(--sx-s2) + env(safe-area-inset-bottom));
+      --bottom-nav-clearance: calc(24px + 68px + 12px + env(safe-area-inset-bottom));
     }
 
     .shell {
@@ -357,7 +375,7 @@
       grid-template-areas:
         'team account'
         'main main';
-      padding-bottom: calc(96px + env(safe-area-inset-bottom));
+      padding-bottom: calc(116px + env(safe-area-inset-bottom));
     }
 
     .shell > :global(.team),
@@ -413,44 +431,159 @@
 
     .nav {
       position: fixed;
-      inset: auto 0 calc(var(--sx-s4) + env(safe-area-inset-bottom)) 0;
+      inset: auto 0 calc(24px + env(safe-area-inset-bottom)) 0;
       z-index: 20;
-      flex-direction: row;
+      display: grid;
+      grid-template-columns: 1fr 76px 1fr;
+      align-items: center;
       gap: 0;
-      width: min(320px, calc(100% - 2 * var(--sx-s4)));
+      width: min(420px, calc(100% - 28px));
+      height: 68px;
       margin: 0 auto;
-      padding: 5px;
-      border: 1px solid rgb(255 255 255 / 0.14);
-      border-radius: 999px;
-      background: rgb(30 30 30 / 0.85);
-      backdrop-filter: blur(20px) saturate(1.6);
-      -webkit-backdrop-filter: blur(20px) saturate(1.6);
-      box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+      padding: 0;
+      border: 1px solid #2e2e2e;
+      border-radius: 34px;
+      background: rgb(24 24 24 / 0.96);
+      box-shadow: 0 18px 50px rgb(0 0 0 / 0.45);
+    }
+
+    .nav a[data-phone='off'] {
+      display: none;
+    }
+
+    .nav a[data-nav='projects'] {
+      grid-column: 1;
+    }
+
+    .nav a[data-nav='settings'] {
+      grid-column: 3;
     }
 
     .nav a {
-      flex: 1;
+      grid-row: 1;
+      flex-direction: column;
       justify-content: center;
-      height: 52px;
+      gap: 3px;
+      height: 68px;
       padding: 0;
-      color: #fff;
+      border-radius: 34px;
+      color: #8b877f;
+      font-size: 11.5px;
     }
 
+    .nav a:hover,
     .nav a[aria-current='page'] {
-      background: rgb(0 0 0 / 0.35);
+      background: none;
+      color: #f1efe9;
     }
 
-    .nav-text {
+    .nav .feego {
+      position: relative;
+      display: block;
+      grid-column: 2;
+      grid-row: 1;
+      width: 60px;
+      height: 60px;
+      margin: auto;
+      border-radius: 50%;
+      background: #1f5eff;
+    }
+
+    .feego i {
       position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip: rect(0 0 0 0);
+      top: 21px;
+      left: 20px;
+      width: 7px;
+      height: 13px;
+      border-radius: 5px;
+      background: #fff;
+    }
+
+    .feego i + i {
+      left: 33px;
+    }
+
+    .shell.home {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-areas:
+        'title own account'
+        'team team team'
+        'main main main';
+      padding-top: calc(env(safe-area-inset-top) + 12px);
+    }
+
+    .shell.home.solo > :global(.team) {
+      display: none;
+    }
+
+    .shell.home > :global(.team) {
+      grid-area: team;
+      position: static;
+      margin: 12px 18px 0;
+      box-shadow: none;
+    }
+
+    .shell.home > :global(.account) :global(.face) {
+      background: #2a2a2a;
+      color: #f1efe9;
+    }
+
+    .shell.home > :global(.account) {
+      grid-area: account;
+      position: static;
+      margin: 0 18px 0 0;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    .phone-title {
+      display: block;
+      grid-area: title;
+      margin: 0;
+      padding-left: 18px;
+      font-family: inherit;
+      font-size: 36px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: -0.045em;
+      text-transform: lowercase;
+    }
+
+    @media (max-width: 380px) {
+      .phone-title {
+        padding-left: 12px;
+        font-size: 30px;
+      }
+    }
+
+    .own {
+      grid-area: own;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      margin-right: 8px;
+      padding: 0 15px 0 12px;
+      border-radius: 22px;
+      background: #1c1c1c;
+      color: #d8d4cb;
+      font-size: 15px;
+      letter-spacing: normal;
+      text-decoration: none;
       white-space: nowrap;
     }
 
+    .nav-text {
+      letter-spacing: normal;
+    }
+
+    .shell :global(.phone-only) {
+      display: flex;
+    }
+
     .dash {
-      padding: var(--sx-s4) var(--sx-s4) calc(96px + env(safe-area-inset-bottom));
+      padding: var(--sx-s4) var(--sx-s4) calc(116px + env(safe-area-inset-bottom));
     }
   }
 </style>

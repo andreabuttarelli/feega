@@ -25,6 +25,9 @@ export const NAV_ITEMS: NavEntry[] = [
   { id: NavItem.Download, href: DOWNLOAD_URL, labelKey: 'app.nav.download', exact: [], under: [] }
 ];
 
+export const PHONE_BAR: readonly NavItem[] = [NavItem.Projects, NavItem.Settings];
+export const PHONE_MENU: readonly NavItem[] = [NavItem.Links, NavItem.Studios];
+
 export function activeNav(pathname: string): NavItem | null {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const hit = NAV_ITEMS.find((item) => item.exact.includes(path) || item.under.some((root) => path.startsWith(`${root}/`)));
