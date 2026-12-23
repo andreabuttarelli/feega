@@ -5,7 +5,16 @@ import { AUTOSAVE_REF_PREFIX, GithubRefusal, GithubRefused, type Entry, type Git
 
 type Options = { token: () => Promise<string>; send?: typeof fetch };
 
-export type GithubSave = GithubWrite & { baseEntries: (repo: string, commit: string) => Promise<BaseEntry[]>; visibility?: (repo: string) => Promise<Visibility> };
+export type RefAt = { ref: string; sha: string };
+
+export type CommitInfo = { atMs: number; parent: string | null };
+
+export type GithubSave = GithubWrite & {
+  baseEntries: (repo: string, commit: string) => Promise<BaseEntry[]>;
+  visibility?: (repo: string) => Promise<Visibility>;
+  matchingRefs?: (repo: string, prefix: string) => Promise<RefAt[]>;
+  commitInfo?: (repo: string, sha: string) => Promise<CommitInfo>;
+};
 
 enum Http {
   Forbidden = 403,
@@ -96,6 +105,16 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
       return (open as unknown as { html_url: string }[])[0]?.html_url ?? null;
     },
     openPull: async (repo, pull) => (await call('POST', `/repos/${repo}/pulls`, pull)).html_url,
+    matchingRefs: async (repo, prefix) => {
+      const found = await call('GET', `/repos/${repo}/git/matching-refs/${prefix.replace(/^refs\//, '')}`);
+
+      return (found as unknown as { ref: string; object: { sha: string } }[]).map((entry) => ({ ref: entry.ref, sha: entry.object.sha }));
+    },
+    commitInfo: async (repo, sha) => {
+      const commit = await call('GET', `/repos/${repo}/git/commits/${sha}`);
+
+      return { atMs: Date.parse(commit.committer.date), parent: commit.parents?.[0]?.sha ?? null };
+    },
     baseEntries: async (repo, commit) => {
       const listed = await call('GET', `/repos/${repo}/git/trees/${commit}?recursive=1`);
       if (listed.truncated) {

@@ -15,7 +15,7 @@ import { gitGithub, type GitHub } from '../cloud-sandbox/testing/git-github';
 import { Visibility } from '../cloud-sandbox/visibility';
 import type { Installation } from '../cloud-sandbox/write-access';
 import { MESSAGE_OF, snapshotHandler, type CarryServer } from './handlers';
-import { carryCopyPath } from './copy';
+import { carryCopyPath } from '../../../../packages/carry-on/src/copy-path';
 import { CarryRefusal } from './save';
 
 const ORG = '11111111-1111-4111-8111-111111111111';

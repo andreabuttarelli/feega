@@ -16,14 +16,17 @@ import { LeaseMove, leaseOf, warningIn } from './lease';
 import { CREDITS_GRACE_MS, DAY_WINDOW_MS, MAX_SESSION_MS, MAX_STARTS, MONTH_WINDOW_MS, SANDBOX_TIMEOUT_MS, START_WINDOW_MS, STOP_ATTEMPTS, STUCK_MS } from './limits';
 import { ReconcileAction } from './reconcile';
 import { NotReady, type SandboxRow, type SandboxStore } from './ledger-db';
-import { memorySaved, type SavedStore, type SavedWork } from './autosave';
+import { emptySaved, memorySaved, type SavedStore, type SavedWork } from './autosave';
 import { sentenceOf } from './clash';
 import { settleWatcher } from './settle-watcher';
+import { gunzipSync } from 'node:zlib';
+import { carryCopyPrefix } from '../../../../packages/carry-on/src/copy-path';
+import { carryOnEnabled } from '../../../../packages/carry-on/src/flag';
 import { startPointOf } from './start-point';
 import type { Alert } from './backstop';
 import { NO_WRITE, NO_WRITE_ASKED, type SavedSummary } from '$lib/cloud/saved-summary';
 import type { Cleaning } from './clean-saved';
-import { copyIsNewest, kindOfCopy, type CopyStore } from './copy';
+import { copyIsNewest, kindOfCopy, type CopyStore, type Delta } from './copy';
 import type { GithubSave } from './github-write';
 import { networkPolicyOf, type Brokering } from './policy';
 import { KEEPS_DISK, NotRunning, ProviderKind, RunState, type ProviderSession, type SandboxProvider } from './provider';
@@ -272,20 +275,46 @@ export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<
   await deps.store.move(row.id, statesFrom(SandboxState.Failed), SandboxState.Failed, { failedStage: stage, stoppedAtMs: deps.nowMs() });
 }
 
-async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: NonNullable<SavedWork['copy']>): Promise<Starting> {
-  const head = input.sha ?? saved.baseSha;
+async function restoring(deps: Deps, input: OpenInput, saved: SavedWork, copy: { path: string; baseSha: string }): Promise<Starting> {
+  const head = input.sha ?? copy.baseSha;
   const link = await (deps.copies as CopyStore).link(copy.path);
   await deps.saved?.put(input.project.id, { ...saved, baseSha: head, autosave: { ...saved.autosave, savedTree: null, seenTree: null } });
 
-  return { ...input, sha: head, resumeSha: null, restore: { link, kind: kindOfCopy(copy.path), oldSha: head === saved.baseSha ? null : saved.baseSha } };
+  return { ...input, sha: head, resumeSha: null, restore: { link, kind: kindOfCopy(copy.path), oldSha: head === copy.baseSha ? null : copy.baseSha } };
+}
+
+async function carriedCopy(deps: Deps, input: OpenInput, saved: SavedWork | null): Promise<{ path: string; baseSha: string } | null> {
+  if (!carryOnEnabled(deps.env) || !deps.copies || saved?.copy || saved?.lastSha) {
+    return null;
+  }
+
+  try {
+    const listed = await deps.copies.list(carryCopyPrefix({ orgId: input.orgId, projectId: input.project.id, person: input.userId }));
+    const newest = listed.sort((a, b) => b.updatedAtMs - a.updatedAtMs)[0];
+    if (!newest) {
+      return null;
+    }
+
+    const delta = JSON.parse(gunzipSync(await deps.copies.read(newest.path)).toString()) as Delta;
+
+    return { path: newest.path, baseSha: delta.base };
+  } catch {
+    return null;
+  }
 }
 
 async function startingFrom(deps: Deps, input: OpenInput): Promise<Starting> {
   const saved = (await deps.saved?.get(input.project.id)) ?? null;
   if (saved?.copy && deps.copies && copyIsNewest(saved)) {
-    return restoring(deps, input, saved, saved.copy);
+    return restoring(deps, input, saved, { path: saved.copy.path, baseSha: saved.baseSha });
   }
-  const start = await startPointOf({ gh: (await deps.github?.(input.orgId)) ?? null, store: deps.saved ?? memorySaved(), project: { id: input.project.id, repo: input.project.repo }, saved, headSha: input.sha });
+
+  const carried = await carriedCopy(deps, input, saved);
+  if (carried) {
+    return restoring(deps, input, saved ?? emptySaved(input.orgId, input.sha ?? carried.baseSha, deps.nowMs()), carried);
+  }
+
+  const start = await startPointOf({ gh: (await deps.github?.(input.orgId)) ?? null, store: deps.saved ?? memorySaved(), project: { id: input.project.id, repo: input.project.repo, orgId: input.orgId, name: input.project.name }, saved, headSha: input.sha, person: carryOnEnabled(deps.env) ? input.userId : null, nowMs: deps.nowMs() });
 
   return { ...input, sha: start.sha ?? input.sha, resumeSha: start.resumeSha };
 }
