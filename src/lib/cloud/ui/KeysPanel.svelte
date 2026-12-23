@@ -2,9 +2,9 @@
   import { apiCall } from '$lib/api/client';
   import { Kind, hintOf, keysToSave, kindOf, pastedKeys, type Pasted } from '$lib/cloud-env/keys';
 
-  type Props = { project: string; names: string[]; onsaved: () => void; onclose: () => void };
+  type Props = { project: string; names: string[]; stopping: string[]; onsaved: () => void; onclose: () => void };
 
-  let { project, names, onsaved, onclose }: Props = $props();
+  let { project, names, stopping, onsaved, onclose }: Props = $props();
 
   const HTTP_OK = 200;
   const RESTART_PATH = '/api/cloud/sandbox/app';
@@ -17,6 +17,8 @@
   let saving = $state(false);
   let problem = $state<string | null>(null);
 
+  const opened = $derived(stopping.length ? names.filter((name) => stopping.includes(name)) : names);
+  const folded = $derived(names.filter((name) => !opened.includes(name)));
   const path = $derived(`/api/v1/projects/${project}/env`);
   const entries = $derived(keysToSave(typed, pasted));
 
@@ -56,28 +58,30 @@
   }
 </script>
 
+{#snippet fields(list: string[])}
+  {#each list as name (name)}
+    {@const hint = hintOf(name)}
+    {@const value = typed[name] ?? ''}
+    <label class="field">
+      <span class="name">{name}</span>
+      {#if hint}<span class="hint">{hint}</span>{/if}
+      <input type="password" autocomplete="off" spellcheck="false" bind:value={typed[name]} data-testid="keys-field-{name}" />
+      {#if value && kindOf(name, value) === Kind.Secret}
+        <span class="warn" data-testid="keys-warning-{name}">{SECRET_WARNING}</span>
+      {:else if value}
+        <span class="safe">{SAFE[kindOf(name, value)]}</span>
+      {/if}
+    </label>
+  {/each}
+{/snippet}
+
 <div class="scrim" role="presentation">
   <form class="panel" role="dialog" aria-modal="true" aria-label="Add the keys" onsubmit={save} data-testid="keys-panel">
     <h2>Add the keys</h2>
     <p class="lead">Values are saved encrypted and are never shown again.</p>
 
-    {#each names as name (name)}
-      {@const hint = hintOf(name)}
-      {@const value = typed[name] ?? ''}
-      <label class="field">
-        <span class="name">{name}</span>
-        {#if hint}<span class="hint">{hint}</span>{/if}
-        <input type="password" autocomplete="off" spellcheck="false" bind:value={typed[name]} data-testid="keys-field-{name}" />
-        {#if value && kindOf(name, value) === Kind.Secret}
-          <span class="warn" data-testid="keys-warning-{name}">{SECRET_WARNING}</span>
-        {:else if value}
-          <span class="safe">{SAFE[kindOf(name, value)]}</span>
-        {/if}
-      </label>
-    {/each}
-
     <section class="paste" ondragover={(event) => event.preventDefault()} ondrop={drop} aria-label="Paste your .env file">
-      <h3>Or paste your .env file</h3>
+      <h3>Paste your .env file</h3>
       <textarea rows="4" spellcheck="false" placeholder="Paste it here, or drop the file. Only the names this site uses are kept." bind:value={pastedText} onpaste={(event) => (event.preventDefault(), read(event.clipboardData?.getData('text') ?? ''))} data-testid="keys-paste"></textarea>
       {#if pastedText}<button type="button" class="quiet" onclick={() => read(pastedText)}>Read it</button>{/if}
       {#if pasted.length}
@@ -96,6 +100,15 @@
         </ul>
       {/if}
     </section>
+
+    <h3>Or add them one by one</h3>
+    {@render fields(opened)}
+    {#if folded.length}
+      <details class="other">
+        <summary>Other keys, not needed to start</summary>
+        {@render fields(folded)}
+      </details>
+    {/if}
 
     {#if problem}<p class="warn" role="alert">{problem}</p>{/if}
 
@@ -129,6 +142,7 @@
     border-radius: 16px;
     background: rgb(24 24 24);
     color: #fff;
+    font-family: var(--sans);
   }
 
   h2,
@@ -164,6 +178,24 @@
   .small {
     font-size: 12px;
     color: rgb(255 255 255 / 0.7);
+  }
+
+  .other summary {
+    cursor: pointer;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: rgb(255 255 255 / 0.75);
+  }
+
+  .other {
+    display: grid;
+    gap: 14px;
+  }
+
+  input[type='password'],
+  textarea,
+  button {
+    font: inherit;
   }
 
   input[type='password'],
