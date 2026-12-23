@@ -1,5 +1,5 @@
 import type { SavedWork } from './autosave';
-import { COPY_TTL_MS, type CopyStore } from './copy';
+import { COPY_TTL_MS, copyIsNewest, type CopyStore } from './copy';
 
 export type SavedRowOf = { projectId: string; repo: string; saved: SavedWork };
 
@@ -26,7 +26,7 @@ const FINAL_NOTICE_MS = 7 * DAY_MS;
 
 async function cleanCopy(cleaning: Cleaning, { projectId, repo, saved }: SavedRowOf): Promise<SavedWork> {
   const copy = saved.copy;
-  if (!copy || cleaning.nowMs() < copy.expiresAtMs) {
+  if (!copy || cleaning.nowMs() < copy.expiresAtMs || (copyIsNewest(saved) && !copy.downloadedAtMs)) {
     return saved;
   }
 
