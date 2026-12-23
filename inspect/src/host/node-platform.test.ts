@@ -1,3 +1,4 @@
+import { adapterDirOf } from './node-platform';
 import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,5 +133,11 @@ describe('nodePlatform opening an external link', () => {
 
     expect(await platform.openExternal(url)).toBe(false);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('adapterDirOf', () => {
+  it('uses the folder the machine image prepared when one is named', () => {
+    expect(adapterDirOf({ FEEGA_ADAPTER_DIR: '/vercel/feega-adapters' })).toBe('/vercel/feega-adapters');
   });
 });

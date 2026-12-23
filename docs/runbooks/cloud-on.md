@@ -258,9 +258,11 @@ Dead on stop: the row leaves running or warning, so the next call is refused; th
 
 What a hostile project can do: project code runs as the same user as the host, so it can read the file or the host environment and call the proxy as the team for up to 20 minutes, or until the machine stops. It cannot reach sessions, Supabase, billing or other routes, and cannot read another team. The damage is bounded by the team balance, the per-minute and per-day limits (`LIMITS` in `abuse-policy.ts`: team 240 a minute and 10,000 a day), `SPEND_DAILY_CAP_USD` and `SPEND_MONTHLY_CAP_USD`, and the 20 minutes. The token is not hidden from the project's code more than from the host.
 
-Cost to start, not measured (no sandbox was run): the first chat installs the pinned adapter and its bundled Claude Code binary through npm into the host cache. Expect 15 to 40 seconds and about 200 to 250 MB on the first chat of a machine, nothing on later chats of the same machine. Baking it into the base image would remove that; it needs `scripts/sandbox-base.ts`, which only the founder runs, with a new `SANDBOX_BASE_SNAPSHOT_ID`.
+Cost to start, measured locally with a warm npm cache (no sandbox): installing the pinned adapter and its bundled Claude Code binary took 4.3 s and 428 MB on disk (macOS arm64; the Linux image will differ and a cold cache is slower). `baseSetupScript` now bakes it into the base image under `/vercel/feega-adapters` (`FEEGA_ADAPTER_DIR` points the host there), so the first chat installs nothing. To rebuild the base, founder only: `SANDBOX_HOST_PACKAGE=feega@<version> npm run sandbox:base`, set the printed `SANDBOX_BASE_SNAPSHOT_ID`, open one machine to check, then delete the old snapshot as the script prints. Until then a machine on the old base installs the adapter at its first chat.
 
-Proof without a sandbox: `machine-chat.test.ts` runs the real credential file, machine account store, credits relay, machine auth and `forwardMessages` with a fake model and a fake ledger. It shows a turn reserving and settling the team credits, and a 402 with the buy link when empty. It does not run the real adapter or a real file edit: that is the test left for the first day.
+Found by running the real thing: Claude Code asked for models Feega does not sell (`claude-opus-5`) and for more than 64,000 output tokens, and the proxy refused both. The host now sets the sold models and the token limit for the Feega agent (`SOLD_MODELS` in `ai-chat.ts`).
+
+Proof without a sandbox: the real Claude Code 2.1.354 (the one the adapter 0.119.0 bundles), with a throwaway HOME and no login, was run against the real credential file, machine account store, credits relay, machine auth and `forwardMessages`, with a fake upstream answering with one Write tool call and then an end. The file changed on disk, two credit reservations were settled, and the token appeared in no output and no upstream body. Not run: the ACP layer itself and the built host process; `machine-chat.test.ts` keeps the credits path under test. The one real test left is step 4 of the first day.
 
 ## 7. First-day test
 
@@ -310,3 +312,17 @@ Founder:
 4. Set `FEEGA_AI_ENABLED=1` with the provider key and its limit (the credit-plan route answers 404 until then, and the phone says "not open"), and add the demo team to `SANDBOX_ORG_IDS`, then redeploy and run section 7 rows 6 and 7.
 
 Nothing else is on the path: Stripe live objects are for web buyers and do not block the phone.
+
+## Founder's steps
+
+1. Vercel, project settings, Environment Variables, Production: set `SPEND_DAILY_CAP_USD=5`, `SPEND_MONTHLY_CAP_USD=20`, `OWNER_ALERT_EMAIL`, `CREDITS_SANDBOX_ORG_IDS` (demo and test team ids).
+2. Same page: set `SANDBOX_ORG_IDS` to the test team, `SANDBOX_DAILY_CAP_USD=1`, `SANDBOX_MONTHLY_CAP_USD=3`, `SANDBOX_SAVE_OUT=1`.
+3. Terminal: `SANDBOX_HOST_PACKAGE=feega@<current> npm run sandbox:base`, copy the printed id into `SANDBOX_BASE_SNAPSHOT_ID` on Vercel.
+4. Model provider dashboard: create a key with a 5 dollar limit, put it in `FEEGA_AI_UPSTREAM_KEY` on Vercel.
+5. Stripe, Product catalog, live mode: run the credits setup script from section 2 and check the lookup keys exist.
+6. RevenueCat dashboard, Webhooks: point to `/api/v1/billing/revenuecat` with the shared secret; Products and Offerings: the three credit plans.
+7. App Store Connect, the app, In-App Purchases: add the three credit plans, status Ready to Submit.
+8. Say "release" so dev goes to main, then check the Vercel Deployments tab shows it Ready.
+9. Vercel, Environment Variables: set `FEEGA_AI_ENABLED=1` last, redeploy.
+10. Run the first-day test (section 7) with the agent watching; stop rules decide.
+11. App Store Connect, the build, App Review: submit with the demo account (24 h old) once the test is clean.
