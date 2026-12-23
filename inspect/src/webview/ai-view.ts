@@ -190,6 +190,17 @@ export const agoOf = (now: number, then: number): string => {
 
 export const pickerOf = (configs: ConfigView[], category: ConfigCategory): ConfigView | undefined => configs.find((c) => c.category === category);
 
+export type ValueGroup = { label: string | null; values: ModeView[] };
+
+export const groupsOf = (values: ModeView[]): ValueGroup[] =>
+  values.reduce<ValueGroup[]>((groups, value) => {
+    const label = value.group ?? null;
+    const last = groups.at(-1);
+    last && last.label === label ? last.values.push(value) : groups.push({ label, values: [value] });
+
+    return groups;
+  }, []);
+
 export const valueName = (option: ConfigView): string => option.values.find((v) => v.id === option.current)?.name ?? option.current;
 
 export enum MenuRowId {

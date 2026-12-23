@@ -685,6 +685,25 @@ describe('the adapter in the chat', () => {
       t.chat.close();
     });
 
+    describe('the picker and switching maker', () => {
+      const EDITS = { 'claude-sonnet-5-6': 9, 'claude-haiku-5-5': 1, 'openai/gpt-6.2-sol': 5, 'openai/gpt-6.3-astra': 12, 'google/gemini-3.8-flash': 1 };
+      const offer = { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true, edits: EDITS };
+      const first = () => setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: offer });
+      const configEvents = (t: ReturnType<typeof setup>) => t.events().flatMap((e) => (e.kind === AgentEventKind.Config ? [e.options] : []));
+      const modelValues = (t: ReturnType<typeof setup>) => configEvents(t).at(-1)!.find((c) => c.id === 'model')!.values;
+
+      it('lists the models grouped by maker with what an edit costs', async () => {
+        const t = first();
+
+        await t.chat.start(AcpId.Feega);
+        await eventually(() => configEvents(t).length > 0);
+
+        expect(modelValues(t).map((value) => value.group)).toEqual(['Anthropic', 'Anthropic', 'OpenAI', 'OpenAI', 'Google']);
+        expect(modelValues(t).find((value) => value.id === 'openai/gpt-6.2-sol')?.description).toBe('about 5 credits an edit');
+        t.chat.close();
+      });
+    });
+
     it('stays on Claude exactly as today when the account is sold only Claude', async () => {
       const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true }, saved: [earlier()] });
 

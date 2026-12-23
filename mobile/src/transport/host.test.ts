@@ -767,6 +767,16 @@ describe('the model, effort and mode of a chat', () => {
     ]);
   });
 
+  it('keeps the maker a model belongs to', () => {
+    const { link, hear } = fakeLink();
+    const seen: any[] = [];
+    new HostTransport(link).setup('c1', (setup) => seen.push(setup));
+
+    hear({ kind: 'ai-event', chat: 'c1', event: { kind: 'config', options: [{ id: 'model', name: 'Model', category: 'model', current: 'a', values: [{ id: 'a', name: 'A', description: 'about 5 credits an edit', group: 'OpenAI' }] }] } });
+
+    expect(seen[0].configs[0].values).toEqual([{ id: 'a', name: 'A', description: 'about 5 credits an edit', group: 'OpenAI' }]);
+  });
+
   it('reads the usage the chat carries when it opens', () => {
     const { link, hear } = fakeLink();
     const seen: any[] = [];

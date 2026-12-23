@@ -74,6 +74,17 @@ export const highlightModels = (provider: string | null, values: Option[], curre
   return { shown: values.filter((value) => picked.has(value.id)), more: values.filter((value) => !picked.has(value.id)) };
 };
 
+export type Group = { label: string | null; values: Option[] };
+
+export const groupsOf = (values: Option[]): Group[] =>
+  values.reduce<Group[]>((groups, value) => {
+    const label = value.group ?? null;
+    const last = groups.at(-1);
+    last && last.label === label ? last.values.push(value) : groups.push({ label, values: [value] });
+
+    return groups;
+  }, []);
+
 const pickerOf = (configs: Config[], category: ConfigCategory): Config | undefined => configs.find((config) => config.category === category);
 
 export const modelOf = (configs: Config[]): Config | undefined => pickerOf(configs, ConfigCategory.Model);

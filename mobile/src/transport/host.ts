@@ -132,7 +132,7 @@ const nextRequest = (): string => `${REQUEST_PREFIX}${++requested}`;
 
 const projectOf = (cwd: string | undefined): string => cwd?.split('/').filter(Boolean).at(-1) ?? '';
 
-const valuesOf = (values: Wire[] | undefined): Option[] => (values ?? []).map((value) => ({ id: value.id, name: value.name, description: value.description ?? '' }));
+const valuesOf = (values: Wire[] | undefined): Option[] => (values ?? []).map((value) => ({ id: value.id, name: value.name, description: value.description ?? '', ...(value.group && { group: value.group }) }));
 
 const configsOf = (configs: Wire[] | undefined): Config[] => (configs ?? []).map((config) => ({ id: config.id, name: config.name, category: config.category, current: config.current, values: valuesOf(config.values) }));
 

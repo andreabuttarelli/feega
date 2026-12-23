@@ -6,12 +6,14 @@ const PROVIDER_PACKAGE = '@ai-sdk/openai-compatible';
 const ENABLED = '1';
 const ASK_ALL = 'ask';
 
+export const openCodeModelOf = (model: FeegaModel): string => `${PROVIDER}/${model.gateway}`;
+
 const others = FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode);
 
 export function openCodeEnv(lease: RelayLease, picked: FeegaModel): Record<string, string> {
   const config = {
     autoupdate: false,
-    model: `${PROVIDER}/${picked.gateway}`,
+    model: openCodeModelOf(picked),
     permission: ASK_ALL,
     provider: {
       [PROVIDER]: {

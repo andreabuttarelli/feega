@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigCategory, type Config, type Option } from '../transport/types';
-import { chipOf, effortOf, highlightModels, modelOf } from './models';
+import { chipOf, effortOf, groupsOf, highlightModels, modelOf } from './models';
 
 const row = (id: string, name: string, description = ''): Option => ({ id, name, description });
 
@@ -70,5 +70,20 @@ describe('the chip above the keyboard', () => {
     expect(modelOf([effort, model])?.id).toBe('model');
     expect(effortOf([model, effort])?.id).toBe('effort');
     expect(effortOf([model])).toBeUndefined();
+  });
+});
+
+describe('the model list by maker', () => {
+  const value = (id: string, group?: string) => ({ id, name: id, description: '', ...(group && { group }) });
+
+  it('keeps one unlabelled group when no model has a maker', () => {
+    expect(groupsOf([value('a'), value('b')])).toEqual([{ label: null, values: [value('a'), value('b')] }]);
+  });
+
+  it('starts a group at every change of maker, in the order given', () => {
+    expect(groupsOf([value('a', 'Anthropic'), value('b', 'Anthropic'), value('c', 'OpenAI')]).map((group) => [group.label, group.values.map((one) => one.id)])).toEqual([
+      ['Anthropic', ['a', 'b']],
+      ['OpenAI', ['c']]
+    ]);
   });
 });
