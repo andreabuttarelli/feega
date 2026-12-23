@@ -1,4 +1,5 @@
-import { SLOTS, Source, type BuildLine, type Imported, type Look, type Options } from './model';
+import { CLEAN_SLOT, SLOTS, Source, type BuildLine, type Imported, type Look, type Options } from './model';
+import { fitsSlot } from './slots';
 
 export enum Moment {
   Ask = 'ask',
@@ -11,7 +12,7 @@ export enum Wait {
   Ready = 'ready'
 }
 
-export type Column = { wait: Wait.Working; agent: string; initial: string; doing: string; step: number; steps: number } | { wait: Wait.Ready; look: Look };
+export type Column = { wait: Wait.Working; role: string; doing: string; step: number; steps: number } | { wait: Wait.Ready; look: Look };
 
 export type State = {
   moment: Moment;
@@ -64,16 +65,24 @@ const fromImport = (state: State, imported: Imported): State => ({ ...state, imp
 
 const inLooks = (state: State, next: State) => (state.moment === Moment.Looks ? next : state);
 
+const allowed = (state: State, slot: number, column: Column) => state.source !== Source.NewLook || column.wait === Wait.Working || fitsSlot(slot, column.look);
+
+const keepClean = (state: State): Pick<State, 'columns' | 'picked'> => {
+  const clean = state.columns[CLEAN_SLOT];
+
+  return { columns: clean ? { [CLEAN_SLOT]: clean } : {}, picked: state.picked === CLEAN_SLOT ? CLEAN_SLOT : null };
+};
+
 const REDUCERS: Reducers = {
   type: (state, { request }) => ({ ...state, request }),
   source: (state, { source }) => ({ ...state, source }),
   options: (state, { open }) => ({ ...state, optionsOpen: open }),
   option: (state, { change }) => ({ ...state, options: { ...state.options, ...change } }),
   submit: (state) => (canSubmit(state) ? toLooks(state) : state),
-  column: (state, { slot, column }) => inLooks(state, { ...state, columns: { ...state.columns, [slot]: column } }),
+  column: (state, { slot, column }) => (allowed(state, slot, column) ? inLooks(state, { ...state, columns: { ...state.columns, [slot]: column } }) : state),
   imported: (state, { imported }) => inLooks(state, fromImport(state, imported)),
   pick: (state, { slot }) => (state.columns[slot]?.wait === Wait.Ready ? { ...state, picked: slot } : state),
-  more: (state) => ({ ...state, round: state.round + 1, columns: {}, picked: null }),
+  more: (state) => ({ ...state, ...keepClean(state), round: state.round + 1 }),
   back: (state) => ({ ...state, moment: Moment.Ask, columns: {}, picked: null, imported: null }),
   choose: (state) => (chosenLook(state) ? { ...state, moment: Moment.Building, lines: [], done: false } : state),
   line: (state, { line }) => ({ ...state, lines: [...state.lines, line] }),

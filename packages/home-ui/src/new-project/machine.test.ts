@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { Brief, LOOKS } from './fixtures';
+import { Brief, CLEAN, FREE } from './fixtures';
 import { Moment, Wait, allReady, chosenLook, reduce, start, type Action, type State } from './machine';
 import { Framework, Source, type Look } from './model';
 
 const OPTIONS = { framework: Framework.Next, folder: '/Users/marta/Documents', name: 'nocturne' };
-const [LOOK] = LOOKS[Brief.Site];
+const LOOK = CLEAN[Brief.Site];
+const [FREE_LOOK] = FREE[Brief.Site];
 
 const play = (state: State, ...actions: Action[]) => actions.reduce(reduce, state);
 
@@ -23,24 +24,40 @@ describe('new project moments', () => {
   });
 
   it('cannot pick a look that is still being made', () => {
-    const working = asked({ kind: 'column', slot: 1, column: { wait: Wait.Working, agent: 'Tomas', initial: 'T', doing: 'x', step: 1, steps: 4 } }, { kind: 'pick', slot: 1 });
+    const working = asked({ kind: 'column', slot: 1, column: { wait: Wait.Working, role: 'Type', doing: 'x', step: 1, steps: 4 } }, { kind: 'pick', slot: 1 });
     expect(working.picked).toBeNull();
     expect(play(working, { kind: 'choose' }).moment).toBe(Moment.Looks);
   });
 
   it('builds with the look that was picked', () => {
-    const state = asked(ready(0), ready(1), ready(2), { kind: 'pick', slot: 2 }, { kind: 'choose' });
+    const state = asked(ready(0), ready(1, FREE_LOOK), ready(2, FREE_LOOK), { kind: 'pick', slot: 0 }, { kind: 'choose' });
     expect(state.moment).toBe(Moment.Building);
     expect(chosenLook(state)).toBe(LOOK);
   });
 
   it('drops the looks when asking for three more', () => {
-    const state = asked(ready(0), ready(1), ready(2), { kind: 'pick', slot: 0 });
+    const state = asked(ready(0), ready(1, FREE_LOOK), ready(2, FREE_LOOK), { kind: 'pick', slot: 0 });
     expect(allReady(state)).toBe(true);
     const more = reduce(state, { kind: 'more' });
     expect(more.round).toBe(1);
-    expect(more.picked).toBeNull();
     expect(allReady(more)).toBe(false);
+  });
+
+  it('keeps the Clean look and its pick when asking for three more', () => {
+    const state = asked(ready(0), ready(1, FREE_LOOK), ready(2, FREE_LOOK), { kind: 'pick', slot: 0 }, { kind: 'more' });
+    expect(state.columns[0]).toEqual({ wait: Wait.Ready, look: LOOK });
+    expect(state.picked).toBe(0);
+    expect(state.columns[1]).toBeUndefined();
+    expect(state.columns[2]).toBeUndefined();
+  });
+
+  it('drops the pick on a free look when asking for three more', () => {
+    const state = asked(ready(0), ready(1, FREE_LOOK), ready(2, FREE_LOOK), { kind: 'pick', slot: 2 }, { kind: 'more' });
+    expect(state.picked).toBeNull();
+  });
+
+  it('refuses a free look in the Clean slot', () => {
+    expect(asked(ready(0, FREE_LOOK)).columns[0]).toBeUndefined();
   });
 
   it('ignores a look that arrives after leaving the looks', () => {

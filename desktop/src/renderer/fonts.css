@@ -27,6 +27,13 @@
 }
 
 @font-face {
+  font-family: 'Geist';
+  src: url('fonts/looks/geist.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+}
+
+@font-face {
   font-family: 'Inter Tight';
   src: url('fonts/looks/inter-tight.woff2') format('woff2');
   font-weight: 300 700;

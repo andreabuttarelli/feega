@@ -1,5 +1,7 @@
 import { el } from '../dom';
-import { type Look } from './model';
+import { Device, LookLayout, type Look } from './model';
+
+const SECONDARY_ACTION = 'Learn more';
 
 const vars = (look: Look) => {
   const { palette } = look;
@@ -12,6 +14,7 @@ const vars = (look: Look) => {
     `--s-accent:${palette.accent}`,
     `--s-on-accent:${palette.onAccent}`,
     `--s-line:${palette.line}`,
+    `--s-spot:${palette.spot}`,
     `--s-display:'${look.display}', serif`,
     `--s-body:'${look.body}', sans-serif`,
     `--s-weight:${look.displayWeight}`,
@@ -21,12 +24,22 @@ const vars = (look: Look) => {
   ].join(';');
 };
 
-const nav = (look: Look) => el('div', { class: 's-nav' }, el('span', { class: 's-brand', text: look.brand }), el('span', { class: 's-links' }, el('i'), el('i'), el('i')));
+const nav = (look: Look) => el('div', { class: 's-nav' }, el('span', { class: 's-brand', text: look.brand }), el('span', { class: 's-links' }, ...look.nav.map((label) => el('span', { text: label }))));
 
-const card = (look: Look) => el('div', { class: 's-card' }, el('div', { class: 's-card-title', text: look.cardTitle }), el('div', { class: 's-card-line', text: look.cardLine }));
+const badge = (look: Look) => (look.layout === LookLayout.Clean ? [el('span', { class: 's-badge' }, el('i'), el('span', { text: look.section }))] : []);
 
-export const sampleOf = (look: Look) => {
-  const root = el('div', { class: `np-sample s-${look.layout}` }, nav(look), el('h3', { class: 's-headline', text: look.headline }), el('div', { class: 's-row' }, el('span', { class: 's-button', text: look.button }), card(look)));
+const actions = (look: Look) => el('div', { class: 's-actions' }, el('span', { class: 's-button', text: look.button }), ...(look.layout === LookLayout.Clean ? [el('span', { class: 's-ghost', text: SECONDARY_ACTION })] : []));
+
+const card = (item: Look['items'][number]) => el('div', { class: 's-card' }, el('div', { class: 's-card-title', text: item.title }), el('div', { class: 's-card-line', text: item.line }));
+
+export const sampleOf = (look: Look, device: Device = Device.Card) => {
+  const root = el(
+    'div',
+    { class: `np-sample s-${look.layout} d-${device}` },
+    nav(look),
+    el('div', { class: 's-hero' }, ...badge(look), el('h3', { class: 's-headline', text: look.headline }), el('p', { class: 's-lede', text: look.lede }), actions(look)),
+    el('div', { class: 's-section' }, el('div', { class: 's-sec-title', text: look.section }), el('div', { class: 's-items' }, ...look.items.map(card)))
+  );
   root.setAttribute('style', vars(look));
 
   return root;

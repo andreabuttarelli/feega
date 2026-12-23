@@ -5,7 +5,7 @@ Status: screens only, scripted data, flag off. Code in `packages/home-ui/src/new
 ## Moments
 
 1. Ask: one composer, four example chips, "Start from" (A new look, Figma, Penpot), Options at the edge.
-2. Pick a look: three live samples made by sub agents, or the imported design system.
+2. Pick a look: three live samples made by sub agents, or the imported design system. A click opens one large, desktop and phone side by side.
 3. Build: plain progress line, details on demand, then the editor opens on the first page.
 
 State machine: `machine.ts` (`Moment`, `reduce`). Controller: `flow.ts` (`createFlow`). Views: `ask-view`, `looks-view`, `build-view`.
@@ -13,11 +13,12 @@ Flag: `localStorage["feega.newProjectFlow"] = "1"`, default off. When on, `deskt
 
 ## Ports the real sub agents implement (`model.ts`)
 
-- `LookMaker.make(request, round, onEvent)`: emits `working {slot, agent{name, doing, step, steps}}` then `ready {slot, look}` for slots 0 to 2. `change(look, words, slot, onEvent)` redoes one slot.
+- `LookMaker.make(request, round, slots, onEvent)`: emits `working {slot, agent{role, doing, step, steps}}` then `ready {slot, look}` for the slots asked. Agents are named by role (Type, Colour, Layout), shown as ball avatars with eyes.
+- Slot rule (`slots.ts`, tested): slot 0 is always `Clean` with a fixed brief (shadcn spirit: neutral ground, one sans, 1px lines, radius 8 to 10, near-black button, one restrained accent). Slots 1 and 2 are free and must differ from Clean and each other. "Three more" asks only for slots 1 and 2. `change(look, words, slot, onEvent)` redoes one slot.
 - `DesignImporter.read(source, link, request)`: returns `Imported {look, found[], missing[]}`. `missing` is said plainly in the UI.
 - `Agents.installed()`: installed agents. Empty means the connect card plus ready templates.
 - `Builder.build(plan, onLine)`: `BuildPlan {request, look, options, source}`, lines `{text, detail, step, steps}`.
-- Scripted versions: `scripted.ts`, fixtures in `fixtures.ts` (Nocturne x3, bakery dashboard x3). They must be replaced, not extended.
+- Scripted versions: `scripted.ts`, fixtures in `fixtures.ts` (Nocturne and bakery dashboard: Clean plus a pool of four free looks each). They must be replaced, not extended.
 
 A `Look` is the unit crossing the boundary: palette (7 colours), two fonts, weight, tracking, radius, sample copy. Plain data, no framework types.
 
@@ -28,7 +29,7 @@ Smart defaults (`defaults.ts`): framework from the request (dashboard: React, bl
 
 ## How tokens are written
 
-CSS custom properties in the project stylesheet; the Tokens tab reads them (`packages/live-edit/src/css-tokens.ts`, `design-system.ts`). Kinds: color, font, size, radius, spacing, shadow (`import-kinds.ts`). A `Look` maps to: 7 colour tokens, 2 font tokens (`--font-display`, `--font-body`), `--radius`. Font files must be added to the project (Google Fonts link or `@fontsource`).
+CSS custom properties in the project stylesheet; the Tokens tab reads them (`packages/live-edit/src/css-tokens.ts`, `design-system.ts`). Kinds: color, font, size, radius, spacing, shadow (`import-kinds.ts`). A `Look` maps to: 7 colour tokens, 2 font tokens (`--font-display`, `--font-body`), `--radius`. In a React project `shadcn.ts` writes shadcn's own names instead (`--background`, `--foreground`, `--primary`, `--card`, `--muted`, `--border`, `--ring`, `--radius`...) so shadcn components fit. Font files must be added to the project (Google Fonts link or `@fontsource`).
 Previews here use six bundled families (`desktop/src/renderer/fonts/looks`, about 260 KB). Real looks need either a bigger bundled set or a font preview source allowed by the renderer CSP (`font-src 'self'` today).
 
 ## Figma and Penpot
