@@ -1,10 +1,12 @@
 import { APP_DIR } from './bootstrap';
 import { collectChanges, type Run } from './collect';
 import type { Clash } from './clash';
+import { copyOut, type CopyStore } from './copy';
 import type { GithubSave } from './github-write';
 import { AUTOSAVE_REF_PREFIX, GithubRefused, errorCodeOf, logRefused, notSavedBy, type Change, type Entry } from './save-out';
 import { pathspecExcludes } from './project-paths';
 import { holdBack, type Held } from './secrets';
+import { Visibility, WipPlace, wipPlaceOf } from './visibility';
 
 export const QUIET_MS = 60_000;
 export const MAX_GAP_MS = 300_000;
@@ -14,6 +16,7 @@ export const BACKOFF_MAX_MS = 600_000;
 export const FAILURES_BEFORE_WARNING = 3;
 
 const COMMIT_MESSAGE = 'Feega autosave [skip ci]';
+const TOO_BIG_ERROR = 'too-big';
 const SLUG_MAX = 40;
 
 export enum Verdict {
@@ -47,6 +50,7 @@ export type SavedWork = {
   clashes?: Clash[];
   lastError: string | null;
   visible?: { branch: string; sha: string; pullUrl: string | null } | null;
+  wip?: WipPlace | null;
   copy?: { path: string; expiresAtMs: number; downloadedAtMs?: number | null; mailedAtMs?: number | null; warnedAtMs?: number | null } | null;
   alertedAtMs?: number | null;
 };
@@ -64,6 +68,8 @@ export type TickContext = {
   busy: Set<string>;
   nowMs: number;
   urgency?: Urgency;
+  copies?: CopyStore;
+  wip?: (visibility: Visibility) => WipPlace;
   project: { id: string; orgId: string; repo: string; baseSha: string; name: string };
 };
 
@@ -120,7 +126,30 @@ async function write(ctx: TickContext, state: Autosave, tree: string, previous: 
   const sha = await gh.commit(project.repo, { message: COMMIT_MESSAGE, tree: treeSha, parent: project.baseSha });
   await gh.moveRef(project.repo, ref, sha);
 
-  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
+  return { orgId: project.orgId, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), ref, lastSha: sha, held, clashes: stillClashing(previous, sent), lastError: null, wip: WipPlace.GithubRef, visible: previous?.visible ?? null, copy: previous?.copy ?? null, alertedAtMs: previous?.alertedAtMs ?? null };
+}
+
+async function writePrivate(ctx: TickContext, state: Autosave, tree: string, base: SavedWork): Promise<SavedWork> {
+  const { copies, project, run, nowMs } = ctx;
+  if (!copies) {
+    throw new Error('no private copy store');
+  }
+
+  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, delta: { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha } });
+  if (!made.ok) {
+    throw new Error(made.tooBig ? TOO_BIG_ERROR : made.message);
+  }
+  if (base.copy) {
+    await copies.remove(base.copy.path).catch(() => undefined);
+  }
+
+  return { ...base, baseSha: project.baseSha, autosave: saved(state, tree, nowMs), copy: { path: made.path, expiresAtMs: made.expiresAtMs }, wip: WipPlace.PrivateCopy, lastError: null };
+}
+
+async function placeOf(ctx: TickContext): Promise<WipPlace> {
+  const visibility = (await ctx.gh.visibility?.(ctx.project.repo)) ?? Visibility.Private;
+
+  return (ctx.wip ?? wipPlaceOf)(visibility);
 }
 
 function errorOf(project: TickContext['project'], error: unknown): string {
@@ -153,7 +182,7 @@ export async function autosaveTick(ctx: TickContext): Promise<Verdict> {
     }
 
     try {
-      await store.put(project.id, await write(ctx, state, tree, previous));
+      await store.put(project.id, (await placeOf(ctx)) === WipPlace.PrivateCopy ? await writePrivate(ctx, state, tree, base) : await write(ctx, state, tree, previous));
     } catch (error) {
       await store.put(project.id, { ...base, autosave: failed(state, nowMs), lastError: errorOf(project, error) });
     }

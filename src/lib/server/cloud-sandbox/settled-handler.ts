@@ -23,7 +23,7 @@ export async function settledHandler(request: Request): Promise<Response> {
     return json({ saved: null });
   }
 
-  const verdict = await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github, nowMs: deps.nowMs }, caller.sandboxId);
+  const verdict = await settle({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github, nowMs: deps.nowMs }, caller.sandboxId);
 
   return json({ saved: verdict });
 }

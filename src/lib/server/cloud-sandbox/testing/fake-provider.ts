@@ -130,6 +130,10 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       if (script.includes('rm -f /vercel/.feega-stage')) {
         box.stage = null;
       }
+      const needed = /\[ -f (\/vercel\/[A-Za-z0-9._-]+\.tgz) \] \|\| exit (\d+)/.exec(script);
+      if (needed && !box.files.has(needed[1])) {
+        return { exitCode: Number(needed[2]), stdout: '', stderr: '' };
+      }
       const stdout = script.includes('-newer') ? String(box.changes) : script.includes('.feega-stage') || script.includes('feega.pid') ? box.stage : script.includes('app_state') ? box.app : null;
 
       return { exitCode: 0, stdout: stdout ?? '', stderr: '' };

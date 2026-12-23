@@ -278,7 +278,7 @@
     {/if}
   </aside>
 {:else if savedView?.kind === 'saved'}
-  <p class="saved" data-testid="saved-line">
+  <p class="saved" data-testid="saved-line" title={savedView.title}>
     {#if savedView.href}<a href={savedView.href} target="_blank" rel="noreferrer">{savedView.text}</a>{:else}{savedView.text}{/if}
   </p>
 {/if}

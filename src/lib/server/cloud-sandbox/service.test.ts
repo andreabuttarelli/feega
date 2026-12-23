@@ -1117,6 +1117,33 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
   });
 
+  describe('with a host package that is a tarball of the template image', () => {
+    const TARBALL = '/vercel/feega-host-0.9.1-c.tgz';
+
+    it('resumes when the tarball is on the disk', async () => {
+      const { deps, provider, name } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      provider.boxes.get(name)!.files.set(TARBALL, 'tgz');
+
+      await openSandbox(deps, input());
+
+      expect(ops(provider.calls)).not.toContain('remove');
+      expect(ops(provider.calls)).not.toContain('create');
+    });
+
+    it('rebuilds from the saved work instead of running the old host when an older machine does not have it', async () => {
+      const { deps, provider } = await stopped(ProviderKind.Agent37);
+      deps.host = { spec: TARBALL };
+      deps.baseSnapshotId = 'snap_base';
+
+      const opened = await openSandbox(deps, input());
+
+      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'remove', 'create']));
+      expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Installing });
+      expect(provider.calls.some((call) => call.op === 'run' && JSON.stringify(call.args).includes('nohup node') && ops(provider.calls).indexOf('remove') > provider.calls.indexOf(call))).toBe(false);
+    });
+  });
+
   it("gets today's host and a fresh share session on the old disk", async () => {
     const { deps, provider } = await stopped(ProviderKind.Agent37);
 
