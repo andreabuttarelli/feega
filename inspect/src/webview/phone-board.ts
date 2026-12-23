@@ -21,6 +21,8 @@ export const ITEM_SHEET: Record<ItemKind, { name: string; edit: Edit }> = {
   [ItemKind.Component]: { name: 'component', edit: Edit.None }
 };
 
+export const PHONE_FIT_INSETS = { top: 24, right: 24, bottom: 124, left: 24 };
+
 const SCHEME = /^https?:\/\//i;
 
 export function addressOf(typed: string): string | null {
