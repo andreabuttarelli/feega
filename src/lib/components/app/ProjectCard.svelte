@@ -9,6 +9,7 @@
   import { presenceText } from '$lib/projects/presence-text';
   import { agoAt } from '../../../../packages/desktop-ui/src/ago';
   import { splitPresence } from '../../../../packages/home-ui/src/presence-split';
+  import { initialOf, positionOf, tintOf } from '../../../../packages/home-ui/src/project-picture';
 
   const COPIED_MS = 1500;
   const isLit = (presence: Presence) => presence.kind !== PresenceKind.Idle && (presence.kind !== PresenceKind.Sandbox || presence.phase === SandboxPhase.Running);
@@ -17,6 +18,7 @@
 
   let copied = $state(false);
   let card = $state<HTMLElement | null>(null);
+  let failed = $state(false);
 
   const browserHref = $derived(project.repo ? `${projectPathOf(project.repo)}${project.branch ? `?${new URLSearchParams({ ref: project.branch })}` : ''}` : null);
   const desktopHref = $derived(desktopLinkOf(project.repo, project.branch));
@@ -26,6 +28,7 @@
   const shown = $derived(project.presence.find(isLit) ?? project.presence[0]);
   const desktopOnly = $derived(actions.primary === CardAction.OpenDesktop);
   const openHref = $derived(actions.primary === CardAction.OpenBrowser ? browserHref : desktopHref);
+  const picture = $derived(failed ? null : (project.picture ?? null));
   const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
   async function copyLive() {
@@ -36,6 +39,15 @@
 </script>
 
 <article class="card" data-testid="project-card" bind:this={card}>
+  <div class="shot" data-testid="card-picture" data-tint={tintOf(project.id)}>
+    {#if picture}
+      <img src={picture.url} alt={project.name} width="640" height="400" loading="lazy" decoding="async" style:object-position={positionOf(picture.kind)} onerror={() => (failed = true)} />
+    {:else}
+      <span class="initial" aria-hidden="true">{initialOf(project.name)}</span>
+    {/if}
+  </div>
+
+  <div class="body">
   <div class="top">
     <h2><a class="open" href={openHref} draggable="false" {...linkAttrs} title={project.name}>{project.name}</a></h2>
 
@@ -53,6 +65,7 @@
     {:else}
       <p class="presence" data-testid="card-line"><span class="dot idle"></span>{desktopOnly ? $_('app.projects.desktopOnly') : `edited ${agoAt(Date.parse(project.at), now.getTime())}`}</p>
     {/if}
+  </div>
   </div>
 
   {#if where || actions.overflow.length}
@@ -81,11 +94,9 @@
   .card {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    gap: 20px;
     position: relative;
     min-width: 0;
-    padding: 24px;
+    overflow: hidden;
     border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-xl);
     background: var(--fd-card);
@@ -123,6 +134,45 @@
     border-radius: inherit;
   }
 
+  .shot {
+    flex: none;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-bottom: 1px solid var(--sx-line);
+    background: var(--fd-card-hover);
+  }
+
+  .shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .shot[data-tint='orange'] {
+    background: color-mix(in srgb, #ff5100 16%, #0d0d0d);
+    color: #ff7a33;
+  }
+
+  .shot[data-tint='blue'] {
+    background: color-mix(in srgb, #004dff 22%, #0d0d0d);
+    color: #7aa2ff;
+  }
+
+  .initial {
+    font-size: 56px;
+    font-weight: var(--sx-w-body);
+    letter-spacing: var(--sx-track-title);
+    line-height: 1;
+  }
+
+  .body {
+    flex: 1;
+    min-width: 0;
+    padding: 18px 24px 22px;
+  }
+
   .top {
     min-width: 0;
   }
@@ -131,7 +181,7 @@
     margin: 0;
     padding-right: 36px;
     overflow: hidden;
-    font-size: 26px;
+    font-size: 22px;
     font-weight: var(--sx-w-body);
     letter-spacing: var(--sx-track-title);
     line-height: 1.25;
@@ -206,17 +256,47 @@
     height: 44px;
     border: 0;
     border-radius: 999px;
-    background: none;
-    color: var(--sx-ink-3);
+    background: rgb(13 13 13 / 0.72);
+    color: #fff;
     cursor: pointer;
   }
 
   :global(.more:hover) {
-    color: #fff;
+    background: rgb(13 13 13 / 0.9);
   }
 
   :global(.card-menu) {
     min-width: 220px;
+  }
+
+  @media (max-width: 640px) {
+    .card {
+      flex-direction: row;
+    }
+
+    .shot {
+      width: 42%;
+      border-right: 1px solid var(--sx-line);
+      border-bottom: 0;
+    }
+
+    .initial {
+      font-size: 36px;
+    }
+
+    .body {
+      align-self: center;
+      padding: 14px 16px;
+    }
+
+    .card > :global(.more) {
+      background: none;
+      color: var(--sx-ink-2);
+    }
+
+    h2 {
+      font-size: 18px;
+    }
   }
 
   .detail {

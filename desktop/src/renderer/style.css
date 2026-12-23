@@ -455,6 +455,51 @@ html[data-platform='linux'] #bar {
   transform: translateY(0);
 }
 
+.card.pictured {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  justify-content: flex-start;
+}
+
+.card.pictured > div:not(.shot):not(.corner-wrap) {
+  flex: 1;
+  padding: 18px 24px 22px;
+}
+
+.card .shot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-bottom: 1px solid var(--sx-line);
+  background: var(--card-hover);
+}
+
+.card .shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card .shot[data-tint='orange'] {
+  background: color-mix(in srgb, #ff5100 16%, #0d0d0d);
+  color: #ff7a33;
+}
+
+.card .shot[data-tint='blue'] {
+  background: color-mix(in srgb, #004dff 22%, #0d0d0d);
+  color: #7aa2ff;
+}
+
+.card .initial {
+  font-size: 56px;
+  font-weight: 500;
+  letter-spacing: var(--sx-track-title);
+  line-height: 1;
+}
+
 .card .name {
   font-size: 26px;
   font-weight: 500;
@@ -2161,21 +2206,51 @@ pre {
   margin-top: 14px;
 }
 
-.card .corner {
+.card .corner-wrap {
   position: absolute;
   top: 8px;
   right: 8px;
-  min-height: 44px;
-  padding: 0 12px;
+  z-index: 1;
+  width: 44px;
+}
+
+.card .corner {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   border: 0;
-  background: none;
-  color: var(--sx-ink-3);
-  font-size: 13px;
+  border-radius: 999px;
+  background: rgb(13 13 13 / 0.72);
+  color: #fff;
+  font-size: 16px;
   cursor: pointer;
 }
 
 .card .corner:hover {
+  background: rgb(13 13 13 / 0.9);
+}
+
+.card .pop {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  width: 160px;
+  padding: 6px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: var(--sx-radius-md);
+  background: var(--card-hover);
+}
+
+.card .pop button {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
   color: #fff;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
 }
 
 .app-shell {
