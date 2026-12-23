@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardRef } from '../transport/types';
-import { Chip, MAX_FILES, attachOf, labelOf, routeOf, withChip, type Context } from './context';
+import { Chip, MAX_FILES, attachOf, itemsNote, labelOf, routeOf, withChip, type Context } from './context';
 
 const board: BoardRef = {
   id: 'pricing',
@@ -64,5 +64,12 @@ describe('labelOf', () => {
     expect(labelOf({ kind: Chip.File, path: 'src/Hero.tsx' })).toBe('Hero.tsx');
     expect(labelOf({ kind: Chip.Board, board, items: [board.items[0]] })).toBe('Pricing, Headline');
     expect(labelOf({ kind: Chip.Board, board, items: board.items })).toBe('Pricing, 2 items');
+  });
+});
+
+describe('itemsNote', () => {
+  it('says 1 item for a board with one item', () => {
+    expect(itemsNote(1)).toBe('1 item');
+    expect(itemsNote(2)).toBe('2 items');
   });
 });

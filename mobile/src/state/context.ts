@@ -1,5 +1,7 @@
 import type { Attach, BoardRef, BoardItemRef } from '../transport/types';
 
+export const itemsNote = (count: number): string => (count === 1 ? '1 item' : `${count} items`);
+
 export enum Chip {
   Page = 'page',
   Board = 'board',
