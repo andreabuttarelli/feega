@@ -36,6 +36,7 @@ const DOT = 8;
 const COLUMNS = 2;
 const MARGIN = 18;
 const BAR_CLEARANCE = 128;
+const SCROLL_THROTTLE_MS = 16;
 const COLUMN_GAP = 12;
 
 const pairsOf = (rows: ProjectRow[]): ProjectRow[][] => rows.flatMap((_, at) => (at % COLUMNS === 0 ? [rows.slice(at, at + COLUMNS)] : []));
@@ -89,6 +90,7 @@ export default function Projects() {
   const { api, setProject, transport, linked } = useApp();
   const { view } = useBilling();
   const [pairing, setPairing] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const subscribed = cloudStepOf(view) === CloudStep.Open;
   const [rows, setRows] = useState<ProjectRow[]>([]);
   const [load, setLoad] = useState(Load.Loading);
@@ -157,6 +159,8 @@ export default function Projects() {
               extraData={cloud.shown}
               keyExtractor={(pair) => pair[0].id}
               contentContainerStyle={styles.list}
+              scrollEventThrottle={SCROLL_THROTTLE_MS}
+              onScroll={(event) => setScrolled(event.nativeEvent.contentOffset.y > 0)}
               renderItem={({ item: pair }) => (
                 <View style={styles.columns}>
                   {pair.map((item) => {
@@ -170,7 +174,7 @@ export default function Projects() {
                 </View>
               )}
             />
-            <EdgeFade />
+            {scrolled ? <EdgeFade /> : null}
           </View>
         ) : shown === HomeView.Empty ? (
           <Art title="nothing here yet" line="Say what you want to make. Feego starts it for you.">
