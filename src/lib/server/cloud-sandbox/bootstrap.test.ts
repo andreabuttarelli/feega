@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { BROWSERS_DIR, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
+import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
+import { ADAPTER_DIR, BROWSERS_DIR, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -247,7 +248,7 @@ describe('the host environment', () => {
   it('carries the share session, the host token, the project id and the cloud-sandbox host', () => {
     const env = hostEnv({ sid: 'abc123', hostToken: 'tok', url: 'https://oh.feega.app/s/abc123', expiresAt: '2026-12-05T10:00:00Z', project: 'p1' });
 
-    expect(env).toEqual({ FEEGA_SHARE_SID: 'abc123', FEEGA_SHARE_HOST_TOKEN: 'tok', FEEGA_SHARE_URL: 'https://oh.feega.app/s/abc123', FEEGA_SHARE_EXPIRES_AT: '2026-12-05T10:00:00Z', FEEGA_CLOUD_PROJECT: 'p1', FEEGA_MACHINE_CREDENTIAL: '/vercel/.feega-credential', FEEGA_HOST: 'cloud-sandbox' });
+    expect(env).toEqual({ FEEGA_SHARE_SID: 'abc123', FEEGA_SHARE_HOST_TOKEN: 'tok', FEEGA_SHARE_URL: 'https://oh.feega.app/s/abc123', FEEGA_SHARE_EXPIRES_AT: '2026-12-05T10:00:00Z', FEEGA_CLOUD_PROJECT: 'p1', FEEGA_MACHINE_CREDENTIAL: '/vercel/.feega-credential', FEEGA_ADAPTER_DIR: '/vercel/feega-adapters', FEEGA_HOST: 'cloud-sandbox' });
   });
 });
 
@@ -328,6 +329,17 @@ describe('the host install', () => {
 });
 
 describe('the base image setup', () => {
+  it('bakes the pinned agent adapter in the folder and form the host checks, so the first chat does not install', () => {
+    const script = baseSetupScript('feega@0.5.9');
+    const { pkg, version, overrides } = adapterOf(AcpId.Feega)!;
+    const folder = `${pkg.replace('/', '__')}@${version}${Object.values(overrides ?? {}).map((pin) => `+${pin}`).join('')}`;
+
+    expect(script).toContain(`${ADAPTER_DIR}/${folder}`);
+    expect(script).toContain(JSON.stringify({ name: 'feega-adapter', private: true, dependencies: { [pkg]: version }, overrides }));
+    expect(script).toContain(`> ${ADAPTER_DIR}/${folder}/.feega-ready`);
+    expect(hostEnv({ sid: 's', hostToken: 't', url: 'u', expiresAt: 'e', project: 'p' }).FEEGA_ADAPTER_DIR).toBe(ADAPTER_DIR);
+  });
+
   it('installs what a boot would: corepack, bun and the pinned host with its marker', () => {
     const script = baseSetupScript('feega@0.5.9');
 

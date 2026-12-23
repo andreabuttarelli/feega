@@ -639,6 +639,15 @@ describe('the adapter in the chat', () => {
     t.chat.close();
   });
 
+  it('asks only for models Feega sells, for every size the agent may call', async () => {
+    const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' } });
+
+    await t.chat.start(AcpId.Feega);
+
+    expect(t.launched.at(-1)!.env).toMatchObject({ ANTHROPIC_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_OPUS_MODEL: 'claude-opus-5-6', ANTHROPIC_DEFAULT_SONNET_MODEL: 'claude-sonnet-5-6', ANTHROPIC_DEFAULT_HAIKU_MODEL: 'claude-haiku-5-5', ANTHROPIC_SMALL_FAST_MODEL: 'claude-haiku-5-5', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '64000' });
+    t.chat.close();
+  });
+
   it('asks the user to sign in instead of opening Feega with no account', async () => {
     const t = setup({ ready: [AcpId.Feega], signedIn: false, gateway: null });
 
