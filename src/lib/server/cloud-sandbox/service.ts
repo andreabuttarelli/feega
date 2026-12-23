@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { HOST_TARBALL, Stage, appHintOf, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -194,12 +194,14 @@ async function startHost(deps: Deps, name: string, share: SharedSession, input: 
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
 }
 
-async function upgradeHost(deps: Deps, name: string): Promise<void> {
+async function upgradeHost(deps: Deps, name: string): Promise<boolean> {
   if (deps.host.bytes) {
-    return;
+    return true;
   }
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
+  const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostUpgradeScript(deps.host.spec)] });
+
+  return exitCode !== HOST_FILE_MISSING;
 }
 
 const fetchShaOf = ({ resumeSha, sha }: Starting): string | null => resumeSha ?? sha;
@@ -326,13 +328,16 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   }
 
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', lastRunWipe()] });
+  if (!(await upgradeHost(deps, name))) {
+    return false;
+  }
+
   const nowMs = deps.nowMs();
   const share = await sharedFor(deps, input);
   const view = await deps.provider.extend(name, SANDBOX_TIMEOUT_MS);
   const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Starting, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, stoppedAtMs: null });
   await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
   await deliverCredential(deps, moved ?? claimed);
-  await upgradeHost(deps, name);
   const env = await envOf(deps, share, hostedOf(input));
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostRestart(input.appDir ?? null, appHintOf(input.project.name))], env, detached: true });
   await watchSettling(deps, name, env);

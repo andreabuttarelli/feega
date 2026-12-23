@@ -422,10 +422,15 @@ export function wakeProbe(): string {
   ].join('\n');
 }
 
+export const HOST_FILE_MISSING = 42;
+
+const IMAGE_FILE = /^\/vercel\/.+\.tgz$/;
+
 export function hostUpgradeScript(hostPackage: string): string {
   const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
+  const present = IMAGE_FILE.test(pack) ? [`[ -f ${pack} ] || exit ${HOST_FILE_MISSING}`] : [];
 
-  return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
+  return ['set -e', ...present, `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
 }
 
 export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare): Record<string, string> {
