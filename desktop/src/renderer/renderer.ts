@@ -5,6 +5,7 @@ import { createFlow, type Flow } from '../../../packages/home-ui/src/new-project
 import { newProjectFlowOn, scriptedAgentIds } from '../../../packages/home-ui/src/new-project/flag';
 import { REAL_PACE, scriptedAgents, scriptedBuilder, scriptedImporter, scriptedMaker } from '../../../packages/home-ui/src/new-project/scripted';
 import { barInset, desktopHost } from './home-host';
+import { hostPorts, type HostBridge } from './new-project-ports';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
 import { fittedHeight, previewSize } from '../../../packages/library/src/live-preview';
@@ -67,6 +68,7 @@ type Bridge = {
   clearProject: () => Promise<void>;
   openUrl: (url: string) => Promise<void>;
   copy: (text: string) => Promise<void>;
+  newProject?: HostBridge;
   onSettings: (listener: () => void) => void;
   onState: (listener: (state: ShellState) => void) => void;
 };
@@ -587,13 +589,19 @@ const dashboardView = (state: ShellState): View => inShell(state, homeDashboard(
 let legacyForm = false;
 let flow: Flow | null = null;
 
+const portsOf = () => {
+  if (bridge.newProject) {
+    return hostPorts(bridge.newProject);
+  }
+
+  return { maker: scriptedMaker(REAL_PACE), agents: scriptedAgents(scriptedAgentIds()), builder: scriptedBuilder(REAL_PACE) };
+};
+
 const flowOf = (state: ShellState): Flow => {
   flow ??= createFlow({
     documents: state.documents,
-    maker: scriptedMaker(REAL_PACE),
     importer: scriptedImporter(REAL_PACE),
-    agents: scriptedAgents(scriptedAgentIds()),
-    builder: scriptedBuilder(REAL_PACE),
+    ...portsOf(),
     pickFolder: () => bridge.pickParent(),
     connect: async () => undefined,
     useTemplate: (template) => {
