@@ -134,7 +134,7 @@ async function writePrivate(ctx: TickContext, state: Autosave, tree: string, bas
     throw new Error('no private copy store');
   }
 
-  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs });
+  const made = await copyOut({ run, store: copies, orgId: project.orgId, projectId: project.id, nowMs, delta: { gh: ctx.gh, repo: project.repo, baseSha: project.baseSha } });
   if (!made.ok) {
     throw new Error(made.tooBig ? TOO_BIG_ERROR : made.message);
   }

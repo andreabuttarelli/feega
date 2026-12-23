@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { COPY_BUCKET } from '$lib/server/cloud-sandbox/copy';
 
 export enum DeletionOutcome {
   Deleted = 'deleted',
@@ -23,7 +24,7 @@ export type AccountDeps = {
 
 const OWNER = 'owner';
 const USER_BUCKETS = ['brand-knowledge', 'media'] as const;
-const ORG_BUCKETS = ['canvas-assets', 'influencers'] as const;
+const ORG_BUCKETS = ['canvas-assets', 'influencers', COPY_BUCKET] as const;
 const STORAGE_ATTEMPTS = 3;
 
 export function planDeletion(userId: string, members: Membership[]) {
