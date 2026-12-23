@@ -75,8 +75,7 @@ import { Attach, LAUNCHER_DIR, Launch, StartCause, attachDev, factsOf, listening
 import { treesHost } from './parallel/trees-host';
 import { previews } from './parallel/previews';
 import { portAllocator } from './parallel/ports';
-import { bindable, fileOrigins, originPorts } from './preview-origin';
-import { PageBridge, useOriginPorts } from './dev-proxy';
+import { PageBridge } from './dev-proxy';
 import { pageVariants, variantsSupported } from './page-variants';
 import { listVariants } from '../../../packages/source-map/src/variants-store';
 import { proposalInbox } from './proposals/inbox';
@@ -359,7 +358,6 @@ const COMPILE_TIMEOUT_MS = 5000;
 const WARM_COMPILE_TIMEOUT_MS = 60_000;
 const TREE_SERVER_DOWN = 'The dev server of this worktree did not start.';
 const PREVIEW_PORT_FIRST = 5400;
-const PREVIEW_ORIGINS_FILE = '.feega-preview-origins.json';
 const PREVIEW_PORT_COUNT = 100;
 const WATCHER_SEES_WRITE_MS = 400;
 
@@ -584,7 +582,6 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const served = new Map<string, Promise<Running | null>>();
   const refusals = new Map<string, string>();
   const warm = agentWarm<Running>({ start: (dir) => warmServer(dir), stop: (server) => server.stop() });
-  platform.backupHome && useOriginPorts(originPorts({ book: fileOrigins(join(platform.backupHome, PREVIEW_ORIGINS_FILE)), free: bindable, log: (line) => platform.log(line) }));
   const previewPorts = portAllocator({ first: PREVIEW_PORT_FIRST, count: PREVIEW_PORT_COUNT, free: async (port) => !(await listening(port)) });
   const treePreviews = previews({
     ports: previewPorts,
@@ -1712,8 +1709,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const shootExternal = externalShot({ launch: bundledLauncher(platform.launcher), targets: browserTargets(), timeoutMs: EXTERNAL_SHOT_MS });
   const flowsNow = flowsHost({ root: () => root, post, replay: replayRecorded(root, replayVia((slug) => viewAsks.ask(AgentAsk.ReplayFlow, false, REPLAY_FLOW_MS, undefined, undefined, slug))), cacheDir: platform.flowsCacheDir, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR) });
   let flowsWatching = flowsNow.watch();
-  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin), rootOf: appRootNow });
-  const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0, rootOf: appRootNow });
+  const externalsNow = externalPages({ bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), upstreamOf: (origin) => hostedUpstream(origin) });
+  const externalsFront = externalFront({ served: () => running, bridgeDir: () => join(appRootNow(), LAUNCHER_DIR), wanted: () => externalsNow.count() > 0 });
   const externalsShown = async (urls: string[]) => {
     const synced = await externalsNow.sync(urls);
     const fronted = externalsFront.active();
