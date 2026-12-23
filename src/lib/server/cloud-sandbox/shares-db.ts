@@ -60,6 +60,10 @@ export function sharesDb(db: SupabaseClient, secret: string, closeRelay: RelayCl
       return (await relayViewOf({ sid, origin: visitorOrigin(sid), secret, now: new Date(), fetch })) === RelayView.Closed;
     },
 
+    async hostUp(sid) {
+      return (await relayViewOf({ sid, origin: visitorOrigin(sid), secret, now: new Date(), fetch })) !== RelayView.HostMissing;
+    },
+
     hostToken: ({ sid, orgId, hostId, expMs }) => signToken({ sid, role: 'host', sub: hostId, org: orgId, exp: Math.floor(expMs / MS_PER_SECOND), aud: Audience.Host }, secret)
   };
 }
