@@ -17,6 +17,8 @@ export type Crop = { sx: number; sy: number; sw: number; sh: number };
 
 export type EncodedPicture = { data: string; mime: string; kind: PictureKind; hash: string };
 
+export const sharpEnough = (sourceWidth: number): boolean => sourceWidth >= PICTURE_WIDTH;
+
 export function cropOf(width: number, height: number, kind: PictureKind): Crop {
   const sw = Math.min(width, height * RATIO);
   const sh = sw / RATIO;
@@ -63,6 +65,9 @@ const base64Of = async (blob: Blob) => {
 
 export async function encodePicture(dataUrl: string, kind: PictureKind): Promise<EncodedPicture | null> {
   const image = await load(dataUrl);
+  if (!sharpEnough(image.naturalWidth)) {
+    return null;
+  }
   const { sx, sy, sw, sh } = cropOf(image.naturalWidth, image.naturalHeight, kind);
   const canvas = document.createElement('canvas');
   canvas.width = PICTURE_WIDTH;

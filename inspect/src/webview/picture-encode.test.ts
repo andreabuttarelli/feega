@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cropOf, signatureOf } from './picture-encode';
+import { cropOf, signatureOf, sharpEnough, PICTURE_WIDTH } from './picture-encode';
 
 describe('cropOf', () => {
   it('takes the top of a tall page at 16:10', () => {
@@ -31,5 +31,16 @@ describe('signatureOf', () => {
 
   it('differs when the picture really changed', () => {
     expect(signatureOf(flat(20))).not.toBe(signatureOf(flat(200)));
+  });
+});
+
+describe('sharpEnough', () => {
+  it('refuses a source narrower than the output', () => {
+    expect(sharpEnough(PICTURE_WIDTH - 1)).toBe(false);
+  });
+
+  it('takes a source as wide as the output or wider', () => {
+    expect(sharpEnough(PICTURE_WIDTH)).toBe(true);
+    expect(sharpEnough(1440)).toBe(true);
   });
 });

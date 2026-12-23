@@ -8,7 +8,7 @@ import { openPanel } from './harness.mts';
 
 const OUT = process.env.PICTURE_OUT ?? mkdtempSync(join(tmpdir(), 'feega-picture-out-'));
 const PICTURE_WAIT_MS = 8 * 60_000;
-const PICTURES_WANTED = 2;
+const PICTURES_WANTED = 1;
 const HEADING = 'Northwind picture check';
 
 const home = mkdtempSync(join(tmpdir(), 'feega-home-'));

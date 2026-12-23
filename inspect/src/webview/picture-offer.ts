@@ -7,13 +7,21 @@ export const REPEAT_MS = 5 * 60_000;
 const HOME_PREFIX = '/::';
 
 export type OfferDeps = {
+  source: (entry: CachedSnap) => Promise<string | null>;
   encode: (url: string, kind: PictureKind) => Promise<EncodedPicture | null>;
   send: (picture: EncodedPicture) => Promise<unknown> | unknown;
 };
 
-const chooseFrom = (entries: CachedSnap[]): CachedSnap | undefined => (entries.length > 1 ? (entries.find((entry) => entry.key.startsWith(HOME_PREFIX)) ?? entries.at(-1)) : entries[0]);
+const DESKTOP_SUFFIX = '::desktop';
 
-export function pictureOffer({ encode, send }: OfferDeps) {
+const chooseFrom = (entries: CachedSnap[]): CachedSnap | undefined => {
+  const desktop = entries.filter((entry) => entry.key.endsWith(DESKTOP_SUFFIX));
+  const pool = desktop.length > 0 ? desktop : entries;
+
+  return pool.length > 1 ? (pool.find((entry) => entry.key.startsWith(HOME_PREFIX)) ?? pool.at(-1)) : pool[0];
+};
+
+export function pictureOffer({ source, encode, send }: OfferDeps) {
   let batch: CachedSnap[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastAt: number | null = null;
@@ -32,7 +40,8 @@ export function pictureOffer({ encode, send }: OfferDeps) {
     }
 
     lastAt = Date.now();
-    const picture = await encode(entry.snap.url, 'page').catch(() => null);
+    const url = await source(entry).catch(() => null);
+    const picture = url ? await encode(url, 'page').catch(() => null) : null;
     if (picture) {
       await send(picture);
     }

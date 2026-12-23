@@ -1,7 +1,8 @@
+import type { CachedSnap } from '../host/flows-cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pictureOffer, QUIET_MS, REPEAT_MS } from './picture-offer';
 
-const entry = (key: string, url = `data:image/png;base64,${key}`) => ({ key, target: key, files: [], snap: { url, height: 900, capped: false } });
+const entry = (key: string, url = `data:image/png;base64,${key}`) => ({ key, target: key, files: [], snap: { url, height: 900, capped: false } }) as unknown as CachedSnap;
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -9,7 +10,7 @@ afterEach(() => vi.useRealTimers());
 function setup() {
   const send = vi.fn(async () => undefined);
   const encode = vi.fn(async (url: string) => ({ data: url, mime: 'image/webp', kind: 'page' as const, hash: url }));
-  const offer = pictureOffer({ encode, send });
+  const offer = pictureOffer({ source: async (e) => e.snap.url, encode, send });
 
   return { offer, send, encode };
 }
