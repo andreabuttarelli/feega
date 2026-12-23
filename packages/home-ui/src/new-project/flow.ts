@@ -3,13 +3,14 @@ import { el, type View } from '../dom';
 import { askView } from './ask-view';
 import { buildView } from './build-view';
 import { defaultsFor, followRequest } from './defaults';
-import { Moment, Wait, chosenLook, reduce, start, type Action, type State } from './machine';
+import { Moment, Wait, chosenLook, reduce, start, type Action, type Column, type State } from './machine';
 import { looksView, type LooksView } from './looks-view';
 import { rememberFramework, rememberedFramework } from './flag';
 import { requestKindOf, resolveFramework } from './kinds';
-import { AUTOMATIC, FREE_SLOTS, Framework, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
+import { AUTOMATIC, FREE_SLOTS, FailReason, Framework, SLOTS, Source, type FrameworkChoice, type Agents, type Builder, type DesignImporter, type DetectedAgent, type LookMaker, type MakerEvent } from './model';
 
 export type FlowDeps = {
+  slowMs: number;
   documents: string;
   maker: LookMaker;
   importer: DesignImporter;
@@ -62,12 +63,41 @@ export function createFlow(deps: FlowDeps): Flow {
     paint();
   };
 
+  const timers = new Map<number, ReturnType<typeof setTimeout>>();
+
+  const disarm = (slot: number) => {
+    clearTimeout(timers.get(slot));
+    timers.delete(slot);
+  };
+
+  const arm = (slot: number) => {
+    if (timers.has(slot)) {
+      return;
+    }
+    timers.set(slot, setTimeout(() => apply({ kind: 'slow', slot }), deps.slowMs));
+  };
+
+  const columnOf = (event: MakerEvent): Column => {
+    if (event.kind === 'ready') {
+      return { wait: Wait.Ready, look: event.look };
+    }
+    if (event.kind === 'failed') {
+      return { wait: Wait.Failed, reason: event.reason };
+    }
+
+    return { wait: Wait.Working, role: event.agent.role, doing: event.agent.doing, step: event.agent.step, steps: event.agent.steps };
+  };
+
   const onMaker = (token: number) => (event: MakerEvent) => {
     if (token !== run) {
       return;
     }
-    const column = event.kind === 'ready' ? { wait: Wait.Ready as const, look: event.look } : { wait: Wait.Working as const, role: event.agent.role, doing: event.agent.doing, step: event.agent.step, steps: event.agent.steps };
-    apply({ kind: 'column', slot: event.slot, column });
+    if (event.kind === 'working') {
+      arm(event.slot);
+    } else {
+      disarm(event.slot);
+    }
+    apply({ kind: 'column', slot: event.slot, column: columnOf(event) });
   };
 
   const makeLooks = async (slots: number[]) => {
@@ -155,7 +185,21 @@ export function createFlow(deps: FlowDeps): Flow {
     back: () => {
       run += 1;
       fresh();
+      SLOTS.forEach(disarm);
       apply({ kind: 'back' });
+    },
+    stop: () => {
+      run += 1;
+      fresh();
+      SLOTS.forEach(disarm);
+      for (const slot of SLOTS) {
+        if (state.columns[slot]?.wait === Wait.Working) {
+          apply({ kind: 'column', slot, column: { wait: Wait.Failed, reason: FailReason.Cancelled } });
+        }
+      }
+    },
+    retry: (slot: number) => {
+      void deps.maker.make({ text: state.request, kind: requestKindOf(state.request) }, state.round, [slot], onMaker(run), controller.signal);
     },
     openChange: (slot: number | null) => {
       looks = { ...looks, changing: slot };

@@ -1,4 +1,4 @@
-import { CLEAN_SLOT, SLOTS, Source, type BuildLine, type Imported, type Look, type Options } from './model';
+import { CLEAN_SLOT, SLOTS, Source, type FailReason, type BuildLine, type Imported, type Look, type Options } from './model';
 import { fitsSlot } from './slots';
 
 export enum Moment {
@@ -9,10 +9,11 @@ export enum Moment {
 
 export enum Wait {
   Working = 'working',
-  Ready = 'ready'
+  Ready = 'ready',
+  Failed = 'failed'
 }
 
-export type Column = { wait: Wait.Working; role: string; doing: string; step: number; steps: number } | { wait: Wait.Ready; look: Look };
+export type Column = { wait: Wait.Working; role: string; doing: string; step: number; steps: number; slow?: true } | { wait: Wait.Ready; look: Look } | { wait: Wait.Failed; reason: FailReason };
 
 export type State = {
   moment: Moment;
@@ -35,6 +36,7 @@ export type Action =
   | { kind: 'option'; change: Partial<Options> }
   | { kind: 'submit' }
   | { kind: 'column'; slot: number; column: Column }
+  | { kind: 'slow'; slot: number }
   | { kind: 'imported'; imported: Imported }
   | { kind: 'pick'; slot: number }
   | { kind: 'more' }
@@ -57,6 +59,8 @@ export const chosenLook = (state: State): Look | null => {
   return column?.wait === Wait.Ready ? column.look : null;
 };
 
+export const settled = (state: State) => SLOTS.every((slot) => state.columns[slot]?.wait === Wait.Ready || state.columns[slot]?.wait === Wait.Failed);
+
 export const allReady = (state: State) => SLOTS.every((slot) => state.columns[slot]?.wait === Wait.Ready);
 
 const toLooks = (state: State): State => ({ ...state, moment: Moment.Looks, columns: {}, picked: null, imported: null });
@@ -65,7 +69,19 @@ const fromImport = (state: State, imported: Imported): State => ({ ...state, imp
 
 const inLooks = (state: State, next: State) => (state.moment === Moment.Looks ? next : state);
 
-const allowed = (state: State, slot: number, column: Column) => state.source !== Source.NewLook || column.wait === Wait.Working || fitsSlot(slot, column.look);
+const allowed = (state: State, slot: number, column: Column) => state.source !== Source.NewLook || column.wait !== Wait.Ready || fitsSlot(slot, column.look);
+
+const kept = (state: State, slot: number, column: Column): Column => {
+  const before = state.columns[slot];
+
+  return column.wait === Wait.Working && before?.wait === Wait.Working && before.slow ? { ...column, slow: true } : column;
+};
+
+const slowed = (state: State, slot: number): State => {
+  const column = state.columns[slot];
+
+  return column?.wait === Wait.Working ? { ...state, columns: { ...state.columns, [slot]: { ...column, slow: true } } } : state;
+};
 
 const keepClean = (state: State): Pick<State, 'columns' | 'picked'> => {
   const clean = state.columns[CLEAN_SLOT];
@@ -79,7 +95,8 @@ const REDUCERS: Reducers = {
   options: (state, { open }) => ({ ...state, optionsOpen: open }),
   option: (state, { change }) => ({ ...state, options: { ...state.options, ...change } }),
   submit: (state) => (canSubmit(state) ? toLooks(state) : state),
-  column: (state, { slot, column }) => (allowed(state, slot, column) ? inLooks(state, { ...state, columns: { ...state.columns, [slot]: column } }) : state),
+  column: (state, { slot, column }) => (allowed(state, slot, column) ? inLooks(state, { ...state, columns: { ...state.columns, [slot]: kept(state, slot, column) } }) : state),
+  slow: (state, { slot }) => slowed(state, slot),
   imported: (state, { imported }) => inLooks(state, fromImport(state, imported)),
   pick: (state, { slot }) => (state.columns[slot]?.wait === Wait.Ready ? { ...state, picked: slot } : state),
   more: (state) => ({ ...state, ...keepClean(state), round: state.round + 1 }),

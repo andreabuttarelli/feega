@@ -49,3 +49,21 @@ export const rememberFramework = (choice: string) => {
     return;
   }
 };
+
+export const NEW_PROJECT_FAULTS_KEY = 'feega.newProjectFaults';
+export const NEW_PROJECT_SLOW_KEY = 'feega.newProjectSlowMs';
+
+export const SLOW_MS = 20000;
+
+const stored = (key: string) => {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export const scriptedFaults = (): Record<number, string> =>
+  Object.fromEntries((stored(NEW_PROJECT_FAULTS_KEY) ?? '').split(',').filter(Boolean).map((pair) => pair.split(':')).map(([slot, reason]) => [Number(slot), reason]));
+
+export const slowMs = () => Number(stored(NEW_PROJECT_SLOW_KEY)) || SLOW_MS;
