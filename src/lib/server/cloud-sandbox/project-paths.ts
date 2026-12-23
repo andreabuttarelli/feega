@@ -42,7 +42,6 @@ export const FEEGA_PLACES: Record<string, Row> = {
   'memory-log.jsonl': saved('shared memory log'),
   '.gitattributes': saved('merge rules of the memory files'),
   'first-request.json': machine('a one-shot request the host reads once and deletes'),
-  welcomed: machine('which person already saw the welcome; belongs to the machine'),
   cache: machine('derived, rebuilt by the host'),
   preview: machine('copies of the app made for variants'),
   signals: machine('what the host last saw; the host ignores it itself'),
