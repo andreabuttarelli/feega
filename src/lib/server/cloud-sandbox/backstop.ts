@@ -16,7 +16,8 @@ export enum Backstop {
 
 export enum Alert {
   NotSaved = 'not-saved',
-  Lost = 'lost'
+  Lost = 'lost',
+  Removed = 'removed'
 }
 
 export type BackstopDeps = SaveDeps & { copies?: CopyStore; alert?: (row: SandboxRow, kind: Alert) => Promise<void> };

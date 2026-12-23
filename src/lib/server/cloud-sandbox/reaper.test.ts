@@ -202,6 +202,8 @@ describe('the reaper', () => {
     if (saved) {
       await world.deps.saved.put(PROJECT, saved);
     }
+    const live = (await world.store.byProject(PROJECT))!;
+    await world.store.extend(live.id, { readMs: live.deadlineAtMs as number, nextMs: (live.deadlineAtMs as number) + MINUTE, by: 'ada', atMs: NOW });
     world.provider.kill(name);
     if (how === 'failed') {
       const row = (await world.store.byProject(PROJECT))!;
@@ -242,18 +244,27 @@ describe('the reaper', () => {
     expect((await world.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
   });
 
-  it('keeps it when only a private copy exists and the copy has expired', async () => {
+  it('keeps it when the private copy is older than the last use of the machine', async () => {
     const copy = { path: 'a/b/1.tgz', expiresAtMs: NOW + MINUTE };
     const { world } = await idleFor({ ...notSaved(), copy });
 
     expect((await reap(world.deps)).deleted).toBe(0);
   });
 
-  it('deletes it when a current private copy holds the work', async () => {
+  it('deletes it when a private copy made after the last use holds the work, and says so', async () => {
     const copy = { path: 'a/b/1.tgz', expiresAtMs: NOW + 30 * DAY };
-    const { world } = await idleFor({ ...notSaved(), copy });
+    const { world, alerts } = await idleFor({ ...notSaved(), copy });
 
     expect((await reap(world.deps)).deleted).toBe(1);
+    expect(alerts).toEqual(['removed']);
+  });
+
+  it('says nothing when the work is on GitHub', async () => {
+    const { world, alerts } = await idleFor(allSaved());
+
+    await reap(world.deps);
+
+    expect(alerts).toEqual([]);
   });
 
   it('deletes a failed row the same way, and keeps it when the work is not saved', async () => {
