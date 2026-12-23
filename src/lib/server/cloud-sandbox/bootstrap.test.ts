@@ -329,10 +329,10 @@ describe('the app probe', () => {
   });
 
   it('reads up, and down with the reason the host gave', () => {
-    expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [], env: [] });
-    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [], env: [] });
-    expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [], env: [] });
-    expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [] });
+    expect(appOf('up\n')).toEqual({ state: 'up', reason: null, apps: [], env: [], named: [], output: '' });
+    expect(appOf('down:feega: No dev script in package.json (scripts: build).\n')).toEqual({ state: 'down', reason: 'feega: No dev script in package.json (scripts: build).', apps: [], env: [], named: [], output: '' });
+    expect(appOf('starting\n')).toEqual({ state: 'starting', reason: null, apps: [], env: [], named: [], output: '' });
+    expect(appOf('down:feega: this repository holds 2 apps: choose one\napps:apps/web:next,apps/docs:astro\n')).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '' });
     expect(appOf('')).toBeNull();
     expect(appOf('weird')).toBeNull();
   });
@@ -546,7 +546,7 @@ describe('the app probe against a real host log', () => {
   it('says the apps to choose from, and does not take that line for the reason', () => {
     const out = probeOn('feega: this repository holds 2 apps: choose one\nfeega: apps: apps/web:next,apps/docs:astro\nfeega: share live\n');
 
-    expect(appOf(out)).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [] });
+    expect(appOf(out)).toEqual({ state: 'down', reason: 'feega: this repository holds 2 apps: choose one', apps: [{ dir: 'apps/web', framework: 'next' }, { dir: 'apps/docs', framework: 'astro' }], env: [], named: [], output: '' });
   });
 
   it('lists the variables left empty, for the page to say', () => {
@@ -555,11 +555,44 @@ describe('the app probe against a real host log', () => {
     writeFileSync(join(dir, '.feega-env'), 'AUTH_SECRET\nSTRIPE_KEY\n');
     const out = execFileSync('bash', ['-c', inTmp(appProbe(), dir)]).toString();
 
-    expect(appOf(out)).toMatchObject({ state: 'down', env: ['AUTH_SECRET', 'STRIPE_KEY'] });
+    expect(appOf(out)).toMatchObject({ state: 'down', env: ['AUTH_SECRET', 'STRIPE_KEY'], named: [], output: '' });
+  });
+
+  describe('with the app answering', () => {
+    let app: Server;
+    let log = '';
+
+    beforeAll(async () => {
+      app = createServer();
+      await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
+      log = `feega: started the dev server (npm run dev); app on http://127.0.0.1:${(app.address() as { port: number }).port}/\nfeega: share live\n`;
+    });
+
+    afterAll(() => app.close());
+
+    const upWith = (names: string, extra = '') => {
+      const dir = mkdtempSync(join(tmpdir(), 'app-'));
+      writeFileSync(join(dir, 'feega.log'), log + extra);
+      writeFileSync(join(dir, '.feega-env'), names);
+
+      return appOf(execFileSync('bash', ['-c', inTmp(appProbe(), dir)]).toString());
+    };
+
+    it('still lists the variables left empty, the site is up and broken', () => {
+      expect(upWith('AUTH_SECRET\nSTRIPE_KEY\n')).toEqual({ state: 'up', reason: null, apps: [], env: ['AUTH_SECRET', 'STRIPE_KEY'], named: [], output: '' });
+    });
+
+    it('lists first the variables the app names in its own output', () => {
+      expect(upWith('AUTH_SECRET\nPUBLIC_SUPABASE_ANON_KEY\nSTRIPE_KEY\n', 'feega: app: PUBLIC_SUPABASE_ANON_KEY non configurata\n')?.env).toEqual(['PUBLIC_SUPABASE_ANON_KEY', 'AUTH_SECRET', 'STRIPE_KEY']);
+    });
+
+    it('reports nothing when no variable was left empty', () => {
+      expect(upWith('')).toEqual({ state: 'up', reason: null, apps: [], env: [], named: [], output: '' });
+    });
   });
 
   it('says starting while the host has not shared yet, as after a restart on another app', () => {
-    expect(appOf(probeOn('feega: editing /vercel/app\nfeega: starting its dev server\n'))).toEqual({ state: 'starting', reason: null, apps: [], env: [] });
+    expect(appOf(probeOn('feega: editing /vercel/app\nfeega: starting its dev server\n'))).toEqual({ state: 'starting', reason: null, apps: [], env: [], named: [], output: '' });
   });
 });
 

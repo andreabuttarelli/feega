@@ -15,4 +15,8 @@ describe('billing stays dark', () => {
   it('unselected toggle choices use the light ink token', () => {
     expect(source('BillingPage.svelte')).toMatch(/\.toggle button \{[^}]*color: var\(--sx-ink\)/);
   });
+
+  it('currency and interval share one space-between row', () => {
+    expect(source('BillingPage.svelte')).toMatch(/\.controls \{[^}]*justify-content: space-between/);
+  });
 });

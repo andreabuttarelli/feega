@@ -27,6 +27,10 @@ describe('the gate before a sandbox opens', () => {
     expect(gateOf(facts({ allowance: { ...FREE, onCloudPlan: false }, account: { emailConfirmed: false, createdAtMs: NOW } }))).toEqual({ open: false, why: Denial.NeedsPlan, retryAtMs: null });
   });
 
+  it('says the credits are used up for a paid team that has none, not that it needs a plan', () => {
+    expect(gateOf(facts({ allowance: { ...FREE, onCloudPlan: false, outOfCredits: true } }))).toEqual({ open: false, why: Denial.OutOfCredits, retryAtMs: null });
+  });
+
   it('refuses an unconfirmed email with no retry time', () => {
     expect(gateOf(facts({ account: { emailConfirmed: false, createdAtMs: NOW - 48 * HOUR } }))).toEqual({ open: false, why: Denial.EmailUnconfirmed, retryAtMs: null });
   });

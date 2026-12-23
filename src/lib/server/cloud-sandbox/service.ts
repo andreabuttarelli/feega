@@ -612,16 +612,18 @@ async function readApp(deps: Deps, row: SandboxRow): Promise<AppStatus | null> {
   }
 }
 
-async function secretsOf(deps: Deps, projectId: string): Promise<string[]> {
+async function varsOf(deps: Deps, projectId: string): Promise<Record<string, string>> {
   try {
-    return Object.values(await deps.projectEnv(projectId));
+    return await deps.projectEnv(projectId);
   } catch (error) {
     if (error instanceof EnvProblem) {
-      return [];
+      return {};
     }
     throw error;
   }
 }
+
+const secretsOf = async (deps: Deps, projectId: string): Promise<string[]> => Object.values(await varsOf(deps, projectId));
 
 async function envRefusal(deps: Deps, projectId: string): Promise<Opened | null> {
   try {
@@ -637,11 +639,15 @@ async function envRefusal(deps: Deps, projectId: string): Promise<Opened | null>
 }
 
 async function shown(deps: Deps, projectId: string, app: AppStatus | null): Promise<AppStatus | null> {
-  if (!app?.reason) {
+  if (!app || (!app.reason && !app.output && !app.env.length && !app.named.length)) {
     return app;
   }
 
-  return { ...app, reason: hide(app.reason, await secretsOf(deps, projectId)) };
+  const vars = await varsOf(deps, projectId);
+  const secrets = Object.values(vars);
+  const lacking = (name: string) => !(name in vars);
+
+  return { ...app, reason: app.reason ? hide(app.reason, secrets) : app.reason, output: hide(app.output, secrets), env: app.env.filter(lacking), named: app.named.filter(lacking) };
 }
 
 const readinessOf = (app: AppStatus | null): Readiness => (app?.state === 'down' ? Readiness.NoApp : Readiness.Live);
