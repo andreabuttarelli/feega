@@ -209,7 +209,7 @@ export function bunInstall(): string {
   return `command -v bun > /dev/null || if ${lockfiles} || grep -q '"packageManager"[[:space:]]*:[[:space:]]*"bun' package.json 2>/dev/null; then npm i -g bun; fi`;
 }
 
-function fetchLine(repo: string, sha: string, archive: Archive | null, file: string = REPO_ARCHIVE): string {
+export function fetchLine(repo: string, sha: string, archive: Archive | null, file: string = REPO_ARCHIVE): string {
   if (!archive) {
     return `curl -fsSL -o ${file} https://api.github.com/repos/${repo}/tarball/${sha}`;
   }
