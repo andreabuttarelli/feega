@@ -10,6 +10,7 @@ import type { CopyStore } from '../cloud-sandbox/copy';
 import { Visibility, WipPlace, wipPlaceOf } from '../cloud-sandbox/visibility';
 import { Access, accessOf, type AccessPort } from '../cloud-sandbox/write-access';
 import { saveCarryCopy } from './copy';
+import { markReady } from './ready';
 import { newerWork, type NewerGithub } from './newer';
 import { CarryRefusal, saveCarry, type CarryGithub } from './save';
 
@@ -120,7 +121,12 @@ export async function snapshotHandler(call: Call, raw: Record<string, unknown>, 
 
   const target: Target = { opened, repo: project.repo, ref, body };
 
-  return place === WipPlace.GithubRef && hub ? toGithub(server, hub, target) : toCopy(server, target);
+  const answer = await (place === WipPlace.GithubRef && hub ? toGithub(server, hub, target) : toCopy(server, target));
+  if (answer.ok) {
+    await markReady(opened.supabase, project.id);
+  }
+
+  return answer;
 }
 
 const hasReads = (gh: CarryGithub): gh is CarryGithub & NewerGithub => 'baseEntries' in gh && 'matchingRefs' in gh && 'commitInfo' in gh && 'readBlob' in gh;

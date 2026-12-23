@@ -3,7 +3,8 @@
   import EllipsisIcon from '@lucide/svelte/icons/ellipsis';
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { sharePathOf } from '$lib/cloud/links';
-  import { PresenceKind, SandboxPhase, type Presence, type ProjectCard } from '$lib/projects/card';
+  import { BILLING_PATH } from '$lib/billing-path';
+  import { CarryReady, PresenceKind, SandboxPhase, type Presence, type ProjectCard } from '$lib/projects/card';
   import { CardAction, actionsOf } from '$lib/projects/card-actions';
   import { desktopLinkOf, envPathOf, projectPathOf } from '$lib/projects/paths';
   import { presenceText } from '$lib/projects/presence-text';
@@ -64,6 +65,12 @@
       </p>
     {:else}
       <p class="presence" data-testid="card-line"><span class="dot idle"></span>{desktopOnly ? $_('app.projects.desktopOnly') : `edited ${agoAt(Date.parse(project.at), now.getTime())}`}</p>
+    {/if}
+
+    {#if project.ready}
+      <p class="ready" data-testid="card-ready">
+        {$_('app.projects.carryReady')}{#if project.ready === CarryReady.NeedsPro}. <a class="pro" href={BILLING_PATH} data-testid="card-ready-pro">{$_('app.projects.carryPro')}</a>{/if}
+      </p>
     {/if}
   </div>
   </div>
@@ -199,6 +206,20 @@
     line-height: 1.3;
     color: var(--sx-ink-2);
     white-space: nowrap;
+  }
+
+  .ready {
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--sx-ink-2);
+  }
+
+  .pro {
+    position: relative;
+    z-index: 1;
+    color: var(--sx-accent);
+    text-decoration: none;
   }
 
   .lead {

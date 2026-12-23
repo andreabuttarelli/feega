@@ -121,3 +121,14 @@ describe('projectsOf', () => {
     expect(list[0].lastEditedAt).toBe(ago(HOUR));
   });
 });
+
+describe('projectsOf carried work', () => {
+  it('reads when the work was carried, and says none when the column has no value or does not exist', async () => {
+    const db = fakeDb({ team_projects: [project('carried', { carry_ready_at: ago(HOUR) }), project('plain')] });
+
+    const list = await projectsOf(ORG, db, NOW);
+
+    expect(list.find((entry) => entry.id === 'carried')?.carryReadyAt).toBe(ago(HOUR));
+    expect(list.find((entry) => entry.id === 'plain')?.carryReadyAt).toBeNull();
+  });
+});
