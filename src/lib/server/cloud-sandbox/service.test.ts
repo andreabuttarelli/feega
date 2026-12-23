@@ -9,6 +9,7 @@ import { CREDENTIAL_FILE } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import { AlertKind } from '../spend/owner-alert';
 import { fakeProvider } from './testing/fake-provider';
+import { freshAutosave, memorySaved } from './autosave';
 import { ROOMY_ALLOWANCE, TRUSTED_ACCOUNT } from './testing/trusted';
 
 const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
@@ -18,6 +19,13 @@ const UNIQUE = { cloud_sandboxes: ['project_id'], cloud_sandbox_sessions: ['prov
 const MINUTE = 60_000;
 
 const READY_ENV = { SANDBOX_ORG_IDS: ORG, VERCEL_SANDBOX_TOKEN: 't', VERCEL_SANDBOX_TEAM_ID: 'team', VERCEL_SANDBOX_PROJECT_ID: 'prj' };
+
+const savedWith = async ({ baseSha, lastSha }: { baseSha: string; lastSha: string | null }) => {
+  const saved = memorySaved();
+  await saved.put(PROJECT, { orgId: ORG, baseSha, autosave: freshAutosave('tree', 0), ref: 'refs/feega/autosave/shop', lastSha, held: [], lastError: null });
+
+  return saved;
+};
 
 const input = (over: Partial<OpenInput> = {}): OpenInput => ({ userId: 'ada', orgId: ORG, project: { id: PROJECT, name: 'shop', repo: 'acme/shop' }, sha: 'abc123', githubToken: 'ghs_1', account: TRUSTED_ACCOUNT, allowance: ROOMY_ALLOWANCE, ...over });
 
@@ -364,12 +372,23 @@ describe('opening a stopped sandbox', () => {
 
   it('reopens from the commit of the last save and keeps the original base for the diff', async () => {
     const { deps, provider, store } = await asleep();
+    deps.saved = await savedWith({ baseSha: 'abc123', lastSha: 'def456' });
 
-    await openSandbox(deps, input({ sha: 'abc123', resumeSha: 'def456' }));
+    await openSandbox(deps, input({ sha: 'abc123' }));
 
     expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).toContain('tarball/def456');
     expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).not.toContain('tarball/abc123');
     expect((await store.byProject(PROJECT))!.baseSha).toBe('abc123');
+  });
+
+  it('reopens from the newest commit when Cloud saved no change, whatever base a first tick stored', async () => {
+    const { deps, provider, store } = await asleep();
+    deps.saved = await savedWith({ baseSha: 'abc123', lastSha: null });
+
+    await openSandbox(deps, input({ sha: 'fff999' }));
+
+    expect(JSON.stringify(provider.calls.find((call) => call.op === 'run')!.args)).toContain('tarball/fff999');
+    expect((await store.byProject(PROJECT))!.baseSha).toBe('fff999');
   });
 
   it('a reopened machine is charged from its first minute again, not after the minutes the last session paid', async () => {
@@ -522,12 +541,13 @@ describe('stopping with the save-out function', () => {
     const { deps, store, provider, name } = await running();
     const saved: string[] = [];
     deps.saveOut = async (row) => (saved.push(row.providerName), true);
+    deps.saved = await savedWith({ baseSha: 'abc123', lastSha: 'def456' });
 
     expect(await stopSandbox(deps, (await store.byProject(PROJECT))!, StopCause.Credits)).toBe(StopResult.Stopped);
     expect(saved).toEqual([name]);
     expect(provider.boxes.get(name)!.state).toBe(RunState.Stopped);
 
-    await openSandbox(deps, input({ sha: 'abc123', resumeSha: 'def456' }));
+    await openSandbox(deps, input({ sha: 'abc123' }));
 
     expect(JSON.stringify(provider.calls.filter((call) => call.op === 'run').at(-1)!.args)).toContain('tarball/def456');
   });

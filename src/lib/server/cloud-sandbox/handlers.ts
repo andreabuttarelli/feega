@@ -29,7 +29,7 @@ const STOP_FAILURE: Record<StopResult, { error: string; status: number } | null>
 
 type Call = Pick<CloudCall, 'userId' | 'hub'> & { sessionToken?: string };
 
-type Known = { canEdit: boolean; deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
+type Known = { canEdit: boolean; deps: Deps; project: { id: string; orgId: string; name: string; repo: string | null; branch: string | null }; userId: string; user: Signed; supabase: SupabaseClient };
 
 async function known(call: Call, body: Record<string, unknown>, action: OrgAction): Promise<Known | Response> {
   const id = typeof body.project === 'string' ? body.project : '';
@@ -43,8 +43,8 @@ async function known(call: Call, body: Record<string, unknown>, action: OrgActio
   }
 
   const { supabase, user } = opened.call;
-  const { data } = await supabase.from('team_projects').select('id, org_id, name, repo').eq('id', id).maybeSingle();
-  const row = data as { id: string; org_id: string; name: string; repo: string | null } | null;
+  const { data } = await supabase.from('team_projects').select('id, org_id, name, repo, branch').eq('id', id).maybeSingle();
+  const row = data as { id: string; org_id: string; name: string; repo: string | null; branch: string | null } | null;
   if (!row) {
     return reject('project_not_found', Http.NotFound);
   }
@@ -59,7 +59,7 @@ async function known(call: Call, body: Record<string, unknown>, action: OrgActio
     return reject('sandbox_not_configured', Http.Unavailable);
   }
 
-  return { canEdit: can(role, OrgAction.Edit), deps, userId: user.id, user, supabase, project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo } };
+  return { canEdit: can(role, OrgAction.Edit), deps, userId: user.id, user, supabase, project: { id: row.id, orgId: row.org_id, name: row.name, repo: row.repo, branch: row.branch } };
 }
 
 const accountOf = (user: Signed): Account => ({ emailConfirmed: Boolean(user.email_confirmed_at), createdAtMs: Date.parse(user.created_at ?? '') || Date.now() });
@@ -102,14 +102,13 @@ export async function openHandler(call: Call, body: Record<string, unknown>): Pr
   if (state === PlanState.TeamPaid && creditsSwitchOf(env) === CreditsSwitch.On) {
     await grantProTry(supabase, project.orgId, deps.nowMs());
   }
-  const facts = await githubFactsOf(call.hub, project.repo);
-  const saved = await deps.saved?.get(project.id);
+  const facts = await githubFactsOf(call.hub, project.repo, project.branch);
+  const saved = (await deps.saved?.get(project.id)) ?? null;
   const opened = await openSandbox(deps, {
     userId,
     orgId: project.orgId,
     project: { id: project.id, name: project.name, repo: project.repo },
-    sha: saved?.baseSha ?? facts?.sha ?? null,
-    resumeSha: saved?.lastSha ?? null,
+    sha: facts?.sha ?? saved?.baseSha ?? null,
     githubToken: facts?.githubToken ?? null,
     account: accountOf(user),
     allowance: allowanceOf(state, await trialModeFor(supabase as unknown as LedgerRpc, project.orgId, creditsSwitchOf(env)), creditsSwitchOf(env))

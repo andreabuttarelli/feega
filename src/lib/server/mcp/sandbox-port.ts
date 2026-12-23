@@ -90,7 +90,7 @@ export function sandboxPortOf({ engine, cloud, account, allowance, nameOf, githu
         return { ok: false, reason: link.reason };
       }
 
-      const facts = await githubFactsOf(await github(project.orgId), project.repo);
+      const facts = await githubFactsOf(await github(project.orgId), project.repo, project.branch);
       if (!facts) {
         return { ok: false, reason: NO_GITHUB };
       }
