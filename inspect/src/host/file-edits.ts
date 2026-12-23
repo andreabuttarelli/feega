@@ -29,6 +29,7 @@ import { replaceEverywhere } from '@feega/live-edit/font-replace';
 import { VariableHome, saveVariable, variableName } from '@feega/live-edit/save-variable';
 import { addedCss, AddKind, AddPlace, AddStyle } from '@feega/live-edit/add-node';
 import { wrapperCss, type WrapTag } from '@feega/live-edit/wrap-node';
+import { componentInsert, type PlacedComponent } from '@feega/live-edit/component-insert';
 import { libraryInsert, type InsertItem } from '@feega/live-edit/library-insert';
 import type { LoopMove } from '@feega/live-edit/move-loop-item';
 import type { Usage } from '@feega/live-edit/move-usage';
@@ -44,6 +45,7 @@ import { scanButtons } from '@feega/live-edit/detached-buttons';
 import { isSettings } from './settings-safe/settings-path';
 import { scanUnlinkedText } from '@feega/live-edit/unlinked-text';
 import { planLink, scanUnlinked, type Exception, type Occurrence } from '@feega/live-edit/unlinked-colours';
+import { homeOf } from '@feega/live-edit/token-home';
 import { planImport, type ImportRow, type Skipped as ImportSkipped } from '@feega/live-edit/token-import';
 import { structureMany, type Skipped, type Target } from '@feega/live-edit/structure-many';
 import { pageRule } from '@feega/live-edit/page-rule';
@@ -176,6 +178,10 @@ const CHANGED_SINCE = 'a file changed after the edit: not restored';
 const FONT_NOT_LOADED = 'no global stylesheet or page head found: the font is named but not loaded';
 const DESIGN_SCOPE = 'design system';
 const NOTHING_TO_IMPORT = 'Nothing to import: every selected token already matches.';
+
+export type ImportDraft = { path: string; content: string; encoding?: 'base64' };
+
+const importLabel = (tokens: number, files: number) => (files === 0 ? `${tokens} from Figma` : `${tokens} tokens and ${files} files from Figma`);
 const MOTION_SCOPE = 'motion';
 const NO_TAILWIND_SHEET = 'no stylesheet that imports Tailwind to hold the animation';
 const FONT_CONFIGS = ['tailwind.config.mjs', 'tailwind.config.cjs'];
@@ -463,14 +469,18 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return writtenAll([{ path: IGNORED_CONFIG, before, after: withIgnored(before, op, list) }], '');
   }
 
-  async function tokensImported(rows: ImportRow[]): Promise<{ written: Written; skipped: ImportSkipped[] }> {
-    const planned = await planImport(await projectSources(), rows);
-    if (!planned.changes.length) {
-      return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped };
+  async function tokensImported(rows: ImportRow[], drafts: ImportDraft[]): Promise<{ written: Written; skipped: ImportSkipped[]; created: string | null }> {
+    const sources = await projectSources();
+    const planned = rows.length ? await planImport(sources, rows, await homeOf(readNow())) : { changes: [], skipped: [] };
+    const created = planned.changes.find((change) => change.before === '' && change.path.endsWith('.css'))?.path ?? null;
+    const files = await Promise.all(drafts.map(async ({ path, content, encoding }): Promise<FileChange> => ({ path, before: (await readNow()(path)) ?? '', after: content, encoding })));
+    const changes = [...planned.changes, ...files];
+    if (!changes.length) {
+      return { written: { ok: false, reason: planned.skipped[0]?.reason ?? NOTHING_TO_IMPORT }, skipped: planned.skipped, created: null };
     }
-    meta = { at: '', prop: 'tokens', value: `${rows.length} from Figma`, scope: DESIGN_SCOPE };
+    meta = { at: '', prop: 'tokens', value: importLabel(rows.length, drafts.length), scope: DESIGN_SCOPE };
 
-    return { written: await writtenAll(planned.changes, ''), skipped: planned.skipped };
+    return { written: await writtenAll(changes, ''), skipped: planned.skipped, created };
   }
 
   async function motionScanned() {
@@ -859,6 +869,21 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     return out.ok && written.ok ? { ...written, selected: out.selected } : written;
   }
 
+  async function componentWritten(rawAt: string, place: AddPlace, component: PlacedComponent): Promise<Written> {
+    meta = { at: rawAt, prop: 'component', value: component.name, scope: '' };
+    const at = placed(rawAt);
+    if (!at) {
+      return { ok: false, reason: `${rawAt} is not a file:line:col inside the workspace` };
+    }
+    const out = await componentInsert(readNow(), at, place, component);
+    if (!out.ok) {
+      return out;
+    }
+    const written = await writtenAll(out.changes, '', out.note);
+
+    return written.ok ? { ...written, selected: out.selected } : written;
+  }
+
   async function libraryWritten(rawAt: string, place: AddPlace, item: InsertItem, tokens: string): Promise<Written> {
     meta = { at: rawAt, prop: 'library', value: item.id, scope: '' };
     const at = placed(rawAt);
@@ -1004,6 +1029,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     resume: (begun: Begun) => inTurn(() => resumed(begun)),
     detach: (ask: DetachAsk) => inTurn(() => detached(ask.at, ask.usage, ask.which)),
     library: (at: string, place: AddPlace, item: InsertItem, tokens: string) => inTurn(() => libraryWritten(at, place, item, tokens)),
+    component: (at: string, place: AddPlace, component: PlacedComponent) => inTurn(() => componentWritten(at, place, component)),
     page: (route: string, changes: FileChange[]) => inTurn(() => pageWritten(route, changes)),
     structureMany: (ask: ManyAsk) => inTurn(() => restructuredMany(ask)),
     move: (from: string, to: string, place: Place, hand: HandoffAsk = {}) => inTurn(() => moved(from, to, place, hand)),
@@ -1022,7 +1048,7 @@ export function fileEdits(root: string, choice: () => StylingChoice = () => Styl
     textDrift: (exceptions: Exception[]) => inTurn(() => scanned(`text${JSON.stringify(exceptions)}`, (sources) => scanUnlinkedText(sources, exceptions))),
     buttonScan: (exceptions: Exception[]) => inTurn(() => scanned(`buttons${JSON.stringify(exceptions)}`, (sources) => scanButtons(sources, exceptions))),
     typeScan: () => inTurn(() => scanned('type', scanTypography)),
-    tokensImport: (rows: ImportRow[]) => inTurn(() => tokensImported(rows)),
+    tokensImport: (rows: ImportRow[], drafts: ImportDraft[] = []) => inTurn(() => tokensImported(rows, drafts)),
     preview: (ask: EditAsk) => inTurn(() => edited(ask, [], Commit.Preview)),
     targets: (ask: ImpactAsk) => inTurn(() => targetsOf(ask)),
     icon: (at: string, name: string) => inTurn(() => iconSwapped(at, name)),

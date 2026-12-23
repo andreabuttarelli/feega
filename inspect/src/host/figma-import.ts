@@ -1,7 +1,10 @@
 import type { Item } from '@feega/live-edit/design-system';
 import { diffTokens } from '@feega/live-edit/token-import';
 import { DiffAction, type DiffRow, type ImportRow, type ImportToken, type Skipped } from '@feega/live-edit/import-kinds';
-import { FigmaStep, keyOf, type FigmaView } from './figma-view';
+import type { Links } from '@feega/figma-components/links';
+import { Proposal } from '@feega/figma-components/match';
+import { chosenOf, draftsOf, editOffer, openOffer, readyOf, viewOf, type Download, type Draft, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
+import { FigmaStep, keyOf, type ComponentsView, type FigmaView, type PickEdit } from './figma-view';
 
 export { FigmaStep, keyOf, type FigmaView };
 
@@ -13,9 +16,12 @@ export type FigmaApi = {
   status: () => Promise<FigmaStatus>;
   connect: () => Promise<{ redirectUrl: string }>;
   tokens: (file: string) => Promise<ImportedTokens>;
+  components?: (file: string) => Promise<ImportedComponents>;
 };
 
-export type WriteResult = { ok: true; count: number; skipped: Skipped[] } | { ok: false; reason: string };
+export type ComponentsDeps = { project: () => Promise<ProjectView | null>; stored: () => Promise<Links>; download: Download };
+
+export type WriteResult = { ok: true; count: number; skipped: Skipped[]; created?: string | null } | { ok: false; reason: string };
 
 enum Failure {
   NotConnected = 'not_connected',
@@ -25,11 +31,18 @@ enum Failure {
 
 const UNAVAILABLE_TEXT = 'Figma could not be reached. Try again in a minute.';
 
+const COMPONENTS_UNAVAILABLE_TEXT = 'Components could not be read from Figma. Try again in a minute.';
+
+const UNSUPPORTED_TEXT = 'Figma components import into React and Svelte projects.';
+
+const UNCONFIRMED_TEXT = 'Confirm the property mapping of each linked component first.';
+
 const TEXT_OF_FAILURE: Record<string, string> = {
   [Failure.BadFile]: 'That is not a Figma file link.',
   [Failure.RateLimited]: 'Figma is limiting file reads for this account. Try again later.'
 };
 
+const NO_IMAGES = { saved: 0, folder: '', failed: [] };
 
 export type FigmaHostDeps = {
   api: FigmaApi | undefined;
@@ -37,16 +50,25 @@ export type FigmaHostDeps = {
   shown: (view: FigmaView) => unknown;
   openExternal: (url: string) => unknown;
   scan: () => Promise<Item[]>;
-  write: (rows: ImportRow[]) => Promise<WriteResult>;
+  write: (rows: ImportRow[], drafts: Draft[]) => Promise<WriteResult>;
+  components?: () => ComponentsDeps | null;
 };
 
 const SIGNED_OUT: FigmaView = { step: FigmaStep.SignedOut, team: null, connectedBy: null, canManage: false };
 
-export function figmaHost({ api, signedIn, shown, openExternal, scan, write }: FigmaHostDeps) {
+export function figmaHost({ api, signedIn, shown, openExternal, scan, write, components }: FigmaHostDeps) {
   let offered: DiffRow[] = [];
+  let note: string | undefined;
+  let offer: Offer | null = null;
+  let unavailable: Pick<ComponentsView, 'unsupported' | 'error'> | null = null;
+  let stamp = 0;
   let last: FigmaStatus | null = null;
 
   const base = (): Pick<FigmaView, 'team' | 'connectedBy' | 'canManage'> => ({ team: last?.team ?? null, connectedBy: last?.connectedBy ?? null, canManage: last?.canManage ?? false });
+
+  const componentsView = (): ComponentsView | undefined => (offer ? viewOf(offer) : unavailable ? { rows: [], targets: [], images: NO_IMAGES, ...unavailable } : undefined);
+
+  const diffView = (error?: string): FigmaView => ({ ...base(), step: FigmaStep.Diff, stamp, rows: offered, components: componentsView(), note, error });
 
   async function status(): Promise<void> {
     if (!api || !(await signedIn())) {
@@ -72,6 +94,25 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write }: F
     }
   }
 
+  async function offerComponents(file: string): Promise<void> {
+    offer = null;
+    unavailable = null;
+    const deps = components?.();
+    if (!api?.components || !deps) {
+      return;
+    }
+    const project = await deps.project();
+    if (!project) {
+      unavailable = { unsupported: UNSUPPORTED_TEXT };
+      return;
+    }
+    try {
+      offer = await openOffer(await api.components(file), project, await deps.stored(), deps.download);
+    } catch (error) {
+      unavailable = { error: TEXT_OF_FAILURE[(error as Error).message] ?? COMPONENTS_UNAVAILABLE_TEXT };
+    }
+  }
+
   async function diff(file: string): Promise<void> {
     if (!api) {
       return;
@@ -79,7 +120,10 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write }: F
     try {
       const imported = await api.tokens(file);
       offered = diffTokens(imported.tokens, await scan());
-      await shown({ ...base(), step: FigmaStep.Diff, rows: offered, note: imported.note });
+      note = imported.note;
+      await offerComponents(file);
+      stamp++;
+      await shown(diffView());
     } catch (error) {
       const message = (error as Error).message;
       if (message === Failure.NotConnected) {
@@ -90,19 +134,32 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write }: F
     }
   }
 
+  async function pick(id: string, edit: PickEdit): Promise<void> {
+    if (!offer) {
+      return;
+    }
+    editOffer(offer, id, edit);
+    await shown(diffView());
+  }
+
   async function apply(keys: string[]): Promise<void> {
     const chosen = new Set(keys);
     const rows = offered.filter((row) => row.action !== DiffAction.Skip && chosen.has(keyOf(row)));
-    if (!rows.length) {
+    if (offer && !readyOf(offer)) {
+      await shown(diffView(UNCONFIRMED_TEXT));
       return;
     }
-    const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })));
+    const drafts = offer ? draftsOf(offer) : [];
+    if (!rows.length && !drafts.length) {
+      return;
+    }
+    const out = await write(rows.map(({ name, figma, mode }) => ({ name, value: figma, mode })), drafts);
     if (!out.ok) {
-      await shown({ ...base(), step: FigmaStep.Diff, rows: offered, error: out.reason });
+      await shown(diffView(out.reason));
       return;
     }
-    await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, kinds: rows.map(({ kind }) => kind), skipped: out.skipped } });
+    await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped, created: out.created ?? null, arrived: offer ? viewOf(offer).rows.filter((row) => row.action !== Proposal.Skip) : [] } });
   }
 
-  return { status, connect, diff, apply };
+  return { status, connect, diff, pick, apply };
 }

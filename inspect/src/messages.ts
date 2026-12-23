@@ -70,7 +70,7 @@ import type { ContentState } from './host/content/content-state';
 import type { PublishPolicy } from './host/content/publish-policy';
 import type { ShareVisibility } from './host/share-port';
 import type { GithubMenu } from './host/github-account';
-import type { FigmaView } from './host/figma-view';
+import type { FigmaView, PickEdit } from './host/figma-view';
 import type { AppFilter, AppsView } from './host/apps-view';
 import type { AnswerInput, InviteResult, ProfileView } from './host/onboarding-profile';
 import type { Team } from './host/teams';
@@ -436,6 +436,7 @@ export enum ToHost {
   FigmaConnect = 'figma-connect',
   FigmaDiff = 'figma-diff',
   FigmaApply = 'figma-apply',
+  FigmaPick = 'figma-pick',
   AppsList = 'apps-list',
   AppsConnect = 'apps-connect',
   AppsDisconnect = 'apps-disconnect',
@@ -588,6 +589,7 @@ export enum ToHost {
   ComponentPreviews = 'component-previews',
   ComponentPreviewSave = 'component-preview-save',
   LibraryInsert = 'library-insert',
+  ComponentInsert = 'component-insert',
   FigmaPaste = 'figma-paste',
   NewPage = 'new-page',
   PageVariantsList = 'page-variants-list',
@@ -1230,6 +1232,7 @@ export type HostMessage =
   | { kind: ToHost.FigmaConnect }
   | { kind: ToHost.FigmaDiff; file: string }
   | { kind: ToHost.FigmaApply; keys: string[] }
+  | { kind: ToHost.FigmaPick; id: string; edit: PickEdit }
   | { kind: ToHost.AppsList; filter: AppFilter }
   | { kind: ToHost.AppsConnect; toolkit: string }
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
@@ -1392,6 +1395,7 @@ export type HostMessage =
   | { kind: ToHost.ComponentPreviews; files: string[] }
   | { kind: ToHost.ComponentPreviewSave; file: string; png: string; variants?: PreviewVariant[]; label?: string }
   | { kind: ToHost.LibraryInsert; id: string; at: string; place: AddPlace }
+  | { kind: ToHost.ComponentInsert; file: string; name: string; at: string; place: AddPlace }
   | { kind: ToHost.FigmaPaste; at: string; html: string }
   | { kind: ToHost.NewPage; route: string; item: string | null }
   | { kind: ToHost.PageVariantsList }

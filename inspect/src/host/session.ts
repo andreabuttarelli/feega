@@ -276,6 +276,10 @@ import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
 import { githubHost } from './github-account';
 import { figmaHost } from './figma-import';
+import { imageDownload } from './figma-download';
+import { figmaProject } from './figma-project';
+import { Styling as FigmaStyling } from '@feega/figma-components/emit-style';
+import { LINKS_FILE, parseLinks } from '@feega/figma-components/links';
 import { appsHost } from './apps-host';
 import { profileHost } from './onboarding-profile';
 import { welcomeHost, type SavedWelcome } from './welcome-host';
@@ -1497,6 +1501,10 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     }
   }
 
+  async function componentInserted(m: Extract<HostMessage, { kind: ToHost.ComponentInsert }>) {
+    await edited(await edits.component(m.at, m.place, { file: m.file, name: m.name }), null);
+  }
+
   async function pageCreated(m: Extract<HostMessage, { kind: ToHost.NewPage }>) {
     const packageJson = await readFile(join(root, 'package.json'), 'utf8').catch(() => null);
     const pro: ProParts = (item) => proItemFor(item, packageJson, platform.proFiles);
@@ -2135,14 +2143,34 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     shown: (view) => post({ kind: ToView.Figma, view }),
     openExternal: platform.openExternal,
     scan: () => edits.designScan(),
-    write: async (rows) => {
-      const { written, skipped } = await edits.tokensImport(rows);
+    write: async (rows, drafts) => {
+      const { written, skipped, created } = await edits.tokensImport(rows, drafts);
       await edited(written, null);
       await showDesign();
       written.ok && (await platform.store(Stored.FigmaTokens, true));
+      written.ok && drafts.length && (await componentsShown());
 
-      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped } : { ok: false, reason: written.reason };
-    }
+      return written.ok ? { ok: true, count: rows.length - skipped.length, skipped, created } : { ok: false, reason: written.reason };
+    },
+    components: () =>
+      platform.settings()[SettingKey.FigmaComponents] === true
+        ? {
+            project: async () => {
+              const items = await edits.designScan();
+              const scan = await componentsScanned(() => scanComponents(appRootNow(), usersOfFile));
+
+              return figmaProject({
+                packageJson: await readFile(join(appRootNow(), 'package.json'), 'utf8').catch(() => null),
+                styling: (await stylingOf(appRootNow(), stylingChoice())) === Styling.Tailwind ? FigmaStyling.Tailwind : FigmaStyling.ScopedCss,
+                tokens: items.flatMap(({ token }) => (token ? [{ name: token.name, value: token.raw }] : [])),
+                rows: scan.rows,
+                read: (file) => readFile(join(appRootNow(), file), 'utf8').catch(() => '')
+              });
+            },
+            stored: async () => parseLinks(await readFile(join(appRootNow(), LINKS_FILE), 'utf8').catch(() => null)),
+            download: imageDownload({ trusted: platform.teams ? new URL(platform.teams.teamUrl).origin : null })
+          }
+        : null
   });
   const drift = driftHost({ root: () => root, edits: () => edits, post, written: (out) => edited(out, null), designShown: () => showDesign() });
   let designRead = false;
@@ -2732,6 +2760,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.FigmaConnect]: figma.connect,
     [ToHost.FigmaDiff]: (m) => figma.diff(m.file),
     [ToHost.FigmaApply]: (m) => figma.apply(m.keys),
+    [ToHost.FigmaPick]: (m) => figma.pick(m.id, m.edit),
+    [ToHost.ComponentInsert]: componentInserted,
     [ToHost.AppsList]: (m) => {
       listedApps = m.filter;
       return apps.list(m.filter);

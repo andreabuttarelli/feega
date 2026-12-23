@@ -2,6 +2,7 @@ import { parseSheets, LIGHT, type Sheet } from './css-tokens';
 import { Kind as DesignKind, planDesign, scanDesign, type Item } from './design-system';
 import type { FileChange, ReadFile } from './files';
 import { colourOf } from './token-colour';
+import type { Home } from './token-home';
 import { DiffAction, Kind, type DiffRow, type ImportRow, type ImportToken, type Skipped } from './import-kinds';
 
 export { DiffAction, Kind, type DiffRow, type ImportRow, type ImportToken, type Skipped };
@@ -89,12 +90,32 @@ async function updated(texts: Text, items: Item[], row: ImportRow): Promise<Skip
 
 const idKind = (items: Item[], name: string): string => items.find((item) => item.token?.name === name)?.kind ?? DesignKind.Other;
 
-export async function planImport(sheets: Sheet[], rows: ImportRow[]): Promise<{ changes: FileChange[]; skipped: Skipped[] }> {
+const isLight = (mode: string | undefined) => !mode || mode.toLowerCase() === LIGHT.toLowerCase();
+
+const declarations = (rows: ImportRow[]) => rows.map((row) => `${INDENT}${row.name}: ${row.value};\n`).join('');
+
+function rendered(before: string, rows: ImportRow[]): string {
+  const modes = [...new Set(rows.filter((row) => !isLight(row.mode)).map((row) => row.mode!))];
+  const blocks = [`:root {\n${declarations(rows.filter((row) => isLight(row.mode)))}}\n`, ...modes.map((mode) => `.${mode.toLowerCase()} {\n${declarations(rows.filter((row) => row.mode === mode))}}\n`)];
+
+  return `${before}${before ? '\n' : ''}${blocks.join('\n')}`;
+}
+
+export async function planImport(sheets: Sheet[], rows: ImportRow[], home: Home | null = null): Promise<{ changes: FileChange[]; skipped: Skipped[] }> {
   const original: Text = new Map(sheets.map((s) => [s.path, s.text]));
   const texts: Text = new Map(original);
+  const homeless = !parseSheets(sheetsOf(texts)).blocks.length;
+  const planting = homeless && home !== null && rows.length > 0;
+  if (planting) {
+    const before = original.get(home!.path) ?? '';
+    original.set(home!.path, before);
+    texts.set(home!.path, rendered(before, rows));
+    original.set(home!.wire.path, home!.wire.before);
+    texts.set(home!.wire.path, home!.wire.after);
+  }
   const skipped: Skipped[] = [];
 
-  for (const row of rows) {
+  for (const row of planting ? [] : rows) {
     const items = scanDesign(sheetsOf(texts));
     const exists = codeValue(items.find((item) => item.token?.name === row.name), row.mode) !== null;
     const miss = exists ? await updated(texts, items, row) : added(texts, row);

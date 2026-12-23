@@ -39,7 +39,7 @@ describe('linking when property names differ', () => {
 
   it('proposes a mapping and never applies it unasked', () => {
     expect(link.suggestions).toEqual([
-      { from: 'type', to: 'intent', values: {}, fit: Fit.Proposed },
+      { from: 'type', to: 'intent', values: { primary: 'main', secondary: 'quiet' }, fit: Fit.Proposed },
       { from: 'label', to: 'text', values: undefined, fit: Fit.Proposed },
       { from: 'density', to: null, fit: Fit.Unmapped }
     ]);

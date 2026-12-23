@@ -15,4 +15,6 @@ export type FigmaPort = {
   disconnect: (orgId: string) => Promise<void>;
   extractStyles: (orgId: string, fileKey: string) => Promise<unknown>;
   localVariables: (orgId: string, fileKey: string) => Promise<unknown>;
+  file: (orgId: string, fileKey: string) => Promise<unknown>;
+  imageUrls: (orgId: string, fileKey: string) => Promise<unknown>;
 };

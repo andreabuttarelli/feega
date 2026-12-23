@@ -6,6 +6,7 @@ export type FigmaPaint = {
   type: string;
   visible?: boolean;
   color?: FigmaColor;
+  imageRef?: string;
   opacity?: number;
   boundVariables?: { color?: FigmaAlias };
   gradientStops?: { position: number; color: FigmaColor }[];

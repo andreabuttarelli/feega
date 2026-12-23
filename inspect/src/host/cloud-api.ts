@@ -2,6 +2,7 @@ import type { PresenceBody, ProjectFacts } from '../../../packages/project-sync/
 import type { ShareVisibility } from './share-port';
 import { githubMenuOf, githubSettingsUrl, type PullState } from './github-account';
 import type { FigmaApi, FigmaStatus, ImportedTokens } from './figma-import';
+import type { ImportedComponents } from './figma-components';
 import type { AppToolsApi, AppsApi, AppsListing } from './apps-host';
 import { PhoneOutcome, type PushEvent } from '../../../packages/share-protocol/src/push';
 import { inviteApi } from './invite/invite-api';
@@ -153,7 +154,8 @@ export function cloudApi({ base = CLOUD_BASE, token, fetch: send = fetch }: Clou
   const figma: FigmaApi = {
     status: () => call<FigmaStatus>(Verb.Get, '/figma'),
     connect: () => call<{ redirectUrl: string }>(Verb.Post, '/figma', {}),
-    tokens: (file) => call<ImportedTokens>(Verb.Post, '/figma/tokens', { file })
+    tokens: (file) => call<ImportedTokens>(Verb.Post, '/figma/tokens', { file }),
+    components: (file) => call<ImportedComponents>(Verb.Post, '/figma/components', { file })
   };
 
   const apps: AppsApi & AppToolsApi = {

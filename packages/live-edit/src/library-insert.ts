@@ -239,7 +239,7 @@ const IMPORT_WRITERS: { host: string; write: (text: string, statement: string) =
   { host: '.jsx', write: withModuleImport }
 ];
 
-function withImport(file: string, text: string, statement: string, spec: string): { text: string; at: number } {
+export function withImport(file: string, text: string, statement: string, spec: string): { text: string; at: number } {
   if (text.includes(spec)) {
     return { text, at: -1 };
   }
