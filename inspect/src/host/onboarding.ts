@@ -53,3 +53,7 @@ export const deviceOnboardingStore = (profile: OnboardingStore, path: string = o
 };
 
 export const seenOnboardingStore = (): OnboardingStore => ({ read: async () => Onboarding.Met, markSeen: async () => undefined });
+
+const UNSAFE_NAME = /[^\w-]/g;
+
+export const personOnboardingStore = (userId: string, home: string = feegaHome()): OnboardingStore => fileOnboardingStore(join(home, '.config', 'feega', 'welcomed', `${userId.replace(UNSAFE_NAME, '_')}.json`));
