@@ -3,7 +3,7 @@ import { AiState } from '../messages';
 import { ConfigCategory, ToolStatus } from '../host/ai/agent-session';
 import { Policy } from '../host/ai/permission-policy';
 import { AcpId, type AcpAgent } from '../host/ai/acp-agents';
-import { CreditsAction, CreditsLevel, Dot, shownBlock, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip } from './ai-view';
+import { CreditsAction, CreditsLevel, Dot, shownBlock, creditsOffersOf, SendBlock, LOW_CREDITS, agoOf, creditsLineOf, defaultAgent, isDanger, rulesOff, isThinking, markOf, pickerOf, sendBlock, valueName, shortRole, placeholderOf, statusOf, BLOCK_MESSAGES, MenuRowId, menuRows, modelChip, groupsOf } from './ai-view';
 import { ItemKind, PeerKind } from '../host/ai/transcript';
 
 describe('the Feega credits line', () => {
@@ -241,13 +241,18 @@ describe('the model chip', () => {
 
   it('reads the model normal and the effort muted', () => {
     expect(modelChip([effort, model])).toEqual([
-      { text: 'Opus 5.5', muted: false },
-      { text: 'Low', muted: true }
+      { text: 'Opus 5.5', muted: false, maker: null },
+      { text: 'Low', muted: true, maker: null }
     ]);
   });
 
+  it('titles the model and names its maker', () => {
+    const own = { ...model, current: 'sonnet', values: [{ id: 'opus', name: 'Opus', description: '', group: 'Anthropic' }] };
+    expect(modelChip([own])).toEqual([{ text: 'Sonnet', muted: false, maker: 'Anthropic' }]);
+  });
+
   it('shows only the part the agent has', () => {
-    expect(modelChip([effort])).toEqual([{ text: 'Low', muted: true }]);
+    expect(modelChip([effort])).toEqual([{ text: 'Low', muted: true, maker: null }]);
     expect(modelChip([])).toEqual([]);
   });
 });
@@ -332,5 +337,20 @@ describe('sending with no way to send', () => {
 
   it('lets a ready agent send', () => {
     expect(sendBlock({ agent: 'claude', detected: 2, state: AiState.Ready })).toBeNull();
+  });
+});
+
+describe('the model list by maker', () => {
+  const value = (id: string, group?: string) => ({ id, name: id, description: '', ...(group && { group }) });
+
+  it('keeps one unlabelled group when no model has a maker', () => {
+    expect(groupsOf([value('a'), value('b')])).toEqual([{ label: null, values: [value('a'), value('b')] }]);
+  });
+
+  it('starts a group at every change of maker, in the order given', () => {
+    expect(groupsOf([value('a', 'Anthropic'), value('b', 'Anthropic'), value('c', 'OpenAI')]).map((group) => [group.label, group.values.map((one) => one.id)])).toEqual([
+      ['Anthropic', ['a', 'b']],
+      ['OpenAI', ['c']]
+    ]);
   });
 });

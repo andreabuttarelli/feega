@@ -39,6 +39,10 @@ describe('the Feega model table', () => {
     expect(Object.fromEntries(FEEGA_MODELS.map((m) => [m.maker, m.provider]))).toEqual({ Anthropic: 'anthropic', OpenAI: 'openai', Google: 'vertex' });
   });
 
+  it('makes the cheaper model of each other maker its default', () => {
+    expect(FEEGA_MODELS.filter((m) => m.makerDefault).map((m) => m.id)).toEqual(['openai/gpt-6.2-sol', 'google/gemini-3.8-flash']);
+  });
+
   it('states the typical edit it prices', () => {
     expect(typicalEdit.inputTokens).toBeGreaterThan(typicalEdit.outputTokens);
   });

@@ -7,8 +7,8 @@ import { AdapterState, AiState, MessageOrigin, ToView, type Sender, type Adapter
 import type { AgentEnv } from '../agents';
 import { AcpId, acpAgents, launchOf, usesGateway } from './acp-agents';
 import { creditsRelay, type GatewayAccess } from './credits-relay';
-import { openCodeEnv } from './opencode-config';
-import { otherMakerOf, withoutModel } from './sold-models';
+import { openCodeEnv, openCodeModelOf } from './opencode-config';
+import { MODEL_CONFIG, labelOfValue, makerOfValue, otherMakerOf, soldConfigs, withoutModel } from './sold-models';
 import type { FeegaModel } from '../../../../src/lib/ai-models';
 
 export type { GatewayAccess };
@@ -25,7 +25,7 @@ import { ROUTINE_CHAT, type SpendGuard } from '../governance/spend';
 import { isPolicy, rulesOf, type Policy, type Stance } from './permission-policy';
 import { DENIED_TOOLS } from '../governance/confined';
 import { setupRefusal } from '../../welcome/setup-guard';
-import { AgentEventKind, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
+import { AgentEventKind, ConfigCategory, INTERRUPTED, ToolStatus, type AgentEvent, type AgentFiles, type AgentSession, type ChatUsage, type ConfigView, type Launch, type McpServerSpec, type ModeView, type OpenAgent, type ImageRef, type Picture } from './agent-session';
 import type { Attached } from '../../attachments';
 import { createHash, randomUUID } from 'node:crypto';
 import { Delivery, deliveryOf, reachesAtNextStep } from './delivery';
@@ -47,6 +47,10 @@ const NOT_STARTED = 'start an agent first';
 const DELETE_ACTION = 'Delete';
 const FEEGA_CUT_OFF = 'Feega stopped when the editor closed. Its relay on this computer went with it, so the turn could not go on. Send your message again to continue.';
 const SWITCHED = (label: string): string => `Switched to ${label}`;
+
+const SWITCH_WHEN_DONE = 'Wait for the answer to finish, then switch the model.';
+
+const OFFERS_FRESH_MS = 60_000;
 const HOST_RESTARTED_NOTE = 'Interrupted: the host restarted while the agent was working. The turn was not started again.';
 const TITLE_MAX = 40;
 const LAST_LINE_MAX = 120;
@@ -216,6 +220,8 @@ const titleFor = (text: string, by?: Sender): string => {
 
 export function aiChat(deps: AiChatDeps) {
   const relay = creditsRelay({ gateway: async () => (await deps.gateway?.()) ?? null });
+  let offers: Record<string, number> = {};
+  let offersAt = Number.NEGATIVE_INFINITY;
   const { post } = deps;
   const chats = new Map<string, Chat>();
   const delegating = new Set<string>();
@@ -496,6 +502,9 @@ export function aiChat(deps: AiChatDeps) {
     }
     if (event.kind === AgentEventKind.Config) {
       record.configs = onlyListed(event.options, deps.listed?.(record.agent) ?? null);
+      if (usesGateway(record.agent)) {
+        record.configs = soldConfigs(record.configs, offers, elsewhereOf(record.chosen));
+      }
       switcher.seen({ id: record.id, agent: record.agent });
     }
     if (event.kind === AgentEventKind.Usage) {
@@ -504,7 +513,7 @@ export function aiChat(deps: AiChatDeps) {
       charged(chat, tokens);
     }
     event.kind === AgentEventKind.Permission && waited(chat, event.id);
-    post({ kind: ToView.AiEvent, event, chat: record.id });
+    post({ kind: ToView.AiEvent, event: event.kind === AgentEventKind.Config && usesGateway(record.agent) ? { ...event, options: record.configs } : event, chat: record.id });
     event.kind === AgentEventKind.Permission && postChats();
     subagents.heard(record.id, event) && (postSubagents(), void switchWhenIdle(chat));
     chat.writing = writing(chat.writing, event);
@@ -578,10 +587,33 @@ export function aiChat(deps: AiChatDeps) {
     return chat.confined || deps.settingUp?.(chat.record.slug ?? null) ? { ...rulesOf(stance), confined: true } : stance;
   }
 
-  async function soldElsewhere(id: AcpId, chosen: Record<string, string>): Promise<FeegaModel | null> {
-    const model = usesGateway(id) ? otherMakerOf(chosen) : null;
+  const credits = async (): Promise<AiCredits | null> => {
+    const found = (await deps.credits?.().catch(() => null)) ?? null;
+    offers = found?.edits ?? {};
+    offersAt = deps.now();
 
-    return model && (await deps.credits?.())?.edits?.[model.id] !== undefined ? model : null;
+    return found;
+  };
+
+  const offersFresh = async (): Promise<void> => {
+    if (deps.now() - offersAt >= OFFERS_FRESH_MS) {
+      await credits();
+    }
+  };
+
+  const elsewhereOf = (chosen: Record<string, string>): FeegaModel | null => {
+    const model = otherMakerOf(chosen);
+
+    return model && offers[model.id] !== undefined ? model : null;
+  };
+
+  async function soldElsewhere(id: AcpId, chosen: Record<string, string>): Promise<FeegaModel | null> {
+    if (!usesGateway(id)) {
+      return null;
+    }
+    await offersFresh();
+
+    return elsewhereOf(chosen);
   }
 
   async function launchFor(id: AcpId, adapted: boolean, chat: string, elsewhere: FeegaModel | null): Promise<Launch | null> {
@@ -1440,18 +1472,18 @@ export function aiChat(deps: AiChatDeps) {
   }
 
   function announceCredits() {
-    void deps.credits?.().then((credits) => post({ kind: ToView.AiCredits, credits }));
+    void credits().then((found) => post({ kind: ToView.AiCredits, credits: found }));
   }
 
   function announceProviders() {
     const shown = acpAgents(deps.env());
     post({ kind: ToView.AiAgents, agents: shown });
-    void deps.credits?.().then((credits) => {
+    void credits().then((found) => {
       const now = acpAgents(deps.env());
       if (JSON.stringify(now) !== JSON.stringify(shown)) {
         post({ kind: ToView.AiAgents, agents: now });
       }
-      post({ kind: ToView.AiCredits, credits });
+      post({ kind: ToView.AiCredits, credits: found });
     });
   }
 
@@ -1466,13 +1498,47 @@ export function aiChat(deps: AiChatDeps) {
     postChats();
   }
 
+  async function switchMaker(chat: Chat, value: string): Promise<string | null> {
+    const { record } = chat;
+    if (chat.busy || chat.opening) {
+      return SWITCH_WHEN_DONE;
+    }
+    const earlier = labelOfValue(record.chosen[MODEL_CONFIG] ?? '');
+    await halt(chat);
+    Object.assign(record, { sessionId: null, mode: null, modes: [], configs: [], usage: null, chosen: { ...record.chosen, [MODEL_CONFIG]: value }, updatedAt: deps.now() });
+    if (record.items.length) {
+      record.handoff = earlier;
+      record.items = [...record.items, { kind: ItemKind.Note, text: SWITCHED(labelOfValue(value)) }];
+    }
+    snapshot(chat);
+    await connect(chat);
+    persist();
+    snapshot(chat);
+    state(chat);
+    deps.configured(ConfigCategory.Model, value);
+
+    return null;
+  }
+
+  const sessionValueOf = (id: string, value: string): string => {
+    const model = id === MODEL_CONFIG ? elsewhereOf({ [MODEL_CONFIG]: value }) : null;
+
+    return model ? openCodeModelOf(model) : value;
+  };
+
+  const changesMaker = (chat: Chat, id: string, value: string): boolean =>
+    id === MODEL_CONFIG && usesGateway(chat.record.agent) && Object.keys(offers).length > 0 && makerOfValue(value) !== makerOfValue(chat.record.chosen[MODEL_CONFIG] ?? '');
+
   async function changeConfig(chat: Chat | undefined, id: string, value: string): Promise<string | null> {
     const option = chat?.record.configs.find((o) => o.id === id);
     if (!chat?.live || !option) {
       return NOT_STARTED;
     }
+    if (changesMaker(chat, id, value)) {
+      return switchMaker(chat, value);
+    }
     try {
-      await chat.live.setConfig(id, value);
+      await chat.live.setConfig(id, sessionValueOf(id, value));
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     }

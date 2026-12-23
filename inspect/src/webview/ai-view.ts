@@ -190,6 +190,21 @@ export const agoOf = (now: number, then: number): string => {
 
 export const pickerOf = (configs: ConfigView[], category: ConfigCategory): ConfigView | undefined => configs.find((c) => c.category === category);
 
+export const ZERO_RETENTION_TITLE = 'Zero data retention: the provider does not store your prompts';
+
+export const creditsOf = (credits: number): string => `~${credits} ${credits === 1 ? 'credit' : 'credits'}`;
+
+export type ValueGroup = { label: string | null; values: ModeView[] };
+
+export const groupsOf = (values: ModeView[]): ValueGroup[] =>
+  values.reduce<ValueGroup[]>((groups, value) => {
+    const label = value.group ?? null;
+    const last = groups.at(-1);
+    last && last.label === label ? last.values.push(value) : groups.push({ label, values: [value] });
+
+    return groups;
+  }, []);
+
 export const valueName = (option: ConfigView): string => option.values.find((v) => v.id === option.current)?.name ?? option.current;
 
 export enum MenuRowId {
@@ -214,17 +229,25 @@ export const menuRows = (context: MenuContext): MenuRow[] =>
     return shown === null ? [] : [{ id, label, value: shown }];
   });
 
-export type ChipPart = { text: string; muted: boolean };
+export type ChipPart = { text: string; muted: boolean; maker: string | null };
 
 const CHIP_PARTS: { category: ConfigCategory; muted: boolean }[] = [
   { category: ConfigCategory.Model, muted: false },
   { category: ConfigCategory.Effort, muted: true }
 ];
 
+const titled = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+const makerOfCurrent = (option: ConfigView): string | null => (option.values.find((v) => v.id === option.current) ?? option.values[0])?.group ?? null;
+
 export const modelChip = (configs: ConfigView[]): ChipPart[] =>
   CHIP_PARTS.flatMap(({ category, muted }) => {
     const option = pickerOf(configs, category);
-    return option ? [{ text: valueName(option), muted }] : [];
+    if (!option) {
+      return [];
+    }
+
+    return category === ConfigCategory.Model ? [{ text: titled(valueName(option)), muted, maker: makerOfCurrent(option) }] : [{ text: valueName(option), muted, maker: null }];
   });
 
 export enum Sheet {
