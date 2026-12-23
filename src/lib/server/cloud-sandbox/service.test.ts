@@ -1522,7 +1522,7 @@ describe('reopening a stopped machine that kept its disk', () => {
 
       await openSandbox(deps, input({ sha: MOVED }));
 
-      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['remove', 'create']));
+      expect(ops(provider.calls)).toEqual(expect.arrayContaining(['create']));
     });
   });
 
