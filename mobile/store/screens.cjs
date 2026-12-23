@@ -8,6 +8,7 @@ const PROFILES = {
   tablet: { view: { width: 834, height: 1180 }, scale: 2 }
 };
 const SETTLE_MS = 1500;
+const STACK_PANELS = '[aria-label="Before and after"] { flex-direction: column !important; } [aria-label="Before and after"] > div > div:first-child { aspect-ratio: 390 / 255 !important; } [aria-label$=" picture"] { transform: translateY(-14.2%); }';
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.ttf': 'font/ttf', '.png': 'image/png', '.json': 'application/json' };
 
@@ -37,28 +38,19 @@ const SCREENS = {
     await page.goto(`${base}/thread/${encodeURIComponent('mac|sketch')}`);
     await settle(page);
   },
-  diff: async (page, base) => {
-    await page.goto(`${base}/thread/${encodeURIComponent('mac|hero')}`);
+  compare: async (page, base) => {
+    await page.goto(`${base}/swipes?view=compare`);
+    await page.addStyleTag({ content: STACK_PANELS });
     await settle(page);
-    await page.getByText('Changed 3 files').first().click();
-    await settle(page);
+    await page.waitForTimeout(SETTLE_MS);
   },
   projects: async (page, base) => {
     await page.goto(`${base}/projects`);
     await settle(page);
   },
-  start: async (page) => {
+  start: async (page, base) => {
+    await page.goto(`${base}/thread/${encodeURIComponent('mac|rewrite')}`);
     await settle(page);
-    await page.getByLabel('Account').first().click();
-    await settle(page);
-    await page.evaluate(([from, to]) => {
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (node.textContent === from) {
-          node.textContent = to;
-        }
-      }
-    }, ['Plan managed on the web', 'Medium, 3,250 credits a month']);
   }
 };
 

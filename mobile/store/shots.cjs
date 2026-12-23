@@ -3,11 +3,12 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const sharp = require('sharp');
 const { capture, PROFILES } = require('./screens.cjs');
+const { FONT, TARGETS, statusBar, URI } = require('./frame.cjs');
+const { startPage } = require('./start-art.cjs');
 const pages = require('./pages.cjs');
 
 const [dist, work, out] = process.argv.slice(2);
 
-const FONT = path.resolve(__dirname, '../assets/fonts/BdoGrotesk-Medium.ttf');
 const PAPER = '#ece6d8';
 const SKETCH_TILT = -2.5;
 
@@ -17,25 +18,10 @@ const SHOTS = [
   { name: 'chats', headline: 'your agents, on your phone', pixels: Pixels.Falling },
   { name: 'swipes', headline: 'yes or no, with a swipe', pixels: Pixels.Rising },
   { name: 'thread', headline: 'send a photo, get a change', pixels: Pixels.Falling },
-  { name: 'diff', headline: 'see every change first', pixels: Pixels.Rising },
+  { name: 'compare', headline: 'see every change first', pixels: Pixels.Rising },
   { name: 'projects', headline: 'all your projects', pixels: Pixels.Falling },
-  { name: 'start', headline: 'on your computer or in the cloud', pixels: Pixels.Rising }
+  { name: 'start', headline: 'on your computer or in the cloud', pixels: Pixels.Rising, art: true }
 ];
-
-const TARGETS = {
-  phone: { canvas: { width: 1320, height: 2868 }, frameWidth: 1045, top: 430, border: 14, radius: 118, pixel: 11, rows: 13, font: 108, lift: 265, bar: 54, barFont: 17 },
-  tablet: { canvas: { width: 2064, height: 2752 }, frameWidth: 1700, top: 540, border: 16, radius: 72, pixel: 14, rows: 14, font: 140, lift: 300, bar: 24, barFont: 12 }
-};
-
-const URI = (file) => `data:image/png;base64,${fs.readFileSync(file).toString('base64')}`;
-
-const statusBar = (target) => {
-  const k = target.frameWidth / (target.canvas.width === 1320 ? 440 : 834);
-  const h = target.bar * k;
-  const f = target.barFont * k;
-
-  return `<div class="bar" style="height:${h}px;padding:0 ${h * 0.55}px;font-size:${f}px"><span>9:41</span><svg height="${f}" viewBox="0 0 66 17" fill="#fff"><rect x="0" y="11" width="3" height="6" rx="1"/><rect x="5" y="8" width="3" height="9" rx="1"/><rect x="10" y="5" width="3" height="12" rx="1"/><rect x="15" y="1" width="3" height="16" rx="1"/><path d="M30 4.5a10 10 0 0 1 14 0l-1.6 1.7a7.6 7.6 0 0 0-10.8 0zM33.4 8a5.2 5.2 0 0 1 7.2 0L37 12.2z"/><rect x="48.5" y="1.5" width="16" height="13" rx="3.5" fill="none" stroke="#fff" stroke-opacity=".5"/><rect x="50.2" y="3.2" width="12.6" height="9.6" rx="2" fill="#fff"/></svg></div>`;
-};
 
 const rainScript = (target, mode) => `
 const SEED=31,COLORS=['#ff5100','#ff8a3d','#004dff','#0038a8','#001a66'],WHITE='#f0eee9';
@@ -66,7 +52,8 @@ h1{position:absolute;left:0;right:0;top:${target.top - target.lift}px;margin:0;p
 async function compose(browser, profile, shot, file) {
   const target = TARGETS[profile];
   const tab = await browser.newPage({ viewport: target.canvas, deviceScaleFactor: 1 });
-  await tab.setContent(page(target, URI(path.join(work, `${profile}-${shot.name}.png`)), shot.headline, shot.pixels));
+  const image = URI(path.join(work, `${profile}-${shot.name}.png`));
+  await tab.setContent(shot.art ? startPage(target, image, shot.headline) : page(target, image, shot.headline, shot.pixels));
   await tab.waitForTimeout(300);
   const png = await tab.screenshot({ clip: { x: 0, y: 0, ...target.canvas } });
   await tab.close();
@@ -90,7 +77,7 @@ async function sketch(to) {
   await sharp(Buffer.from(SKETCH_SVG)).rotate(SKETCH_TILT, { background: PAPER }).png().toFile(to);
 }
 
-(async () => {
+async function main() {
   fs.mkdirSync(work, { recursive: true });
   const site = path.join(work, 'pages');
   await pages.capture(site);
@@ -126,4 +113,6 @@ async function sketch(to) {
     .composite([{ input: both[0], top: 0, left: 0 }, { input: both[1], top: sizes[0].height, left: 0 }])
     .png()
     .toFile(path.join(out, 'contact-sheet.png'));
-})();
+}
+
+main();
