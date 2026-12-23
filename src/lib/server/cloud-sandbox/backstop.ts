@@ -29,7 +29,9 @@ async function copyOf(deps: BackstopDeps, row: SandboxRow): Promise<boolean> {
   }
 
   const run = async (script: string) => (await deps.provider.run(row.providerName, { cmd: 'bash', args: ['-c', script] })).stdout;
-  const result = await copyOut({ run, store: deps.copies, orgId: row.orgId, projectId: row.projectId, nowMs: deps.nowMs() });
+  const gh = row.baseSha ? await deps.github?.(row.orgId).catch(() => null) : null;
+  const delta = gh && row.baseSha ? { gh, repo: row.repo, baseSha: row.baseSha } : undefined;
+  const result = await copyOut({ run, store: deps.copies, orgId: row.orgId, projectId: row.projectId, nowMs: deps.nowMs(), delta });
   if (!result.ok) {
     return false;
   }

@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SavedWork } from './autosave';
-import { APP_DIR } from './bootstrap';
-import type { Run } from './collect';
+import { gzipSync } from 'node:zlib';
+import { APP_DIR, CopyKind } from './bootstrap';
+import { collectChanges, type Run } from './collect';
+import type { GithubSave } from './github-write';
 import { pathspecExcludes } from './project-paths';
-import { SECRET_CONTENT_ERE } from './secrets';
+import type { Change } from './save-out';
+import { SECRET_CONTENT_ERE, holdBack } from './secrets';
 
 export const COPY_BUCKET = 'cloud-work-archives';
 export const COPY_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -32,7 +35,22 @@ export type CopyStore = {
 
 export type CopyResult = { ok: true; path: string; bytes: number; expiresAtMs: number } | { ok: false; message: string; tooBig?: boolean };
 
-export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number };
+export type Delta = { base: string; files: { path: string; mode: string; base64: string }[]; deleted: string[] };
+
+export type CopyAsk = { run: Run; store: CopyStore; orgId: string; projectId: string; nowMs: number; delta?: { gh: GithubSave; repo: string; baseSha: string } };
+
+const DELTA_SUFFIX = '.json.gz';
+const TREE_SUFFIX = '.tgz';
+
+export const isDeltaPath = (path: string): boolean => path.endsWith(DELTA_SUFFIX);
+
+export const kindOfCopy = (path: string): CopyKind => (isDeltaPath(path) ? CopyKind.Delta : CopyKind.Tree);
+
+const deltaOf = (base: string, changes: Change[]): Delta => ({
+  base,
+  files: changes.flatMap((change) => ('deleted' in change ? [] : [{ path: change.path, mode: change.mode, base64: change.base64 }])),
+  deleted: changes.filter((change) => 'deleted' in change).map((change) => change.path)
+});
 
 const LIST_FILE = '/tmp/feega-copy.list';
 const HELD_FILE = '/tmp/feega-copy.held';
@@ -64,8 +82,36 @@ async function readArchive(run: Run): Promise<string> {
   }
 }
 
-export async function copyOut({ run, store, orgId, projectId, nowMs }: CopyAsk): Promise<CopyResult> {
+async function deltaOut({ run, store, orgId, projectId, nowMs, delta }: CopyAsk & Required<Pick<CopyAsk, 'delta'>>): Promise<CopyResult | null> {
+  const base = await delta.gh.baseEntries(delta.repo, delta.baseSha).catch(() => null);
+  if (!base) {
+    return null;
+  }
+
+  const { changes, tooBig } = await collectChanges(run, base);
+  if (tooBig.length > 0) {
+    return failed(`These files are over the size limit: ${tooBig.map((file) => file.path).join(', ')}.`, true);
+  }
+
+  const bytes = gzipSync(JSON.stringify(deltaOf(delta.baseSha, holdBack(changes).sent)));
+  if (bytes.length > COPY_MAX_BYTES) {
+    return failed(`The copy would be ${Math.round(bytes.length / 1_000_000)} MB, over the ${COPY_MAX_BYTES / 1_000_000} MB limit.`, true);
+  }
+
+  const path = `${orgId}/${projectId}/${nowMs}${DELTA_SUFFIX}`;
+  await store.put(path, bytes);
+
+  return { ok: true, path, bytes: bytes.length, expiresAtMs: nowMs + COPY_TTL_MS };
+}
+
+export async function copyOut(ask: CopyAsk): Promise<CopyResult> {
+  const { run, store, orgId, projectId, nowMs } = ask;
   try {
+    const small = ask.delta ? await deltaOut({ ...ask, delta: ask.delta }) : null;
+    if (small) {
+      return small;
+    }
+
     const bytes = Number((await run(buildScript())).trim().split('\n').at(-1));
     if (!Number.isFinite(bytes) || bytes <= 0) {
       return failed('The copy could not be built in the machine.');
@@ -76,7 +122,7 @@ export async function copyOut({ run, store, orgId, projectId, nowMs }: CopyAsk):
 
     const archive = Buffer.from(await readArchive(run), 'base64');
     await run(`rm -f ${ARCHIVE_FILE}`);
-    const path = `${orgId}/${projectId}/${nowMs}.tgz`;
+    const path = `${orgId}/${projectId}/${nowMs}${TREE_SUFFIX}`;
     await store.put(path, archive);
 
     return { ok: true, path, bytes: archive.length, expiresAtMs: nowMs + COPY_TTL_MS };
