@@ -17,6 +17,8 @@ export type FakeProvider = SandboxProvider & {
   setChanges: (name: string, count: number) => void;
   failStart: () => void;
   answer: (when: string, result: RunResult) => void;
+  failCreate: () => void;
+  emptyDisks: () => void;
 };
 
 const view = (name: string, box: Box): ProviderView => ({ name, state: box.state, sessionId: `sess_${name}_${box.sessionSeq}`, deadlineMs: box.deadlineMs });
@@ -31,6 +33,8 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
   let startFails = false;
   const answers: { when: string; result: RunResult }[] = [];
+  let createFails = false;
+  let disksEmpty = false;
 
   const log = (op: string, name: string, args?: unknown) => calls.push({ op, name, args });
 
@@ -56,6 +60,8 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
     setChanges: (name, count) => void (boxes.get(name)!.changes = count),
     failStart: () => void (startFails = true),
     answer: (when, result) => void answers.push({ when, result }),
+    failCreate: () => void (createFails = true),
+    emptyDisks: () => void (disksEmpty = true),
 
     async view(name) {
       log('view', name);
@@ -66,6 +72,9 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
 
     async create(spec: CreateSpec) {
       log('create', spec.name, spec);
+      if (createFails) {
+        throw new Error('instance limit reached');
+      }
       if (boxes.has(spec.name)) {
         throw new Error(`A sandbox with the name '${spec.name}' already exists`);
       }
@@ -136,6 +145,9 @@ export function fakeProvider(nowMs = 1_000_000): FakeProvider {
       const answered = answers.find((one) => script.includes(one.when));
       if (answered) {
         return answered.result;
+      }
+      if (disksEmpty && script.includes('rev-parse --is-inside-work-tree')) {
+        return { exitCode: 1, stdout: '', stderr: '' };
       }
       const needed = /\[ -f (\/vercel\/[A-Za-z0-9._-]+\.tgz) \] \|\| exit (\d+)/.exec(script);
       if (needed && !box.files.has(needed[1])) {
