@@ -6,7 +6,7 @@ import type { Vec } from './vector-network';
 export type Guid = { sessionID: number; localID: number };
 export type Matrix = { m00: number; m01: number; m02: number; m10: number; m11: number; m12: number };
 export type Rgba = { r: number; g: number; b: number; a: number };
-export type Paint = { type: string; color?: Rgba; opacity?: number; visible?: boolean; transform?: Matrix; stops?: { color: Rgba; position: number }[] };
+export type Paint = { type: string; image?: { hash?: ArrayLike<number>; name?: string; dataBlob?: number }; color?: Rgba; opacity?: number; visible?: boolean; transform?: Matrix; stops?: { color: Rgba; position: number }[] };
 export type Effect = { type: string; color?: Rgba; offset?: Vec; radius?: number; spread?: number; visible?: boolean };
 
 export type FigmaNode = {
@@ -29,6 +29,9 @@ export type FigmaNode = {
   rectangleBottomLeftCornerRadius?: number;
   rectangleCornerRadiiIndependent?: boolean;
   frameMaskDisabled?: boolean;
+  isStateGroup?: boolean;
+  strokeAlign?: string;
+  strokeCap?: string;
   internalOnly?: boolean;
   stackMode?: string;
   stackSpacing?: number;
@@ -101,22 +104,22 @@ function metaOf(html: string): FigmaMeta {
   }
 }
 
-export function figmaMessage(html: string): FigmaMessage | null {
-  const code = html.match(FIGMA)?.[1];
-  if (!code) {
-    return null;
-  }
-
-  const archive = Buffer.from(code, 'base64');
+export function messageOfArchive(archive: Buffer, meta: FigmaMeta): FigmaMessage | null {
   if (archive.subarray(0, HEADER.length).toString('latin1') !== HEADER) {
     return null;
   }
 
   try {
     const [schema, data] = chunksOf(archive);
-    const decoded = compileSchema(decodeBinarySchema(unpacked(schema))).decodeMessage(unpacked(data)) as { nodeChanges?: FigmaNode[]; blobs?: { bytes: Uint8Array }[] };
-    return { meta: metaOf(html), nodes: decoded.nodeChanges ?? [], blobs: (decoded.blobs ?? []).map((b) => b.bytes) };
+    const decoded = compileSchema(decodeBinarySchema(unpacked(schema!))).decodeMessage(unpacked(data!)) as { nodeChanges?: FigmaNode[]; blobs?: { bytes: Uint8Array }[] };
+    return { meta, nodes: decoded.nodeChanges ?? [], blobs: (decoded.blobs ?? []).map((b) => b.bytes) };
   } catch {
     return null;
   }
+}
+
+export function figmaMessage(html: string): FigmaMessage | null {
+  const code = html.match(FIGMA)?.[1];
+
+  return code ? messageOfArchive(Buffer.from(code, 'base64'), metaOf(html)) : null;
 }

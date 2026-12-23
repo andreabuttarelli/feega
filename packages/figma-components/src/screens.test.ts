@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FigmaFile, FigmaNode } from './figma-file';
-import { WidthClass, screensOf } from './screens';
+import { WidthClass, screenName, screensOf } from './screens';
 
 const sized = (id: string, name: string, width: number, height: number, type = 'FRAME'): FigmaNode => ({ id, name, type, absoluteBoundingBox: { x: 0, y: 0, width, height }, children: [] });
 
@@ -40,5 +40,11 @@ describe('screens of a Figma file', () => {
 
     expect(screen!.frames).toHaveLength(1);
     expect(screen!.warnings[0]).toContain('two desktop frames');
+  });
+});
+
+describe('the name of a screen', () => {
+  it.each([['iPhone 17', 'iPhone 17'], ['iPhone 16 Pro - 1', 'iPhone 16 Pro - 1'], ['Home / Desktop', 'Home'], ['Pricing (Phone)', 'Pricing']])('%s is named %s', (frame, name) => {
+    expect(screenName(frame)).toBe(name);
   });
 });

@@ -26,17 +26,24 @@ export enum RootPage {
 
 export type ProjectView = { tokens: ProjectToken[]; existing: ExistingEntry[]; framework: Framework; styling: Styling; directory: string; publicDir: string; pages?: { routing: Routing; routesDir: string; taken: string[]; boards: string[]; root: RootPage } };
 
-export type ImportedComponents = { file: FigmaFile; variables: VariableNames; images: ImageUrls; imagesUnreadable?: boolean };
+export type ImportedComponents = { file: FigmaFile; variables: VariableNames; images: ImageUrls; imagesUnreadable?: boolean; imageReason?: (ref: string) => string };
 
 export type ImageRef = { ref: string; layer: string };
 
-export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
+export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; imageReason?: (ref: string) => string; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
 
-export const figmaSource = ({ file, variables, images, imagesUnreadable }: ImportedComponents): DesignSource => ({
+type Layer = { style?: { fontFamily?: string }; children?: Layer[] };
+
+function familiesIn(layer: Layer): string[] {
+  return [...(layer.style?.fontFamily ? [layer.style.fontFamily] : []), ...(layer.children ?? []).flatMap(familiesIn)];
+}
+
+export const figmaSource = ({ file, variables, images, imagesUnreadable, imageReason }: ImportedComponents): DesignSource => ({
   images,
   imageRefs: imageNodesOf(file),
-  fonts: [],
+  fonts: [...new Set(familiesIn(file.document))],
   imagesUnreadable,
+  imageReason,
   read: (urls) => ({ design: readFigmaFile(file, variables, urls), screens: figmaScreens(file, variables, urls) })
 });
 
@@ -87,7 +94,7 @@ async function fetchAssets(input: DesignSource, project: ProjectView, download: 
   for (const { ref, layer } of input.imageRefs) {
     const url = input.images[ref];
     if (!url) {
-      failed.push({ layer, reason: input.imagesUnreadable ? NO_IMAGE_LIST : NO_LINK });
+      failed.push({ layer, reason: input.imageReason?.(ref) ?? (input.imagesUnreadable ? NO_IMAGE_LIST : NO_LINK) });
       continue;
     }
     if (done.has(ref)) {
@@ -202,6 +209,8 @@ function mapRows(component: DesignComponent, pick: Pick, target: ExistingEntry |
     .map((prop) => ({ from: prop.key, label: prop.label, options: prop.kind === PropKind.Variant ? prop.options : [], link: pick.mapping.find((link) => link.from === prop.key) ?? { from: prop.key, to: null }, uncertain: asked.includes(prop.key) }));
 }
 
+const distinctFailures = (failures: Failure[]): Failure[] => [...new Map(failures.map((failure) => [`${failure.layer}|${failure.reason}`, failure])).values()];
+
 export function viewOf(offer: Offer): ComponentsView {
   const planned = planOf(offer);
   const notes = planned.warnings;
@@ -224,14 +233,14 @@ export function viewOf(offer: Offer): ComponentsView {
       confirmed: pick.confirmed
     };
   });
-  const images: ImageReport = { saved: offer.assets.length, folder: `${offer.project.publicDir}/${IMAGE_FOLDER}`, failed: offer.failed };
+  const images: ImageReport = { saved: offer.assets.length, folder: `${offer.project.publicDir}/${IMAGE_FOLDER}`, failed: distinctFailures(offer.failed) };
 
   const saved = new Map(planned.pages.map((page) => [page.screen, page.route]));
   const screens = offer.screens.map((screen): ScreenRow => {
     const want = routeSlug(offer.routes.get(screen.id)!);
     const route = saved.get(screen.name) ?? want;
 
-    return { id: screen.id, name: screen.name, sizes: screen.frames.map((frame) => `${frame.widthClass} ${Math.round(frame.width)}`), mode: offer.modes.get(screen.id)!, route: `${ROUTE_ROOT}${want}`, saved: `${ROUTE_ROOT}${route}`, clash: route !== want || (offer.project.pages?.taken ?? []).includes(want), previews: offer.shots.get(screen.id)!, why: whyOf(screen, want, offer.project), warnings: notes.filter((note) => note.startsWith(`${screen.name}: `)).map((note) => note.slice(screen.name.length + 2)) };
+    return { id: screen.id, name: screen.name, sizes: screen.frames.map((frame) => `${frame.widthClass} ${Math.round(frame.width)}`), mode: offer.modes.get(screen.id)!, route: `${ROUTE_ROOT}${want}`, saved: `${ROUTE_ROOT}${route}`, clash: route !== want || (offer.project.pages?.taken ?? []).includes(want), previews: offer.shots.get(screen.id)!, why: whyOf(screen, want, offer.project), warnings: [...new Set(notes.filter((note) => note.startsWith(`${screen.name}: `)).map((note) => note.slice(screen.name.length + 2)))] };
   });
 
   return { rows, screens: offer.screens.length ? screens : undefined, targets: targetOf(offer), images };

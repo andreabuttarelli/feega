@@ -1,9 +1,10 @@
 import type { FigmaFile, FigmaNode, FigmaPropertyDefinition, VariableNames } from './figma-file';
+import { drawingOf } from './drawing';
 import { imagePaints, imageRefOf, type ImageUrls } from './images';
 import { OverrideKind, claimKey, overridesOf, valueAt, type Override, type Overrides } from './overrides';
-import { camel, hexColour, pathData, slug } from './safe';
+import { camel, slug } from './safe';
 import { isStateName } from './states';
-import { absoluteDecls, boxDecls, Layout, textDecls, vectorFill, type Frame, type StyleSources } from './style-decls';
+import { absoluteDecls, boxDecls, ownSize, Layout, textDecls, type Frame, type StyleSources } from './style-decls';
 import { NodeKind, PropKind, type BoxNode, type InstanceNode, type VectorNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from './tree';
 
 const PROP_KIND: Record<string, PropKind> = { VARIANT: PropKind.Variant, BOOLEAN: PropKind.Boolean, TEXT: PropKind.Text, INSTANCE_SWAP: PropKind.Swap };
@@ -15,6 +16,7 @@ const COMPONENT_SET = 'COMPONENT_SET';
 const INSTANCE = 'INSTANCE';
 const VECTOR_TYPES = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'LINE', 'REGULAR_POLYGON', 'ELLIPSE']);
 const DEFAULT_ICON_SIZE = 24;
+const HAIRLINE = 0.1;
 const CURRENT_COLOUR = 'currentColor';
 
 type Context = {
@@ -38,6 +40,41 @@ function walk(node: FigmaNode, visit: (node: FigmaNode, insideSet: boolean) => v
   for (const child of node.children ?? []) {
     walk(child, visit, insideSet || node.type === COMPONENT_SET);
   }
+}
+
+const SHARED_PAGE = 'Shared library components';
+const SHARED_MIN_USES = 2;
+const sharedFiles = new WeakMap<FigmaFile, FigmaFile>();
+
+function withSharedMasters(file: FigmaFile): FigmaFile {
+  const cached = sharedFiles.get(file);
+  if (cached) {
+    return cached;
+  }
+  const held = new Set<string>();
+  const uses = new Map<string, FigmaNode[]>();
+  walk(file.document, (node) => {
+    node.type === COMPONENT && held.add(node.id);
+    node.type === INSTANCE && node.componentId && uses.set(node.componentId, [...(uses.get(node.componentId) ?? []), node]);
+  });
+  const shared = [...uses].filter(([id, nodes]) => !held.has(id) && nodes.length >= SHARED_MIN_USES);
+  const result = shared.length === 0 ? file : sharedMastersAdded(file, shared);
+  sharedFiles.set(file, result);
+
+  return result;
+}
+
+function sharedMastersAdded(file: FigmaFile, shared: [string, FigmaNode[]][]): FigmaFile {
+  const components = { ...file.components };
+  const masters = shared.map(([id, [first]]): FigmaNode => {
+    const meta = components[id];
+    const group = meta?.componentSetId ? file.componentSets?.[meta.componentSetId] : undefined;
+    components[id] = { ...(meta ?? { name: first!.name }), componentSetId: undefined };
+
+    return { ...first!, type: COMPONENT, id, name: group?.name ?? meta?.name ?? first!.name, componentId: undefined };
+  });
+
+  return { ...file, components, document: { ...file.document, children: [...(file.document.children ?? []), { id: `${SHARED_PAGE}`, name: SHARED_PAGE, type: 'CANVAS', children: masters }] } };
 }
 
 function propsOf(definitions: Record<string, FigmaPropertyDefinition>, keys: Map<string, string>): PropDef[] {
@@ -120,25 +157,22 @@ function convert(node: FigmaNode, parent: Frame, context: Context): DesignNode |
     return { kind: NodeKind.Instance, name, shownBy, componentId: setOf(node.componentId, context), ...instanceProps(node, context), decls: [...placed, ...boxDecls(node, parent, context.sources).filter(([property]) => property === 'flex' || property === 'align-self')] };
   }
 
-  return box(node, parent, context, placed, shownBy);
+  const drawing = node.children?.length ? vectorOf(node, placed, shownBy, context) : null;
+
+  return drawing ?? box(node, parent, context, placed, shownBy);
 }
 
 function vectorOf(node: FigmaNode, placed: BoxNode['decls'], shownBy: string | undefined, context: Context): VectorNode | null {
-  const paths = (node.fillGeometry ?? []).flatMap(({ path, windingRule }) => {
-    const d = pathData(path);
-
-    return d ? [{ d, evenOdd: windingRule === 'EVENODD' }] : [];
-  });
-  if (paths.length === 0) {
-    context.warnings.push(`"${node.name}" is a vector without readable geometry, request the file with geometry=paths`);
+  const paths = drawingOf(node);
+  if (!paths) {
+    VECTOR_TYPES.has(node.type) && context.warnings.push(`"${node.name}" is a vector without readable geometry, request the file with geometry=paths`);
 
     return null;
   }
-  const box = node.absoluteBoundingBox;
-  const size = (value: number | undefined) => (value && Number.isFinite(value) ? Math.round(value * 100) / 100 : DEFAULT_ICON_SIZE);
-  const fill = hexColour(vectorFill(node) ?? '') ?? CURRENT_COLOUR;
+  const box = ownSize(node);
+  const size = (value: number | undefined) => (value === undefined || !Number.isFinite(value) ? DEFAULT_ICON_SIZE : Math.max(Math.round(value * 100) / 100, HAIRLINE));
 
-  return { kind: NodeKind.Vector, name: node.name, shownBy, decls: placed, width: size(box?.width), height: size(box?.height), fill, paths };
+  return { kind: NodeKind.Vector, name: node.name, shownBy, decls: placed, width: size(box?.width), height: size(box?.height), fill: paths[0]?.fill ?? CURRENT_COLOUR, paths };
 }
 
 function setOf(id: string, context: Context): string {
@@ -198,7 +232,7 @@ function box(node: FigmaNode, parent: Frame, context: Context, placed: BoxNode['
     return converted ?? [];
   });
 
-  return { kind: NodeKind.Box, name: node.name, shownBy, imageBy, decls: [...placed, ...boxDecls(node, parent, context.sources)], children };
+  return { kind: NodeKind.Box, name: node.name, shownBy, imageBy, decls: [...placed, ...boxDecls(node, parent, context.sources).filter(([property]) => !(placed.length && property === 'position'))], children };
 }
 
 function looksDetached(node: FigmaNode, context: Context): boolean {
@@ -259,15 +293,18 @@ function fromSet(set: FigmaNode, members: FigmaNode[], base: Omit<Context, 'keys
   return { id: set.id, name: set.name, description, props, variants, warnings: context.warnings };
 }
 
-function baseOf(file: FigmaFile, variables: VariableNames, images: ImageUrls): Omit<Context, 'keys' | 'warnings' | 'claims' | 'trail'> {
+function baseOf(whole: FigmaFile, variables: VariableNames, images: ImageUrls): Omit<Context, 'keys' | 'warnings' | 'claims' | 'trail'> {
+  const file = withSharedMasters(whole);
   const sources: StyleSources = { file, variables, images };
-  const names = new Set(Object.keys(file.components ?? {}));
+  const held = new Set<string>();
   const known = new Set<string>();
   walk(file.document, (node, insideSet) => {
+    node.type === COMPONENT && held.add(node.id);
     if (node.type === COMPONENT_SET || (node.type === COMPONENT && !insideSet)) {
       known.add(node.name.toLowerCase());
     }
   });
+  const names = new Set(Object.keys(file.components ?? {}).filter((id) => held.has(id)));
 
   return { sources, names, known, overrides: overridesOf(file), keepHidden: false };
 }
@@ -278,7 +315,8 @@ export function readFrame(file: FigmaFile, node: FigmaNode, variables: VariableN
   return { root: rootOf(node, context), warnings: context.warnings };
 }
 
-export function readFigmaFile(file: FigmaFile, variables: VariableNames = {}, images: ImageUrls = {}): DesignFile {
+export function readFigmaFile(whole: FigmaFile, variables: VariableNames = {}, images: ImageUrls = {}): DesignFile {
+  const file = withSharedMasters(whole);
   const components: DesignComponent[] = [];
   const base = baseOf(file, variables, images);
 

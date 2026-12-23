@@ -17,7 +17,7 @@ export function figmaFailure(error: unknown): Response {
   }
   const answer = ANSWER_OF_STATUS[error.status];
   if (answer) {
-    return json({ error: answer.error }, { status: answer.status });
+    return json({ error: answer.error, ...(error.retryAfter !== undefined && { retryAfter: error.retryAfter }) }, { status: answer.status });
   }
 
   return json({ error: 'figma_unavailable', detail: error.status }, { status: error.status === BAD_REQUEST ? BAD_REQUEST : BAD_GATEWAY });

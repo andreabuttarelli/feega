@@ -6,7 +6,18 @@ type World = {
   images?: Record<string, string> | 'unreadable';
   variables?: 'enterprise-only';
   connected?: boolean;
+  limited?: { tool: string; after: number };
 };
+
+type Node = { id: string; children?: Node[] } & Record<string, unknown>;
+
+function pruned(node: Node, depth: number): Node {
+  return depth <= 0 ? { ...node, children: undefined } : { ...node, children: node.children?.map((child) => pruned(child, depth - 1)) };
+}
+
+function found(node: Node, id: string): Node | null {
+  return node.id === id ? node : ((node.children ?? []).map((child) => found(child, id)).find(Boolean) ?? null);
+}
 
 export type FakeCall = { tool: string; arguments: Record<string, unknown> };
 
@@ -26,10 +37,24 @@ export function fakeComposio(world: World) {
 
   function run(tool: string, args: Record<string, unknown>): Response {
     calls.push({ tool, arguments: args });
+    if (world.limited?.tool === tool) {
+      return failed(`429 rate limit exceeded, retry-after: ${world.limited.after}`);
+    }
     if (tool === 'FIGMA_GET_FILE_JSON') {
-      const file = world.files[String(args.file_key)];
+      const file = world.files[String(args.file_key)] as { document: Node } | undefined;
+      const depth = typeof args.depth === 'number' ? args.depth : null;
 
-      return file ? answer({ successful: true, data: file }) : failed('404 not found');
+      return file ? answer({ successful: true, data: depth === null ? file : { ...file, document: pruned(file.document, depth) } }) : failed('404 not found');
+    }
+    if (tool === 'FIGMA_GET_FILE_NODES') {
+      const file = world.files[String(args.file_key)] as ({ document: Node } & Record<string, unknown>) | undefined;
+      if (!file) {
+        return failed('404 not found');
+      }
+      const maps = { components: file.components ?? {}, componentSets: file.componentSets ?? {}, styles: file.styles ?? {} };
+      const nodes = Object.fromEntries(String(args.ids).split(',').map((id) => [id, found(file.document, id) ? { document: found(file.document, id), ...maps } : null]));
+
+      return answer({ successful: true, data: { nodes } });
     }
     if (tool === 'FIGMA_GET_IMAGE_FILLS') {
       return world.images === 'unreadable' ? failed('image links are unavailable') : answer({ successful: true, data: { meta: { images: world.images ?? {} } } });

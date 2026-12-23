@@ -54,7 +54,7 @@ function render(planNode: PlanNode, scope: Scope, root = false): string[] {
     return wrap([`{@render ${node.prop}?.()}`], node.shownBy);
   }
   if (node.kind === NodeKind.Vector) {
-    return wrap(vectorLines(node, { classAttr: 'class', evenOdd: 'fill-rule' }, className), node.shownBy);
+    return wrap(vectorLines(node, { classAttr: 'class', evenOdd: 'fill-rule', clipPath: 'clip-path' }, className), node.shownBy);
   }
   if (node.kind === NodeKind.Instance) {
     return wrap(instance(node, scope), node.shownBy);

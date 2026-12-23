@@ -52,7 +52,7 @@ function flowOf(decls: Decl[]): Flow {
 }
 
 function sized(decls: Decl[], hasChildren: boolean, parent: Parent | null): Decl[] {
-  const yielding = hasChildren && (!parent || parent.flow === Flow.Column || parent.flow === Flow.Block);
+  const yielding = hasChildren && literalOf(decls, 'position') !== 'absolute' && (!parent || parent.flow === Flow.Column || parent.flow === Flow.Block);
 
   return decls.flatMap(([property, value]): Decl[] => {
     if (property === 'width' && yielding && px(value.literal)) {

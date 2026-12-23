@@ -24,7 +24,7 @@ describe('importComponents', () => {
     const fake = fakeComposio({ files: { [KEY]: messyFile() } });
     await importComponents(composioFigma({ apiKey: 'k', fetcher: fake.fetcher }), TEAM, KEY);
 
-    expect(fake.calls).toContainEqual({ tool: 'FIGMA_GET_FILE_JSON', arguments: { file_key: KEY, response_detail: 'full', geometry: 'paths' } });
+    expect(fake.calls.find((call) => call.tool === 'FIGMA_GET_FILE_NODES')?.arguments).toMatchObject({ file_key: KEY, geometry: 'paths' });
   });
 
   it('a plan without Variables still imports, with no variable names', async () => {

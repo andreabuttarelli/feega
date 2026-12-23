@@ -100,9 +100,9 @@ function layoutDecls(node: FigmaNode, parent: Frame): Decl[] {
     if (node.children?.length) {
       decls.push(['position', plain('relative')]);
     }
-    const box = node.absoluteBoundingBox;
-    if (box) {
-      decls.push(['width', plain(px(box.width))], ['height', plain(px(box.height))]);
+    const own = ownSize(node);
+    if (own) {
+      decls.push(['width', plain(px(own.width))], ['height', plain(px(own.height))]);
     }
   }
 
@@ -110,7 +110,7 @@ function layoutDecls(node: FigmaNode, parent: Frame): Decl[] {
 }
 
 function sizeDecls(node: FigmaNode, parent: Frame): Decl[] {
-  const box = node.absoluteBoundingBox;
+  const box = ownSize(node);
   const decls: Decl[] = [];
   const horizontal = node.layoutSizingHorizontal;
   const vertical = node.layoutSizingVertical;
@@ -128,13 +128,37 @@ function sizeDecls(node: FigmaNode, parent: Frame): Decl[] {
   return decls;
 }
 
+const TURN_EPSILON = 0.001;
+const TURN_DIGITS = 10000;
+
+function turnOf(node: FigmaNode): number[] | null {
+  const [[a = 1, c = 0] = [], [b = 0, d = 1] = []] = node.relativeTransform ?? [];
+  const straight = Math.abs(a - 1) < TURN_EPSILON && Math.abs(b) < TURN_EPSILON && Math.abs(c) < TURN_EPSILON && Math.abs(d - 1) < TURN_EPSILON;
+
+  return straight || !node.size ? null : [a, b, c, d].map((value) => Math.round(value * TURN_DIGITS) / TURN_DIGITS);
+}
+
+export function ownSize(node: FigmaNode): { width: number; height: number } | null {
+  const box = node.absoluteBoundingBox;
+  if (turnOf(node)) {
+    return { width: node.size!.x, height: node.size!.y };
+  }
+
+  return box ? { width: box.width, height: box.height } : null;
+}
+
 export function absoluteDecls(node: FigmaNode, parent: Frame): Decl[] {
   const box = node.absoluteBoundingBox;
   if (parent.layout || !parent.box || !box) {
     return [];
   }
+  const turn = turnOf(node);
+  const own = ownSize(node)!;
+  const left = turn ? box.x + box.width / 2 - own.width / 2 : box.x;
+  const top = turn ? box.y + box.height / 2 - own.height / 2 : box.y;
+  const placed: Decl[] = [['position', plain('absolute')], ['left', plain(px(left - parent.box.x))], ['top', plain(px(top - parent.box.y))]];
 
-  return [['position', plain('absolute')], ['left', plain(px(box.x - parent.box.x))], ['top', plain(px(box.y - parent.box.y))]];
+  return turn ? [...placed, ['transform', plain(`matrix(${turn.join(', ')}, 0, 0)`)], ['transform-origin', plain('center')]] : placed;
 }
 
 const GRADIENT_PAINT = /^GRADIENT_(LINEAR|RADIAL)$/;

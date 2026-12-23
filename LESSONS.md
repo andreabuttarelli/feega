@@ -2572,6 +2572,15 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 Signal: a release run's `verify` job is cancelled at its timeout and the desktop draft never publishes, because the desktop waited for the whole extension run (which includes `verify`) while `verify` polled the desktop feed.
 Move: a job waits only for the specific jobs it needs, never for a whole run; a check of another workflow's output runs at the end of the workflow that produces it, warning only. `verify-release.sh` has one polling budget below the job timeout. Held by `scripts/release-skips.test.ts`.
 
+## The Figma import was only ever run on fixtures
+Signal: a real file shows an empty review panel (Svelte `each_key_duplicate`) and icons missing from screens, while fixture suites are green.
+Move: real Figma repeats names (many layers called Vector), values (two styles with one colour) and sends stroke-only vectors with the shape in `strokeGeometry`. Keyed lists in the review take distinct values, and `vectorOf` reads `strokeGeometry` when `fillGeometry` is empty. Held by `real-shapes.test.ts` and `FigmaImport.strip.dom.test.ts`.
+
+## A Figma icon draws nothing, or lands beside where it should
+Signal: an icon, a plus circle or a connector line is missing or shifted on a page, while the pixel mean against Figma's render stays under 1%.
+Cause: a pixel mean hides small nodes. Three faults hid behind it: a paint with alpha fell to `currentColor` (white icons turned black on black), a line of zero thickness got a 24px box so turning it about its centre shifted it, and an svg under about 0.01px high is not drawn by Chrome at all.
+Move: judge a screen node by node (every visible source node must have something drawn in its box), not by the mean. Keep a paint's hex and carry its alpha as opacity, and keep a zero side at 0.1px. Held by `real-icons.test.ts`.
+
 ## A cloud machine that runs but never shares, and a project page that loops
 **Signal:** the machine and the app answer, the page waits on "opening the app", `feega.log` has no share line at all; later `/s/<sid>` bounces between the web app and the relay until the browser gives up. **Cause:** `npx/src/cli.ts` imported two enums named `HostMode`, the bundler renamed one, and `HostMode.Sandbox` became undefined: a sandbox host from 0.9.1 never called share. The loop: the database said live while the relay said closed, and each side redirected to the other. **Move:** one name per import in the bundle (`npx/src/cli-names.test.ts`); `/s/<sid>` shows a page instead of redirecting a second time within seconds (`loop.test.ts`); opening a running machine asks the relay first and gives a closed session a new one (`service.test.ts`, `relay-probe.test.ts`). A forgotten pin older than the deployed version is replaced (`host-package.test.ts`).
 

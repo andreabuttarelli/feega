@@ -12,13 +12,14 @@ import type { ProjectToken } from './tokens';
 type Dialect = {
   classAttr: string;
   evenOdd: string;
+  clipPath: string;
   instance: typeof reactInstance;
   boxing: (root: string) => string;
 };
 
 const DIALECTS: Record<Framework, Dialect> = {
-  [Framework.React]: { classAttr: 'className', evenOdd: 'fillRule', instance: reactInstance, boxing: (root) => `.${root}, .${root} *` },
-  [Framework.Svelte]: { classAttr: 'class', evenOdd: 'fill-rule', instance: svelteInstance, boxing: (root) => `.${root}, .${root} :global(*)` }
+  [Framework.React]: { classAttr: 'className', evenOdd: 'fillRule', clipPath: 'clipPath', instance: reactInstance, boxing: (root) => `.${root}, .${root} *` },
+  [Framework.Svelte]: { classAttr: 'class', evenOdd: 'fill-rule', clipPath: 'clip-path', instance: svelteInstance, boxing: (root) => `.${root}, .${root} :global(*)` }
 };
 
 export type Rendered = { markup: string[]; css: string; imports: ComponentRef[]; notes: string[] };
