@@ -51,6 +51,14 @@ const SCREENS = {
     await settle(page);
     await page.getByLabel('Account').first().click();
     await settle(page);
+    await page.evaluate(([from, to]) => {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.textContent === from) {
+          node.textContent = to;
+        }
+      }
+    }, ['Plan managed on the web', 'Medium, 3,250 credits a month']);
   }
 };
 
