@@ -87,3 +87,5 @@ A dot in a token name becomes a dash, and a leading group such as `color` or `sp
 In each theme group one theme is the base: the one called `Light`, or else the active one, or else the first. The other themes get a row for each token that differs, written to the block of that mode in your stylesheets, for example `.dark` for a theme called `Dark`. A theme with no matching block is reported and skipped.
 
 Once a file has themes, token sets that no theme uses are not read.
+
+Feega is not affiliated with Penpot.
