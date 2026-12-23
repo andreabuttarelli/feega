@@ -4,7 +4,7 @@ import { Styling } from '@feega/figma-components/emit-style';
 import { frame, solid } from '@feega/figma-components/fixtures';
 import { Framework } from '@feega/figma-components/import-plan';
 import { Routing } from '@feega/figma-components/page-files';
-import { RootPage, openOffer, viewOf, type ProjectView } from './figma-components';
+import { RootPage, figmaSource, openOffer, viewOf, type ProjectView } from './figma-components';
 
 const project: ProjectView = {
   tokens: [],
@@ -42,5 +42,15 @@ describe('the view of a file where the same layer repeats', () => {
     const { failed } = (await view()).images;
 
     expect(failed).toEqual([{ layer: 'Cover', reason: 'Figma answered 403' }]);
+  });
+});
+
+const words = (id: string, family: string): FigmaNode => ({ id, name: 'Label', type: 'TEXT', characters: 'Hi', style: { fontFamily: family, fontSize: 14 } });
+
+describe('the fonts of a Figma file', () => {
+  it('lists each family its text uses once, so the project can load them', () => {
+    const typed: FigmaFile = { document: { id: '0:0', name: 'Document', type: 'DOCUMENT', children: [{ id: '0:1', name: 'Page', type: 'CANVAS', children: [{ ...frame('1:0', 'Home'), children: [words('2:1', 'Inter'), words('2:2', 'Inter'), words('2:3', 'Wanted Sans')] }] }] } };
+
+    expect(figmaSource({ file: typed, variables: {}, images: {} }).fonts).toEqual(['Inter', 'Wanted Sans']);
   });
 });

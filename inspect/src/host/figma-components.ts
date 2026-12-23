@@ -32,10 +32,16 @@ export type ImageRef = { ref: string; layer: string };
 
 export type DesignSource = { images: ImageUrls; imageRefs: ImageRef[]; fonts: string[]; imagesUnreadable?: boolean; read: (images: ImageUrls) => { design: DesignFile; screens: ScreenSource[] } };
 
+type Layer = { style?: { fontFamily?: string }; children?: Layer[] };
+
+function familiesIn(layer: Layer): string[] {
+  return [...(layer.style?.fontFamily ? [layer.style.fontFamily] : []), ...(layer.children ?? []).flatMap(familiesIn)];
+}
+
 export const figmaSource = ({ file, variables, images, imagesUnreadable }: ImportedComponents): DesignSource => ({
   images,
   imageRefs: imageNodesOf(file),
-  fonts: [],
+  fonts: [...new Set(familiesIn(file.document))],
   imagesUnreadable,
   read: (urls) => ({ design: readFigmaFile(file, variables, urls), screens: figmaScreens(file, variables, urls) })
 });
