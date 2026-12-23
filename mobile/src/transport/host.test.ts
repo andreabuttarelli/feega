@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HostTransport, type HostLink } from './host';
 import { Outbox } from './outbox';
-import { EventKind, ItemKind, ProposalState, ToolState, Verdict, type ThreadEvent } from './types';
+import { EventKind, ItemKind, ProposalState, ToolState, Unreachable, Verdict, type ThreadEvent } from './types';
 
 const fakeLink = () => {
   const sent: any[] = [];
@@ -31,6 +31,15 @@ describe('a host that goes away', () => {
     drop();
 
     await expect(transport.proposals()).rejects.toThrow(/closed|lost/i);
+  });
+
+  it('refuses a decision after the close as unreachable, and sends nothing', async () => {
+    const { link, drop, sent } = fakeLink();
+    const transport = new HostTransport(link);
+    drop();
+
+    await expect(transport.decide('p1', Verdict.Discard)).rejects.toBeInstanceOf(Unreachable);
+    expect(sent).toEqual([]);
   });
 
   it('tells whoever listens that the link closed', () => {
