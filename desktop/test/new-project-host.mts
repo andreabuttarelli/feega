@@ -4,7 +4,7 @@ process.env.DO_NOT_TRACK = '1';
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -15,9 +15,11 @@ const DESKTOP = process.env.DESKTOP_APP ?? here('..');
 const electronPath: string = process.env.ELECTRON_BIN ?? createRequire(import.meta.url)('electron');
 const SHOTS = process.env.SHOTS_DIR ?? join(tmpdir(), 'new-project-host-shots');
 const CASE = process.env.CASE ?? 'full';
+const SCRATCH_ROOT = process.env.NP_SCRATCH ?? join(homedir(), 'Documents', 'feega-try', 'scratch');
 const NPM_CACHE = process.env.NPM_CACHE ?? join(tmpdir(), 'new-project-host-npm-cache');
 const FAKE_AGENT = here('./new-project-agent.mjs');
 const REQUEST = 'a dashboard to follow the orders of my bakery';
+const SITE_REQUEST = 'a site for my yoga studio with class times and booking';
 const LOOK_WAIT_MS = 90_000;
 const INSTALL_WAIT_MS = 300_000;
 const EDITOR_WAIT_MS = 120_000;
@@ -36,7 +38,8 @@ const PAPER_PAGE = 'rgb(246, 241, 231)';
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(NPM_CACHE, { recursive: true });
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'np-host-')));
+mkdirSync(SCRATCH_ROOT, { recursive: true });
+const scratch = realpathSync(mkdtempSync(join(SCRATCH_ROOT, 'np-host-')));
 const userData = join(scratch, 'user');
 const home = join(scratch, 'home');
 const docs = join(scratch, 'Documents');
@@ -202,6 +205,25 @@ const run: Record<string, () => Promise<void>> = {
     await shell.getByRole('button', { name: 'Try again' }).waitFor();
     await shell.getByRole('button', { name: 'Change the name or folder' }).waitFor();
     await shot(shell, '01-install-failed');
+  },
+
+  site: async () => {
+    await shell.locator('.np-area').fill(SITE_REQUEST);
+    await shell.locator('.np-area').dispatchEvent('input');
+    await shell.locator('.np-area').press('Enter');
+    await until('three looks', async () => (await columnsReady()) === 3, LOOK_WAIT_MS);
+    await shell.locator('.np-col').nth(1).click();
+    await shell.getByText('Use this look').first().click();
+    let editor: Page | undefined;
+    await until('the editor', () => {
+      editor = app.context().pages().find((page) => /^http:\/\/127\.0\.0\.1/.test(page.url()));
+
+      return editor !== undefined;
+    }, INSTALL_WAIT_MS + EDITOR_WAIT_MS);
+    const frames = editor!.locator('[data-testid=canvas-frame] iframe');
+    const painted = async () => ((await frames.first().contentFrame().locator('body').innerText().catch(() => '')).trim().length > 0);
+    await until('the first page painted in the desktop frame', painted, FRAMES_WAIT_MS);
+    await shot(editor!, '01-site-first-page');
   },
 
   full: async () => {
