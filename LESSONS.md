@@ -2635,3 +2635,6 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 ## A resumed machine may not have the host tarball of the new template
 **Signal:** the host package is `/vercel/*.tgz`, a machine made from an older template resumes, and `npm install` of the missing file fails or leaves the old host running. **Cause:** the tarball lives in the template image, and a stopped machine keeps the disk it had. **Move:** the upgrade script exits `HOST_FILE_MISSING` when the file is not there and the reopen rebuilds from the saved work on the current template instead of starting an old host.
 
+
+## A new editor message is refused for every visitor until the gate and the view filter list it
+**Signal:** a message the editor sends or the host broadcasts works in unit tests with fakes, and on a real machine the host never hears it, or the person never sees it (the lease `Active` and `Stay`, and the `StillThere` banner, 2026-12-23). **Cause:** a visitor's message passes `editGate` RULES and a host broadcast passes `VIEW_RULES`, and an unlisted kind is refused quietly; `view-filter.test.ts` was red on dev. **Move:** add the kind to both tables in the same change, run `inspect/src/host/share`, and prove a new signal with a real relay and a browser, not with a fake transport.
