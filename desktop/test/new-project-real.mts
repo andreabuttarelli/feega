@@ -34,8 +34,10 @@ const LOOK_WAIT_MS = 240_000;
 const INSTALL_WAIT_MS = 300_000;
 const EDITOR_WAIT_MS = 240_000;
 const AGENT_WAIT_MS = 480_000;
+const FIRST_PAGE_WAIT_MS = 90_000;
 const POLL_MS = 500;
 const COST_POLL_MS = 10_000;
+const TIMELINE_EVERY_S = 10;
 const BACKDROP = '#1e1e20';
 
 const gatewayKey = (): string => {
@@ -201,9 +203,13 @@ try {
   const page = editor!;
   const frames = page.locator('[data-testid=canvas-frame] iframe');
   await until('the desktop frame', async () => (await frames.count()) >= 1, EDITOR_WAIT_MS);
-  await sleep(3000);
+  const frameText = () => frames.first().contentFrame().locator('body').innerText().catch(() => '');
+  const shownAt = Date.now();
+  await until('the first page in the frame', async () => (await frameText()).trim().length > 0, FIRST_PAGE_WAIT_MS).catch(() => undefined);
+  note('secondsFramePainted', Math.round((Date.now() - shownAt) / 100) / 10);
+  await sleep(1500);
   await shot(page, '03-editor-first');
-  const firstText = await frames.first().contentFrame().locator('body').innerText().catch(() => '');
+  const firstText = await frameText();
   note('firstPageText', firstText.slice(0, 300));
   note('firstPageHeadlineEqualsChosen', chosen.headline !== '' && firstText.toLowerCase().includes(chosen.headline.toLowerCase().slice(0, 24)));
   note('firstPageBackground', await frames.first().contentFrame().locator('body').evaluate((body) => getComputedStyle(body).backgroundColor).catch(() => ''));
@@ -213,16 +219,24 @@ try {
   note('badgesEarly', /With problems|to fix/.test(await page.locator('body').innerText()));
 
   const agentStart = Date.now();
+  const timeline: [number, number, string][] = [];
+  let lastTick = -TIMELINE_EVERY_S;
   await until(
     'the agent to finish',
     async () => {
       const busy = await page.locator('[data-testid=chat-windows] button[aria-label*="Stop" i], [data-testid=chat-windows] [data-state=working]').count().catch(() => 0);
       const text = await page.locator('[data-testid=chat-windows]').innerText().catch(() => '');
+      const sinceStart = Math.round((Date.now() - agentStart) / 1000);
+      if (sinceStart - lastTick >= TIMELINE_EVERY_S) {
+        lastTick = sinceStart;
+        timeline.push([sinceStart, busy, text.replace(/\s+/g, ' ').slice(0, 90)]);
+      }
 
       return Date.now() - agentStart > 20_000 && busy === 0 && !/Editing|Thinking|Working|Reading|Running/.test(text.slice(-300));
     },
     AGENT_WAIT_MS
   );
+  note('timeline', timeline);
   await sleep(4000);
   note('secondsAgentRan', Math.round((Date.now() - agentStart) / 100) / 10);
   const projectDir = (() => {
@@ -233,7 +247,7 @@ try {
   await shot(page, '04-editor-after-agent');
   note('chatAtEnd', (await page.locator('[data-testid=chat-windows]').innerText().catch(() => '')).slice(0, 800));
   note('afterBadges', ((await page.locator('body').innerText()).match(/\d+ to fix|With problems/g) ?? []).join(','));
-  note('projectFiles', projectDir ? readdirSync(join(projectDir, 'src')).join(',') : null);
+  note('projectFiles', projectDir ? readdirSync(projectDir).filter((name) => name !== 'node_modules').join(',') : null);
   note('totalSeconds', seconds());
   note('hasFirstRequestFile', projectDir ? existsSync(join(projectDir, '.feega', 'first-request.json')) : null);
 } catch (error) {

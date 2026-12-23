@@ -50,12 +50,21 @@ const refuse = (what: string): never => {
 
 const record = (value: unknown, what: string): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : refuse(`${what} is missing`));
 
+const clipped = (value: string, max: number): string => {
+  if (value.length <= max) {
+    return value;
+  }
+  const cut = value.slice(0, max);
+
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), 1)).trim();
+};
+
 const text = (value: unknown, what: string, max: number): string => {
-  if (typeof value !== 'string' || !value.trim() || value.length > max || FORBIDDEN_TEXT.test(value)) {
+  if (typeof value !== 'string' || !value.trim() || FORBIDDEN_TEXT.test(value)) {
     return refuse(`${what} is not plain text`);
   }
 
-  return value.trim();
+  return clipped(value.trim(), max);
 };
 
 const colour = (value: unknown, what: string): string => (typeof value === 'string' && HEX.test(value) ? value.toLowerCase() : refuse(`${what} is not a hex colour`));
