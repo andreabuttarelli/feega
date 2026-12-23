@@ -90,4 +90,31 @@ describe('a Penpot board in code', () => {
 
     expect(markup?.sheet?.css).toContain('white-space: nowrap;');
   });
+
+  it('sizes a turned frame by where it lands, since its children are already placed there', () => {
+    const turned = { data: { pages: ['p1'], pagesIndex: { p1: { id: 'p1', name: 'Page', objects: {
+      [ROOT]: { id: ROOT, type: 'frame', shapes: ['b'] },
+      b: { id: 'b', type: 'frame', name: 'B', parentId: ROOT, x: 0, y: 0, width: 100, height: 100, shapes: ['dots'] },
+      dots: { id: 'dots', type: 'frame', name: 'Dots', parentId: 'b', x: 10, y: 20, width: 40, height: 20, rotation: 90, points: [{ x: 30, y: 10 }, { x: 30, y: 50 }, { x: 10, y: 50 }, { x: 10, y: 10 }], shapes: ['dot'] },
+      dot: { id: 'dot', type: 'rect', name: 'Dot', parentId: 'dots', x: 10, y: 10, width: 5, height: 5, fills: [{ fillColor: '#111111', fillOpacity: 1 }] }
+    } } } } };
+    const css = designMarkup(penpotScene(turned, 'b')!.nodes, { file: SVELTE, style: AddStyle.Plain }, DesignTool.Penpot)?.sheet?.css;
+
+    expect(css).toContain('left: 10px;');
+    expect(css).toContain('top: 10px;');
+    expect(css).toContain('width: 20px;');
+    expect(css).toContain('height: 40px;');
+    expect(css).not.toContain('rotate(');
+  });
+
+  it('keeps the own style of each run inside one text', () => {
+    const mixed = { data: { pages: ['p1'], pagesIndex: { p1: { id: 'p1', name: 'Page', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['b'] }, b: { id: 'b', type: 'frame', name: 'B', parentId: ROOT, x: 0, y: 0, width: 200, height: 20, shapes: ['t'] }, t: { id: 't', type: 'text', name: 'T', parentId: 'b', x: 0, y: 0, width: 200, height: 20, growType: 'auto-width', content: content(leaf('JEFF', { fontSize: '14' }), leaf('  57 minutes ago', { fontSize: '10', textTransform: 'none', fills: [{ fillColor: '#888888', fillOpacity: 1 }] })) } } } } } };
+    const markup = designMarkup(penpotScene(mixed, 'b')!.nodes, { file: SVELTE, style: AddStyle.Plain }, DesignTool.Penpot);
+
+    expect(markup?.sheet?.css).toContain('font-size: 14px;');
+    expect(markup?.sheet?.css).toContain('font-size: 10px;');
+    expect(markup?.sheet?.css).toContain('color: #888888;');
+    expect(markup?.markup).toContain('57 minutes ago');
+    expect(markup?.sheet?.css).toContain('padding-left: 5.6px;');
+  });
 });

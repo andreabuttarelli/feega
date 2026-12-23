@@ -4,7 +4,7 @@ import { Framework } from '@feega/figma-components/import-plan';
 import { planDesign } from '@feega/figma-components/import-plan';
 import { Routing } from '@feega/figma-components/page-files';
 import { ScreenMode } from '@feega/figma-components/page-plan';
-import { penpotDesignFile, penpotScreens, penpotSource } from './penpot-components';
+import { MAX_COMPONENTS, penpotDesignFile, penpotScreens, penpotSource } from './penpot-components';
 
 const ROOT = '00000000-0000-0000-0000-000000000000';
 const PAGE = 'page-1';
@@ -214,5 +214,21 @@ describe('a Penpot board with a border', () => {
 
     expect(page).toContain('outline: 2px solid #353945');
     expect(page).toContain(`outline-offset: ${offset}`);
+  });
+});
+
+const manyBoards = (count: number) => {
+  const ids = Array.from({ length: count }, (_, at) => `m${at}`);
+  const objects = Object.assign({}, ...ids.map((id) => button(id, '#1d4ed8')));
+
+  return { name: 'Big', data: { pages: [PAGE], pagesIndex: { [PAGE]: { id: PAGE, name: 'Main', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ids.map((id) => `${id}-board`) }, ...objects } } }, components: Object.fromEntries(ids.map((id) => [id, component(id, { name: id })])) } };
+};
+
+describe('a Penpot file with a thousand components', () => {
+  it('reads the first ones and says how many were left for later', () => {
+    const design = penpotDesignFile(manyBoards(1009));
+
+    expect(design.components).toHaveLength(MAX_COMPONENTS);
+    expect(design.warnings).toContain(`Large file: the first ${MAX_COMPONENTS} of 1009 components are read. Import again from a smaller file for the rest.`);
   });
 });
