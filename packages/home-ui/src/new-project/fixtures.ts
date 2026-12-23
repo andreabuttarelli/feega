@@ -1,4 +1,5 @@
-import { LookKind, LookLayout, TextCase, type Item, type Look, type Palette } from './model';
+import { BAKERY_DASH } from './shapes';
+import { LookKind, LookLayout, SampleShape, TextCase, type Item, type Look, type Palette } from './model';
 
 export enum Brief {
   Site = 'site',
@@ -50,7 +51,7 @@ const pal = (palette: Omit<Palette, 'spot'> & { spot?: string }): Palette => ({ 
 
 type Draft = Pick<Look, 'id' | 'name' | 'mood' | 'palette' | 'display' | 'body' | 'displayWeight' | 'displayTracking' | 'radius' | 'headline' | 'button' | 'layout'> & { kind?: LookKind; brand: string; displayCase?: TextCase; brief: Brief };
 
-const made = ({ brief, kind = LookKind.Free, displayCase = TextCase.Normal, ...draft }: Draft): Look => ({ kind, displayCase, ...CONTENT[brief], ...draft });
+const made = ({ brief, kind = LookKind.Free, displayCase = TextCase.Normal, ...draft }: Draft): Look => ({ kind, displayCase, ...CONTENT[brief], ...draft, ...(brief === Brief.Dashboard ? { shape: SampleShape.Dashboard, dash: BAKERY_DASH } : { shape: SampleShape.Page, dash: null }) });
 
 const SITE = Brief.Site;
 
