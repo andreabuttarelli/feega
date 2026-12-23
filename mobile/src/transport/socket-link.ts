@@ -1,3 +1,4 @@
+import { Refusal, SEALED_OVERHEAD_BYTES, SEALED_PREFIX } from '../seal/seal';
 import { sealedSocket, type SealableSocket } from '../seal/sealed-socket';
 import type { HostLink } from './host';
 import { OwnerRefused, claimOwner } from './owner-claim';
@@ -13,13 +14,10 @@ const MISSED_BEATS = 3;
 export const SILENT_DROP_MS = HEARTBEAT_MS * MISSED_BEATS;
 export const CHECK_MS = 3000;
 const UNREACHABLE = 'Could not reach the computer.';
-const HOST_CHANGED = 'host-changed';
 const RELAY_MESSAGE_BYTES = 1024 * 1024;
-const SEALED_OVERHEAD_BYTES = 48;
-const SEALED_PREFIX_CHARS = 3;
 const BASE64_RATIO = 3 / 4;
-export const SEALED_PLAIN_LIMIT = Math.floor((RELAY_MESSAGE_BYTES - SEALED_PREFIX_CHARS) * BASE64_RATIO) - SEALED_OVERHEAD_BYTES;
-const STOPS_THE_SEARCH = new Set(['unknown-device', 'removed', 'bad-proof', 'bad-token', 'bad-key']);
+export const SEALED_PLAIN_LIMIT = Math.floor((RELAY_MESSAGE_BYTES - SEALED_PREFIX.length) * BASE64_RATIO) - SEALED_OVERHEAD_BYTES;
+const STOPS_THE_SEARCH = new Set(['unknown-device', 'removed', 'bad-proof', 'bad-token', 'bad-key', Refusal.HostTooOld]);
 
 export async function openSocket(target: SocketTarget): Promise<HostLink> {
   let failure: Error = new Error(UNREACHABLE);
@@ -88,7 +86,8 @@ function openOne(target: SocketTarget, url: string): Promise<HostLink & { acks?:
 
       shut = true;
       stop();
-      opened ? closers.forEach((handle) => handle()) : reject(sealed?.refused?.() ? new PairingLost(HOST_CHANGED) : new Error(UNREACHABLE));
+      const refusal = sealed?.refusal?.();
+      opened ? closers.forEach((handle) => handle()) : reject(refusal ? new PairingLost(refusal) : new Error(UNREACHABLE));
     };
 
     const drop = () => {

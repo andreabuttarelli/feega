@@ -28,7 +28,7 @@ What each row means in practice:
 
 - Auth: Supabase holds the account. Apple, Google and GitHub give name and email. The session token is in the keychain (`expo-secure-store`).
 - Purchases: bought in the app through Apple, validated by RevenueCat, which receives the receipt, the team ID, locale and currency. RevenueCat's own guide says purchase history and user ID must be declared for App functionality and Analytics.
-- Messages and pictures, own computer: sealed with X25519 and XChaCha20-Poly1305 on the phone. The relay carries ciphertext. We do not read or store it. Pictures are shrunk to 1600 px, re-encoded and stripped of location (`docs/mobile/PRIVACY.md`). Not collected by us. The agent on the computer may send them to its own model provider, which is the computer's agent, not the app.
+- Messages and pictures, own computer: sealed on the phone by Apple's CryptoKit (X25519, ChaCha20-Poly1305). The relay carries ciphertext. We do not read or store it. Pictures are shrunk to 1600 px, re-encoded and stripped of location (`docs/mobile/PRIVACY.md`). Not collected by us. The agent on the computer may send them to its own model provider, which is the computer's agent, not the app.
 - Messages, code and pictures, Feega Cloud: the project, the agent and the chat run on our servers. We hold them, and the agent sends them to an AI provider to answer. Collected, linked, App functionality. Declared in the manifest by PR #4446. The in-app consent sheet (`src/ui/AiConsentSheet.tsx`) names the provider before the first message.
 - Support: Report a problem and Help open a mail draft (`src/state/report-problem.ts`). Nothing is sent unless the person writes it.
 
@@ -67,22 +67,33 @@ Likely outcome: 16+ or higher because of unrestricted web access and AI chat. Do
 | Other user content, Photos or videos | Were missing. Added in PR #4446 |
 | Required-reason APIs: UserDefaults CA92.1, FileTimestamp C617.1, SystemBootTime 35F9.1, DiskSpace E174.1 | Present. Reasons are the usual ones for Expo and React Native. Not checked against the compiled binary |
 | `NSPrivacyTracking` and tracking domains | Not set, so tracking is false |
-| `ITSAppUsesNonExemptEncryption` | Not set. App Store Connect asks; the owner answers: standard algorithms besides Apple's |
+| `ITSAppUsesNonExemptEncryption` | Not set. App Store Connect asks; the owner answers: only encryption within Apple's operating system (see below) |
 
 ## Encryption and the export answer (for the owner)
 
-The app encrypts the chat between the phone and the computer or Cloud machine itself, on top of TLS. It does so with `@noble/curves`, `@noble/ciphers` and `@noble/hashes`, in `src/seal/seal.ts`. All are open source JavaScript implementations of standard, published algorithms. Nothing is proprietary or invented.
+Answer: the app uses only encryption within Apple's operating system. It ships no cryptographic code of its own.
 
-| Algorithm | Standard | Used for |
+What the phone does, and who does it:
+
+| Job | Algorithm | Done by |
 |---|---|---|
-| X25519 | RFC 7748 | Key agreement between phone and computer: each side makes a one-time key pair and derives a shared secret |
-| Ed25519 | RFC 8032 | Signatures: the computer proves who it is during pairing |
-| HKDF with SHA-256 | RFC 5869, FIPS 180-4 | Turns the shared secret into two session keys, one per direction |
-| XChaCha20-Poly1305 | IETF draft for XChaCha20, RFC 8439 for ChaCha20-Poly1305 | Encrypts and authenticates every message and picture. A counter and random nonce per message |
+| Key agreement with the computer | X25519 (RFC 7748) | CryptoKit, `Curve25519.KeyAgreement` |
+| Proof of the computer's identity, and the phone's own signature | Ed25519 (RFC 8032) | CryptoKit, `Curve25519.Signing` |
+| Session keys, one per direction | HKDF with SHA-256 (RFC 5869) | CryptoKit, `HKDF` and `SHA256` |
+| Every message and picture | ChaCha20-Poly1305 (RFC 8439), protocol 2 | CryptoKit, `ChaChaPoly` |
+| Random bytes | System random | `SecRandomCopyBytes` |
+| Connections to Feega, Supabase and RevenueCat | TLS | The operating system's networking |
 
-Why it decides the export answer: the encryption protects the content of the person's own chat, and it is not an operating system feature. On the App Store Connect export question, an app that uses encryption beyond what Apple's OS provides must answer Yes to "uses encryption", and then either qualifies for an exemption or files an annual self classification report with the US BIS. Messaging apps are the usual case for the standard (non proprietary, publicly specified) route, and the Italian operator is also subject to EU rules. This is a reading of the rules, not legal advice. The owner chooses between:
+All of it sits in `modules/feega-seal` (Swift, over CryptoKit) behind the port in `src/seal/crypto-port.ts`. The iOS bundle has no JavaScript crypto: `@noble/*` is a dev dependency, loaded only by the web preview and the tests (`src/seal/seal-crypto.ts`). `src/seal/seal-crypto.test.ts` fails if any other file imports it. The exported iOS main bundle was searched for it on 2026-12-23 and holds none.
 
-1. Keep `ITSAppUsesNonExemptEncryption` false. Only correct if Apple and counsel treat this as exempt. Risk: a wrong answer is a compliance problem.
-2. Set it to true, answer that the algorithms are standard, and complete the export documentation Apple asks for (France may ask for a declaration too). This is the cautious choice.
+Apple's wording, from App Store Connect Help, "Overview of export compliance": examples of apps requiring an export compliance determination include apps that use "Standard encryption algorithms", "Crypto functionality within Apple's operating system" and "Proprietary or non-standard encryption algorithms". The Apple Security documentation, "Complying with Encryption Export Regulations": "Typically, the use of encryption that's built into the operating system ... is exempt from export documentation upload requirements, whereas the use of proprietary encryption is not." The same page: set `ITSAppUsesNonExemptEncryption` to false if the app, "including any third-party libraries it links against", uses no encryption or only exempt forms. On France, Apple's overview: "The import and export of encryption apps distributed in France are also controlled by the French Government."
 
-I lean to 2. The decision is not mine, and nothing was changed in `app.json`.
+Before this change the app also used `@noble/curves`, `@noble/ciphers` and `@noble/hashes` and XChaCha20-Poly1305: standard algorithms in addition to the operating system's, which is what led to the French declaration. Protocol 2 removes the reason: ChaCha20-Poly1305 is what CryptoKit provides, and XChaCha20 is not.
+
+On the questionnaire, answer that the app uses only encryption within Apple's operating system. The questions in App Store Connect sit behind the sign in and were not read here: read each one when the build is submitted. This is a reading of the rules, not legal advice, and the owner answers.
+
+Doubts:
+
+1. `ITSAppUsesNonExemptEncryption` is still not set in `app.json`. With only operating system encryption, false is the honest value and ends the questions on every upload. The owner decides when to add it.
+2. Third-party libraries. The JavaScript bundle was searched for crypto libraries (see the PR). Native pods (RevenueCat, Expo, React Native, Hermes) were not audited beyond their dependency list: none lists OpenSSL, BoringSSL or libsodium.
+3. The Cloud machine and the computer still seal with the host's implementation (`packages/share-protocol`, `@noble`, Node). That is not in the app.

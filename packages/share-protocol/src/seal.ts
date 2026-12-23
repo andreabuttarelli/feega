@@ -4,10 +4,14 @@ import { x25519 } from '@noble/curves/ed25519.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { b64url, fromB64url, signText, verifyText, type HostKeyPair } from './host-proof';
+import { acceptV2, SEALED_PREFIX_V2 } from './seal-v2';
+import { Side } from './seal-side';
 
-export enum Side {
-  Client = 0,
-  Host = 1
+export { Side };
+
+export enum Version {
+  One = 1,
+  Two = 2
 }
 
 export const SEALED_PREFIX = 's1.';
@@ -20,9 +24,11 @@ const COUNTER_SPAN = 2n ** 64n;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-export type Hello = { eph: string };
-export type Welcome = { eph: string; sig: string };
-export type ClientStart = { hello: Hello; secret: Uint8Array };
+export type Hello = { eph: string; v?: number };
+export type Welcome = { eph: string; sig: string; v?: number };
+export type ClientStart = { hello: { eph: string }; secret: Uint8Array };
+export type SealedChannel = { sealText: (text: string) => string | null; openText: (wire: string) => string | null };
+export type Accepted = { welcome: Welcome; channel: SealedChannel };
 
 const transcriptOf = (hostId: string, clientEph: string, hostEph: string) => `${PROTOCOL}\n${hostId}\n${clientEph}\n${hostEph}`;
 
@@ -85,7 +91,7 @@ export class Channel {
   }
 
   openText(wire: string): string | null {
-    const bytes = isSealed(wire) ? fromB64url(wire.slice(SEALED_PREFIX.length)) : null;
+    const bytes = wire.startsWith(SEALED_PREFIX) ? fromB64url(wire.slice(SEALED_PREFIX.length)) : null;
     const plain = bytes && this.open(bytes);
     if (!plain) {
       return null;
@@ -99,7 +105,7 @@ export class Channel {
   }
 }
 
-export const isSealed = (text: string): boolean => text.startsWith(SEALED_PREFIX);
+export const isSealed = (text: string): boolean => text.startsWith(SEALED_PREFIX) || text.startsWith(SEALED_PREFIX_V2);
 
 function channelOf(own: Side, shared: Uint8Array, transcript: string): Channel {
   const keys = hkdf(sha256, shared, sha256(encoder.encode(transcript)), encoder.encode(PROTOCOL), KEY_BYTES * 2);
@@ -115,7 +121,7 @@ export function clientStart(): ClientStart {
   return { hello: { eph: b64url(publicKey) }, secret: secretKey };
 }
 
-export async function hostAccept(identity: HostKeyPair, hostId: string, hello: Hello): Promise<{ welcome: Welcome; channel: Channel } | null> {
+async function acceptV1(identity: HostKeyPair, hostId: string, hello: Hello): Promise<{ welcome: Welcome; channel: Channel } | null> {
   const peer = keyOf(hello.eph);
   if (!peer) {
     return null;
@@ -132,6 +138,18 @@ export async function hostAccept(identity: HostKeyPair, hostId: string, hello: H
   } catch {
     return null;
   }
+}
+
+type Accept = (identity: HostKeyPair, hostId: string, hello: Hello) => Promise<Accepted | null>;
+
+const ACCEPT = new Map<unknown, Accept>([
+  [undefined, acceptV1],
+  [Version.One, acceptV1],
+  [Version.Two, acceptV2]
+]);
+
+export async function hostAccept(identity: HostKeyPair, hostId: string, hello: Hello): Promise<Accepted | null> {
+  return (await ACCEPT.get(hello.v)?.(identity, hostId, hello)) ?? null;
 }
 
 export async function clientFinish(hostPublicKey: string, hostId: string, start: ClientStart, welcome: Welcome): Promise<Channel | null> {

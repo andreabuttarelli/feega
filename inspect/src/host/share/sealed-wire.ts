@@ -1,5 +1,5 @@
 import type { HostKeyPair } from '../../../../packages/share-protocol/src/host-proof';
-import { hostAccept, type Channel } from '../../../../packages/share-protocol/src/seal';
+import { hostAccept, type SealedChannel } from '../../../../packages/share-protocol/src/seal';
 
 const HELLO_KIND = 'e2ee';
 const HELD_LIMIT = 200;
@@ -20,18 +20,23 @@ export const openWire: Wire = {
   toVisitor: (text, send) => send(text)
 };
 
-function helloOf(text: string): { eph: string } | null {
+function helloOf(text: string): { eph: string; v?: number } | null {
   try {
-    const message = JSON.parse(text) as { kind?: unknown; eph?: unknown };
+    const message = JSON.parse(text) as { kind?: unknown; eph?: unknown; v?: unknown };
 
-    return message.kind === HELLO_KIND && typeof message.eph === 'string' ? { eph: message.eph } : null;
+    return message.kind === HELLO_KIND && typeof message.eph === 'string' ? { eph: message.eph, ...(message.v !== undefined && { v: message.v as number }) } : null;
   } catch {
     return null;
   }
 }
 
+function sendSealed(channel: SealedChannel, text: string, send: Say): void {
+  const wire = channel.sealText(text);
+  wire !== null && send(wire);
+}
+
 export function sealedWire({ identity, hostId, allowPlain }: SealOptions): Wire {
-  let channel: Channel | null = null;
+  let channel: SealedChannel | null = null;
   let plain = false;
   const held: string[] = [];
 
@@ -66,7 +71,7 @@ export function sealedWire({ identity, hostId, allowPlain }: SealOptions): Wire 
 
       channel = accepted.channel;
       send(JSON.stringify({ kind: HELLO_KIND, ...accepted.welcome }));
-      held.splice(0).forEach((line) => send(accepted.channel.sealText(line)));
+      held.splice(0).forEach((line) => sendSealed(accepted.channel, line, send));
     },
     toVisitor: (text, send) => {
       if (plain) {
@@ -75,7 +80,7 @@ export function sealedWire({ identity, hostId, allowPlain }: SealOptions): Wire 
         return;
       }
       if (channel) {
-        send(channel.sealText(text));
+        sendSealed(channel, text, send);
 
         return;
       }
