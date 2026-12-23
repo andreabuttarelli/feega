@@ -358,6 +358,18 @@ describe('the reaper', () => {
       expect((await world.store.byProject(PROJECT))!.capStopAtMs).toBe(world.clock.nowMs + CAP_GRACE_MS);
     });
 
+    it('is stopped at once, as before, when the warning cannot be written', async () => {
+      const { world, name } = await overCap();
+      world.store.patch = async () => {
+        throw new Error('column cap_stop_at does not exist');
+      };
+
+      const tally = await reap(world.deps);
+
+      expect(tally.capped).toBe(1);
+      expect(world.provider.boxes.get(name)!.state).toBe(RunState.Stopped);
+    });
+
     it('has its machine stopped once the warning is over, and the row says why', async () => {
       const { world, name } = await overCap();
       await reap(world.deps);

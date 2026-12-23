@@ -121,7 +121,18 @@ async function keepAlive(deps: Deps, row: SandboxRow): Promise<void> {
 async function settle(deps: Deps, tally: Tally, verdict: Acting, row: SandboxRow | null, name: string): Promise<void> {
   const { tally: key, action, reason } = OUTCOME[verdict];
 
-  const done = await ACT[verdict](deps, row as SandboxRow, name);
+  let done: unknown;
+  try {
+    done = await ACT[verdict](deps, row as SandboxRow, name);
+  } catch (error) {
+    if (verdict !== Verdict.CapWarn) {
+      throw error;
+    }
+
+    console.error(JSON.stringify({ event: 'sandbox_cap_warning_failed', providerName: name, message: error instanceof Error ? error.message : String(error) }));
+
+    return settle(deps, tally, Verdict.Cap, row, name);
+  }
   if (done === StopResult.Unsaved) {
     console.warn(JSON.stringify({ event: 'sandbox_held_unsaved', providerName: name, verdict }));
     tally.held++;
