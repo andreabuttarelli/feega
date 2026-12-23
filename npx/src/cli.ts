@@ -71,6 +71,12 @@ import { relayHostUrl } from '../../packages/share-protocol/src/operator';
 import { hostFiles } from './host/files';
 import { keepLinked, LinkEnd } from './host/link';
 import { relayConnector } from './host/relay-link';
+import { PhoneGate } from '../../inspect/src/host/share/phone-gate';
+import { fileStorage, openBook, phoneBookPath } from '../../inspect/src/host/phone/device-book';
+import { Pairing } from '../../inspect/src/host/phone/pairing';
+import { Challenges } from '../../inspect/src/host/phone/proof';
+import { PHONE_QR_SWITCH, phoneQrOn } from '../../packages/share-protocol/src/phone-link';
+import { terminalCode } from './host/terminal-code';
 import { presenceTo } from './host/presence';
 import { attachLimitsOf } from '../../inspect/src/host/share/attach-limits';
 import { routineFeedApi, runRoutineFeed } from './host/routine-feed';
@@ -289,8 +295,12 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
     bearer: () => callerTokenOf(process.env, store),
     signIn: () => runSignIn({ say, openBrowser: openUrl, store, signal: abort.signal, mode: SignInMode.Device, appUrl: web }),
     say,
+    phoneQr: phoneQrOn(process.env[PHONE_QR_SWITCH]),
+    phones: async (hostId) => new PhoneGate({ hostId, book: await openBook(fileStorage(phoneBookPath())), pairing: new Pairing(), challenges: new Challenges() }),
+    showCode: (link) => say(terminalCode(link)),
+    sleep: pause,
     service: { install: (job) => installService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job), uninstall: (job) => uninstallService({ os: process.platform as Os, home: homedir(), uid: process.getuid?.() ?? 0, exec: execJob }, job) },
-    link: async ({ config, privateKey, publicKey }) => {
+    link: async ({ config, privateKey, publicKey, phones }) => {
       const root = await rootOf(config.roots[0] ?? process.cwd());
       if (!root) {
         say(`feega host: no web app found in ${config.roots[0] ?? process.cwd()}. Pass --root <dir>.`);
@@ -316,7 +326,7 @@ async function hostMain(args: Extract<Args, { run: Run.Host }>): Promise<number>
         say,
         now: Date.now,
         sleep: pause,
-        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
+        connect: relayConnector({ relay: config.relay, web: config.web, editorUrl: editor.editorUrl, appUrl: editor.appUrl, root, seal: { identity: { publicKey, privateKey }, hostId: config.id, ...(config.allowUnsealed && { allowPlain: true as const }) }, owner: async (ask) => apiOf(config.relay, config.web).owner(config.id, await proofHeader(privateKey, config.id, HostAction.Owner, Date.now()), ask), phones, attach: { limits: attachLimitsOf(process.env) }, presence: presenceTo(editor.post) })
       });
       feeding.abort();
       await editor.close();

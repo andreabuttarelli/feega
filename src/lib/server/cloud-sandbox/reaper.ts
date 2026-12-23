@@ -7,7 +7,7 @@ import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderSandbox, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
 import { refreshCredentials } from './credential-delivery';
-import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, namesOf, noteReconcile, stopSandbox, type Deps } from './service';
+import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, nameOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
 export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number };
@@ -195,7 +195,7 @@ async function carriesProjectName(deps: Deps, box: ProviderSandbox | undefined, 
   }
 
   try {
-    return (await deps.store.projectIdsOf(orgId)).some((projectId) => namesOf(orgId, projectId).includes(name));
+    return (await deps.store.projectIdsOf(orgId)).some((projectId) => nameOf(orgId, projectId) === name);
   } catch {
     return true;
   }
