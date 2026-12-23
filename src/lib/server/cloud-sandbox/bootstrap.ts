@@ -33,6 +33,8 @@ export const MARKS_FILE = '/vercel/.feega-marks';
 const USUAL_FILE = '/vercel/.feega-usual';
 const USUAL_KEPT = 5;
 const MARKS_ENV = 'FEEGA_MARKS_FILE';
+const REJOIN_ENV = 'FEEGA_REJOIN_KEY_FILE';
+export const REJOIN_FILE = '/vercel/.feega-rejoin';
 const MARK_FN = `mark() { echo "$1 $(( $(date +%s%N) / 1000000 ))" >> ${MARKS_FILE}; }`;
 
 export enum OpenKind {
@@ -177,6 +179,7 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
     `export ${NO_UPDATE_ENV}=1`,
     `export ${BROWSERS_ENV}=${BROWSERS_DIR}`,
     `export ${MARKS_ENV}=${MARKS_FILE}`,
+    `export ${REJOIN_ENV}=${REJOIN_FILE}`,
     ...appExport(appDir, hint),
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
     `echo $! > ${HOST_PID}`

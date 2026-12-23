@@ -1,4 +1,4 @@
-import { request } from 'node:http';
+import { request, type IncomingMessage, type ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { SOCKET_PATH } from '../messages';
@@ -257,5 +257,32 @@ describe("the editor page the server serves", () => {
     const page = await (await fetch(server.url)).text();
 
     expect(page).toContain("<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,");
+  });
+});
+
+describe('a route the host keeps for itself', () => {
+  it('answers it before the editor pages, and leaves every other request to them', async () => {
+    const mine = async (asked: IncomingMessage, answered: ServerResponse) => {
+      if (asked.url !== '/__mine') {
+        return false;
+      }
+      answered.writeHead(200).end('mine');
+
+      return true;
+    };
+    server = await editorServer('.', 0, SocketOrigin.Own, null, undefined, undefined, Place.Computer, mine);
+    const base = server.url;
+
+    const get = (path: string) =>
+      new Promise<{ status: number; text: string }>((resolve) => {
+        request(`${base}${path.slice(1)}`, (response) => {
+          let text = '';
+          response.on('data', (chunk) => (text += chunk));
+          response.on('end', () => resolve({ status: response.statusCode ?? 0, text }));
+        }).end();
+      });
+
+    expect(await get('/__mine')).toEqual({ status: 200, text: 'mine' });
+    expect((await get('/nothing')).status).toBe(404);
   });
 });

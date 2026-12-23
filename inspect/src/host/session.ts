@@ -3355,19 +3355,26 @@ export function inspectSession(platform: Platform, project: string, startApp: st
 
   const resumed = destination?.resume().catch(() => undefined) ?? Promise.resolve();
 
+  const shareWithRetries = async (projectName: string, { attempts = SHARE_ATTEMPTS, delayMs = SHARE_RETRY_MS } = {}) => {
+    for (let attempt = 1; ; attempt++) {
+      await sharing.start(projectName);
+      const outcome = sharing.outcome();
+      if (outcome.live || attempt >= attempts) {
+        return outcome;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  };
+
   return {
     root: () => root,
     start: () => startServer(),
-    share: async (projectName: string, { attempts = SHARE_ATTEMPTS, delayMs = SHARE_RETRY_MS } = {}) => {
-      for (let attempt = 1; ; attempt++) {
-        await sharing.start(projectName);
-        const outcome = sharing.outcome();
-        if (outcome.live || attempt >= attempts) {
-          return outcome;
-        }
+    share: shareWithRetries,
+    reshare: async (projectName: string) => {
+      await sharing.stop();
 
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
+      return shareWithRetries(projectName, { attempts: 1 });
     },
     attachUrl,
     addPlugin: installPlugin,

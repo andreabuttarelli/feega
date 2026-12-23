@@ -637,6 +637,7 @@ describe('the record a machine keeps of how long it took to open', () => {
 
   it('has the host write its marks to the file the probe reads', () => {
     expect(hostScript()).toContain('FEEGA_MARKS_FILE=/vercel/.feega-marks');
+    expect(hostScript()).toContain('FEEGA_REJOIN_KEY_FILE=/vercel/.feega-rejoin');
   });
 });
 
