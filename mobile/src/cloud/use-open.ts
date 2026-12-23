@@ -36,7 +36,7 @@ export function useOpenCloud() {
       if (outcome.result === Result.Ready) {
         setLine(null);
         setProject(project.name);
-        router.push({ pathname: '/editor', params: { host: outcome.host.id } });
+        router.push({ pathname: '/editor', params: { host: outcome.host.id, name: project.name } });
 
         return;
       }

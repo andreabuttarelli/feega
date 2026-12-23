@@ -7064,7 +7064,7 @@ import { canvasSurface } from './canvas-surface';
   .carry-note {
     position: fixed;
     right: calc(14px + env(safe-area-inset-right));
-    bottom: calc(104px + env(safe-area-inset-bottom));
+    bottom: 104px;
     left: calc(14px + env(safe-area-inset-left));
     z-index: 29;
     padding: 6px 8px 6px 16px;

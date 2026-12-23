@@ -99,7 +99,7 @@
   .layer.phone :global(.window) {
     top: calc(52px + env(safe-area-inset-top)) !important;
     right: 0 !important;
-    bottom: calc(104px + env(safe-area-inset-bottom)) !important;
+    bottom: 104px !important;
     left: 0 !important;
     width: auto !important;
     height: auto !important;
