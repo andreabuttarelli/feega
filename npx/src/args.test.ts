@@ -137,6 +137,12 @@ describe('npx feega check', () => {
   });
 });
 
+describe('npx feega import', () => {
+  it('says the import is gone and where the tokens import is', () => {
+    expect(argsOf(['import', 'https://a.figma.site'], '/w')).toEqual({ run: Run.Error, reason: 'the Figma Sites import is gone. To bring Figma colours, text styles and shadows, use Import from Figma in the Tokens tab.' });
+  });
+});
+
 describe('npx feega score', () => {
   it('takes an address with or without a scheme', () => {
     expect(argsOf(['score', 'https://www.1752.vc'], resolve('/w'))).toEqual({ run: Run.Score, url: 'https://www.1752.vc/', output: Output.Table, out: resolve('/w', 'feega-score') });

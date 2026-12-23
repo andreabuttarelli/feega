@@ -262,6 +262,8 @@ const REVIEW_COMMAND = 'review-link';
 const PR_COMMENT_COMMAND = 'pr-comment';
 const CHECK_COMMAND = 'check';
 const SCORE_COMMAND = 'score';
+const IMPORT_COMMAND = 'import';
+const IMPORT_GONE = 'the Figma Sites import is gone. To bring Figma colours, text styles and shadows, use Import from Figma in the Tokens tab.';
 const WAKE_COMMAND = 'wake';
 const HOST_COMMAND = 'host';
 const SEAL_FLAG = '--allow-unsealed';
@@ -551,6 +553,10 @@ export function argsOf(argv: string[], cwd: string): Args {
 
   if (rest[0] === SCORE_COMMAND) {
     return scoreRun(rest.slice(1), cwd);
+  }
+
+  if (rest[0] === IMPORT_COMMAND) {
+    return { run: Run.Error, reason: IMPORT_GONE };
   }
 
   if (rest[0] === PLUGIN_COMMAND) {
