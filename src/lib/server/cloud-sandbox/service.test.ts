@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { carryRefOf } from '../../../../packages/carry-on/src/ref';
 import { gzipSync } from 'node:zlib';
 import { carryCopyPath } from '../../../../packages/carry-on/src/copy-path';
@@ -742,6 +742,68 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Running, warnInMs: 20_000 });
   });
 
+  describe('the steps of an opening', () => {
+    const shown = (opening: { steps: { id: string; state: string }[] } | null) => opening?.steps.map((step) => `${step.id}:${step.state}`);
+
+    it('says the files are being got while the bootstrap runs, with the usual time of past first opens', async () => {
+      const { deps, provider } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'installing');
+      provider.answer('echo host=1', { exitCode: 0, stdout: 'host=0\ninstall=none\nsite=0\nusual {"files":6000,"starting":3000}\n', stderr: '' });
+
+      const status = await statusOf(deps, { projectId: PROJECT });
+
+      expect(shown(status.opening)).toEqual(['waking:done', 'files:active', 'starting:todo', 'ready:todo']);
+      expect(status.opening?.steps[1]).toMatchObject({ usualMs: 6000, startedAtMs: NOW });
+    });
+
+    it('keeps saying the site is starting once the editor is live and the site is not up', async () => {
+      const { deps, provider } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'ready');
+      provider.setApp(nameOf(ORG, PROJECT), 'starting');
+      provider.answer('echo host=1', { exitCode: 0, stdout: 'host=1\ninstall=done\nsite=0\nmark install 5\nmark installed 9\n', stderr: '' });
+
+      const status = await statusOf(deps, { projectId: PROJECT });
+
+      expect(status).toMatchObject({ state: SandboxState.Running, app: { state: 'starting' } });
+      expect(shown(status.opening)).toEqual(['waking:done', 'files:done', 'installing:done', 'starting:active', 'ready:todo']);
+    });
+
+    it('logs one timing line when the machine goes live, with the marks the machine kept', async () => {
+      const { deps, provider } = setup();
+      const lines: string[] = [];
+      const log = vi.spyOn(console, 'info').mockImplementation((line: string) => void lines.push(line));
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'ready');
+      provider.answer('echo host=1', { exitCode: 0, stdout: 'host=1\ninstall=none\nsite=0\nmark begin 100\nmark first 100\nmark host 2100\n', stderr: '' });
+
+      await statusOf(deps, { projectId: PROJECT });
+      await statusOf(deps, { projectId: PROJECT });
+      log.mockRestore();
+
+      const timings = lines.map((line) => JSON.parse(line)).filter((line) => line.event === 'cloud_open_timing');
+      expect(timings).toEqual([{ event: 'cloud_open_timing', projectId: PROJECT, kind: 'first', toShareMs: 0, machineMs: { toHost: 2000 } }]);
+    });
+
+    it('has no steps once the site is up', async () => {
+      const { deps, provider } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'ready');
+      provider.setApp(nameOf(ORG, PROJECT), 'up');
+
+      expect((await statusOf(deps, { projectId: PROJECT })).opening).toBeNull();
+    });
+
+    it('has no steps for a machine that failed', async () => {
+      const { deps, provider } = setup();
+      await openSandbox(deps, input());
+      provider.setStage(nameOf(ORG, PROJECT), 'failed');
+
+      expect((await statusOf(deps, { projectId: PROJECT })).opening).toBeNull();
+    });
+  });
+
   it('stays installing while the stage is not ready', async () => {
     const { deps, provider } = setup();
     await openSandbox(deps, input());
@@ -888,7 +950,7 @@ describe('the status', () => {
   it('is unknown for a project that never opened one', async () => {
     const { deps } = setup();
 
-    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null });
+    expect(await statusOf(deps, { projectId: PROJECT })).toEqual({ state: null, sid: null, deadlineMs: null, warnInMs: null, failedStage: null, failedReason: null, app: null, readiness: null, creditsOutUntilMs: null, saved: null, opening: null });
   });
 });
 
