@@ -73,6 +73,29 @@ describe('a subtree of vectors is one drawing', () => {
   });
 });
 
+describe('a line has no thickness of its own', () => {
+  it('keeps zero as a hairline, so turning it about its centre does not shift it', () => {
+    const line = shape('2:2', 'VECTOR', 'M0 -1L80 -1L80 1L0 1Z', { size: { x: 80, y: 0 }, absoluteBoundingBox: { x: 10, y: 10, width: 80, height: 0 } });
+    const page = pageOf(line);
+
+    expect(page).toContain('height="0.1"');
+    expect(page).not.toContain('height="24"');
+  });
+});
+
+describe('a translucent paint', () => {
+  it('keeps its colour and becomes an opacity, for fills and strokes alike', () => {
+    const ring = shape('2:2', 'ELLIPSE', 'M5 0A5 5 0 1 1 0 5Z', { fills: [solid('#ffffff', 0.9)], strokes: [solid(RED, 0.5)], strokeGeometry: [{ path: 'M5 -1A6 6 0 1 1 -1 5Z' }] });
+    const page = pageOf(ring);
+
+    expect(page).toContain('fill="#ffffff"');
+    expect(page).toContain('opacity="0.9"');
+    expect(page).toContain(`fill="${RED}"`);
+    expect(page).toContain('opacity="0.5"');
+    expect(page).not.toContain('currentColor');
+  });
+});
+
 describe('a shape with a fill and a stroke', () => {
   it('draws both', () => {
     const ring = shape('2:2', 'ELLIPSE', 'M5 0A5 5 0 1 1 0 5Z', { strokes: [solid(RED)], strokeGeometry: [{ path: 'M5 -1A6 6 0 1 1 -1 5Z' }] });

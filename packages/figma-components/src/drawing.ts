@@ -49,15 +49,31 @@ const geometryOf = (geometry: Geometry) =>
     return d ? [{ d, evenOdd: windingRule === 'EVENODD' }] : [];
   });
 
-const paintOf = (node: FigmaNode) => hexColour(vectorFill(node) ?? '') ?? CURRENT_COLOUR;
+const TRANSLUCENT = /^rgba\((\d{1,3}), (\d{1,3}), (\d{1,3}), ([\d.]+)\)$/;
+const HEX_DIGITS = 16;
+const HEX_WIDTH = 2;
+
+const hexOf = (channel: string) => Number(channel).toString(HEX_DIGITS).padStart(HEX_WIDTH, '0');
+
+function paintOf(node: FigmaNode): { fill: string; alpha: number } {
+  const css = vectorFill(node) ?? '';
+  const translucent = TRANSLUCENT.exec(css);
+  const fill = translucent ? hexColour(`#${hexOf(translucent[1]!)}${hexOf(translucent[2]!)}${hexOf(translucent[3]!)}`) : hexColour(css);
+
+  return { fill: fill ?? CURRENT_COLOUR, alpha: translucent ? Number(translucent[4]) : OPAQUE };
+}
 
 const hasPaint = (paints: FigmaNode['fills']) => (paints ?? []).some((paint) => paint.visible !== false);
 
 function leafShapes(node: FigmaNode, matrix: Matrix, opacity: number): VectorPath[] {
   const transform = transformOf(matrix);
-  const common = { ...(transform && { transform }), ...(opacity < OPAQUE && { opacity }) };
-  const filled = node.fills === undefined || hasPaint(node.fills) ? geometryOf(node.fillGeometry).map((shape) => ({ ...shape, fill: paintOf(node), ...common })) : [];
-  const stroked = hasPaint(node.strokes) ? geometryOf(node.strokeGeometry).map((shape) => ({ ...shape, fill: paintOf({ ...node, fills: node.strokes }), ...common })) : [];
+  const styled = (paint: { fill: string; alpha: number }) => {
+    const shown = rounded(opacity * paint.alpha);
+
+    return { fill: paint.fill, ...(transform && { transform }), ...(shown < OPAQUE && { opacity: shown }) };
+  };
+  const filled = node.fills === undefined || hasPaint(node.fills) ? geometryOf(node.fillGeometry).map((shape) => ({ ...shape, ...styled(paintOf(node)) })) : [];
+  const stroked = hasPaint(node.strokes) ? geometryOf(node.strokeGeometry).map((shape) => ({ ...shape, ...styled(paintOf({ ...node, fills: node.strokes })) })) : [];
 
   return [...filled, ...stroked];
 }

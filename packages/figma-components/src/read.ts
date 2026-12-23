@@ -16,6 +16,7 @@ const COMPONENT_SET = 'COMPONENT_SET';
 const INSTANCE = 'INSTANCE';
 const VECTOR_TYPES = new Set(['VECTOR', 'BOOLEAN_OPERATION', 'STAR', 'LINE', 'REGULAR_POLYGON', 'ELLIPSE']);
 const DEFAULT_ICON_SIZE = 24;
+const HAIRLINE = 0.1;
 const CURRENT_COLOUR = 'currentColor';
 
 type Context = {
@@ -169,7 +170,7 @@ function vectorOf(node: FigmaNode, placed: BoxNode['decls'], shownBy: string | u
     return null;
   }
   const box = ownSize(node);
-  const size = (value: number | undefined) => (value && Number.isFinite(value) ? Math.round(value * 100) / 100 : DEFAULT_ICON_SIZE);
+  const size = (value: number | undefined) => (value === undefined || !Number.isFinite(value) ? DEFAULT_ICON_SIZE : Math.max(Math.round(value * 100) / 100, HAIRLINE));
 
   return { kind: NodeKind.Vector, name: node.name, shownBy, decls: placed, width: size(box?.width), height: size(box?.height), fill: paths[0]?.fill ?? CURRENT_COLOUR, paths };
 }
