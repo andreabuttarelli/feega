@@ -2,7 +2,7 @@ export type TokenUsage = { input: number; output: number; cacheRead: number; cac
 
 type Rates = { input: number; write5m: number; write1h: number; read: number; output: number };
 
-export type ModelPrice = Rates & { models: string[]; longPrompt?: Rates };
+export type ModelPrice = Rates & { models: string[]; gateway: string; longPrompt?: Rates };
 
 export const MARKUP_PERCENT = 15;
 
@@ -17,9 +17,9 @@ const ROUNDING_NOISE = 1e-9;
 const MILLICREDITS_PER_MICRO_USD = (CREDITS_PER_USD_OF_COST * MILLICREDITS_PER_CREDIT) / MICRO_USD_PER_USD;
 
 export const MODEL_PRICES: readonly ModelPrice[] = [
-  { models: ['claude-opus-5-6'], input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 },
-  { models: ['claude-sonnet-5-6'], input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 },
-  { models: ['claude-haiku-5-5'], input: 0.1, write5m: 0.125, write1h: 0.2, read: 0.01, output: 0.5, longPrompt: { input: 0.5, write5m: 0.625, write1h: 1, read: 0.05, output: 2.5 } }
+  { models: ['claude-opus-5-6'], gateway: 'anthropic/claude-opus-5.6', input: 4, write5m: 5, write1h: 8, read: 0.2, output: 20 },
+  { models: ['claude-sonnet-5-6'], gateway: 'anthropic/claude-sonnet-5.6', input: 2, write5m: 2.5, write1h: 4, read: 0.1, output: 10 },
+  { models: ['claude-haiku-5-5'], gateway: 'anthropic/claude-haiku-5.5', input: 0.1, write5m: 0.125, write1h: 0.2, read: 0.01, output: 0.5, longPrompt: { input: 0.5, write5m: 0.625, write1h: 1, read: 0.05, output: 2.5 } }
 ];
 
 const escaped = (id: string): string => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -27,6 +27,8 @@ const escaped = (id: string): string => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'
 const isModel = (id: string, model: string): boolean => new RegExp(`^${escaped(id)}(-\\d{8})?(-latest)?$`).test(model);
 
 export const priceOf = (model: string): ModelPrice | undefined => MODEL_PRICES.find((row) => row.models.some((id) => isModel(id, model)));
+
+export const gatewayIdOf = (model: string): string | undefined => priceOf(model)?.gateway;
 
 export const isSold = (model: string): boolean => priceOf(model) !== undefined;
 

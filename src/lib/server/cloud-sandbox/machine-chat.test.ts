@@ -7,6 +7,7 @@ import { creditsRelay } from '../../../../inspect/src/host/ai/credits-relay';
 import { machineAccountStore } from '../../../../inspect/src/host/machine-credential';
 import { Reserve, type Hold, type Ledger } from '../ai-credits/ledger';
 import { forwardMessages, type ProxyDeps } from '../ai-credits/messages-proxy';
+import { UpstreamKind } from '../ai-credits/upstream';
 import { Caller, machineCallerOf } from './machine-auth';
 import { mintCredential } from './machine-credential';
 
@@ -49,7 +50,7 @@ async function machine() {
 
     return new Response(JSON.stringify({ id: 'msg_1', model: SONNET, content: [{ type: 'text', text: 'done' }], usage: { input_tokens: 1000, output_tokens: 500 } }), { headers: { 'content-type': 'application/json' } });
   };
-  const deps: ProxyDeps = { ledger: books, send: model as typeof fetch, upstream: { url: 'https://model.test', key: 'sk-upstream' }, newId: () => `req-${books.holds.length}`, buyUrl: BUY_URL, user: 'user-1', wait: async () => undefined, full: async () => false };
+  const deps: ProxyDeps = { ledger: books, send: model as typeof fetch, upstream: { kind: UpstreamKind.Gateway, url: 'https://model.test', key: 'oidc-now' }, alert: async () => undefined, newId: () => `req-${books.holds.length}`, buyUrl: BUY_URL, user: 'user-1', wait: async () => undefined, full: async () => false };
 
   const controlPlane = (async (url: string, init: RequestInit) => {
     const request = new Request(url, init);
@@ -77,8 +78,8 @@ describe('a chat turn on a Cloud machine, with no login', () => {
     expect(books.holds).toHaveLength(1);
     expect(books.holds[0]).toMatchObject({ orgId: 'org-1' });
     expect(books.settled).toHaveLength(1);
-    expect(upstream[0].headers.get('x-api-key')).toBe('sk-upstream');
-    expect(upstream[0].headers.get('authorization')).toBeNull();
+    expect(upstream[0].headers.get('authorization')).toBe('Bearer oidc-now');
+    expect(upstream[0].headers.get('x-api-key')).toBeNull();
     expect(JSON.stringify([...upstream[0].headers])).not.toContain(token);
     relay.close();
   });

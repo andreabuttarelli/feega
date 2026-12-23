@@ -5,7 +5,8 @@ export enum AlertKind {
   Global50 = 'alert_global_50',
   Global80 = 'alert_global_80',
   Global100 = 'alert_global_100',
-  Unusual = 'alert_unusual'
+  Unusual = 'alert_unusual',
+  AiUpstreamOut = 'alert_ai_upstream_out'
 }
 
 export type OwnerMail = { to: string; subject: string; text: string; html: string };
@@ -27,7 +28,8 @@ const SUBJECT_OF: Record<AlertKind, string> = {
   [AlertKind.Global50]: 'Cloud spend at 50% of the cap',
   [AlertKind.Global80]: 'Cloud spend at 80% of the cap',
   [AlertKind.Global100]: 'Cloud is full: spend at the cap',
-  [AlertKind.Unusual]: 'Unusual Cloud spend in the last hour'
+  [AlertKind.Unusual]: 'Unusual Cloud spend in the last hour',
+  [AlertKind.AiUpstreamOut]: 'The AI gateway refused a request: credits or budget are out'
 };
 
 export async function alertOwner(port: AlertPort, kind: AlertKind, text: string, nowMs: number): Promise<void> {
