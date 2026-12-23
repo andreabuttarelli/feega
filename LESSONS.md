@@ -2571,3 +2571,6 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 ## Two release workflows wait on each other until the job times out
 Signal: a release run's `verify` job is cancelled at its timeout and the desktop draft never publishes, because the desktop waited for the whole extension run (which includes `verify`) while `verify` polled the desktop feed.
 Move: a job waits only for the specific jobs it needs, never for a whole run; a check of another workflow's output runs at the end of the workflow that produces it, warning only. `verify-release.sh` has one polling budget below the job timeout. Held by `scripts/release-skips.test.ts`.
+
+## A swiped card comes back after leaving the app
+Signal: the last swipe on the phone returns to the deck after locking the phone, opening the notification centre or the app switcher. Cause: the 4 s undo hold was cancelled on any app state other than active, including iOS inactive. Move: leaving the app sends the held decision at once, undo is given up. A decision the computer could not receive stays in `Pending` on the phone and is redelivered once the card is listed again. Held by `mobile/src/swipes/port.test.ts`.
