@@ -1,4 +1,5 @@
 import type { BaseEntry } from './collect';
+import { CARRY_REF_PREFIX } from '../../../../packages/carry-on/src/ref';
 import { Visibility } from './visibility';
 import { AUTOSAVE_REF_PREFIX, GithubRefusal, GithubRefused, type Entry, type GithubWrite } from './save-out';
 
@@ -19,6 +20,9 @@ const PROTECTED = /protect/i;
 const EXISTS = /already exists/i;
 const MISSING = /does not exist/i;
 const NOT_FAST_FORWARD = /fast forward/i;
+const OUR_REF_PREFIXES = [AUTOSAVE_REF_PREFIX, CARRY_REF_PREFIX];
+
+const isOurRef = (ref: string): boolean => OUR_REF_PREFIXES.some((prefix) => ref.startsWith(prefix));
 
 type Rule = { when: (status: number, message: string) => boolean; refusal: GithubRefusal };
 
@@ -59,7 +63,7 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
     createRef: async (repo, branch, sha) => void (await call('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha })),
     updateRef: async (repo, branch, sha) => void (await call('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha, force: false })),
     moveRef: async (repo, ref, sha) => {
-      if (!ref.startsWith(AUTOSAVE_REF_PREFIX)) {
+      if (!isOurRef(ref)) {
         throw new GithubRefused(GithubRefusal.Other);
       }
 
@@ -79,7 +83,7 @@ export function githubWrite({ token, send = fetch }: Options): GithubSave {
       return status === 'behind' || status === 'identical';
     },
     deleteRef: async (repo, ref) => {
-      if (!ref.startsWith(AUTOSAVE_REF_PREFIX)) {
+      if (!isOurRef(ref)) {
         throw new GithubRefused(GithubRefusal.Other);
       }
 
