@@ -44,4 +44,5 @@ for (const name of STATIC) {
   await cp(here(`src/renderer/${name}`), here(`dist/renderer/${name}`), { recursive: true });
 }
 await cp(here('../inspect/src/webview/tab-bar.css'), here('dist/renderer/tab-bar.css'));
+await cp(here('../packages/home-ui/new-project.css'), here('dist/renderer/new-project.css'));
 await cp(here('../packages/desktop-ui/tokens.css'), here('dist/renderer/tokens.css'));

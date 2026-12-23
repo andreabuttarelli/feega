@@ -7,7 +7,8 @@ const CHAT = 'wake';
 const READ_KINDS = new Set(['read', 'search', 'think']);
 const SAFE_TOOLS = /feega_(variant_(create|write|list)|look|check|compare|design_brief|context|point)\b/;
 const WRITES_REFUSED = 'A wakeup writes only into its variant, through feega_variant_write.';
-const TIMED_OUT = 'The agent ran out of time.';
+export const TIMED_OUT = 'The agent ran out of time.';
+export const CANCELLED = 'The agent was stopped.';
 const OVER_CAP = 'The agent used more tokens than its cap.';
 
 export const allowed = (tool: ToolView): boolean => READ_KINDS.has(tool.kind) || SAFE_TOOLS.test(tool.title);
@@ -35,9 +36,9 @@ export const promptOf = (instructions: string, { request, variant, brief }: Job,
     'Reply with one line saying what you changed. If nothing needs changing, write no file.'
   ].join('\n\n');
 
-export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number; spent?: (tokens: number) => string | null; onUsage?: (tokens: number) => void };
+export type AgentRun = { open: OpenAgent; launch: Launch; mcp: McpServerSpec[]; root: string; timeoutMs: number; tokenCap: number; spent?: (tokens: number) => string | null; onUsage?: (tokens: number) => void; signal?: AbortSignal };
 
-export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, spent, onUsage }: AgentRun, prompt: string): Promise<string> {
+export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, spent, onUsage, signal }: AgentRun, prompt: string): Promise<string> {
   let reply = '';
   let counted = 0;
   let ended: (error: Error | null) => void = () => undefined;
@@ -84,12 +85,18 @@ export async function runAgent({ open, launch, mcp, root, timeoutMs, tokenCap, s
   });
   answer = session.answer;
   const timer = setTimeout(() => ended(new Error(TIMED_OUT)), timeoutMs);
+  const stopped = () => ended(new Error(CANCELLED));
+  signal?.addEventListener('abort', stopped);
+  signal?.aborted && stopped();
 
   try {
-    void session.send(prompt);
+    if (!signal?.aborted) {
+      void session.send(prompt);
+    }
     await finished;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', stopped);
     session.close();
   }
 

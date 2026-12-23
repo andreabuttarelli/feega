@@ -12,7 +12,7 @@ const canOpen = (row: PageRow) => !row.dynamic || row.examples.length > 0;
 const routeOfKey = (key: string) => key.slice(0, key.lastIndexOf('::'));
 
 export function siteChecksState() {
-  const state = $state({ heard: {} as Record<string, Heard>, statuses: {} as Record<string, number | null>, changed: [] as string[], silent: [] as string[], asking: {} as Record<string, number>, ignored: [] as string[], markers: true, order: PageOrder.Canvas });
+  const state = $state({ heard: {} as Record<string, Heard>, statuses: {} as Record<string, number | null>, changed: [] as string[], silent: [] as string[], asking: {} as Record<string, number>, ignored: [] as string[], markers: true, order: PageOrder.Canvas, quiet: false });
 
   const issuesOf = (report: CheckReport) => issuesOfReport(report, { statuses: state.statuses }).filter((issue) => !state.ignored.includes(issueKey(issue)));
 
@@ -57,6 +57,10 @@ export function siteChecksState() {
   }
 
   function problems(rows: PageRow[]): PageProblems[] {
+    if (state.quiet) {
+      return [];
+    }
+
     return rows.filter((row) => canOpen(row) && !isNotFound(row.route)).map((row) => {
       const reports = Object.values(state.heard).filter((one) => one.route === row.route && !isNotFound(one.report.path));
       const issues = mergeIssues(reports.map(({ report }) => issuesOf(report)));
@@ -84,6 +88,12 @@ export function siteChecksState() {
     },
     marksFor,
     ignore,
+    get quiet() {
+      return state.quiet;
+    },
+    set quiet(on: boolean) {
+      state.quiet = on;
+    },
     get order() {
       return state.order;
     },
