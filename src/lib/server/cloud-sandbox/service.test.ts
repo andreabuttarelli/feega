@@ -1444,3 +1444,152 @@ describe('reopening a stopped machine that kept its disk', () => {
     expect(ops(provider.calls)).toEqual(expect.arrayContaining(['start', 'remove', 'create']));
   });
 });
+
+describe('putting a machine to sleep when the person leaves, and waking it', () => {
+  const HOURS = 3_600_000;
+  const MOVED = 'fff999';
+  const scripts = (calls: { op: string; args?: unknown }[]) => calls.filter((call) => call.op === 'run').map((call) => JSON.stringify(call.args));
+  const ops = (calls: { op: string }[]) => calls.map((call) => call.op);
+  const report = (over: Record<string, unknown> = {}) => ({ exitCode: 0, stdout: `feega-update:${JSON.stringify({ clashes: [], installDirs: [], written: [], removed: [], ...over })}\n`, stderr: '' });
+  const rejoinCalls = (calls: { op: string; args?: unknown }[]) => calls.filter((call) => call.op === 'run' && JSON.stringify(call.args).includes('/__feega/rejoin'));
+
+  async function slept(cause: StopCause = StopCause.User) {
+    const world = setup();
+    world.deps.kind = ProviderKind.Agent37;
+    await openSandbox(world.deps, input());
+    const name = nameOf(ORG, PROJECT);
+    world.provider.setStage(name, 'ready');
+    await statusOf(world.deps, { projectId: PROJECT });
+    await stopSandbox(world.deps, (await world.store.byProject(PROJECT))!, cause);
+    world.provider.calls.length = 0;
+
+    return { ...world, name };
+  }
+
+  it('sleeps the machine of a person who leaves', async () => {
+    const { deps, provider, name } = await slept();
+
+    expect(provider.boxes.get(name)!.asleepSinceMs).not.toBeNull();
+    expect((await deps.store.byProject(PROJECT))!.state).toBe(SandboxState.Stopped);
+  });
+
+  it.each([StopCause.Expired, StopCause.Capped, StopCause.Credits, StopCause.Forced, StopCause.Swap, StopCause.Confirmed])('stops, not sleeps, a machine ended for %s', async (cause) => {
+    const { provider, name } = await slept(cause);
+
+    expect(provider.boxes.get(name)!.asleepSinceMs).toBeNull();
+  });
+
+  it('falls back to a stop when the sleep did not take', async () => {
+    const world = setup();
+    world.deps.kind = ProviderKind.Agent37;
+    await openSandbox(world.deps, input());
+    world.provider.setStage(nameOf(ORG, PROJECT), 'ready');
+    await statusOf(world.deps, { projectId: PROJECT });
+    world.provider.sleep = async () => undefined;
+
+    const result = await stopSandbox(world.deps, (await world.store.byProject(PROJECT))!, StopCause.User);
+
+    expect(result).toBe(StopResult.Stopped);
+    expect(ops(world.provider.calls)).toContain('stop');
+  });
+
+  it('wakes the same host process on the new share, with no restart and no wipe of what the host keeps', async () => {
+    const { deps, provider } = await slept();
+
+    const opened = await openSandbox(deps, input());
+
+    expect(opened).toMatchObject({ outcome: Outcome.Started, state: SandboxState.Starting });
+    expect(rejoinCalls(provider.calls)).toHaveLength(1);
+    expect(scripts(provider.calls).some((script) => script.includes('nohup node'))).toBe(false);
+    expect(scripts(provider.calls).some((script) => script.includes('rm -f /vercel/.feega-stage /vercel/feega.log /vercel/feega.pid'))).toBe(false);
+  });
+
+  it('gives the host the session of this wake, with a token it was minted for, not the one it slept with', async () => {
+    const { deps, provider, started } = await slept();
+
+    await openSandbox(deps, input());
+
+    const body = JSON.parse((rejoinCalls(provider.calls)[0].args as { env: Record<string, string> }).env.FEEGA_REJOIN_BODY);
+    expect(started.at(-1)).toMatchObject({ projectId: PROJECT });
+    expect(body).toMatchObject({ sid: 'sid2', url: 'https://oh.feega.app/s/sid2', hostToken: expect.stringContaining('host-sid2-') });
+    expect(body.hostToken).not.toContain('sid1');
+  });
+
+  it('counts the clock from the wake, not from before the sleep', async () => {
+    const { deps, clock, store, provider } = await slept();
+    clock.nowMs += 5 * HOURS;
+    provider.clock.nowMs = clock.nowMs;
+
+    await openSandbox(deps, input());
+
+    const row = (await store.byProject(PROJECT))!;
+    expect(row.startedAtMs).toBe(clock.nowMs);
+    expect(ops(provider.calls)).toContain('extend');
+  });
+
+  it('wipes the last ready stage before the row says starting, so it is not read as this wake', async () => {
+    const { deps, provider, name } = await slept();
+    provider.setStage(name, 'ready');
+
+    await openSandbox(deps, input());
+
+    expect(provider.boxes.get(name)!.stage).toBeNull();
+    expect((await statusOf(deps, { projectId: PROJECT })).state).toBe(SandboxState.Starting);
+  });
+
+  it('restarts the host as before when it does not take the share', async () => {
+    const { deps, provider } = await slept();
+    provider.answer('/__feega/rejoin', { exitCode: 14, stdout: '', stderr: '' });
+
+    await openSandbox(deps, input());
+
+    const run = scripts(provider.calls);
+    expect(run.some((script) => script.includes('kill \\"$(cat /vercel/feega.pid)\\"') && script.includes('nohup node'))).toBe(true);
+  });
+
+  it('asks the host about the keys the project has now, so a host that started with other keys is restarted', async () => {
+    const { deps, provider } = await slept();
+    deps.projectEnv = async () => ({ STRIPE_KEY: 'sk_1' });
+    await openSandbox(deps, input());
+    const first = (rejoinCalls(provider.calls)[0].args as { env: Record<string, string> }).env.FEEGA_ENV_PRINT;
+    const hostStarted = scripts(provider.calls).filter((script) => script.includes('FEEGA_ENV_PRINT')).length;
+    expect(hostStarted).toBeGreaterThan(0);
+
+    provider.calls.length = 0;
+    await stopSandbox(deps, (await deps.store.byProject(PROJECT))!, StopCause.User);
+    deps.projectEnv = async () => ({ STRIPE_KEY: 'sk_2' });
+    provider.calls.length = 0;
+    await openSandbox(deps, input());
+
+    const second = (rejoinCalls(provider.calls)[0].args as { env: Record<string, string> }).env.FEEGA_ENV_PRINT;
+    expect(second).not.toBe(first);
+    expect(first).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  describe('when GitHub moved on during the sleep', () => {
+    const archive: Deps['archive'] = { url: 'https://oh.feega.app/api/v1/cloud/sandbox/tarball', deltaUrl: 'https://oh.feega.app/api/v1/cloud/sandbox/delta', issue: async () => 'tkt_AbC-123_xxxxxxxxxxxxxxxxxxxxxxxx' };
+
+    it('brings the changed files in with the site running, and does not restart it', async () => {
+      const { deps, provider, store } = await slept();
+      deps.archive = archive;
+      provider.answer('update-delta.json', report({ written: ['src/a.ts'] }));
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(rejoinCalls(provider.calls)).toHaveLength(1);
+      expect(scripts(provider.calls).some((script) => script.includes('nohup node'))).toBe(false);
+      expect((await store.byProject(PROJECT))!.baseSha).toBe(MOVED);
+    });
+
+    it('restarts it when the update needs an install, because the running site cannot pick that up', async () => {
+      const { deps, provider } = await slept();
+      deps.archive = archive;
+      provider.answer('update-delta.json', report({ installDirs: ['.'] }));
+
+      await openSandbox(deps, input({ sha: MOVED }));
+
+      expect(rejoinCalls(provider.calls)).toHaveLength(0);
+      expect(scripts(provider.calls).some((script) => script.includes('nohup node'))).toBe(true);
+    });
+  });
+});

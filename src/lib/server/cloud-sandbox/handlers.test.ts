@@ -428,6 +428,7 @@ describe('the status, activity, stay and stop handlers', () => {
     const { provider } = await open();
     await statusHandler(call, { project: PROJECT });
     provider.stop = async () => undefined;
+    provider.sleep = async () => undefined;
 
     const response = await stopHandler(call, { project: PROJECT });
 

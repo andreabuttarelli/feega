@@ -2,7 +2,7 @@ import type { Http } from '../agent37-provider';
 
 export type Seen = { method: string; url: string; headers: Record<string, string>; body: Record<string, unknown> | null };
 
-type Box = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { cpu: number; memory: number; disk: number }; network: unknown; idle_timeout_seconds?: number };
+type Box = { id: string; status: string; name: string | null; metadata: Record<string, string> | null; created: number; resources: { cpu: number; memory: number; disk: number }; network: unknown; idle_timeout_seconds?: number; slept_at?: number };
 
 export type FakeAgent37 = {
   http: Http;
@@ -90,8 +90,16 @@ export function fakeAgent37(startMs = 1_800_000_000_000): FakeAgent37 {
 
       return reply(200, { id: box.id, status: 'stopped' });
     }
+    if (init.method === 'POST' && segments[2] === 'sleep') {
+      box.status = 'sleeping';
+      box.slept_at = Math.floor(clock.nowMs / 1000);
+      note(box.id, 'instance.slept');
+
+      return reply(200, { id: box.id, status: 'sleeping' });
+    }
     if (init.method === 'POST' && segments[2] === 'start') {
       box.status = 'running';
+      delete box.slept_at;
       note(box.id, 'instance.started');
 
       return reply(200, { id: box.id, status: 'starting' });

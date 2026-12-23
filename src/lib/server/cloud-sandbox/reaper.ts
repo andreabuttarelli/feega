@@ -1,7 +1,7 @@
 import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, SLEEPERS_PER_TEAM, SLEEP_KEEP_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderSandbox, type ProviderView } from './provider';
@@ -10,7 +10,7 @@ import { refreshCredentials } from './credential-delivery';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, nameOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
-export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number };
+export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number; woken: number };
 
 enum Verdict {
   Keep = 'keep',
@@ -65,7 +65,7 @@ const verdictOf = (input: Case): Verdict => RULES.find((rule) => rule.when(input
 
 const strayOf = (input: Found): Verdict => STRAY_RULES.find((rule) => rule.when(input))?.verdict ?? Verdict.Keep;
 
-const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0 });
+const empty = (): Tally => ({ closed: 0, stopped: 0, failed: 0, capped: 0, orphans: 0, strays: 0, expired: 0, idle: 0, errors: 0, deleted: 0, flagged: 0, snapshots: 0, held: 0, leftovers: 0, woken: 0 });
 
 const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; reason: string }> = {
   [Verdict.Close]: { tally: 'closed', action: ReconcileAction.Close, reason: 'provider already stopped it' },
@@ -233,6 +233,44 @@ async function reapIdle(deps: Deps, tally: Tally, nowMs: number): Promise<void> 
   }
 }
 
+type Sleeper = { name: string; org: string; sinceMs: number };
+
+async function sleepersOf(deps: Deps): Promise<Sleeper[]> {
+  const boxes = new Map((await deps.provider.all()).map((box) => [box.name, box]));
+  const sleepers: Sleeper[] = [];
+
+  for (const name of await deps.provider.tagged(TAG_APP)) {
+    const asleepSinceMs = (await deps.provider.view(name).catch(() => null))?.asleepSinceMs;
+    if (asleepSinceMs != null) {
+      sleepers.push({ name, org: boxes.get(name)?.tags.org ?? '', sinceMs: asleepSinceMs });
+    }
+  }
+
+  return sleepers;
+}
+
+function surplusOf(sleepers: Sleeper[], nowMs: number): Sleeper[] {
+  const newest = [...sleepers].sort((a, b) => b.sinceMs - a.sinceMs);
+  const kept = new Map<string, number>();
+
+  return newest.filter((one) => {
+    const count = kept.get(one.org) ?? 0;
+    const keep = count < SLEEPERS_PER_TEAM && nowMs - one.sinceMs <= SLEEP_KEEP_MS;
+    kept.set(one.org, count + Number(keep));
+
+    return !keep;
+  });
+}
+
+async function reapSleepers(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
+  for (const one of surplusOf(await sleepersOf(deps), nowMs)) {
+    await attempt(tally, one.name, async () => {
+      await deps.provider.stopSleeper(one.name);
+      tally.woken++;
+    });
+  }
+}
+
 async function reapSnapshots(deps: Deps, tally: Tally, nowMs: number): Promise<void> {
   const baseId = deps.baseSnapshotId ?? null;
 
@@ -273,6 +311,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   await reapStrays(deps, tally, seen, nowMs);
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));
   await reapIdle(deps, tally, nowMs);
+  await attempt(tally, 'sleepers', () => reapSleepers(deps, tally, nowMs));
   await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));
   await attempt(tally, 'credentials', async () => void (await refreshCredentials(deps, await deps.store.live())));
   await attempt(tally, 'snapshots', () => reapSnapshots(deps, tally, nowMs));

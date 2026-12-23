@@ -4,7 +4,7 @@ import { sandboxStore } from './ledger-db';
 import { IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS } from './limits';
 import { reap, stopAll } from './reaper';
 import { RunState } from './provider';
-import { Outcome, activity, nameOf, openSandbox, statusOf, type Deps } from './service';
+import { Outcome, StopCause, activity, nameOf, openSandbox, statusOf, stopSandbox, type Deps } from './service';
 import { SandboxState } from './states';
 import { CREDENTIAL_FILE } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
@@ -139,7 +139,7 @@ describe('the reaper', () => {
     await reap(world.deps);
 
     const looked = world.provider.calls.findIndex((call) => call.op === 'run' && JSON.stringify(call.args).includes('write-tree'));
-    const stopped = world.provider.calls.findIndex((call) => call.op === 'stop');
+    const stopped = world.provider.calls.findIndex((call) => call.op === 'stop' || call.op === 'sleep');
     expect(looked).toBeGreaterThanOrEqual(0);
     expect(looked).toBeLessThan(stopped);
   });
@@ -492,5 +492,55 @@ describe('cleaning saved work from the reaper', () => {
     await reap(world.deps);
 
     expect(calls).toEqual([]);
+  });
+});
+
+describe('machines that sleep after a person leaves', () => {
+  const OTHER_PROJECTS = ['44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555'];
+  const HOUR = 60 * MINUTE;
+
+  async function left(world: ReturnType<typeof setup>, project: string) {
+    world.provider.clock.nowMs = world.clock.nowMs;
+    const name = await running(world, project);
+    await stopSandbox(world.deps, (await world.store.byProject(project))!, StopCause.User);
+
+    return name;
+  }
+
+  const stoppedSleepers = (world: ReturnType<typeof setup>) => world.provider.calls.filter((call) => call.op === 'stopSleeper').map((call) => call.name);
+
+  it('leaves a sleeper alone for a day after its last use', async () => {
+    const world = setup();
+    await left(world, PROJECT);
+    world.clock.nowMs = NOW + 23 * HOUR;
+
+    await reap(world.deps);
+
+    expect(stoppedSleepers(world)).toEqual([]);
+  });
+
+  it('stops a sleeper after a day, as a stop does today, so the bill never grows', async () => {
+    const world = setup();
+    const name = await left(world, PROJECT);
+    world.clock.nowMs = NOW + 25 * HOUR;
+
+    const tally = await reap(world.deps);
+
+    expect(stoppedSleepers(world)).toEqual([name]);
+    expect(tally.woken).toBe(1);
+  });
+
+  it('keeps only the two most recent sleepers of a team and stops the older ones', async () => {
+    const world = setup();
+    const first = await left(world, PROJECT);
+    world.clock.nowMs = NOW + HOUR;
+    const second = await left(world, OTHER_PROJECTS[0]);
+    world.clock.nowMs = NOW + 2 * HOUR;
+    const third = await left(world, OTHER_PROJECTS[1]);
+
+    await reap(world.deps);
+
+    expect(stoppedSleepers(world)).toEqual([first]);
+    expect([second, third].every((name) => world.provider.boxes.get(name)!.asleepSinceMs !== null)).toBe(true);
   });
 });

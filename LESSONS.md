@@ -2658,3 +2658,6 @@ Signal: the last swipe on the phone returns to the deck after locking the phone,
 
 ## A phone sheet inside the page view vanishes in the other modes
 **Signal:** a sheet opened from the bottom bar shows over the page and not over Components or Data, so the test waits for it until timeout. **Cause:** `.view` is not rendered when the centre is a design system or a table, and sheets placed inside it go with it, though `PhoneFrame` is `position: fixed`. **Move:** render phone sheets next to `PhoneTop` and `PhoneNav`, outside any mode's section.
+
+## Two names for one thing broke the build after two clean merges
+**Signal:** `inspect/build.mjs` fails with `Identifier 'phone' has already been declared` in `App.svelte` while both PRs passed. **Cause:** #4606 added a `phone` pairing state and #4609 a `phone` layout flag; git merged both without a conflict. **Move:** after a rebase onto dev that touched `App.svelte`, run `node inspect/build.mjs`, and name state by what it holds (`pairing`), not by the screen it belongs to.

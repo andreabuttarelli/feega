@@ -25,7 +25,7 @@ export type NetworkRules = { allow: Record<string, BrokeredRule[]>; subnets: { d
 
 export type NetworkPolicy = 'deny-all' | NetworkRules;
 
-export type ProviderView = { name: string; state: RunState; sessionId: string | null; deadlineMs: number | null };
+export type ProviderView = { name: string; state: RunState; sessionId: string | null; deadlineMs: number | null; asleepSinceMs?: number | null };
 
 export type CreateSpec = { name: string; tags: Record<string, string>; timeoutMs: number; networkPolicy: NetworkPolicy; baseSnapshotId?: string | null };
 
@@ -58,6 +58,8 @@ export interface SandboxProvider {
   view(name: string): Promise<ProviderView>;
   create(spec: CreateSpec): Promise<ProviderView>;
   stop(name: string): Promise<void>;
+  sleep(name: string): Promise<void>;
+  stopSleeper(name: string): Promise<void>;
   start(name: string): Promise<ProviderView>;
   remove(name: string): Promise<void>;
   extend(name: string, ms: number): Promise<ProviderView>;

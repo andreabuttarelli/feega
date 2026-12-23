@@ -145,6 +145,48 @@ describe('the Agent37 provider, lifecycle', () => {
     expect(fake.seen.filter((call) => call.url.endsWith('/stop'))).toHaveLength(0);
   });
 
+  it('sleeps a running instance, and shows since when it sleeps', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+
+    await provider.sleep('fs-a');
+    await provider.sleep('fs-a');
+
+    expect(fake.seen.filter((call) => call.url.endsWith('/sleep'))).toHaveLength(1);
+    expect(await provider.view('fs-a')).toMatchObject({ state: RunState.Stopped, asleepSinceMs: Math.floor(fake.clock.nowMs / 1000) * 1000 });
+  });
+
+  it('shows no sleep for a running or a stopped instance', async () => {
+    const { provider } = open();
+    await provider.create(spec());
+    expect((await provider.view('fs-a')).asleepSinceMs ?? null).toBeNull();
+
+    await provider.stop('fs-a');
+
+    expect((await provider.view('fs-a')).asleepSinceMs ?? null).toBeNull();
+  });
+
+  it('wakes a sleeper only to stop it, so its disk stays and its memory goes', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+    await provider.sleep('fs-a');
+
+    await provider.stopSleeper('fs-a');
+
+    expect(fake.seen.filter((call) => call.url.endsWith('/start') || call.url.endsWith('/stop')).map((call) => call.url.split('/').at(-1))).toEqual(['start', 'stop']);
+    expect(await provider.view('fs-a')).toMatchObject({ state: RunState.Stopped });
+    expect((await provider.view('fs-a')).asleepSinceMs ?? null).toBeNull();
+  });
+
+  it('leaves alone, in stopSleeper, an instance that does not sleep', async () => {
+    const { fake, provider } = open();
+    await provider.create(spec());
+
+    await provider.stopSleeper('fs-a');
+
+    expect(fake.seen.filter((call) => call.url.endsWith('/start') || call.url.endsWith('/stop'))).toHaveLength(0);
+  });
+
   it('removes an instance, and is quiet about one already gone', async () => {
     const { fake, provider } = open();
     await provider.create(spec());

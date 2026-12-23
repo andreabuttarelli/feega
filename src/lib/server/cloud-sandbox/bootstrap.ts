@@ -35,6 +35,11 @@ const USUAL_KEPT = 5;
 const MARKS_ENV = 'FEEGA_MARKS_FILE';
 const REJOIN_ENV = 'FEEGA_REJOIN_KEY_FILE';
 export const REJOIN_FILE = '/vercel/.feega-rejoin';
+export const REJOIN_BODY_ENV = 'FEEGA_REJOIN_BODY';
+export const REJOIN_TIMEOUT_SECONDS = 2;
+const REJOIN_PATH = '/__feega/rejoin';
+export const ENV_PRINT_ENV = 'FEEGA_ENV_PRINT';
+export const ENV_PRINT_FILE = '/vercel/.feega-env-print';
 const MARK_FN = `mark() { echo "$1 $(( $(date +%s%N) / 1000000 ))" >> ${MARKS_FILE}; }`;
 
 export enum OpenKind {
@@ -181,8 +186,25 @@ export function hostScript(appDir: string | null = null, hint: string | null = n
     `export ${MARKS_ENV}=${MARKS_FILE}`,
     `export ${REJOIN_ENV}=${REJOIN_FILE}`,
     ...appExport(appDir, hint),
+    `echo "$${ENV_PRINT_ENV}" > ${ENV_PRINT_FILE}`,
     `nohup node ${HOST_ENTRY} ${APP_DIR} --no-open --port ${EDITOR_PORT} > ${HOST_LOG} 2>&1 &`,
     `echo $! > ${HOST_PID}`
+  ].join('\n');
+}
+
+export function rejoinScript(): string {
+  return [
+    MARK_FN,
+    `[ -s ${REJOIN_FILE} ] || exit 11`,
+    `[ -f ${HOST_PID} ] && kill -0 "$(cat ${HOST_PID})" 2>/dev/null || exit 12`,
+    `[ "$(cat ${ENV_PRINT_FILE} 2>/dev/null)" = "$${ENV_PRINT_ENV}" ] || exit 13`,
+    `code=$(curl -s -m ${REJOIN_TIMEOUT_SECONDS} -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $(cat ${REJOIN_FILE})" --data "$${REJOIN_BODY_ENV}" http://127.0.0.1:${EDITOR_PORT}${REJOIN_PATH})`,
+    '[ "$code" = 200 ] || exit 14',
+    `rm -f ${MARKS_FILE}`,
+    'mark begin',
+    `mark ${OpenKind.Reopen}`,
+    'mark host',
+    'mark site'
   ].join('\n');
 }
 

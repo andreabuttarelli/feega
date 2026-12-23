@@ -3,7 +3,7 @@ import { MINUTE_MS, MachineProvider, MachineSize, machineProviderOf, millicredit
 import { EnvProblem, EnvProblemKind } from '../cloud-env/problem';
 import { hide } from '../cloud-env/redact';
 import type { AppStatus } from './bootstrap';
-import { CopyKind, HOST_TARBALL, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
+import { CopyKind, ENV_PRINT_ENV, HOST_TARBALL, REJOIN_BODY_ENV, STAGE_FILE, Stage, appHintOf, openingProbe, deltaFetchLine, fetchLine, appOf, appProbe, bootstrapScript, changesProbe, failureOf, HOST_FILE_MISSING, hostEnv, hostRestart, hostScript, hostUpgradeScript, lastRunWipe, parseFailure, rejoinScript, stageOf, stageProbe, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
 import { deliverCredential } from './credential-delivery';
@@ -193,8 +193,10 @@ async function envOf(deps: Deps, share: SharedSession, input: Hosted): Promise<R
   const vars = await deps.projectEnv(input.projectId);
   const names = Object.keys(vars);
 
-  return { ...vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
+  return { ...vars, ...(names.length && { [APP_ENV_NAMES]: names.join(',') }), [ENV_PRINT_ENV]: envPrintOf(vars), ...hostEnv({ sid: share.sid, hostToken, url: share.url, expiresAt: new Date(expMs).toISOString(), project: input.projectId }) };
 }
+
+const envPrintOf = (vars: Record<string, string>): string => createHash('sha256').update(JSON.stringify(Object.entries(vars).sort(([a], [b]) => (a < b ? -1 : 1)))).digest('hex');
 
 async function startHost(deps: Deps, name: string, share: SharedSession, input: OpenInput): Promise<void> {
   await deps.provider.run(name, { cmd: 'bash', args: ['-c', hostScript(input.appDir ?? null, appHintOf(input.project.name))], env: await envOf(deps, share, hostedOf(input)), detached: true });
@@ -271,7 +273,7 @@ export async function switchApp(deps: Deps, input: SwitchInput): Promise<Switche
 }
 
 export async function fail(deps: Deps, row: SandboxRow, stage: string): Promise<void> {
-  if (!(await confirmedStopped(deps, row.providerName))) {
+  if (!(await confirmedStopped(deps, row.providerName, Park.Stop))) {
     await noteReconcile(deps, ReconcileAction.StopUnverified, { row, providerName: row.providerName }, `still running after ${STOP_ATTEMPTS} stops while failing at ${stage}`);
   }
   await bookSessions(deps, row);
@@ -337,6 +339,22 @@ async function resumable(deps: Deps, row: SandboxRow, input: OpenInput): Promise
   return (await deps.provider.view(row.providerName).catch(() => null))?.state === RunState.Stopped;
 }
 
+async function rejoined(deps: Deps, name: string, env: Record<string, string>): Promise<boolean> {
+  const share = { sid: env.FEEGA_SHARE_SID, hostToken: env.FEEGA_SHARE_HOST_TOKEN, url: env.FEEGA_SHARE_URL, expiresAt: env.FEEGA_SHARE_EXPIRES_AT };
+
+  try {
+    const { exitCode } = await deps.provider.run(name, { cmd: 'bash', args: ['-c', rejoinScript()], env: { [REJOIN_BODY_ENV]: JSON.stringify(share), [ENV_PRINT_ENV]: env[ENV_PRINT_ENV] } });
+
+    return exitCode === 0;
+  } catch {
+    return false;
+  }
+}
+
+const stageWipe = (): string => `rm -f ${STAGE_FILE}`;
+
+const keepsSite = (update: UpdateReport | null): boolean => update !== null && update.installDirs.length === 0;
+
 async function runningAgain(deps: Deps, name: string): Promise<boolean> {
   for (let attempt = 0; attempt < RESUME_WAIT_ATTEMPTS; attempt++) {
     if ((await deps.provider.view(name)).state === RunState.Running) {
@@ -398,6 +416,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   }
 
   const name = row.providerName;
+  const slept = (await deps.provider.view(name).catch(() => null))?.asleepSinceMs != null;
   try {
     await deps.provider.start(name);
     if (!(await runningAgain(deps, name))) {
@@ -407,7 +426,7 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
     return false;
   }
 
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', lastRunWipe()] });
+  await deps.provider.run(name, { cmd: 'bash', args: ['-c', slept ? stageWipe() : lastRunWipe()] });
   if (!(await upgradeHost(deps, name))) {
     return false;
   }
@@ -423,8 +442,11 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
   await deliverCredential(deps, moved ?? claimed);
   const env = await envOf(deps, share, hostedOf(input));
-  const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
-  await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
+  const inPlace = slept && keepsSite(update) && (await rejoined(deps, name, env));
+  if (!inPlace) {
+    const restart = hostRestart(input.appDir ?? null, appHintOf(input.project.name));
+    await deps.provider.run(name, { cmd: 'bash', args: ['-c', [...(update?.installDirs.length ? [reinstallScript(update.installDirs)] : []), restart].join('\n')], env, detached: true });
+  }
   await watchSettling(deps, name, env);
 
   return true;
@@ -669,6 +691,25 @@ const DISCARD_OF: Record<StopCause, Discard> = {
   [StopCause.Forced]: Discard.Allow
 };
 
+enum Park {
+  Stop = 'stop',
+  Sleep = 'sleep'
+}
+
+const PARK_OF: Record<StopCause, Park> = {
+  [StopCause.User]: Park.Sleep,
+  [StopCause.Confirmed]: Park.Stop,
+  [StopCause.Swap]: Park.Stop,
+  [StopCause.Idle]: Park.Sleep,
+  [StopCause.Overdue]: Park.Sleep,
+  [StopCause.Expired]: Park.Stop,
+  [StopCause.Capped]: Park.Stop,
+  [StopCause.Restop]: Park.Stop,
+  [StopCause.Stray]: Park.Stop,
+  [StopCause.Credits]: Park.Stop,
+  [StopCause.Forced]: Park.Stop
+};
+
 enum SaveMode {
   Required = 'required',
   Once = 'once',
@@ -722,9 +763,9 @@ export async function noteReconcile(deps: Deps, action: ReconcileAction, { row, 
   await deps.store.recordReconcile({ action, providerName, sandboxId: row?.id ?? null, orgId: row?.orgId ?? null, projectId: row?.projectId ?? null, reason }, deps.nowMs());
 }
 
-async function confirmedStopped(deps: Deps, name: string): Promise<boolean> {
+async function confirmedStopped(deps: Deps, name: string, park: Park): Promise<boolean> {
   for (let attempt = 0; attempt < STOP_ATTEMPTS; attempt++) {
-    await deps.provider.stop(name).catch(() => undefined);
+    await (park === Park.Sleep && attempt === 0 ? deps.provider.sleep(name) : deps.provider.stop(name)).catch(() => undefined);
     const view = await deps.provider.view(name).catch(() => null);
     if (view && QUIET.has(view.state)) {
       return true;
@@ -749,7 +790,7 @@ export async function stopSandbox(deps: Deps, row: SandboxRow, cause: StopCause 
   }
 
   const parked = await deps.store.move(row.id, [...statesFrom(SandboxState.Stopping), SandboxState.Stopping], SandboxState.Stopping);
-  if (!(await confirmedStopped(deps, row.providerName))) {
+  if (!(await confirmedStopped(deps, row.providerName, PARK_OF[cause]))) {
     await refuseToStop(deps, parked ?? row);
 
     return StopResult.Unverified;

@@ -137,6 +137,12 @@ export function vercelProvider({ sdk, credentials, region }: Config): SandboxPro
       await box.stop();
     },
 
+    async sleep(name) {
+      await this.stop(name);
+    },
+
+    async stopSleeper() {},
+
     async start(name) {
       throw new NotRunning(name, RunState.Stopped);
     },

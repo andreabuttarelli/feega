@@ -46,6 +46,9 @@ const AUTH: Record<Plane, (key: string) => Record<string, string>> = {
 const NOT_FOUND = 404;
 const FAILED_REQUEST = 400;
 const SECOND_MS = 1000;
+const WAKE_ATTEMPTS = 60;
+const SLEEP_ATTEMPTS = 15;
+const WAKE_POLL_MS = 1000;
 const BILLED_MINUTE_MS = 60 * SECOND_MS;
 const DEADLINE_KEY = 'feega_deadline_ms';
 const INTERNAL_KEYS: ReadonlySet<string> = new Set([DEADLINE_KEY]);
@@ -88,7 +91,9 @@ const deadlineOf = (box: Instance): number | null => {
   return Number.isFinite(value) && value > 0 ? value : null;
 };
 
-const viewOf = (box: Instance): ProviderView => ({ name: box.name ?? box.id, state: stateOf(box), sessionId: box.id, deadlineMs: deadlineOf(box) });
+const asleepSinceOf = (box: Instance): number | null => (box.status === 'sleeping' && box.slept_at ? box.slept_at * SECOND_MS : null);
+
+const viewOf = (box: Instance): ProviderView => ({ name: box.name ?? box.id, state: stateOf(box), sessionId: box.id, deadlineMs: deadlineOf(box), ...(box.status === 'sleeping' && { asleepSinceMs: asleepSinceOf(box) }) });
 
 const publicTags = (box: Instance): Record<string, string> => Object.fromEntries(Object.entries(box.metadata ?? {}).filter(([key]) => !INTERNAL_KEYS.has(key)));
 
@@ -250,6 +255,32 @@ export function agent37Provider({ http, key, region, nowMs, template = AGENT37_B
       const box = await find(name);
       if (!box || !STOPPABLE.has(box.status)) {
         return;
+      }
+
+      await call(Plane.Api, 'POST', `/instances/${box.id}/stop`);
+    },
+
+    async sleep(name) {
+      const box = await find(name);
+      if (!box || !STOPPABLE.has(box.status)) {
+        return;
+      }
+
+      await call(Plane.Api, 'POST', `/instances/${box.id}/sleep`);
+      for (let attempt = 0; attempt < SLEEP_ATTEMPTS && STOPPABLE.has((await find(name))?.status ?? ''); attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, WAKE_POLL_MS));
+      }
+    },
+
+    async stopSleeper(name) {
+      const box = await find(name);
+      if (!box || box.status !== 'sleeping') {
+        return;
+      }
+
+      await call(Plane.Api, 'POST', `/instances/${box.id}/start`);
+      for (let attempt = 0; attempt < WAKE_ATTEMPTS && (await find(name))?.status !== 'running'; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, WAKE_POLL_MS));
       }
 
       await call(Plane.Api, 'POST', `/instances/${box.id}/stop`);

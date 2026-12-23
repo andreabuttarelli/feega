@@ -30,6 +30,8 @@ export function routedProvider({ providers, current, kindOf }: Config): SandboxP
     view: async (name) => (await owner(name)).view(name),
     create: async (spec) => pick(current).create(spec),
     stop: async (name) => (await owner(name)).stop(name),
+    sleep: async (name) => (await owner(name)).sleep(name),
+    stopSleeper: async (name) => (await owner(name)).stopSleeper(name),
     start: async (name) => (await owner(name)).start(name),
     extend: async (name, ms) => (await owner(name)).extend(name, ms),
     retarget: async (name, policy) => (await owner(name)).retarget(name, policy),
