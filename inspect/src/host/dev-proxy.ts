@@ -27,6 +27,7 @@ const SCRIPT = `<script type="module" src="${BRIDGE_PATH}bridge.js"></script>`;
 const DROPPED = ['content-length', 'content-encoding', 'transfer-encoding', 'content-security-policy', 'content-security-policy-report-only', 'x-frame-options'];
 const HTTPS_PORT = 443;
 const HTTP_PORT = 80;
+const NOSCRIPT = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 const POLICY_META = /<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi;
 
 export type LoginListener = (path: string) => void;
@@ -77,7 +78,7 @@ const PLACEMENTS: { find: RegExp; place: (found: string) => string }[] = [
 ];
 
 export function withBridge(html: string): string {
-  const page = html.replace(POLICY_META, '');
+  const page = html.replace(POLICY_META, '').replace(NOSCRIPT, '');
   const placement = PLACEMENTS.find(({ find }) => find.test(page));
 
   return placement ? page.replace(placement.find, placement.place) : `${SCRIPT}${page}`;
@@ -587,7 +588,7 @@ function forward(preview: Origins, jar: CookieJar, carried: Carried[], gate: Ret
     reply.on('end', async () => {
       const policy = remote ? reply.headers['content-security-policy'] : undefined;
       const headers = { ...Object.fromEntries(Object.entries(replyHeaders).filter(([k]) => !DROPPED.includes(k))), ...(policy && { 'content-security-policy': visitorPolicy(String(policy)) }), ...feegaHeaders(FeegaServer.Proxy) };
-      const page = Buffer.concat(chunks).toString('utf8');
+      const page = Buffer.concat(chunks).toString('utf8').replace(NOSCRIPT, '');
       const stamped = linksInPreview(pageInProxy(await stamp(page).catch(() => page), externals), origins);
       res.writeHead(reply.statusCode ?? 200, headers).end(options.bridge === PageBridge.Present ? stamped : withBridge(stamped));
     });
