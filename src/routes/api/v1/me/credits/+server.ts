@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { env } from '$env/dynamic/private';
 import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
-import { openOrg } from '$lib/server/cli-auth';
+import { billedCaller } from '$lib/server/cloud-sandbox/machine-auth-db';
 import { orgCreditBuckets } from '$lib/server/credits';
 import { addOnStore } from '$lib/server/ai-credits/addon-store';
 import { AddOnKind } from '$lib/credit-plans';
@@ -12,17 +12,17 @@ import { creditCurrencyOf, topUpsIn } from '$lib/credit-ladder';
 import { machinesStopAt } from '$lib/server/cloud-sandbox/credits-out';
 
 export const GET: RequestHandler = async ({ request, url }) => {
-  const { call, error } = await openOrg(request);
-  if (error) {
-    return error;
+  const call = await billedCaller(request);
+  if (call instanceof Response) {
+    return call;
   }
 
-  const buckets = await orgCreditBuckets(call.supabase, call.orgId);
-  const subscription = await addOnStore(call.supabase as never)
+  const buckets = await orgCreditBuckets(call.db, call.orgId);
+  const subscription = await addOnStore(call.db as never)
     .ofOrg(call.orgId, AddOnKind.AiCredits)
     .catch(() => null);
   const currency = creditCurrencyOf(subscription?.currency);
-  const stopAt = await machinesStopAt(call.supabase, call.orgId);
+  const stopAt = await machinesStopAt(call.db, call.orgId);
   const page = `${appOrigin(url)}${BILLING_PATH}`;
 
   return json({

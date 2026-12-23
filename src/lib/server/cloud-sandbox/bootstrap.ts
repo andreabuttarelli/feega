@@ -11,6 +11,8 @@ export enum Stage {
   Failed = 'failed'
 }
 
+export const CREDENTIAL_FILE = '/vercel/.feega-credential';
+
 export const STAGE_FILE = '/vercel/.feega-stage';
 const BASELINE_FILE = '/vercel/.feega-baseline';
 export const GENERATED_DIRS = ['node_modules', '.git', '.next', '.svelte-kit', '.turbo', '.cache', '.vite', '.output', '.nuxt', 'dist', 'build', '.feega'];
@@ -302,7 +304,7 @@ export function hostUpgradeScript(hostPackage: string): string {
 }
 
 export function hostEnv({ sid, hostToken, url, expiresAt, project }: HostShare): Record<string, string> {
-  return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt, FEEGA_CLOUD_PROJECT: project, [HOST_ENV]: CLOUD_SANDBOX_HOST };
+  return { FEEGA_SHARE_SID: sid, FEEGA_SHARE_HOST_TOKEN: hostToken, FEEGA_SHARE_URL: url, FEEGA_SHARE_EXPIRES_AT: expiresAt, FEEGA_CLOUD_PROJECT: project, FEEGA_MACHINE_CREDENTIAL: CREDENTIAL_FILE, [HOST_ENV]: CLOUD_SANDBOX_HOST };
 }
 
 export function failureOf(output: string): Failure | null {

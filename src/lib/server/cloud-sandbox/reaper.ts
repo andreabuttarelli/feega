@@ -6,6 +6,7 @@ import { NotReady, type SandboxRow } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
 import { RunState, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
+import { refreshCredentials } from './credential-delivery';
 import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
@@ -247,6 +248,7 @@ export async function reap(deps: Deps): Promise<Tally> {
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));
   await reapIdle(deps, tally, nowMs);
   await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));
+  await attempt(tally, 'credentials', async () => void (await refreshCredentials(deps, await deps.store.live())));
   await attempt(tally, 'snapshots', () => reapSnapshots(deps, tally, nowMs));
   await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
   tally.flagged = await flagWhereReady(deps);

@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { openOrg } from '$lib/server/cli-auth';
+import { billedCaller } from '$lib/server/cloud-sandbox/machine-auth-db';
 import { forwardCountTokens } from '$lib/server/ai-credits/messages-proxy';
 import { notOffered, offered, proxyDeps } from '$lib/server/ai-credits/proxy-env';
 
@@ -8,10 +8,10 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return notOffered();
   }
 
-  const { call, error } = await openOrg(request);
-  if (error) {
-    return error;
+  const caller = await billedCaller(request);
+  if (caller instanceof Response) {
+    return caller;
   }
 
-  return forwardCountTokens(request, proxyDeps(url, call.user?.id ?? null));
+  return forwardCountTokens(request, proxyDeps(url, caller.userId));
 };

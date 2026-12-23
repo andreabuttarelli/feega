@@ -21,6 +21,8 @@ import { sandboxDb } from './service-db';
 import { sharesDb } from './shares-db';
 import { ticketStore } from './tarball-live';
 import { issueTicket } from './tarball-ticket';
+import { aiOffered } from '$lib/server/ai-credits/abuse-policy';
+import { CREDENTIAL_TTL_MS, mintCredential } from './machine-credential';
 import { globalGate, ownerAlertPort } from '../spend/global-gate-db';
 import { alertOwner } from '../spend/owner-alert';
 
@@ -53,6 +55,7 @@ export function sandboxDeps(): Deps | null {
     region: env.SANDBOX_REGION || DEFAULT_REGION,
     baseSnapshotId: env.SANDBOX_BASE_SNAPSHOT_ID || null,
     spend: globalGate(),
+    ...(aiOffered(env) && { credential: async (row) => ({ token: await mintCredential({ sbx: row.id, org: row.orgId, sub: row.createdBy }, secret, Date.now()), expiresAtMs: Date.now() + CREDENTIAL_TTL_MS }) }),
     ownerAlert: (kind, text) => alertOwner(ownerAlertPort(), kind, text, Date.now()),
     ...(kind === ProviderKind.Agent37 && { archive: { url: `${env.SANDBOX_ARCHIVE_ORIGIN || ARCHIVE_ORIGIN}${ARCHIVE_PATH}`, issue: (ask) => issueTicket({ store: ticketStore(), nowMs: Date.now(), ...ask }) } })
   };

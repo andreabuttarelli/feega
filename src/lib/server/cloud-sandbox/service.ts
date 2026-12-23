@@ -6,6 +6,7 @@ import type { AppStatus } from './bootstrap';
 import { HOST_TARBALL, STAGE_FILE, Stage, appOf, appProbe, bootstrapScript, changesProbe, failureOf, hostEnv, hostRestart, hostScript, hostUpgradeScript, parseFailure, stageOf, storeFailure, wakeProbe } from './bootstrap';
 import { Denial, Takeover, gateOf, swapOf, type Account, type Allowance, type Facts, type Rival } from './abuse';
 import { CapHit, headroomOf } from './caps';
+import { deliverCredential } from './credential-delivery';
 import { Standing } from '../spend/global-cap';
 import type { SpendGate } from '../spend/global-gate';
 import { AlertKind } from '../spend/owner-alert';
@@ -56,6 +57,7 @@ export type Deps = {
   alert?: (row: SandboxRow, kind: Alert) => Promise<void>;
   github?: (orgId: string) => Promise<GithubSave | null>;
   spend?: SpendGate;
+  credential?: (row: SandboxRow) => Promise<{ token: string; expiresAtMs: number }>;
   ownerAlert?: (kind: AlertKind, text: string) => Promise<void>;
   archive?: { url: string; issue: (ask: { orgId: string; repo: string; sha: string }) => Promise<string> };
 };
@@ -262,6 +264,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
     ]);
     const moved = await deps.store.move(claimed.id, [SandboxState.Creating], SandboxState.Installing, { shareSessionId: share.sid, providerSessionId: view.sessionId, startedAtMs: nowMs, deadlineAtMs: view.deadlineMs, baseSha: input.sha, stoppedAtMs: null });
     await recordStart(deps, moved ?? claimed, view.sessionId, nowMs);
+    await deliverCredential(deps, moved ?? claimed);
     await bootstrap(deps, name, share, input);
 
     return opened(Outcome.Started, moved, share.sid);
