@@ -7,6 +7,7 @@ import { FolderEntry, HomeAction, type HomeHost, type HomeModel, type HomeRow, t
 import { mark } from './mark';
 import { PIXELS, pixelSvg } from './pixel';
 import { splitPresence } from './presence-split';
+import { initialOf, positionOf, tintOf } from './project-picture';
 
 export type HomeNav = { newProject: () => void; home: () => void };
 
@@ -45,6 +46,30 @@ const presenceBlock = (row: HomeRow) => el('div', { class: `presence${row.active
 
 const cardLine = (row: HomeRow, fallback: string) => presenceBlock({ ...row, lines: row.lines.slice(0, 1).length ? row.lines.slice(0, 1) : [fallback] });
 
+const initialBlock = (row: HomeRow) => el('span', { class: 'initial', text: initialOf(row.name) });
+
+const shot = (row: HomeRow) => {
+  const block = el('div', { class: 'shot' });
+  block.dataset.tint = tintOf(row.projectId ?? row.dir ?? row.name);
+  block.dataset.testid = 'card-picture';
+  if (!row.picture) {
+    block.append(initialBlock(row));
+
+    return block;
+  }
+
+  const img = document.createElement('img');
+  img.src = row.picture.url;
+  img.alt = row.name;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.style.objectPosition = positionOf(row.picture.kind);
+  img.addEventListener('error', () => img.replaceWith(initialBlock(row)));
+  block.append(img);
+
+  return block;
+};
+
 const openAccountProject = (host: HomeHost, row: HomeRow) => (row.action === HomeAction.PushToGitHub ? Promise.resolve() : host.openInBrowser(row.projectId ?? ''));
 
 const cloneCorner = (host: HomeHost, row: HomeRow) =>
@@ -53,14 +78,16 @@ const cloneCorner = (host: HomeHost, row: HomeRow) =>
 const localCard = (host: HomeHost, row: HomeRow) =>
   el(
     'button',
-    { class: 'card', on: run(() => host.open(row.dir ?? '')) },
+    { class: 'card pictured', on: run(() => host.open(row.dir ?? '')) },
+    shot(row),
     el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: tidyPath(row.dir ?? '') }), cardLine(row, `edited ${ago(row.at)}`))
   );
 
 const accountCard = (host: HomeHost, row: HomeRow) => {
   const card = el(
     'div',
-    { class: 'card account', role: 'link', on: run(() => openAccountProject(host, row)) },
+    { class: 'card account pictured', role: 'link', on: run(() => openAccountProject(host, row)) },
+    shot(row),
     el('div', {}, el('div', { class: 'name', text: row.name }), el('div', { class: 'path', text: 'not on this computer' }), cardLine(row, row.action === HomeAction.PushToGitHub ? PUSH_NOTE : `edited ${ago(row.at)}`)),
     ...cloneCorner(host, row)
   );
