@@ -9,7 +9,8 @@ vi.mock('$lib/server/cli-auth', () => ({
 }));
 
 import { fakeDb, type FakeDb } from '$lib/server/cloud/testing/fake-db';
-import { hashOf } from '$lib/server/mobile/session-code';
+import { dbStore } from '$lib/server/mobile/db-store';
+import { hashOf, issueCode } from '$lib/server/mobile/session-code';
 import { GET as enter } from '../../../../mobile/enter/+server';
 import { POST as mint } from './+server';
 
@@ -110,6 +111,26 @@ describe('GET /mobile/enter', () => {
     expect(first.status).toBe(303);
     expect(first.headers.get('location')).toContain('/__feega/auth?token=');
     expect(second.status).toBe(410);
+  });
+
+  it.each(['https://evil.test/__feega/auth?token=t&next=%2F', 'https://oh.feega.app.evil.test/__feega/auth?token=t&next=%2F', 'http://localhost:1/x'])('never redirects to a host that is not the relay or this site: %s', async (target) => {
+    mocks.env.SESSION_ORIGIN_TEMPLATE = 'https://{sid}.feega.cloud';
+    const db = seed();
+    const code = await issueCode(dbStore(db as never), { userId: ADA, orgId: ORG, target, nowMs: Date.now() });
+
+    const reply = await open(code, db);
+
+    expect(reply.status).toBe(410);
+    expect(reply.headers.get('location')).toBeNull();
+  });
+
+  it('redirects to the relay of a project', async () => {
+    mocks.env.SESSION_ORIGIN_TEMPLATE = 'https://{sid}.feega.cloud';
+    const db = seed();
+    const target = 'https://abcdefghij.feega.cloud/__feega/auth?token=t&next=%2F';
+    const code = await issueCode(dbStore(db as never), { userId: ADA, orgId: ORG, target, nowMs: Date.now() });
+
+    expect((await open(code, db)).headers.get('location')).toBe(target);
   });
 
   it('turns away a missing code', async () => {
