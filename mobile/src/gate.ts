@@ -2,7 +2,6 @@ export enum Gate {
   NewPassword = 'new-password',
   Onboarding = 'onboarding',
   Start = 'start',
-  Pick = 'pick',
   App = 'app'
 }
 
@@ -13,22 +12,17 @@ export const gateOf = ({ onboarded, signedIn, paired, machines, recovering }: Fa
     return Gate.NewPassword;
   }
 
-  if (paired || machines > 0) {
+  if (paired || machines > 0 || signedIn) {
     return Gate.App;
-  }
-
-  if (signedIn) {
-    return Gate.Pick;
   }
 
   return onboarded ? Gate.Start : Gate.Onboarding;
 };
 
-const LANDING: Record<Gate, '/new-password' | '/onboarding' | '/login' | '/connect' | '/'> = {
+const LANDING: Record<Gate, '/new-password' | '/onboarding' | '/login' | '/'> = {
   [Gate.NewPassword]: '/new-password',
   [Gate.Onboarding]: '/onboarding',
   [Gate.Start]: '/login',
-  [Gate.Pick]: '/connect',
   [Gate.App]: '/'
 };
 
