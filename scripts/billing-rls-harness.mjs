@@ -253,6 +253,7 @@ const DEFINERS_A_SESSION_CALLS = {
   'org_credit_balance(uuid)': 'sums only an org in auth_org_ids()',
   'org_credit_buckets(uuid)': 'returns a row only for an org in auth_org_ids() or the service role',
   'org_trial_state(uuid)': 'returns a row only for an org in auth_org_ids() or the service role',
+  'take_mobile_session_code(text)': 'spends only the row whose hash the caller holds: a 256-bit code, one use, 60 seconds',
   'project_has_shares(uuid)': 'a boolean for any project id: an oracle, no write',
   'project_has_uncensored_outputs(uuid)': 'a boolean for any project id: an oracle, no write',
   'project_is_uncensored(uuid)': 'a boolean for any project id: an oracle, no write',
