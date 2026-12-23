@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { SOCKET_PATH } from '../messages';
 import { editorServer, SocketOrigin, type EditorServer } from './editor-server';
+import { Place } from './share/standing';
 import { CONTEXT_HEADER, enroll } from './share/visitor-registry';
 
 let server: EditorServer | null = null;
@@ -247,5 +248,14 @@ describe('the editor assets', () => {
     const reply = await fetch(`${server.url}panel.css`);
 
     expect(reply.status).toBe(404);
+  });
+});
+
+describe("the editor page the server serves", () => {
+  it("carries the Feega icon on the page itself, so a project favicon never shows", async () => {
+    server = await editorServer(".", 0, SocketOrigin.Tunneled, null, undefined, undefined, Place.CloudMachine);
+    const page = await (await fetch(server.url)).text();
+
+    expect(page).toContain("<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,");
   });
 });
