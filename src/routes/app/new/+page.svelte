@@ -30,20 +30,6 @@
 
   <form class="panel" onsubmit={(event) => (event.preventDefault(), start())}>
     <fieldset>
-      <legend>{$_('app.newProject.framework')}</legend>
-      <div class="choices">
-        {#each STACK_ORDER as option (option)}
-          {@const icon = frameworkIconPath(STACK_FRAMEWORK[option])}
-          <label class="choice" class:on={stack === option}>
-            <input type="radio" name="stack" value={option} bind:group={stack} />
-            {#if icon}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icon} /></svg>{/if}
-            <span>{STACKS[option].label}</span>
-          </label>
-        {/each}
-      </div>
-    </fieldset>
-
-    <fieldset>
       <legend>{$_('app.newProject.template')}</legend>
       <div class="choices">
         {#each templates as option (option)}
@@ -60,6 +46,23 @@
       <span>{$_('app.newProject.name')}</span>
       <input type="text" bind:value={name} maxlength={MAX_DRAFT_NAME} placeholder={$_('app.newProject.namePlaceholder')} autocomplete="off" data-testid="project-name" />
     </label>
+
+    <details class="advanced">
+      <summary>{$_('app.newProject.advanced')}</summary>
+    <fieldset>
+      <legend>{$_('app.newProject.framework')}</legend>
+      <div class="choices">
+        {#each STACK_ORDER as option (option)}
+          {@const icon = frameworkIconPath(STACK_FRAMEWORK[option])}
+          <label class="choice" class:on={stack === option}>
+            <input type="radio" name="stack" value={option} bind:group={stack} />
+            {#if icon}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={icon} /></svg>{/if}
+            <span>{STACKS[option].label}</span>
+          </label>
+        {/each}
+      </div>
+    </fieldset>
+    </details>
 
     <div class="actions">
       <button class="fd-pill primary" type="submit" disabled={!ready} data-testid="start-project">{$_('app.newProject.start')}</button>
@@ -80,6 +83,13 @@
     margin: 0;
     padding: 0;
     border: 0;
+  }
+
+  summary {
+    margin-bottom: 14px;
+    font-size: 13px;
+    color: var(--sx-ink-3);
+    cursor: pointer;
   }
 
   legend,

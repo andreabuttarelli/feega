@@ -79,7 +79,7 @@ A host that belongs to your team is not opened by link. Every member of the team
 
 ### See and manage your team's machines
 
-**Machines** in the sidebar of the dashboard at oh.feega.app lists the hosts of your team. The desktop app opens the same page from its sidebar.
+**Settings**, then **Advanced** at oh.feega.app lists the hosts of your team. The desktop app opens the same page from its sidebar.
 
 Each machine shows its name, its owner, whether it is **Own** (a computer of yours) or **Cloud**, whether it is **Online** or **Offline** with the last time Feega heard from it, its platform and version, and the people on it with their role, **Editor** or **Viewer**. A machine is **Online** when it was heard from in the last three minutes.
 
@@ -87,7 +87,7 @@ The owner of a machine and the admins of the team can:
 
 - **Rename** it.
 - **Remove** a person from it. They are disconnected at once. The owner of a machine cannot be removed from it.
-- **Revoke** it, after a confirmation. Everyone is disconnected and the machine cannot come back.
+- **Disconnect** it, after a confirmation. Everyone is disconnected and the machine cannot come back.
 
 Everyone else on the team sees the machines but not these buttons. Adding a machine from the command line is coming soon, so a team with no machine yet sees what a team machine is and **Add this machine** marked as coming soon.
 

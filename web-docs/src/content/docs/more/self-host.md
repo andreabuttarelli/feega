@@ -106,7 +106,7 @@ The link opens the host in any browser.
 ## Point the apps at your relay
 
 - Editor and desktop app: Settings, General, My relay. Enter the address, such as `wss://relay.example.com`. The signing key stays in `FEEGA_RELAY_SIGNING_KEY` or the key file, never in settings.
-- Web: Machines, Use my relay. Paste the link `npx feega relay token --client` prints.
+- Web: Settings, Advanced, Advanced: use my own relay. Paste the link `npx feega relay token --client` prints.
 - Phone: Connect, use my relay. Paste the same link.
 
 The link carries the host key after the `#`, so the client checks it is talking to your host and the relay only sees ciphertext.
