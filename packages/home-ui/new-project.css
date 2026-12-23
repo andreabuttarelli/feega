@@ -1220,7 +1220,8 @@
   border-radius: 30px;
 }
 
-.np-avatar {
+.np-avatar,
+.np-avatar > span {
   width: 64px;
   height: 64px;
   margin-bottom: 10px;
