@@ -1,15 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { HostKind, type Api, type Host } from '../transport/relay';
-import { AUTO_RETRIES, OPEN_LIMIT_MS, RETRY_WAIT_MS, SLOW_AFTER_MS, SLOW_LINE, OFFLINE_LINE, Result, openCloud, type Clock } from './open';
+import { describe, expect, it, vi } from 'vitest';
+import type { Api } from '../transport/relay';
+import { AUTO_RETRIES, OPEN_LIMIT_MS, RETRY_WAIT_MS, SLOW_AFTER_MS, SLOW_LINE, OFFLINE_LINE, CALL_LIMIT_MS, Result, openCloud, type Clock } from './open';
 
 type Answer = { status: number; body?: unknown } | 'offline';
 
 const PROJECT = 'p-1';
-const HOST: Host = { id: 'h-1', name: 'shop', kind: HostKind.Cloud, online: true, projectId: PROJECT, lastSeenAt: null, platform: null };
 
-function rig(script: { open?: Answer[]; status?: Answer[]; hosts?: Host[][] }) {
+function rig(script: { open?: Answer[]; status?: Answer[] }) {
   const calls: { method: string; path: string; authorization: string | undefined }[] = [];
-  const queues = { open: [...(script.open ?? [])], status: [...(script.status ?? [])], hosts: [...(script.hosts ?? [])] };
+  const queues = { open: [...(script.open ?? [])], status: [...(script.status ?? [])] };
   const pick = (queue: Answer[]): Answer => (queue.length > 1 ? queue.shift()! : (queue[0] ?? { status: 404 }));
 
   const api: Api = {
@@ -18,12 +17,6 @@ function rig(script: { open?: Answer[]; status?: Answer[]; hosts?: Host[][] }) {
     send: async (url, init) => {
       const path = url.replace('https://oh.test', '');
       calls.push({ method: init.method ?? 'GET', path, authorization: init.headers.authorization });
-      if (path.startsWith('/api/v1/hosts')) {
-        const machines = queues.hosts.length > 1 ? queues.hosts.shift()! : (queues.hosts[0] ?? []);
-
-        return { ok: true, status: 200, headers: new Headers(), json: async () => ({ machines }) };
-      }
-
       const key = path.startsWith('/api/cloud/sandbox/open') ? 'open' : path.startsWith('/api/cloud/sandbox/status') ? 'status' : 'stop';
       const answer = key === 'stop' ? { status: 200, body: { ok: true } } : pick(queues[key]);
       if (answer === 'offline') {
@@ -51,18 +44,18 @@ const callsTo = (r: ReturnType<typeof rig>, part: string) => r.calls.filter((cal
 
 describe('opening a project in Feega Cloud from the phone', () => {
   it('starts a stopped machine, shows each real stage, and returns the machine once it is on', async () => {
-    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')], hosts: [[], [HOST]] });
+    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')] });
 
     const outcome = await r.run();
 
-    expect(outcome).toEqual({ result: Result.Ready, host: HOST });
+    expect(outcome).toEqual({ result: Result.Ready, sid: 's-1' });
     expect(r.said).toEqual(expect.arrayContaining(['Creating the machine', 'Fetching your repository', 'Installing and starting']));
     expect(callsTo(r, 'sandbox/open')).toHaveLength(1);
     expect(r.calls.every((call) => call.authorization === 'Bearer phone-token')).toBe(true);
   });
 
   it('never says paused while a machine that was off is starting', async () => {
-    const r = rig({ open: [started], status: [state('stopped'), state('stopped'), state('running')], hosts: [[HOST]] });
+    const r = rig({ open: [started], status: [state('stopped'), state('stopped'), state('running')] });
 
     await r.run();
 
@@ -90,7 +83,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   });
 
   it('retries by itself when the server fails, within the same cap as the site', async () => {
-    const r = rig({ open: [{ status: 500 }, 'offline', started], status: [state('running')], hosts: [[HOST]] });
+    const r = rig({ open: [{ status: 500 }, 'offline', started], status: [state('running')] });
 
     expect(await r.run()).toMatchObject({ result: Result.Ready });
     expect(callsTo(r, 'sandbox/open')).toHaveLength(AUTO_RETRIES + 1);
@@ -135,7 +128,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   });
 
   it('does not say it is slow while the stages keep moving', async () => {
-    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')], hosts: [[HOST]] });
+    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('starting'), state('running')] });
 
     await r.run();
 
@@ -159,7 +152,7 @@ describe('opening a project in Feega Cloud from the phone', () => {
   });
 
   it('reports each stage it sees so the bar can follow the server', async () => {
-    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('running')], hosts: [[HOST]] });
+    const r = rig({ open: [started], status: [state('creating'), state('installing'), state('running')] });
 
     await r.run();
 
@@ -175,12 +168,31 @@ describe('opening a project in Feega Cloud from the phone', () => {
     expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
   });
 
-  it('keeps the machine on when it is up but its link is slow to appear', async () => {
-    const r = rig({ open: [started], status: [state('running')], hosts: [[]] });
+  it('waits for the share session to exist after the machine runs, without stopping it', async () => {
+    const r = rig({ open: [started], status: [state('running', { sid: null }), state('running', { sid: null }), state('running')] });
 
-    const outcome = await r.run();
-
-    expect(outcome).toMatchObject({ result: Result.Failed });
+    expect(await r.run()).toEqual({ result: Result.Ready, sid: 's-1' });
     expect(callsTo(r, 'sandbox/stop')).toHaveLength(0);
+  });
+
+  it('never wins a session id it was not given', async () => {
+    const r = rig({ open: [started], status: [state('running', { sid: null })] });
+
+    expect(await r.run()).toMatchObject({ result: Result.Failed });
+    expect(callsTo(r, 'sandbox/stop')).toHaveLength(1);
+  });
+});
+
+describe('a reply that never comes', () => {
+  it('counts as a failed try after the limit of one call, instead of waiting for ever', async () => {
+    vi.useFakeTimers();
+    const hang: Api = { base: 'https://oh.test', token: 't', send: () => new Promise(() => undefined) };
+    const clock: Clock = { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
+    const run = openCloud({ api: hang, projectId: PROJECT, say: () => undefined, clock });
+
+    await vi.advanceTimersByTimeAsync(CALL_LIMIT_MS * 10);
+
+    expect(await run).toEqual({ result: Result.Failed, line: OFFLINE_LINE });
+    vi.useRealTimers();
   });
 });

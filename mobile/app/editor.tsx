@@ -10,7 +10,7 @@ import { handleWeb, type Ports } from '../src/editor/handle';
 import { PAGE_FAILED_LINE, Phase, READY_PATIENCE_MS, failureLine } from '../src/editor/lines';
 import { OpeningScreen } from '../src/editor/OpeningScreen';
 import { openingOf } from '../src/editor/opening';
-import { allowedOrigins, openEditorSession } from '../src/editor/session';
+import { allowedOrigins, openCloudSession, openEditorSession } from '../src/editor/session';
 import { localEditorOf } from '../src/editor/source';
 import { Feel, feel } from '../src/haptics';
 import { color, space, type } from '../src/theme';
@@ -26,7 +26,7 @@ const BAR_STYLE: Record<StatusBar, 'light' | 'dark'> = { [StatusBar.Light]: 'lig
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Editor() {
-  const { host, name = '' } = useLocalSearchParams<{ host: string; name?: string }>();
+  const { host = '', sid = '', name = '' } = useLocalSearchParams<{ host?: string; sid?: string; name?: string }>();
   const { api } = useApp();
   const insets = useSafeAreaInsets();
   const [phase, setPhase] = useState(Phase.Opening);
@@ -45,7 +45,7 @@ export default function Editor() {
     }
 
     const current = api();
-    const session = current ? await openEditorSession(current, host) : null;
+    const session = current ? await (sid ? openCloudSession(current, sid) : openEditorSession(current, host)) : null;
     if (!current || !session) {
       router.replace('/login');
 
@@ -62,7 +62,7 @@ export default function Editor() {
     setSource({ url: session.url, origins: allowedOrigins(current.base, session.editorOrigin) });
     setPhase(Phase.Loading);
     setRound((was) => was + 1);
-  }, [api, host]);
+  }, [api, host, sid]);
 
   useEffect(() => {
     void open();
