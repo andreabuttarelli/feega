@@ -28,7 +28,7 @@ describe('where carried work shows on the phone', () => {
   it('titles the sheet like the other sheets, in lower case', () => {
     expect(carryTitle({ ...NONE, ask: 'x' })).toBe('keep a copy');
     expect(carryTitle({ ...NONE, offer: OFFER })).toBe('carry on');
-    expect(carryTitle({ ...NONE, brought: { ...BROUGHT, clashes: [CLASH] } })).toBe('which one?');
+    expect(carryTitle({ ...NONE, brought: { ...BROUGHT, clashes: [CLASH] } })).toBe('home changed in both places');
   });
 
   it('reads the back gesture as not now', () => {

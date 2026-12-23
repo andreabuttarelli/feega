@@ -9,7 +9,7 @@ export enum CarryPlace {
 
 const TITLE_ASK = 'keep a copy';
 const TITLE_OFFER = 'carry on';
-const TITLE_CLASH = 'which one?';
+const TITLE_CLASH = 'a file';
 
 export const asksSheet = (view: CarryView): boolean => Boolean(view.ask || view.offer || (view.brought && view.brought.clashes.length > 0));
 
@@ -28,7 +28,7 @@ export function carryPlaceOf(view: CarryView | null, busy: boolean): CarryPlace 
 
 export function carryTitle(view: CarryView): string {
   if (view.brought) {
-    return TITLE_CLASH;
+    return `${view.brought.clashes[0]?.name ?? TITLE_CLASH} changed in both places`;
   }
 
   return view.offer ? TITLE_OFFER : TITLE_ASK;

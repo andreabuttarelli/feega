@@ -25,6 +25,9 @@
   const LEAVES_AFTER_MS = 10_000;
   const ICONS = { [Kind.Page]: File, [Kind.Board]: LayoutGrid };
 
+  const phone = $derived(layout === Layout.Phone);
+  const say = (label: string): string => (phone ? label.charAt(0).toLowerCase() + label.slice(1) : label);
+
   const leaving = $derived(view.brought !== null && view.brought.clashes.length === 0);
 
   $effect(() => {
@@ -50,19 +53,19 @@
 {#if view.ask}
   <p data-testid="carry-ask">{view.ask}</p>
   <div class="row">
-    <button type="button" class="primary" data-testid="carry-keep-copy" onclick={() => onanswer(Consent.On)}>Keep a copy</button>
-    <button type="button" data-testid="carry-not-now" onclick={ondismiss}>Not now</button>
+    <button type="button" class="primary" data-testid="carry-keep-copy" onclick={() => onanswer(Consent.On)}>{say('Keep a copy')}</button>
+    <button type="button" data-testid="carry-not-now" onclick={ondismiss}>{say('Not now')}</button>
   </div>
 {:else if view.offer}
   {@const offer = view.offer}
   <p data-testid="carry-offer">You worked in {offer.from} on {offer.when}: {offer.summary}. Bring it here?</p>
   <div class="row">
-    <button type="button" class="primary" data-testid="carry-bring" onclick={onbring}>Bring it here</button>
-    <button type="button" data-testid="carry-later" onclick={onlater}>Not now</button>
+    <button type="button" class="primary" data-testid="carry-bring" onclick={onbring}>{say('Bring it here')}</button>
+    <button type="button" data-testid="carry-later" onclick={onlater}>{say('Not now')}</button>
   </div>
   {#if offer.names.length > 0 || offer.others > 0}
     <details>
-      <summary>Look inside</summary>
+      <summary>{say('Look inside')}</summary>
       <ul class="names" data-testid="carry-files">
         {#each offer.names as one (one.label)}
           {@const Icon = ICONS[one.kind]}
@@ -77,12 +80,12 @@
   {#if brought.clashes.length === 0}
     <div class="head" data-testid="carry-done">
       <p>Brought from {brought.from}.</p>
-      {#if brought.undoRef}<button type="button" data-testid="carry-undo" onclick={onundo}>Undo</button>{/if}
+      {#if brought.undoRef}<button type="button" data-testid="carry-undo" onclick={onundo}>{say('Undo')}</button>{/if}
       {@render closer()}
     </div>
   {:else}
     {#each brought.clashes as clash (clash.path)}
-      <p data-testid="carry-clash-title">{clash.name} changed in both places. Which one do you want?</p>
+      <p data-testid="carry-clash-title">{phone ? 'Which one do you want?' : `${clash.name} changed in both places. Which one do you want?`}</p>
       <div class="clash" data-testid="carry-clash">
         {#each [{ side: clash.here, who: 'This computer', keep: Keep.Here, id: 'carry-keep-here' }, { side: clash.there, who: brought.from, keep: Keep.There, id: 'carry-keep-there' }] as one (one.id)}
           <div class="side">
@@ -90,13 +93,13 @@
             <div class="said">
               {#each one.side.lines as line (line)}<span>{line}</span>{:else}<span class="quiet">No words changed</span>{/each}
             </div>
-            <button type="button" class="primary" data-testid={one.id} onclick={() => onkeep(clash.path, clash.copy, one.keep)}>Keep this one</button>
+            <button type="button" class:primary={!phone} data-testid={one.id} onclick={() => onkeep(clash.path, clash.copy, one.keep)}>{say('Keep this one')}</button>
           </div>
         {/each}
       </div>
     {/each}
     <div class="row">
-      <button type="button" data-testid="carry-keep-both" onclick={ondismiss}>Keep both for now</button>
+      <button type="button" data-testid="carry-keep-both" onclick={ondismiss}>{say('Keep both for now')}</button>
     </div>
   {/if}
 {:else if view.notice}
@@ -107,7 +110,7 @@
   </div>
   {#if notice.fixUrl}
     {@const url = notice.fixUrl}
-    <div class="row"><button type="button" class="primary" data-testid="carry-fix" onclick={() => onlink(url)}>Fix it on GitHub</button></div>
+    <div class="row"><button type="button" class="primary" data-testid="carry-fix" onclick={() => onlink(url)}>{say('Fix it on GitHub')}</button></div>
   {/if}
 {/if}
 </div>
@@ -138,7 +141,7 @@
     gap: 8px;
   }
 
-  button:not(.primary):not(:global(.close)) {
+  button:not(.primary):not(.x):not(:global(.close)) {
     padding: 4px 10px;
     border: 0;
     border-radius: var(--ui-radius-sm);
@@ -219,6 +222,7 @@
   }
 
   .phone {
+    gap: 12px;
     font-size: 16px;
   }
 
@@ -227,14 +231,41 @@
     align-items: stretch;
   }
 
-  .phone button:not(.x) {
+  .phone button:not(.x),
+  .phone .primary {
+    min-height: 52px;
+    padding: 0 20px;
+    border-radius: var(--ui-radius-full);
+    font-size: 17px;
+  }
+
+  .phone .primary {
+    background: #ff5100;
+    color: #fff;
+  }
+
+  .phone button:not(.primary):not(.x) {
+    background: var(--ui-input);
+  }
+
+  .phone .x {
+    background: var(--ui-input);
+  }
+
+  .phone .head button:not(.x) {
+    border-radius: var(--ui-radius-full);
     min-height: 44px;
-    padding: 0 16px;
+    padding: 0 18px;
     font-size: 16px;
   }
 
   .phone .clash {
     grid-template-columns: 1fr;
+  }
+
+  .phone .names {
+    max-height: none;
+    overflow: visible;
   }
 
   .phone .names li {
