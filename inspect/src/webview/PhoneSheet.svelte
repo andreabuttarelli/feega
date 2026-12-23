@@ -9,7 +9,8 @@
   import Sun from '@lucide/svelte/icons/sun';
   import SunMoon from '@lucide/svelte/icons/sun-moon';
   import Undo2 from '@lucide/svelte/icons/undo-2';
-  import type { Component } from 'svelte';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import type { Component, Snippet } from 'svelte';
   import { Scheme } from './focus';
   import SharePopover, { type SharePopoverProps } from './SharePopover.svelte';
   import PhoneFrame from './PhoneFrame.svelte';
@@ -23,6 +24,10 @@
     canUndo: boolean;
     canRedo: boolean;
     sharing: SharePopoverProps;
+    places: { id: string; label: string }[];
+    publish: Snippet | null;
+    account: Snippet;
+    onplace: (id: string) => void;
     onclose: () => void;
     ongo: (path: string) => void;
     onback: () => void;
@@ -33,7 +38,7 @@
     onbrowser: () => void;
   };
 
-  let { route, scheme, canBack, canForward, canUndo, canRedo, sharing, onclose, ongo, onback, onforward, onundo, onredo, onscheme, onbrowser }: Props = $props();
+  let { route, scheme, canBack, canForward, canUndo, canRedo, sharing, places, publish, account, onplace, onclose, ongo, onback, onforward, onundo, onredo, onscheme, onbrowser }: Props = $props();
 
   type Segment<T> = { value: T; label: string; icon: Component };
 
@@ -78,6 +83,17 @@
       </div>
     </section>
 
+    {#if places.length > 0}
+      <section>
+        <h3>go to</h3>
+        <div class="group">
+          {#each places as place (place.id)}
+            <button type="button" class="row action" data-testid={`more-place-${place.id}`} onclick={() => onplace(place.id)}><span class="label">{place.label}</span><ChevronRight size={18} /></button>
+          {/each}
+        </div>
+      </section>
+    {/if}
+
     <section>
       <h3>appearance</h3>
       <div class="group">
@@ -106,6 +122,18 @@
         </div>
         <button type="button" class="row action" onclick={onbrowser}><ExternalLink size={18} /><span class="label">open in browser</span></button>
       </div>
+    </section>
+
+    {#if publish}
+      <section>
+        <h3>publish</h3>
+        <div class="tool" data-testid="more-publish">{@render publish()}</div>
+      </section>
+    {/if}
+
+    <section>
+      <h3>settings and account</h3>
+      <div class="tool" data-testid="more-account">{@render account()}<span class="label">Feega menu</span></div>
     </section>
   </div>
 </PhoneFrame>
@@ -158,6 +186,28 @@
 
   b {
     font-weight: 500;
+  }
+
+  .tool :global(.publish) {
+    flex: 1;
+  }
+
+  .tool :global(.publish-trigger) {
+    min-height: 44px;
+  }
+
+  .tool :global(.panel) {
+    position: static;
+    width: auto;
+    margin-top: 8px;
+  }
+
+  .tool {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding-left: 12px;
   }
 
   .address {
