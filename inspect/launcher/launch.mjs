@@ -2,6 +2,7 @@ import { createServer, loadConfigFromFile } from 'vite';
 import { feegaSource, feegaRouterBase } from './vite.js';
 import { dieWithParent } from './die-with-parent.mjs';
 import { dropProjectPlugin } from './own-plugin.mjs';
+import { rendererConfigOf } from './renderer-config.mjs';
 
 dieWithParent();
 
@@ -12,16 +13,20 @@ const SERVE = { command: 'serve', mode: 'development' };
 
 const CONFIG_FAILED = 1;
 
-const loaded = await loadConfigFromFile(SERVE, undefined, process.cwd()).catch((error) => {
+const failed = (error) => {
   console.error(error);
   process.exit(CONFIG_FAILED);
-});
+};
 
-const source = feegaSource();
+const renderer = await rendererConfigOf(process.cwd(), () => import('electron-vite')).catch(failed);
+const loaded = renderer ? null : await loadConfigFromFile(SERVE, undefined, process.cwd()).catch(failed);
+
+const source = feegaSource(renderer ? { root: process.cwd() } : {});
 const ownPlugins = [source, dropProjectPlugin(source), ...(BASE ? [feegaRouterBase({ base: BASE, root: process.cwd() })] : [])];
 const serverOptions = { headers: FEEGA_SERVER_HEADERS, port: Number(port), host, strictPort: true };
+const projectConfig = renderer ?? { configFile: loaded?.path ?? false };
 
-const server = await createServer({ configFile: loaded?.path ?? false, ...(BASE ? { base: BASE } : {}), plugins: ownPlugins, server: serverOptions });
+const server = await createServer({ ...projectConfig, ...(BASE ? { base: BASE } : {}), plugins: [...(renderer?.plugins ?? []), ...ownPlugins], server: { ...renderer?.server, ...serverOptions } });
 
 await server.listen();
 server.printUrls();

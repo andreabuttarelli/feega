@@ -140,6 +140,14 @@ describe('cssModuleRule', () => {
       expect(out.ok && out.changes[0].path).toBe('src/theme.css');
     });
 
+    it('writes the rule of a stylesheet the entry of an electron-vite renderer imports', async () => {
+      const entry = "import './assets/main.css';\nimport { App } from './App';\n";
+      const tree = { 'src/renderer/src/App.jsx': button(''), 'src/renderer/src/main.jsx': entry, 'src/renderer/src/assets/main.css': '.cta { color: blue; }\n' };
+      const out = await cssModuleRule(files(tree), { ...cta, file: 'src/renderer/src/App.jsx', line: 2 }, { background: 'red' });
+
+      expect(out.ok && out.changes[0].path).toBe('src/renderer/src/assets/main.css');
+    });
+
     it('keeps the nested rules of the class it edits', async () => {
       const sheet = '.cta {\n  color: blue;\n  margin: 0;\n\n  &:hover {\n    color: red;\n  }\n  &:focus-visible {\n    outline: 2px solid red;\n  }\n}\n\n.other {\n  color: green;\n}\n';
       const out = await cssModuleRule(files({ 'src/App.jsx': button("import './App.css';\n"), 'src/App.css': sheet }), cta, { background: 'red' });

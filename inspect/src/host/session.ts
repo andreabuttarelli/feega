@@ -167,6 +167,7 @@ import { Layout, type Workspace } from './workspace-model';
 import { forget, remember, type Memo } from './orphans';
 import { ProjectChoice, Stored, type Platform } from './platform';
 import { stylingOf } from './styling';
+import { shellOf } from '../app-shell';
 import { textStyleOf } from './text-style';
 import { breakpointsOf } from './breakpoints';
 import { scalesOf } from './scales';
@@ -866,7 +867,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       usage?.track(UsageKind.ProjectDetected, { styling: styling === Styling.Tailwind ? 'tailwind' : 'plain_css' });
     }
     awake.poke();
-    await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling } });
+    await post({ kind: ToView.Settings, values: platform.settings(), facts: { version: platform.version, framework, styling }, shell: shellOf(await readFile(join(root, running?.plan.appDir ?? '', 'package.json'), 'utf8').catch(() => '')) });
   }
 
   async function postSession() {

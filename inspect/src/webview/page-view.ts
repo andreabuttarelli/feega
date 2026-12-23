@@ -42,9 +42,9 @@ export const pageDevices = (route: string, extraDevices: ExtraDevices = {}): Dev
   return { [route]: EXTRA_DEVICES.filter((size) => DEFAULT_EXTRA.includes(size) || on.includes(size)) };
 };
 
-export const focusedKey = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string => (selected !== null && pageKeys(route, extraDevices).includes(selected) ? selected : frameKey(route, Size.Desktop));
+export const focusedKey = (route: string, selected: string | null, extraDevices: ExtraDevices = {}, lead: Size = Size.Desktop): string => (selected !== null && pageKeys(route, extraDevices).includes(selected) ? selected : frameKey(route, lead));
 
-export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}): string[] => [focusedKey(route, selected, extraDevices)];
+export const liveKeys = (route: string, selected: string | null, extraDevices: ExtraDevices = {}, lead: Size = Size.Desktop): string[] => [focusedKey(route, selected, extraDevices, lead)];
 
 export function nextPages(routes: string[], route: string): string[] {
   const at = routes.indexOf(route);

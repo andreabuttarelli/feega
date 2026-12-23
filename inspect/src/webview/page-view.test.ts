@@ -55,6 +55,12 @@ describe('page view', () => {
     expect(focusedKey('/pricing', '/pricing::xl', { '/pricing': [Size.Xl] })).toBe('/pricing::xl');
   });
 
+  it('focuses the phone frame first when the app opens on a phone', () => {
+    expect(focusedKey('/pricing', null, {}, Size.Phone)).toBe('/pricing::phone');
+    expect(focusedKey('/pricing', '/pricing::tablet', { '/pricing': [Size.Tablet] }, Size.Phone)).toBe('/pricing::tablet');
+    expect(liveKeys('/pricing', null, {}, Size.Phone)).toEqual(['/pricing::phone']);
+  });
+
   it('keeps only the focused device live, the others rest as pictures', () => {
     expect(liveKeys('/pricing', null)).toEqual(['/pricing::desktop']);
     expect(liveKeys('/pricing', '/pricing::phone')).toEqual(['/pricing::phone']);
