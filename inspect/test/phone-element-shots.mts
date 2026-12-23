@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Locator } from '@playwright/test';
+import { openPhone } from './phone-kit.mts';
+
+const { panel, page, shot, inPage, errors, screen, engine, root } = await openPhone();
+const PAGE_FILE = join(root, 'src/routes/+page.svelte');
+const written = () => readFileSync(PAGE_FILE, 'utf8');
+const TARGET_PX = 44;
+const TITLE_RULE = /\.title\s*\{([^}]*)\}/;
+const titleRule = () => TITLE_RULE.exec(written())?.[1] ?? '';
+const WRITE_MS = 20_000;
+
+const cdp = engine === 'chromium' ? await page.context().newCDPSession(page) : null;
+const touchTap = (x: number, y: number) => page.touchscreen.tap(x, y);
+const press = async (x: number, y: number) => (cdp ? cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }) : (await page.mouse.move(x, y), page.mouse.down()));
+const slide = async (x: number, y: number) => (cdp ? cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] }) : page.mouse.move(x, y, { steps: 6 }));
+const lift = () => (cdp ? cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }) : page.mouse.up());
+
+const sheet = page.locator('[data-testid="phone-element"]');
+const sheetBox = async () => (await sheet.boundingBox())!;
+
+async function still(target: Locator) {
+  await target.waitFor();
+  let last = '';
+  let steady = 0;
+  while (steady < 3) {
+    await page.waitForTimeout(120);
+    const now = JSON.stringify(await target.boundingBox());
+    steady = now === last ? steady + 1 : 0;
+    last = now;
+  }
+}
+
+async function waitFor(check: () => boolean, what: string) {
+  const until = Date.now() + WRITE_MS;
+  while (!check()) {
+    assert.ok(Date.now() < until, `timed out waiting for ${what}`);
+    await page.waitForTimeout(200);
+  }
+}
+
+const centre = (box: { x: number; y: number; width: number; height: number }) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+const title = inPage().locator('#title');
+const titleBox = async () => (await title.boundingBox())!;
+const clear = (sel: string) => page.locator(`[data-testid="${sel}"]`);
+
+await tapEdit();
+async function tapEdit() {
+  await page.locator('[data-testid="phone-mode"]').tap();
+  await page.waitForFunction(() => document.querySelector('[data-testid="phone-mode"]')?.getAttribute('aria-checked') === 'true');
+}
+
+assert.equal(await sheet.count(), 0, 'no sheet before something is selected');
+const first = centre(await titleBox());
+await touchTap(first.x, first.y);
+await still(sheet);
+assert.equal(await sheet.getAttribute('data-detent'), 'low', 'it opens low');
+await shot('1-selected-low');
+
+const low = await sheetBox();
+assert.ok(low.y + low.height >= screen.height - 1, 'the sheet sits on the bottom edge');
+assert.ok(low.height < screen.height * 0.5, `the low sheet leaves the page in view, got ${low.height}px`);
+assert.equal(await clear('phone-text').inputValue(), 'Plan your launch in an afternoon', 'the sheet shows the text of the element');
+assert.equal(await page.locator('[data-testid="right-bar"]').count(), 0, 'the right bar is not loaded');
+assert.equal(await clear('phone-more-list').count(), 0, 'the full list is not loaded while low');
+
+for (const id of ['phone-tile-colour', 'phone-tile-text', 'phone-tile-space', 'phone-element-close']) {
+  const box = (await clear(id).boundingBox())!;
+  assert.ok(box.width >= TARGET_PX - 1 && box.height >= TARGET_PX - 1, `${id} is a ${TARGET_PX} px target, got ${box.width}x${box.height}`);
+}
+const fontOf = (testid: string) => clear(testid).evaluate((el) => getComputedStyle(el).fontSize);
+assert.equal(await fontOf('phone-text'), '16px', 'inputs are 16 px so iOS does not zoom');
+
+await clear('phone-tile-colour').tap();
+await clear('phone-control').waitFor();
+await still(sheet);
+await shot('2-colour');
+
+const square = page.locator('[data-testid="phone-control"] .square');
+const squareBox = (await square.boundingBox())!;
+const was = titleRule();
+assert.ok(!/(^|\s)color:/.test(was), 'the title has no colour of its own yet');
+await press(squareBox.x + squareBox.width * 0.8, squareBox.y + squareBox.height * 0.3);
+await slide(squareBox.x + squareBox.width * 0.5, squareBox.y + squareBox.height * 0.6);
+await page.waitForFunction(() => document.querySelector('[data-testid="phone-element"]')?.hasAttribute('data-peeking'));
+assert.ok(Number(await sheet.evaluate((el) => getComputedStyle(el).opacity)) < 0.5 || (await page.waitForTimeout(300), Number(await sheet.evaluate((el) => getComputedStyle(el).opacity)) < 0.5), 'the sheet fades while the colour is dragged');
+await shot('3-peek');
+await lift();
+await page.waitForFunction(() => !document.querySelector('[data-testid="phone-element"]')?.hasAttribute('data-peeking'));
+await waitFor(() => /(^|\s)color:/.test(titleRule()), 'the colour in the source');
+assert.ok(Number(await sheet.evaluate((el) => getComputedStyle(el).opacity)) > 0.9 || (await page.waitForTimeout(300), Number(await sheet.evaluate((el) => getComputedStyle(el).opacity)) > 0.9), 'the sheet is back after release');
+const coloured = titleRule();
+
+await clear('phone-back').tap();
+await clear('phone-tile-text').tap();
+await still(sheet);
+const range = page.locator('[data-testid="phone-range-font-size"]');
+await range.waitFor();
+await shot('4-size');
+const rangeBox = (await range.boundingBox())!;
+assert.ok(rangeBox.height >= TARGET_PX - 1, `the size slider is a ${TARGET_PX} px target`);
+await press(rangeBox.x + rangeBox.width * 0.1, rangeBox.y + rangeBox.height / 2);
+await slide(rangeBox.x + rangeBox.width * 0.3, rangeBox.y + rangeBox.height / 2);
+await lift();
+await waitFor(() => !/font-size:\s*48px/.test(titleRule()), 'the new size in the source');
+assert.match(titleRule(), /font-size:\s*\d+px/, 'the size is written as a length');
+
+await clear('phone-back').tap();
+const text = clear('phone-text');
+await text.fill('Ship it today');
+await text.blur();
+await waitFor(() => written().includes('Ship it today'), 'the new text in the source');
+assert.ok(!written().includes('Plan your launch in an afternoon'), 'the old text is gone from the source');
+
+await clear('phone-tab-more').tap();
+await page.locator('[data-testid="phone-sheet"]').waitFor();
+await page.waitForTimeout(400);
+const undo = page.locator('[aria-label="undo"]');
+for (const [done, step] of [[() => written().includes('Ship it today'), 'text'], [() => /font-size:\s*\d+px/.test(titleRule()) && !/font-size:\s*48px/.test(titleRule()), 'size'], [() => titleRule() === coloured, 'colour']] as const) {
+  assert.ok(done(), `before undoing the ${step}`);
+  await undo.tap();
+  await page.waitForTimeout(1500);
+}
+await waitFor(() => titleRule() === was, 'undo of all three');
+assert.ok(written().includes('Plan your launch in an afternoon'), 'undo brought the text back');
+await page.locator('[data-testid="sheet-scrim"]').tap({ position: { x: 20, y: 60 } });
+await page.waitForTimeout(500);
+await shot('5-after-undo');
+
+await page.goBack();
+await page.waitForTimeout(500);
+assert.equal(await sheet.count(), 0, 'the back gesture closes the element sheet');
+assert.equal(await page.locator('[data-testid="phone-mode"]').getAttribute('aria-checked'), 'true', 'back leaves edit mode as it is');
+
+assert.deepEqual(errors, [], 'no page errors');
+await panel.close();
+console.log('phone element ok');
