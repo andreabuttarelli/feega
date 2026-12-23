@@ -62,12 +62,13 @@ const UTILITY_PREFIXES = new Set([
   'focus', 'sm', 'md', 'lg', 'xl', 'tw', 'css', 'sc', 'jsx', 'svelte', 'astro', 'chakra'
 ]);
 
+const NATIVE_WEB_CLASS = /^(r-[a-zA-Z]+-[a-z0-9]+|css-(view|text|image|textinput)-[a-z0-9]+)$/;
 const NOT_NAMEABLE = /[:[\]/!@.%()#,=]|\d/;
 const GENERATED_PREFIX = /^[-_]/;
 const WORD_BOUNDARY = /[-_\s]+|(?<=[a-z])(?=[A-Z])/;
 
 const isUtilityClass = (name) => {
-  if (UTILITY_WORDS.has(name) || NOT_NAMEABLE.test(name) || GENERATED_PREFIX.test(name)) {
+  if (NATIVE_WEB_CLASS.test(name) || UTILITY_WORDS.has(name) || NOT_NAMEABLE.test(name) || GENERATED_PREFIX.test(name)) {
     return true;
   }
   return UTILITY_PREFIXES.has(name.split('-')[0]);
