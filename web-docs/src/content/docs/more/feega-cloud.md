@@ -43,6 +43,22 @@ Click the status dot left of the address bar, the same menu as in the editor on 
 
 The preview says **Restarting dev server…** until the app is back. If the VM itself misbehaves, **Reboot VM** in the Feega menu starts it again from the repository: what you saved stays, edits you did not save are lost.
 
+## Keys of your site
+
+A site that needs keys (a `.env` file next to your code) shows a dialog when the app cannot start without them. Drop the `.env` file on it, choose the file, type the keys in, ask a teammate with a link, or ask your agent. Secret keys, such as a Stripe secret key, are left out unless you add them. Keys are saved encrypted and never shown again.
+
+To see, replace, remove or add a key later, open **Keys** in the **...** menu of the project card. Set and missing keys are listed, secret keys sit in a folded row, and **save and restart the site** is enabled only when something changed. Dropping a `.env` file there lists what it would replace before anything is written. Only owners and admins of the team see this page.
+
+### Send the keys from your computer
+
+The dialog's **ask your agent** gives your coding agent a command that sends the keys without you opening the file:
+
+```
+npx feega keys send --code <code>
+```
+
+Run it in the project's folder, signed in with `npx feega sign-in`. It reads the `.env` files, keeps only the keys the site needs and prints their names, never their values. Secret keys stay out unless you name them, for example `--include STRIPE_SECRET_KEY`. In a terminal it asks before it sends. The code works for that one project for ten minutes, and only from a folder whose git remote is that project.
+
 ## Unsaved changes
 
 Edits live in the browser tab until you download a patch or open a pull request. A new project that is not on GitHub yet is unsaved from the start, and its dialog offers **Save to GitHub** in place of **Open pull request**. While there are edits you have not saved that way, closing or reloading the tab asks for confirmation, and **Back to projects** and **Reboot VM** show a dialog with **Download patch**, **Open pull request** and **Leave anyway**. Right after a patch or a pull request nothing is asked.

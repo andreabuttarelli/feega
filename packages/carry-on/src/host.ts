@@ -1,7 +1,9 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Notice, SendResult } from './answer';
-import { Do, bringIn, sentenceOf, undoBringIn, type BroughtIn, type Undone } from './bring-in';
+import { differing } from './plain-text';
+import { namesOf, type Named } from './names';
+import { Do, Keep, bringIn, keepOne, sentenceOf, undoBringIn, type BroughtIn, type Undone } from './bring-in';
 import { startCarry, Sent } from './carry';
 import { Consent, type ConsentStore } from './consent';
 import { gitAt, type Git } from './git';
@@ -33,14 +35,19 @@ export type HostPorts = {
   nowMs: () => number;
 };
 
-export type OfferView = { from: string; atMs: number; when: string; paths: string[]; summary: string };
+export type OfferView = { from: string; atMs: number; when: string; paths: string[]; summary: string; names: Named[]; others: number };
 
-export type Brought = { sentences: string[]; undoRef: string | null; clashes: { path: string; copy: string }[] };
+export type Side = { at: string; lines: string[] };
+
+export type Clash = { path: string; copy: string; name: string; here: Side; there: Side };
+
+export type Brought = { from: string; sentences: string[]; undoRef: string | null; clashes: Clash[] };
 
 const SEEN_FILE = 'feega-carry-seen.json';
 const TOLD_FILE = 'feega-carry-told.json';
 const TREE_INDEX_FILE = 'feega-bring-index';
 const BYTES_FILE = 'feega-bring-bytes';
+const EXCERPT_BYTES = 20000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const BOARD_PATH = /^\.feega\/boards\/([^/]+)\//;
 const FLOW_PATH = /^\.feega\/flows\/.+\.json$/;
@@ -60,6 +67,47 @@ export function whenOf(atMs: number, nowMs: number): string {
   const when = new Date(atMs);
 
   return nowMs - atMs < WEEK_MS ? when.toLocaleDateString('en-GB', { weekday: 'long' }) : when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+export function clockOf(atMs: number, nowMs: number): string {
+  const at = new Date(atMs);
+  const now = new Date(nowMs);
+  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  if (at.toDateString() === now.toDateString()) {
+    return `today ${time}`;
+  }
+
+  return `${whenOf(atMs, nowMs)} ${time}`;
+}
+
+function textOf(cwd: string, path: string): string {
+  try {
+    return readFileSync(join(cwd, path)).subarray(0, EXCERPT_BYTES).toString('utf8');
+  } catch {
+    return '';
+  }
+}
+
+function modifiedAt(cwd: string, path: string, fallback: number): number {
+  try {
+    return statSync(join(cwd, path)).mtimeMs;
+  } catch {
+    return fallback;
+  }
+}
+
+function clashOf(cwd: string, item: { path: string; target?: string | null }, from: string, atMs: number, nowMs: number): Clash {
+  const copy = item.target as string;
+  const { here, there } = differing(textOf(cwd, item.path), textOf(cwd, copy));
+  const name = namesOf([item.path]).named[0]?.name ?? item.path.split('/').pop() ?? item.path;
+
+  return {
+    path: item.path,
+    copy,
+    name,
+    here: { at: clockOf(modifiedAt(cwd, item.path, nowMs), nowMs), lines: here },
+    there: { at: clockOf(atMs, nowMs), lines: there }
+  };
 }
 
 const readTold = (gitDir: string): string[] => {
@@ -180,7 +228,9 @@ export function carryHost(ports: HostPorts) {
     pending = { wire, tree: await treeOf(git, ports.gitDir, wire) };
     const paths = wire.files.map((file) => file.path);
 
-    return { from: wire.from, atMs: wire.atMs, when: whenOf(wire.atMs, ports.nowMs()), paths, summary: summaryOf(paths) };
+    const { named, others } = namesOf(paths);
+
+    return { from: wire.from, atMs: wire.atMs, when: whenOf(wire.atMs, ports.nowMs()), paths, summary: summaryOf(paths), names: named, others };
   }
 
   async function bring(): Promise<Brought | null> {
@@ -195,9 +245,10 @@ export function carryHost(ports: HostPorts) {
     undoRef = done.undoRef;
 
     return {
+      from: wire.from,
       sentences: done.items.map((item) => sentenceOf(item, wire.from)),
       undoRef: done.undoRef,
-      clashes: done.items.filter((item) => item.do === Do.Side).map((item) => ({ path: item.path, copy: item.target as string }))
+      clashes: done.items.filter((item) => item.do === Do.Side).map((item) => clashOf(ports.cwd, item, wire.from, wire.atMs, ports.nowMs()))
     };
   }
 
@@ -206,6 +257,11 @@ export function carryHost(ports: HostPorts) {
       writeSeen(ports.gitDir, pending.wire.atMs);
     }
     pending = null;
+  }
+
+  async function keep(path: string, copy: string, which: Keep): Promise<void> {
+    const undoneBy = await keepOne({ git, cwd: ports.cwd, path, copy, keep: which, nowMs: ports.nowMs() });
+    undoRef = undoneBy ?? undoRef;
   }
 
   async function undo(): Promise<Undone | null> {
@@ -219,5 +275,5 @@ export function carryHost(ports: HostPorts) {
     return undone;
   }
 
-  return { start, stop, check, bring, later, undo, changed: () => scheduler?.changed(), flush: () => scheduler?.flush(), consent: ports.consent };
+  return { start, stop, check, bring, later, keep, undo, changed: () => scheduler?.changed(), flush: () => scheduler?.flush(), consent: ports.consent };
 }

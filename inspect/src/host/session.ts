@@ -1677,13 +1677,14 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   async function agentFixes(agent: AcpId) {
     return agentHandedOff(agent, await gitChanges.fixPrompt());
   }
-  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string) {
+  async function agentHandedOff(agent: AcpId, prompt: string | null, brief?: string, started?: (chat: string | undefined) => void) {
     if (!prompt) {
       return;
     }
     aiAgent = agent;
     aiStats?.started(agent);
     await ai.start(agent);
+    started?.(ai.activeId());
     aiStats?.sent();
     await ai.send(prompt, null, [], undefined, undefined, [], brief);
   }
@@ -1708,9 +1709,8 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       return;
     }
     await welcomeOf(author?.userId).close();
-    await agentHandedOff(first.agent, first.request, first.prompt);
+    await agentHandedOff(first.agent, first.request, first.prompt, (started) => (firstChat = started ?? null));
     const chat = ai.activeId();
-    firstChat = chat;
     chat && ai.open(chat);
     await live.reported([FIRST_REQUEST_FILE]);
   }
@@ -2931,6 +2931,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.CarryBring]: carry.bring,
     [ToHost.CarryLater]: carry.later,
     [ToHost.CarryUndo]: carry.undo,
+    [ToHost.CarryKeep]: (m) => carry.keep(m.path, m.copy, m.keep),
     [ToHost.CarryDismiss]: carry.dismiss,
     [ToHost.ProfileAnswer]: (m) => profile.answer({ role: m.role, setting: m.setting, teamSize: m.teamSize, foundVia: m.foundVia }),
     [ToHost.ProfileSkip]: profile.skip,

@@ -72,6 +72,7 @@ import type { ShareVisibility } from './host/share-port';
 import type { GithubMenu } from './host/github-account';
 import type { CarryView } from './host/carry-session';
 import type { Consent } from '../../packages/carry-on/src/consent';
+import type { Keep } from '../../packages/carry-on/src/bring-in';
 import type { FigmaView, PickEdit } from './host/figma-view';
 import type { EnvConsent, PenpotView } from './host/penpot/penpot-view';
 import type { AppFilter, AppsView } from './host/apps-view';
@@ -508,6 +509,7 @@ export enum ToHost {
   CarryBring = 'carry-bring',
   CarryLater = 'carry-later',
   CarryUndo = 'carry-undo',
+  CarryKeep = 'carry-keep',
   CarryDismiss = 'carry-dismiss',
   ProfileAnswer = 'profile-answer',
   ProfileSkip = 'profile-skip',
@@ -1334,6 +1336,7 @@ export type HostMessage =
   | { kind: ToHost.CarryBring }
   | { kind: ToHost.CarryLater }
   | { kind: ToHost.CarryUndo }
+  | { kind: ToHost.CarryKeep; path: string; copy: string; keep: Keep }
   | { kind: ToHost.CarryDismiss }
   | ({ kind: ToHost.ProfileAnswer } & AnswerInput)
   | { kind: ToHost.ProfileSkip }

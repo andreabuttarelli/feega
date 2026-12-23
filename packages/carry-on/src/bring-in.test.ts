@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Do, bringIn, planBringIn, sentenceOf, undoBringIn } from './bring-in';
+import { Do, Keep, bringIn, keepOne, planBringIn, sentenceOf, undoBringIn } from './bring-in';
 import { realRepo, type RealRepo } from './testing/real-repo';
 
 const NOW = Date.UTC(2026, 11, 23, 19, 0, 0);
@@ -157,5 +157,41 @@ describe('bringing work from Cloud to this computer', () => {
     expect(word(repo, 'a.txt')).toBe('a edited after\n');
     expect(word(repo, 'b.txt')).toBe('b\n');
     expect(undone).toEqual({ restored: ['b.txt'], changedSince: ['a.txt'] });
+  });
+
+  it('keeps the version here when asked, and drops the other next to it', async () => {
+    const { repo, incomingWith, ask } = world({ 'a.txt': 'a\n' });
+    const incoming = incomingWith({ 'a.txt': 'a cloud\n' });
+    repo.write('a.txt', 'a here\n');
+    await bringIn(ask(incoming));
+
+    const undoRef = await keepOne({ git: repo.git, cwd: repo.dir, path: 'a.txt', copy: 'a.from-cloud.txt', keep: Keep.Here, nowMs: NOW });
+
+    expect(word(repo, 'a.txt')).toBe('a here\n');
+    expect(existsSync(join(repo.dir, 'a.from-cloud.txt'))).toBe(false);
+    expect(undoRef).toBeNull();
+  });
+
+  it('keeps the other version when asked, with a record to go back', async () => {
+    const { repo, incomingWith, ask } = world({ 'a.txt': 'a\n' });
+    const incoming = incomingWith({ 'a.txt': 'a cloud\n' });
+    repo.write('a.txt', 'a here\n');
+    await bringIn(ask(incoming));
+
+    const undoRef = await keepOne({ git: repo.git, cwd: repo.dir, path: 'a.txt', copy: 'a.from-cloud.txt', keep: Keep.There, nowMs: NOW });
+
+    expect(word(repo, 'a.txt')).toBe('a cloud\n');
+    expect(existsSync(join(repo.dir, 'a.from-cloud.txt'))).toBe(false);
+
+    await undoBringIn({ git: repo.git, cwd: repo.dir, undoRef: undoRef! });
+
+    expect(word(repo, 'a.txt')).toBe('a here\n');
+    expect(word(repo, 'a.from-cloud.txt')).toBe('a cloud\n');
+  });
+
+  it('never touches a path that is not a plain file inside the project', async () => {
+    const { repo } = world({ 'a.txt': 'a\n' });
+
+    expect(await keepOne({ git: repo.git, cwd: repo.dir, path: '../outside.txt', copy: 'x.from-cloud.txt', keep: Keep.There, nowMs: NOW })).toBeNull();
   });
 });

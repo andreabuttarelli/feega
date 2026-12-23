@@ -32,9 +32,9 @@ const lookFor = (text) => (text.includes('Brief: Clean') ? 'clean' : text.includ
 
 const pageOf = (text) => /(\S+) already holds the page/.exec(text)?.[1] ?? 'src/App.tsx';
 
-const HEADLINE = '<h1 className="pg-headline"';
+const HEADLINE = '<h1 className="pg-headline ';
 
-const extended = (source) => source.replace(HEADLINE, `<h1 data-testid="np-headline" className="pg-headline"`);
+const extended = (source) => source.replace(HEADLINE, `<h1 data-testid="np-headline" className="pg-headline `);
 
 const update = (cx, body) => cx.client.notify(methods.client.session.update, { sessionId: SESSION, update: body });
 

@@ -1,4 +1,5 @@
 import { Stack } from '../../../../cli/lib/scaffold/stacks';
+import { WORD_EM_MAX, WORD_EM_MIN, isUppercase, wordEm } from '../../../../packages/home-ui/src/new-project/headline-fit';
 import { SampleShape, type Look } from '../../../../packages/home-ui/src/new-project/model';
 
 export type Tone = { page: string; ink: string; surface: string; muted: string; accent: string; onAccent: string; line: string; spot: string };
@@ -43,6 +44,8 @@ const markup = (node: Node, syntax: Syntax, depth: number): string => {
   return `${pad}${open}\n${node.kids.map((kid) => markup(kid, syntax, depth + 1)).join('\n')}\n${pad}</${node.tag}>`;
 };
 
+const headline = (look: Look) => h('h1', `pg-headline pg-w-${wordEm(look.headline, isUppercase(look.headline))}`, look.headline);
+
 const nav = (look: Look) => h('nav', 'pg-nav', h('span', 'pg-brand', look.brand), h('span', 'pg-links', ...look.nav.map((label) => h('a', 'pg-link', label))));
 
 const stat = (item: Look['items'][number]) => h('div', 'pg-card pg-stat', h('div', 'pg-stat-value', item.title), h('div', 'pg-line', item.line));
@@ -55,7 +58,7 @@ const barOf = (height: number) => ({ tag: 'i', cls: `pg-bar h-${Math.max(BAR_FLO
 
 const dashboard = (look: Look): Part[] => [
   { name: 'Sidebar', node: h('aside', 'pg-side', h('span', 'pg-brand', look.brand), ...look.nav.map((label, at) => h('a', at === 0 ? 'pg-link on' : 'pg-link', label))) },
-  { name: 'Header', node: h('header', 'pg-top', h('span', 'pg-brand pg-brand-top', look.brand), h('h1', 'pg-headline', look.headline), h('button', 'pg-button', look.button)) },
+  { name: 'Header', node: h('header', 'pg-top', h('span', 'pg-brand pg-brand-top', look.brand), headline(look), h('button', 'pg-button', look.button)) },
   { name: 'Stats', node: h('section', 'pg-stats', ...look.items.map(stat)) },
   { name: 'Chart', node: h('section', 'pg-card pg-chart', h('h2', 'pg-sec', CHART_LABEL), h('div', 'pg-bars', ...(look.dash?.bars ?? []).map(barOf))) },
   { name: 'Table', node: h('section', 'pg-card pg-table', rowOf(look.dash?.head ?? [], 'head'), ...(look.dash?.rows ?? []).map((cells) => rowOf(cells, 'body'))) }
@@ -63,19 +66,19 @@ const dashboard = (look: Look): Part[] => [
 
 const page = (look: Look): Part[] => [
   { name: 'Nav', node: nav(look) },
-  { name: 'Hero', node: h('header', 'pg-hero', h('h1', 'pg-headline', look.headline), h('p', 'pg-lede', look.lede), h('button', 'pg-button', look.button)) },
+  { name: 'Hero', node: h('header', 'pg-hero', headline(look), h('p', 'pg-lede', look.lede), h('button', 'pg-button', look.button)) },
   { name: 'Features', node: h('section', 'pg-section', h('h2', 'pg-sec', look.section), h('div', 'pg-items', ...look.items.map((item) => h('div', 'pg-card', h('h3', 'pg-card-title', item.title), h('p', 'pg-line', item.line))))) }
 ];
 
 const app = (look: Look): Part[] => [
   { name: 'Nav', node: nav(look) },
-  { name: 'Header', node: h('header', 'pg-top', h('h1', 'pg-headline', look.headline), h('button', 'pg-button', look.button)) },
+  { name: 'Header', node: h('header', 'pg-top', headline(look), h('button', 'pg-button', look.button)) },
   { name: 'Tasks', node: h('section', 'pg-section', h('h2', 'pg-sec', look.section), h('div', 'pg-tasks', ...look.items.map((item) => h('div', 'pg-card pg-task', h('h3', 'pg-card-title', item.title), h('p', 'pg-line', item.line))))) }
 ];
 
 const shop = (look: Look): Part[] => [
   { name: 'Nav', node: nav(look) },
-  { name: 'Hero', node: h('header', 'pg-hero', h('h1', 'pg-headline', look.headline), h('button', 'pg-button', look.button)) },
+  { name: 'Hero', node: h('header', 'pg-hero', headline(look), h('button', 'pg-button', look.button)) },
   { name: 'Products', node: h('section', 'pg-section', h('h2', 'pg-sec', look.section), h('div', 'pg-items', ...look.items.map((item) => h('div', 'pg-card', h('div', 'pg-shot'), h('h3', 'pg-card-title', item.title), h('p', 'pg-line', item.line))))) }
 ];
 
@@ -121,6 +124,7 @@ export const pageCss = (look: Look, tone: Tone): string => {
   const var_ = (name: string) => `var(${name})`;
   const gaps = Object.entries(GAPS).map(([name, [gap, pad]]) => `.dn-${name} { --gap: ${gap}px; --pad: ${pad}px; }`);
   const sizes = Object.entries(SIZES).map(([name, size]) => `.sc-${name} { --h: ${size}px; }`);
+  const words = Array.from({ length: WORD_EM_MAX - WORD_EM_MIN + 1 }, (_, at) => `.pg-w-${WORD_EM_MIN + at} { --word-em: ${WORD_EM_MIN + at}; }`);
   const bars = [BAR_FLOOR, ...BAR_STEPS].map((step) => `.pg-bar.h-${step} { height: ${step}%; }`);
 
   return `
@@ -128,7 +132,8 @@ export const pageCss = (look: Look, tone: Tone): string => {
 .pg *, .pg *::before, .pg *::after { box-sizing: inherit; }
 ${gaps.join('\n')}
 ${sizes.join('\n')}
-.pg-headline { overflow-wrap: anywhere; font-family: var(--font-display); font-size: var(--h); line-height: 1.05; margin: 0; }
+${words.join('\n')}
+.pg-headline { font-family: var(--font-display); font-size: min(var(--h), calc((100vw - 2 * var(--pad, 32px)) * 0.55 / var(--word-em, 8))); line-height: 1.05; margin: 0; }
 .pg-sec { font-size: 14px; font-weight: 500; margin: 0 0 var(--gap); color: ${var_(muted)}; }
 .pg-line { margin: 0; font-size: 14px; color: ${var_(muted)}; }
 .pg-brand { font-family: var(--font-display); font-weight: 600; }
