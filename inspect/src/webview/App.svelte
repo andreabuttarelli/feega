@@ -3867,17 +3867,10 @@ import { canvasSurface } from './canvas-surface';
   }
 
   const PHONE_TAB: Record<NavTab, () => void> = {
-<<<<<<< HEAD
-    [NavTab.Pages]: () => ((projectTab = NavTab.Pages), askFlowsCache(), sheetsOpen(SheetKind.Project)),
-    [NavTab.Boards]: () => ((projectTab = NavTab.Boards), sheetsOpen(SheetKind.Project)),
-    [NavTab.Flows]: () => ((projectTab = NavTab.Flows), sheetsOpen(SheetKind.Project)),
-    [NavTab.Feego]: () => ((sheets = []), openAgents(), showFeego()),
-=======
     [NavTab.Pages]: () => ((projectTab = NavTab.Pages), phoneListed(), sheetsOpen(SheetKind.Project)),
     [NavTab.Boards]: () => ((projectTab = NavTab.Boards), phoneListed(), sheetsOpen(SheetKind.Project)),
     [NavTab.Flows]: () => ((projectTab = NavTab.Flows), phoneListed(), sheetsOpen(SheetKind.Project)),
-    [NavTab.Feego]: () => ((sheets = []), openAgents()),
->>>>>>> origin/dev
+    [NavTab.Feego]: () => ((sheets = []), openAgents(), showFeego()),
     [NavTab.More]: () => sheetsOpen(SheetKind.More)
   };
 
@@ -5793,16 +5786,10 @@ import { canvasSurface } from './canvas-surface';
         <CarryNotice view={carry} layout={Layout.Phone} {...carryActions} />
       </div>
     {/if}
-<<<<<<< HEAD
-    {#if phone && sheetOn === SheetKind.More}
-      <PhoneSheet {route} scheme={shownScheme} {canBack} {canForward} {canUndo} {canRedo} sharing={sharePopover} onclose={sheetsClose} ongo={go} onback={() => go(history.back())} onforward={() => go(history.forward())} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} onscheme={switchScheme} onbrowser={openInBrowser} />
-    {/if}
     {#if phone && feegoSeen}
       {@const def = chatDef()}
       <PhoneFeego open={sheetOn === SheetKind.Feego} where={inCloud ? FeegoWhere.Cloud : FeegoWhere.Computer} {def} store={def ? wins.store(def.slug) : null} cloud={cloudPresent ? cloudAgentView : null} onundo={(id) => toHost({ kind: ToHost.AgentUndo, id })} onclose={sheetsClose} offer={chatOffer} onsee={seeChange} onclearcontext={clearProposalContext} context={chatContext} focusTick={chatFocus} tohost={toHost} capture={() => shoot(false)} onconnect={() => (reopened = true)} />
     {/if}
-=======
->>>>>>> origin/dev
     {#if phone && picked && mode === Mode.Design && sheetOn === SheetKind.Element}
       <PhoneElement pick={picked} {palette} {editing} advanced={phoneMore} images={projectImages} previews={projectPreviews} onpreview={preview} onchange={change} {canUndo} {canRedo} onundo={() => toHost({ kind: ToHost.Undo })} onredo={() => toHost({ kind: ToHost.Redo })} ontext={writeText} onask={askFromSheet} onclose={() => setSingle(null)} ondone={finishText} onheight={(px) => (elementPx = px)} onlift={reveal} />
     {/if}

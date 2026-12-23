@@ -195,6 +195,7 @@ await page.waitForTimeout(1200);
 await page.locator('input[aria-label="Ask Feego"]').fill('make it shorter');
 await tap(page.locator('[data-testid="phone-ask-send"]'));
 await opened();
+await page.waitForFunction(() => (document.querySelector('[data-testid="ai-input"]') as HTMLTextAreaElement | null)?.value === 'make it shorter', undefined, { timeout: SHEET_WAIT_MS });
 await page.locator('[data-testid="ai-chip"]').waitFor({ timeout: SHEET_WAIT_MS });
 assert.match(await page.locator('[data-testid="ai-chip"]').innerText(), /^(heading|home)$/, 'the chip names the element in plain words');
 const chipRemove = await box(page.locator('[data-testid="ai-chip"] button'));
