@@ -1542,7 +1542,7 @@ export type HostMessage =
 export type Authored = HostMessage & { by?: Author };
 
 export type ViewMessage =
-  | { kind: ToView.App; startNote?: string; url: string; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
+  | { kind: ToView.App; startNote?: string; url: string; generation?: number; project: string; styling: Styling; prefs: Prefs | null; route?: string; breakpoints: Breakpoints; themes: Theme[]; scales: Scales | null; tabRow?: TabRow }
   | { kind: ToView.Apps; apps: AppOffer[]; current: string | null }
   | { kind: ToView.Workspace; layout: Layout; projects: Project[]; hosts: Record<string, string>; current: string | null }
   | { kind: ToView.BrowserSignIn; sign: SignInView }

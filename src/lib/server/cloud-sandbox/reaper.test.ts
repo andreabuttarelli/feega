@@ -68,6 +68,29 @@ describe('the reaper', () => {
     expect(await world.store.sessionsSince(ORG, NOW - 1)).toContainEqual(expect.objectContaining({ providerSessionId: 'sess_1', activeCpuMs: 30_000, costIsWorstCase: false }));
   });
 
+  it('records the stop at the time the provider says, not at the tick that noticed it', async () => {
+    const world = setup();
+    const name = await running(world);
+    world.provider.kill(name);
+    world.provider.sessionList.set(name, [session({ stoppedAtMs: NOW + 10 * MINUTE })]);
+    world.clock.nowMs = NOW + 50 * MINUTE;
+
+    await reap(world.deps);
+
+    expect((await world.store.byProject(PROJECT))!.stoppedAtMs).toBe(NOW + 10 * MINUTE);
+  });
+
+  it('records the stop at the tick when the provider gives no stop time', async () => {
+    const world = setup();
+    const name = await running(world);
+    world.provider.kill(name);
+    world.clock.nowMs = NOW + 50 * MINUTE;
+
+    await reap(world.deps);
+
+    expect((await world.store.byProject(PROJECT))!.stoppedAtMs).toBe(NOW + 50 * MINUTE);
+  });
+
   it('books a session with unknown CPU at worst case', async () => {
     const world = setup();
     const name = await running(world);

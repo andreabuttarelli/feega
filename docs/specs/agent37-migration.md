@@ -71,7 +71,7 @@ If a push is wanted from a sandbox, the same rule applies on both providers: the
 
 ## What is built
 
-- `ProviderKind` enum; `SANDBOX_PROVIDER=vercel|agent37`, default Vercel. `AGENT37_API_KEY`, `AGENT37_REGION` (`eu` default, `us`, `ap-south`). Availability needs the key of the chosen provider.
+- `ProviderKind` enum; `SANDBOX_PROVIDER=vercel|agent37`, default Vercel. `AGENT37_API_KEY`, `AGENT37_REGION` (`eu` default, `us`, `ap-south`), `AGENT37_TEMPLATE` (the base template, default `agent37-base`, which cannot run bootstrap: see "Trial of 2026-12-23"). `SANDBOX_BASE_SNAPSHOT_ID` is a Vercel snapshot id and is never sent to Agent37. Availability needs the key of the chosen provider.
 - Tarball ticket and route (`tarball-ticket.ts`, `tarball-route.ts`, `tarball-live.ts`, route `/api/v1/cloud/sandbox/tarball`), wired only when the setting is `agent37` (`deps.ts`, `archive`). `SANDBOX_ARCHIVE_ORIGIN` overrides the origin the sandbox calls (default `https://oh.feega.app`).
 - `agent37Provider` against the documented API, tested on a stateful fake (`testing/fake-agent37.ts`) whose shapes are copied from the docs.
 - `routedProvider`: calls go to the provider recorded on the row (`cloud_sandboxes.provider`, which exists), new sandboxes go to the setting, orphans are removed on every provider, listings merge. `Deps.kind` writes the provider on insert and re-records it when a stopped project is reopened on another provider.
@@ -255,8 +255,7 @@ Do it in this order. Each step names how to check it and how to go back.
 
 1. **Trial passes** (section "The founder's trial"), with a written answer from Agent37 on resale. Check: the trial script reports all green. Back: nothing is changed yet.
 2. **Migrations**, applied one at a time (each sets `lock_timeout` and `statement_timeout`; check `pg_stat_activity` first), then `node scripts/schema-drift-check.mjs`:
-   1. the provider check relaxed (`agent37`), below;
-   2. the ticket table `cloud_tarball_tickets`, below;
+   1. the provider check relaxed (`agent37`) and 2. the ticket table `cloud_tarball_tickets`, both in one idempotent file, `docs/runbooks/agent37-switch-on.sql` (tested on the Postgres harness, `agent37-switch-on-sql.test.ts`; the two blocks below are the same text);
    3. `20261222140000_cloud_saved_work.sql` (table and the private bucket `cloud-work-archives`);
    4. `20261222150000_cloud_saved_work_alert.sql`;
    5. `20261222160000_cloud_saved_work_copy_state.sql`;
@@ -270,7 +269,8 @@ Do it in this order. Each step names how to check it and how to go back.
 7. **Variables**, in this order, in Vercel (Production):
    1. `SANDBOX_ARCHIVE_ORIGIN` if the tarball route is not on `https://oh.feega.app`;
    2. `SANDBOX_SAVE_OUT=1`;
-   3. `SANDBOX_PROVIDER=agent37` and `SANDBOX_ORG_IDS=<one org>` last.
+   3. `AGENT37_API_KEY`, `AGENT37_REGION=eu`, `AGENT37_TEMPLATE=feega-base-0-9-1` (rebuild it for each feega release, below);
+   4. `SANDBOX_PROVIDER=agent37` and `SANDBOX_ORG_IDS=<one org>` last.
 8. **Cron**: add to `vercel.json` `{"path": "/api/v1/cloud/sandbox/autosave", "schedule": "* * * * *"}` (it was taken out so 1,440 useless calls a day are not made). The reaper (every 5 minutes) also autosaves and runs the clean-up in the first five minutes of each hour.
 9. **Credits and machine billing**, only after step 10 passes, so machines are never billed before saving works. Full text: `docs/runbooks/ai-credits-rollout.md`.
    1. Stripe on test first: `STRIPE_SECRET_KEY=sk_test_... node scripts/stripe-setup-prices.mjs`; a live key needs `--live`. Set the printed price ids.
@@ -306,7 +306,7 @@ You do these; Claude never creates the account or reads the key.
    - with the 6 minute idle check: append `--slow`
 6. Read the final lines. The script deletes every instance and template it made, also on Ctrl-C, and prints the wallet before and after. Check https://www.agent37.com/dashboard/cloud afterwards that no `feega-trial-*` instance is left. Compute shows in `GET /v1/usage` within two hours: compare it with the estimate.
 7. Only after the route is deployed to dev with the ticket table applied (a human step): open one private project on a test org with the setting on `agent37`, and note the time to first byte and total time of the tarball step in the boot log, once for a small repo and once for a repo over 100 MB. Check the sandbox log shows no token, and that a second `curl` with the same ticket answers 401.
-9. Image check: run `ls /vercel` and `echo $HOME` in an `agent37-base` VM; bootstrap hard-codes `/vercel/...` paths (`APP_DIR`, `REPO_ARCHIVE`, `HOST_DIR`) and they must exist and be writable or the paths move.
+9. Image check: done on 2026-12-23. `agent37-base` has no `/vercel`, no `sudo`, `exec` runs as `node` and `corepack enable` fails there. The base template fixes it (next section).
 10. Throwaway repo with Actions, Vercel and Netlify attached: create `refs/feega/autosave/x` through the API and move it ten times; count workflow runs, deploys and webhook deliveries.
 8. Add to the email: what exactly happens to running instances and to create when the wallet reaches zero (status code, grace), whether the wallet has a low-balance alert or webhook, and which of France or the UK an `eu` instance lands in.
 
@@ -327,6 +327,44 @@ Not scripted, to do by hand: a WebSocket through a preview URL and a long-lived 
 - A stopped instance loses its files.
 - Agent37 refuses the resale use, or will not name its isolation.
 - Spent amount more than 3 times the estimate.
+
+## Trial of 2026-12-23
+
+Real machines, USD 0.50 cap, `AGENT37_API_KEY` read from the environment only. Account limit 8 machines.
+
+### The base template
+
+`agent37-base` cannot run `bootstrapScript`: no `/vercel`, no `sudo`, `exec` runs as `node`, `corepack enable` is refused. Build `feega-base-<version>` once per feega release:
+
+1. Create a VM from `agent37-base` (2 vCPU, 4 GB, 10 GB).
+2. `exec` with `"user": "root"`: `mkdir -p /vercel && chown -R node:node /vercel && corepack enable`.
+3. `exec` as `node`: the output of `npx vite-node scripts/agent37-base-script.ts feega@<version>` (host install plus the pinned Claude Code ACP adapter, the same two functions bootstrap uses). Twelve seconds, 440 MB under `/vercel`. Not installed: the Playwright browser and its apt packages, `bun` and `opencode` (apt needs root and `sudo` does not exist; run them as root in step 2 if the product needs them).
+4. `POST /instances/{id}/snapshot` with `{"name": "feega-base-<version>", "mode": "filesystem"}`; ready in about ten seconds. Same name again makes a new revision, and new machines take the latest. Private (`public: false`). Delete the build machine.
+
+Current template: `feega-base-0-9-1`, revision 2 (host `feega@0.9.1`, adapter `@agentclientprotocol/claude-agent-acp@0.119.0` over `@anthropic-ai/claude-agent-sdk@0.3.354`, corepack on). Cold start: `POST /instances` with the template answers in 1.1 to 1.3 s, the first `exec` works 0.8 s later: about 2 seconds to a usable machine.
+
+### Billing truth
+
+- `GET /instances/{id}/events` is the billed minute, not the clock. An interval rounds up to whole minutes from its start (minimum one). The stop event of a machine stopped 21 s after it started was dated 60 s after the start and was there at the first poll. A stop and a start inside one billed minute leave no `instance.stopped` and no new `instance.started`. A sleep followed by a wake before the minute ends disappears from the list. This is why the morning check "events list started and stopped" failed: the trial restarted the machine inside the minute. It is not a missing event.
+- `slept_at` is on the instance while it sleeps. A stopped instance has no stop time anywhere (instance, events, metrics: the series was empty for a machine awake two minutes).
+- Rule now in `sessions()`: an open interval of a stopped, sleeping or failed instance is closed at the billed minute after `slept_at`, or after the moment we first see it stopped. Never left open, so a stop event that is missing or late cannot book zero. Recorded shapes: `agent37-billing.test.ts`.
+- Customer charge (`machine-billing.ts`): a charge id now carries the second the session started; a reopen resets `charged_minutes` (a reopened machine was free for the minutes the last session had paid); a stopped row is charged up to its stop, the last partial minute rounded up as the provider bills it, for 24 hours after the stop; nothing is charged after the stop. Remaining gap: minutes between the last tick and a stop that is followed by a reopen before the next tick are lost (at most one reaper tick, five minutes). Our own clock decides the end for a stop we caused; `GET /usage` (two hours late, by day and instance, `awake_minutes`) stays the audit, not the charge.
+
+### Proven and not proven
+
+Proven on real machines: create from a template in 1.2 s; editor edit over the host socket lands in `+page.svelte` (`edited` message, file changed); Vite HMR over a WebSocket through the Agent37 preview URL with a signed link (`connected`, then `update` after a file change); `git` commit on an autosave ref and branch pushed to a bare remote inside the machine; stop, start: files, bare remote and node_modules there, processes gone (fresh boot), `feega host` back to "editor ready" in 3.0 s, start call to first working `exec` 1.8 s. Idle: with an outbound WebSocket open (a ping every 20 s) and no `exec`, the instance went to sleep 5 minutes after the last `exec` (idle timer ignores sockets, background processes and control-plane reads); sleep freezes processes and the socket kept working after the wake. Only `exec` counts as activity, so `extend` (`exec true`) stays the keep-alive.
+
+Not proven: the Cloud relay (`relay.feega.link`, a Cloudflare worker with its own database): it cannot run inside the machine or be reached from a laptop without production. The host's outbound relay socket is therefore untested on Agent37; a plain outbound WebSocket to a public echo server is the stand-in. The GitHub App path (ticket route on Vercel, real GitHub, autosave to GitHub) is production only.
+
+### Secrets inside the machine
+
+Inside a machine, readable by the agent's user (`node`, no sudo, `/proc/<pid>/environ` of its own processes):
+- `AGENT37_MANAGED_TOKEN`, injected by the platform into every process, with the LLM, search and tool proxy URLs that bill our wallet. The provider now creates with it blank; the blank survives stop and start. Never call those proxies.
+- `FEEGA_SHARE_HOST_TOKEN` and the other `FEEGA_SHARE_*` values, in the environment of the host process for the share's life (up to 12 hours); the relay ends the share when the host stops.
+- `/vercel/.feega-credential` (mode 600, owner `node`): an `fmc_` token, 20 minutes, one sandbox and one team, renewed every reaper tick, refused once the sandbox row is not live (`machine-credential.ts`, `machine-auth.ts`). It can spend that team's credits through the model route and nothing else.
+- The archive ticket in the bootstrap script: one use, 10 minutes, one repo and one sha.
+- The project's own `.env` values.
+Not inside: the Agent37 account key (`sk_live_` found in no file or process), any GitHub token, anything of root's (`/proc/1/environ` refused). Agent37 itself sees every `exec` body, so these values pass through its control plane.
 
 ## Not documented by Agent37
 

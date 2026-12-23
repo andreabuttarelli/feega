@@ -32,6 +32,18 @@ describe('the port a project shows its preview on', () => {
     expect(again).toBe(first);
   });
 
+  it('ignores an address remembered outside the range', async () => {
+    const path = bookFile();
+    const OLD_RANGE_PORT = 5500;
+    await fileOrigins(path).write({ '/work/shop': OLD_RANGE_PORT });
+
+    const port = await ports(path).portFor('/work/shop');
+
+    expect(port).toBeGreaterThanOrEqual(FIRST);
+    expect(port).toBeLessThan(FIRST + COUNT);
+    expect((await fileOrigins(path).read())['/work/shop']).toBe(port);
+  });
+
   it('differs for two projects open at once', async () => {
     const book = ports(bookFile());
     const shop = await book.portFor('/work/shop');
