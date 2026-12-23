@@ -19,13 +19,12 @@ export const makerOfValue = (value: string): string => modelOf(value)?.maker ?? 
 
 export const withoutModel = (chosen: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(chosen).filter(([id]) => id !== MODEL_CONFIG));
 
-const costOf = (credits: number): string => `about ${credits} ${credits === 1 ? 'credit' : 'credits'} an edit`;
-
 const priced = (value: ModeView, group: string, edits: Record<string, number>, model: string | undefined): ModeView => {
   const credits = model === undefined ? undefined : edits[model];
-  const cost = credits === undefined ? '' : costOf(credits);
 
-  return { ...value, group, description: [value.description, cost].filter(Boolean).join(' · ') };
+  const zeroRetention = model === undefined ? undefined : modelOf(model)?.zeroRetention;
+
+  return { ...value, group, ...(credits !== undefined && { credits }), ...(zeroRetention && { zeroRetention }) };
 };
 
 const claudeRows = (values: ModeView[], edits: Record<string, number>): ModeView[] => values.map((value) => priced(value, ANTHROPIC, edits, CLAUDE_MODEL_OF_VALUE[value.id]));
