@@ -321,6 +321,7 @@ async function retireOld(deps: Deps, row: SandboxRow): Promise<void> {
     return;
   }
 
+  await bookSessions(deps, { ...row, providerName: old }).catch(() => []);
   await deps.provider.remove(old).catch((error) => noteReconcile(deps, ReconcileAction.KeepOld, { row, providerName: old }, `old machine not removed: ${String(error)}`));
 }
 
@@ -429,8 +430,9 @@ async function resumed(deps: Deps, row: SandboxRow, claimed: SandboxRow, input: 
   return true;
 }
 
-async function clearLeftover(deps: Deps, name: string): Promise<void> {
+async function clearLeftover(deps: Deps, name: string, row: SandboxRow): Promise<void> {
   if ((await deps.provider.view(name)).state !== RunState.Missing) {
+    await bookSessions(deps, { ...row, providerName: name }).catch(() => []);
     await deps.provider.remove(name);
   }
 }
@@ -453,7 +455,7 @@ async function create(deps: Deps, input: OpenInput, row: SandboxRow | null): Pro
 
     const starting = await startingFrom(deps, input);
     if (row) {
-      await clearLeftover(deps, name);
+      await clearLeftover(deps, name, claimed);
       await deps.store.patch(claimed.id, [SandboxState.Creating], { provider: deps.kind ?? ProviderKind.Vercel });
     }
 

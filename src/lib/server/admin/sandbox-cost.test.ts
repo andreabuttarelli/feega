@@ -1,3 +1,4 @@
+import { ProviderKind } from '$lib/server/cloud-sandbox/provider';
 import { describe, expect, it } from 'vitest';
 import { sandboxCostOf, type SandboxSessionRow } from './sandbox-cost';
 
@@ -5,7 +6,7 @@ const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 10, 12, 0, 0);
 const MONTH_START = Date.UTC(2026, 11, 1);
 
-const row = (over: Partial<SandboxSessionRow> = {}): SandboxSessionRow => ({ orgId: 'org-a', startedAtMs: NOW - DAY, stoppedAtMs: NOW - DAY + 3_600_000, costMicros: 100_000, costIsWorstCase: false, ...over });
+const row = (over: Partial<SandboxSessionRow> = {}): SandboxSessionRow => ({ orgId: 'org-a', provider: ProviderKind.Vercel, startedAtMs: NOW - DAY, stoppedAtMs: NOW - DAY + 3_600_000, costMicros: 100_000, costIsWorstCase: false, ...over });
 
 describe('the sandbox cost line of the admin billing page', () => {
   it('is zero with no sessions', () => {

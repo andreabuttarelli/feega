@@ -1,11 +1,11 @@
 import { runningCost, snapshotMicrosPerMonth } from '$lib/server/cloud-sandbox/cost';
 import type { SandboxRow } from '$lib/server/cloud-sandbox/ledger-db';
 import { ALERT_RUNNING_MS, HOUR_MS, SNAPSHOT_ALERT_BYTES } from '$lib/server/cloud-sandbox/limits';
-import type { ProviderSnapshot } from '$lib/server/cloud-sandbox/provider';
+import type { ProviderKind, ProviderSnapshot } from '$lib/server/cloud-sandbox/provider';
 import { ORPHAN_ACTIONS, type ReconcileRow } from '$lib/server/cloud-sandbox/reconcile';
 import { SandboxState } from '$lib/server/cloud-sandbox/states';
 
-export type SpendSession = { startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
+export type SpendSession = { provider: ProviderKind; startedAtMs: number; stoppedAtMs: number | null; costMicros: number };
 
 export type Spend = { hours: number; costMicros: number };
 

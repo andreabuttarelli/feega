@@ -1,3 +1,4 @@
+import { ProviderKind } from '../cloud-sandbox/provider';
 import { describe, expect, it } from 'vitest';
 import { Standing } from './global-cap';
 import { spendGate, type SpendSources } from './global-gate';
@@ -8,7 +9,7 @@ const NOW = 1_000 * HOUR;
 const caps = { dailyMicros: 10 * MICROS, monthlyMicros: 100 * MICROS };
 
 const sources = (over: Partial<SpendSources> = {}): SpendSources => ({
-  machines: async () => [{ orgId: 'free', startedAtMs: NOW - 2 * HOUR, stoppedAtMs: NOW - HOUR, costMicros: 3 * MICROS }],
+  machines: async () => [{ provider: ProviderKind.Vercel, orgId: 'free', startedAtMs: NOW - 2 * HOUR, stoppedAtMs: NOW - HOUR, costMicros: 3 * MICROS }],
   ai: async () => [{ orgId: 'free', atMs: NOW - 30 * 60_000, micros: 2 * MICROS }, { orgId: 'free', atMs: NOW - 5 * HOUR, micros: 1 * MICROS }],
   paidOrgs: async () => new Set<string>(),
   ...over
@@ -50,7 +51,7 @@ describe('spendGate', () => {
   it('does not count against the caps what a team with purchased credits spends, and reports it apart', async () => {
     const reading = await gateOf(
       sources({
-        machines: async () => [{ orgId: 'buyer', startedAtMs: NOW - 2 * HOUR, stoppedAtMs: NOW - HOUR, costMicros: 40 * MICROS }],
+        machines: async () => [{ provider: ProviderKind.Vercel, orgId: 'buyer', startedAtMs: NOW - 2 * HOUR, stoppedAtMs: NOW - HOUR, costMicros: 40 * MICROS }],
         ai: async () => [{ orgId: 'buyer', atMs: NOW - 10, micros: 20 * MICROS }, { orgId: 'free', atMs: NOW - 10, micros: 1 * MICROS }],
         paidOrgs: async () => new Set(['buyer'])
       })
