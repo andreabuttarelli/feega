@@ -16,8 +16,8 @@ export type Next = { step: Step; waitMs: number };
 
 export const startsByItself = ({ state, member }: { state: string | null; member: boolean }): boolean => member && STARTS_FROM.has(state);
 
-export function nextStepOf({ view, member, retries }: { view: View; member: boolean; retries: number }): Next {
-  const retryable = member && view.phase === Phase.Failed && retries < AUTO_RETRIES;
+export function nextStepOf({ view, member, retries, startedHere }: { view: View; member: boolean; retries: number; startedHere: boolean }): Next {
+  const retryable = member && startedHere && view.phase === Phase.Failed && retries < AUTO_RETRIES;
 
   return retryable ? { step: Step.Retry, waitMs: RETRY_WAIT_MS } : { step: Step.Show, waitMs: 0 };
 }

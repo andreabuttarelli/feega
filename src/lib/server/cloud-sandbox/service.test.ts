@@ -678,6 +678,14 @@ describe('the status', () => {
     expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Failed, failedStage: 'timeout', failedReason: expect.stringContaining('15 minutes') });
   });
 
+  it('shows the stage the machine reports: starting once the host is starting, not installing', async () => {
+    const { deps, provider } = setup();
+    await openSandbox(deps, input());
+    provider.setStage(nameOf(ORG, PROJECT), 'starting');
+
+    expect(await statusOf(deps, { projectId: PROJECT })).toMatchObject({ state: SandboxState.Starting });
+  });
+
   it('keeps waiting before the ceiling', async () => {
     const { deps, provider, clock } = setup();
     await openSandbox(deps, input());

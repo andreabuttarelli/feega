@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type Server } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adapterOf, AcpId } from '../../../../inspect/src/host/ai/acp-agents';
-import { ADAPTER_DIR, BROWSERS_DIR, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
+import { ADAPTER_DIR, BROWSERS_DIR, changesProbe, SHARE_LIVE, Stage, appOf, baseSetupScript, appProbe, bootstrapScript, bunInstall, dropLoopLinks, hostEnv, hostInstall, hostUpgradeScript, failureOf, hostScript, hostRestart, chosenAppOf, seedEnv, stageOf, wakeProbe } from './bootstrap';
 
 const BARE_PATH = { PATH: '/usr/bin:/bin' };
 const inTmp = (script: string, dir: string) => script.replaceAll('/vercel', dir);
@@ -325,6 +325,41 @@ describe('the host install', () => {
     expect(job).toBeLessThan(script.indexOf('curl -fsSL'));
     expect(script.indexOf('wait $HOST_JOB')).toBeGreaterThan(script.indexOf('tar xzf'));
     expect(script.indexOf('wait $HOST_JOB')).toBeLessThan(script.indexOf(`echo ${Stage.Starting}`));
+  });
+});
+
+describe('a repository that holds a symlink into its own folder', () => {
+  const repo = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'loop-'));
+    mkdirSync(join(dir, 'packages/source-map'), { recursive: true });
+    mkdirSync(join(dir, 'packages/other'), { recursive: true });
+    writeFileSync(join(dir, 'packages/other/index.js'), '');
+    symlinkSync('../../packages/source-map', join(dir, 'packages/source-map/source-map'));
+    symlinkSync('../..', join(dir, 'packages/other/root'));
+    symlinkSync('../other', join(dir, 'packages/source-map/other'));
+    symlinkSync('./index.js', join(dir, 'packages/other/alias.js'));
+
+    return dir;
+  };
+
+  it('drops the links that point at their own folder or above it, so no watcher can loop, and keeps the rest', () => {
+    const dir = repo();
+
+    execFileSync('bash', ['-c', dropLoopLinks(dir)]);
+
+    const kept = (path: string) => existsSync(join(dir, path)) || (() => { try { return lstatSync(join(dir, path)).isSymbolicLink(); } catch { return false; } })();
+    expect(kept('packages/source-map/source-map')).toBe(false);
+    expect(kept('packages/other/root')).toBe(false);
+    expect(kept('packages/source-map/other')).toBe(true);
+    expect(kept('packages/other/alias.js')).toBe(true);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('runs in the boot script right after the repository is unpacked, before any install', () => {
+    const script = bootstrapScript({ repo: 'acme/shop', sha: 'abc123', hostPackage: 'feega@0.9.1' });
+
+    expect(script.indexOf('readlink -f')).toBeGreaterThan(script.indexOf('tar xzf'));
+    expect(script.indexOf('readlink -f')).toBeLessThan(script.indexOf('seedEnv') === -1 ? script.indexOf(`echo ${Stage.Starting}`) : script.indexOf('seedEnv'));
   });
 });
 

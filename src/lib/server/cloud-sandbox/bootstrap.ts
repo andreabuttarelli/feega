@@ -201,6 +201,12 @@ function fetchLine(repo: string, sha: string, archive: Archive | null): string {
   return `curl -fsSL -H "Authorization: Bearer ${ticket}" -o ${REPO_ARCHIVE} "${url}?repo=${repo}&sha=${sha}"`;
 }
 
+export function dropLoopLinks(dir: string): string {
+  const own = 'case "$(cd "$(dirname "$link")" && pwd -P)/" in "$(readlink -f "$link")"/*) rm -f "$link";; esac';
+
+  return `find ${dir} -type l -not -path '*/node_modules/*' -not -path '*/.git/*' | while read -r link; do ${own}; done`;
+}
+
 export function bootstrapScript({ repo, sha, hostPackage, appDir = null, archive = null }: Bootstrap): string {
   const name = plain(REPO, repo, 'repo');
   const commit = plain(SHA, sha, 'sha');
@@ -222,6 +228,7 @@ export function bootstrapScript({ repo, sha, hostPackage, appDir = null, archive
     fetchLine(name, commit, archive),
     `tar xzf ${REPO_ARCHIVE} --strip-components=1`,
     `rm -f ${REPO_ARCHIVE}`,
+    dropLoopLinks(APP_DIR),
     seedEnv(),
     'git init -q',
     `git remote add origin https://github.com/${name}.git`,
