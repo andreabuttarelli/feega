@@ -1,3 +1,4 @@
+import { readImportNodes, type Read } from './figma-read';
 import { FigmaPortError, type FigmaPort } from './port';
 
 const HTTP_BAD_REQUEST = 400;
@@ -61,13 +62,25 @@ const VARIABLE_FAILURES = new Set([HTTP_BAD_REQUEST, HTTP_FORBIDDEN]);
 
 const IMAGE_FAILURES = new Set([HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_NOT_FOUND, HTTP_BAD_GATEWAY]);
 
-export async function importComponents(port: FigmaPort, orgId: string, fileKey: string): Promise<ImportedComponents> {
-  const file = parsed(await port.file(orgId, fileKey));
+type Layer = { fills?: { type?: string }[]; children?: Layer[] };
+
+const hasImage = (layer: Layer): boolean => (layer.fills ?? []).some((paint) => paint.type === 'IMAGE') || (layer.children ?? []).some(hasImage);
+
+function documentOf(read: Read, name: string): Json {
+  const pages = read.outline.pages.map((page) => ({ id: page.id, name: page.name, type: 'CANVAS', children: page.children.flatMap((id) => (read.nodes[id]?.document ? [read.nodes[id]!.document] : [])) }));
+
+  return { name, document: { id: '0:0', name: 'Document', type: 'DOCUMENT', children: pages }, ...read.outline.maps };
+}
+
+export async function importComponents(port: FigmaPort, orgId: string, fileKey: string, picks?: string[]): Promise<ImportedComponents> {
+  const read = await readImportNodes(port, orgId, fileKey, picks);
+  const file = documentOf(read, fileKey);
   if (!hasDocument(file)) {
     throw new FigmaPortError('Figma answered without a document', HTTP_BAD_GATEWAY);
   }
   const variables = await optionally(async () => variableNamesOf(await port.localVariables(orgId, fileKey)), {}, VARIABLE_FAILURES);
-  const images = await optionally(async () => imageUrlsOf(await port.imageUrls(orgId, fileKey)), {}, IMAGE_FAILURES);
+  const needsImages = hasImage(file.document as Layer);
+  const images = needsImages ? await optionally(async () => imageUrlsOf(await port.imageUrls(orgId, fileKey)), {}, IMAGE_FAILURES) : { value: {}, failed: false };
 
   return { file, variables: variables.value, images: images.value, ...(images.failed && { imagesUnreadable: true }) };
 }

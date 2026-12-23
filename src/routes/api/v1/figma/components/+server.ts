@@ -15,14 +15,14 @@ export const POST: RequestHandler = async ({ request, url }) => {
     return access;
   }
 
-  const body = (await request.json().catch(() => ({}))) as { file?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { file?: unknown; ids?: unknown };
   const fileKey = typeof body.file === 'string' ? fileKeyOf(body.file) : null;
   if (!fileKey) {
     return json({ error: 'bad_file_link' }, { status: BAD_REQUEST });
   }
 
   try {
-    return json(await importComponents(figmaPort(), access.orgId, fileKey));
+    return json(await importComponents(figmaPort(), access.orgId, fileKey, Array.isArray(body.ids) ? body.ids.filter((id): id is string => typeof id === 'string') : undefined));
   } catch (error) {
     return figmaFailure(error);
   }

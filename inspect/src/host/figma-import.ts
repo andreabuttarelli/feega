@@ -38,10 +38,26 @@ const UNSUPPORTED_TEXT = 'Figma components import into React and Svelte projects
 
 const UNCONFIRMED_TEXT = 'Confirm the property mapping of each linked component first.';
 
+const SECONDS_PER_MINUTE = 60;
+
 const TEXT_OF_FAILURE: Record<string, string> = {
   [Failure.BadFile]: 'That is not a Figma file link.',
   [Failure.RateLimited]: 'Figma is limiting file reads for this account. Try again later.'
 };
+
+function waitText(seconds: number): string {
+  const minutes = Math.ceil(seconds / SECONDS_PER_MINUTE);
+
+  return seconds < SECONDS_PER_MINUTE ? `${seconds} seconds` : `${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
+function textOf(error: Error & { retryAfter?: number }, otherwise: string): string {
+  if (error.message === Failure.RateLimited && error.retryAfter) {
+    return `Figma is limiting file reads. Try again in ${waitText(error.retryAfter)}.`;
+  }
+
+  return TEXT_OF_FAILURE[error.message] ?? otherwise;
+}
 
 const NO_IMAGES = { saved: 0, folder: '', failed: [] };
 
@@ -113,7 +129,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     try {
       offer = await openDesign(await load(), project, await deps.stored(), deps.download);
     } catch (error) {
-      unavailable = { error: TEXT_OF_FAILURE[(error as Error).message] ?? COMPONENTS_UNAVAILABLE_TEXT };
+      unavailable = { error: textOf(error as Error, COMPONENTS_UNAVAILABLE_TEXT) };
     }
   }
 
@@ -140,7 +156,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
         await shown({ ...base(), step: FigmaStep.Disconnected });
         return;
       }
-      await shown({ ...base(), step: FigmaStep.Connected, error: TEXT_OF_FAILURE[message] ?? UNAVAILABLE_TEXT });
+      await shown({ ...base(), step: FigmaStep.Connected, error: textOf(error as Error, UNAVAILABLE_TEXT) });
     }
   }
 

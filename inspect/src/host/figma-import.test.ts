@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { scanDesign } from '@feega/live-edit/design-system';
 import { DiffAction, Kind } from '@feega/live-edit/token-import';
+import { Styling } from '@feega/figma-components/emit-style';
+import { Framework } from '@feega/figma-components/import-plan';
 import { FigmaStep, figmaHost, type FigmaApi, type FigmaView } from './figma-import';
 
 const SHEET = '@theme {\n  --color-primary-500: #3b82f6;\n  --radius-md: 8px;\n}\n';
@@ -12,7 +14,11 @@ const TOKENS = [
   { name: '--color-accent', kind: Kind.Color, value: '#00ff00' }
 ];
 
-function setup(over: Partial<FigmaApi> = {}, signedIn = true) {
+const PROJECT = { tokens: [], existing: [], framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/lib/components/figma', publicDir: 'static' };
+
+const COMPONENTS = () => ({ project: async () => PROJECT, stored: async () => ({}), download: async () => ({ ok: false as const, reason: 'offline' }) });
+
+function setup(over: Partial<FigmaApi> = {}, signedIn = true, components?: () => ReturnType<typeof COMPONENTS>) {
   const views: FigmaView[] = [];
   const opened: string[] = [];
   const applied: { name: string; value: string }[][] = [];
@@ -28,6 +34,7 @@ function setup(over: Partial<FigmaApi> = {}, signedIn = true) {
     shown: (view) => void views.push(view),
     openExternal: (url) => void opened.push(url),
     scan: async () => items,
+    components,
     write: async (rows) => {
       applied.push(rows);
 
@@ -37,6 +44,8 @@ function setup(over: Partial<FigmaApi> = {}, signedIn = true) {
 
   return { host, views, opened, applied };
 }
+
+const limited = (retryAfter: number) => Object.assign(new Error('figma_rate_limited'), { retryAfter });
 
 const last = (views: FigmaView[]) => views[views.length - 1];
 
@@ -134,6 +143,23 @@ describe('figmaHost', () => {
     await host.diff('https://www.figma.com/design/AbC123xyz/x');
 
     expect(last(views).error).toBe('Figma is limiting file reads for this account. Try again later.');
+  });
+
+  it('says how long to wait when Figma gives a wait time', async () => {
+    const { host, views } = setup({ tokens: async () => { throw limited(90); } });
+
+    await host.diff('https://www.figma.com/design/AbC123xyz/x');
+
+    expect(last(views).error).toBe('Figma is limiting file reads. Try again in 2 minutes.');
+  });
+
+  it('keeps the tokens already read when the components are limited', async () => {
+    const { host, views } = setup({ components: async () => { throw limited(30); } }, true, COMPONENTS);
+
+    await host.diff('https://www.figma.com/design/AbC123xyz/x');
+
+    expect(last(views).rows?.length).toBeGreaterThan(0);
+    expect(last(views).components?.error).toBe('Figma is limiting file reads. Try again in 30 seconds.');
   });
 
   it('says a bad link is not a Figma file', async () => {
