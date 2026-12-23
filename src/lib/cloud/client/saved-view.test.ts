@@ -58,4 +58,10 @@ describe('what the person sees about saving', () => {
   it('has no download without a copy', () => {
     expect(savedViewOf(summary({ error: 'no-write' }), { nowMs: NOW, member: true })).toMatchObject({ extra: null });
   });
+
+  it('adds the plain sentences about files that clashed on a reopen', () => {
+    const view = savedViewOf(summary({ notes: ['a.txt changed on GitHub and here. Your version stays.'] }), { nowMs: NOW, member: true });
+
+    expect(view).toMatchObject({ kind: 'saved', notes: ['a.txt changed on GitHub and here. Your version stays.'] });
+  });
 });

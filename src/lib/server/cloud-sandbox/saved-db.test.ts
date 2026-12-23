@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fakeDb } from '$lib/server/cloud/testing/fake-db';
 import { freshAutosave, type SavedWork } from './autosave';
+import { Clashed } from './clash';
 import { supabaseSaved } from './saved-db';
 
 const saved = (over: Partial<SavedWork> = {}): SavedWork => ({
@@ -11,6 +12,7 @@ const saved = (over: Partial<SavedWork> = {}): SavedWork => ({
   ref: 'refs/feega/autosave/shop-p1',
   lastSha: 'c1',
   held: [{ path: '.env', reason: 'env-file' as never }],
+  clashes: [],
   lastError: null,
   visible: { branch: 'feega/shop-20261222-ab12', sha: 'c1', pullUrl: null },
   copy: { path: 'org-1/p1/1.tgz', expiresAtMs: 5_000, downloadedAtMs: 3_000, mailedAtMs: 4_000, warnedAtMs: 4_500 },
@@ -26,6 +28,15 @@ describe('saved work in the database', () => {
     await store.put('p1', saved());
 
     expect(await store.get('p1')).toEqual(saved());
+  });
+
+  it('keeps the clashes of a reopen next to the autosave state', async () => {
+    const { store } = storeOver();
+    const clashes = [{ path: 'a.txt', copy: 'a.from-github.txt', what: Clashed.BothChanged }];
+    await store.put('p1', saved({ clashes }));
+
+    expect((await store.get('p1'))?.clashes).toEqual(clashes);
+    expect((await store.get('p1'))?.autosave).toEqual(saved().autosave);
   });
 
   it('replaces the row of the same project on the next save', async () => {
