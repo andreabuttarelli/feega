@@ -168,12 +168,13 @@ describe('the reaper and test leftovers', () => {
     expect((await store.reconcilesSince(0)).filter((one) => one.action === 'remove_leftover')).toHaveLength(1);
   });
 
-  it('removes a sandbox with no feega tag once it is older than an hour', async () => {
-    const { deps, provider } = await withBox({}, 2 * HOUR);
+  it('never removes a sandbox with no feega tag, whatever its age: it may be somebody else on the same account', async () => {
+    const { deps, provider } = await withBox({}, 30 * 24 * HOUR);
 
-    await reap(deps);
+    const tally = await reap(deps);
 
-    expect(provider.boxes.has('leftover-1')).toBe(false);
+    expect(provider.boxes.has('leftover-1')).toBe(true);
+    expect(tally.leftovers).toBe(0);
   });
 
   it('leaves a test sandbox younger than an hour, so a run in progress survives', async () => {
