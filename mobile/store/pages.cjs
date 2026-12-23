@@ -19,6 +19,14 @@ const dropAskButton = () => {
   }
 };
 
+const dropClaim = () => {
+  for (const node of document.querySelectorAll('p, div, span')) {
+    if (node.children.length === 0 && /no model and no billing/i.test(node.textContent ?? '')) {
+      node.style.display = 'none';
+    }
+  }
+};
+
 const rewriteTitle = (before) => {
   const title = document.querySelector('h1');
   if (title) {
@@ -38,6 +46,7 @@ async function capture(out) {
       await page.goto(`${SITE}${route}`, { waitUntil: 'networkidle' });
       await page.waitForTimeout(SETTLE_MS);
       await page.evaluate(dropAskButton);
+      await page.evaluate(dropClaim);
       await page.screenshot({ path: path.join(out, `${name}-${size}-after.png`) });
 
       await page.evaluate(rewriteTitle, before);
