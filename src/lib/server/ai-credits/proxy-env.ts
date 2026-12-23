@@ -11,6 +11,7 @@ import { creditLedger } from './ledger-db';
 import type { ProxyDeps } from './messages-proxy';
 import { Agent, FEEGA_MODELS } from '$lib/ai-models';
 import { priceBook } from './gateway-prices';
+import { editCredits } from './edit-credits';
 
 const OIDC_HEADER = 'x-vercel-oidc-token';
 const OIDC_ENV = 'VERCEL_OIDC_TOKEN';
@@ -20,7 +21,11 @@ const otherMakers = FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCod
 
 const book = priceBook({ send: fetch, ids: otherMakers, now: Date.now });
 
+const catalogue = async (model: string) => (modelsOffered(env) ? book.priceOf(model) : undefined);
+
 export const offered = (): boolean => aiOffered(env);
+
+export const soldEdits = async (): Promise<Record<string, number> | null> => (modelsOffered(env) ? editCredits(catalogue) : null);
 
 export const notOffered = (): Response => Response.json({ type: 'error', error: { type: 'not_found_error', message: 'Feega models are not available.' } }, { status: HTTP_NOT_FOUND });
 
@@ -34,5 +39,5 @@ export const proxyDeps = (request: Request, url: URL, user: string | null): Prox
   user,
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   full: async () => (await globalGate().read()).standing === Standing.Full,
-  catalogue: async (model) => (modelsOffered(env) ? book.priceOf(model) : undefined)
+  catalogue
 });
