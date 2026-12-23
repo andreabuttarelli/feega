@@ -56,7 +56,7 @@ export function vectorLines(node: VectorNode, dialect: Dialect, className: strin
   const own = className ? ` ${dialect.classAttr}=${attrValue(className)}` : '';
   const paths = node.paths.map(({ d, evenOdd }) => `${INDENT}<path d="${d}" fill="${node.fill}"${evenOdd ? ` ${dialect.evenOdd}="evenodd"` : ''} />`);
 
-  return [`<svg${own} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" aria-hidden="true">`, ...paths, '</svg>'];
+  return [`<svg${own} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" overflow="visible" aria-hidden="true">`, ...paths, '</svg>'];
 }
 
 export type PropUse = { key: string; value: string | boolean };

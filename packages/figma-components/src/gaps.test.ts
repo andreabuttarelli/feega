@@ -21,7 +21,7 @@ describe('gradients and vectors', () => {
   it('a vector becomes an inline svg and an unreadable path is dropped', () => {
     const plan = planImport(request());
 
-    expect(banner(plan)).toContain('<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">');
+    expect(banner(plan)).toContain('<svg width="16" height="16" viewBox="0 0 16 16" overflow="visible" aria-hidden="true">');
     expect(banner(plan)).toContain('<path d="M1 8L6 13L15 3" fill="#ffffff" fillRule="evenodd" />');
     expect(banner(plan)).not.toContain('script');
   });

@@ -62,6 +62,8 @@ export type FigmaNode = {
   style?: FigmaTextStyle;
   fillGeometry?: { path: string; windingRule?: string }[];
   strokeGeometry?: { path: string; windingRule?: string }[];
+  size?: { x: number; y: number };
+  relativeTransform?: number[][];
   absoluteBoundingBox?: { x: number; y: number; width: number; height: number };
   componentId?: string;
   componentProperties?: Record<string, FigmaPropertyValue>;

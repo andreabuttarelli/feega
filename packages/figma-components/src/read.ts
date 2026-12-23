@@ -3,7 +3,7 @@ import { imagePaints, imageRefOf, type ImageUrls } from './images';
 import { OverrideKind, claimKey, overridesOf, valueAt, type Override, type Overrides } from './overrides';
 import { camel, hexColour, pathData, slug } from './safe';
 import { isStateName } from './states';
-import { absoluteDecls, boxDecls, Layout, textDecls, vectorFill, type Frame, type StyleSources } from './style-decls';
+import { absoluteDecls, boxDecls, ownSize, Layout, textDecls, vectorFill, type Frame, type StyleSources } from './style-decls';
 import { NodeKind, PropKind, type BoxNode, type InstanceNode, type VectorNode, type DesignComponent, type DesignFile, type DesignNode, type PropDef, type Variant } from './tree';
 
 const PROP_KIND: Record<string, PropKind> = { VARIANT: PropKind.Variant, BOOLEAN: PropKind.Boolean, TEXT: PropKind.Text, INSTANCE_SWAP: PropKind.Swap };
@@ -138,7 +138,7 @@ function vectorOf(node: FigmaNode, placed: BoxNode['decls'], shownBy: string | u
 
     return null;
   }
-  const box = node.absoluteBoundingBox;
+  const box = ownSize(node);
   const size = (value: number | undefined) => (value && Number.isFinite(value) ? Math.round(value * 100) / 100 : DEFAULT_ICON_SIZE);
   const paint = filled.length ? node : { ...node, fills: node.strokes };
   const fill = hexColour(vectorFill(paint) ?? '') ?? CURRENT_COLOUR;
@@ -203,7 +203,7 @@ function box(node: FigmaNode, parent: Frame, context: Context, placed: BoxNode['
     return converted ?? [];
   });
 
-  return { kind: NodeKind.Box, name: node.name, shownBy, imageBy, decls: [...placed, ...boxDecls(node, parent, context.sources)], children };
+  return { kind: NodeKind.Box, name: node.name, shownBy, imageBy, decls: [...placed, ...boxDecls(node, parent, context.sources).filter(([property]) => !(placed.length && property === 'position'))], children };
 }
 
 function looksDetached(node: FigmaNode, context: Context): boolean {

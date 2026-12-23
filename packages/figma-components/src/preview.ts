@@ -22,7 +22,7 @@ const classAttr = (name: string | undefined) => (name ? ` class="${escaped(name)
 export function vectorHtml(node: VectorNode, name: string | undefined): string {
   const paths = node.paths.map(({ d, evenOdd }) => `<path d="${d}" fill="${node.fill}"${evenOdd ? ' fill-rule="evenodd"' : ''}></path>`).join('');
 
-  return `<svg${classAttr(name)} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" aria-hidden="true">${paths}</svg>`;
+  return `<svg${classAttr(name)} width="${node.width}" height="${node.height}" viewBox="0 0 ${node.width} ${node.height}" overflow="visible" aria-hidden="true">${paths}</svg>`;
 }
 
 export function rendererOf(components: DesignComponent[], tokens: ProjectToken[]) {
