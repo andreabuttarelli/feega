@@ -5,19 +5,19 @@ import { presenceText } from './presence-text';
 const NOW = new Date('2026-12-03T12:00:00Z');
 
 describe('presenceText', () => {
-  it('says who runs the project locally and on which device', () => {
+  it('says who is working now', () => {
     const presence: Presence = { kind: PresenceKind.Local, who: 'Andrea', avatar: null, device: 'MacBook' };
 
-    expect(presenceText(presence, NOW)).toBe('Andrea · running on MacBook');
+    expect(presenceText(presence, NOW)).toBe('Andrea · working now');
   });
 
-  it('says who edits in the browser', () => {
-    expect(presenceText({ kind: PresenceKind.Cloud, who: 'Marco', avatar: null }, NOW)).toBe('Marco · editing in Cloud');
+  it('says who is working now in Cloud', () => {
+    expect(presenceText({ kind: PresenceKind.Cloud, who: 'Marco', avatar: null }, NOW)).toBe('Marco · working now');
   });
 
   it.each([
-    [SandboxPhase.Running, 'Running · 2 viewing'],
-    [SandboxPhase.Starting, 'Starting…'],
+    [SandboxPhase.Running, 'Online · 2 watching'],
+    [SandboxPhase.Starting, 'Getting ready'],
     [SandboxPhase.Paused, 'Paused']
   ])('says what the sandbox is doing: %s', (phase, text) => {
     expect(presenceText({ kind: PresenceKind.Sandbox, phase, viewers: 2 }, NOW)).toBe(text);
@@ -29,7 +29,7 @@ describe('presenceText', () => {
     ['2026-12-03T10:00:00Z', '2h ago'],
     ['2026-12-01T12:00:00Z', '2d ago']
   ])('says when nobody is on it: %s', (at, ago) => {
-    expect(presenceText({ kind: PresenceKind.Idle, who: 'Andrea', avatar: null, at }, NOW)).toBe(`Last edited ${ago} by Andrea`);
+    expect(presenceText({ kind: PresenceKind.Idle, who: 'Andrea', avatar: null, at }, NOW)).toBe(`Andrea · edited ${ago}`);
   });
 
   it('says so when a project was never edited', () => {

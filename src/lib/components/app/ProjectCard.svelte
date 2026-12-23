@@ -22,6 +22,8 @@
   const desktopHref = $derived(desktopLinkOf(project.repo, project.branch));
   const where = $derived([project.repo, project.branch].filter(Boolean).join(' · '));
   const actions = $derived(actionsOf(project));
+  const linkAttrs = $derived(actions.primary === CardAction.OpenBrowser ? { target: '_blank', rel: 'noopener', 'data-sveltekit-reload': '' } : {});
+  const openHref = $derived(actions.primary === CardAction.OpenBrowser ? browserHref : desktopHref);
   const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
   async function copyLive() {
@@ -33,8 +35,7 @@
 
 <article class="card" data-testid="project-card" bind:this={card}>
   <div class="top">
-    <h2>{project.name}</h2>
-    {#if where}<p class="where">{where}</p>{/if}
+    <h2><a class="open" href={openHref} draggable="false" {...linkAttrs} title={project.name}>{project.name}</a></h2>
 
     <ul class="presence">
       {#each project.presence as presence, i (i)}
@@ -51,37 +52,33 @@
       {/each}
     </ul>
 
-    {#if !browserHref}<p class="hint">{$_('app.projects.pushToOpen')}</p>{/if}
-
-    <div class="actions">
-      {#if actions.primary === CardAction.OpenBrowser}
-        <a class="action" href={browserHref} target="_blank" rel="noopener" data-sveltekit-reload>{$_('app.projects.openBrowser')}</a>
-      {:else}
-        <a class="action" href={desktopHref}>{$_('app.projects.openDesktop')}</a>
-      {/if}
-
-      {#if actions.overflow.length}
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger class="more" aria-label={$_('app.projects.more')} data-testid="card-more"><EllipsisIcon size={16} /></DropdownMenu.Trigger>
-          <DropdownMenu.Content align="start" class="fd-menu" portalProps={{ to: menuHost }}>
-            {#each actions.overflow as action (action)}
-              {#if action === CardAction.OpenDesktop}
-                <DropdownMenu.Item><a class="entry" href={desktopHref}>{$_('app.projects.openDesktop')}</a></DropdownMenu.Item>
-              {:else if action === CardAction.EnvVars}
-                <DropdownMenu.Item><a class="entry" href={envPathOf(project.id)}>{$_('app.projects.envVars')}</a></DropdownMenu.Item>
-              {:else}
-                <DropdownMenu.Item onSelect={copyLive}><span class="entry">{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</span></DropdownMenu.Item>
-              {/if}
-            {/each}
-          </DropdownMenu.Content>
-        </DropdownMenu.Root>
-      {/if}
-    </div>
+    {#if actions.primary === CardAction.OpenDesktop}<p class="hint">{$_('app.projects.desktopOnly')}</p>{/if}
   </div>
 
   <div class="meta">
     <span>{agoAt(Date.parse(project.at), now.getTime())}</span>
   </div>
+
+  {#if where || actions.overflow.length}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger class="more" aria-label={$_('app.projects.more')} data-testid="card-more"><EllipsisIcon size={16} /></DropdownMenu.Trigger>
+    <DropdownMenu.Content align="end" class="fd-menu" portalProps={{ to: menuHost }}>
+      {#if where}
+        <div class="detail" data-testid="card-details">{where}</div>
+        <DropdownMenu.Separator />
+      {/if}
+      {#each actions.overflow as action (action)}
+        {#if action === CardAction.OpenDesktop}
+          <DropdownMenu.Item><a class="entry" href={desktopHref}>{$_('app.projects.openDesktop')}</a></DropdownMenu.Item>
+        {:else if action === CardAction.EnvVars}
+          <DropdownMenu.Item><a class="entry" href={envPathOf(project.id)}>{$_('app.projects.envVars')}</a></DropdownMenu.Item>
+        {:else}
+          <DropdownMenu.Item onSelect={copyLive}><span class="entry">{copied ? $_('app.links.copied') : $_('app.projects.copyLive')}</span></DropdownMenu.Item>
+        {/if}
+      {/each}
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+  {/if}
 </article>
 
 <style>
@@ -89,14 +86,45 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 40px;
+    gap: 20px;
+    position: relative;
     min-width: 0;
-    min-height: 192px;
     padding: 24px;
     border: 1px solid var(--sx-line);
     border-radius: var(--sx-radius-xl);
     background: var(--fd-card);
     color: #fff;
+    cursor: pointer;
+    transition:
+      border-color 150ms var(--fd-ease),
+      background 150ms var(--fd-ease);
+  }
+
+  .card:hover {
+    border-color: var(--sx-line-strong);
+    background: var(--fd-card-hover);
+  }
+
+  .card:active {
+    background: var(--fd-card);
+  }
+
+  .card:has(.open:focus-visible) {
+    outline: 2px solid var(--sx-accent);
+    outline-offset: 2px;
+  }
+
+  .open {
+    color: inherit;
+    text-decoration: none;
+    outline: none;
+  }
+
+  .open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
   }
 
   .top {
@@ -105,6 +133,7 @@
 
   h2 {
     margin: 0;
+    padding-right: 36px;
     overflow: hidden;
     font-size: 26px;
     font-weight: var(--sx-w-body);
@@ -112,16 +141,6 @@
     line-height: 1.25;
     text-overflow: ellipsis;
     text-transform: lowercase;
-    white-space: nowrap;
-  }
-
-  .where {
-    margin: 10px 0 0;
-    overflow: hidden;
-    font-family: var(--sx-mono);
-    font-size: 12px;
-    color: var(--sx-ink-3);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -181,31 +200,6 @@
     background: var(--sx-ink-3);
   }
 
-  .actions {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    margin-top: 14px;
-  }
-
-  .actions :global(.more) {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 30px;
-    height: 30px;
-    border: 1px solid rgb(255 255 255 / 0.3);
-    border-radius: 999px;
-    background: none;
-    color: #fff;
-    cursor: pointer;
-  }
-
-  .actions :global(.more:hover) {
-    border-color: #fff;
-  }
-
   .entry {
     display: block;
     color: inherit;
@@ -213,35 +207,35 @@
     text-transform: lowercase;
   }
 
-  .action {
-    display: inline-flex;
-    align-items: center;
-    min-height: 30px;
-    padding: 0 14px;
-    border: 1px solid rgb(255 255 255 / 0.3);
-    border-radius: 999px;
-    background: none;
-    color: #fff;
-    font: inherit;
-    font-size: 13px;
-    text-decoration: none;
-    text-transform: lowercase;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: border-color 150ms var(--fd-ease);
-  }
-
-  .action:hover {
-    border-color: #fff;
-  }
-
-  .action:focus-visible {
-    outline: 2px solid var(--sx-accent);
-    outline-offset: 2px;
-  }
-
   .hint {
     margin: 12px 0 0;
+    font-size: 12px;
+    color: var(--sx-ink-3);
+  }
+
+  :global(.more) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--sx-ink-3);
+    cursor: pointer;
+  }
+
+  :global(.more:hover) {
+    color: #fff;
+  }
+
+  .detail {
+    padding: 6px 8px;
+    font-family: var(--sx-mono);
     font-size: 12px;
     color: var(--sx-ink-3);
   }

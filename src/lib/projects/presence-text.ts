@@ -18,16 +18,16 @@ function agoOf(iso: string, now: Date): string {
 }
 
 const PHASE_TEXT: Record<SandboxPhase, (viewers: number) => string> = {
-  [SandboxPhase.Running]: (viewers) => `Running · ${viewers} viewing`,
-  [SandboxPhase.Starting]: () => 'Starting…',
+  [SandboxPhase.Running]: (viewers) => `Online · ${viewers} watching`,
+  [SandboxPhase.Starting]: () => 'Getting ready',
   [SandboxPhase.Paused]: () => 'Paused'
 };
 
 const TEXT: { [K in PresenceKind]: (presence: Extract<Presence, { kind: K }>, now: Date) => string } = {
-  [PresenceKind.Local]: (p) => `${p.who} · running on ${p.device}`,
-  [PresenceKind.Cloud]: (p) => `${p.who} · editing in Cloud`,
+  [PresenceKind.Local]: (p) => `${p.who} · working now`,
+  [PresenceKind.Cloud]: (p) => `${p.who} · working now`,
   [PresenceKind.Sandbox]: (p) => PHASE_TEXT[p.phase](p.viewers),
-  [PresenceKind.Idle]: (p, now) => (p.at && p.who ? `Last edited ${agoOf(p.at, now)} by ${p.who}` : 'Not edited yet')
+  [PresenceKind.Idle]: (p, now) => (p.at && p.who ? `${p.who} · edited ${agoOf(p.at, now)}` : 'Not edited yet')
 };
 
 export function presenceText(presence: Presence, now: Date): string {

@@ -54,15 +54,15 @@ const since = (at: number, now: number) => {
   return `${Math.floor(age / DAY_MS)}d ago`;
 };
 
-const presenceLine = (who: Presence) => (who.surface === 'local' ? `${who.name} · running on ${who.device ?? 'a device'}` : `${who.name} · editing in Cloud`);
+const presenceLine = (who: Presence) => `${who.name} · working now`;
 
 export function presenceLines(project: AccountProject, now: number): string[] {
   const lines = project.presence.map(presenceLine);
   if (project.links.live > 0) {
-    lines.push(`Live link · ${project.links.viewers} viewing`);
+    lines.push(`Shared · ${project.links.viewers} watching`);
   }
   if (lines.length === 0 && project.lastEditedAt !== null && project.lastEditedBy) {
-    lines.push(`Last edited ${since(Date.parse(project.lastEditedAt), now)} by ${project.lastEditedBy.name}`);
+    lines.push(`${project.lastEditedBy.name} · edited ${since(Date.parse(project.lastEditedAt), now)}`);
   }
   return lines;
 }

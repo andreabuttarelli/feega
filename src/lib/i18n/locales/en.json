@@ -119,17 +119,16 @@
     },
     "projects": {
       "title": "Projects",
-      "empty": "No projects yet. Open one with npx feega, the desktop app or the VS Code extension, signed in.",
-      "openRepo": "Open repo",
-      "openRepoHint": "Pick a repo from your GitHub account and edit it in the browser.",
+      "empty": "No projects yet. Start with new project.",
+      "openRepo": "Open from GitHub",
+      "openRepoHint": "Pick a project from your GitHub account and edit it here.",
       "newProject": "New project",
-      "newProjectHint": "Pick a framework and a template. Feega starts it in the browser, no repo needed.",
-      "more": "More actions",
-      "openBrowser": "Open in browser",
-      "pushToOpen": "Push to GitHub to open in browser",
-      "openDesktop": "Open on desktop",
-      "envVars": "Environment variables",
-      "copyLive": "Copy Live link"
+      "newProjectHint": "Pick a starting point. Feega sets it up here, nothing to install.",
+      "more": "More",
+      "desktopOnly": "Opens on your computer",
+      "openDesktop": "Open on your computer",
+      "envVars": "Advanced settings",
+      "copyLive": "Copy share link"
     },
     "download": {
       "title": "Feega runs on your computer",
