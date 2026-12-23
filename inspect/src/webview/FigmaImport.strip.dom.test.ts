@@ -25,7 +25,7 @@ function open(rows: DiffRow[]) {
     rows,
     components: { rows: [], screens: [], targets: [], images: { saved: 0, folder: '', failed: [] } }
   };
-  mounted = mount(FigmaImport, { target: document.body, props: { view, onsignin: none, onconnect: none, ondiff: none, onapply: none, onpick: none, onrecheck: none, onclose: none, onplace: none, onopen: none, onundo: none } });
+  mounted = mount(FigmaImport, { target: document.body, props: { view, onsignin: none, onconnect: none, ondiff: none, onpaste: none, onfile: none, onapply: none, onpick: none, onrecheck: none, onclose: none, onplace: none, onopen: none, onundo: none } });
   flushSync();
 }
 

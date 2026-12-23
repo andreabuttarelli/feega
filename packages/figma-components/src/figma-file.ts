@@ -35,6 +35,7 @@ export type FigmaNode = {
   name: string;
   type: string;
   visible?: boolean;
+  isMask?: boolean;
   children?: FigmaNode[];
   characters?: string;
   layoutMode?: string;

@@ -436,6 +436,8 @@ export enum ToHost {
   FigmaStatus = 'figma-status',
   FigmaConnect = 'figma-connect',
   FigmaDiff = 'figma-diff',
+  FigmaImportPaste = 'figma-import-paste',
+  FigmaImportFile = 'figma-import-file',
   FigmaApply = 'figma-apply',
   FigmaPick = 'figma-pick',
   PenpotOpen = 'penpot-open',
@@ -1239,6 +1241,8 @@ export type HostMessage =
   | { kind: ToHost.FigmaStatus }
   | { kind: ToHost.FigmaConnect }
   | { kind: ToHost.FigmaDiff; file: string }
+  | { kind: ToHost.FigmaImportPaste; html: string }
+  | { kind: ToHost.FigmaImportFile; base64: string }
   | { kind: ToHost.FigmaApply; keys: string[] }
   | { kind: ToHost.FigmaPick; id: string; edit: PickEdit }
   | { kind: ToHost.PenpotOpen }

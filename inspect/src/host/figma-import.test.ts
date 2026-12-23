@@ -3,6 +3,9 @@ import { scanDesign } from '@feega/live-edit/design-system';
 import { DiffAction, Kind } from '@feega/live-edit/token-import';
 import { Styling } from '@feega/figma-components/emit-style';
 import { Framework } from '@feega/figma-components/import-plan';
+import { Routing } from '@feega/figma-components/page-files';
+import { RootPage } from './figma-components';
+import { readFileSync } from 'node:fs';
 import { FigmaStep, figmaHost, type FigmaApi, type FigmaView } from './figma-import';
 
 const SHEET = '@theme {\n  --color-primary-500: #3b82f6;\n  --radius-md: 8px;\n}\n';
@@ -14,7 +17,7 @@ const TOKENS = [
   { name: '--color-accent', kind: Kind.Color, value: '#00ff00' }
 ];
 
-const PROJECT = { tokens: [], existing: [], framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/lib/components/figma', publicDir: 'static' };
+const PROJECT = { tokens: [], existing: [], framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/lib/components/figma', publicDir: 'static', pages: { routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [], boards: [], root: RootPage.Free } };
 
 const COMPONENTS = () => ({ project: async () => PROJECT, stored: async () => ({}), download: async () => ({ ok: false as const, reason: 'offline' }) });
 
@@ -48,6 +51,57 @@ function setup(over: Partial<FigmaApi> = {}, signedIn = true, components?: () =>
 const limited = (retryAfter: number) => Object.assign(new Error('figma_rate_limited'), { retryAfter });
 
 const last = (views: FigmaView[]) => views[views.length - 1];
+
+const PASTE = readFileSync(new URL('./figma-paste/dashboard.fixture.html', import.meta.url), 'utf8');
+
+describe('figmaHost paste', () => {
+  it('reads a paste with no account, no connection and no call to the API', async () => {
+    const calls: string[] = [];
+    const { host, views } = setup({ status: async () => void calls.push('status') as never, tokens: async () => void calls.push('tokens') as never, components: async () => void calls.push('components') as never }, false, COMPONENTS);
+
+    await host.paste(PASTE);
+
+    expect(calls).toEqual([]);
+    expect(last(views).step).toBe(FigmaStep.Diff);
+    expect(last(views).rows!.some((row) => row.kind === Kind.Color)).toBe(true);
+    expect(last(views).components?.screens?.map((screen) => screen.name)).toContain('Dashboard Info-graphics');
+    expect(last(views).components?.rows.length).toBeGreaterThan(0);
+  });
+
+  it('reads a dropped .fig file the same way', async () => {
+    const { host, views } = setup({}, false, COMPONENTS);
+    const archive = PASTE.match(/\(figma\)([A-Za-z0-9+/=]+)\(\/figma\)/)![1]!;
+
+    await host.file(archive);
+
+    expect(last(views).step).toBe(FigmaStep.Diff);
+    expect(last(views).components?.screens?.map((screen) => screen.name)).toContain('Dashboard Info-graphics');
+  });
+
+  it('says a file that is not a Figma file is not one', async () => {
+    const { host, views } = setup({}, false, COMPONENTS);
+
+    await host.file(Buffer.from('nope').toString('base64'));
+
+    expect(last(views).error).toBe('That is not a Figma file. Save one from Figma with File, Save local copy.');
+  });
+
+  it('says what is not in a paste', async () => {
+    const { host, views } = setup({}, false, COMPONENTS);
+
+    await host.paste(PASTE);
+
+    expect(last(views).note).toMatch(/variables/i);
+  });
+
+  it('says a copy that is not from Figma is not one', async () => {
+    const { host, views } = setup({}, false, COMPONENTS);
+
+    await host.paste('<p>just text</p>');
+
+    expect(last(views).error).toBe('That is not a Figma copy. In Figma, select your screens, copy, then paste here.');
+  });
+});
 
 describe('figmaHost', () => {
   it('asks to sign in when signed out, without gating anything else', async () => {

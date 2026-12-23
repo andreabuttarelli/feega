@@ -5,6 +5,10 @@ import type { Links } from '@feega/figma-components/links';
 import { Proposal } from '@feega/figma-components/match';
 import { chosenOf, draftsOf, madeOf, editOffer, figmaSource, openDesign, readyOf, viewOf, type Download, type Draft, type DesignSource, type ImportedComponents, type Offer, type ProjectView } from './figma-components';
 import { DesignTool } from './design-tool';
+import { figmaMessage, type FigmaMessage } from './figma-paste/clipboard';
+import { figFileMessage } from './figma-paste/fig-file';
+import { PasteFailure, restOfPaste } from './figma-paste/figma-rest';
+import { tokensOfPaste } from './figma-paste/paste-tokens';
 import { FigmaStep, keyOf, type ComponentsView, type FigmaView, type PickEdit } from './figma-view';
 
 export { FigmaStep, keyOf, type FigmaView };
@@ -37,6 +41,14 @@ const COMPONENTS_UNAVAILABLE_TEXT = 'Components could not be read from Figma. Tr
 const UNSUPPORTED_TEXT = 'Figma components import into React and Svelte projects.';
 
 const UNCONFIRMED_TEXT = 'Confirm the property mapping of each linked component first.';
+
+const NOT_A_COPY_TEXT = 'That is not a Figma copy. In Figma, select your screens, copy, then paste here.';
+const PASTE_FAILURE_TEXT: Record<PasteFailure, string> = {
+  [PasteFailure.TooBig]: 'That copy is too large. Copy fewer screens at once.',
+  [PasteFailure.Empty]: 'Nothing is drawn in that copy.'
+};
+const NOT_A_FILE_TEXT = 'That is not a Figma file. Save one from Figma with File, Save local copy.';
+const PASTE_NOTE = 'From a copy: variables, images and library components are not in it.';
 
 const SECONDS_PER_MINUTE = 60;
 
@@ -83,6 +95,7 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
   let stamp = 0;
   let tool = DesignTool.Figma;
   let last: FigmaStatus | null = null;
+  let entry = FigmaStep.SignedOut;
 
   const base = (): Pick<FigmaView, 'team' | 'connectedBy' | 'canManage'> => ({ team: last?.team ?? null, connectedBy: last?.connectedBy ?? null, canManage: last?.canManage ?? false });
 
@@ -97,7 +110,8 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     }
     try {
       last = await api.status();
-      await shown({ ...base(), step: last.connected ? FigmaStep.Connected : FigmaStep.Disconnected });
+      entry = last.connected ? FigmaStep.Connected : FigmaStep.Disconnected;
+      await shown({ ...base(), step: entry });
     } catch {
       await shown({ ...SIGNED_OUT, step: FigmaStep.Disconnected, error: UNAVAILABLE_TEXT });
     }
@@ -160,6 +174,28 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     }
   }
 
+  async function paste(html: string): Promise<void> {
+    await fromMessage(figmaMessage(html), NOT_A_COPY_TEXT);
+  }
+
+  async function file(base64: string): Promise<void> {
+    await fromMessage(figFileMessage(Buffer.from(base64, 'base64')), NOT_A_FILE_TEXT);
+  }
+
+  async function fromMessage(message: FigmaMessage | null, unreadable: string): Promise<void> {
+    const read = message ? restOfPaste(message) : null;
+    if (!message || !read) {
+      await shown({ ...base(), step: entry, error: unreadable });
+      return;
+    }
+    if (!read.ok) {
+      await shown({ ...base(), step: entry, error: PASTE_FAILURE_TEXT[read.failure] });
+      return;
+    }
+    const imported: ImportedComponents = { file: read.file, variables: {}, images: {} };
+    await present(DesignTool.Figma, tokensOfPaste(message), async () => figmaSource(imported), [PASTE_NOTE, ...read.notes].join(' '));
+  }
+
   async function pick(id: string, edit: PickEdit): Promise<void> {
     if (!offer) {
       return;
@@ -188,5 +224,5 @@ export function figmaHost({ api, signedIn, shown, openExternal, scan, write, com
     await shown({ ...base(), step: FigmaStep.Applied, applied: { count: out.count, components: offer ? chosenOf(offer) : undefined, kinds: rows.map(({ kind }) => kind), skipped: out.skipped, created: out.created ?? null, arrived: offer ? viewOf(offer).rows.filter((row) => row.action !== Proposal.Skip) : [], ...(offer && madeOf(offer, drafts)) } });
   }
 
-  return { status, connect, diff, pick, apply, present };
+  return { status, connect, diff, paste, file, pick, apply, present };
 }

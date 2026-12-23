@@ -2575,3 +2575,8 @@ Move: a job waits only for the specific jobs it needs, never for a whole run; a 
 ## The Figma import was only ever run on fixtures
 Signal: a real file shows an empty review panel (Svelte `each_key_duplicate`) and icons missing from screens, while fixture suites are green.
 Move: real Figma repeats names (many layers called Vector), values (two styles with one colour) and sends stroke-only vectors with the shape in `strokeGeometry`. Keyed lists in the review take distinct values, and `vectorOf` reads `strokeGeometry` when `fillGeometry` is empty. Held by `real-shapes.test.ts` and `FigmaImport.strip.dom.test.ts`.
+
+## A Figma icon draws nothing, or lands beside where it should
+Signal: an icon, a plus circle or a connector line is missing or shifted on a page, while the pixel mean against Figma's render stays under 1%.
+Cause: a pixel mean hides small nodes. Three faults hid behind it: a paint with alpha fell to `currentColor` (white icons turned black on black), a line of zero thickness got a 24px box so turning it about its centre shifted it, and an svg under about 0.01px high is not drawn by Chrome at all.
+Move: judge a screen node by node (every visible source node must have something drawn in its box), not by the mean. Keep a paint's hex and carry its alpha as opacity, and keep a zero side at 0.1px. Held by `real-icons.test.ts`.

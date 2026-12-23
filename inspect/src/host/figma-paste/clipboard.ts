@@ -29,6 +29,9 @@ export type FigmaNode = {
   rectangleBottomLeftCornerRadius?: number;
   rectangleCornerRadiiIndependent?: boolean;
   frameMaskDisabled?: boolean;
+  isStateGroup?: boolean;
+  strokeAlign?: string;
+  strokeCap?: string;
   internalOnly?: boolean;
   stackMode?: string;
   stackSpacing?: number;
@@ -101,22 +104,22 @@ function metaOf(html: string): FigmaMeta {
   }
 }
 
-export function figmaMessage(html: string): FigmaMessage | null {
-  const code = html.match(FIGMA)?.[1];
-  if (!code) {
-    return null;
-  }
-
-  const archive = Buffer.from(code, 'base64');
+export function messageOfArchive(archive: Buffer, meta: FigmaMeta): FigmaMessage | null {
   if (archive.subarray(0, HEADER.length).toString('latin1') !== HEADER) {
     return null;
   }
 
   try {
     const [schema, data] = chunksOf(archive);
-    const decoded = compileSchema(decodeBinarySchema(unpacked(schema))).decodeMessage(unpacked(data)) as { nodeChanges?: FigmaNode[]; blobs?: { bytes: Uint8Array }[] };
-    return { meta: metaOf(html), nodes: decoded.nodeChanges ?? [], blobs: (decoded.blobs ?? []).map((b) => b.bytes) };
+    const decoded = compileSchema(decodeBinarySchema(unpacked(schema!))).decodeMessage(unpacked(data!)) as { nodeChanges?: FigmaNode[]; blobs?: { bytes: Uint8Array }[] };
+    return { meta, nodes: decoded.nodeChanges ?? [], blobs: (decoded.blobs ?? []).map((b) => b.bytes) };
   } catch {
     return null;
   }
+}
+
+export function figmaMessage(html: string): FigmaMessage | null {
+  const code = html.match(FIGMA)?.[1];
+
+  return code ? messageOfArchive(Buffer.from(code, 'base64'), metaOf(html)) : null;
 }

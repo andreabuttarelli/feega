@@ -7,6 +7,14 @@ sidebar:
 
 **Import from Figma** sits at the top of the **Tokens** tab in the left bar. It reads the design tokens of a Figma file and writes the ones you choose into your stylesheets.
 
+## Paste your screens, no account
+
+The import window opens on a paste area. In Figma, select your frames, copy them, then paste into the window with Cmd or Ctrl V. A saved `.fig` file works too: drop it on the paste area. There is no account, no connection and no Figma read limit.
+
+A copy carries frames, auto layout, components and instances with their overrides, vectors, text, and your colour, text and effect styles. It does not carry variables, images or components that live in a library you did not copy. Tokens then come from styles only, and image fills stay empty.
+
+Connecting Figma, below, is the second choice. It reads the whole file, images included, but Figma limits how many reads an account can make.
+
 ## Connect Figma once for the team
 
 1. Open the **Tokens** tab and click **Import from Figma**.
