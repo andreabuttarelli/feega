@@ -20,9 +20,9 @@ const MINUTE = 60_000;
 const READY_ENV = { SANDBOX_ORG_IDS: ORG, VERCEL_SANDBOX_TOKEN: 't', VERCEL_SANDBOX_TEAM_ID: 'team', VERCEL_SANDBOX_PROJECT_ID: 'prj' };
 const UNIQUE = { cloud_sandboxes: ['project_id'], cloud_sandbox_sessions: ['provider_session_id'] };
 
-function setup(env: Record<string, string | undefined> = READY_ENV) {
+function setup(env: Record<string, string | undefined> = READY_ENV, projects: Record<string, unknown>[] = []) {
   const provider = fakeProvider(NOW);
-  const store = sandboxStore(fakeDb({}, { unique: UNIQUE }));
+  const store = sandboxStore(fakeDb({ team_projects: projects }, { unique: UNIQUE }));
   const clock = { nowMs: NOW };
   const touched: string[] = [];
   const deps: Deps = {
@@ -157,16 +157,17 @@ describe('the reaper', () => {
     expect(world.touched).toContain('sid1');
   });
 
-  it('deletes a tagged sandbox that no row knows, and leaves untagged ones alone', async () => {
+  it('leaves a tagged sandbox that no row knows alone while it is young, and untagged ones always', async () => {
     const world = setup();
     await world.provider.create({ name: 'fs-orphan', tags: { app: 'feega-sandbox', org: ORG, project: 'gone' }, timeoutMs: 1000, networkPolicy: 'deny-all' });
     await world.provider.create({ name: 'someone-elses', tags: {}, timeoutMs: 1000, networkPolicy: 'deny-all' });
+    world.clock.nowMs = NOW + 10 * MINUTE;
 
     const tally = await reap(world.deps);
 
-    expect(tally.orphans).toBe(1);
-    expect(world.provider.boxes.has('fs-orphan')).toBe(false);
-    expect(world.provider.boxes.has('someone-elses')).toBe(true);
+    expect(tally.orphans).toBe(0);
+    expect(world.provider.boxes.get('fs-orphan')!.state).toBe(RunState.Running);
+    expect(world.provider.boxes.get('someone-elses')!.state).toBe(RunState.Running);
   });
 
   it('does not take a stopped sandbox with a row for an orphan', async () => {
@@ -275,14 +276,89 @@ describe('reconciling the provider with the ledger', () => {
     }
   });
 
-  it('stops a provider sandbox that no row knows, and records it as an orphan', async () => {
-    const world = setup();
-    await world.provider.create({ name: 'fs-orphan', tags: { app: 'feega-sandbox' }, timeoutMs: 1000, networkPolicy: 'deny-all' });
+  describe('a provider sandbox that no row knows', () => {
+    const DAY = 24 * 60 * MINUTE;
 
-    await reap(world.deps);
+    async function orphan(world: ReturnType<typeof setup>, tags: Record<string, string>, name = 'fs-orphan') {
+      await world.provider.create({ name, tags: { app: 'feega-sandbox', ...tags }, timeoutMs: 1000, networkPolicy: 'deny-all' });
+    }
 
-    expect(world.provider.boxes.has('fs-orphan')).toBe(false);
-    expect(await world.store.reconcilesSince(0)).toContainEqual(expect.objectContaining({ action: 'remove_orphan', providerName: 'fs-orphan' }));
+    it('is stopped, not deleted, once it is fifteen minutes old, and recorded as an orphan', async () => {
+      const world = setup();
+      await orphan(world, { org: ORG, project: 'gone' });
+      world.clock.nowMs = NOW + 20 * MINUTE;
+
+      await reap(world.deps);
+
+      expect(world.provider.boxes.get('fs-orphan')!.state).toBe(RunState.Stopped);
+      expect(world.provider.calls.filter((call) => call.op === 'remove')).toEqual([]);
+      expect(await world.store.reconcilesSince(0)).toContainEqual(expect.objectContaining({ action: 'stop_orphan', providerName: 'fs-orphan' }));
+    });
+
+    it('is never deleted before 24 hours', async () => {
+      const world = setup();
+      await orphan(world, { org: ORG, project: 'gone' });
+
+      for (const at of [20 * MINUTE, 6 * 60 * MINUTE, DAY - MINUTE]) {
+        world.clock.nowMs = NOW + at;
+        await reap(world.deps);
+      }
+
+      expect(world.provider.boxes.get('fs-orphan')!.state).toBe(RunState.Stopped);
+      expect(world.provider.calls.filter((call) => call.op === 'remove')).toEqual([]);
+    });
+
+    it('is deleted after 24 hours when no project of its org carries its name', async () => {
+      const world = setup();
+      await orphan(world, { org: ORG, project: 'gone' });
+      world.clock.nowMs = NOW + 20 * MINUTE;
+      await reap(world.deps);
+      world.clock.nowMs = NOW + DAY + MINUTE;
+
+      await reap(world.deps);
+
+      expect(world.provider.boxes.has('fs-orphan')).toBe(false);
+      expect(await world.store.reconcilesSince(0)).toContainEqual(expect.objectContaining({ action: 'remove_orphan', providerName: 'fs-orphan' }));
+    });
+
+    it('is never deleted while a project of its org matches its name, however old', async () => {
+      const world = setup(READY_ENV, [{ id: PROJECT, org_id: ORG, name: 'shop' }]);
+      await orphan(world, { org: ORG, project: PROJECT }, nameOf(ORG, PROJECT));
+      world.clock.nowMs = NOW + 20 * MINUTE;
+      await reap(world.deps);
+      world.clock.nowMs = NOW + 10 * DAY;
+
+      await reap(world.deps);
+
+      expect(world.provider.boxes.get(nameOf(ORG, PROJECT))!.state).toBe(RunState.Stopped);
+    });
+
+    it('is never deleted when it does not say which org it belongs to', async () => {
+      const world = setup();
+      await orphan(world, {});
+      world.clock.nowMs = NOW + 20 * MINUTE;
+      await reap(world.deps);
+      world.clock.nowMs = NOW + 10 * DAY;
+
+      await reap(world.deps);
+
+      expect(world.provider.boxes.has('fs-orphan')).toBe(true);
+    });
+
+    it('is never deleted when the projects of its org cannot be read', async () => {
+      const world = setup();
+      world.store.projectIdsOf = async () => {
+        throw new Error('database down');
+      };
+      await orphan(world, { org: ORG, project: 'gone' });
+      world.clock.nowMs = NOW + 20 * MINUTE;
+      await reap(world.deps);
+      world.clock.nowMs = NOW + 10 * DAY;
+
+      await reap(world.deps);
+
+      expect(world.provider.boxes.has('fs-orphan')).toBe(true);
+    });
   });
 
   it('stops a sandbox past its maximum lifetime however far its deadline was pushed', async () => {

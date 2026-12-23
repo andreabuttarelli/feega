@@ -1,13 +1,13 @@
 import { cleanSaved } from './clean-saved';
 import { autosaveAll } from './autosave-all';
 import { anomaliesOf } from './anomaly';
-import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
+import { ALERT_RUNNING_MS, DAY_WINDOW_MS, HOLD_FOR_SAVE_MS, HOUR_MS, IDLE_DELETE_MS, IDLE_WINDOW_MS, MAX_SESSION_MS, ORPHAN_DELETE_AFTER_MS, ORPHAN_STOP_AFTER_MS, REAP_GRACE_MS, SANDBOX_TIMEOUT_MS, STUCK_MS } from './limits';
 import { NotReady, type SandboxRow } from './ledger-db';
 import { leftoverOf, staleSnapshot } from './leftovers';
-import { RunState, type ProviderView } from './provider';
+import { RunState, type ProviderSandbox, type ProviderView } from './provider';
 import { ReconcileAction } from './reconcile';
 import { refreshCredentials } from './credential-delivery';
-import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, noteReconcile, stopSandbox, type Deps } from './service';
+import { StopCause, StopResult, closeRow, cloudFull, fail, headroom, nameOf, noteReconcile, stopSandbox, type Deps } from './service';
 import { SandboxState, isLive } from './states';
 
 export type Tally = { closed: number; stopped: number; failed: number; capped: number; orphans: number; strays: number; expired: number; idle: number; errors: number; deleted: number; flagged: number; snapshots: number; held: number; leftovers: number };
@@ -22,6 +22,7 @@ enum Verdict {
   Idle = 'idle',
   Restop = 'restop',
   Orphan = 'orphan',
+  OrphanStop = 'orphan_stop',
   Stray = 'stray'
 }
 
@@ -51,10 +52,12 @@ const RULES: { when: (input: Case) => boolean; verdict: Verdict }[] = [
   { when: ({ row, view }) => row.state === SandboxState.Stopping && BILLING.has(view.state), verdict: Verdict.Restop }
 ];
 
-type Found = { row: SandboxRow | null; view: ProviderView };
+type Found = { row: SandboxRow | null; view: ProviderView; ageMs: number; matched: boolean };
 
 const STRAY_RULES: { when: (input: Found) => boolean; verdict: Verdict }[] = [
-  { when: ({ row }) => row === null, verdict: Verdict.Orphan },
+  { when: ({ row, ageMs }) => row === null && ageMs < ORPHAN_STOP_AFTER_MS, verdict: Verdict.Keep },
+  { when: ({ row, view }) => row === null && BILLING.has(view.state), verdict: Verdict.OrphanStop },
+  { when: ({ row, ageMs, matched }) => row === null && ageMs >= ORPHAN_DELETE_AFTER_MS && !matched, verdict: Verdict.Orphan },
   { when: ({ row, view }) => row !== null && !isLive(row.state) && BILLING.has(view.state), verdict: Verdict.Stray }
 ];
 
@@ -72,7 +75,8 @@ const OUTCOME: Record<Acting, { tally: keyof Tally; action: ReconcileAction; rea
   [Verdict.Cap]: { tally: 'capped', action: ReconcileAction.StopCapped, reason: 'org over its cap' },
   [Verdict.Idle]: { tally: 'idle', action: ReconcileAction.StopIdle, reason: 'no activity inside the idle window' },
   [Verdict.Restop]: { tally: 'stopped', action: ReconcileAction.RestopParked, reason: 'stuck stopping while still running' },
-  [Verdict.Orphan]: { tally: 'orphans', action: ReconcileAction.RemoveOrphan, reason: 'no row knows it' },
+  [Verdict.Orphan]: { tally: 'orphans', action: ReconcileAction.RemoveOrphan, reason: 'no row knows it, and no project carries its name, for a day' },
+  [Verdict.OrphanStop]: { tally: 'orphans', action: ReconcileAction.StopOrphan, reason: 'no row knows it' },
   [Verdict.Stray]: { tally: 'strays', action: ReconcileAction.StopStray, reason: 'running while its row is not live' }
 };
 
@@ -87,6 +91,7 @@ const ACT: Record<Acting, (deps: Deps, row: SandboxRow, name: string) => Promise
   [Verdict.Idle]: (deps, row) => stopSandbox(deps, row, heldTooLong(deps, lastLifeOf(row) + IDLE_WINDOW_MS + REAP_GRACE_MS) ? StopCause.Forced : StopCause.Idle),
   [Verdict.Restop]: (deps, row) => stopSandbox(deps, row, StopCause.Restop),
   [Verdict.Orphan]: (deps, _row, name) => deps.provider.remove(name),
+  [Verdict.OrphanStop]: (deps, _row, name) => deps.provider.stop(name),
   [Verdict.Stray]: (deps, row) => stopSandbox(deps, row, StopCause.Stray)
 };
 
@@ -183,17 +188,35 @@ async function reapLive(deps: Deps, tally: Tally, nowMs: number): Promise<Set<st
   return seen;
 }
 
-async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>): Promise<void> {
+async function carriesProjectName(deps: Deps, box: ProviderSandbox | undefined, name: string): Promise<boolean> {
+  const orgId = box?.tags.org;
+  if (!orgId) {
+    return true;
+  }
+
+  try {
+    return (await deps.store.projectIdsOf(orgId)).some((projectId) => nameOf(orgId, projectId) === name);
+  } catch {
+    return true;
+  }
+}
+
+async function reapStrays(deps: Deps, tally: Tally, seen: Set<string>, nowMs: number): Promise<void> {
+  const boxes = new Map((await deps.provider.all()).map((box) => [box.name, box]));
+
   for (const name of await deps.provider.tagged(TAG_APP)) {
     if (seen.has(name)) {
       continue;
     }
 
     await attempt(tally, name, async () => {
-      const found = { row: await deps.store.byName(name), view: await deps.provider.view(name) };
-      const verdict = strayOf(found);
+      const box = boxes.get(name);
+      const row = await deps.store.byName(name);
+      const ageMs = box ? nowMs - box.createdAtMs : 0;
+      const matched = row === null && ageMs >= ORPHAN_DELETE_AFTER_MS ? await carriesProjectName(deps, box, name) : true;
+      const verdict = strayOf({ row, view: await deps.provider.view(name), ageMs, matched });
       if (verdict !== Verdict.Keep) {
-        await settle(deps, tally, verdict as Acting, found.row, name);
+        await settle(deps, tally, verdict as Acting, row, name);
       }
     });
   }
@@ -247,7 +270,7 @@ export async function reap(deps: Deps): Promise<Tally> {
 
   await attempt(tally, 'autosave', async () => void (await autosaveAll({ store: deps.store, provider: deps.provider, saved: deps.saved, copies: deps.copies, github: deps.github ?? (async () => null), nowMs: deps.nowMs })));
   const seen = await reapLive(deps, tally, nowMs);
-  await reapStrays(deps, tally, seen);
+  await reapStrays(deps, tally, seen, nowMs);
   await attempt(tally, 'leftovers', () => reapLeftovers(deps, tally, nowMs, seen));
   await reapIdle(deps, tally, nowMs);
   await attempt(tally, 'cleaning', async () => (deps.cleaning && isCleaningHour(nowMs) ? cleanSaved(deps.cleaning) : undefined));
