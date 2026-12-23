@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { modelOf } from '../../../../src/lib/ai-models';
 import { openCodeEnv } from './opencode-config';
 
 const LEASE = { url: 'http://127.0.0.1:4321', secret: 'lease-secret' };
 
 describe('OpenCode behind the Feega relay', () => {
-  const env = openCodeEnv(LEASE);
+  const env = openCodeEnv(LEASE, modelOf('openai/gpt-6.2-sol')!);
   const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
 
   it('has one provider, Feega, speaking chat completions to the relay with the lease secret', () => {
@@ -24,7 +25,11 @@ describe('OpenCode behind the Feega relay', () => {
     expect(config.autoupdate).toBe(false);
   });
 
-  it('starts on the first model', () => {
-    expect(config.model).toBe('feega/openai/gpt-6.3-astra');
+  it('starts on the model picked', () => {
+    expect(config.model).toBe('feega/openai/gpt-6.2-sol');
+  });
+
+  it('asks for every tool, so our own policy decides', () => {
+    expect(config.permission).toBe('ask');
   });
 });

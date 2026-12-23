@@ -664,6 +664,38 @@ describe('the adapter in the chat', () => {
     t.chat.close();
   });
 
+  describe('with a model of another maker chosen', () => {
+    const GATEWAY = { url: 'https://oh.test/api/v1/ai', token: 'jwt-123' };
+    const CHOSEN = { model: 'openai/gpt-6.2-sol' };
+    const earlier = (): ChatRecord => ({ id: 'earlier', agent: AcpId.Feega, title: 'earlier', createdAt: 1, updatedAt: 1, sessionId: null, mode: null, modes: [], configs: [], chosen: CHOSEN, items: [] });
+    const sold = { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true, edits: { 'openai/gpt-6.2-sol': 5 } };
+
+    it('runs OpenCode on the relay with the model, when the account is sold more than Claude', async () => {
+      const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: sold, saved: [earlier()] });
+
+      await t.chat.start(AcpId.Feega);
+
+      const launch = t.launched.at(-1)!;
+      const config = JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT);
+      expect([launch.command, launch.args]).toEqual(['opencode', ['acp']]);
+      expect(config.model).toBe('feega/openai/gpt-6.2-sol');
+      expect(config.provider.feega.options.baseURL).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/v1$/);
+      expect(Object.keys(launch.env!).filter((name) => name.startsWith('ANTHROPIC'))).toEqual([]);
+      expect(JSON.stringify(t.launched)).not.toContain('jwt-123');
+      t.chat.close();
+    });
+
+    it('stays on Claude exactly as today when the account is sold only Claude', async () => {
+      const t = setup({ ready: [AcpId.Feega], signedIn: true, gateway: GATEWAY, credits: { balance: 100, buyUrl: 'https://oh.test/buy', enabled: true }, saved: [earlier()] });
+
+      await t.chat.start(AcpId.Feega);
+
+      expect(t.launched.at(-1)!.command).toBe(ADAPTER_LAUNCH.command);
+      expect(t.launched.at(-1)!.env).toMatchObject({ ANTHROPIC_MODEL: 'claude-sonnet-5-6' });
+      t.chat.close();
+    });
+  });
+
   it('asks the user to sign in instead of opening Feega with no account', async () => {
     const t = setup({ ready: [AcpId.Feega], signedIn: false, gateway: null });
 

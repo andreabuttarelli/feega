@@ -1,16 +1,18 @@
-import { Agent, FEEGA_MODELS } from '../../../../src/lib/ai-models';
+import { Agent, FEEGA_MODELS, type FeegaModel } from '../../../../src/lib/ai-models';
 import type { RelayLease } from './credits-relay';
 
 const PROVIDER = 'feega';
 const PROVIDER_PACKAGE = '@ai-sdk/openai-compatible';
 const ENABLED = '1';
+const ASK_ALL = 'ask';
 
 const others = FEEGA_MODELS.filter((model) => model.agent === Agent.OpenCode);
 
-export function openCodeEnv(lease: RelayLease): Record<string, string> {
+export function openCodeEnv(lease: RelayLease, picked: FeegaModel): Record<string, string> {
   const config = {
     autoupdate: false,
-    model: `${PROVIDER}/${others[0].gateway}`,
+    model: `${PROVIDER}/${picked.gateway}`,
+    permission: ASK_ALL,
     provider: {
       [PROVIDER]: {
         npm: PROVIDER_PACKAGE,
