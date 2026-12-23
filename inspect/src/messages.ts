@@ -405,6 +405,8 @@ export enum FileShow {
 }
 
 export enum ToHost {
+  Active = 'active',
+  Stay = 'stay',
   Publish = 'publish',
   PublishInfo = 'publish-info',
   FieldHold = 'field-hold',
@@ -988,6 +990,7 @@ export enum TabRow {
 }
 
 export enum ToView {
+  StillThere = 'still-there',
   FieldHolds = 'field-holds',
   Publish = 'publish',
   Motion = 'motion',
@@ -1258,6 +1261,8 @@ export type HostMessage =
   | { kind: ToHost.AppsDisconnect; toolkit: string; filter: AppFilter }
   | { kind: ToHost.Impact; id: number; ask: ImpactAsk }
   | { kind: ToHost.Undo }
+  | { kind: ToHost.Active }
+  | { kind: ToHost.Stay }
   | { kind: ToHost.AgentPause; on: boolean }
   | { kind: ToHost.AgentUndo; id: string }
   | { kind: ToHost.AgentRunApprove; id: string }
@@ -1684,6 +1689,7 @@ export type ViewMessage =
   | { kind: ToView.AgentsFound; found: FoundView[]; ignored: FoundView[]; asked: boolean }
   | { kind: ToView.AgentPoint; point: AgentPoint }
   | { kind: ToView.AgentStep; entry: AgentEntry }
+  | { kind: ToView.StillThere; seconds: number | null }
   | { kind: ToView.AgentPause; paused: boolean }
   | { kind: ToView.Talk; state: TalkState; detail?: string }
   | { kind: ToView.TalkDone; id: string; text: string }
