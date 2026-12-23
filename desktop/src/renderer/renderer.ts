@@ -2,8 +2,9 @@ import { FolderEntry } from '../../../packages/home-ui/src/host';
 import { art, dashboardView as homeDashboard, emptyDraft, HeadActions, newProjectView as homeNewProject } from '../../../packages/home-ui/src/home-view';
 import { applyChrome } from '../../../packages/home-ui/src/chrome';
 import { createFlow, type Flow } from '../../../packages/home-ui/src/new-project/flow';
-import { newProjectFlowOn, scriptedAgentIds } from '../../../packages/home-ui/src/new-project/flag';
-import { REAL_PACE, scriptedAgents, scriptedBuilder, scriptedImporter, scriptedMaker } from '../../../packages/home-ui/src/new-project/scripted';
+import { newProjectFlowOn, scriptedAgentIds, scriptedFaults, slowMs } from '../../../packages/home-ui/src/new-project/flag';
+import { figmaImporter, type FigmaTokens } from '../../../packages/home-ui/src/new-project/figma-look';
+import { REAL_PACE, type Faults, scriptedAgents, scriptedBuilder, scriptedImporter, scriptedMaker } from '../../../packages/home-ui/src/new-project/scripted';
 import { barInset, desktopHost } from './home-host';
 import library from 'feega:library-items';
 import { ANY_COLLECTION, collectionChoices, type CollectionChoice, type CollectionOption } from '../../../packages/library/src/collections';
@@ -587,11 +588,14 @@ const dashboardView = (state: ShellState): View => inShell(state, homeDashboard(
 let legacyForm = false;
 let flow: Flow | null = null;
 
+const figmaTokensOf = (host: object) => (host as { figmaTokens?: FigmaTokens['tokens'] }).figmaTokens;
+
 const flowOf = (state: ShellState): Flow => {
   flow ??= createFlow({
     documents: state.documents,
-    maker: scriptedMaker(REAL_PACE),
-    importer: scriptedImporter(REAL_PACE),
+    slowMs: slowMs(),
+    maker: scriptedMaker(REAL_PACE, scriptedFaults() as Faults),
+    importer: figmaTokensOf(bridge) ? figmaImporter({ tokens: figmaTokensOf(bridge)! }) : scriptedImporter(REAL_PACE),
     agents: scriptedAgents(scriptedAgentIds()),
     builder: scriptedBuilder(REAL_PACE),
     pickFolder: () => bridge.pickParent(),
