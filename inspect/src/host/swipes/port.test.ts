@@ -65,7 +65,7 @@ describe('the host port', () => {
 
 describe('the proposal handler', () => {
   it('runs a yes, a no and an undo through the inbox', async () => {
-    const inbox = { accept: vi.fn(async () => ({ ok: true as const })), discard: vi.fn(async () => undefined), undo: vi.fn(async () => ({ ok: true as const })) };
+    const inbox = { accept: vi.fn(async () => ({ ok: true as const })), discard: vi.fn(async () => ({ ok: true as const })), undo: vi.fn(async () => ({ ok: true as const })) };
     const handler = proposalHandler(inbox);
 
     await handler.yes('a');
@@ -75,6 +75,12 @@ describe('the proposal handler', () => {
     expect(inbox.accept).toHaveBeenCalledWith('a');
     expect(inbox.discard).toHaveBeenCalledWith('b');
     expect(inbox.undo).toHaveBeenCalledWith('a');
+  });
+
+  it('a no the inbox refuses comes back as a refusal with its reason', async () => {
+    const inbox = { accept: async () => ({ ok: true as const }), discard: async () => ({ ok: false as const, reason: 'Disk is read only' }), undo: async () => ({ ok: true as const }) };
+
+    expect(await proposalHandler(inbox).no('b')).toEqual({ ok: false, reason: 'Disk is read only' });
   });
 });
 

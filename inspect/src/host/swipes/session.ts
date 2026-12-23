@@ -20,7 +20,7 @@ export type SwipesDeps = {
     ready: () => Promise<Proposal[]>;
     shapes: (ready: Proposal[]) => Promise<Record<string, ProposalShape>>;
     accept: (id: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
-    discard: (id: string) => Promise<void>;
+    discard: (id: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
     undo: (id: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
   };
   runs: { list: () => RunView[]; approve: (id: string) => Promise<void>; reject: (id: string) => Promise<void> };
