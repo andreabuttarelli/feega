@@ -6,6 +6,10 @@ describe('file link targets', () => {
     expect(linkRef('file:///Users/a/app/src/routes/+page.svelte#L155-L178')).toEqual({ path: '/Users/a/app/src/routes/+page.svelte', line: 155, endLine: 178 });
   });
 
+  it('reads a Windows drive file url', () => {
+    expect(linkRef('file:///D:/tmp/app/src/a.ts')).toEqual({ path: 'D:/tmp/app/src/a.ts' });
+  });
+
   it('reads a relative path with a line', () => {
     expect(linkRef('src/lib/x.ts:42')).toEqual({ path: 'src/lib/x.ts', line: 42 });
   });
