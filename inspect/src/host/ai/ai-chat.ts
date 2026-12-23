@@ -237,7 +237,7 @@ export function aiChat(deps: AiChatDeps) {
       .sort((a, b) => b.record.updatedAt - a.record.updatedAt)
       .map((chat) => ({ id: chat.record.id, agent: chat.record.agent, slug: chat.record.slug ?? null, parent: chat.record.parent ?? null, title: chat.record.title, last: lastLine(chat.record.items), updatedAt: chat.record.updatedAt, running: chat.busy || delegating.has(chat.record.id), waiting: chat.record.items.some((item) => item.kind === ItemKind.Permission && item.answer === undefined), queued: chat.queue.length, cwd: rootOf(chat) }));
 
-  const postChats = () => post({ kind: ToView.AiChats, chats: rows(), active });
+  const postChats = () => (load(), post({ kind: ToView.AiChats, chats: rows(), active }));
 
   const subagents = subagentTracker(deps.now);
 

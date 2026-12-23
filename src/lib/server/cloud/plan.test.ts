@@ -96,6 +96,22 @@ describe('planStateOf', () => {
   });
 });
 
+describe('carry-on in the plan table', () => {
+  it.each(Object.values(PlanState))('keeps work on the private repo of the person for everybody, on %s', (state) => {
+    expect(allows({ state, editors: 1, seats: 0 }, CloudAction.CarryGithubRef, 'developer')).toBe(true);
+  });
+
+  it.each([
+    [PlanState.SoloFree, false],
+    [PlanState.FreeTeam, false],
+    [PlanState.TeamUnpaid, false],
+    [PlanState.TeamPaid, true],
+    [PlanState.Bypass, true]
+  ])('keeps work of a public repo with Feega only on a paid plan: %s is %s', (state, allowed) => {
+    expect(allows({ state, editors: 1, seats: 0 }, CloudAction.CarryPrivateCopy, 'developer')).toBe(allowed);
+  });
+});
+
 describe('PLAN_RULES', () => {
   const owner = 'owner';
   const member = 'developer';

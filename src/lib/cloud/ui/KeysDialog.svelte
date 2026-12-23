@@ -6,6 +6,10 @@
   import { dragCarriesFiles, pastedSources, sourcesOf } from '$lib/cloud-env/browser-intake';
   import { Screen, headingOf, screenOf, secretLine } from '$lib/cloud-env/dialog-model';
   import { REFUSAL_TEXT, intakeOf, tickedOf, type Source } from '$lib/cloud-env/intake';
+  import { writeKeys } from '$lib/cloud-env/manage-save';
+  import { droppedOf, manageRowsOf, planOf, replaceLine, type Edit } from '$lib/cloud-env/manage-model';
+  import { parseDotenv } from '$lib/cloud-env/vars';
+  import KeysManageList from './KeysManageList.svelte';
   import { Kind, hintOf, plainName, type Pasted } from '$lib/cloud-env/keys';
 
   type Props = {
@@ -14,14 +18,15 @@
     projectName: string;
     starting: boolean;
     asked: boolean;
-    onsaved: () => void;
+    manage?: { stored: string[]; needed: string[] } | null;
+    onsaved: (restarted: boolean) => void;
     onclose: () => void;
     onask: () => void;
   };
 
   type Extra = Screen.Typing | Screen.Team | Screen.Agent;
 
-  let { alert, project, projectName, starting, asked, onsaved, onclose, onask }: Props = $props();
+  let { alert, project, projectName, starting, asked, manage = null, onsaved, onclose, onask }: Props = $props();
 
   const HTTP_OK = 200;
   const RESTART_PATH = '/api/cloud/sandbox/app';
@@ -42,16 +47,22 @@
   let mac = $state(false);
   let cancelled = $state(false);
   let secretsOpen = $state(false);
+  let edits = $state<Edit[]>([]);
   let filter = $state('');
   let atEnd = $state(true);
   let picker: HTMLInputElement | undefined = $state();
   let scroller: HTMLElement | undefined = $state();
 
+  const envPath = $derived(`/api/v1/projects/${project}/env`);
   const askTeam = $derived(alert.kind === Alert.AskTeam);
   const needed = $derived(alert.stopping.length ? alert.stopping : alert.names);
   const entries = $derived(tickedOf(found ?? [], typed));
   const left = $derived(needed.filter((name) => !entries.some((entry) => entry.key === name)).length);
-  const screen = $derived(screenOf({ starting, view, hasFile: found !== null, missing: missing.length }));
+  const managing = $derived(manage !== null);
+  const screen = $derived(screenOf({ starting, view, hasFile: found !== null, missing: missing.length, managing }));
+  const manageRows = $derived(manage ? manageRowsOf(manage) : []);
+  const plan = $derived(planOf({ stored: manage?.stored ?? [], changes: edits }));
+  const replaced = $derived(droppedOf(found ?? [], manage?.stored ?? []).filter((row) => row.replaces).length);
   const rows = $derived(found ?? []);
   const above = $derived(rows.filter((row) => row.kind !== Kind.Secret || needed.includes(row.name)));
   const secrets = $derived(rows.filter((row) => row.kind === Kind.Secret && !needed.includes(row.name)));
@@ -62,13 +73,13 @@
   const secretText = $derived(secretLine({ left: secrets.length - secretAdded, added: secretAdded, needed: above.some((row) => row.kind === Kind.Secret) }));
   const base = $derived({ title: alert.title, lead: refusal ?? alert.message });
   const heading = $derived(headingOf(screen, left, base));
-  const lead = $derived(screen === Screen.Ready && crowded ? `${rows.length} keys. ${heading.lead}` : heading.lead);
-  const canStart = $derived(left === 0 && entries.length > 0);
-  const listed = $derived(screen === Screen.Ready);
+  const lead = $derived(screen === Screen.Replace ? replaceLine(replaced) : screen === Screen.Ready && crowded ? `${rows.length} keys. ${heading.lead}` : heading.lead);
+  const canStart = $derived(screen === Screen.Manage ? plan.restarts : screen === Screen.Replace ? entries.length > 0 : left === 0 && entries.length > 0);
+  const listed = $derived(screen === Screen.Ready || screen === Screen.Replace);
   const prompt = $derived(agentPrompt(projectName));
   const typedNames = $derived(screen === Screen.Typing ? needed : screen === Screen.Left ? missing : []);
   const busy = $derived(saving || starting);
-  const folded = $derived(secrets.length > 0 && (screen === Screen.Ready || screen === Screen.Left));
+  const folded = $derived(secrets.length > 0 && (screen === Screen.Ready || screen === Screen.Left || screen === Screen.Replace));
 
   function matches(name: string): boolean {
     const wanted = filter.trim().toLowerCase();
@@ -90,7 +101,8 @@
   });
 
   function take(sources: Source[]) {
-    const result = intakeOf(sources, alert.names, needed);
+    const wanted = managing ? sources.flatMap((source) => parseDotenv(source.text).map(({ key }) => key)) : alert.names;
+    const result = intakeOf(sources, wanted, needed);
     if (!result.ok) {
       refusal = REFUSAL_TEXT[result.refusal];
       return;
@@ -202,8 +214,8 @@
 
     saving = true;
     problem = null;
-    const saved = await apiCall(`/api/v1/projects/${project}/env`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ vars: entries }) });
-    if (saved.status !== HTTP_OK) {
+    const { puts, removes } = screen === Screen.Manage ? plan : { puts: entries, removes: [] };
+    if (!(await writeKeys(apiCall, envPath, { puts, removes }))) {
       problem = 'The keys could not be saved. Try again, or ask an owner of the team.';
       saving = false;
       return;
@@ -211,9 +223,19 @@
 
     found = null;
     typed = {};
-    await fetch(RESTART_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) }).catch(() => null);
+    edits = [];
+    const restarted = await fetch(RESTART_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ project }) }).then((reply) => reply.ok, () => false);
     saving = false;
-    onsaved();
+    onsaved(restarted);
+  }
+
+  function back() {
+    if (view) {
+      show(null);
+      return;
+    }
+
+    found = null;
   }
 </script>
 
@@ -248,8 +270,8 @@
     </button>
 
     <header>
-      {#if view}
-        <button type="button" class="round back" aria-label="Back" onclick={() => show(null)} data-testid="keys-back">
+      {#if view || (managing && screen === Screen.Replace)}
+        <button type="button" class="round back" aria-label="Back" onclick={back} data-testid="keys-back">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
         </button>
       {/if}
@@ -262,6 +284,8 @@
         <div class="spin" role="status" data-testid="keys-starting"><div class="bar"><i></i></div></div>
       {:else if askTeam}
         <span class="none"></span>
+      {:else if screen === Screen.Manage}
+        <KeysManageList rows={manageRows} bind:edits />
       {:else if screen === Screen.Drop}
         <div class="drop" class:on={dragging} data-testid="keys-drop">
           <svg width="52" height="46" viewBox="0 0 13 11" shape-rendering="crispEdges" aria-hidden="true"><path fill="var(--kd-accent)" d="M1 0h4v1h6v2h1v8H1z" /><path fill="var(--kd-well)" d="M2 1h3v1H2z" /><path fill="#ff8a3d" d="M3 4h7v5H3z" /></svg>
@@ -288,7 +312,7 @@
           <div class="rows" class:crowded data-testid="keys-found">
             {#each shownAbove as row (row.name)}
               <div class="row">
-                <p><b>{plainName(row.name)}</b><small>{row.name}</small></p>
+                <p><b>{plainName(row.name)}</b><small>{screen === Screen.Replace ? (manage?.stored.includes(row.name) ? 'replaces the current one' : 'new') : row.name}</small></p>
                 <button type="button" class="tick" class:on={row.include} role="checkbox" aria-checked={row.include} aria-label={plainName(row.name)} onclick={() => flip(row.name)} data-testid="keys-include-{row.name}">
                   {#if row.include}
                     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.4 6 10.2 11 4.4" /></svg>
@@ -311,7 +335,14 @@
       {/if}
     </div>
 
-    {#if !askTeam && (screen === Screen.Ready || screen === Screen.Left || screen === Screen.Typing)}
+    {#if screen === Screen.Manage || screen === Screen.Replace}
+      <footer>
+        {#if folded && !secretsOpen}{@render foldBlock()}{/if}
+        {#if problem}<p class="note" role="alert">{problem}</p>{/if}
+        <button type="submit" class="btn wide" class:off={!canStart} disabled={!canStart || busy} data-testid="keys-save">{saving ? 'saving' : 'save and restart the site'}</button>
+        <button type="button" class="file" onclick={choose} data-testid="keys-another">{screen === Screen.Manage ? 'or drop your .env file' : 'use another file'}</button>
+      </footer>
+    {:else if !askTeam && (screen === Screen.Ready || screen === Screen.Left || screen === Screen.Typing)}
       <footer>
         {#if folded && !secretsOpen}{@render foldBlock()}{/if}
         {#if problem}<p class="note" role="alert">{problem}</p>{/if}

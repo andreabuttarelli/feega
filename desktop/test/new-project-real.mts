@@ -2,7 +2,7 @@ process.env.FEEGA_TELEMETRY = '0';
 process.env.DO_NOT_TRACK = '1';
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { _electron, type ElectronApplication, type Page } from 'playwright';
@@ -61,7 +61,9 @@ mkdirSync(SHOTS, { recursive: true });
 mkdirSync(NPM_CACHE, { recursive: true });
 mkdirSync(ADAPTERS, { recursive: true });
 
-const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'np-real-')));
+const SCRATCH_ROOT = process.env.NP_SCRATCH ?? join(homedir(), 'Documents', 'feega-try', 'scratch');
+mkdirSync(SCRATCH_ROOT, { recursive: true });
+const scratch = realpathSync(mkdtempSync(join(SCRATCH_ROOT, 'np-real-')));
 const userData = join(scratch, 'user');
 const home = join(scratch, 'home');
 const docs = join(scratch, 'Documents');

@@ -60,7 +60,7 @@ cpSync(SOURCE, project, { recursive: true });
 symlinkSync(MODULES, join(project, 'node_modules'));
 writeFileSync(join(project, '.gitignore'), 'node_modules\n');
 mkdirSync(join(project, '.feega'), { recursive: true });
-writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({ 'feegaInspect.figmaComponents': true, 'feegaInspect.penpot': true }));
+writeFileSync(join(project, '.feega/settings.json'), JSON.stringify({}));
 const home = mkdtempSync(join(tmpdir(), 'penpot-screens-home-'));
 
 const asked: string[] = [];

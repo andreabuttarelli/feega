@@ -3,7 +3,7 @@ import { Manager, appOf as appFolderOf, lockfilesOf } from '../../../../packages
 import { APPS_LINE, appsOfLine, type AppChoice } from '../../../../packages/share-protocol/src/apps';
 import { SHARE_FAILED, SHARE_LIVE } from '../../../../packages/share-protocol/src/live';
 import { CLOUD_SANDBOX_HOST, HOST_ENV } from '../../../../inspect/src/sources';
-import { findPrunes } from './project-paths';
+import { findPrunes } from '../../../../packages/carry-on/src/project-paths';
 
 export enum Stage {
   Installing = 'installing',

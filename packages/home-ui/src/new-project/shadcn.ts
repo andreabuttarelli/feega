@@ -16,7 +16,7 @@ export const mixed = (from: string, to: string, share: number) => `#${CHANNELS.m
 const rem = (px: number) => `${px / PX_PER_REM}rem`;
 
 export const shadcnTokens = (look: Look): Record<string, string> => {
-  const { page, surface, ink, muted, accent, onAccent, line } = look.palette;
+  const { page, surface, ink, muted, accent, onAccent, line, spot } = look.palette;
   const soft = mixed(page, ink, SECONDARY_SHARE);
 
   return {
@@ -36,6 +36,7 @@ export const shadcnTokens = (look: Look): Record<string, string> => {
     '--accent-foreground': ink,
     '--destructive': DESTRUCTIVE,
     '--border': line,
+    '--chart-1': spot,
     '--input': line,
     '--ring': mixed(page, muted, RING_SHARE),
     '--radius': rem(look.radius)

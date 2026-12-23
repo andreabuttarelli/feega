@@ -277,6 +277,7 @@ import { componentPreviews, diskPreviewStore } from './component-previews';
 import { projectLive } from './project-live';
 import { execGit } from './review-link';
 import { deviceNameOf, factsOf as projectFactsOf, projectsSync } from './projects-sync';
+import { carrySession } from './carry-session';
 import { githubHost } from './github-account';
 import { figmaHost, type ComponentsDeps, type ReviewDeps } from './figma-import';
 import { imageDownload } from './figma-download';
@@ -874,6 +875,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     facts: () => projectFactsOf(execGit, workspace, running?.plan.framework ?? null),
     device: deviceNameOf(hostname())
   });
+  const carry = carrySession({ api: platform.carry, enabled: () => platform.settings()[SettingKey.CarryOn] === true, launcher: platform.launcher, workspace: () => workspace, projectId: () => projects.projectId(), git: execGit, post: (view) => void post({ kind: ToView.Carry, view }) });
   const teams = teamsHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (list) => post({ kind: ToView.Teams, teams: list, manageUrl: platform.teams?.teamUrl ?? null }), openExternal: platform.openExternal, reseen: projects.reseen });
   const profile = profileHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), store: platform.profile ?? memoryProfileStore(), now: Date.now, shown: (view) => post({ kind: ToView.Profile, profile: view }), invited: (results) => post({ kind: ToView.TeamInvited, results }), onanswered: (answers) => profileChoices(answers).forEach((choice) => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'completed', choice })), onskipped: () => usage?.track(UsageKind.OnboardingStep, { step: OnboardingStep.Profile, outcome: 'skipped' }) });
   const github = githubHost({ api: platform.teams, signedIn: async () => Boolean(await platform.account.read()), shown: (menu) => post({ kind: ToView.Github, menu }), openExternal: platform.openExternal });
@@ -1695,14 +1697,20 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     first && post({ kind: ToView.ShowChat, chat: '', ask: first.request });
   }
 
+  let firstChat: string | null = null;
+
+  const firstRequestChat = (agent: AcpId): string | null => (ai.rows().some((row) => row.id === firstChat && row.agent === agent) ? firstChat : null);
+
   async function firstRequestHandedOff() {
     const first = takeFirstRequest(root);
 
     if (!first) {
       return;
     }
+    await welcomeOf(author?.userId).close();
     await agentHandedOff(first.agent, first.request, first.prompt);
     const chat = ai.activeId();
+    firstChat = chat;
     chat && ai.open(chat);
     await live.reported([FIRST_REQUEST_FILE]);
   }
@@ -2583,6 +2591,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     void browserSession.attach();
     started.onLogin?.(() => void browserSession.loginSeen());
     projects.start();
+    carry.start();
     started.exited((exit) => {
       lastExit = exit;
       if (started.pid) {
@@ -2831,7 +2840,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
   const handlers: { [K in ToHost]: (m: Extract<HostMessage, { kind: K }>) => unknown } = {
     [ToHost.LogsClear]: () => (logs.clear(), postLogs()),
     [ToHost.ChatReady]: () => void firstRequestHandedOff(),
-    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
+    [ToHost.Ready]: () => ((pageReady = true), void platform.store(Stored.Team, team), unheard.splice(0).forEach(post), entry.show(), showApp(), showServer(), showProjects(), offered && post(offered), postLogs(), postSettings(), postHistory(), resumed.then(() => destination?.show()), showAccount(), teams.show(), github.show(), carry.show(), profile.show(), startedFromRequest || void welcomeOf(author?.userId).open(), showFirstRequest(), showStarPrompt(), showNotices(), stopShown && showStop(stopShown), showSupport(), showAgents(), void agentImporting.changed(), showSkillHint(), showTelemetryNotice(), comments.show(), personasNow.show(), sharing.show(), pluginList?.show(), agentSteps.replay(), post({ kind: ToView.FieldHolds, held: heldOf(root) })),
     [ToHost.Edit]: (m) => edit(m.ask, m.gate),
     [ToHost.MotionScan]: showMotion,
     [ToHost.MotionEdit]: (m) => edits.motion(m.edit).then((out) => edited(out, null)).then(showMotion),
@@ -2918,6 +2927,11 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ChooseTeam]: (m) => teams.choose(m.id),
     [ToHost.ManageTeam]: teams.manage,
     [ToHost.ManageGithub]: github.open,
+    [ToHost.CarryAnswer]: (m) => carry.answer(m.consent),
+    [ToHost.CarryBring]: carry.bring,
+    [ToHost.CarryLater]: carry.later,
+    [ToHost.CarryUndo]: carry.undo,
+    [ToHost.CarryDismiss]: carry.dismiss,
     [ToHost.ProfileAnswer]: (m) => profile.answer({ role: m.role, setting: m.setting, teamSize: m.teamSize, foundVia: m.foundVia }),
     [ToHost.ProfileSkip]: profile.skip,
     [ToHost.TeamInvite]: (m) => profile.invite({ emails: m.emails, role: m.role }),
@@ -3128,7 +3142,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     [ToHost.ImportText]: (m) => void chatImport.text(m),
     [ToHost.SettingsAsk]: postSettings,
     [ToHost.ApprovalsList]: () => post({ kind: ToView.Approvals, approvals: ai.approvals() }),
-    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), welcomeOf(author?.userId).phase() === WelcomePhase.New ? ai.hold(m.agent, await roleOf(m.slug), m.request) : ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
+    [ToHost.AiStart]: async (m) => ((aiAgent = m.agent), aiStats?.started(m.agent), firstRequestChat(m.agent) ? ai.open(firstRequestChat(m.agent)!) : welcomeOf(author?.userId).phase() === WelcomePhase.New ? ai.hold(m.agent, await roleOf(m.slug), m.request) : ai.start(m.agent, await roleOf(m.slug), undefined, m.request)),
     [ToHost.AiSwitch]: async (m) => ((aiAgent = m.agent), void ai.switchAgent(m.agent, m.chat, await roleOf(m.slug))),
     [ToHost.AgentDefsList]: () => void sendAgentDefs(),
     [ToHost.AgentDefSave]: async (m) => (await seedTeam(root, firstProvider(), team), await saveAgent(root, m.agent), sendAgentDefs()),
@@ -3379,6 +3393,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
       await (await published)?.stop();
       await designLoop.close();
       aiStats?.ended();
+      carry.stop();
       await usage?.end();
     },
     routines: routinesNow,
@@ -3388,7 +3403,7 @@ export function inspectSession(platform: Platform, project: string, startApp: st
     url: () => running?.url ?? null,
     showApp,
     showRoute,
-    settingsChanged: postSettings,
+    settingsChanged: () => (void carry.settingsChanged(), postSettings()),
     pluginsChanged: () => pluginList?.restart(),
     pick,
     edit,

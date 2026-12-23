@@ -59,9 +59,9 @@ Tokens are written to the CSS custom properties your stylesheets already declare
 
 A project with no stylesheet that holds tokens gets a new one where its framework expects it (`src/app.css` in SvelteKit, `globals.css` next to the layout in Next.js, `src/index.css` in Vite). The layout or entry file imports it, and the import says where it went. One undo removes both. Other projects are not written to.
 
-## Components (experimental)
+## Components and screens
 
-Turn on `feegaInspect.figmaComponents` in the settings. The import then opens as a full-window view, also from the import button next to the plus in the **Pages** and **Components** headers. It lists the file's components as cards with a live preview and the number of variants. The tokens sit below as one strip that opens on demand.
+This is on by default. Turn `feegaInspect.figmaComponents` off in the settings to import tokens only. The import opens as a full-window view, also from the import button next to the plus in the **Pages** and **Components** headers. It lists the file's components as cards with a live preview and the number of variants. The tokens sit below as one strip that opens on demand.
 
 Every card is on by default and is written as a React or Svelte component in `src/components/figma` or `src/lib/components/figma`. Click a card to leave it out. Hover a card to play its variants. With more than eight components they are grouped (Buttons, Inputs, Cards), above twelve a search box appears, and **All** and **None** switch every card.
 
@@ -73,4 +73,22 @@ When it is done, the view shows what arrived. **Put one on the page** closes it 
 
 Apply writes tokens, components, links and images as one change, and one undo takes all of it back. In the Components list, select an element on the page and use the plus button on a component to add it after that element, for example `<Button variant="primary" />`. Vue and Astro projects import tokens only.
 
-Feega is not affiliated with Figma.
+## What comes in and what does not
+
+Comes in:
+
+- Layout: auto layout as flex, grids, padding, gaps, fixed, hug and fill sizes.
+- Fills: solid colours, linear and radial gradients, and images.
+- Strokes: the colour, thickness and side of each stroke, including one-sided borders and dividers, dashed strokes, several strokes on one layer, and strokes on text.
+- Corner radii, drop and inner shadows, opacity, and layers turned by a rotation.
+- Text: font, size, weight, line height, letter spacing, alignment, case, and runs styled differently inside one text.
+- Vectors, icons and boolean shapes, written as inline SVG.
+- Components with their variants and properties, and top-level frames as pages or boards.
+
+Does not come in: prototype links and animations, blur and other layer effects, blend modes, gradient strokes, fonts themselves (Feega uses the family name), plugins data, and comments. A layer Feega cannot read is listed with its name, so nothing is dropped in silence.
+
+## Figma's read limit
+
+Feega reads files through Figma's API. Figma limits how often an account can read a file, depending on the plan and the seat. When the limit is reached Feega says "Figma is limiting file reads for this account". Wait and read again; what was already imported stays.
+
+Feega is not affiliated with Figma or Penpot.

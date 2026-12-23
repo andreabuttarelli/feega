@@ -27,7 +27,7 @@ enum Shape {
   Skipped = 'skipped'
 }
 
-const CONTAINERS = new Set(['frame', 'group']);
+const CONTAINERS = new Set(['frame', 'group', 'path', 'bool']);
 
 const SHAPES: Record<string, Shape> = {
   frame: Shape.Box,
@@ -68,6 +68,9 @@ const DECORATION: Record<string, string> = { underline: 'underline', 'line-throu
 const SHADOWS: Record<string, string> = { 'drop-shadow': '', 'inner-shadow': 'inset ' };
 const TEXT_TRANSFORM = new Set(['uppercase', 'lowercase', 'capitalize']);
 const STROKE_OFFSET: Record<string, (width: number) => number> = { inner: (width) => -width, center: (width) => -width / 2, outer: () => 0 };
+const DEFAULT_ALIGN = 'inner';
+const STROKE_STYLES: Record<string, string> = { dashed: 'dashed', dotted: 'dotted', mixed: 'dashed' };
+const DASH_PATTERNS: Record<string, (width: number) => string> = { dashed: (width) => `${width * 4} ${width * 2}`, dotted: (width) => `${width} ${width * 2}` };
 const HUGS = 'auto';
 const FILLS = 'fill';
 const WIDTH_HUGS = new Set(['auto-width']);
@@ -81,7 +84,8 @@ const TRACKS: Record<string, (value: number) => string> = {
 };
 
 const FLOWING = new Set([Layout.Flex, Layout.Grid]);
-const SPACE_EM = 0.28;
+const MIN_PAINTED_SIDE = 1;
+const SPACE_EM = 0.25;
 const BOX = ['x', 'y', 'width', 'height'];
 
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -165,15 +169,47 @@ function shadowOf(shape: Json): string | null {
     .join(', ');
 }
 
-function strokeOf(shape: Json): { colour: string; width: number; offset: number } | null {
-  const stroke = listOf(shape.strokes).map(objectOf).find((each) => !each.hidden && numberOf(each.strokeWidth) > 0);
-  const colour = stroke && colourOf(stroke.strokeColor, stroke.strokeOpacity);
-  if (!stroke || !colour) {
-    return null;
-  }
+type Stroke = { colour: string; width: number; offset: number; round: boolean; style: string; align: string };
 
-  const width = numberOf(stroke.strokeWidth);
-  return { colour, width, offset: (STROKE_OFFSET[textOf(stroke.strokeAlignment)] ?? STROKE_OFFSET.inner)(width) };
+function strokesOf(shape: Json): Stroke[] {
+  return listOf(shape.strokes)
+    .map(objectOf)
+    .flatMap((stroke) => {
+      const colour = !stroke.hidden && numberOf(stroke.strokeWidth) > 0 ? colourOf(stroke.strokeColor, stroke.strokeOpacity) : null;
+      if (!colour) {
+        return [];
+      }
+      const width = numberOf(stroke.strokeWidth);
+      const align = textOf(stroke.strokeAlignment) in STROKE_OFFSET ? textOf(stroke.strokeAlignment) : DEFAULT_ALIGN;
+
+      return [{ colour, width, align, round: stroke.strokeCapStart === 'round' || stroke.strokeCapEnd === 'round', offset: STROKE_OFFSET[align]!(width), style: STROKE_STYLES[textOf(stroke.strokeStyle)] ?? 'solid' }];
+    });
+}
+
+const strokeOf = (shape: Json): Stroke | null => strokesOf(shape)[0] ?? null;
+
+const RING_SHARES: Record<string, { inside: boolean; share: number }[]> = {
+  inner: [{ inside: true, share: 1 }],
+  outer: [{ inside: false, share: 1 }],
+  center: [{ inside: true, share: 0.5 }, { inside: false, share: 0.5 }]
+};
+
+const ringsOf = ({ colour, width, align }: Stroke): string[] => RING_SHARES[align]!.map(({ inside, share }) => `${inside ? 'inset ' : ''}0 0 0 ${px(width * share)} ${colour}`);
+
+function strokeDecls(shape: Json): Decl[] {
+  const [first, ...rest] = strokesOf(shape);
+  if (!first) {
+    return [];
+  }
+  const decls: Decl[] = [['outline', `${px(first.width)} ${first.style} ${first.colour}`], ['outline-offset', px(first.offset)]];
+
+  return rest.length ? [...decls, ['box-shadow', rest.flatMap(ringsOf).join(', ')]] : decls;
+}
+
+function textStrokeOf(shape: Json): Decl[] {
+  const stroke = strokeOf(shape);
+
+  return stroke ? [['-webkit-text-stroke', `${px(stroke.width)} ${stroke.colour}`]] : [];
 }
 
 function placementOf(shape: Json, layout: Layout, origin: Origin): Decl[] {
@@ -286,13 +322,13 @@ function lookOf(shape: Json, clips: boolean): Decl[] {
   if (radius) {
     decls.push(['border-radius', radius]);
   }
-  const stroke = strokeOf(shape);
-  if (stroke) {
-    decls.push(['outline', `${px(stroke.width)} solid ${stroke.colour}`], ['outline-offset', px(stroke.offset)]);
-  }
   const shadow = shadowOf(shape);
-  if (shadow) {
-    decls.push(['box-shadow', shadow]);
+  const rings = strokeDecls(shape);
+  const ringShadow = rings.find(([property]) => property === 'box-shadow')?.[1];
+  decls.push(...rings.filter(([property]) => property !== 'box-shadow'));
+  const shadows = [ringShadow, shadow].filter(Boolean).join(', ');
+  if (shadows) {
+    decls.push(['box-shadow', shadows]);
   }
   if (clips) {
     decls.push(['overflow', 'hidden']);
@@ -392,12 +428,12 @@ function vectorOf(shape: Json, layout: Layout, origin: Origin, walk: Walk): Desi
     return null;
   }
 
-  const [width, height] = [numberOf(shape.width), numberOf(shape.height)];
+  const [width, height] = [numberOf(shape.width), numberOf(shape.height)].map((side) => Math.max(side, MIN_PAINTED_SIDE));
   const gradient = gradientFillOf(shape.fills);
   const stroke = strokeOf(shape);
   const decls: Decl[] = [...placementOf(shape, layout, origin), ['width', px(width)], ['height', px(height)], ['overflow', 'visible'], ...opacityOf(shape)];
   const fill = gradient ? svgGradientOf(gradient, width, height) : (solidOf(shape.fills) ?? 'none');
-  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width } : undefined } };
+  return { kind: NodeKind.Vector, name: nameOf(shape, walk), decls, art: { width, height, path, fill, evenOdd: false, stroke: stroke ? { colour: stroke.colour, width: stroke.width, round: stroke.round, dash: DASH_PATTERNS[stroke.style]?.(stroke.width) } : undefined } };
 }
 
 function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNode[] {
@@ -416,7 +452,7 @@ function nodeOf(id: string, layout: Layout, parent: Json, walk: Walk): DesignNod
     return vector ? [vector] : [];
   }
   if (kind === Shape.Text) {
-    const decls: Decl[] = [...placementOf(shape, layout, origin), ['margin', '0'], ...sizeOf(shape, layout, parent), ...typeOf(shape), ...opacityOf(shape)];
+    const decls: Decl[] = [...placementOf(shape, layout, origin), ['margin', '0'], ...sizeOf(shape, layout, parent), ...typeOf(shape), ...textStrokeOf(shape), ...opacityOf(shape)];
     const runs = textLeavesOf(shape);
     const styles = new Set(runs.map((run) => JSON.stringify(typeOf(shape, run))));
     if (paragraphsOf(shape.content).length > 1 || styles.size < 2) {

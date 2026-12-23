@@ -7,8 +7,8 @@ const MANIFEST = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 
 const FLAGS = [SettingKey.FigmaComponents, SettingKey.Penpot];
 
 describe('the design import flags', () => {
-  it.each(FLAGS)('%s is off by default in the settings and in the manifest', (key) => {
-    expect(SETTINGS.find((row) => row.key === key)?.fallback).toBe(false);
-    expect(MANIFEST[key].default).toBe(false);
+  it.each(FLAGS)('%s is on by default in the settings and in the manifest', (key) => {
+    expect(SETTINGS.find((row) => row.key === key)?.fallback).toBe(true);
+    expect(MANIFEST[key].default).toBe(true);
   });
 });

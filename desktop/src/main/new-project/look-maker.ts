@@ -4,6 +4,7 @@ import { differ } from '../../../../packages/home-ui/src/new-project/slots';
 import { AgentFailure, type AgentTurn } from './agent-turn';
 import { lookFrom } from './look-schema';
 import { changePrompt, makePrompt } from './look-prompts';
+import { asksForPurple, usesPurple } from './purple';
 
 export type MakerDeps = { turn: AgentTurn; clean: (request: LookRequest) => Look };
 
@@ -17,6 +18,8 @@ const DOING_CHANGE = 'Changing the look';
 
 const SINGLE_STEP = 1;
 
+const ANSWERS_TRIED = 2;
+
 const cardOf = (slot: number, doing: string): AgentCard => ({ role: ROLES[slot] ?? ROLES[CLEAN_SLOT], doing, step: SINGLE_STEP, steps: SINGLE_STEP });
 
 const reasonOf = (error: unknown) => (error instanceof AgentFailure ? error.reason : FailReason.AgentGone);
@@ -24,11 +27,23 @@ const reasonOf = (error: unknown) => (error instanceof AgentFailure ? error.reas
 const sampled = (look: Look, request: LookRequest): Look => shaped({ ...look, shape: request.kind === RequestKind.Dashboard ? SampleShape.Dashboard : SampleShape.Page }, request.kind);
 
 export const lookMaker = ({ turn, clean }: MakerDeps): LookMaker => {
+  const answered = async (prompt: string, slot: number, round: number, signal: AbortSignal, request: LookRequest): Promise<Look | null> => {
+    const result = lookFrom(await turn(prompt, signal), slot, round);
+    const unwanted = result.ok && usesPurple(result.look) && !asksForPurple(request.text);
+
+    return result.ok && !unwanted ? sampled(result.look, request) : null;
+  };
+
   const ask = async (prompt: string, slot: number, round: number, signal: AbortSignal, request: LookRequest): Promise<{ look: Look } | { reason: FailReason }> => {
     try {
-      const result = lookFrom(await turn(prompt, signal), slot, round);
+      for (let tried = 0; tried < ANSWERS_TRIED; tried++) {
+        const look = await answered(prompt, slot, round, signal, request);
+        if (look) {
+          return { look };
+        }
+      }
 
-      return result.ok ? { look: sampled(result.look, request) } : { reason: FailReason.Unreadable };
+      return { reason: FailReason.Unreadable };
     } catch (error) {
       return { reason: reasonOf(error) };
     }
@@ -63,7 +78,7 @@ export const lookMaker = ({ turn, clean }: MakerDeps): LookMaker => {
     },
     change: async (look, words, slot, emit, signal) => {
       emit({ kind: 'working', slot, agent: cardOf(slot, DOING_CHANGE) });
-      const outcome = await ask(changePrompt(look, words), slot, 0, signal, { text: look.headline, kind: RequestKind.Site });
+      const outcome = await ask(changePrompt(look, words), slot, 0, signal, { text: `${look.headline} ${words}`, kind: RequestKind.Site });
 
       if ('look' in outcome) {
         emit({ kind: 'ready', slot, look: { ...outcome.look, composition: look.composition, shape: look.shape, dash: look.dash, items: look.shape === SampleShape.Page ? outcome.look.items : look.items } });

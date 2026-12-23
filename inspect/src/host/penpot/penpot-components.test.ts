@@ -232,3 +232,41 @@ describe('a Penpot file with a thousand components', () => {
     expect(design.warnings).toContain(`Large file: the first ${MAX_COMPONENTS} of 1009 components are read. Import again from a smaller file for the rest.`);
   });
 });
+
+describe('a Penpot straight line', () => {
+  it('keeps a box of at least one pixel so the browser paints it', () => {
+    const page = { id: 'p', name: 'Lines', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['sheet'] }, sheet: { id: 'sheet', type: 'frame', name: 'Sheet', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, shapes: ['rule'] }, rule: { id: 'rule', type: 'path', name: 'Rule', parentId: 'sheet', x: 10, y: 60, width: 650, height: 0, fills: [], strokes: [{ strokeColor: '#353945', strokeOpacity: 1, strokeWidth: 1, strokeAlignment: 'center' }], content: 'M10,60L660,60' } } };
+    const file = { name: 'Lines', data: { pages: ['p'], pagesIndex: { p: page }, components: {} } };
+    const [screen] = penpotScreens(file);
+    const plan = planDesign({ design: penpotDesignFile(file), screens: [screen!], tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/components', pages: { picks: [{ id: screen!.id, mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+    const drawn = plan.files.find((file) => file.path.endsWith('+page.svelte'))!.content;
+
+    expect(drawn).toContain('height: 1px;');
+    expect(drawn).toContain('viewBox="0 0 650 1"');
+  });
+});
+
+describe('a Penpot stroke with round ends', () => {
+  it('keeps the round caps', () => {
+    const page = { id: 'p', name: 'Arc', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['sheet'] }, sheet: { id: 'sheet', type: 'frame', name: 'Sheet', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, shapes: ['arc'] }, arc: { id: 'arc', type: 'path', name: 'Arc', parentId: 'sheet', x: 10, y: 10, width: 50, height: 30, fills: [], strokes: [{ strokeColor: '#31efb8', strokeOpacity: 1, strokeWidth: 6, strokeAlignment: 'center', strokeCapStart: 'round', strokeCapEnd: 'round' }], content: 'M10,40L60,10' } } };
+    const file = { name: 'Arc', data: { pages: ['p'], pagesIndex: { p: page }, components: {} } };
+    const [screen] = penpotScreens(file);
+    const plan = planDesign({ design: penpotDesignFile(file), screens: [screen!], tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/components', pages: { picks: [{ id: screen!.id, mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+
+    expect(plan.files.find((file) => file.path.endsWith('+page.svelte'))!.content).toContain('stroke-linecap="round"');
+  });
+});
+
+describe('a Penpot line turned by 90 degrees', () => {
+  it('is drawn where it lands, not turned a second time', () => {
+    const page = { id: 'p', name: 'Turn', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['sheet'] }, sheet: { id: 'sheet', type: 'frame', name: 'Sheet', parentId: ROOT, x: 0, y: 0, width: 1280, height: 800, shapes: ['edge'] }, edge: { id: 'edge', type: 'path', name: 'Edge', parentId: 'sheet', x: -500, y: 300, width: 800, height: 0, rotation: 90, points: [{ x: 60, y: -100 }, { x: 60, y: 700 }, { x: 60, y: 700 }, { x: 60, y: -100 }], fills: [], strokes: [{ strokeColor: '#353945', strokeOpacity: 1, strokeWidth: 1, strokeAlignment: 'center' }], content: 'M60,-100L60,700' } } };
+    const file = { name: 'Turn', data: { pages: ['p'], pagesIndex: { p: page }, components: {} } };
+    const [screen] = penpotScreens(file);
+    const plan = planDesign({ design: penpotDesignFile(file), screens: [screen!], tokens: [], existing: [], links: {}, framework: Framework.Svelte, styling: Styling.ScopedCss, directory: 'src/components', pages: { picks: [{ id: screen!.id, mode: ScreenMode.Page }], routing: Routing.SvelteKit, routesDir: 'src/routes', taken: [] } });
+    const drawn = plan.files.find((file) => file.path.endsWith('+page.svelte'))!.content;
+
+    expect(drawn).not.toContain('rotate(');
+    expect(drawn).toContain('height: 800px;');
+    expect(drawn).toContain('left: 60px;');
+  });
+});

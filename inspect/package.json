@@ -252,18 +252,23 @@
         },
         "feegaInspect.figmaComponents": {
           "type": "boolean",
-          "default": false,
-          "description": "Experimental. Import Figma components, with their variants and properties, as React or Svelte components, or link them to the ones your project already has."
+          "default": true,
+          "description": "Import Figma components, with their variants and properties, as React or Svelte components, or link them to the ones your project already has."
         },
         "feegaInspect.penpot": {
           "type": "boolean",
-          "default": false,
-          "description": "Experimental. Offer Penpot next to Figma when importing a design."
+          "default": true,
+          "description": "Offer Penpot next to Figma when importing a design."
         },
         "feegaInspect.syncSelection": {
           "type": "boolean",
           "default": true,
           "description": "Reveal the source of the selected element in a text editor beside Feega, with its line selected, without taking focus. Coding agents that read the editor selection then see it."
+        },
+        "feegaInspect.carryOn": {
+          "type": "boolean",
+          "default": false,
+          "description": "Keep a copy of your unsaved work on GitHub (with Feega for a public repo) so you can carry on from Cloud, your phone or another computer. Your files are never touched, and files with secrets stay here. Each project asks once."
         },
         "feegaInspect.previewUnknown": {
           "type": "boolean",
