@@ -3,7 +3,7 @@ import type { ChangelogEntry } from './index';
 const entry: ChangelogEntry = {
   date: '2026-12-23',
   title: "Add a site's keys in Cloud",
-  items: ['A Cloud project that needs keys now says so and lets you add them in place.']
+  items: ['Cloud asks for the keys a site is missing: drop your .env file and the site starts.']
 };
 
 export default entry;
