@@ -51,9 +51,9 @@
   const madeScreens = $derived([...(view?.applied?.pages ?? []).map((one) => ({ name: one.name, previews: one.previews, where: one.route })), ...(view?.applied?.boards ?? []).map((one) => ({ name: one.name, previews: one.previews, where: 'board' }))]);
   const screensKept = $derived(screens.filter((row) => row.mode !== ScreenMode.Skip).length);
   const empty = $derived(!rows.length && !shownParts.length && !screens.length);
-  const swatches = $derived(rows.filter((row) => row.kind === Kind.Color && row.figma).slice(0, SWATCHES_SHOWN).map((row) => row.figma!));
+  const swatches = $derived([...new Set(rows.filter((row) => row.kind === Kind.Color && row.figma).map((row) => row.figma!))].slice(0, SWATCHES_SHOWN));
   const typeface = $derived(rows.find((row) => row.kind === Kind.Font)?.figma);
-  const radii = $derived(rows.filter((row) => row.kind === Kind.Radius).map((row) => row.figma));
+  const radii = $derived([...new Set(rows.filter((row) => row.kind === Kind.Radius).map((row) => row.figma))]);
   const readKey = $derived(view?.stamp ?? rows);
 
   $effect(() => {
