@@ -34,3 +34,14 @@ export function activeNav(pathname: string): NavItem | null {
 
   return hit?.id ?? null;
 }
+
+const PHONE_TITLED: readonly { id: NavItem; matches: (path: string) => boolean }[] = [
+  { id: NavItem.Projects, matches: (path) => path === DASHBOARD_PATH },
+  { id: NavItem.Settings, matches: (path) => path === DASHBOARD_SETTINGS_PATH || path.startsWith(`${DASHBOARD_SETTINGS_PATH}/`) }
+];
+
+export function phoneTitleOf(pathname: string): NavItem | null {
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+
+  return PHONE_TITLED.find((entry) => entry.matches(path))?.id ?? null;
+}

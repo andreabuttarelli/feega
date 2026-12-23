@@ -30,9 +30,9 @@
   import { SettingsSection } from '$lib/settings/sections';
   import type { AppShell as Shell } from '$lib/server/dashboard/app-shell';
 
-  type Props = { profile: Shell['profile']; org: Shell['org']; workspaces: Shell['workspaces']; pathname: string; children: Snippet; home?: boolean; locked?: boolean };
+  type Props = { profile: Shell['profile']; org: Shell['org']; workspaces: Shell['workspaces']; pathname: string; children: Snippet; home?: boolean; locked?: boolean; phoneTitle?: string | null };
 
-  let { profile, org, workspaces, pathname, children, home = false, locked = false }: Props = $props();
+  let { profile, org, workspaces, pathname, children, home = false, locked = false, phoneTitle = null }: Props = $props();
 
   const ICONS: Record<NavItem, Component<{ size?: number }>> = {
     [NavItem.Projects]: FolderIcon,
@@ -64,10 +64,10 @@
   }
 </script>
 
-<div class="shell fd" class:home class:solo={workspaces.length < 2}>
-  {#if home}
-    <h1 class="phone-title">{$_('app.nav.projects')}</h1>
-    {#if !locked}
+<div class="shell fd" class:home={phoneTitle !== null} class:solo={workspaces.length < 2}>
+  {#if phoneTitle !== null}
+    <h1 class="phone-title">{phoneTitle}</h1>
+    {#if home && !locked}
       <a class="own" href={MACHINES_PATH} data-testid="own-device"><LaptopIcon size={20} />{$_('app.home.ownDevice')}</a>
     {/if}
   {/if}

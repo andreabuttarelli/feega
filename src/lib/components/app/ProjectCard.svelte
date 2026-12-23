@@ -4,8 +4,9 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import { sharePathOf } from '$lib/cloud/links';
   import { BILLING_PATH } from '$lib/billing-path';
-  import { CarryReady, PresenceKind, SandboxPhase, type Presence, type ProjectCard } from '$lib/projects/card';
+  import { CarryReady, type ProjectCard } from '$lib/projects/card';
   import { CardAction, actionsOf } from '$lib/projects/card-actions';
+  import { isLit, shownOnPhone } from '$lib/projects/phone-visible';
   import { desktopLinkOf, envPathOf, projectPathOf } from '$lib/projects/paths';
   import { presenceText } from '$lib/projects/presence-text';
   import { agoAt } from '../../../../packages/desktop-ui/src/ago';
@@ -15,7 +16,6 @@
 
   const COPIED_MS = 1500;
   const EDITED = 'edited ';
-  const isLit = (presence: Presence) => presence.kind !== PresenceKind.Idle && (presence.kind !== PresenceKind.Sandbox || presence.phase === SandboxPhase.Running);
 
   let { project, now = new Date() }: { project: ProjectCard; now?: Date } = $props();
 
@@ -32,7 +32,7 @@
   const desktopOnly = $derived(actions.primary === CardAction.OpenDesktop);
   const openHref = $derived(actions.primary === CardAction.OpenBrowser ? browserHref : desktopHref);
   const tile = $derived(tileTintOf(project.name));
-  const offline = $derived(desktopOnly && !(shown && isLit(shown)));
+  const offline = $derived(!shownOnPhone(project));
   const picture = $derived(failed ? null : (project.picture ?? null));
   const menuHost = $derived(card?.closest('.fd')?.querySelector<HTMLElement>('.menu-host') ?? undefined);
 
@@ -327,9 +327,12 @@
       border: 0;
       gap: 8px;
       border-radius: 20px;
+      text-align: left;
+    }
+
+    .shot[data-tint] {
       background: var(--tile-bg);
       color: var(--tile-ink);
-      text-align: left;
     }
 
     .card.offline {
