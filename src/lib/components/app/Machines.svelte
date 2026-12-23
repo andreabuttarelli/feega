@@ -202,13 +202,14 @@
 
   .top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sx-s3);
   }
 
   .info {
     display: flex;
-    flex: 1;
+    flex: 1 1 200px;
     flex-direction: column;
     gap: 4px;
     min-width: 0;
@@ -263,6 +264,7 @@
   .actions,
   .rename {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sx-s2);
   }

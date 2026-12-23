@@ -151,9 +151,6 @@
   </div>
 {:else}
 <div class="billing" data-testid="billing-page" data-plan={data.plan}>
-  {#if data.creditsOff && !data.credits}
-    <p class="off" data-testid="credits-off">{$_('app.settings.billing.cpOff')}</p>
-  {/if}
   {#if data.credits}
     <button type="button" class="link" onclick={() => (showPro = false)} data-testid="billing-back">{$_('app.settings.billing.cpBack')}</button>
   {/if}
@@ -308,7 +305,7 @@
 
     <div class="plans">
       <article class="plan" data-testid="billing-plan">
-        <div class="strip terminal" aria-hidden="true"><span>$</span>npx feega</div>
+        <div class="strip pixels" aria-hidden="true"><PixelBand /></div>
         <div class="title">
           <h3>{$_('app.settings.billing.planFree')}</h3>
           <span class="badge">{$_('app.settings.billing.current')}</span>
@@ -406,10 +403,6 @@
       --sx-hover: rgb(0 0 0 / 0.05);
       --sx-pill: rgb(0 0 0 / 0.07);
     }
-  }
-
-  .off {
-    color: var(--sx-ink-2);
   }
 
   .billing {
@@ -612,20 +605,6 @@
     padding: 12px;
   }
 
-  .strip.terminal {
-    display: flex;
-    align-items: center;
-    padding: 0 20px;
-    font-family: var(--sx-mono);
-    font-size: 14px;
-    color: rgba(240, 238, 233, 0.8);
-  }
-
-  .strip.terminal span {
-    margin-right: 10px;
-    color: var(--sx-accent);
-  }
-
   .title {
     display: flex;
     align-items: center;
@@ -703,7 +682,8 @@
 
   .cta.outline {
     background: transparent;
-    box-shadow: inset 0 0 0 1px rgba(240, 238, 233, 0.4);
+    color: var(--sx-ink-2);
+    box-shadow: inset 0 0 0 1px currentColor;
     cursor: default;
   }
 
