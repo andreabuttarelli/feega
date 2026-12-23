@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
@@ -18,7 +17,7 @@
   import PhoneLink from './PhoneLink.svelte';
   import PhoneMore from './PhoneMore.svelte';
   import PhoneRows from './PhoneRows.svelte';
-  import FeegoMark from './FeegoMark.svelte';
+  import PhoneAsk from './PhoneAsk.svelte';
   import { sourceText } from './page-bridge';
   import { HOLD_MS, Phase, Press, stepHold } from './phone-hold';
   import { Detent, TILE_LABEL, TILE_ROWS, Tile, colourRowOf, detentAfter, keyboardInset, kindOf, nameOf, tilesOf } from './phone-element';
@@ -74,7 +73,6 @@
   let lifted = $state(0);
   let draft = $state('');
   let sheetEl = $state<HTMLElement | null>(null);
-  let question = $state('');
 
   const key = $derived(sourceText(pick.source));
 
@@ -206,16 +204,6 @@
   };
 
   const tapTile = (tile: Tile) => (open = tile);
-
-
-  const ask = () => {
-    const text = question.trim();
-    if (!text) {
-      return;
-    }
-    question = '';
-    onask(text);
-  };
 </script>
 
 {#if editing}
@@ -289,11 +277,7 @@
         <div class="more" data-testid="phone-more-list"><PhoneMore {pick} {palette} {kind} {advanced} {onpreview} {onchange} /></div>
       {/if}
 
-      <form class="ask" onsubmit={(e) => (e.preventDefault(), ask())}>
-        <FeegoMark size={34} />
-        <input type="text" placeholder={`ask Feego about this ${nameOf(kind).toLowerCase()}`} aria-label="Ask Feego" bind:value={question} />
-        <button type="submit" class="send" aria-label="Send" data-testid="phone-ask-send"><ArrowUp size={18} /></button>
-      </form>
+      <PhoneAsk about={nameOf(kind).toLowerCase()} {onask} />
     </div>
   </section>
 {/if}
@@ -418,8 +402,7 @@
     line-height: 1;
   }
 
-  .name,
-  .ask input {
+  .name {
     user-select: text;
     -webkit-user-select: text;
   }
@@ -556,43 +539,6 @@
     margin-top: 4px;
     padding-top: 10px;
     border-top: 1px solid var(--ui-divider);
-  }
-
-  .ask {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 54px;
-    padding: 0 8px;
-    border-radius: 27px;
-    background: var(--ui-input);
-  }
-
-  .ask input {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    color: var(--ui-text);
-    font: inherit;
-    font-size: 16px;
-    outline: none;
-  }
-
-  .send {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: var(--phone-pick);
-    color: #fff;
   }
 
   .done-bar {
