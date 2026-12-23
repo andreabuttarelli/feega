@@ -2558,3 +2558,10 @@ Move: every job downstream of a skippable one says `!cancelled() && needs.<job>.
 
 ## Bootstrap fails on Agent37 at `corepack enable`
 **Signal:** a machine from `agent37-base` has no `/vercel`, no `sudo`, and `exec` runs as `node`. **Cause:** the Vercel image gives its user sudo and a writable `/vercel`; Agent37's does not. **Move:** build the base template with `exec` and `"user": "root"`: `mkdir -p /vercel && chown -R node:node /vercel`, `corepack enable`, then the host and adapter installs as `node`. Boot scripts then run as `node` without root.
+
+## A cloud machine that runs but never shares, and a project page that loops
+**Signal:** the machine and the app answer, the page waits on "opening the app", `feega.log` has no share line at all; later `/s/<sid>` bounces between the web app and the relay until the browser gives up. **Cause:** `npx/src/cli.ts` imported two enums named `HostMode`, the bundler renamed one, and `HostMode.Sandbox` became undefined: a sandbox host from 0.9.1 never called share. The loop: the database said live while the relay said closed, and each side redirected to the other. **Move:** one name per import in the bundle (`npx/src/cli-names.test.ts`); `/s/<sid>` shows a page instead of redirecting a second time within seconds (`loop.test.ts`); opening a running machine asks the relay first and gives a closed session a new one (`service.test.ts`, `relay-probe.test.ts`). A forgotten pin older than the deployed version is replaced (`host-package.test.ts`).
+
+## The sandbox page shows paused, or an old failure, before it knows anything
+**Signal:** every project open flashes "Paused", and a failure from days ago greets a new visit. **Cause:** the page drew from its empty first status, which reads as a stopped machine, and started only stopped machines. **Move:** nothing but the opening screen is drawn until the first status and the first open have settled; failed and deleted machines start on arrival; a failed start tries again by itself twice, never after a refusal, and the server refuses a fourth start of one project inside 15 minutes (`sandbox-view.test.ts`, `service.test.ts`).
+

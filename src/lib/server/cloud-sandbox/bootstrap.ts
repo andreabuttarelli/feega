@@ -311,7 +311,7 @@ export function wakeProbe(): string {
 }
 
 export function hostUpgradeScript(hostPackage: string): string {
-  const pack = plain(PINNED_HOST, hostPackage, 'host package');
+  const pack = plain(HOST_PACKAGE, hostPackage, 'host package');
 
   return ['set -e', `mkdir -p ${HOST_DIR}`, hostInstall(pack)].join('\n');
 }
