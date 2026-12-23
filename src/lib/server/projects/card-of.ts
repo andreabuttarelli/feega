@@ -1,4 +1,4 @@
-import { PresenceKind, SandboxPhase, type Presence, type ProjectCard } from '$lib/projects/card';
+import { CarryReady, PresenceKind, SandboxPhase, type Presence, type ProjectCard } from '$lib/projects/card';
 import { SandboxState } from '$lib/server/cloud-sandbox/states';
 import type { PresenceLine, ProjectEntry } from './list';
 import { Surface } from './store';
@@ -29,7 +29,7 @@ function presenceOf(entry: ProjectEntry): Presence[] {
   return [{ kind: PresenceKind.Idle, who: entry.lastEditedBy?.name ?? null, avatar: entry.lastEditedBy?.avatar ?? null, at: entry.lastEditedAt }];
 }
 
-export function cardOf(entry: ProjectEntry): ProjectCard {
+export function cardOf(entry: ProjectEntry, ready: CarryReady = CarryReady.Here): ProjectCard {
   return {
     id: entry.id,
     name: entry.name,
@@ -37,6 +37,7 @@ export function cardOf(entry: ProjectEntry): ProjectCard {
     branch: entry.branch,
     presence: presenceOf(entry),
     liveLinkId: entry.liveLinkId,
-    at: entry.lastEditedAt ?? entry.lastOpenedAt
+    at: entry.lastEditedAt ?? entry.lastOpenedAt,
+    ready: entry.carryReadyAt ? ready : null
   };
 }

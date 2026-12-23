@@ -1,26 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_REQUEST, NOCTURNE_REQUEST } from './fixtures';
-import { SampleShape } from './model';
+import { RequestKind } from './model';
 import { looksFor } from './scripted';
+import { shaped } from './shapes';
 
-const SHAPES: [string, SampleShape][] = [
-  [NOCTURNE_REQUEST, SampleShape.Page],
-  [DASHBOARD_REQUEST, SampleShape.Dashboard],
-  ['a planner app for my week', SampleShape.App],
-  ['a shop for my ceramics studio', SampleShape.Shop]
-];
+const flatmates = { ...looksFor('an app to split expenses with my flatmates', 0)[0], section: 'This month', button: 'Add an expense', nav: ['Home', 'Bills'], items: [{ title: 'Rent', line: '640 euro, paid by Ana' }, { title: 'Groceries', line: '58 euro, paid by Leo' }, { title: 'Internet', line: '30 euro, paid by Ana' }] };
 
-describe('sample shape follows the request', () => {
-  it.each(SHAPES)('%s', (request, shape) => {
-    for (const look of looksFor(request, 0)) {
-      expect(look.shape).toBe(shape);
-    }
+describe('shaped', () => {
+  it('keeps the rows an app look wrote for the request', () => {
+    const look = shaped(flatmates, RequestKind.App);
+
+    expect(look.items.map((item) => item.title)).toEqual(['Rent', 'Groceries', 'Internet']);
+    expect(look.button).toBe('Add an expense');
+    expect(look.section).toBe('This month');
   });
 
-  it('gives every dashboard look a chart and a table', () => {
-    for (const look of looksFor(DASHBOARD_REQUEST, 0)) {
-      expect(look.dash?.bars.length).toBeGreaterThan(0);
-      expect(look.dash?.rows.length).toBeGreaterThan(0);
-    }
+  it('keeps the products a shop look wrote for the request', () => {
+    expect(shaped(flatmates, RequestKind.Shop).items[0]!.title).toBe('Rent');
   });
 });

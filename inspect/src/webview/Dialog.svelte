@@ -109,7 +109,18 @@
 
   @media (max-width: 600px) {
     .scrim {
-      padding: 8px;
+      place-items: end stretch;
+      padding: 8px 8px max(8px, env(safe-area-inset-bottom));
+    }
+
+    .box :global(input),
+    .box :global(textarea),
+    .box :global(select) {
+      font-size: 16px;
+    }
+
+    .box :global(button) {
+      min-height: 44px;
     }
 
     .box.large {

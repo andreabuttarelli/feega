@@ -12,6 +12,7 @@ describe('firstPagePrompt', () => {
     expect(prompt).toMatch(/does not code/i);
     expect(prompt).toMatch(/what you made, what is still missing, and one next step/i);
     expect(prompt).toMatch(/same language as the request/i);
-    expect(prompt).toMatch(/never mention tests, tokens, files, tools or reviewers/i);
+    expect(prompt).toMatch(/never mention tests, tokens, files, paths, screenshots, tools or reviewers/i);
+    expect(prompt).toMatch(/fix small problems[^.]*before you finish, without asking/i);
   });
 });

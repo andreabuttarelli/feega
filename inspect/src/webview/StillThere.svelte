@@ -38,7 +38,18 @@
     margin: 0;
   }
 
+  @media (max-width: 600px) {
+    .still {
+      right: 12px;
+      bottom: calc(112px + env(safe-area-inset-bottom));
+      left: 12px;
+      max-width: none;
+      justify-content: space-between;
+    }
+  }
+
   button {
+    min-height: 44px;
     padding: 8px 18px;
     border: 0;
     border-radius: 999px;

@@ -19,6 +19,11 @@ export type Presence =
   | { kind: PresenceKind.Sandbox; phase: SandboxPhase; viewers: number }
   | { kind: PresenceKind.Idle; who: string | null; avatar: string | null; at: string | null };
 
+export enum CarryReady {
+  Here = 'here',
+  NeedsPro = 'needs_pro'
+}
+
 export type ProjectCard = {
   id: string;
   name: string;
@@ -27,5 +32,6 @@ export type ProjectCard = {
   presence: Presence[];
   liveLinkId: string | null;
   at: string;
+  ready?: CarryReady | null;
   picture?: ProjectPicture | null;
 };

@@ -57,7 +57,7 @@ The dialog's **ask your agent** gives your coding agent a command that sends the
 npx feega keys send --code <code>
 ```
 
-Run it in the project's folder, signed in with `npx feega sign-in`. It reads the `.env` files, keeps only the keys the site needs and prints their names, never their values. Secret keys stay out unless you name them, for example `--include STRIPE_SECRET_KEY`. In a terminal it asks before it sends. The code works for that one project for ten minutes, and only from a folder whose git remote is that project.
+Run it in the project's folder, signed in with `npx feega sign-in`. It reads the `.env` files, keeps only the keys the site needs and prints their names, never their values. Secret keys stay out unless you name them, for example `--include STRIPE_SECRET_KEY`. In a terminal it asks before it sends. The code works for that one project for ten minutes, once, and only from a folder whose git remote is that project.
 
 ## Unsaved changes
 

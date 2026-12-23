@@ -225,6 +225,20 @@ describe('npx feega wake', () => {
   });
 });
 
+describe('npx feega pair', () => {
+  it('serves the folder it runs in', () => {
+    expect(argsOf(['pair'], resolve('/work/app'))).toMatchObject({ run: Run.Host, command: HostCommand.Pair, roots: [resolve('/work/app')] });
+  });
+
+  it('takes a folder and a name like the host does', () => {
+    expect(argsOf(['pair', '--root', 'web', '--name', 'Mac'], resolve('/work'))).toMatchObject({ command: HostCommand.Pair, roots: [resolve('/work', 'web')], name: 'Mac' });
+  });
+
+  it('has no subcommand', () => {
+    expect(argsOf(['pair', 'revoke'], '/w')).toMatchObject({ run: Run.Error });
+  });
+});
+
 describe('npx feega host', () => {
   it('runs the host by default, with the roots and name it was given', () => {
     expect(argsOf(['host'], resolve('/work'))).toEqual({ run: Run.Host, command: HostCommand.Run, roots: [], web: undefined, relay: undefined, name: undefined });

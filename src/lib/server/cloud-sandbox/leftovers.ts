@@ -8,15 +8,13 @@ export const TEST_APPS: ReadonlySet<string> = new Set(['feega-parity', 'feega-sw
 export const LEFTOVER_GRACE_MS = HOUR_MS;
 
 export enum Leftover {
-  Test = 'test run leftover',
-  Foreign = 'not tagged as a Feega sandbox'
+  Test = 'test run leftover'
 }
 
 type Aged = { nowMs: number };
 
 const RULES: { when: (box: ProviderSandbox) => boolean; leftover: Leftover }[] = [
-  { when: (box) => TEST_APPS.has(box.tags.app), leftover: Leftover.Test },
-  { when: (box) => box.tags.app !== FEEGA_APP, leftover: Leftover.Foreign }
+  { when: (box) => TEST_APPS.has(box.tags.app), leftover: Leftover.Test }
 ];
 
 export function leftoverOf(box: ProviderSandbox, { nowMs }: Aged): Leftover | null {
