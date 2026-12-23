@@ -41,7 +41,7 @@ describe('a Penpot board in code', () => {
       [
         '<div class="flex gap-2 items-center overflow-hidden">',
         '  <div class="w-4 h-4 bg-[#ffffff] rounded-[4px] [outline:1px_solid_#333333] [outline-offset:-1px]"></div>',
-        '  <p class="m-0 text-[#111111] font-[\'Inter\',sans-serif] text-[14px] leading-[1.2]">Accetto &#123;tutto&#125;</p>',
+        '  <p class="m-0 [white-space:nowrap] text-[#111111] font-[\'Inter\',sans-serif] text-[14px] leading-[1.2]">Accetto &#123;tutto&#125;</p>',
         '</div>'
       ].join('\n')
     );
@@ -82,5 +82,12 @@ describe('a Penpot board in code', () => {
     const markup = designMarkup(penpotScene(shouted, 'b')!.nodes, { file: SVELTE, style: AddStyle.Plain }, DesignTool.Penpot);
 
     expect(markup?.sheet?.css).toContain('text-transform: uppercase;');
+  });
+
+  it('never wraps a text that sizes itself to its content', () => {
+    const wide = { data: { pages: ['p1'], pagesIndex: { p1: { id: 'p1', name: 'Page', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['b'] }, b: { id: 'b', type: 'frame', name: 'B', parentId: ROOT, x: 0, y: 0, width: 50, height: 20, shapes: ['t'] }, t: { id: 't', type: 'text', name: 'T', parentId: 'b', x: 0, y: 0, width: 50, height: 20, growType: 'auto-width', content: content(leaf('new event')) } } } } } };
+    const markup = designMarkup(penpotScene(wide, 'b')!.nodes, { file: SVELTE, style: AddStyle.Plain }, DesignTool.Penpot);
+
+    expect(markup?.sheet?.css).toContain('white-space: nowrap;');
   });
 });
