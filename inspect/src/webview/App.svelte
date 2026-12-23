@@ -29,6 +29,8 @@
   import type { Styles } from './controls';
   import X from '@lucide/svelte/icons/x';
   import { onMount, tick, untrack } from 'svelte';
+  import { Haptic } from '../../../packages/app-bridge/src/bridge';
+  import { app as inApp, barOf, savedEdge } from './app-mode';
   import { MOVES, Shortcut, isBadgesKey, isMac, isRedo, letterOf, needsBareFocus, shortcutOf, typingIn } from './selection-keys';
   import { emailMoment } from './email-moment';
   import { typingGuard } from './typing-guard';
@@ -1332,6 +1334,7 @@ import { canvasSurface } from './canvas-surface';
   const scanAgents = () => toHost({ kind: ToHost.AgentImportRescan });
 
   onMount(() => {
+    inApp?.ready();
     toHost({ kind: ToHost.AiList });
     toHost({ kind: ToHost.AgentDefsList });
     toHost({ kind: ToHost.GitRefresh });
@@ -3674,6 +3677,28 @@ import { canvasSurface } from './canvas-surface';
   const phoneBoards = $derived(boardItems(boards.list, boards.open));
   const phoneFlows = $derived(flowItems(flows.state.flows.map((entry) => entry.flow)));
   const phoneSaved = $derived(saveLineOf({ problem: problem !== null, pending: boards.unsaved }));
+
+  let lastSaveLine: string = SaveLine.Saved;
+  $effect(() => {
+    const now = phoneSaved;
+    savedEdge(lastSaveLine, now) && inApp?.haptic(Haptic.Save);
+    lastSaveLine = now;
+  });
+
+  let lastSelection = '';
+  $effect(() => {
+    const now = selectionId;
+    now && now !== lastSelection && inApp?.haptic(Haptic.Select);
+    lastSelection = now;
+  });
+
+  $effect(() => {
+    void [phone, shownScheme, themeName];
+    void tick().then(() => {
+      const top = document.querySelector('[data-testid="phone-top"]');
+      inApp?.statusBar(barOf(top ? getComputedStyle(top).backgroundColor : ''));
+    });
+  });
 
   const PHONE_OPEN: Record<NavTab.Pages | NavTab.Boards | NavTab.Flows, (id: string) => void> = {
     [NavTab.Pages]: (id) => (pickSwitch(SwitchMode.Design), go(id)),

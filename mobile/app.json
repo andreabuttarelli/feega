@@ -124,7 +124,7 @@
         "expo-camera",
         {
           "cameraPermission": "Feega scans the code on your computer to pair with it, and takes photos to send to the agent on your computer.",
-          "microphonePermission": false
+          "microphonePermission": "Feega uses the microphone when you talk to Feego in the editor."
         }
       ],
       [
@@ -132,7 +132,7 @@
         {
           "photosPermission": "Feega sends the photos you pick to the agent on your computer.",
           "cameraPermission": "Feega scans the code on your computer to pair with it, and takes photos to send to the agent on your computer.",
-          "microphonePermission": false
+          "microphonePermission": "Feega uses the microphone when you talk to Feego in the editor."
         }
       ],
       [

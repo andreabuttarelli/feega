@@ -1,5 +1,6 @@
 import { OpensIn, ToHost, type HostMessage } from '../messages';
 import { SUPPORT_ITEMS, type SupportItem } from '../support';
+import { app } from './app-mode';
 
 export enum Surface {
   Local = 'local',
@@ -63,6 +64,6 @@ export function externalOf(surface: Surface, { toHost, open, copy }: ExternalPor
   };
 }
 
-export const openTab = (url: string) => void window.open(url, '_blank', 'noopener');
+export const openTab = (url: string) => (app ? app.outside(url) : void window.open(url, '_blank', 'noopener'));
 
 export const copyToClipboard = (text: string) => void navigator.clipboard?.writeText(text);

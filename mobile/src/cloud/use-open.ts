@@ -1,22 +1,14 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApp } from '../app-state';
-import { connectionTo, useAttach } from '../start/use-attach';
 import { Result, openCloud, realClock } from './open';
 
 export type Line = { id: string; line: string };
 
 export function useOpenCloud() {
   const { api, setProject } = useApp();
-  const { attach, note } = useAttach();
   const [line, setLine] = useState<Line | null>(null);
   const busy = useRef(false);
-
-  useEffect(() => {
-    if (note) {
-      setLine((shown) => (shown ? { id: shown.id, line: note } : shown));
-    }
-  }, [note]);
 
   const open = async (project: { id: string; name: string }) => {
     const current = api();
@@ -44,7 +36,7 @@ export function useOpenCloud() {
       if (outcome.result === Result.Ready) {
         setLine(null);
         setProject(project.name);
-        await attach(connectionTo(outcome.host));
+        router.push({ pathname: '/editor', params: { host: outcome.host.id } });
 
         return;
       }
