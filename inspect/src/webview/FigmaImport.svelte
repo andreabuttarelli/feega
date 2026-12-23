@@ -6,7 +6,8 @@
   import type { Snippet } from 'svelte';
   import { FigmaStep, keyOf, type FigmaView, type PickEdit } from '../host/figma-view';
   import FigmaComponents from './FigmaComponents.svelte';
-  import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, stripLabel } from './figma-components-copy';
+  import { CARD_SHARE, sketch } from './sketch';
+  import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, questionsLeft, stripLabel } from './figma-components-copy';
   import FigmaMark from './FigmaMark.svelte';
   import { titleOf } from './figma-titles';
   import PenpotMark from './PenpotMark.svelte';
@@ -18,7 +19,7 @@
   let { view, onsignin, onconnect, ondiff, onapply, onpick, onrecheck, onclose, onplace, onundo, withPenpot = false, penpot }: Props = $props();
 
   const POLL_MS = 3000;
-  const SWATCHES_SHOWN = 10;
+  const SWATCHES_SHOWN = 12;
   const SKELETONS = [0, 1, 2, 3, 4, 5, 6, 7];
 
   const sources = importSources(withPenpot);
@@ -29,6 +30,7 @@
   let loading = $state(false);
   let showSame = $state(false);
   let tokensOpen = $state(false);
+  let components = $state<{ showQuestion: () => void } | undefined>();
 
   const rows = $derived(view?.rows ?? []);
   const groups = $derived(groupsOf(rows));
@@ -40,9 +42,11 @@
   const parts = $derived(view?.components);
   const shownParts = $derived(parts && !parts.unsupported && !parts.error ? parts.rows : []);
   const kept = $derived(shownParts.filter((row) => row.action !== Proposal.Skip).length);
-  const confirmed = $derived(shownParts.every((row) => row.action !== Proposal.Link || row.confirmed));
+  const questions = $derived(shownParts.filter((row) => row.action === Proposal.Link && !row.confirmed).reduce((sum, row) => sum + row.mapping.filter((map) => map.uncertain).length, 0));
   const empty = $derived(!rows.length && !shownParts.length);
   const swatches = $derived(rows.filter((row) => row.kind === Kind.Color && row.figma).slice(0, SWATCHES_SHOWN).map((row) => row.figma!));
+  const typeface = $derived(rows.find((row) => row.kind === Kind.Font)?.figma);
+  const radii = $derived(rows.filter((row) => row.kind === Kind.Radius).map((row) => row.figma));
   const readKey = $derived(view?.stamp ?? rows);
 
   $effect(() => {
@@ -81,16 +85,6 @@
   }
 
   const isColour = (row: DiffRow) => row.kind === Kind.Color;
-
-  function sketch(node: HTMLElement, shown: { css: string; html: string }) {
-    const root = node.shadowRoot ?? node.attachShadow({ mode: 'open' });
-    const paint = (next: { css: string; html: string }) => {
-      root.innerHTML = `<style>${next.css}</style><div style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;zoom:0.9">${next.html}</div>`;
-    };
-    paint(shown);
-
-    return { update: paint };
-  }
 </script>
 
 {#snippet value(row: DiffRow, text: string | null)}
@@ -113,7 +107,7 @@
   <div class="panel" class:wide={!!parts} data-step={view?.step ?? 'loading'}>
     <header>
       <h1 class="title" data-testid="figma-title">{titleOf(source, view, loading, parts?.rows.length ?? 0)}</h1>
-      {#if source}<ol class="steps" data-testid="figma-steps">
+      {#if source && view?.step !== FigmaStep.Applied}<ol class="steps" data-testid="figma-steps">
         {#each FLOW_STEPS as label, i (label)}<li class:on={flowStep === i + 1} class:done={flowStep > i + 1}>{label}</li>{/each}
       </ol>{/if}
       <button type="button" class="close" aria-label="Close" data-testid="figma-close" onclick={onclose}>Close</button>
@@ -166,26 +160,17 @@
         {#if empty}
           <p class="muted">{parts ? 'No tokens or components found in that file.' : 'No tokens found in that file.'}</p>
         {/if}
-        {#if parts}
-          {#if parts.unsupported}
-            <p class="note" data-testid="figma-unsupported">{parts.unsupported}</p>
-          {:else if parts.error}
-            <p class="error" data-testid="figma-components-error">{parts.error}</p>
-          {:else if shownParts.length}
-            <FigmaComponents data={parts} {onpick} />
-          {:else}
-            <p class="muted">No components in that file.</p>
-          {/if}
+        {#if rows.length && parts}
+          <button type="button" class="strip" aria-expanded={tokensOpen} data-testid="figma-tokens-strip" onclick={() => (tokensOpen = !tokensOpen)}>
+            <span class="label">{TOKENS_LABEL} {rows.length}</span>
+            <span class="swatches">{#each swatches as colour (colour)}<i class="swatch" style:background={colour}></i>{/each}</span>
+            {#if typeface}<span class="type" style:font-family={typeface}>Aa <em>{typeface}</em></span>{/if}
+            {#if radii.length}<span class="radii">{#each radii as radius (radius)}<i class="corner" style:border-top-left-radius={radius}></i>{/each}</span>{/if}
+            <span class="count">{stripLabel(rows)}</span>
+            <ChevronDown size={14} />
+          </button>
         {/if}
         {#if rows.length}
-          {#if parts}
-            <button type="button" class="strip" aria-expanded={tokensOpen} data-testid="figma-tokens-strip" onclick={() => (tokensOpen = !tokensOpen)}>
-              <span class="label">{TOKENS_LABEL} {rows.length}</span>
-              <span class="swatches">{#each swatches as colour (colour)}<i class="swatch" style:background={colour}></i>{/each}</span>
-              <span class="count">{stripLabel(rows)}</span>
-              <ChevronDown size={14} />
-            </button>
-          {/if}
           {#if !parts || tokensOpen}
           <div class="table" data-testid="figma-diff">
             <div class="row head">
@@ -203,18 +188,28 @@
           </div>
           {/if}
         {/if}
+        {#if parts}
+          {#if parts.unsupported}
+            <p class="note" data-testid="figma-unsupported">{parts.unsupported}</p>
+          {:else if parts.error}
+            <p class="error" data-testid="figma-components-error">{parts.error}</p>
+          {:else if shownParts.length}
+            <FigmaComponents bind:this={components} data={parts} {onpick} />
+          {:else}
+            <p class="muted">No components in that file.</p>
+          {/if}
+        {/if}
       {:else if view.step === FigmaStep.Applied && view.applied}
         <p class="lead sr" data-testid="figma-applied">{view.applied.components ? appliedComponentsLabel(view.applied.components) : appliedLabel(view.applied.count)}</p>
         {#if view.applied.arrived?.length}
           <div class="arrived" data-testid="figma-arrived">
             {#each view.applied.arrived as made (made.id)}
-              <figure><span class="sketch" use:sketch={{ css: made.css, html: made.shown[0]?.html ?? '' }}></span><figcaption>{made.name}</figcaption></figure>
+              <figure><span class="sketch" use:sketch={{ css: made.css, html: made.shown[0]?.html ?? '', share: CARD_SHARE }}></span><figcaption>{made.name}</figcaption></figure>
             {/each}
           </div>
         {/if}
         <ul class="where" data-testid="figma-where">
           {#if view.applied.count}<li><b>Tokens</b>{appliedLabel(view.applied.count)}, in {view.applied.created ? `a new file, ${view.applied.created}` : 'your styles'}</li>{/if}
-          {#if view.applied.components}<li><b>Components</b>In the Components panel</li>{/if}
           {#if parts && parts.images.saved}<li><b>Images</b>Saved to {parts.images.folder}</li>{/if}
         </ul>
         {#each view.applied.skipped as miss (miss.name + (miss.mode ?? ''))}<p class="note">{miss.name}: {miss.reason}</p>{/each}
@@ -226,7 +221,11 @@
     {#if view?.step === FigmaStep.Diff && !empty}
       <footer>
         <button type="button" class="ghost" data-testid="figma-cancel" onclick={onclose}>Cancel</button>
-        <button type="button" class="primary" data-testid="figma-apply" disabled={(!chosen.length && !kept) || !confirmed} onclick={() => onapply(chosen)}>{parts ? applyComponentsLabel(chosen.length, kept) : applyLabel(chosen.length)}</button>
+        {#if questions}
+          <button type="button" class="primary" data-testid="figma-questions" onclick={() => components?.showQuestion()}>{questionsLeft(questions)}</button>
+        {:else}
+          <button type="button" class="primary" data-testid="figma-apply" disabled={!chosen.length && !kept} onclick={() => onapply(chosen)}>{parts ? applyComponentsLabel(chosen.length, kept) : applyLabel(chosen.length)}</button>
+        {/if}
       </footer>
     {:else if view?.step === FigmaStep.Applied}
       <footer>
@@ -414,6 +413,30 @@
     margin-left: -4px;
     border-radius: var(--ui-radius-full);
     box-shadow: 0 0 0 2px var(--ui-input);
+  }
+
+  .strip .type {
+    font-size: var(--ui-text-md, 14px);
+    font-weight: 600;
+  }
+
+  .strip .type em {
+    color: var(--ui-text-2);
+    font-size: var(--ui-text-xs);
+    font-style: normal;
+    font-weight: 400;
+  }
+
+  .strip .radii {
+    display: flex;
+    gap: var(--ui-space-2);
+  }
+
+  .strip .corner {
+    width: 18px;
+    height: 18px;
+    border-top: 2px solid var(--ui-text-2);
+    border-left: 2px solid var(--ui-text-2);
   }
 
   .strip .count {
@@ -758,6 +781,7 @@
 
   .title {
     margin: 0;
+    color: #fff;
     font-size: clamp(40px, 3.7vw, 56px);
     font-weight: 600;
     letter-spacing: -0.045em;
@@ -886,8 +910,10 @@
   }
 
   .arrived .sketch {
-    display: block;
-    height: 150px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 190px;
     overflow: hidden;
     border-radius: var(--ui-radius-md, 10px);
     background: #17181b;

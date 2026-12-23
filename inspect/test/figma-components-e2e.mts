@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
 import { designSystem, extrasFile, messyFile } from '../../packages/figma-components/src/fixtures';
-import { studioFile } from '../../packages/figma-components/src/fixtures-studio';
+import { studioFile, studioTokens } from '../../packages/figma-components/src/fixtures-studio';
 import { composioFigma } from '../../src/lib/server/figma/composio-figma';
 import { fakeComposio } from '../../src/lib/server/figma/fake-composio';
 import { importComponents } from '../../src/lib/server/figma/figma-components';
@@ -108,7 +108,7 @@ const fake = createServer(async (req, res) => {
     return send(200, { team: 'Acme', connected: true, connectedBy: 'ada@example.com', canManage: true });
   }
   if (route === 'POST /api/v1/figma/tokens') {
-    return send(200, { outcome: 'ok', tokens: [{ name: '--brand', kind: 'color', value: '#ff5100' }] });
+    return send(200, { outcome: 'ok', tokens: fileKeyOf(String(body.file)) === 'Studio444' ? studioTokens : [{ name: '--brand', kind: 'color', value: '#ff5100' }] });
   }
   if (route === 'POST /api/v1/figma/components') {
     const key = fileKeyOf(String(body.file));
@@ -183,12 +183,14 @@ await open();
 await read('Extras333');
 const action = page.locator('[data-testid=figma-component]').filter({ has: page.locator('.name', { hasText: /^Action$/ }) });
 assert.equal(await action.getAttribute('data-action'), 'link');
+assert.equal(await page.locator('[data-testid=figma-apply]').count(), 0);
+assert.match(await page.locator('[data-testid=figma-questions]').innerText(), /1 question left/);
+await page.locator('[data-testid=figma-questions]').click();
 await page.locator('[data-testid=figma-mapping]').waitFor();
-assert.equal(await page.locator('[data-testid=figma-apply]').isDisabled(), true);
 await page.screenshot({ path: join(SHOTS, 'f-uncertain.png') });
 await page.locator('[data-testid=figma-map-value]').nth(0).selectOption('calm');
 await page.waitForTimeout(SECONDS);
-assert.equal(await page.locator('[data-testid=figma-apply]').isDisabled(), false);
+await page.locator('[data-testid=figma-apply]').waitFor();
 await page.locator('[data-testid=figma-apply]').click();
 await page.locator('[data-testid=figma-applied]').waitFor({ timeout: 30 * SECONDS });
 const links = JSON.parse(readFileSync(join(project, '.feega/figma-links.json'), 'utf8'));
@@ -231,13 +233,12 @@ await page.locator('[data-testid=editor-modes] [data-mode=design]').dispatchEven
 await open();
 await read('Studio444', 'h0-studio-reading.png');
 await page.screenshot({ path: join(SHOTS, 'h1-studio-grid.png') });
-await page.mouse.move(Math.round(WIDTH * 0.2), Math.round(HEIGHT * 0.45));
-await page.waitForTimeout(2 * SECONDS);
-await page.screenshot({ path: join(SHOTS, 'h2-studio-hover.png') });
-await page.locator('[data-testid=figma-mapping]').first().scrollIntoViewIfNeeded();
-await page.screenshot({ path: join(SHOTS, 'h3-studio-match.png') });
-await page.locator('[data-testid=figma-confirm]').first().dispatchEvent('click');
+assert.equal(await page.locator('[data-testid=figma-questions]').count(), 0);
+await page.locator('[data-testid=figma-chip]').first().click();
+await page.locator('[data-testid=figma-panel]').waitFor();
 await page.waitForTimeout(SECONDS);
+await page.screenshot({ path: join(SHOTS, 'h3-studio-match.png') });
+await page.locator('[data-testid=figma-panel-close]').click();
 await page.locator('[data-testid=figma-apply]').click();
 await page.locator('[data-testid=figma-applied]').waitFor({ timeout: 30 * SECONDS });
 await page.waitForTimeout(SECONDS);

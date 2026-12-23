@@ -30,6 +30,8 @@ function single(id: string, name: string, make: (id: string) => FigmaNode): Made
   return { nodes: [{ ...make(id), id, name, type: 'COMPONENT' }], components: { [id]: { name } }, sets: {} };
 }
 
+const fixed = (side: number): Partial<FigmaNode> => ({ layoutSizingHorizontal: 'FIXED', layoutSizingVertical: 'FIXED', absoluteBoundingBox: { x: 0, y: 0, width: side, height: side } });
+
 const label = (id: string, characters: string, ink: string, size = 14, weight = 600): FigmaNode =>
   text(id, characters, { fills: [solid(ink)], style: { fontFamily: 'Inter', fontWeight: weight, fontSize: size, lineHeightPx: Math.round(size * 1.4) } });
 
@@ -50,7 +52,7 @@ const button = () =>
   });
 
 const iconButton = () =>
-  variantSet('20:0', 'Icon button', { Tone: ['Blue', 'Orange'] }, ({ Tone }, id) => ({ ...row(id, 'x', { fills: [solid(Tone === 'Blue' ? BLUE : ORANGE)], cornerRadius: 999, paddingLeft: 14, paddingRight: 14 }), children: [label(`${id}:t`, '+', WHITE, 18)] }));
+  variantSet('20:0', 'Icon button', { Tone: ['Blue', 'Orange'] }, ({ Tone }, id) => ({ ...row(id, 'x', { fills: [solid(Tone === 'Blue' ? BLUE : ORANGE)], cornerRadius: 12, paddingLeft: 0, paddingRight: 0, ...fixed(40) }), children: [label(`${id}:t`, '+', WHITE, 20)] }));
 
 const input = () =>
   variantSet('11:0', 'Input', { State: ['Default', 'Focus', 'Error'] }, ({ State }, id) => ({
@@ -66,8 +68,8 @@ const select = () =>
 
 const checkbox = () =>
   variantSet('15:0', 'Checkbox', { Checked: ['Off', 'On'] }, ({ Checked }, id) => ({
-    ...row(id, 'x', { fills: [solid(Checked === 'On' ? BLUE : WHITE)], strokes: [solid(Checked === 'On' ? BLUE : '#a8a29e')], strokeWeight: 2, cornerRadius: 6, paddingLeft: 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4 }),
-    children: [label(`${id}:t`, Checked === 'On' ? 'ok' : '  ', WHITE, 12)]
+    ...row(id, 'x', { fills: [solid(Checked === 'On' ? BLUE : WHITE)], strokes: [solid(Checked === 'On' ? BLUE : '#a8a29e')], strokeWeight: 2, cornerRadius: 6, paddingLeft: 0, paddingRight: 0, paddingTop: 0, paddingBottom: 0, ...fixed(22) }),
+    children: [label(`${id}:t`, Checked === 'On' ? '✓' : '', WHITE, 14)]
   }));
 
 const badge = () => variantSet('12:0', 'Badge', { Tone: Object.keys(TONES) }, ({ Tone }, id) => pill(id, TONES[Tone!]![0], TONES[Tone!]![1], 'New'));
@@ -117,3 +119,21 @@ export function studioFile(): FigmaFile {
     componentSets: Object.assign({}, ...parts.map((part) => part.sets))
   };
 }
+
+export const studioTokens = [
+  { name: '--blue-600', kind: 'color', value: BLUE },
+  { name: '--blue-100', kind: 'color', value: '#dbeafe' },
+  { name: '--orange-600', kind: 'color', value: ORANGE },
+  { name: '--orange-100', kind: 'color', value: '#ffedd5' },
+  { name: '--paper', kind: 'color', value: PAPER },
+  { name: '--sand', kind: 'color', value: SAND },
+  { name: '--ink', kind: 'color', value: INK },
+  { name: '--muted', kind: 'color', value: MUTED },
+  { name: '--danger', kind: 'color', value: '#dc2626' },
+  { name: '--font-body', kind: 'font', value: 'Inter' },
+  { name: '--text-sm', kind: 'size', value: '14px' },
+  { name: '--text-lg', kind: 'size', value: '20px' },
+  { name: '--radius-sm', kind: 'radius', value: '6px' },
+  { name: '--radius-md', kind: 'radius', value: '10px' },
+  { name: '--radius-lg', kind: 'radius', value: '16px' }
+];

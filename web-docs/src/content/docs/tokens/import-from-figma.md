@@ -65,7 +65,7 @@ Turn on `feegaInspect.figmaComponents` in the settings. The import then opens as
 
 Every card is on by default and is written as a React or Svelte component in `src/components/figma` or `src/lib/components/figma`. Click a card to leave it out. Hover a card to play its variants. With more than eight components they are grouped (Buttons, Inputs, Cards), above twelve a search box appears, and **All** and **None** switch every card.
 
-When you already have a component with the same name, the card says so and offers **Use mine** or **Add as new**. With **Use mine**, the Figma properties are matched to yours, for example `Type=Primary` to `intent="main"`. Names that agree are matched without asking. Only a value with no counterpart is asked about, and the choice is stored in `.feega/figma-links.json`.
+When you already have a component with the same name, the card says so and offers **Use mine** or **Add as new**. With **Use mine**, the Figma properties are matched to yours, for example `Type=Primary` to `intent="main"`. Names that agree are matched without asking. Values that mean the same (primary and main) or whose fills are close (orange and amber) are matched for you. Only a value with no counterpart is asked about: the card shows a question chip that opens a side panel, the main button reads "1 question left" and takes you there, and the choice is stored in `.feega/figma-links.json`.
 
 A card notes variants that were duplicates or incomplete, with the details one click away. Click **variants** to see each one. Image fills are downloaded through the same team connection into `public/figma` (`static/figma` in SvelteKit). An image that cannot be read is listed with the layer name and the reason.
 

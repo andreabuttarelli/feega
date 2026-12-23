@@ -3,28 +3,27 @@
   import { Proposal } from '@feega/figma-components/match';
   import { EditOp, type ComponentRow, type ComponentsView, type MapRow, type PickEdit } from '../host/figma-view';
   import Segmented from './Segmented.svelte';
-  import { ADD_NEW, GROUP_AT, NO_PROP, SEARCH_AT, USE_MINE, figmaLine, imagesLine, plainNote, quietLine, sectionsOf, stepOf, targetOf, unmatchedOptions, useMineLine, variantsLabel, withValue, yoursLine } from './figma-components-copy';
+  import { CARD_SHARE, sketch } from './sketch';
+  import { tick } from 'svelte';
+  import { ADD_NEW, GROUP_AT, NO_PROP, SEARCH_AT, USE_MINE, figmaLine, imagesLine, questionsLabel, plainNote, quietLine, sectionsOf, stepOf, targetOf, unmatchedOptions, useMineLine, variantsLabel, withValue, yoursLine } from './figma-components-copy';
 
   type Props = { data: ComponentsView; onpick: (id: string, edit: PickEdit) => void };
 
   let { data, onpick }: Props = $props();
 
-  const LIGHT_AT = 0.6;
-  const SOLID_AT = 0.4;
-  const CHANNEL_MAX = 255;
-  const FILL_SHARE = 0.6;
-  const MIN_ZOOM = 0.6;
-  const MAX_ZOOM = 3;
   const FRAME_MS = 800;
 
   let open = $state<string | null>(null);
   let detailed = $state<string | null>(null);
   let query = $state('');
+  let panel = $state<string | null>(null);
+  let root = $state<HTMLElement | null>(null);
   let hovered = $state<string | null>(null);
   let frame = $state(0);
 
   const images = $derived(imagesLine(data.images));
   const sections = $derived(sectionsOf(data.rows, query));
+  const panelRow = $derived(data.rows.find((row) => row.id === panel) ?? null);
   const grouped = $derived(data.rows.length > GROUP_AT);
 
   $effect(() => {
@@ -35,50 +34,6 @@
     const timer = setInterval(() => (frame += 1), FRAME_MS);
     return () => clearInterval(timer);
   });
-
-  function lightness(colour: string): { light: number; alpha: number } {
-    const found = colour.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0];
-    const [r, g, b, alpha = 1] = found;
-
-    return { light: (0.299 * r + 0.587 * g + 0.114 * b) / CHANNEL_MAX, alpha };
-  }
-
-  function groundOf(first: Element | null): 'dark' | 'light' {
-    if (!first) {
-      return 'dark';
-    }
-    const style = getComputedStyle(first);
-    const fill = lightness(style.backgroundColor);
-    if (fill.alpha > SOLID_AT) {
-      return fill.light > LIGHT_AT ? 'dark' : 'light';
-    }
-
-    return lightness(style.color).light > LIGHT_AT ? 'dark' : 'light';
-  }
-
-  type Shown = { css: string; html: string; fill: boolean };
-
-  function sketch(node: HTMLElement, shown: Shown) {
-    const root = node.shadowRoot ?? node.attachShadow({ mode: 'open' });
-    const paint = (next: Shown) => {
-      root.innerHTML = `<style>${next.css}</style><div class="stage" style="display:flex;align-items:center;justify-content:center">${next.html}</div>`;
-      const stage = root.querySelector<HTMLElement>('.stage')!;
-      const first = stage.firstElementChild;
-      node.dataset.ground = groundOf(first);
-      if (!next.fill || !first) {
-        return;
-      }
-      const box = first.getBoundingClientRect();
-      if (!box.width || !box.height) {
-        return;
-      }
-      const zoom = Math.min((node.clientWidth * FILL_SHARE) / box.width, (node.clientHeight * FILL_SHARE) / box.height);
-      stage.style.zoom = String(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)));
-    };
-    paint(shown);
-
-    return { update: paint };
-  }
 
   const on = (row: ComponentRow) => row.action !== Proposal.Skip;
 
@@ -102,7 +57,31 @@
 
   const stop = (e: Event) => e.stopPropagation();
 
+  export async function showQuestion() {
+    const ask = data.rows.find((row) => !row.confirmed && asksOf(row).length);
+    if (!ask) {
+      return;
+    }
+    query = '';
+    panel = ask.id;
+    await tick();
+    root?.querySelector(`[data-row="${ask.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
   const asksOf = (row: ComponentRow): MapRow[] => (row.action === Proposal.Link ? row.mapping.filter((map) => map.uncertain) : []);
+
+  const chipOf = (row: ComponentRow): string | null => {
+    const asked = asksOf(row).length;
+    const target = targetOf(row, data.targets);
+    if (asked && !row.confirmed) {
+      return questionsLabel(asked);
+    }
+    if (target) {
+      return row.action === Proposal.Link ? `Uses your ${target.name}` : `Your ${target.name} exists`;
+    }
+
+    return quietLine(row);
+  };
 
   const choiceOf = (row: ComponentRow) => (row.action === Proposal.Add ? ADD_NEW : USE_MINE);
 
@@ -129,76 +108,89 @@
   </div>
 {/if}
 
-<div class="sections" data-testid="figma-components">
+<div class="sections" data-testid="figma-components" bind:this={root}>
   {#each sections as section (section.title ?? '')}
     {#if section.title}<h3 class="group" data-testid="figma-group-title">{section.title} <span>{section.rows.length}</span></h3>{/if}
-    <div class="cards" class:grouped>
+    <div class="cards">
       {#each section.rows as row (row.id)}
-        {@const target = targetOf(row, data.targets)}
-        {@const asks = asksOf(row)}
-        {@const note = quietLine(row)}
-        <div class="card" class:off={!on(row)} role="button" tabindex="0" aria-pressed={on(row)} aria-label={`${on(row) ? 'Leave out' : 'Import'} ${row.name}`} data-testid="figma-component" data-action={row.action} onclick={() => flip(row)} onkeydown={(e) => keyActivate(e, () => flip(row))} onmouseenter={() => (hovered = row.id)} onmouseleave={() => (hovered = null)}>
+        {@const chip = chipOf(row)}
+        <div class="card" class:off={!on(row)} class:picked={panel === row.id} role="button" tabindex="0" aria-pressed={on(row)} aria-label={`${on(row) ? 'Leave out' : 'Import'} ${row.name}`} data-row={row.id} data-testid="figma-component" data-action={row.action} onclick={() => flip(row)} onkeydown={(e) => keyActivate(e, () => flip(row))} onmouseenter={() => (hovered = row.id)} onmouseleave={() => (hovered = null)}>
           <span class="tick" class:on={on(row)} aria-hidden="true">{#if on(row)}<Check size={14} />{/if}</span>
-          <span class="sketch" use:sketch={{ css: row.css, html: shownOf(row), fill: true }}></span>
+          <span class="sketch" use:sketch={{ css: row.css, html: shownOf(row), share: CARD_SHARE }}></span>
           <div class="meta">
             <span class="name">{row.name}</span>
             <button type="button" class="quiet" aria-expanded={open === row.id} data-testid="figma-component-open" onclick={(e) => (stop(e), (open = open === row.id ? null : row.id))}>{variantsLabel(row.variants)}</button>
           </div>
-
-          {#if target}
-            <div class="match" role="group" tabindex="-1" onclick={stop} onkeydown={stop}>
-              <p class="line">{row.action === Proposal.Link ? useMineLine(target.name) : `You already have ${target.name}`}</p>
-              <div class="pair">
-                <div><b>In Figma</b><span>{figmaLine(row)}</span></div>
-                <div><b>Yours</b><span>{yoursLine(target.file, target.props)}</span></div>
-              </div>
-              <Segmented label={`${row.name}: use yours or add as new`} options={[{ value: USE_MINE, label: 'Use mine' }, { value: ADD_NEW, label: 'Add as new' }]} bind:value={() => choiceOf(row), (value) => choose(row, value)} />
-            </div>
-          {/if}
-
-          {#if asks.length}
-            <div class="asks" role="group" tabindex="-1" data-testid="figma-mapping" onclick={stop} onkeydown={stop}>
-              {#each asks as map (map.from)}
-                {#each unmatchedOptions(map) as option (option)}
-                  {@const seen = stepOf(row.shown, option)}
-                  <div class="ask">
-                    {#if seen}<span class="sketch tiny" use:sketch={{ css: row.css, html: seen.html, fill: false }}></span>{/if}
-                    <span class="words"><b>{option}</b> in Figma is</span>
-                    <select aria-label={`${option} in Figma is`} data-testid="figma-map-value" value={NO_PROP} onchange={(e) => onpick(row.id, { op: EditOp.Map, link: withValue(map, option, e.currentTarget.value) })}>
-                      <option value={NO_PROP}>not in yours</option>
-                      {#each target?.props?.find((prop) => prop.key === map.link.to)?.options ?? [] as mine (mine)}<option value={mine}>{mine}</option>{/each}
-                    </select>
-                    <span class="words">in yours</span>
-                  </div>
-                {/each}
-              {/each}
-              {#if !row.confirmed}<button type="button" class="ghost" data-testid="figma-confirm" onclick={() => onpick(row.id, { op: EditOp.Confirm })}>Looks right</button>{/if}
-            </div>
-          {/if}
-
-          {#if note}
-            <p class="muted" role="presentation" onclick={stop}>{note} <button type="button" class="quiet" data-testid="figma-details" onclick={(e) => (stop(e), (detailed = detailed === row.id ? null : row.id))}>{detailed === row.id ? 'Hide' : 'Details'}</button></p>
-            {#if detailed === row.id}
-              <ul class="details" role="presentation" onclick={stop}>{#each row.warnings as warning (warning)}<li>{plainNote(warning)}</li>{/each}</ul>
-            {/if}
-          {/if}
-        </div>
-
-        {#if open === row.id}
-          <div class="variants" data-testid="figma-variants">
-            {#each row.shown as variant (variant.label)}
-              <figure>
-                <span class="sketch small" use:sketch={{ css: row.css, html: variant.html, fill: true }}></span>
-                <figcaption>{variant.label}</figcaption>
-              </figure>
-            {/each}
-            {#if row.states.length}<p class="muted wide">States: {row.states.join(', ')}</p>{/if}
+          <div class="chips">
+            {#if chip}<button type="button" class="chip" class:ask={asksOf(row).length > 0 && !row.confirmed} data-testid="figma-chip" onclick={(e) => (stop(e), (panel = row.id))}>{chip}</button>{/if}
           </div>
-        {/if}
+        </div>
       {/each}
     </div>
+    {#each section.rows.filter((row) => open === row.id) as row (row.id)}
+      <div class="variants" data-testid="figma-variants">
+        {#each row.shown as variant (variant.label)}
+          <figure>
+            <span class="sketch small" use:sketch={{ css: row.css, html: variant.html, share: CARD_SHARE }}></span>
+            <figcaption>{variant.label}</figcaption>
+          </figure>
+        {/each}
+        {#if row.states.length}<p class="muted wide">States: {row.states.join(', ')}</p>{/if}
+      </div>
+    {/each}
   {/each}
 </div>
+
+{#if panelRow}
+  {@const target = targetOf(panelRow, data.targets)}
+  {@const asks = asksOf(panelRow)}
+  {@const note = quietLine(panelRow)}
+  <aside class="panel" aria-label={`${panelRow.name} match`} data-testid="figma-panel">
+    <header>
+      <h3>{panelRow.name}</h3>
+      <button type="button" class="quiet" aria-label="Close" data-testid="figma-panel-close" onclick={() => (panel = null)}>Close</button>
+    </header>
+    <span class="sketch" use:sketch={{ css: panelRow.css, html: panelRow.shown[0]?.html ?? '', share: CARD_SHARE }}></span>
+
+    {#if target}
+      <div class="match">
+        <p class="line">{panelRow.action === Proposal.Link ? useMineLine(target.name) : `You already have ${target.name}`}</p>
+        <div class="pair">
+          <div><b>In Figma</b><span>{figmaLine(panelRow)}</span></div>
+          <div><b>Yours</b><span>{yoursLine(target.file, target.props)}</span></div>
+        </div>
+        <Segmented label={`${panelRow.name}: use yours or add as new`} options={[{ value: USE_MINE, label: 'Use mine' }, { value: ADD_NEW, label: 'Add as new' }]} bind:value={() => choiceOf(panelRow), (value) => choose(panelRow, value)} />
+      </div>
+    {/if}
+
+    {#if asks.length}
+      <div class="asks" data-testid="figma-mapping">
+        {#each asks as map (map.from)}
+          {#each unmatchedOptions(map) as option (option)}
+            {@const seen = stepOf(panelRow.shown, option)}
+            <div class="ask">
+              {#if seen}<span class="sketch tiny" use:sketch={{ css: panelRow.css, html: seen.html }}></span>{/if}
+              <span class="words"><b>{option}</b> in Figma is</span>
+              <select aria-label={`${option} in Figma is`} data-testid="figma-map-value" value={NO_PROP} onchange={(e) => onpick(panelRow.id, { op: EditOp.Map, link: withValue(map, option, e.currentTarget.value) })}>
+                <option value={NO_PROP}>not in yours</option>
+                {#each target?.props?.find((prop) => prop.key === map.link.to)?.options ?? [] as mine (mine)}<option value={mine}>{mine}</option>{/each}
+              </select>
+              <span class="words">in yours</span>
+            </div>
+          {/each}
+        {/each}
+        {#if !panelRow.confirmed}<button type="button" class="ghost" data-testid="figma-confirm" onclick={() => onpick(panelRow.id, { op: EditOp.Confirm })}>Looks right</button>{/if}
+      </div>
+    {/if}
+
+    {#if note}
+      <p class="muted">{note} <button type="button" class="quiet" data-testid="figma-details" onclick={() => (detailed = detailed === panelRow.id ? null : panelRow.id)}>{detailed === panelRow.id ? 'Hide' : 'Details'}</button></p>
+      {#if detailed === panelRow.id}
+        <ul class="details">{#each panelRow.warnings as warning (warning)}<li>{plainNote(warning)}</li>{/each}</ul>
+      {/if}
+    {/if}
+  </aside>
+{/if}
 
 {#if images}<p class="note" data-testid="figma-images">{images}</p>{/if}
 {#each data.images.failed as miss (miss.layer + miss.reason)}<p class="muted" data-testid="figma-image-failed">{miss.layer}: {miss.reason}</p>{/each}
@@ -247,13 +239,26 @@
 
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    grid-auto-rows: 1fr;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--ui-space-4);
   }
 
-  .cards:has(.variants) {
-    grid-auto-rows: auto;
+  @media (max-width: 1100px) {
+    .cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 720px) {
+    .cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 440px) {
+    .cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .card {
@@ -315,8 +320,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    flex: 1;
-    min-height: 220px;
+    flex: none;
+    height: 200px;
     overflow: hidden;
     border-radius: var(--ui-radius-sm);
     background: var(--ground-dark);
@@ -335,8 +340,79 @@
   }
 
   .sketch.small {
-    min-height: 110px;
+    height: 110px;
   }
+
+  .chips {
+    display: flex;
+    min-height: 26px;
+    padding: 0 var(--ui-space-1);
+  }
+
+  .chip {
+    max-width: 100%;
+    height: 24px;
+    padding: 0 10px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ui-panel);
+    color: var(--ui-text-2);
+    font: inherit;
+    font-size: var(--ui-text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .chip.ask {
+    color: #f97316;
+  }
+
+  .card.picked {
+    box-shadow: 0 0 0 2px var(--ui-accent);
+  }
+
+  .panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space-4);
+    width: min(400px, 100vw);
+    padding: var(--ui-space-5);
+    overflow-y: auto;
+    background: var(--ui-input);
+    box-shadow: -24px 0 48px rgb(0 0 0 / 0.35);
+  }
+
+  .panel header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+
+  .panel h3 {
+    margin: 0;
+    font-size: var(--ui-text-md, 14px);
+  }
+
+  .panel .sketch {
+    background: var(--ground-dark);
+  }
+
+  .panel .sketch[data-ground='light'] {
+    background: var(--ground-light);
+  }
+
+  .panel .asks,
+  .panel .pair div {
+    background: var(--ui-panel);
+  }
+
 
   .meta {
     display: flex;

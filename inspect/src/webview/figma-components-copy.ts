@@ -156,3 +156,7 @@ export const yoursLine = (file: string, props: { key: string; options?: string[]
 export const useMineLine = (name: string) => `We'll use your ${name}`;
 
 export const figmaLine = (row: ComponentRow): string => row.mapping.map((map) => (map.options.length ? `${map.from}: ${map.options.join(', ')}` : map.from)).join(' · ');
+
+export const questionsLabel = (count: number) => (count === 1 ? '1 question' : `${count} questions`);
+
+export const questionsLeft = (count: number) => `${questionsLabel(count)} left`;
