@@ -295,34 +295,6 @@
     letter-spacing: normal;
   }
 
-  :global(:root[data-theme='light']) .cp {
-    --s1: #f1efeb;
-    --s2: #e8e5e0;
-    --s3: #dcd8d1;
-    --ink: #141312;
-    --ink2: #5c5953;
-    --ink3: #74716a;
-    --line: #e3e0da;
-    --off: #dedbd5;
-    --ai: #b9b5ad;
-    --machine: #d0ccc5;
-  }
-
-  @media (prefers-color-scheme: light) {
-    :global(:root:not([data-theme='dark'])) .cp {
-      --s1: #f1efeb;
-      --s2: #e8e5e0;
-      --s3: #dcd8d1;
-      --ink: #141312;
-      --ink2: #5c5953;
-      --ink3: #74716a;
-      --line: #e3e0da;
-      --off: #dedbd5;
-      --ai: #b9b5ad;
-      --machine: #d0ccc5;
-    }
-  }
-
   h1,
   h2,
   p {
