@@ -76,4 +76,11 @@ describe('a Penpot board in code', () => {
     expect(width).toBeGreaterThan(0);
     expect(points.every(([x, y]) => x >= -CURVE_HANDLE_SLACK && x <= width + CURVE_HANDLE_SLACK && y >= -CURVE_HANDLE_SLACK && y <= height + CURVE_HANDLE_SLACK)).toBe(true);
   });
+
+  it('keeps the upper case a text layer asks for', () => {
+    const shouted = { data: { pages: ['p1'], pagesIndex: { p1: { id: 'p1', name: 'Page', objects: { [ROOT]: { id: ROOT, type: 'frame', shapes: ['b'] }, b: { id: 'b', type: 'frame', name: 'B', parentId: ROOT, x: 0, y: 0, width: 50, height: 20, shapes: ['t'] }, t: { id: 't', type: 'text', name: 'T', parentId: 'b', x: 0, y: 0, width: 50, height: 20, growType: 'auto-width', content: content(leaf('new', { textTransform: 'uppercase' })) } } } } } };
+    const markup = designMarkup(penpotScene(shouted, 'b')!.nodes, { file: SVELTE, style: AddStyle.Plain }, DesignTool.Penpot);
+
+    expect(markup?.sheet?.css).toContain('text-transform: uppercase;');
+  });
 });

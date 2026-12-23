@@ -24,7 +24,7 @@
   {#each screens as row (row.id)}
     <section class="screen" class:off={row.mode === ScreenMode.Skip} data-row={row.id} data-testid="figma-screen" data-mode={row.mode}>
       <div class="shots">
-        {#each row.previews as shot (shot.size)}
+        {#each row.previews as shot, at (`${shot.size}${at}`)}
           <figure class="shot" data-size={shot.size} data-testid="figma-screen-shot">
             <span class="sketch" use:sketch={{ css: shot.css, html: staged(shot), share: FULL_SHARE }}></span>
             <figcaption>{shot.size} {shot.width}</figcaption>
@@ -41,7 +41,7 @@
           </label>
           {#if row.clash}<p class="clash" data-testid="figma-screen-clash">{clashLine(row.route, row.saved)}</p>{:else if row.why}<p class="muted" data-testid="figma-screen-why">{row.why}</p>{/if}
         {/if}
-        {#each row.warnings as warning (warning)}<p class="muted">{warning}</p>{/each}
+        {#each row.warnings as warning, at (`${at}${warning}`)}<p class="muted">{warning}</p>{/each}
       </div>
     </section>
   {/each}

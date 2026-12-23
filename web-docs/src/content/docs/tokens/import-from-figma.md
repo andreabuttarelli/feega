@@ -72,3 +72,5 @@ A card notes variants that were duplicates or incomplete, with the details one c
 When it is done, the view shows what arrived. **Put one on the page** closes it and points you to the plus button; **Undo** takes it all back.
 
 Apply writes tokens, components, links and images as one change, and one undo takes all of it back. In the Components list, select an element on the page and use the plus button on a component to add it after that element, for example `<Button variant="primary" />`. Vue and Astro projects import tokens only.
+
+Feega is not affiliated with Figma.

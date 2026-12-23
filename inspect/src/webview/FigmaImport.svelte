@@ -11,10 +11,8 @@
   import { ScreenMode } from '@feega/figma-components/page-plan';
   import { CARD_SHARE, sketch } from './sketch';
   import { TOKENS_LABEL, applyComponentsLabel, appliedComponentsLabel, questionsLeft, stripLabel } from './figma-components-copy';
-  import FigmaMark from './FigmaMark.svelte';
   import { titleOf } from './figma-titles';
   import FigmaMade from './FigmaMade.svelte';
-  import PenpotMark from './PenpotMark.svelte';
   import { ImportSource, SOURCE_HINT, SOURCE_LABEL, importSources } from './import-sources';
   import { ACTION_LABEL, FLOW_STEPS, appliedLabel, applyLabel, changing, connectLabel, connectedLabel, flowStepOf, groupsOf, keysOf, unchangedLabel, unchangedOf } from './figma-import-copy';
 
@@ -178,12 +176,12 @@
           <div class="sources">
             {#each sources as option (option)}
               <button type="button" class="source" data-testid={`import-source-${option}`} onclick={() => pickSource(option)}>
-                {#if option === ImportSource.Figma}<FigmaMark size={72} />{:else}<PenpotMark size={72} />{/if}
                 <span class="label">{SOURCE_LABEL[option]}</span>
                 <span class="muted">{SOURCE_HINT[option]}</span>
               </button>
             {/each}
           </div>
+          <p class="muted" data-testid="import-affiliation">Feega is not affiliated with Figma or Penpot.</p>
         </div>
       {:else if source === ImportSource.Penpot && view?.step !== FigmaStep.Diff && view?.step !== FigmaStep.Applied}
         {@render penpotFlow?.()}
