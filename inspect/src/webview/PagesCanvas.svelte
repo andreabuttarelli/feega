@@ -74,7 +74,7 @@
   import { EXTRA_LABELS, PAGE_GAP, PAGE_LOADING, PLAY_KEY, focusedKey, liveKeys, liveWith, loadKeys, wokenKey, pageDevices, pageHeights, pageKeys, withReport, placeholderBoxes, prefetchFrames, snugPage, type Measured } from './page-view';
   import { emptyFlowLayout, isEmptyLayout, type FlowLayout, type FrameBox } from '../host/flow-layout-file';
   import { GestureKind, Handle, freeBox, isCopy, presetOf, boxOfFrame, frameKey, isPage, layoutOf, movedBox, placedFrames, NEIGHBOUR_GAP, resizedBox, restHeight, sizeOfBox, variantIdOf, variantKey, deviceKey } from './flow-boxes';
-  import { FLOW_ROW_HEAD, shownDevices, toggleDevice, type Devices } from './flow-layout';
+  import { FLOW_ROW_HEAD, leadFirst, shownDevices, toggleDevice, type Devices } from './flow-layout';
   import { sectionedLayout } from './flow-sections';
   import { flowStates } from './flow-states.svelte';
   import { NoticeKind, alertText, brokenLabel } from './card-alert';
@@ -221,7 +221,8 @@
   const trees = $derived(Object.fromEntries(rows.map((r) => [r.route, treeOfRow(r.route, r.states).filter((node) => !removed.includes(node.key))])));
   const withTree = $derived(rows.map((r) => r.route).filter((route) => trees[route].length > 0));
   const shownTrees = $derived(focus === null ? Object.fromEntries(open.filter((route) => trees[route]).map((route) => [route, trees[route]])) : {});
-  const roomy = $derived(sectionedLayout(rows, focus === null ? cards.gates : {}, focus === null ? devices : pageDevices(focus, extraByRoute), heights, shownTrees));
+  const laid = $derived(sectionedLayout(rows, focus === null ? cards.gates : {}, focus === null ? devices : pageDevices(focus, extraByRoute), heights, shownTrees));
+  const roomy = $derived({ ...laid, frames: leadFirst(laid.frames, lead) });
   const auto = $derived(focus === null ? roomy : { ...roomy, ...snugPage(roomy) });
   const fullNow = $derived(focus === null ? full : pageKeys(focus, extraByRoute));
   const placed = $derived(placedFrames(auto.frames, focus === null ? boxes : {}, focus === null ? hidden : [], focus === null ? copies : [], fullNow, heights, focus === null ? NEIGHBOUR_GAP : PAGE_GAP));

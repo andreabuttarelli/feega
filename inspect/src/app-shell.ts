@@ -10,14 +10,19 @@ export enum Opens {
   Phone = 'phone'
 }
 
+export enum Writes {
+  Base = 'base',
+  Frame = 'frame'
+}
+
 type Shell = Exclude<AppShell, AppShell.None>;
 
-type ShellRow = { label: string; packages: string[]; opens: Opens; missing: RegExp };
+type ShellRow = { label: string; packages: string[]; opens: Opens; writes: Writes; missing: RegExp };
 
 const SHELLS: Record<Shell, ShellRow> = {
-  [AppShell.Capacitor]: { label: 'Capacitor', packages: ['@capacitor/core'], opens: Opens.Phone, missing: /plugin is not implemented on web|UNIMPLEMENTED/ },
-  [AppShell.Tauri]: { label: 'Tauri', packages: ['@tauri-apps/api', '@tauri-apps/cli'], opens: Opens.Full, missing: /__TAURI|tauri-apps|reading 'invoke'|reading 'transformCallback'/ },
-  [AppShell.Electron]: { label: 'Electron', packages: ['electron', 'electron-vite'], opens: Opens.Full, missing: /Cannot read properties of undefined|window\.electron|electronAPI|ipcRenderer/ }
+  [AppShell.Capacitor]: { label: 'Capacitor', packages: ['@capacitor/core'], opens: Opens.Phone, writes: Writes.Base, missing: /plugin is not implemented on web|UNIMPLEMENTED/ },
+  [AppShell.Tauri]: { label: 'Tauri', packages: ['@tauri-apps/api', '@tauri-apps/cli'], opens: Opens.Full, writes: Writes.Frame, missing: /__TAURI|tauri-apps|reading 'invoke'|reading 'transformCallback'/ },
+  [AppShell.Electron]: { label: 'Electron', packages: ['electron', 'electron-vite'], opens: Opens.Full, writes: Writes.Frame, missing: /Cannot read properties of undefined|window\.electron|electronAPI|ipcRenderer/ }
 };
 
 const rowOf = (shell: AppShell): ShellRow | null => (shell === AppShell.None ? null : SHELLS[shell]);
@@ -35,6 +40,8 @@ export function shellOf(manifestText: string): AppShell {
 }
 
 export const opensOf = (shell: AppShell): Opens => rowOf(shell)?.opens ?? Opens.Full;
+
+export const writesOf = (shell: AppShell): Writes => rowOf(shell)?.writes ?? Writes.Frame;
 
 export function nativeNotice(shell: AppShell, errors: string[]): string | null {
   const row = rowOf(shell);
