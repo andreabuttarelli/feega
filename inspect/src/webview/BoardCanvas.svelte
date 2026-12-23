@@ -50,12 +50,13 @@
   import { lookBook } from './look-book.svelte';
   import { roster } from './roster.svelte';
   import { boardTools, type PageChoice } from './board-tools.svelte';
+  import { PHONE_FIT_INSETS } from './phone-board';
   import type { Rect } from './board-float';
   import { draggedComponent } from './component-picker';
 
-  type Props = { pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number };
+  type Props = { phone?: boolean; pages: PageChoice[]; changed: { files: string[] } | null; board: Board; focus: string | null; base: string | null; picked: Pick | null; onpick: (at: { x: number; y: number } | null) => void; onlit: (at: { x: number; y: number } | null) => void; onexport: (id: string, scale: number) => void | Promise<void>; onedit: (at: { x: number; y: number }) => void; components: ComponentRow[]; app: ServerState; generation?: number };
 
-  let { pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0 }: Props = $props();
+  let { phone = false, pages, changed, board, focus, base, picked, onpick, onlit, onexport, onedit, components, app, generation = 0 }: Props = $props();
 
   const PRIMARY_BUTTON = 0;
   const APP_BACK_STEADY_MS = 2500;
@@ -63,7 +64,9 @@
   const FOCUS_PAD = 220;
   const NAMED_KINDS = new Set([ItemKind.Frame, ItemKind.View, ItemKind.Component]);
   const FIT_PAD = 80;
-  const FIT_INSETS = { top: 56, right: 48, bottom: 100, left: 48 };
+  const fitPad = $derived(phone ? 0 : FIT_PAD);
+  const DESKTOP_INSETS = { top: 56, right: 48, bottom: 100, left: 48 };
+  const FIT_INSETS = $derived(phone ? PHONE_FIT_INSETS : DESKTOP_INSETS);
   const EMPTY_WORLD: Bounds = { x: 0, y: 0, width: 1200, height: 700 };
   const MOVE_THRESHOLD_PX = 3;
 
@@ -94,13 +97,13 @@
   const shown = $derived(board.items.filter((one) => !one.hidden).map(shape));
   const spread = $derived(hull(shown));
   const pad = (box: Box, by: number): Bounds => ({ x: box.x - by, y: box.y - by, width: box.w + 2 * by, height: box.h + 2 * by });
-  const whole = $derived<Bounds>(spread ? pad(spread, FIT_PAD) : EMPTY_WORLD);
+  const whole = $derived<Bounds>(spread ? pad(spread, fitPad) : EMPTY_WORLD);
   const start = $derived.by<Bounds>(() => {
     const one = board.items.find((it) => it.id === untrack(() => focus));
 
     const shown = untrack(() => boards.shown);
     if (shown?.board === board.id) {
-      return pad(shown.box, FIT_PAD);
+      return pad(shown.box, fitPad);
     }
 
     return one ? pad(shape(one), FOCUS_PAD) : whole;
@@ -136,6 +139,13 @@
     selected.has(id) || (boards.selected = [id]);
   }
 
+  let touched: string | null = null;
+
+  function tapped(item: Item) {
+    touched === item.id && choose(item.id, false);
+    touched = null;
+  }
+
   function grab(item: Item, grip: Grip, e: PointerEvent) {
     if (e.button !== PRIMARY_BUTTON || editingId === item.id) {
       return;
@@ -144,6 +154,10 @@
       e.stopPropagation();
       choose(item.id, e.shiftKey);
 
+      return;
+    }
+    if (e.pointerType === 'touch' && grip === Grip.Move) {
+      touched = item.id;
       return;
     }
     e.stopPropagation();
@@ -621,12 +635,13 @@
   frames={tiles}
   bounds={whole}
   startBounds={start}
-  startView={resume.views[board.id] ?? null}
+  startView={phone ? null : (resume.views[board.id] ?? null)}
+  zoombar={!phone}
   insets={FIT_INSETS}
   keeps={(view, size) => (focused ? isWhole(view, size, pad(shape(focused), 0), FIT_INSETS) : showsAny(view, size, shown.map((one) => ({ x: one.x, y: one.y, width: one.w, height: one.h }))))}
   onuser={() => (cameraMoved = true)}
   onmoving={(moving, view, size) => (camera = { moving, view, w: size.w, h: size.h })}
-  onview={(view, size, touched) => ((boards.hover = null), touched && size.w > 0 && size.h > 0 && rememberView(board.id, view))}
+  onview={(view, size, touched) => ((boards.hover = null), touched && !phone && size.w > 0 && size.h > 0 && rememberView(board.id, view))}
   label={`Board ${board.title}`}
   testid="board-canvas"
   frameLabel={(tile) => VIEWS[tile.item.kind].name(tile.item)}
@@ -736,6 +751,7 @@
           data-kind={item.kind}
           style={`left:${shape(item).x}px;top:${shape(item).y}px;width:${shape(item).w}px;height:${shape(item).h}px`}
           onpointerdown={(e) => grab(item, Grip.Move, e)}
+          onclick={() => tapped(item)}
           onpointerenter={() => (boards.hover = item.id)}
           onpointerleave={() => (boards.hover = null)}
           ondblclick={(e) => (e.metaKey || e.ctrlKey ? open(item) : edit(item))}
